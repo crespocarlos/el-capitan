@@ -29,7 +29,12 @@ prune_merged_worktrees() {
   default_branch=$(git remote show origin 2>/dev/null | grep 'HEAD branch' | awk '{print $NF}' || true)
   [[ -z "$default_branch" ]] && return
 
-  git fetch --prune --quiet 2>/dev/null || true
+  # Only fetch if FETCH_HEAD is missing or older than 60 minutes.
+  local git_dir
+  git_dir=$(git rev-parse --git-dir 2>/dev/null || true)
+  if [[ -n "$git_dir" ]] && ! find "$git_dir/FETCH_HEAD" -mmin -60 2>/dev/null | grep -q .; then
+    git fetch --prune --quiet 2>/dev/null || true
+  fi
 
   local main_wt
   main_wt=$(git rev-parse --show-toplevel)

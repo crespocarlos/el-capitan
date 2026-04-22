@@ -1,2 +1,2 @@
-chromadb
-ollama
+chromadb>=0.5.0
+ollama>=0.3.0
