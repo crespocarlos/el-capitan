@@ -31,7 +31,7 @@ from pathlib import Path
 from types import ModuleType
 
 HEADING = re.compile(r"^## Status[ \t]*$", re.M)
-MOVES = "crew-tool.py task-transition approve | implement | done"
+MOVES = "crew-tool.py task-transition --move approve | implement | done"
 EVIDENCE = (".expect", ".provenance.json", ".out.md", ".prev.md", ".unanswered")
 # The fields each tool reads; another tool's fields are refused.
 OWN = {"Write": {"content"}, "Edit": {"old_string", "new_string", "replace_all"}, "MultiEdit": {"edits"}}

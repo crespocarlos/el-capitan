@@ -165,12 +165,17 @@ def render_agent(text: str, servers: list[str]) -> str:
     return text[: found.start()] + line + text[found.end() :]
 
 
+def inline_skills(checkout: Path, directory: str) -> dict[str, tuple[str, str]]:
+    """Each inline agent (an orchestrator) as a skill under `directory`: the main session runs it, never a subagent."""
+    return {f"{directory}/{agent.stem}/SKILL.md": ("link", str(agent)) for agent in agents(checkout) if access(agent) == "inline"}
+
+
 def agent_entries(checkout: Path, home: Path, directory: str) -> dict[str, tuple[str, str]]:
-    """Each agent under `directory` (relative to HOME): a link, or a file rendered with the MCP servers when its
-    `tools:` line carries the placeholder; the sibling directories its relative links read are linked beside it."""
+    """Each dispatched agent under `directory` (relative to HOME): a link, or a file rendered with the MCP servers when
+    its `tools:` line carries the placeholder; the sibling directories its relative links read are linked beside it."""
     servers = ["crew", *mcp_server_names(home)[0]]
     found: dict[str, tuple[str, str]] = {}
-    for agent in agents(checkout):
+    for agent in (agent for agent in agents(checkout) if access(agent) != "inline"):
         text = agent.read_text(encoding="utf-8")
         found[f"{directory}/{agent.name}"] = ("file", render_agent(text, servers)) if placeholder_line(text) else ("link", str(agent))
     for name in AGENT_DIRS:
@@ -192,6 +197,7 @@ def shared(checkout: Path) -> dict[str, tuple[str, str]]:
     # The file guard's Status reader (stdlib only) beside it, so the copy needs no checkout.
     found[".agent/hooks/lib/task_status.py"] = ("file", (checkout / "src" / "crew" / "core" / "task" / "task_status.py").read_text(encoding="utf-8"))
     found.update({f".cursor/agents/{name}": ("link", str(source / name)) for name in AGENT_DIRS if (source / name).is_dir()})
+    found.update(inline_skills(checkout, ".cursor/skills"))
     for skill in skills(checkout):
         found[f".cursor/skills/{skill.name}/SKILL.md"] = ("link", str(skill / "SKILL.md"))
         for reference in sorted((skill / "references").glob("*")) if (skill / "references").is_dir() else []:

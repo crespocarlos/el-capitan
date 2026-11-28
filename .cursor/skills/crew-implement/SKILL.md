@@ -69,7 +69,7 @@ inform the user which tasks are done and which remain.
 From the checkout the spec was drafted in, one call does the setup:
 
 ```bash
-~/.agent/bin/crew-tool.py task-prepare implement --task-dir "$TASK_DIR" [--where worktree|here] [--branch <name>]
+~/.agent/bin/crew-tool.py task-prepare --stage implement --task-dir "$TASK_DIR" [--where worktree|here] [--branch <name>]
 ```
 
 In order it settles where the worker runs, cuts or keeps the branch (default: the spec's `## Branch:`)
@@ -90,9 +90,7 @@ UUID task directory (`$TASK_DIR`) is stable and does not move.
 ### Step 5: Launch worker
 
 Write the worker lock right before the first dispatch, never before Step 4's bootstrap:
-`~/.agent/bin/crew-tool.py task-lock write "$WORK_DIR" "$(basename "$TASK_DIR")"`. Launch crew-builder as a background subagent in Cursor (`run_in_background: true`; Claude Code:
-read `~/.claude/agents/crew-builder.md` and follow its protocol
-directly), per [dispatch reliability](references/worker-dispatch.md#dispatch-reliability). The prompt
+`~/.agent/bin/crew-tool.py task-lock --action write --tree "$WORK_DIR" --task "$(basename "$TASK_DIR")"`. Launch the `crew-builder` agent type as a background subagent (`run_in_background: true`), per [dispatch reliability](references/worker-dispatch.md#dispatch-reliability). The prompt
 is a `$TASK_DIR/dispatch/builder*.md` file, unchanged: `crew-task:` and `TASK_RANGE` lines,
 `TASK_DIR`, the literal `WORK_DIR`, `RECALLED_PATTERNS`, guidance and the open tasks; paste none of
 crew-builder's rules into it. Several files are batches, dispatched in
@@ -123,7 +121,7 @@ When the Implementation Report is available:
 1. Run the completion metric:
 
    ```bash
-   ~/.agent/bin/crew-tool.py task-log "$TASK_DIR" --metric implement_complete result=ok
+   ~/.agent/bin/crew-tool.py task-log --task-dir "$TASK_DIR" --metric implement_complete result=ok
    ```
 2. **Draft memory candidates** per [completion handoff](references/completion-handoff.md): zero to
    three typed drafts in `~/.agent/memory/.inbox/`, written without asking. Nothing is stored or

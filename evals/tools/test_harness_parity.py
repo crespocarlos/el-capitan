@@ -494,7 +494,7 @@ def test_every_rule_survives_bad_input(world: tuple) -> None:
 
 
 # Render goldens.
-CAPABILITIES = ("always_on", "rules", "agents", "skills", "max_turns", "mcp")
+CAPABILITIES = ("always_on", "rules", "agents", "skills", "max_turns", "mcp", "model")
 
 
 @pytest.mark.parametrize("harness", adapters.IDS)
@@ -565,17 +565,30 @@ def test_each_always_on_rule_is_delivered(tmp: Path) -> None:
 
 
 def test_access_classes_are_mapped(tmp: Path) -> None:
-    """Every agent has an access class; Codex renders each dispatched one with that class's sandbox, never an inline
-    orchestrator; Claude Code and the plugin carry every agent."""
+    """Every agent has an access class; each dispatched one is an agent in every harness (Codex with its class's
+    sandbox), and each inline orchestrator is a skill in every harness and an agent in none, so no Task offers it."""
     kinds = {agent.stem: adapters.access(agent) for agent in adapters.agents(ROOT)}
     assert set(kinds.values()) == set(adapters.ACCESS), kinds
-    rendered = codex.render(ROOT, tmp)
+    rendered, claude, plugin, shared = codex.render(ROOT, tmp), claude_code.render(ROOT, tmp), cursor.render(ROOT, tmp), adapters.shared(ROOT)
     sandbox = adapters.manifest("codex")["sandbox"]
     for name, kind in kinds.items():
         toml = rendered.get(f".codex/agents/{name}.toml")
-        assert (toml is None) if kind == "inline" else f'sandbox_mode = "{sandbox[kind]}"' in toml[1], (name, kind)
-        assert f".claude/agents/{name}.md" in claude_code.render(ROOT, tmp) and f"{cursor.PLUGIN}/agents/{name}.md" in cursor.render(ROOT, tmp)
+        agents = (f".claude/agents/{name}.md" in claude, f"{cursor.PLUGIN}/agents/{name}.md" in plugin, toml is not None)
+        skills = (f".claude/skills/{name}/SKILL.md" in claude, f".cursor/skills/{name}/SKILL.md" in shared, f".agents/skills/{name}/SKILL.md" in rendered)
+        inline = kind == "inline"
+        assert agents == (not inline,) * 3 and skills == (inline,) * 3, (name, kind, agents, skills)
+        assert inline or f'sandbox_mode = "{sandbox[kind]}"' in toml[1], (name, kind)
     assert 'prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden")' in rendered[".codex/rules/el-capitan.rules"][1]
+
+
+def test_reviewers_critics_and_the_probe_run_on_the_session_model() -> None:
+    """`model: inherit` on each persona, critic and the probe (Cursor's and Claude Code's frontmatter take it);
+    explorers and the layer map keep the harness default."""
+    from crew.lib.markdown import frontmatter
+
+    for agent in adapters.agents(ROOT):
+        judges = agent.stem.startswith(("reviewer-", "specwriter-")) and not agent.stem.endswith(("explorer", "layers"))
+        assert ((frontmatter(agent.read_text(encoding="utf-8"))[0] or {}).get("model") == "inherit") == judges, agent.stem
 
 
 @pytest.mark.parametrize("harness", adapters.IDS)

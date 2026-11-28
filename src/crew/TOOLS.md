@@ -121,7 +121,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `task_builder_report.py`: a builder's reply saved as its task's `REPORT.md` (a batch's part report; the `final` batch both), by the `capture-reply.sh` hook or `crew-task.py report save` (stdin); a report that fails `report-check` is saved with a `WARN` line in PROGRESS.md
 - `task_live.py`: the TUI's tokens of agents still running: transcripts modified in the last 15 minutes whose first user line names the task, read on from a per-file cache
 - `task_record_pr.py`: `crew-task.py record-pr`, the PR hook: the task of a `gh pr create` PR (from `gh pr view`), marked done, given the PR, or created minimal and DONE
-- `task_ship.py`: `crew-tool.py task-ship TITLE BODY_FILE BASE REPO [--task-dir T [--phase]]`, run in the task's recorded worktree (or the current checkout) after the owner's go. Exit 2 before anything runs when the task is not IMPLEMENTING, the worktree is missing, on another branch or of another repository, `mark-done` would refuse it (with `--phase`, only a review that does not cover HEAD counts), or the approved base and target differ from its own resolution. Then: stage (never an ignored file; an untracked or staged file named like a secret or over 1 MB stops it), commit (after scanning the added lines with the credential hook's pattern, `.claude/hooks/lib/token-patterns.ere`), merge the freshly fetched base, re-run the spec's `## Tests` commands (10 min each, 20 in all, every `CLAUDE*` variable unset, the process group killed on exit; files they leave stop it), push (never forced), open or reuse this head's open draft PR (`task_prs.branch_urls`), then `mark-done`, or with `--phase` (one PR of a program) `append_pr` with the task left IMPLEMENTING; each finished step appends `SHIP: <branch> <step> <value>` to PROGRESS.md and a re-run on that branch resumes at the first missing step or the first whose re-check fails (the PR's must still be OPEN), so a later phase on a new branch starts fresh
+- `task_ship.py`: `crew-tool.py task-ship --title T --body-file F --base B --repo R [--task-dir T [--phase]]`, run in the task's recorded worktree (or the current checkout) after the owner's go. Exit 2 before anything runs when the task is not IMPLEMENTING, the worktree is missing, on another branch or of another repository, `mark-done` would refuse it (with `--phase`, only a review that does not cover HEAD counts), or the approved base and target differ from its own resolution. Then: stage (never an ignored file; an untracked or staged file named like a secret or over 1 MB stops it), commit (after scanning the added lines with the credential hook's pattern, `.claude/hooks/lib/token-patterns.ere`), merge the freshly fetched base, re-run the spec's `## Tests` commands (10 min each, 20 in all, every `CLAUDE*` variable unset, the process group killed on exit; files they leave stop it), push (never forced), open or reuse this head's open draft PR (`task_prs.branch_urls`), then `mark-done`, or with `--phase` (one PR of a program) `append_pr` with the task left IMPLEMENTING; each finished step appends `SHIP: <branch> <step> <value>` to PROGRESS.md and a re-run on that branch resumes at the first missing step or the first whose re-check fails (the PR's must still be OPEN), so a later phase on a new branch starts fresh
 - `task_ship_checks.py`: what `ship` refuses to commit: untracked or staged files named like a secret or over 1 MB, and added lines matching the credential hook's pattern
 - `task_resolve.py`: task resolution: repo and branch to `.task-id`
 - `task_report.py`: rendering task state for `crew-ls.py`, the ISSUE, PR, PROGRESS, ACTIVITY and TOKENS cells, the 120-column fit, and `reconcile`
@@ -153,8 +153,8 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `review_coverage.py`: persona selection and coverage, package rules, the persist gates
 - `review_layers.py`: the layer map: validation, hunk references, per-layer reports
 - `review_consolidate.py`: the `consolidate` subcommand: grouping and `candidates.json`
-- `review_render.py`: rendered findings, generated sections, the degraded mark, `save-out` and provenance
-- `review_capture.py`: `expect` (a persona's, the probe's or a spec subagent's dispatch nonce and marker line) and `capture`, the subagent-stop hook (Claude Code and Cursor) that saves the reply, and `save-out --from-transcript`
+- `review_render.py`: rendered findings, generated sections, the degraded mark, the stored reply and provenance
+- `review_capture.py`: `expect` (a persona's, the probe's or a spec subagent's dispatch nonce and marker line) and `capture`, the subagent-stop hook (Claude Code and Cursor) that saves the reply
 - `review_transcript.py`: which file holds a stopped subagent's transcript, and the content-free diagnostic line when none does
 - `review_report.py`: `persist`: writing the report and gating it against the findings JSON
 - `review_records.py`: deferred and dropped records, the cost METRIC, the outcome journal
@@ -439,7 +439,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   everything fetched, and `--cursor` merges later pages into the same set and recounts them. A failed
   fetch exits nonzero with gh's message and prints no JSON, so `threads: []` always means the PR has
   no review threads.
-- **The reads have a verb; the writes stay literal.** `crew-tool.py pr-read view|diff|repo|issue`
+- **The reads have a verb; the writes stay literal.** `crew-tool.py pr-read --kind view|diff|repo|issue`
   answers the GitHub questions a prompt used to ask with `gh pr view`, `gh pr diff`, `gh repo view`, and
   `gh issue view` plus a `--jq` per call: `--fields a,b` returns those fields in the order asked (`--field
   record` prints them as one JSON object for `jq`), and `diff` passes the patch through unchanged. A field
@@ -449,7 +449,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `gh issue create`, `gh search`. A wrapper would hide the exact argv from the deny rules and
   the shell guard, which decide on the command text the caller wrote, so wrapping one turns a denial
   into a silent allow.
-- **A stage's setup is one call.** `crew-tool.py review-prepare MODE [--task-dir T] [--root R]
+- **A stage's setup is one call.** `crew-tool.py review-prepare --mode M [--task-dir T] [--root R]
   [--base REF] [--pr N --repo O/R] [--paths …] [--query Q] [--contract] [--compat]` writes the review
   directory, `diff.patch` (self: the fork point, or `merge-base(REF, HEAD)` with `--base` for a stacked
   branch, against the working tree; with no remote the base is `HEAD~1`, as for `repo-facts`.
@@ -461,8 +461,8 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `assemble.json` (`schema_version` 1) with the size gate (empty for a spine-sized diff; code modes
   only); the summary names the `recommended:` lenses. PR mode ignores `--task-dir`, and reads guidance only from a
   checkout whose repository name equals the PR's: the owner is not compared, deliberately, so a fork's
-  checkout counts. `crew-tool.py task-prepare implement --task-dir T [--where worktree|here] [--branch B]` and
-  `task-prepare spec --slug S [--bug] [--paths …]` do the same for crew implement (the batch plan first,
+  checkout counts. `crew-tool.py task-prepare --stage implement --task-dir T [--where worktree|here] [--branch B]` and
+  `task-prepare --stage spec --slug S [--bug] [--paths …]` do the same for crew implement (the batch plan first,
   then where the worker runs, the branch or worktree, `mark-implementing`, the stage metrics,
   `BASELINE.diff`, memory, `dispatch/builder*.md`, batched over 8 open tasks, never inside an atomic
   group; no lock, which the orchestrator writes at dispatch, after the bootstrap) and crew spec (the
@@ -472,7 +472,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   a `--branch` other than the checked-out feature branch, an unreadable atomic line, an unapproved
   spec, no `origin`), exit 2 otherwise.
 - **PR-head files come from one GraphQL query, not the tarball.** `prepare --mode pr` and
-  `crew-tool.py pr-read head --pr N --repo O/R --out DIR` ask `repository.object(expression:
+  `crew-tool.py pr-read --kind head --pr N --repo O/R --out DIR` ask `repository.object(expression:
   "<sha>:<path>")` for every changed path in one `gh api graphql` call (100 paths per call), the
   expressions passed as variables, against the head repository (a fork's own); the paths come from
   `gh pr diff` in both. Each text blob is written to `head/files/<path>`, apart from the index, so a
@@ -492,8 +492,8 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   depend on another checkout. Its ids, statuses, and lines match nightshift-pr-helper's
   `parseDiff`; that parity is what lets a crew review and a nightshift review of one PR cite the
   same `h1`.
-- `crew-tool.py review-dispatch <review-dir> <questions JSON> [--size-gate LINE]` (MCP: `questions` an
-  object keyed by lens) dispatches exactly the lenses that are its keys. It refuses, before writing
+- `crew-tool.py review-dispatch --review-dir D --questions <JSON> [--size-gate LINE]` (MCP: `questions`
+  an object keyed by lens) dispatches exactly the lenses that are its keys. It refuses, before writing
   anything, a key that is not a lens, a lens without 2 to 5 questions, a missing lens the mode requires
   (Code Quality and Adversarial in code modes), or a size gate passed when `prepare` wrote one or missing
   when it could not (a spine-sized diff); it writes the lenses as `selected`, their questions and the
@@ -523,12 +523,11 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `guidance_keep` (`{persona: [level-2 heading prefix]}`), `report` (its Unverified claims go to every
   persona), `slice`, `skip_personas` (`{persona: why}`), `selected` and `questions` (`{lens:
   [question]}`, both from the call, rendered last as `## Questions for this lens`).
-- **Evidence trail.** `crew-review-findings.py save-out` stores a persona's raw reply from stdin and a
+- **Evidence trail.** The capture hook stores a persona's raw reply and a
   `<persona>.provenance.json` (`harness`, `agent_id|null`, `model|null`, `time`, `sha256`); `persist`
   verifies the hash when the record exists and passes a review directory without one with
   `provenance: absent (legacy)` (tamper evidence applies to new reviews only). Fewer agents than lenses
-  is a `Degraded: 1 agent, N lenses` review capped at `WARN`. In Claude Code and Cursor the `capture-reply.sh`
-  hook calls the same writer: `expect` writes `<persona>.expect` (a nonce) and prints the
+  is a `Degraded: 1 agent, N lenses` review capped at `WARN`. `expect` writes `<persona>.expect` (a nonce) and prints the
   `crew-review-out:` marker the dispatch prompt carries; `capture` saves the reply when they match, records the
   nonce, keeps `.expect`, moves an earlier reply to the same marker to `<persona>.prev.md`, and leaves
   `<persona>.unanswered` beside a reply with no valid `crew-reply` block (`core/replies.py`: one record and one
@@ -537,8 +536,8 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   similarity) into a draft `candidates.json` that `normalize` reads unchanged: every original keeps its
   label, the representative carries `group_severity`, the others get `disposition: merged`, and hunk ids
   are resolved from file:line; it renders `report.md` from `consolidation.json` and persists it.
-  `normalize --files ... --repo R --head H` accepts a tracked file at `H` outside the diff as a
-  `non-hunk` anchor (untracked is rejected; `[blocking]` needs `line_read: true`).
+  A finding anchored outside `--files` is kept as `outside_diff`, never refused; in PR mode (`--pr`),
+  or `[blocking]` without `line_read: true`, it is capped at `[needs more info]`.
 - **Gates and cost.** `crew-verify.py` runs the repository's CI as its CI runs it, reading it from
   the BASE branch, by mirroring its `run:` steps. Passes are cached (`--no-cache` re-runs) by (tree
   hash, command, env, Node version); a failure is never replayed. The workflow is parsed by PyYAML, every scalar kept as written, and CI workflow `run:` steps are the source whenever the repo has CI, the
@@ -551,7 +550,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   "NOT VERIFIED" (exit 3, or 2 with `--strict`). It writes `gates.json` (`schema_version: 1`). `crew-task.py worktree pref|record` resolves where the
   worker runs (here by default) and records the one-time answer. `crew ls --watch [--interval N]`
   redraws the table (data from `ls_data.py`). The `AGENTS.md` settings (`gates`, `landing_bases`,
-  `worktree`, `verify`, `e2e`) are documented in `src/crew/AGENTS.md`. `crew-tool.py task-lock write|remove` owns
+  `worktree`, `verify`, `e2e`) are documented in `src/crew/AGENTS.md`. `crew-tool.py task-lock --action write|remove` owns
   `.crew-worker.lock` and `task-transition block` writes the `BLOCKED:` line `crew ls` shows. `crew-tool.py task-log --metric` accepts
   `stage_start stage=<implement|review>` and `stage_end stage=... tokens_reported=<n|unknown>` (tokens
   only as the harness reported them), prints the cost line, and `crew ls --cost` totals them ("One token
@@ -617,7 +616,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   owner are `task_progress.py` (above); `crew-tool.py task-log --step` writes a pipeline step only and
   refuses a status target or the stamp (exit 2). The integrity check (TAMPERED) catches any other write to it.
 - **METRIC lines** are append-only audit records for offline analysis, never parsed for gates or
-  transitions. Write one with `crew-tool.py task-log "$TASK_DIR" --metric <event> [key=value ...]`; it is
+  transitions. Write one with `crew-tool.py task-log --task-dir "$TASK_DIR" --metric <event> [key=value ...]`; it is
   stored as one JSON object (`schema_version`, `event`, the fields, counts as numbers) through
   `task_progress.append_metric`, and read back only through `task_progress.metric`, which also reads the
   `event key=value` lines tasks recorded before JSON.

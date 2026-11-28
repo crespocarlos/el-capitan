@@ -85,7 +85,7 @@ def test_builder_paths_skip_an_ambiguous_basename_and_fall_back_to_the_root(tmp:
     assert "Guidance collected for: ." in said and "root rule" in block, "nothing resolved: the root's guidance"
     block, said = guidance_for(tmp, [(1, False, "- [ ] T1: edit `a/index.ts`.")])
     assert "Guidance collected for: a." in said and "a rules" in block
-    shown = cli(CONTEXT, "guidance", "--json", "--kind", "resolver", "--root", str(tmp), str(tmp / "a" / "index.ts"))
+    shown = cli(CONTEXT, "guidance", "--json", "--kind", "resolver", "--root", str(tmp), "--paths", str(tmp / "a" / "index.ts"))
     assert shown.returncode == 0 and "AGENTS.md" in " ".join(json.loads(shown.stdout)["data"]["files"]), shown
 
 

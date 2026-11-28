@@ -108,6 +108,7 @@ RULES: dict[str, tuple[str, str]] = {
     "pipe-read-eof": ("python", "a while loop reading a subprocess pipe leaves on its read variable's end of file"),
     # lint_writing: what prompts, docs and tool sources say
     "removed-command-form": ("writing", "no prompt, doc, hook or tool names a removed command form"),
+    "tools-not-scripts": ("writing", "a review-flow prompt calls the crew tools, never an ~/.agent/bin script"),
     "docstring-length": ("writing", "a module docstring under src/crew is at most 6 lines"),
     "no-incident-narration": ("writing", "no docstring, comment or prompt narrates history (used to, N of M measured)"),
     # lint_docs: the README's generated blocks and the release files

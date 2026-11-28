@@ -136,11 +136,11 @@ def test_permission_rules() -> None:
     check("an ask rule on a task directory targets a file, not its whole tree",
           all(not r.endswith("/**") for r in ask_rules if ".agent/tasks" in r), ask_rules)
     task, tool = "~/.agent/bin/crew-task.py", "~/.agent/bin/crew-tool.py"
-    gates = (f"{tool} task-transition approve /tmp/t", f"{tool} task-transition done /tmp/t", f"{task} mark-done /tmp/t --force",
+    gates = (f"{tool} task-transition --move approve", f"{tool} task-transition --move done", f"{task} mark-done /tmp/t --force",
              f"{task} restore-status /tmp/t", f"{task} restore-status /tmp/t --accept note", f"{task} normalize-status")
     covered = [c for c in allow for command in gates if command == c or command.startswith(c + " ")]
     check("no allow rule covers Gate 1, Gate 2 or an owner move, so each prompts", not covered, covered)
-    routine = (f"{tool} task-transition implement", f"{tool} task-transition block", f"{tool} task-lock", f"{task} reconcile", f"{task} worktree")
+    routine = (f"{tool} task-transition --move implement", f"{tool} task-transition --move block", f"{tool} task-lock", f"{task} reconcile", f"{task} worktree")
     check("the routine moves and crew-review-findings.py are allowed one by one, not bin/*",
           all(name in allow for name in routine) and "~/.agent/bin/crew-review-findings.py" in allow
           and "~/.agent/bin/*" not in allow, [c for c in allow if "agent/bin" in c])
@@ -203,7 +203,7 @@ def test_settings_merge_task_directory(tmp: Path) -> None:
     undone = subprocess.run([sys.executable, "-c", unmerge, str(dest), str(home / ".agent/install-manifest.json"),
                              str(fragment(tmp))], capture_output=True, text=True, cwd=MERGE.parent)
     check("both keys merged beside the user's directory, and uninstall leaves only the user's",
-          merged.returncode == 0 and permissions["additionalDirectories"] == ["~/mine", f"{home}/.agent/tasks"]
+          merged.returncode == 0 and permissions["additionalDirectories"] == ["~/mine", f"{home}/.agent/tasks", f"{home}/.agent/reviews"]
           and "Edit(~/.agent/tasks/**)" in permissions["allow"] and undone.returncode == 0
           and json.loads(undone.stdout.splitlines()[-1]) == before["permissions"],
           (merged.stderr[-300:], permissions, undone.stdout[-300:], undone.stderr[-300:]))

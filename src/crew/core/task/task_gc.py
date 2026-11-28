@@ -2,7 +2,7 @@
 
 `~/.agent/config.json` holds `gc`, `doctor`, `ls` (`ls.repo`: the scope of `crew ls` without `--repo`) and `mcp`
 (server names doctor looks for, empty by default); an unset key takes its default. The policy: a DONE task's
-`artifacts/` after `artifacts_days`, the DONE task archived after `archive_days`, memory `.sessions` files after
+`artifacts/` and a `~/.agent/reviews/<repo>/<stamp>` review after `artifacts_days`, the DONE task archived after `archive_days`, memory `.sessions` files after
 `sessions_days` (never the review queue) and the hook logs' lines (`STATE_LOGS`), and the legacy `~/.agent/telemetry`.
 """
 
@@ -164,6 +164,10 @@ def plan(places: Places, policy: dict, now: float | None = None, notes: list[str
         if path.is_file() and not path.is_symlink() and path.name not in KEEP_SESSIONS and path.stat().st_mtime < cutoff:
             reason = f"session file older than {policy['sessions_days']} days"
             actions.append(Action("remove", path, reason, size_of(path)))
+    for review in sorted((places.agent / "reviews").glob("*/*")):
+        days = int((now - review.lstat().st_mtime) / DAY)
+        if review.is_dir() and not review.is_symlink() and days > policy["artifacts_days"]:
+            actions.append(Action("remove", review, f"review {days} days old (after {policy['artifacts_days']})", size_of(review)))
     telemetry = places.agent / "telemetry"
     if telemetry.exists() or telemetry.is_symlink():
         actions.append(Action("remove", telemetry, TELEMETRY_NOTICE, size_of(telemetry)))

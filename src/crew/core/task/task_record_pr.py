@@ -30,7 +30,7 @@ PR_URL = re.compile(GITHUB_PR_URL.pattern + r"(?![\d#/])")  # a whole PR URL: ne
 VIEW_FIELDS = "headRefName,headRepositoryOwner,headRepository,title"
 VIEW_TIMEOUT = 8.0
 CLOSED = ("DONE", "ABANDONED")
-MARK_DONE = "~/.agent/bin/crew-tool.py task-transition done {dir} --pr-url {url}"
+MARK_DONE = "~/.agent/bin/crew-tool.py task-transition --move done --task-dir {dir} --pr-url {url}"
 DEFAULT_NAMES = ("main", "master")  # the hook has no checkout of the task to read its default branch from
 
 

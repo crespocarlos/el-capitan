@@ -114,7 +114,7 @@ Omit `--label` flags when no label applies.
 **Update** (fetch existing body first, then merge with session content):
 
 ```bash
-~/.agent/bin/crew-tool.py pr-read issue --number N --repo OWNER/REPO --fields title,body
+~/.agent/bin/crew-tool.py pr-read --kind issue --number N --repo OWNER/REPO --fields title,body
 GH_PAGER=cat gh issue edit N --repo OWNER/REPO --body "$(cat <<'EOF'
 NEW_BODY
 EOF

@@ -67,7 +67,7 @@ Stages: spec, implement, review, commit, open-pr. Terminal: a draft PR, and `cre
 spec to `DONE`.
 
 Gate 1 is recorded on approval: `crew-specwriter` stops until you approve, then runs
-`crew-tool.py task-transition approve "$TASK_DIR"` to move the spec to `APPROVED`. Gate 2 is the push and PR
+`crew-tool.py task-transition --move approve --task-dir "$TASK_DIR"` to move the spec to `APPROVED`. Gate 2 is the push and PR
 creation in `crew-open-pr`, which shows the title, description, base, and target repository first.
 Autopilot chains between gates, never through them.
 

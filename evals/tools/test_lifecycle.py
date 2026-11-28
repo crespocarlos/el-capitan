@@ -55,7 +55,7 @@ def task(*arguments: str, cwd: Path | None = None, env: dict | None = None) -> s
 
 
 def step(directory: Path, text: str, env: dict | None = None) -> subprocess.CompletedProcess:
-    return cli(TOOL, "task-log", str(directory), "--step", text, env=env)
+    return cli(TOOL, "task-log", "--task-dir", str(directory), "--step", text, env=env)
 
 
 def ls(tasks: Path, *arguments: str) -> str:
@@ -503,7 +503,7 @@ def test_reconcile_hook(tmp: Path) -> None:
     check("the hook reports the hold, the ready to mark done with each PR and one command (the review checked against the task's "
           "branch, not the cwd's main), a PR open but not closable with its reason, the ready and the stalled task",
           all(line in out for line in ("spec-status: idle -> ON-HOLD", "spec-status: 2 ready to mark done: covered (#2), opened (#1)",
-                                       f"spec-status: close one with: ~/.agent/bin/crew-tool.py task-transition done {tasks / 'covered'} --pr-url {PR_ONE[:-1]}2",
+                                       f"spec-status: close one with: ~/.agent/bin/crew-tool.py task-transition --move done --task-dir {tasks / 'covered'} --pr-url {PR_ONE[:-1]}2",
                                        "spec-status: 1 PR open, not closable: behind (#3: the review does not cover the branch tip",
                                        "spec-status: 1 ready to open PR: ready", "spec-status: 1 stalled IMPLEMENTING: stuck"))
           and "review pass" not in out and status_of(tasks / "opened") == "IMPLEMENTING", out)
@@ -764,7 +764,7 @@ def test_lock_and_worktree(tmp: Path) -> None:
     lock = tree / ".crew-worker.lock"
 
     def locked(action: str) -> subprocess.CompletedProcess:
-        return cli(TOOL, "task-lock", action, str(tree), "T-123")
+        return cli(TOOL, "task-lock", "--action", action, "--tree", str(tree), "--task", "T-123")
 
     locked("write")
     locked("write")
@@ -931,7 +931,7 @@ def record_hook(tmp: Path, shape: str, command: str, output: str, branch: str, o
     ("DONE match", "claude", "gh pr create --fill", PR_NEW, "feat/d", "acme", {"shipped": "DONE"}, "shipped (DONE): recorded PR", True),
     ("reused branch: the open task wins", "claude", "gh pr create --fill", PR_NEW, "feat/reuse", "acme", {"reuse-new": "DONE"},
      "applied: reuse-new -> DONE", True),
-    ("two matches", "claude", "gh pr create --fill", PR_NEW, "feat/two", "acme", {}, f"crew-tool.py task-transition done {{tasks}}/twin-a --pr-url {PR_NEW}", True),
+    ("two matches", "claude", "gh pr create --fill", PR_NEW, "feat/two", "acme", {}, f"crew-tool.py task-transition --move done --task-dir {{tasks}}/twin-a --pr-url {PR_NEW}", True),
     ("failed create", "claude", "gh pr create --fill", "pull request create failed: GraphQL: No commits", "feat/h", "acme", {}, "", False),
     ("unrelated command", "claude", "git log --oneline", f"see {PR_NEW}", "feat/h", "acme", {}, "", False),
 ])
@@ -1177,14 +1177,18 @@ def test_gc_dry_run_then_apply(tmp: Path) -> None:
             os.utime(sessions / name, (now - 40 * 86400,) * 2)
     (agent / "telemetry").mkdir()
     (agent / "telemetry" / "raw.jsonl").write_text('{"command": "x"}\n', encoding="utf-8")
+    for stamp, days in (("20260101000000", 30), ("20261128000000", 1)):
+        (agent / "reviews" / "widgets" / stamp).mkdir(parents=True)
+        os.utime(agent / "reviews" / "widgets" / stamp, (now - days * 86400,) * 2)
     (agent / "config.json").write_text(json.dumps({"gc": {"artifacts_days": 10}}), encoding="utf-8")
     env = {"HOME": str(tmp), "CREW_MEMORY_DIR": None}
     before = tree(agent)
     planned = cli(TASK, "gc", "--json", env=env)
     selected = {(a["verb"], Path(a["path"]).relative_to(agent).as_posix()) for a in json.loads(planned.stdout)}
-    check("the dry run selects old DONE artifacts (config: 10 days), the 90-day DONE task, old session files and telemetry",
+    check("the dry run selects old DONE artifacts and reviews (config: 10 days), the 90-day DONE task, old session files and telemetry",
           selected == {("remove", "tasks/ancient/artifacts"), ("remove", "tasks/recent/artifacts"), ("archive", "tasks/ancient"),
-                       ("remove", "memory/.sessions/old.jsonl"), ("remove", "telemetry")} and tree(agent) == before, planned)
+                       ("remove", "memory/.sessions/old.jsonl"), ("remove", "telemetry"), ("remove", "reviews/widgets/20260101000000")}
+          and tree(agent) == before, planned)
     only = json.loads(cli(TASK, "gc", "--only", "telemetry", "--json", env=env).stdout)
     check("--only telemetry selects the telemetry alone", [a["path"] for a in only] == [str(agent / "telemetry")], only)
     applied = cli(TASK, "gc", "--apply", "--json", env=env)

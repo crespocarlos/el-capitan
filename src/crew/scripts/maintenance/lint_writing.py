@@ -42,7 +42,20 @@ REMOVED_FORMS = (
     (re.compile(r"crew-prune(?:\.py)?\b|\bprune_callers(?:\.py)?\b|\bcrew prune\b"), "`crew-lint.py --dead-code`"),
     (re.compile(r"\bcrew remember\b"), "`crew memory add`"),
     (re.compile(r"\.claude/hooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`evals/tools/test_hook_cases.py`"),
+    (  # a positional argument: every verb takes the MCP names as options
+        re.compile(r"crew-tool(?:\.py)?\s+(?:guidance|pr-read|review-[\w-]+|task-(?:transition|log|prepare|lock|ship)|mem-write)\s+(?=[\w\"$<{][^\s`]*\s)"),
+        "named options (`crew-tool.py VERB --help`)",
+    ),
 )
+# The review flow's prompts, which call the crew tools: no script command in them (Phase 5c widens this to every prompt).
+TOOLS_ONLY = (
+    ".cursor/agents/crew-reviewer.md",
+    ".cursor/agents/reviewer-*.md",
+    ".cursor/agents/references/reviewer-contract.md",
+    ".cursor/agents/crew-reviewer/references/auto-apply.md",
+    ".cursor/agents/crew-reviewer/references/pr-mode.md",
+)
+SCRIPT_COMMAND = re.compile(r"~/\.agent/bin/|\bcrew-[\w-]+\.(?:py|sh)\b")
 MAX_MODULE_DOCSTRING_LINES = 6
 # Phrases that narrate what code or a run once did, rather than state what holds now. A present
 # state of something outside the code ("a ref that no longer exists") is not narration, and neither
@@ -238,6 +251,16 @@ HARNESS_WORDS = re.compile(
     r"beforeShellExecution|afterShellExecution|subagentStop|SubagentStop|PreToolUse|PostToolUse|UserPromptSubmit)\b"
 )
 HARNESS_CODE = ("src/crew/**/*.py", ".claude/**/*.sh", ".claude/*.py", ".claude/hooks/lib/*.py", "install.sh")
+
+
+def lint_tools_not_scripts(root: Path) -> Findings:
+    """A script command in a prompt that calls the crew tools (`TOOLS_ONLY`): agents call tools, never scripts."""
+    found: Findings = []
+    for path in sorted({path for pattern in TOOLS_ONLY for path in root.glob(pattern)}):
+        text = path.read_text(encoding="utf-8")
+        hits = SCRIPT_COMMAND.finditer(text)
+        found += [(rel(root, path), line_no(text, hit.start()), "tools-not-scripts", f"`{hit.group(0)}`: call the crew tool (`crew_*`)") for hit in hits]
+    return found
 
 
 def lint_harness_knowledge(root: Path) -> Findings:

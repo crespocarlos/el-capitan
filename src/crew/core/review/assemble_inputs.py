@@ -332,7 +332,7 @@ def guidance_block(review_dir: Path, persona: str, config: RunConfig) -> tuple[s
     means the guidance step failed, not that there was none.
     """
     path = review_dir / "agent-context.json"
-    fix = "rerun crew-tool.py review-prepare from the reviewed repo's checkout (--root)"
+    fix = "rerun crew_review_prepare with root set to the reviewed repo's checkout"
     text = path.read_text(encoding="utf-8") if path.is_file() else None
     if text is None:
         raise ValueError(f"agent-context.json is missing: {fix}")

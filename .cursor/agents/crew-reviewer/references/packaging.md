@@ -89,5 +89,5 @@ first. A PR review appends excerpts from `head/files/` ([PR review mode](pr-mode
 
 ## The reply marker
 
-Each prompt `review-dispatch` and `review-finish` return already opens with its marker line: send it
-unchanged. With a task, add `crew-task: <TASK_DIR>` as the next line, so the hook records usage.
+Each prompt `crew_review_dispatch` and `crew_review_finish` return opens with its marker line (and,
+with a task, the `crew-task:` line the hook records usage by): send it unchanged.

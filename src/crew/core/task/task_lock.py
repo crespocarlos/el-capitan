@@ -2,7 +2,7 @@
 
 `<tree>/.crew-worker.lock` holds `task=<id>` and integer `started=<epoch>` (read by the bash guard
 `guard/shell.sh` worker-tree rule, stale after its `STALE_SECONDS`), excluded through `.git/info/exclude`. The orchestrator
-writes it (`crew-tool.py task-lock write <tree> <id>`), the builder removes it, `read_locks` reads it for `crew ls --json`
+writes it (`crew-tool.py task-lock --action write --tree <tree> --task <id>`), the builder removes it, `read_locks` reads it for `crew ls --json`
 and the TUI; another task's live lock refuses both (`worker_tree`). `blocked` appends one BLOCKED line `crew ls` shows.
 """
 
