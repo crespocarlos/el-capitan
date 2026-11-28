@@ -3,7 +3,7 @@
   "name": "Cursor app",
   "live": "verified",
   "plugin": ".cursor/plugins/local/el-capitan",
-  "paths": [".cursor/plugins/local/el-capitan/"],
+  "paths": [".cursor/plugins/local/el-capitan/", ".cursor/mcp.json"],
   "events": {
     "session_start": {"native": "sessionStart"},
     "prompt_submit": {"fallback": "none: beforeSubmitPrompt cannot add context, so the per-turn anchor is not shown"},
@@ -30,5 +30,5 @@
     "inline": "read and run in the main session"
   },
   "max_turns": {"fallback": "none: Cursor enforces no turn cap; maxTurns is advisory"},
-  "mcp": {"fallback": "subagents inherit every MCP tool; a read-only agent's prompt names the servers it may call (references/lookups.md)"}
+  "mcp": {"fallback": "crew and crew-ops in ~/.cursor/mcp.json; subagents inherit every MCP tool, so a read-only agent's prompt names the servers it may call (references/lookups.md: crew, never crew-ops)"}
 }

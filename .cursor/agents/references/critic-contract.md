@@ -7,7 +7,7 @@ reference; this file sets evidence, budget and output, and wins where the two di
 ## Evidence
 
 Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
-A lookup note it asks for goes on its own line directly before the `Verdict:` line.
+A lookup note it asks for goes on its own line directly before the block.
 
 Verify the spec's claims against evidence, and flag a claim you could not verify instead of assuming
 it; before an absence claim (no guard, no criterion, no such function), search and read where it
@@ -34,16 +34,17 @@ yours; a run that stops on the limit hands the specwriter nothing.
 
 ## Output
 
-Group findings by severity (**Critical**, **Important**, **Consider**), omitting an empty level. Each
-finding uses this shape, with the reference your critic file names:
+Close the critique with one `crew-reply` JSON block, nothing after it. The spec writer reads the
+block alone; with no valid block the critique is pending, not an approval:
 
+```crew-reply
+{"verdict": "revisit", "findings": [{"severity": "important", "reference": "Task 3", "summary": "one line",
+  "explanation": "2 sentences max: the failure scenario, or for consider its cost", "fix": "1 sentence"}]}
 ```
-**<reference>** — <one-line summary>
 
-<explanation: 2 sentences max — the failure scenario, or for Consider its cost>
-
-<fix: 1 sentence>
-```
+`severity` is `critical`, `important` or `consider`. `verdict` is `proceed` (nothing critical or
+important), `revisit`, or `blocked` (a critical finding). Under the turn budget, name what you left
+unverified in prose.
 
 **The reference is where the fix lands:** name the criterion, task or section whose text must
 change, and quote it, not a sentence that only motivates the flaw.
@@ -56,9 +57,5 @@ alone does not say what goes wrong. When you cannot state one, the fix is the qu
 A finding that proposes new protection follows [reviewer-contract.md](reviewer-contract.md) "Labels",
 with Consider where it says `[nit]`.
 
-Zero findings is a valid outcome. **At most 5 findings across all levels**: surface only what would
-cause a real implementation problem, and never append one-liners for the findings you cut.
-
-**End with one outcome line.** `Verdict: N finding(s)` after the findings, and `Verdict: 0
-finding(s)` for a clean pass. A reply without the line is treated as incomplete, not as approval. Under the
-turn budget the line reads `Verdict: N finding(s), M unverified` and the names follow it.
+Zero findings (`[]`) is a valid outcome. **At most 5 findings across all levels**: surface only what
+would cause a real implementation problem, and never append one-liners for the findings you cut.

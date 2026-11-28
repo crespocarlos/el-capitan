@@ -44,33 +44,24 @@ the attempt limit. A leftover file is the run's own defect, and the compare is w
 
 ## What you return
 
-Evidence, one block per claim:
+For people, per claim: what the observation settles and what it does not, since a probe covers the
+case it built, not the workflow around it. Then end the reply with one fenced `crew-reply` block,
+nothing after it, one result per claim, `claim` its number as it arrived:
 
-- the claim, quoted as it arrived;
-- the command you ran, verbatim and re-runnable;
-- the observed output, verbatim — the failing assertion, the printed value, the error text;
-- one line on what the observation settles and what it does not, since a probe covers the case it
-  built, not the workflow around it;
-- the outcome: `confirmed`, `refuted`, or `inconclusive`.
-
-Use `inconclusive` when the artifact ran but did not answer the question, and say why. A claim you
-could not probe at all still gets a block — name what stopped it and the change that would unblock
-it — and it carries no outcome, so the orchestrator records no `probe` for it. Never report the output
-of a probe that did not execute, and never dress a guess as a measurement — the orchestrator sets a
-score from your output, so an invented one is worse than no probe.
-
-**Close the report with the tree check, always.** One final block, outside the per-claim list:
-
-```
-Tree: before <the porcelain reading taken before the first probe>
-Tree: after  <the reading taken after the last deletion>
-Tree: clean | did not restore: <paths>
+```crew-reply
+{"results": [{"claim": 1, "command": "<verbatim, re-runnable>", "observed": "<verbatim output>",
+  "outcome": "confirmed"}], "tree": "clean", "dirty": []}
 ```
 
-`clean` means the two readings are byte-identical. When they differ, say `did not restore`, list the
-leftover paths, and say whether you deleted them and the deletion failed or you never found them. The
-orchestrator surfaces that line to the user, so this is the only way a probe that dirtied the working
-tree reaches anyone who can act on it.
+`outcome` is `confirmed`, `refuted`, `inconclusive` (the artifact ran but did not answer, and you say
+why), or `unprobed` (it could not run: `observed` names what stopped it and the change that would
+unblock it). Never report the output of a probe that did not execute, and never dress a guess as a
+measurement: `review-finish` sets each score from your block, so an invented one is worse than none.
+
+**The tree check, always:** take the porcelain reading before the first probe and after the last
+deletion. `tree` is `clean` when they are byte-identical, else `did not restore`, with the leftover
+paths in `dirty` and, in prose, whether the deletion failed or you never found them. The orchestrator
+surfaces that to the user, the only way a probe that dirtied the tree reaches anyone who can act on it.
 
 ## Scope
 

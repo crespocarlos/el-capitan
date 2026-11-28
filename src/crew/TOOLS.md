@@ -159,11 +159,10 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `review_report.py`: `persist`: writing the report and gating it against the findings JSON
 - `review_records.py`: deferred and dropped records, the cost METRIC, the outcome journal
 - `review_workspace.py`: where a review writes, and the content manifest of what it read
-- `review_pr_reads.py`: the read half of `crew-pr-actions.py`: running and printing PR, repo, issue and thread reads
-- `review_pr_plan.py`: the write half: the `gh` mutation plan, `comments` and `check-map`
+- `review_pr_reads.py`: `crew-tool.py pr-read`: PR, diff, repo, issue, review-thread and PR-head reads
+- `review_pr_plan.py`: the write half: the `gh` mutation plan and `comments`
 - `review_cli.py`: the `crew-review-findings.py` subcommand definitions
 - `review_prepare.py`: `prepare`, a review's setup in one call for every mode
-- `review_dispatch_stats.py`: `dispatch-bytes` (bytes, guidance and shared prefix per prepared dispatch prompt) and `cache-report` (one review run's cache counts per persona above the first persona's, and its wall time)
 - `review_head.py`: a PR's changed files at its head SHA, one GraphQL call per 100 paths, under `head/files/`
 - `review_hunks.py`: the hunk artifacts `crew-review-hunks.py` and `prepare` write
 - `assemble_inputs.py`: what each reviewer package reads: config, personas, header, prior round
@@ -260,7 +259,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 | `crew-evals-inspect.py` | JSON always (needs Elasticsearch) | `--limit`, `--max-chars` |
 | `crew-evals-compare.py` | tables; JSON for `diagnose --json` | — |
 | `crew-worktree.py` | the path, or JSON with `--json` | `--max-chars` |
-| `crew-pr-actions.py` | a plan or the threads as JSON | — |
+| `crew-pr-actions.py` | a plan, or gh's answer with `--execute` | — |
 | `crew-tool.py` | the envelope: text, `--json`, or one field bare with `--field` | `--max-chars` (task-context) |
 | `crew-task.py`, `crew-verify.py` | human text (`crew-verify.py` also writes a JSON result; `crew-task.py gc --json` lists the selected paths, each archived one with its tarball under `--apply`) | — |
 
@@ -278,12 +277,14 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `agents-inherit-tools` checks each agent's `tools:` line against its class in `lint_prompts.py`
   (`src/crew/AGENTS.md`, "Authoring agent and skill files").
 - **`crew-tool.py` is the one agent surface** (`tools/`): each verb is a typed core function (`core/task/api.py`,
-  `review_prepare`, `assemble_build`, `review_consolidate`, `review_report`, `review_pr_reads`, `memory_search`,
-  `memory_add`) returning a dataclass or raising `lib/errors.ToolError` with an enumerated `code`; the command line
-  is built from its signature, so an MCP server can register the same functions. Each answers `{v, ok, data |
+  `review_prepare`, `review_flow`, `review_report`, `review_pr_reads`, `memory_search`, `memory_add`) returning
+  a dataclass or raising `lib/errors.ToolError` with an enumerated `code`; the command line is built from its
+  signature, and `crew-mcp.py` registers the same functions on the official MCP SDK: `crew` serves the reads,
+  `crew-ops` the moves (each `VERBS` entry names its class), each reporting the revision install recorded and
+  refusing a call once a later install recorded another. Every adapter registers both; a read-only agent is granted `crew` only. Each answers `{v, ok, data |
   error:{code, step, message, hint}, warnings}` (`v` versions the records too); an argparse error is one line,
-  exit 2. Reads: `task-context`, `task-list`, `repo-facts`, `pr-read`, `mem-recall`, `guidance`,
-  `review-prepare`. Moves: `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only
+  exit 2. Reads: `task-context`, `task-list`, `repo-facts`, `pr-read`, `mem-recall`, `guidance`. Moves:
+  `review-prepare`, `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only
   move), `task-log`, `task-prepare`, `task-lock`, `task-ship`, `review-dispatch`, `review-finish`,
   `review-record-outcome`, `mem-write`. The worker-tree rule lives in `task_lock.worker_tree` (lock write and
   remove, the implement move, ship); the credential scan in `task_ship`.
@@ -382,15 +383,12 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `crew-review-findings.py comments --review-dir <dir> [--findings <f>] [--head <sha>]` writes
   `comments.md`, one paste-ready body per anchored finding, from the `comment` field each record
   carries. It exits 1 naming every finding still missing a body, so a partial file never reads as the
-  whole set. `persist --mode pr` writes the same file itself and reports its path, warning rather than
-  failing when a body is missing, because the report is valid without it. Nothing in either path
-  calls `gh`: posting is external state the user asks for separately. `persist` also records
-  `dropped` findings in `DROPPED.md` beside the deferred ones, because a finding cut for the nit
-  budget was otherwise invisible to the reviewer who raised it.
-- `crew-review-findings.py check-map <reply> [--output layers.json]` parses a `reviewer-layers` reply
-  before anything packages it: exactly one fenced `json` block, valid JSON, a `layers` array. A stray
-  comma inside the fence is otherwise reported by the coverage gate only after every persona has run,
-  or hidden entirely when the block is hand-repaired before writing.
+  whole set. `review-finish` in PR mode writes the same file itself and reports its path, warning
+  rather than failing when a body is missing. Nothing in either path calls `gh`: posting is external
+  state the user asks for separately. It also records `dropped` findings in `DROPPED.md` beside the
+  deferred ones.
+- `crew-tool.py review-dispatch` validates `layers.reply.md` (the `reviewer-layers` block) into
+  `layers.json` and refuses a map that leaves a hunk out, before any persona runs.
 - `crew-tool.py review-record-outcome` appends one JSONL record per decision `crew review address`
   makes; `outcomes --review-dir <dir> --acted <id> …` reads them back and exits 1 naming any acted
   finding with no record, which is what fails a summary that skipped one. `outcome --confidence N
@@ -403,16 +401,13 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   (`<review>/outcomes.jsonl` and `<task>/review/outcomes.jsonl`) because the path follows the
   directory the caller named, so both are read; a relative `review_dir` resolves against its own
   journal.
-- `crew-review-findings.py persist --files` records the reviewed paths and gates evidence against them;
-  it deliberately does not compare that list with the diff. `persist` runs in three modes with no
-  single base ref, so inferring one would be wrong more often than right. Tree identity is carried by
-  `--head` instead: the done move (`task_gates.mark_done`) refuses unless the reviewed commit is an ancestor of HEAD. In PR
-  mode `--head` is the GitHub head SHA, which the local checkout never fetches, so `persist` records
-  it without a local existence check and requires it explicitly. A PR review is never a valid
-  `mark-done` ancestor and `persist` rejects PR artifacts under a task directory.
+- `review-finish` records the reviewed paths and gates evidence against them, never against the diff.
+  Tree identity is the reviewed head: the done move (`task_gates.mark_done`) refuses unless it is an
+  ancestor of HEAD. In PR mode it is the GitHub head SHA, recorded without a local check, and PR
+  artifacts under a task directory are refused.
 - `crew-review-findings.py spec-context --persona <name> SPEC.md` prints the spec one persona's package
   carries (rule: "Spec in every code-mode package" in `context-tiers.md`).
-  `check-packages --review-dir <task>/review/<ts> --personas <names>` rejects written `.in.md`
+  `review-dispatch` (its package check) rejects written `.in.md`
   packages that break that rule, embed filename-generated hunks, or (spec and idea modes, composed by hand)
   lack the second contract part's `## Finding things in the codebase`, and reports any check it skipped
   for a missing `SPEC.md` or `hunks.json`; `persist` runs it only for a directory holding
@@ -482,7 +477,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   a `--branch` other than the checked-out feature branch, an unreadable atomic line, an unapproved
   spec, no `origin`), exit 2 otherwise.
 - **PR-head files come from one GraphQL query, not the tarball.** `prepare --mode pr` and
-  `crew-pr-actions.py head --pr N --repo O/R --out DIR` ask `repository.object(expression:
+  `crew-tool.py pr-read head --pr N --repo O/R --out DIR` ask `repository.object(expression:
   "<sha>:<path>")` for every changed path in one `gh api graphql` call (100 paths per call), the
   expressions passed as variables, against the head repository (a fork's own); the paths come from
   `gh pr diff` in both. Each text blob is written to `head/files/<path>`, apart from the index, so a
@@ -496,7 +491,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `package.diff` (the diff persona packages embed, generated files' hunks collapsed to one note),
   numbering every hunk `h1`, `h2`, … in diff order, including one synthetic hunk for a file with no
   textual change (binary, rename-only, mode change). It owns the ids: the persona Reading map and
-  `crew-review-findings.py coverage` share them. `hunks.md` carries index plus bodies for the
+  the `review-dispatch` coverage check share them. `hunks.md` carries index plus bodies for the
   layer-mapping pass; `hunks.index.md` is the index alone, for a persona package that already holds
   the diff. Self-contained by design — hunk parsing is project-agnostic, so it must not
   depend on another checkout. Its ids, statuses, and lines match nightshift-pr-helper's
@@ -517,7 +512,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - **Assembly decisions.** `review-dispatch` skips a persona that cannot apply (today Prompt
   Quality, when no changed path is a prompt, agent, skill, rule or a prompt embedded in code such as
   `**/prompts/*.md`, and no `prompt_files` were named) and records the skip, with its reason, in
-  `manifest.json` under `personas` (merged, so `prior-review` keeps writing the keys it reads); it also
+  `manifest.json` under `personas` (merged, so `prepare`'s content keys stay); it also
   prints a per-persona size report. `"slice": true` in `assemble.json` (needs `layers.json`) narrows only
   product-flow and code-quality to their primary layers plus a caller and callee closure, and refuses to
   slice when a hunk would reach no package; adversarial and architecture always get the whole diff.
@@ -527,7 +522,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   the local index), `size_gate`, `consumers` (`[path, start, end, label]`), `prompt_files`,
   `guidance_keep` (`{persona: [level-2 heading prefix]}`), `report` (its Unverified claims go to every
   persona), `slice`, `skip_personas` (`{persona: why}`), `selected`, and `questions` (`{persona:
-  [question]}`, rendered last as `## Questions for this lens`; `check-packages` requires 2 to 5 per package).
+  [question]}`, rendered last as `## Questions for this lens`; `review-dispatch` requires 2 to 5 per package).
 - **Evidence trail.** `crew-review-findings.py save-out` stores a persona's raw reply from stdin and a
   `<persona>.provenance.json` (`harness`, `agent_id|null`, `model|null`, `time`, `sha256`); `persist`
   verifies the hash when the record exists and passes a review directory without one with
@@ -536,11 +531,12 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   hook calls the same writer: `expect` writes `<persona>.expect` (a nonce) and prints the
   `crew-review-out:` marker the dispatch prompt carries; `capture` saves the reply when they match, records the
   nonce, keeps `.expect`, moves an earlier reply to the same marker to `<persona>.prev.md`, and leaves
-  `<persona>.unanswered` beside a reply that answers nothing. `consolidate --review-dir D` only GROUPS
-  candidates (`raw-candidates.json`; identical file and overlapping `line`..`line_end`, never title
+  `<persona>.unanswered` beside a reply with no valid `crew-reply` block (`core/replies.py`: one record and one
+  validator per agent kind). `review-finish` builds the candidates from the blocks, then only GROUPS
+  them (`raw-candidates.json`; identical file and overlapping `line`..`line_end`, never title
   similarity) into a draft `candidates.json` that `normalize` reads unchanged: every original keeps its
   label, the representative carries `group_severity`, the others get `disposition: merged`, and hunk ids
-  are resolved from file:line. `consolidate --render` writes `report.md` from `consolidation.json`.
+  are resolved from file:line; it renders `report.md` from `consolidation.json` and persists it.
   `normalize --files ... --repo R --head H` accepts a tracked file at `H` outside the diff as a
   `non-hunk` anchor (untracked is rejected; `[blocking]` needs `line_read: true`).
 - **Gates and cost.** `crew-verify.py` runs the repository's CI as its CI runs it, reading it from
@@ -636,7 +632,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `agent_id`, and only an agent's latest entry counts, so a resumed agent's stops are not added up.
   `started=` is the dispatch (the transcript's first timestamp; Cursor: the stop less `duration_ms`), and
   `first_input`, `first_cache_read`, `first_cache_write` are the first call's counts;
-  `crew-review-findings.py cache-report` prints them per persona of one review run, each first cache
+  `scripts/dev/dispatch_stats.py cache-report` prints them per persona of one review run, each first cache
   read above the first persona's own, and the run's wall time.
   `task_progress.agent_ends` is the one attribution both views use: an entry belongs to the stage of
   the `stage_start` before it (else `other`). A transcript with no usage field records nothing.

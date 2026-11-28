@@ -113,11 +113,13 @@ def hooks(checkout: Path, harness: str = ID) -> dict:
 
 
 def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
-    """The plugin: its manifest, the rules, the agents and the hooks."""
+    """The plugin: its manifest, the rules, the agents and the hooks; the MCP servers in ~/.cursor/mcp.json, which the
+    app and the CLI both read."""
     plugin = {"name": "el-capitan", "description": "el-capitan: spec-driven agentic engineering pipeline", "version": "0.0.0"}
     found = {
         f"{PLUGIN}/.cursor-plugin/plugin.json": ("file", json.dumps(plugin, indent=2) + "\n"),
         f"{PLUGIN}/hooks/hooks.json": ("file", json.dumps(hooks(checkout), indent=2) + "\n"),
+        ".cursor/mcp.json": ("servers", adapters.crew_servers(home)),
     }
     found.update({f"{PLUGIN}/rules/{rule.name}": ("link", str(rule)) for rule in adapters.rules(checkout)})
     found.update(adapters.agent_entries(checkout, home, f"{PLUGIN}/agents"))

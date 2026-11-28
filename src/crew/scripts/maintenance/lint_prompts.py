@@ -176,9 +176,6 @@ MODEL_INVOCABLE_SKILLS = {"crew-evals", "spec-writing", "prompt-authoring"}
 # A YAML comment, so the source line is a valid list of the native tools until install renders it.
 MCP_PLACEHOLDER = "  # {{mcp_servers}}"
 READONLY_AGENT_TOOLS = ("Read", "Grep", "Glob")
-# crew-pr-resolver is told never to edit, push or post; Bash (kept for `gh` reads and probes) makes that an
-# instruction, not a deny.
-RESOLVER_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Bash")
 # reviewer-probe writes one throwaway artifact and runs it; with Bash, "no edit outlives the run" is likewise
 # an instruction, not a deny.
 PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
@@ -187,7 +184,6 @@ PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
 # refuses to dispatch them), so `readonly`, a subagent-only field, never applies (None). Every other agent
 # is (True, READONLY_AGENT_TOOLS).
 AGENT_CLASSES: dict[str, tuple[bool | None, tuple[str, ...] | None]] = {
-    "crew-pr-resolver": (True, RESOLVER_AGENT_TOOLS),
     "reviewer-probe": (False, PROBE_AGENT_TOOLS),
     "crew-builder": (False, None),
     "crew-reviewer": (None, None),
@@ -291,7 +287,7 @@ def lint_agent_readonly(root: Path) -> Findings:
                     1,
                     "missing-readonly",
                     "set readonly: true, or give the agent a class in AGENT_CLASSES in lint_prompts.py "
-                    "(READONLY_AGENT_TOOLS, RESOLVER_AGENT_TOOLS, PROBE_AGENT_TOOLS, or None to inherit) with a reason",
+                    "(READONLY_AGENT_TOOLS, PROBE_AGENT_TOOLS, or None to inherit) with a reason",
                 )
             )
         tools_line = TOOLS_LINE.search(block)  # read as text: its `# {{mcp_servers}}` comment is part of the contract

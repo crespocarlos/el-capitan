@@ -80,7 +80,7 @@ def read_pr_actions(arguments: list[str]) -> tuple[int, str]:
         add_read_parser(commands, command)
     try:
         args = parser.parse_args(arguments)
-        done = gh(*read_argv(args.command, args), timeout=45)
+        done = gh(*read_argv(args.command, args.repo, getattr(args, "pr", None), fields=args.field), timeout=45)
     except (OSError, subprocess.SubprocessError, SystemExit):
         return 1, ""
     return done.returncode, done.stdout

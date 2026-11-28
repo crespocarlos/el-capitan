@@ -1,18 +1,20 @@
-"""PR, repository, issue, and review-thread facts: `crew-tool.py pr-read` and `crew-pr-actions.py fetch`.
+"""PR, repository, issue, review-thread and PR-head facts: `crew-tool.py pr-read` (the `crew` MCP server's
+`crew_pr_read`), so a read-only agent reads GitHub without a shell.
 
-`pr_read` returns the fields asked for; `threads` prints a flat object (`pageInfo`, `threads`, three
-counts). A field gh did not return is absent; a failed call raises with gh's stderr, and a failed thread
-fetch prints no JSON, so empty never means failed.
+`pr_read` returns the fields asked for; `threads` is a flat object (`pageInfo`, `threads`, three counts) over every
+page; `head` writes the changed files at the head (`review_head`). A field gh did not return is absent; a failed call
+raises with gh's stderr, so empty never means failed.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
-import sys
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
+from crew.lib.clock import utc_stamp
 from crew.lib.errors import ToolError
 from crew.lib.gh_reads import ALIASES, DEFAULT_FIELDS, field_list, flag, read_argv
 from crew.lib.git import gh
@@ -34,21 +36,29 @@ class PrRecord:
     diff: str = ""
 
 
-def pr_read(kind: Literal["view", "diff", "repo", "issue"], repo: str = "", pr: int = 0, number: int = 0, fields: str = "") -> PrRecord:
-    """A PR, its diff, a repository or an issue, read through gh; a field gh did not return is absent.
+def pr_read(
+    kind: Literal["view", "diff", "repo", "issue", "threads", "head"], repo: str = "", pr: int = 0, number: int = 0, fields: str = "", out: str = ""
+) -> PrRecord:
+    """A PR, its diff, its review threads or its head files, a repository or an issue, read through gh.
 
     Args:
-        kind: view (a PR), diff (its patch), repo (a repository) or issue
-        repo: OWNER/REPO (default: the checkout's)
+        kind: view (a PR), diff (its patch), threads (every review thread), head (the changed files at the head), repo or issue
+        repo: OWNER/REPO (default: the checkout's; threads and head need it)
         pr: the PR number (default: the current branch's)
         number: the issue number (issue)
-        fields: comma-separated gh JSON fields (view, repo, issue)
+        fields: comma-separated gh JSON fields (view, repo, issue); a field gh did not return is absent
+        out: head: the directory to write `files/` and `index.json` under (default: a new temporary one)
     """
     if kind == "issue" and not number:
         raise ToolError("usage", "issue needs --number", "arguments", exit=2)
+    if kind in ("threads", "head") and not ("/" in repo and pr):
+        raise ToolError("usage", f"{kind} needs --repo OWNER/REPO and --pr", "arguments", exit=2)
+    if kind == "threads":
+        return PrRecord(kind, review_threads(repo, pr))
+    if kind == "head":
+        return PrRecord(kind, head_files(repo, pr, Path(out) if out else Path(tempfile.mkdtemp(prefix="crew-pr-head-"))))
     names = field_list(fields or DEFAULT_FIELDS.get(kind, ""))
-    asked = argparse.Namespace(repo=repo, pr=pr or None, number=number, field=names, name_only=False)
-    result = gh(*read_argv(kind, asked))
+    result = gh(*read_argv(kind, repo, pr or None, number, names))
     if result.returncode:
         raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", f"pr {kind}", "check `gh auth status` and the repo", result.returncode)
     if kind == "diff":
@@ -99,22 +109,39 @@ def one_page(command: list[str], cursor: str | None) -> dict:
     return page_of(payload)
 
 
-def threads(command: list[str], cursor: str | None) -> int:
-    """Every page from `cursor` on, merged, flat, with the counts taken over the whole set."""
+def review_threads(repo: str, pr: int) -> dict:
+    """Every page of the PR's review threads, merged and flat, with the counts over the whole set (at most `MAX_PAGES`;
+    `pageInfo.hasNextPage` says more were left). The resolver's first read, so its run starts here (`runs.jsonl`)."""
+    from crew.core.review.review_pr_plan import default_query, query_command, repository
+    from crew.lib.runs import append_run
+
+    owner, name = repository(repo)
+    command, cursor = query_command(default_query(), owner, name, pr, None)[1:], None
+    append_run(f"resolve {repo}#{pr}@{utc_stamp()}", "start", kind="resolve", target=f"{repo}#{pr}")
     merged: list[dict] = []
     more, pages = True, 0
-    while more:
+    while more and pages < MAX_PAGES:
         try:
             page = one_page(command, cursor)
         except ReadError as error:
-            print(f"pr-actions: {error}", file=sys.stderr)
-            return 1
+            raise ToolError("gh", str(error), "pr threads", "check `gh auth status` and the repo") from error
         merged.extend(page.get("nodes") or [])
         info = page.get("pageInfo") or {}
         more, pages = bool(info.get("hasNextPage")), pages + 1
         cursor = info.get("endCursor") or cursor
-        if more and pages >= MAX_PAGES:
-            print(f"pr-actions: stopped after {MAX_PAGES} pages with more threads left; resume with --cursor {cursor}", file=sys.stderr)
-            break
-    print(json.dumps({"pageInfo": {"hasNextPage": more, "endCursor": cursor}, "threads": merged, **tally(merged)}, indent=2))
-    return 0
+    return {"pageInfo": {"hasNextPage": more, "endCursor": cursor}, "threads": merged, **tally(merged)}
+
+
+def head_files(repo: str, pr: int, out: Path) -> dict:
+    """Every changed file at the PR's head SHA under `out/files`: the head, the changed paths, the head again (a push
+    in between refuses), then one GraphQL call per 100 paths; the index `review_head` writes, with `out`."""
+    from crew.core.review.review_head import changed_paths, fetch_head, pr_head
+
+    try:
+        found = pr_head(repo, pr)
+        paths = changed_paths(repo, pr)
+        if pr_head(repo, pr)["sha"] != found["sha"]:
+            raise ToolError("gh", "the PR moved while its paths were read", "pr head", "read it again")
+        return {**fetch_head(found["head_repo"], found["sha"], paths, out), "out": str(out.resolve())}
+    except (RuntimeError, ValueError, OSError) as error:
+        raise ToolError("gh", str(error), "pr head", "check `gh auth status` and the repo") from error

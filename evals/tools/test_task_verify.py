@@ -550,10 +550,9 @@ REPORT = """## Implementation Report
 **Tasks:** 2/2 passed
 
 ### Quality gates
-knip exit=1 (prose for people: only the JSON block below is read)
+knip exit=1 (prose for people: only the block below is read)
 
-### Report data
-```json
+```crew-reply
 {data}
 ```
 """
@@ -565,19 +564,18 @@ OLD_REPORT = "## Implementation Report\n\n**Tasks:** 1/1 passed\n\n### Quality g
 
 
 def report_text(**data: object) -> str:
-    return REPORT.format(data=json.dumps({"schema_version": 1, "gates": GATES, "unverified_claims": [CLAIM], **data}))
+    tasks = {"passed": 2, "total": 2}
+    return REPORT.format(data=json.dumps({"schema_version": 1, "tasks": tasks, "gates": GATES, "unverified_claims": [CLAIM], **data}))
 
 
 # (case, report text, extra arguments, gates JSON or None, exit code, text the output must carry)
 REPORT_CASES = (
-    ("Report data that matches the verify result passes", report_text(), (), REPORT_GATES, 0, "report-check: ok"),
-    ("Report data gates that differ from the verify result fail", report_text(gates=GATES[:1]), (), REPORT_GATES, 1, "differ from the verify result"),
+    ("a block that matches the verify result passes", report_text(), (), REPORT_GATES, 0, "report-check: ok"),
+    ("gates that differ from the verify result fail", report_text(gates=GATES[:1]), (), REPORT_GATES, 1, "differ from the verify result"),
     ("an empty claim list is valid", report_text(unverified_claims=[]), (), REPORT_GATES, 0, ""),
-    ("an unverified claim with no verify command fails", report_text(unverified_claims=[{"claim": "x"}]), (), REPORT_GATES, 1, "verify command"),
-    ("a report with no Report data block fails strictly", OLD_REPORT, (), None, 1, "schema_version"),
-    ("a Report data block that is not JSON fails", REPORT.format(data="not json"), (), REPORT_GATES, 1, "schema_version"),
-    ("an old report parses in lenient mode", OLD_REPORT, ("--lenient",), None, 0, ""),
-    ("a gates JSON that exists is compared even in a lenient run", OLD_REPORT, ("--lenient",), REPORT_GATES, 1, "differ"),
+    ("an unverified claim with no verify command fails", report_text(unverified_claims=[{"claim": "x"}]), (), REPORT_GATES, 1, "verify is missing"),
+    ("a report with no block fails", OLD_REPORT, (), None, 1, "missing"),
+    ("a block that is not JSON fails", REPORT.format(data="not json"), (), REPORT_GATES, 1, "malformed"),
     ("--unverified prints the list capped at five", report_text(unverified_claims=[{"claim": f"claim {i}", "verify": f"cmd {i}"} for i in range(8)]),
      ("--unverified", "5"), REPORT_GATES, 0, "+3 more"),
 )
@@ -597,6 +595,6 @@ def test_report_check(case: str, text: str, extra: tuple[str, ...], gates: dict 
 
 def test_report_parsers_on_an_old_report(tmp: Path) -> None:
     from crew.core.task import task_verify_report as rc
-    check("every parser returns empty for an old report or plain prose", rc.unverified_claims(OLD_REPORT) == [] and rc.report_data(OLD_REPORT) is None
-          and rc.unverified_claims("just prose\n") == [] and rc.problems("x", None, True) == [] and rc.capped(OLD_REPORT, 5) == [])
+    check("every reader returns empty for a report with no block", rc.unverified_claims(OLD_REPORT) == [] and rc.report_data(OLD_REPORT) is None
+          and rc.capped(OLD_REPORT, 5) == [])
     check("an unreadable gates file is not a crash", rc.load_gates(tmp / "missing.json") is None)

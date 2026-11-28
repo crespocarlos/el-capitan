@@ -1,8 +1,9 @@
 """Reply capture: `expect` writes an agent's nonce at dispatch; `capture` (the subagent-stop hook, on the normalised
 event) saves its reply. The marker `crew-review-out: <dir> <name> <nonce>` (the event's `prompt`, else the
 transcript's first user line) counts only when `<name>.expect` holds its nonce. The latest reply is `<name>.out.md`
-(the earlier `.prev.md`); one that answers nothing leaves `.unanswered` and, once per nonce, a `capture-continue:`
-line. The same stop twice changes nothing. Usage goes to the task, a builder's reply to REPORT.md. Exit 0.
+(the earlier `.prev.md`); one that does not end with a valid `crew-reply` block (`crew.core.replies`) leaves
+`.unanswered` and, once per nonce, a `capture-continue:` line. The same stop twice changes nothing. Usage goes to
+the task, a builder's reply to REPORT.md. Exit 0.
 """
 
 from __future__ import annotations
@@ -17,19 +18,15 @@ import sys
 import time
 from pathlib import Path
 
-from crew.core.review.review_render import provenance_path, save_out, saved_persona, store_reply
+from crew.core.replies import problem
+from crew.core.review.review_render import Saver, provenance_path, save_out, saved_persona, store_reply
 from crew.core.review.review_transcript import diagnostic, resolve
-from crew.core.review.review_vocabulary import PROBE, has_review_content
 from crew.core.task.task_builder_report import capture_builder
 from crew.core.task.task_usage import record_usage, text_of
 from crew.lib.files import atomic_write
 from crew.lib.reply_marker import MARKER, write_expect
 
 HANDBACK = "SubagentHandback"
-FAILED = re.compile(r"\A\s*(?:#+[^\n]*\n+\s*)?status:\s*(failed|truncated)\b", re.I)
-# What makes a crew-specwriter subagent's reply an answer: a critic's verdict line, an explorer's sections.
-VERDICT = re.compile(r"^\W*Verdict:", re.M | re.I)
-ANSWERED = {"specwriter-scope": VERDICT, "specwriter-adversarial": VERDICT, "specwriter-explorer": re.compile(r"^#{2,3} \S", re.M)}
 TASK_LINE = re.compile(r"^crew-task: \S.*$", re.M)
 # The one resume text, shared with dispatch.md's no-reply rule: the hook's continue sends it once per nonce.
 DELIVER_NOW = "deliver now: write your findings (a critic: your critique) from what you have read, and name what you did not check"
@@ -125,18 +122,6 @@ def saved_nonce(review_dir: Path, persona: str) -> str | None:
     return str(record.get("nonce") or "") if isinstance(record, dict) else ""
 
 
-def answered(text: str, persona: str) -> bool:
-    """Whether a reply answers its dispatch: not empty, not a `status: failed|truncated` artifact, and for a persona a
-    finding or the no-findings line (a pointer to an earlier turn is not); for a crew-specwriter subagent its verdict
-    line or sections; for the probe, any text."""
-    if not text.strip() or FAILED.match(text):
-        return False
-    rule = ANSWERED.get(persona)
-    if rule:
-        return bool(rule.search(text))
-    return persona == PROBE or has_review_content(text)
-
-
 def keep_previous(review_dir: Path, persona: str) -> None:
     """Move the earlier reply to the marker, and its record, to `<persona>.prev.md` and `.prev.provenance.json`."""
     (review_dir / f"{persona}.out.md").replace(review_dir / f"{persona}.prev.md")
@@ -168,25 +153,18 @@ def save_reply(payload: dict, found: list[dict], match: re.Match | None, source:
     reply, out, pending = text.encode("utf-8"), review_dir / f"{persona}.out.md", review_dir / f"{persona}.unanswered"
     if previous is not None and out.read_bytes() == reply:
         return f"{persona}: {ALREADY} ({out.name} holds this reply); nothing changed"
-    if origin == "summary" or not answered(text, persona):  # a harness summary is a digest: the reply is still owed
-        atomic_write(pending, "the reply is empty, a failure, a summary, or answers nothing; the dispatch is pending\n")
+    wrong = "the harness gave a summary, not the reply" if origin == "summary" else problem(text, persona)
+    if wrong:
+        atomic_write(pending, f"{wrong}; the dispatch is pending\n")
     else:
         pending.unlink(missing_ok=True)
     if not text.strip():
         return f"{persona}: the reply is empty; nothing saved, {pending.name} written"
     if previous is not None:
         keep_previous(review_dir, persona)
-    args = argparse.Namespace(
-        review_dir=review_dir,
-        persona=persona,
-        harness=payload["harness"],
-        agent_id=payload["agent_id"] or None,
-        model=model_of(found, payload),
-        resume=previous is not None,
-        degraded=False,
-    )
-    saved = store_reply(args, reply, nonce=nonce, source=source, reply_from=None if origin == "transcript" else origin)
-    how = (", resumed; the earlier reply is " + f"{persona}.prev.md") if args.resume else ""
+    saver = Saver(review_dir, persona, payload["harness"], payload["agent_id"] or None, model_of(found, payload), previous is not None)
+    saved = store_reply(saver, reply, nonce=nonce, source=source, reply_from=None if origin == "transcript" else origin)
+    how = (", resumed; the earlier reply is " + f"{persona}.prev.md") if saver.resume else ""
     flag = f"; unanswered: {pending.name} written" if pending.exists() else ""
     via = f"; from the payload's {origin}" if origin != "transcript" else ""
     return f"saved {saved['saved']} ({saved['outcome']}{how}){flag}{via}"

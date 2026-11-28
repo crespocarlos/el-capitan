@@ -2,13 +2,14 @@
 
 `check_findings` is per finding (spec and idea reviews pass no `--files`); `check_strict` adds the
 path-scoped evidence rule and the output caps. With `--repo`, a path outside the diff that is tracked
-at the reviewed head may carry a finding (`anchor: "non-hunk"`); an untracked path is refused.
+at the reviewed head may carry a finding (`outside_diff`); an untracked path is refused.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.review.review_models import Finding, check_confidence_floor, check_confidence_raise, check_probe_move, to_finding
@@ -104,7 +105,7 @@ def check_strict(findings: list[Finding], files: list[str] | None = None) -> Non
     check_findings(emitted)
     for f in emitted:
         evidence = None if f.evidence is ABSENT else f.evidence
-        if files and evidence and f.extra.get("anchor") != "non-hunk":
+        if files and evidence and not f.outside_diff:
             # Shape is not enough: evidence must point at something under review, or a
             # finding about an untouched file is reported as verified. A finding with no
             # evidence is allowed here — `blocking`/`attention` were already required to have
@@ -126,13 +127,10 @@ def check_strict(findings: list[Finding], files: list[str] | None = None) -> Non
         )
 
 
-NON_HUNK = "non-hunk"
-
-
 def strip_markers(findings: list[Finding]) -> None:
-    """Drop any incoming `anchor`: only `mark_outside` may set it, so a hand-set marker skips no rule."""
+    """Clear any incoming `outside_diff`: only `mark_outside` sets it, so a hand-set one skips no rule."""
     for finding in findings:
-        finding.extra.pop("anchor", None)
+        finding.outside_diff = False
 
 
 def evidence_path(finding: Finding) -> str:
@@ -159,11 +157,11 @@ def mark_outside(findings: list[Finding], files: list[str], repo: Path, head: st
     for finding, path in outside:
         if path not in tracked:
             raise ValueError(f"finding {finding.title!r} cites {path}, which is not in the reviewed file set and not a tracked file at {head or 'HEAD'}")
-        if finding.label == "blocking" and finding.extra.get("line_read") is not True:
+        if finding.label == "blocking" and not finding.line_read:
             raise ValueError(
                 f"blocking finding {finding.title!r} anchors outside the diff at {path}; set line_read=true only after reading the cited line at the reviewed head, or lower the label"
             )
-        finding.extra["anchor"] = NON_HUNK
+        finding.outside_diff = True
     return sorted({path for _, path in outside})
 
 
@@ -177,29 +175,30 @@ def read_findings(path: Path) -> list[Finding]:
     return [to_finding(finding, index) for index, finding in enumerate(data, 1)]
 
 
-def strict_mode(args: argparse.Namespace) -> bool:
-    """True unless `--lenient` was passed: the gates are the default, the flag is the escape.
+@dataclass
+class Normalized:
+    """The findings with exact duplicates merged, and each merge as `{fingerprint, duplicate_of, title}`."""
 
-    `--strict` is still accepted as a no-op alias for one cycle, because an existing script or
-    prompt that passes it must not fail for having followed the old documentation.
-    """
-    return not args.lenient
+    findings: list[Finding]
+    duplicates: list[dict]
+
+    def to_json(self) -> dict:
+        return {"findings": [finding.to_json() for finding in self.findings], "duplicates": self.duplicates}
 
 
-def normalize(args: argparse.Namespace) -> int:
-    """Deduplicate exact fingerprints and, unless `--lenient`, apply the per-finding gates."""
+def normalize_findings(
+    findings: list[Finding], files: list[str], hunks: Path | None = None, repo: Path | None = None, head: str = "", lenient: bool = False
+) -> Normalized:
+    """The findings deduplicated by fingerprint; unless `lenient`, each hunk id, anchor and evidence gate checked first."""
     from crew.core.review.review_layers import check_hunk_refs, hunk_ids
 
-    findings = read_findings(args.input)
     strip_markers(findings)
-    strict = strict_mode(args)
-    if strict and args.repo and args.files:
-        mark_outside(findings, args.files, args.repo, args.head)
-    if strict and args.hunks:
-        # Validate every candidate before deduplication: otherwise a duplicate's malformed
-        # attribution is silently discarded, or its valid hunk never reaches the coverage report.
-        check_hunk_refs(findings, hunk_ids(args.hunks))
-    kept, duplicates = {}, []
+    if not lenient and repo and files:
+        mark_outside(findings, files, repo, head)
+    if not lenient and hunks:
+        check_hunk_refs(findings, hunk_ids(hunks))  # before deduplication, so a duplicate's bad attribution is not lost
+    kept: dict[str, Finding] = {}
+    duplicates = []
     for finding in findings:
         existing = kept.get(finding.fingerprint)
         if existing:
@@ -207,13 +206,16 @@ def normalize(args: argparse.Namespace) -> int:
             duplicates.append({"fingerprint": finding.fingerprint, "duplicate_of": existing.title, "title": finding.title})
         else:
             kept[finding.fingerprint] = finding
-    if strict:
-        check_strict(list(kept.values()), args.files)
-    payload = {"findings": [finding.to_json() for finding in kept.values()], "duplicates": duplicates}
-    text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    if not lenient:
+        check_strict(list(kept.values()), files)
+    return Normalized(list(kept.values()), duplicates)
+
+
+def normalize(args: argparse.Namespace) -> int:
+    """`normalize`: the CLI adapter over `normalize_findings`; writes `--output`, else prints the bounded JSON."""
+    result = normalize_findings(read_findings(args.input), args.files, args.hunks, args.repo, args.head, args.lenient).to_json()
     if args.output:
-        args.output.write_text(text, encoding="utf-8")
+        args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     else:
-        # `--max-chars` bounds the printed copy only; a written file must stay complete.
-        print(bounded_json(payload, args.max_chars, what="findings"), end="\n")
+        print(bounded_json(result, args.max_chars, what="findings"), end="\n")
     return 0

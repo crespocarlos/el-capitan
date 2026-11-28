@@ -23,6 +23,7 @@ Code = Literal[
     "review",  # a review artifact is missing or malformed
     "unavailable",  # the fact asked for does not exist here
     "failed",  # a setup step could not finish; the step names which
+    "stale",  # an MCP server's loaded code is older than the code on disk
 ]
 
 

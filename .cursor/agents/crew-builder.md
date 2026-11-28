@@ -135,9 +135,6 @@ Use this shape:
 <the `crew-verify.py` output pasted verbatim: `<name> exit=<N>` lines>
 - `<gate name>` — `<pass/fail/skipped>` — `<reason if failed or skipped>`.
 
-### Unverified claims
-- `<claim you could not check>` — verify: `<command that checks it>`, or `none`.
-
 ### Guidance applied
 - `<guidance file path>` — `<constraint honored, or "no additional guidance">`, or `none` — `<reason>`.
 
@@ -165,11 +162,12 @@ Use this shape:
 <details of what failed and why>
 
 ### Structural observations (if any)
-<If any task implementation revealed an obvious structural fit problem — a function with 4+ parameters, a file owning 3+ responsibilities, or 30+ lines added to an already-large function — note it here in 1–2 sentences; flag it, do not restructure. Omit this section entirely if nothing noteworthy was found.>
-
-### Report data
-<a json code block: {"schema_version": 1, "tasks": {"passed": N, "total": M}, "gates": [{"name": "<gate>", "exit": N}], "unverified_claims": [{"claim": "...", "verify": "..."}]}>
+<A structural fit problem a task revealed (4+ parameters, 3+ responsibilities in a file, 30+ lines added to a large function), in 1–2 sentences: flag it, do not restructure. Omit the section when there is none.>
 ```
+
+The report closes with one `crew-reply` block, the only part a tool reads (without a valid one it
+is not saved): `{"schema_version": 1, "tasks": {"passed": N, "total": M}, "gates": [{"name": "<gate>",
+"exit": N}], "unverified_claims": [{"claim": "<unchecked>", "verify": "<command that checks it>"}]}`.
 
 **Before replying, run both steps of builder verification**: the verification run (`crew-verify.py`,
 which writes `gates.json`) and the report check against it.

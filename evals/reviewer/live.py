@@ -42,11 +42,8 @@ ISOLATION = ("--restricted", "--strict-mcp-config", "--disable-slash-commands", 
 NO_LOOKUPS = "No code index or docs server in this eval; use Read, Grep and Glob on the case files.\n"
 MODE = """# Mode
 
-Self review of a code diff. Label vocabulary: `[blocking]`, `[attention]`, `[needs more info]`, `[nit]`.
-
-**Return shape:** reply text only. Do not write files. A flat numbered list of findings, each beginning with its
-severity label and carrying a `path:line` anchor. If you have no findings, end your reply with the exact line
-`### Findings: none`.
+Self review of a code diff. Reply as the contract above says: your review in prose, closed by its `crew-reply`
+block. Do not write files.
 """
 CRITIC_HEAD = """## Critique context
 

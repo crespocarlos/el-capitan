@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""`crew-tool.py review-finish`: group candidates, resolve hunks, draft `candidates.json`, and
-render `report.md` from `consolidation.json` (`--render`).
+"""Two steps of `review_finish`: group candidates, resolve hunks and draft `candidates.json`; render `report.md` from
+`consolidation.json`.
 
 Grouping never rewrites a finding, its title or its label: two emitted findings (`patch`, `decide`)
 group when they name the same file and `kind` and their line ranges overlap. The representative keeps
@@ -17,8 +17,8 @@ from pathlib import Path
 from crew.core.review.review_findings import is_path_prefix, read_findings
 from crew.core.review.review_models import Finding
 from crew.core.review.review_render import CLAUSE_DISPLAY_MAX, label_with_score
-from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
+from crew.lib.markdown import plural
 
 SCHEMA_VERSION = 1
 SEVERITY_ORDER = ("blocking", "attention", "concern", "needs more info", "nit")
@@ -107,7 +107,7 @@ def group_all(findings: list[dict]) -> list[dict]:
 
 @dataclass
 class Consolidated:
-    """What `review_finish` wrote (candidates.json, or report.md with `render`) and its counts."""
+    """What a step wrote (candidates.json, or report.md) and its counts."""
 
     path: str
     findings: int
@@ -136,22 +136,6 @@ def draft(review_dir: Path) -> Consolidated:
     return Consolidated(str(target), len(findings), sum(1 for f in findings if f.get("disposition") == "merged"), len(groups))
 
 
-def review_finish(review_dir: Path, render: bool = False, mode: str = "self") -> Consolidated:
-    """Group raw-candidates.json into candidates.json, or with `render` write report.md from consolidation.json.
-
-    Args:
-        review_dir: the review run's directory
-        render: write report.md from consolidation.json instead of drafting
-        mode: named in the report heading
-    """
-    if not review_dir.is_dir():
-        raise ToolError("review", f"no such review directory: {review_dir}", "review-dir")
-    try:
-        return render_report(review_dir, mode) if render else draft(review_dir)
-    except (OSError, ValueError) as error:
-        raise ToolError("review", str(error), "render" if render else "consolidate") from error
-
-
 def anchor_text(finding: Finding) -> str:
     """`file:line` as `persist` reads it back: the record's own file and line, else its evidence."""
     if finding.text("file") and finding.text("line").isdigit():
@@ -160,14 +144,13 @@ def anchor_text(finding: Finding) -> str:
 
 
 def originals(findings: list[Finding], representative: Finding) -> list[Finding]:
-    """The merged findings whose `merged_into` is the representative's group id (never its title)."""
-    group = representative.extra.get("group")
-    return [f for f in findings if group and f.disposition == "merged" and f.extra.get("merged_into") == group]
+    """The merged findings whose `merged_into` is the representative's group id."""
+    group = representative.group
+    return [f for f in findings if group and f.disposition == "merged" and f.merged_into == group]
 
 
 def body_text(finding: Finding) -> str:
-    """The finding's prose under its anchor, rendered as one quoted line: the first paragraph of its `comment`, else
-    of its `validation`, capped at `CLAUSE_DISPLAY_MAX`; a paragraph that opens a fence is skipped."""
+    """The first paragraph of the finding's `comment`, else its `validation`, outside a fence and capped."""
     for name in ("comment", "validation"):
         for paragraph in re.split(r"\n\s*\n", finding.text(name).strip()):
             if paragraph.strip() and not paragraph.lstrip().startswith(("```", "~~~")):
@@ -186,44 +169,28 @@ def excerpt_block(finding: Finding) -> list[str]:
 
 
 def entry(number: int, finding: Finding, absorbed: list[Finding]) -> list[str]:
-    lines = [f"{number}. {label_with_score(finding)} — {finding.title}"]
-    if anchor_text(finding):
-        lines.append(f"   Anchor: {anchor_text(finding)}")
-    if body_text(finding):  # quoted: persist never reads a label, anchor or verdict from a quoted line
-        lines.append(f"   > {body_text(finding)}")
-    lines.extend(excerpt_block(finding))
-    if finding.extra.get("anchor") == "non-hunk":
-        lines.append("   Outside the diff: read at the reviewed head, not a changed hunk.")
-    if finding.extra.get("group_severity"):
-        lines.append(f"   Group severity: {finding.extra['group_severity']}")
-    if absorbed:
-        lines.append(f"   Merged {len(absorbed)} duplicate{'' if len(absorbed) == 1 else 's'}; originals:")
-        for other in absorbed:
-            who = ", ".join(other.persona) if isinstance(other.persona, list) else "unattributed"
-            lines.append(f"   - {label_with_score(other)} {other.title} ({who}; {anchor_text(other) or 'no anchor'})")
-    return lines
+    """One emitted finding's lines in the report, empty ones dropped."""
+    anchor, body = anchor_text(finding), body_text(finding)
+    lines = [
+        f"{number}. {label_with_score(finding)} — {finding.title}",
+        f"   Anchor: {anchor}" if anchor else "",
+        f"   {body}" if body else "",
+        *excerpt_block(finding),
+        "   Outside the diff: read at the reviewed head, not a changed hunk." if finding.outside_diff else "",
+        f"   Group severity: {finding.group_severity}" if finding.group_severity else "",
+        f"   Merged {plural(len(absorbed), 'duplicate')}; originals:" if absorbed else "",
+        *(f"   - {label_with_score(o)} {o.title} ({', '.join(o.persona) or 'unattributed'}; {anchor_text(o) or 'no anchor'})" for o in absorbed),
+    ]
+    return [line for line in lines if line]
 
 
 def render_report(review_dir: Path, mode: str) -> Consolidated:
-    source = review_dir / "consolidation.json"
-    if not source.is_file():
-        raise ValueError(f"{source} not found: run `normalize --output` on the draft candidates first")
-    findings = read_findings(source)
+    """`report.md` from `consolidation.json`: the counts, then each emitted finding."""
+    findings = read_findings(review_dir / "consolidation.json")
     emitted = [f for f in findings if f.is_emitted()]
     merged = [f for f in findings if f.disposition == "merged"]
-    body = [
-        f"## Review: {mode}",
-        "",
-        f"Consolidated {len(findings)} candidates: {len(emitted)} emitted, merged {len(merged)} duplicates."
-        if merged
-        else f"Consolidated {len(findings)} candidates: {len(emitted)} emitted, no duplicates merged.",
-        "",
-    ]
-    for number, finding in enumerate(emitted, 1):
-        body.extend(entry(number, finding, originals(findings, finding)))
-        body.append("")
-    if not emitted:
-        body.append("No emitted findings.")
+    counts = f"Consolidated {len(findings)} candidates: {len(emitted)} emitted, " + (f"merged {len(merged)} duplicates." if merged else "no duplicates merged.")
+    items = ["\n".join(entry(number, finding, originals(findings, finding))) for number, finding in enumerate(emitted, 1)]
     target = review_dir / "report.md"
-    atomic_write(target, "\n".join(body).rstrip() + "\n")
+    atomic_write(target, "\n\n".join([f"## Review: {mode}", counts, *(items or ["No emitted findings."])]) + "\n")
     return Consolidated(str(target), len(findings), len(merged), emitted=len(emitted))

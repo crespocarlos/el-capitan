@@ -13,10 +13,10 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from crew.core.review.assemble_inputs import DEFAULT_MODE
+from crew.core.review.assemble_inputs import DEFAULT_MODE, RunConfig
 from crew.core.review.review_head import MAX_FILE_BYTES, fetch_head, pr_head, summary
 from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
-from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_STAMP, SELECT_RULES, mode_arg, selected
+from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_STAMP, SELECT_RULES, Mode, mode_arg, selected
 from crew.core.review.review_workspace import MANIFEST_FILE, claim, cleanup_stale, manifest, prior_review_dir, read, review_dir, unchanged_since, write
 from crew.core.task.task_guidance import collect, memory_context
 from crew.lib.errors import StepFailed, ToolError
@@ -155,26 +155,17 @@ def mode_block(mode: str, root: Path | None, args: Request, head: str) -> str:
     return DEFAULT_MODE.replace("# Mode\n\n", f"# Mode\n\n{source}\n\n", 1)
 
 
-def skeleton(mode: str, root: Path | None, parsed: dict, personas: list[str], extra: dict) -> dict:
+def skeleton(mode: str, root: Path | None, parsed: dict, personas: list[str], extra: dict) -> RunConfig:
     """`assemble.json` as prepared: facts filled in, and `pending` naming the keys the orchestrator's judgement writes."""
     gate = size_gate(parsed)
-    config: dict = {
-        "schema_version": 1,
-        "mode": extra["mode"],
-        "size_gate": gate,
-        "selected": personas,
-        "questions": {p: [] for p in personas},
-        "pending": ["questions", *([] if gate else ["size_gate"])],
-    }
+    pending = ["questions", *([] if gate else ["size_gate"])]
+    config = RunConfig(mode=extra["mode"], size_gate=gate, selected=personas, questions={p: [] for p in personas}, pending=pending)
     if mode == "pr":
-        config["mode_kind"] = "pr"
+        config.mode_kind = "pr"
         return config
-    config["repo"] = str(root)
-    prompts = [e["path"] for e in parsed["files"] if SELECT_RULES["prompt-quality"].search(e["path"]) and (Path(str(root)) / e["path"]).is_file()]
-    if prompts:
-        config["prompt_files"] = prompts
-    if extra.get("prior"):
-        config["prior_review_dir"] = extra["prior"]
+    config.repo = str(root)
+    config.prompt_files = [e["path"] for e in parsed["files"] if SELECT_RULES["prompt-quality"].search(e["path"]) and (Path(str(root)) / e["path"]).is_file()]
+    config.prior_review_dir = extra.get("prior") or ""
     return config
 
 
@@ -237,9 +228,9 @@ def run_steps(args: Request, mode: str) -> tuple[Path, str]:
         if mode in CODE_MODES:
             extra["mode"] = mode_block(mode, root, args, found["sha"])
             config = skeleton(mode, root, parsed, personas, extra)
-            (chosen / "assemble.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-            parts.insert(0, f"{len(parsed['files'])} files, {len(parsed['hunks'])} hunks; {config['size_gate'] or 'size gate: spine strategy'}")
-            parts.append(f"write the pending {', '.join(config['pending'])} in assemble.json, then crew-tool.py review-dispatch")
+            (chosen / "assemble.json").write_text(json.dumps(config.to_json(), indent=2) + "\n", encoding="utf-8")
+            parts.insert(0, f"{len(parsed['files'])} files, {len(parsed['hunks'])} hunks; {config.size_gate or 'size gate: spine strategy'}")
+            parts.append(f"write the pending {', '.join(config.pending)} in assemble.json, then crew-tool.py review-dispatch")
         else:
             stamp_questions(chosen)
             parts.append("compose the packages by hand, each ending with its lens questions")
@@ -258,7 +249,7 @@ class Prepared:
 
 
 def review_prepare(
-    mode: str,
+    mode: Mode,
     task_dir: str = "",
     base: str = "",
     root: str = "",

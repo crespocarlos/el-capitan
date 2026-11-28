@@ -21,13 +21,11 @@ thread must clear to be applied or rejected, the second is the verdict for a thr
 open — and neither means anything to a reviewer, which is why they live here and not in the shared
 file. A thread that would render `Ask` gets a probe before it becomes a question.
 
-## The probe writes nothing here
+## The analysis names the probe; the main session runs it
 
-The resolver's analysis is a read-only subagent, so the shared lifecycle's write and delete steps do
-not apply: a probe runs the code or tests already in the tree, with commands that write no file. One
-that needs a written artifact is not run; the thread stays `Ask` and the plan names that probe, so the
-main session can raise it with the user. `git status --porcelain` must still read empty after the
-probe, as it did before.
+The resolver's analysis has no shell, so it runs no probe: the thread stays `Ask` and the plan names
+the probe (the claim, the entry point, the command), so the main session can run it through the
+shared lifecycle with the user's approval and set the verdict from what it observed.
 
 ## Reporting a thread
 

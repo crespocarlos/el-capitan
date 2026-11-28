@@ -1,22 +1,20 @@
 """The layer map: its validation (hunk ids, one hunk in exactly one layer) and the reports over it.
 
 A hunk nobody was asked to read is a coverage hole no persona output reveals, so a missing or
-duplicated id is an error. The same check serves `coverage` and the persist gate; this module
+duplicated id is an error. The same check serves `review-dispatch` and the persist gate; this module
 also checks that findings cite hunks and reports what each layer yielded.
 """
 
 from __future__ import annotations
 
-import argparse
+import dataclasses
 import json
 from pathlib import Path
 
 from crew.core.review.review_models import Finding
 from crew.core.review.review_render import label_with_score
 from crew.core.review.review_vocabulary import ABSENT
-from crew.lib.files import read_json_object
-from crew.lib.markdown import fenced_blocks
-from crew.lib.output import bounded_json
+from crew.lib.files import atomic_write, read_json_object
 
 MAX_LAYERS = 8
 
@@ -107,11 +105,7 @@ def check_layers(known: list[str], layers: object) -> tuple[list[str], list[str]
 
 
 def check_coverage(hunks_path: Path, layers_path: Path) -> dict:
-    """Every hunk id lands in exactly one layer, and no layer invents an id.
-
-    Shared with the `coverage` command, so a map that passes there cannot then be rejected by the
-    persist gate.
-    """
+    """`{hunks, layers}` counts when every hunk id lands in exactly one layer and no layer invents one; else ValueError."""
     known = hunk_ids(hunks_path)
     layers = read_json_object(layers_path, "layers")["layers"]
     errors, _ = check_layers(known, layers)
@@ -121,23 +115,18 @@ def check_coverage(hunks_path: Path, layers_path: Path) -> dict:
 
 
 def parse_map_block(reply: str) -> dict:
-    """The one fenced `json` block in a `reviewer-layers` reply, parsed; anything else raises.
+    """The layer map of a `reviewer-layers` reply's `crew-reply` block (`LayerMap`); ValueError (`ReplyError`) else."""
+    from crew.core.replies import parse
 
-    Coverage is a hunk check, so a map with a stray comma inside its fence failed as
-    "not valid JSON" only after the whole review had been packaged, or not at all when the
-    orchestrator hand-repaired the block before writing it. Parsing here makes the failure
-    attributable to the one dispatch that produced it, at the step that receives the reply.
-    """
-    blocks = fenced_blocks(reply, "json")
-    if len(blocks) != 1:
-        raise ValueError(f"the layers reply holds {len(blocks)} fenced json blocks; reply with exactly one")
-    try:
-        payload = json.loads(blocks[0])
-    except json.JSONDecodeError as error:
-        raise ValueError(f"the layers reply is not valid JSON: {error}") from None
-    if not isinstance(payload, dict) or not isinstance(payload.get("layers"), list):
-        raise ValueError("the layers reply must be a JSON object carrying a `layers` array")
-    return payload
+    return dataclasses.asdict(parse(reply, "layers"))
+
+
+def write_map(review_dir: Path) -> None:
+    """`layers.json` from `layers.reply.md`, checked against `hunks.json`; nothing without a reply, ValueError else."""
+    reply = review_dir / "layers.reply.md"
+    if reply.is_file():
+        atomic_write(review_dir / "layers.json", json.dumps(parse_map_block(reply.read_text(encoding="utf-8")), indent=2) + "\n")
+        check_coverage(review_dir / "hunks.json", review_dir / "layers.json")
 
 
 def check_hunk_refs(findings: list[Finding], known: list[str]) -> None:
@@ -156,7 +145,7 @@ def check_hunk_refs(findings: list[Finding], known: list[str]) -> None:
         unknown = [ref for ref in refs if ref not in known_set]
         if unknown:
             raise ValueError(f"finding {f.title!r} cites unknown hunk(s): {', '.join(unknown)}")
-        if f.label in {"blocking", "attention"} and not refs and f.extra.get("anchor") != "non-hunk":
+        if f.label in {"blocking", "attention"} and not refs and not f.outside_diff:
             raise ValueError(f"{f.label} finding {f.title!r} cites no hunk; name the hunk(s) whose change causes it, or route it to defer")
 
 
@@ -173,9 +162,3 @@ def layer_coverage(layers: list[dict], findings: list[Finding]) -> str:
     if unmapped:
         lines.append("- outside the map: " + "; ".join(f"{label_with_score(f)} {f.title}" for f in unmapped))
     return "\n".join(lines) + "\n"
-
-
-def coverage(args: argparse.Namespace) -> int:
-    """Print the coverage summary, or fail on a hunk in no layer."""
-    print(bounded_json(check_coverage(args.hunks, args.layers), args.max_chars, what="coverage"))
-    return 0

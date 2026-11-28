@@ -177,90 +177,36 @@ def test_other_reads(box):
     check("issue answers the title and the body", record == {"title": "A defect", "body": "Steps:\n1. run it"}, result.stdout)
 
 
-def test_fetch_shape(box):
-    """The flat shape: pageInfo and threads at the top level, counts over the whole set."""
-    threads = [THREAD,
-               {"id": "T_2", "isResolved": True, "isOutdated": False, "comments": {"nodes": []}},
-               {"id": "T_3", "isResolved": False, "isOutdated": True, "comments": {"nodes": []}}]
-    box.stub(envelope(threads, has_next=False, cursor="CUR"))
-    result = box.run("fetch", "--repo", "owner/repo", "--pr", "42")
-    check("fetch exits 0", result.returncode == 0, result.stderr)
-    payload = json.loads(result.stdout)
-    check("fetch has no raw envelope", "data" not in payload, list(payload))
-    check("fetch exposes pageInfo at the top", payload["pageInfo"] == {"hasNextPage": False,
-                                                                      "endCursor": "CUR"})
-    check("fetch exposes threads at the top", [t["id"] for t in payload["threads"]] ==
-          ["T_1", "T_2", "T_3"], payload["threads"])
-    check("a thread keeps its GraphQL node shape", payload["threads"][0] == threads[0],
-          payload["threads"][0])
-    check("the counts cover mixed resolved and outdated threads",
-          (payload["resolved"], payload["unresolvedCurrent"], payload["unresolvedOutdated"])
-          == (1, 1, 1), payload)
+def threads(box, pr="42"):
+    return box.read("threads", "--repo", "owner/repo", "--pr", pr)
 
 
-def test_fetch_merge(box):
-    """With --cursor the pages accumulate and the counts are over the merged set, not per page."""
+def test_threads_merge_every_page(box):
+    """The flat shape over every page: pageInfo and threads at the top, the node shape kept, counts over the set."""
     box.stub_pages({
-        "PAGE1": (envelope([THREAD], has_next=True, cursor="PAGE2"), 0, ""),
+        "": (envelope([THREAD], has_next=True, cursor="PAGE2"), 0, ""),
         "PAGE2": (envelope([{"id": "T_2", "isResolved": True, "isOutdated": False},
-                            {"id": "T_3", "isResolved": False, "isOutdated": True}],
-                           has_next=False, cursor="PAGE2"), 0, ""),
+                            {"id": "T_3", "isResolved": False, "isOutdated": True}], has_next=False, cursor="PAGE2"), 0, ""),
     })
-    result = box.run("fetch", "--repo", "owner/repo", "--pr", "42", "--cursor", "PAGE1")
-    check("a multi-page fetch exits 0", result.returncode == 0, result.stderr)
-    payload = json.loads(result.stdout)
-    check("threads accumulate across pages", [t["id"] for t in payload["threads"]] ==
-          ["T_1", "T_2", "T_3"], payload["threads"])
-    check("counts are merged, not per page",
-          (payload["resolved"], payload["unresolvedCurrent"], payload["unresolvedOutdated"])
-          == (1, 1, 1), payload)
-    check("the loop ends on hasNextPage false", payload["pageInfo"]["hasNextPage"] is False,
-          payload["pageInfo"])
-    calls = box.calls()
-    check("the first request carries the caller's cursor", "cursor=PAGE1" in calls[0], calls)
-    check("the second request carries the end cursor", "cursor=PAGE2" in calls[1], calls)
+    payload = json.loads(threads(box).stdout)["data"]["record"]
+    check("threads accumulate across pages, each in its node shape", [t["id"] for t in payload["threads"]] == ["T_1", "T_2", "T_3"]
+          and payload["threads"][0] == THREAD, payload)
+    check("counts are merged, not per page", (payload["resolved"], payload["unresolvedCurrent"], payload["unresolvedOutdated"]) == (1, 1, 1), payload)
+    check("the loop ends on hasNextPage false", payload["pageInfo"] == {"hasNextPage": False, "endCursor": "PAGE2"}, payload)
+    check("the second request carries the end cursor", "cursor=PAGE2" in box.calls()[1], box.calls())
 
 
-def test_fetch_failure(box):
-    """A GraphQL error and a missing pullRequest both exit nonzero, printing no JSON."""
-    box.stub(json.dumps({"errors": [{"message": "Could not resolve to a PullRequest"}]}))
-    result = box.run("fetch", "--repo", "owner/repo", "--pr", "404")
-    check("a GraphQL error exits nonzero", result.returncode != 0, result.stdout)
-    check("a GraphQL error prints no JSON", result.stdout.strip() == "", result.stdout)
-    check("a GraphQL error names its message",
-          "Could not resolve to a PullRequest" in result.stderr, result.stderr)
-
-    box.stub(json.dumps({"data": {"repository": {"pullRequest": None}}}))
-    result = box.run("fetch", "--repo", "owner/repo", "--pr", "404")
-    check("a missing pullRequest exits nonzero", result.returncode != 0, result.stdout)
-    check("a missing pullRequest prints no JSON", result.stdout.strip() == "", result.stdout)
-
-    box.stub("{}", code=1, stderr="HTTP 401: Bad credentials")
-    result = box.run("fetch", "--repo", "owner/repo", "--pr", "42")
-    check("a failing fetch carries gh's stderr", "Bad credentials" in result.stderr, result.stderr)
-    check("a failing fetch prints no JSON", result.stdout.strip() == "", result.stdout)
-
-
-def test_fetch_empty(box):
-    """A PR nobody has reviewed is a real empty answer: threads [], counts 0, exit 0."""
+def test_threads_failure_and_empty(box):
+    """A GraphQL error, a missing pullRequest or a gh failure is an error carrying its text; no threads is a real []."""
+    for body, code, stderr, says in ((json.dumps({"errors": [{"message": "Could not resolve to a PullRequest"}]}), 0, "", "Could not resolve"),
+                                     (json.dumps({"data": {"repository": {"pullRequest": None}}}), 0, "", "reviewThreads"),
+                                     ("{}", 1, "HTTP 401: Bad credentials", "Bad credentials")):
+        box.stub(body, code=code, stderr=stderr)
+        error = json.loads(threads(box, "404").stdout)["error"]
+        check(f"a failure names {says}", error["code"] == "gh" and says in error["message"], error)
     box.stub(envelope([], has_next=False, cursor=None))
-    result = box.run("fetch", "--repo", "owner/repo", "--pr", "42")
-    check("an empty PR exits 0", result.returncode == 0, result.stderr)
-    payload = json.loads(result.stdout)
-    check("an empty PR prints threads []", payload["threads"] == [], payload)
-    check("an empty PR reports zero counts",
-          (payload["resolved"], payload["unresolvedCurrent"], payload["unresolvedOutdated"])
-          == (0, 0, 0), payload)
-
-
-def test_dry_run(box):
-    """--dry-run keeps printing the plan and never calls gh."""
-    box.stub(envelope([]))
-    result = box.run("fetch", "--repo", "owner/repo", "--pr", "42", "--dry-run")
-    check("fetch --dry-run exits 0", result.returncode == 0, result.stderr)
-    check("fetch --dry-run never calls gh", not box.calls(), box.calls())
-    check("fetch --dry-run prints the plan",
-          "pr=42" in json.loads(result.stdout)["planned"]["command"])
+    payload = json.loads(threads(box).stdout)["data"]["record"]
+    check("an empty PR is threads [] with zero counts", payload["threads"] == [] and payload["resolved"] == 0, payload)
 
 
 REPLY = ("reply", "--repo", "owner/repo", "--pr", "7", "--thread-id", "T_1", "--comment-id", "123", "--body", "Fixed.")
@@ -285,11 +231,3 @@ def test_writes(box):
     check("--execute with --dry-run is an invocation error", both.returncode == 2)
     refused = box.run("resolve", "--repo", "nope", "--pr", "7", "--thread-id", "T_1", "--execute")
     check("--repo without a slash is rejected before any call", refused.returncode != 0 and len(box.calls()) == 1)
-    custom = box.path / "custom.graphql"
-    custom.write_text("query { viewer { login } }\n")
-    fetch = ("fetch", "--repo", "owner/repo", "--pr", "7", "--dry-run")
-    default = json.loads(box.run(*fetch).stdout)["planned"]["command"]
-    result = box.run(*fetch, "--query", str(custom))
-    check("the default --query is the installed asset, and an explicit one is honored",
-          f"query=@{box.path / '.agent' / 'bin' / 'pr-review-threads.graphql'}" in default
-          and f"query=@{custom}" in json.loads(result.stdout)["planned"]["command"], (default, result.stdout))

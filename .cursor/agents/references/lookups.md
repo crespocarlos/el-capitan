@@ -5,8 +5,8 @@ own file still sets your budget, your tools and where a note goes in your output
 which lookup to make and what to do when it cannot be made.
 
 The servers are those in `~/.agent/config.json` `mcp`: `code_search` for the code index,
-`docs` for the docs server. Install adds them to each read-only agent's `tools:` line. A read-only agent
-calls only these servers; in Cursor, which offers every session server, this line is the only limit; for
+`docs` for the docs server, and el-capitan's `crew` (read tools). Install adds them to each read-only
+agent's `tools:` line. A read-only agent calls only these servers, never `crew-ops`; in Cursor, which offers every session server, this line is the only limit; for
 anything else use Grep, Glob or Read. An agent with full tool access may call any server the session
 has. Tool names below are the ids of the servers this
 file was written against (Sourcerer for code search), given as examples and reached as

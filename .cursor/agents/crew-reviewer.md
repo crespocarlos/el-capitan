@@ -20,8 +20,6 @@ Run inline. Dispatch personas only from the main session; shared harness instruc
 - PR mode is read-only against the local checkout. In a PR review, read
   [PR review mode](~/.cursor/agents/crew-reviewer/references/pr-mode.md) before Step 2: it holds the
   read rules, the context packages and the head-excerpt pass.
-- Verify every `[blocking]` and `[attention]` candidate against the repository before keeping it,
-  per consolidation; never relay an unverified persona claim.
 
 ## Step 1: mode detection
 
@@ -83,65 +81,32 @@ rules](~/.cursor/agents/references/stage-rules.md)).
 Follow [context tiers](~/.cursor/agents/crew-reviewer/references/context-tiers.md) and
 [packaging](~/.cursor/agents/crew-reviewer/references/packaging.md): the layer map, then each
 `TODO(prepare)` entry of `assemble.json` — the lens questions ("Questions for each lens") and a spine
-size gate — and `crew-tool.py review-dispatch "$REVIEW_ROOT"`, which refuses one left unfilled.
+size gate. In PR mode write the PR-head excerpts first ([PR review
+mode](~/.cursor/agents/crew-reviewer/references/pr-mode.md)).
 
-Every persona package carries `~/.cursor/agents/references/reviewer-contract.md` with
-`reviewer-reads.md` appended, which own the output; a persona file never restates them. PR mode
-builds its context as [PR review mode](~/.cursor/agents/crew-reviewer/references/pr-mode.md) says.
+## Step 6: dispatch, then finish
 
-## Step 6: dispatch
+The tools sequence the rest; your part is the judgement inside each step.
 
-Use the shared dispatch contract. Give each persona its context package and mode-specific task;
-collect raw output without altering it. Personas may run read-only, and the `claude -p` fallback
-returns stdout only; follow the evidence rules in the shared dispatch instructions.
-
-**Check the packages before the first dispatch.** Confirm `review-dispatch` wrote every
-`$REVIEW_ROOT/<persona>.in.md` for the personas `select` returned, then run
-`~/.agent/bin/crew-review-findings.py check-packages --review-dir "$REVIEW_ROOT" --mode
-<selector-mode> --personas <names>`. Dispatch only on exit 0; otherwise rewrite the named package and
-check again. The generated-hunk rule applies in every mode, the questions rule (no `TODO(prepare)`
-left) to every prepared run; the Tasks/Hints rule (see "Spec in every code-mode package" in context tiers) applies in
-code modes only. The output lists any check skipped for a missing `SPEC.md` or `hunks.json`, and a
-skipped check is not a pass. `persist` repeats the generated-hunk and Tasks/Hints checks, not the
-questions rule, for a directory holding a `package.diff`.
-
-**In PR mode, append the PR-head excerpts before that check** ([PR review
-mode](~/.cursor/agents/crew-reviewer/references/pr-mode.md), "The PR-head excerpt pass").
-
-**Persist both artifacts at dispatch time.** The package is the `.in.md` just checked, delivered per
-the shared dispatch instructions. The hook saves each reply its marker names; `save-out` (raw bytes
-on stdin plus provenance; see [saving replies](~/.cursor/agents/references/dispatch.md)) is for an
-`.out.md` missing after the persona stops, never a digest or a later reconstruction: `persist` needs
-both files and checks the hash.
+1. `crew_review_dispatch` (`crew-tool.py review-dispatch "$REVIEW_ROOT"`) assembles and checks the
+   packages and returns one `prompts` entry per persona: send each `prompt` verbatim to its `agent`,
+   all in parallel, per the [shared dispatch contract](~/.cursor/agents/references/dispatch.md). A
+   refusal names the package rule or `assemble.json` entry to fix; fix it and dispatch again.
+2. When every persona has stopped, `crew_review_finish` (`review-finish "$REVIEW_ROOT"`). It reads each
+   saved reply's `crew-reply` block, names the ones without one, and either returns `status: probe`
+   with a `prompt` (send it verbatim to `reviewer-probe`, then finish again; a probe that cannot run
+   here: [probing](~/.cursor/agents/references/probing.md), "Saving the reply") or persists the review
+   and returns its `report`.
+3. Reply with that `report` verbatim, never a rewrite from your own notes. In PR mode also report the
+   `comments` path and say that nothing was posted. End with a `### Reviewers` section naming how each
+   package was delivered and any lens in `unanswered`; where the assessment tally and the verdict
+   disagree, say so there for the reader who acts on it. Then
+   [auto-apply](~/.cursor/agents/crew-reviewer/references/auto-apply.md) in an auto mode.
 
 **Routing and stops.** A user message during a persona run: the routing line in [worker
 dispatch](~/.cursor/skills/crew-implement/references/worker-dispatch.md). An autonomous pause or
 stop: first run `crew-tool.py task-transition block "$TASK_DIR" --reason "<reason>"`. End with the `task-log`
 `stage_end` cost line ([stage rules](~/.cursor/agents/references/stage-rules.md)).
-
-## Step 7: consolidate
-
-Follow [consolidation](~/.cursor/agents/crew-reviewer/references/consolidation.md); its commands
-(`consolidate`, `normalize --repo --head`, `consolidate --render`): [consolidate run](~/.cursor/agents/references/consolidate-run.md).
-
-A finding a read cannot settle — below `ACTED_CONFIDENCE`, headed for `Ask`, or torn — goes to a
-probe, not a question: dispatch one `reviewer-probe` run carrying every unsettled finding, then set
-each score from what it observed. PR mode never does this; its findings keep `[needs more info]` and
-name the blocked probe. Follow [probing an unsettled claim](~/.cursor/agents/references/probing.md),
-including "Saving the reply", which `persist` checks in self and changes mode.
-
-## Step 8: output and persistence
-
-Follow [output formats](~/.cursor/agents/crew-reviewer/references/output-formats.md),
-[auto-apply](~/.cursor/agents/crew-reviewer/references/auto-apply.md), and [pipeline
-persistence](~/.cursor/agents/crew-reviewer/references/pipeline.md). The reply is `report.md` rendered verbatim — never a
-rewrite from your own notes. In PR mode also report the `comments.md` path from `persist`, one paste-ready
-body per anchored finding, and say that nothing was posted. End with a `### Reviewers` section naming
-how each package was delivered (inline, or by path per the shared dispatch instructions, with the byte
-count when the size threshold decided it), adding a lens with its gap only when that persona failed,
-was truncated, or returned partial coverage (blocked reads, unread files). Where the run's assessment
-tally and its verdict disagree — lenses asking for changes under `Verdict: PASS` — name that in
-`### Reviewers` for the reader who acts on it.
 
 ## Step 9: extensibility
 
@@ -150,6 +115,6 @@ authoring](~/.cursor/agents/crew-reviewer/references/persona-authoring.md) first
 
 ## Rules
 
-The protocol rules are under "Rules" in [pipeline
-persistence](~/.cursor/agents/crew-reviewer/references/pipeline.md); keep no copy here. The Step 1
-mode table stays authoritative when extending review behavior.
+- Never skip `review-finish`, even with one reviewer, and never pad a review with filler.
+- A spec review has no size gate: specs are reviewed in full.
+- The Step 1 mode table stays authoritative when extending review behavior.

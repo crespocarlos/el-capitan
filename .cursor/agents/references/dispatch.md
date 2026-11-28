@@ -15,33 +15,10 @@ the agents are not installed for this config dir and to re-run `install.sh`.
 top-level session that does not read the persona's frontmatter, so the persona gets that session's
 tools, not its allowlist; name that in the report's `### Reviewers` section.
 
-Reviewer personas may run read-only: Cursor Ask mode, or a Claude Code read-only subagent, where
-artifact writes are unavailable, and the `claude -p` fallback likewise returns only stdout. Dispatch
-prompts must carry the immutable evidence the assigned lens needs — diff, contract, relevant file
-excerpts, and explorer findings — delivered inline, or by path under **Package delivery** below.
-Never rely on a persona writing its own artifact. A path to a diff file on its own is never evidence:
-it is either the whole written package under that section's conditions, or nothing.
-
-**Package delivery: inline by default; by path only after an inline send fails.** Inline means the
-package is the dispatch prompt. Reading the written `<persona>.in.md` back is a sanctioned
-alternative, not a deviation, when all three hold:
-
-1. The package was written to `$REVIEW_ROOT` and passed the `check-packages` gate in
-   `crew-reviewer`'s dispatch step, so the file read is byte-for-byte the package the protocol
-   checked.
-2. The persona can read files — Cursor, or Claude Code with `Read` (a `readonly` subagent still
-   reads). A run with no file access, such as the `claude -p` fallback, must embed.
-3. The dispatch prompt names the absolute package path, states that this file is the persona's whole
-   package and must be read in full before judging, and repeats only the delivery-independent
-   instructions: reply text only, no artifact writes, the finding shape, and the mode.
-
-**When:** attempt inline first. By path only when that inline send truncates, fails to arrive, or is
-rejected for size, or when the package exceeds **120,000 bytes**, above which an inline failure is
-predictable. Below the threshold, send inline rather than guess an output bound; a failure is how to
-find out. A package delivered by path is still the audit artifact: `<persona>.in.md` and
-`<persona>.out.md` stay the pair `persist` requires, and the recorded package remains the one
-the persona read. Name the delivery, and for a by-size delivery its byte count, in the report's
-`### Reviewers` section.
+Reviewer personas may run read-only, and the `claude -p` fallback returns only stdout, so a persona
+never writes its own artifact. **Send each prompt `review-dispatch` returns verbatim**: it carries the
+marker, then the package inline, or past 120,000 bytes its path (`delivery: path`), which a run with
+no file access (the `claude -p` fallback) cannot read; embed the `.in.md` there instead.
 
 **PR mode:** the package is the only repository evidence a persona may use. Every code excerpt must
 identify `path:line@headSHA7` and come from `gh api` at that head. A persona must not use the local
@@ -50,19 +27,10 @@ harness names those tools — to verify a PR claim. It may return `[needs more i
 names the missing PR-head path or excerpt. The one exception, repository guidance the orchestrator
 collects, is in [PR review mode](~/.cursor/agents/crew-reviewer/references/pr-mode.md).
 
-**The reply text is the only thing the orchestrator receives.** A persona that writes findings into
-a file, a scratch artifact, or a summary block ("findings delivered above", "see next") hands back
-nothing. Classify the run as incomplete and resume it once under the rule below — a summary block that
-points backwards is the pointer case, so it gets a resume, not a relaunch.
-
-**A reply that points at an earlier turn is not a reply.** A Cursor Task persona can put its findings
-in an intermediate turn and end with a summary that says the list appeared earlier; the orchestrator
-receives only the final message, so that run looks empty while the work was done. Resume that persona
-once — a resume keeps the conversation, a relaunch does not — with one instruction: re-emit the
-complete list in this final message, in the finding shape, nothing else. The resumed turn's list
-replaces the pointer (the hook below), so the audit trail holds the findings rather than a reference
-to them. If the resume also points backwards, persist
-the failure artifact and name the gap under `### Reviewers`.
+**Only the final message's `crew-reply` block counts.** A Cursor Task persona can end with a summary
+pointing at an earlier turn; that reply has no block, so the hook marks it `.unanswered`. Resume it
+once (a resume keeps the conversation, a relaunch does not) with one instruction: end this message
+with the complete `crew-reply` block. If the resume has none either, `review-finish` names the lens.
 
 **A dispatch that ends with no reply is resumed once, never re-dispatched.** This holds for every
 persona and spec critic. A persona stopped by its turn limit still holds what it read; a relaunch
@@ -74,9 +42,9 @@ again returns nothing, persist the failure artifact and name the gap (`crew-spec
 what it could not check). Only a harness that cannot resume re-dispatches once, with the `deliver
 now` line before the same prompt, as its one retry.
 
-**The hook saves the reply, in Claude Code and Cursor.** Each dispatch carries the marker line from
-`crew-review-findings.py expect` ([packaging](~/.cursor/agents/crew-reviewer/references/packaging.md),
-"The reply marker"), and the hook saves the reply with its harness, agent id and model. The latest
+**The hook saves the reply, in Claude Code and Cursor.** Each dispatch carries a marker line (a
+review's prompts already hold it; a spec agent's comes from `crew-review-findings.py expect`), and
+the hook saves the reply with its harness, agent id and model. The latest
 reply to a marker is the reply: a resume's becomes `<persona>.out.md`, the earlier one
 `<persona>.prev.md`. A dispatch is answered when `<persona>.out.md` exists and no
 `<persona>.unanswered` sits beside it; otherwise it is pending (rule above). The hook keeps an
@@ -103,27 +71,7 @@ extracts the reply as the hook does and checks its marker against `.expect`:
   is a degraded review: pass `--degraded` when you played the lens yourself. The review then opens
   with `Degraded: 1 agent, N lenses` and its verdict is capped at `WARN`; `BLOCK` stays `BLOCK`.
 
-Every dispatch prompt therefore states the required shape and requires a flat numbered list of
-findings, each beginning with its
-severity label and carrying a `path:line` anchor. A conversational summary is never a zero-findings
-verdict; only the `### Findings: none` line is.
-
-When the package has a hunk index, each `[blocking]` and `[attention]` finding also names the hunk
-ids that cause it after its anchor (`src/a.ts:42 (h7)`). A Reading map orders those ids; without
-one, the package still supplies a compact hunk-to-file reference from `hunks.index.md`, never
-`hunks.md`, whose bodies re-quote the diff.
-
-A persona that judges the artifact outside its lane (no prompt files, no user-facing surface) emits
-the `### Findings: none` line plus one sentence of reason. It does not end with a bare statement of disinterest,
-because the orchestrator treats a response with neither a finding nor this sentinel line as
-incomplete and relaunches it.
-
-A persona may not treat an unverified absence or a claim that depends on blocked reads as a grounded
-finding; mark it `[needs more info]` and name the blocked read. The orchestrator remains responsible
-for verifying findings against the authoritative repository before consolidation.
-
 **The handoff trailer is one line** at the very end of a reply, `> Next: …`, naming `crew <verb>`
 commands and nothing else: no summary of the work, no reassurance, no second sentence. A PR review's
-trailer names a person's action instead ([output
-formats](~/.cursor/agents/crew-reviewer/references/output-formats.md)). Authoring rule, for editing
-this repository's prompts: the shape `crew-lint` enforces is in `src/crew/AGENTS.md`.
+trailer names a person's action instead: paste the bodies from `comments.md`. Authoring rule, for
+editing this repository's prompts: the shape `crew-lint` enforces is in `src/crew/AGENTS.md`.
