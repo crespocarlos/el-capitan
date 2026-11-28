@@ -8,6 +8,7 @@ and the next call; a failure names its step (exit 1 nothing to review, else 2).
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import json
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
 from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, SELECT_RULES, Mode, mode_arg, selected
 from crew.core.review.review_workspace import claim, manifest, prior_review_dir, read, review_dir, unchanged_since, write
 from crew.core.task.task_guidance import collect, memory_context
+from crew.lib.cli import in_checkout
 from crew.lib.errors import StepFailed, ToolError
 from crew.lib.git import GitError, base_ref, fork_point, gh, merge_base, output, repo_slug, run_git, toplevel
 from crew.lib.runs import append_run
@@ -295,9 +297,9 @@ class Prepared:
 
 def review_prepare(
     mode: Mode,
+    root: str,
     task_dir: str = "",
     base: str = "",
-    root: str = "",
     pr: int = 0,
     repo: str = "",
     paths: list[str] | None = None,
@@ -311,9 +313,9 @@ def review_prepare(
 
     Args:
         mode: self, changes, pr, spec or idea (`auto` modifiers accepted)
+        root: the reviewed checkout; PR mode ignores it
         task_dir: the resolved task; PR mode ignores it
         base: self mode: diff from merge-base(BASE, HEAD) (default: the fork point from the default branch)
-        root: the reviewed checkout (default: the current one)
         pr: PR mode: the PR number
         repo: PR mode: OWNER/REPO
         paths: spec and idea: the related paths guidance is read for
@@ -321,10 +323,12 @@ def review_prepare(
         spec: spec mode: the spec's path (default: SPEC.md in task_dir)
         idea: idea mode: the idea text under review
     """
-    args = Request(mode_arg(mode), task_dir, base, Path(root) if root else None, pr, repo, paths or [], query, contract, compat, spec, idea)
-    if args.mode not in CODE_MODES | {"spec", "idea"}:
-        raise StepFailed("arguments", f"unknown mode {mode!r}")
-    prepared = run_steps(args, args.mode)
-    target = f"{repo}#{pr}" if args.mode == "pr" else repo or Path.cwd().name
+    chosen = mode_arg(mode)
+    with contextlib.nullcontext() if chosen == "pr" else in_checkout(root):
+        args = Request(chosen, task_dir, base, None if chosen == "pr" else Path.cwd(), pr, repo, paths or [], query, contract, compat, spec, idea)
+        if args.mode not in CODE_MODES | {"spec", "idea"}:
+            raise StepFailed("arguments", f"unknown mode {mode!r}")
+        prepared = run_steps(args, args.mode)
+    target = f"{repo}#{pr}" if args.mode == "pr" else repo or (args.root or Path(root)).name
     append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == "pr" else task_dir)
     return prepared

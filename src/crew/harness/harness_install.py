@@ -100,7 +100,12 @@ def set_servers(path: Path, servers: dict, remove: bool = False) -> bool:
     if path.suffix == ".toml":
         names = "|".join(re.escape(name) for name in servers)
         ours = re.compile(rf'^\[mcp_servers\.("?)(?:{names})\1\][ \t]*$.*?(?=^\[|\Z)', re.M | re.S)
-        tables = [f"[mcp_servers.{json.dumps(name)}]\ncommand = {json.dumps(s['command'])}\nargs = {json.dumps(s['args'])}" for name, s in wanted.items()]
+        env = {name: ", ".join(f"{key} = {json.dumps(value)}" for key, value in (s.get("env") or {}).items()) for name, s in wanted.items()}
+        tables = [
+            f"[mcp_servers.{json.dumps(name)}]\ncommand = {json.dumps(s['command'])}\nargs = {json.dumps(s['args'])}"
+            + (f"\nenv = {{ {env[name]} }}" if env[name] else "")
+            for name, s in wanted.items()
+        ]
         kept = ours.sub("", path.read_text(encoding="utf-8") if path.is_file() else "").strip("\n")
         text = "\n\n".join(part for part in [kept, *tables] if part) + "\n"
     else:

@@ -16,7 +16,7 @@ each entry records the `dir` it lives in and what it is. `crew-lint.py` validate
   `kind: module`, never leave it to be inferred from the file extension.
 - **Every installable command takes the `crew-` prefix** — a command is what `~/.agent/bin` links,
   and every one of them is something a person or prompt invokes, whether or not a `crew` subcommand
-  fronts it (`crew-ls.py` and `crew-review-hunks.py` alike). A module the user never types is not a
+  fronts it (`crew-ls.py` and `crew-review-findings.py` alike). A module the user never types is not a
   command and is not installed; it stays snake_case and unprefixed (`task_status.py`).
 - **`kind` is what tells them apart** — every `tools.json` entry declares `kind: command`, `module`,
   or `asset`. `install.sh` links `kind: command` and nothing else, and `crew-lint.py` fails a command
@@ -39,12 +39,12 @@ each entry records the `dir` it lives in and what it is. `crew-lint.py` validate
 
 | Directory | Commands | Modules (imported, not run) | Assets (read, not linked) | Purpose |
 | --- | --- | --- | --- | --- |
-| `tools/` | `crew-tool.py`, `crew-verify.py`, `crew-worktree.py`, `crew-mem.py`, `crew-pr-actions.py`, `crew-review-findings.py`, `crew-review-hunks.py` | `envelope.py` | — | The agent tools: `crew-tool.py`'s verbs (the typed core functions) in one envelope, and the agent commands no verb covers yet |
-| `scripts/` | `crew-task.py`, `crew-doctor.py`, `crew-lint.py`, `crew-ls.py`, `crew-inbox.py`, `crew-evals-compare.py`, `crew-evals-inspect.py`, `crew-nightshift-e2e.py` | — | — | The owner's commands (`crew-task.py` also serves the TUI's moves and the hooks' `record-pr`, `report`, `usage`) |
+| `tools/` | `crew-tool.py`, `crew-verify.py`, `crew-mem.py`, `crew-review-findings.py`, `crew-mcp.py` | `envelope.py` | — | The agent tools: `crew-tool.py`'s verbs (the typed core functions) in one envelope, served over MCP by `crew-mcp.py`; the other commands serve hooks and the owner |
+| `scripts/` | `crew-task.py`, `crew-doctor.py`, `crew-lint.py`, `crew-ls.py`, `crew-evals-compare.py`, `crew-evals-inspect.py`, `crew-nightshift-e2e.py` | — | — | The owner's commands (`crew-task.py` also serves the TUI's moves and the hooks' `record-pr`, `usage`) |
 | `scripts/nightshift/` | — | `client.py`, `location.py`, `checks.py`, `doctor.py`, `commands.py` | — | The nightshift HTTP client, the preflight probes, and the run operations |
 | `scripts/evals/` | — | `evals_query.py`, `evals_report.py`, `evals_rows.py`, `evals_diagnose.py`, `evals_sources.py` | — | Inspect, compare, and diagnose evaluation runs |
 | `scripts/maintenance/` | — | `lint_files.py`, `lint_catalog.py`, `lint_prompts.py`, `lint_references.py`, `lint_python.py`, `lint_writing.py`, `lint_style.py`, `lint_docs.py`, `lint_dead_code.py`, `doctor_checks.py`, `doctor_env.py` | — | Repository validation, the generated README blocks, the caller report, one module per lint family, and the install health check |
-| `core/task/` | — | `api.py`, `task_status.py`, `task_state.py`, `task_record.py`, `task_progress.py`, `task_gates.py`, `task_resolve.py`, `task_report.py`, `ls_data.py`, `ls_report.py`, `task_gc.py`, `task_lock.py`, `task_artifacts.py`, `task_repo_facts.py`, `task_worktrees.py`, `task_worktree_cli.py`, `task_verify.py`, `task_verify_env.py`, `task_verify_report.py`, `task_verify_sources.py`, `task_guidance.py`, `task_guidance_kinds.py`, `task_prepare.py`, `task_prepare_spec.py` | `transitions.json`, `next-steps.json` | Guidance context, task state, review location, status migration, resolution, gates, worktrees, repository facts, next-step routing |
+| `core/task/` | — | `api.py`, `task_status.py`, `task_state.py`, `task_record.py`, `task_progress.py`, `task_gates.py`, `task_resolve.py`, `task_report.py`, `ls_data.py`, `ls_report.py`, `task_gc.py`, `task_lock.py`, `task_artifacts.py`, `task_repo_facts.py`, `task_worktrees.py`, `task_worktree_cli.py`, `task_verify.py`, `task_verify_env.py`, `task_verify_sources.py`, `task_guidance.py`, `task_guidance_kinds.py`, `task_prepare.py`, `task_prepare_spec.py` | `transitions.json`, `next-steps.json` | Guidance context, task state, review location, status migration, resolution, gates, worktrees, repository facts, next-step routing |
 | `core/review/` | — | `review_vocabulary.py`, `review_models.py`, `review_parse.py`, `review_findings.py`, `review_coverage.py`, `review_layers.py`, `review_consolidate.py`, `review_render.py`, `review_report.py`, `review_records.py`, `review_workspace.py`, `review_pr_reads.py`, `review_pr_plan.py`, `review_cli.py`, `review_prepare.py`, `review_dispatch_stats.py`, `review_head.py`, `review_hunks.py`, `assemble_inputs.py`, `assemble_build.py` | `pr-review-threads.graphql` | Hunks and layer maps, findings, packages, PR threads, on-demand e2e runs |
 | `core/memory/` | — | `memory_paths.py`, `memory_frontmatter.py`, `memory_store.py`, `memory_add.py`, `memory_search.py`, `memory_journal.py`, `memory_inbox.py`, `memory_maintenance.py`, `memory_transfer.py`, `memory_claude.py` | — | Durable units and immutable observations, and the import of Claude Code auto-memory |
 | `harness/` | `crew-hook.py` | `adapters.py`, `claude_code.py`, `cursor.py`, `cursor_cli.py`, `codex.py`, `harness_install.py` | `claude-code.json`, `cursor.json`, `cursor-cli.json`, `codex.json` | The one hook entry point, a manifest and an adapter (`render`, `normalize`, `encode`) per harness, and the writer install and doctor share |
@@ -118,7 +118,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `task_gates.py`: the transition gates: approve, implement, close out
 - `task_usage.py`: a subagent run's usage, appended as `agent_end` to the task its `crew-task:` line names (Claude Code: its transcript's tokens; Cursor: `tokens=unknown` with duration, tool calls and messages), and `crew-task.py usage stop`: a Cursor `stop`'s raw counts as `cursor_stop`
 - `task_cost.py`: usage per agent kind and harness, Cursor session tokens (each count's rise once), and the `crew ls --cost` lines
-- `task_builder_report.py`: a builder's reply saved as its task's `REPORT.md` (a batch's part report; the `final` batch both), by the `capture-reply.sh` hook or `crew-task.py report save` (stdin); a report that fails `report-check` is saved with a `WARN` line in PROGRESS.md
+- `task_builder_report.py`: a builder's reply saved as its task's `REPORT.md` (a batch's part report; the `final` batch both), by the `capture-reply.sh` hook or the `task-report` verb, which also checks a report against `gates.json` and lists its unverified claims; a report that fails the check is saved with a `WARN` line in PROGRESS.md
 - `task_live.py`: the TUI's tokens of agents still running: transcripts modified in the last 15 minutes whose first user line names the task, read on from a per-file cache
 - `task_record_pr.py`: `crew-task.py record-pr`, the PR hook: the task of a `gh pr create` PR (from `gh pr view`), marked done, given the PR, or created minimal and DONE
 - `task_ship.py`: `crew-tool.py task-ship --title T --body-file F --base B --repo R [--task-dir T [--phase]]`, run in the task's recorded worktree (or the current checkout) after the owner's go. Exit 2 before anything runs when the task is not IMPLEMENTING, the worktree is missing, on another branch or of another repository, `mark-done` would refuse it (with `--phase`, only a review that does not cover HEAD counts), or the approved base and target differ from its own resolution. Then: stage (never an ignored file; an untracked or staged file named like a secret or over 1 MB stops it), commit (after scanning the added lines with the credential hook's pattern, `.claude/hooks/lib/token-patterns.ere`), merge the freshly fetched base, re-run the spec's `## Tests` commands (10 min each, 20 in all, every `CLAUDE*` variable unset, the process group killed on exit; files they leave stop it), push (never forced), open or reuse this head's open draft PR (`task_prs.branch_urls`), then `mark-done`, or with `--phase` (one PR of a program) `append_pr` with the task left IMPLEMENTING; each finished step appends `SHIP: <branch> <step> <value>` to PROGRESS.md and a re-run on that branch resumes at the first missing step or the first whose re-check fails (the PR's must still be OPEN), so a later phase on a new branch starts fresh
@@ -134,10 +134,9 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `task_artifacts.py`: bounded task artifacts: each one's text, cut at its edge
 - `task_repo_facts.py`: the repository record a prompt reads: root, branch, head, remotes, files
 - `task_worktrees.py`: worktree reads: listing, `worktree check`, `worktree pref|record`
-- `task_worktree_cli.py`: worktree writes and the `crew-worktree.py` subcommands: create, sync, prune, remove
-- `task_verify.py`: the `crew-verify.py` run: gates, the mirror, `--background`/`--wait` (polls every second; `CREW_VERIFY_POLL_SECONDS` overrides it)
+- `task_worktree_cli.py`: worktree writes: create or resolve a branch's worktree (`task-worktree`), prune stale ones
+- `task_verify.py`: the `crew-verify.py` run and the `task-verify` verb: gates, the mirror, `--background`/`--wait` (polls every second; `CREW_VERIFY_POLL_SECONDS` overrides it)
 - `task_verify_env.py`: Node pin, pass cache, result file, partial verdict
-- `task_verify_report.py`: `crew-verify.py report-check` of a builder's REPORT.md
 - `task_verify_sources.py`: where gates come from: CI workflows, the gates block, prose checks
 - `task_guidance.py`: repository guidance per path (`crew-tool.py guidance`), and memory recall in process
 - `task_guidance_kinds.py`: guidance ranked per agent kind (reviewer lens, builder, explorer, resolver), sections naming the agent's paths first, under one cap per kind, with a note naming each section the cap dropped; the one place those defaults live
@@ -164,7 +163,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `review_cli.py`: the `crew-review-findings.py` subcommand definitions
 - `review_prepare.py`: `prepare`, a review's setup in one call for every mode
 - `review_head.py`: a PR's changed files at its head SHA, one GraphQL call per 100 paths, under `head/files/`
-- `review_hunks.py`: the hunk artifacts `crew-review-hunks.py` and `prepare` write
+- `review_hunks.py`: the hunk artifacts `prepare` writes
 - `assemble_inputs.py`: what each reviewer package reads: config, personas, header, prior round
 - `assemble_build.py`: building and writing the reviewer packages and their manifest record
 - `review/nightshift/` (`client.py`, `location.py`, `checks.py`, `doctor.py`, `commands.py`) backs
@@ -179,7 +178,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `memory_search.py`: retrieval: `search` and ranked `context`
 - `memory_journal.py`: journal observations: import and single-entry add
 - `memory_inbox.py`: intake: `.inbox` drafts
-- `memory_maintenance.py`: init, consolidate (`crew-inbox.py` fronts `memory_inbox.py`)
+- `memory_maintenance.py`: init, consolidate (the `mem-consolidate` verb); the inbox listing, import, discard and drain are `memory_inbox.py`'s `mem-inbox`
 - `memory_transfer.py`: `export` (regular unit files only, a new 0600 `.tar.gz`, owner names cleared)
   and `import` (every member checked before any write: layout, 256 KiB and count/total caps,
   frontmatter, type, status, scope against its path, id and case-folded name collisions; a stored
@@ -254,12 +253,9 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 | `crew-doctor.py` | one screen of `ok`, `note`, `WARN` and `FAIL` lines; exit 1 on a `FAIL` only | — |
 | `crew-mem.py` | text; JSON for `search`, `context`, `list` with `--json` | `--limit`, `--max-chars` |
 | `crew-review-findings.py` | text; JSON for `select`, `coverage`, `normalize` | `--max-chars` |
-| `crew-review-hunks.py` | JSON summary | `--max-chars` |
 | `crew-nightshift-e2e.py` | JSON always (needs a nightshift server) | `--limit`, `--max-chars` |
 | `crew-evals-inspect.py` | JSON always (needs Elasticsearch) | `--limit`, `--max-chars` |
 | `crew-evals-compare.py` | tables; JSON for `diagnose --json` | — |
-| `crew-worktree.py` | the path, or JSON with `--json` | `--max-chars` |
-| `crew-pr-actions.py` | a plan, or gh's answer with `--execute` | — |
 | `crew-tool.py` | the envelope: text, `--json`, or one field bare with `--field` | `--max-chars` (task-context) |
 | `crew-task.py`, `crew-verify.py` | human text (`crew-verify.py` also writes a JSON result; `crew-task.py gc --json` lists the selected paths, each archived one with its tarball under `--apply`) | — |
 
@@ -380,11 +376,10 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   the PR-head form `path:line@sha`: the 2-3 lines actually read, stored on the record. Without it the
   record cannot be re-read once the session that held network access is gone; re-checking four such
   findings cost five `gh api` reads and three file reads. A working-tree finding needs none.
-- `crew-review-findings.py comments --review-dir <dir> [--findings <f>] [--head <sha>]` writes
-  `comments.md`, one paste-ready body per anchored finding, from the `comment` field each record
-  carries. It exits 1 naming every finding still missing a body, so a partial file never reads as the
-  whole set. `review-finish` in PR mode writes the same file itself and reports its path, warning
-  rather than failing when a body is missing. Nothing in either path calls `gh`: posting is external
+- `review-comments` (review directory, `bodies` by fingerprint, `head`) records the bodies and writes
+  `comments.md`, one paste-ready body per anchored finding. It refuses naming every finding still
+  missing a body, so a partial file never reads as the whole set. `review-finish` in PR mode writes
+  the same file itself and reports its path, warning rather than failing when a body is missing. Nothing in either path calls `gh`: posting is external
   state the user asks for separately. It also records `dropped` findings in `DROPPED.md` beside the
   deferred ones.
 - `crew-tool.py review-dispatch` validates `layers.reply.md` (the `reviewer-layers` block) into
@@ -427,18 +422,11 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   because a test proves a command runs, not that the pipeline asks for it. `uncalled` — no reference
   at all — is the only automatic judgment and makes the command exit 1; `test-only` is listed for a
   person to decide. Pruning stays a human decision: this report deletes nothing.
-- `crew-pr-actions.py` is the only tool that mutates GitHub. `--execute` is the single mutation
-  switch: `reply` and `resolve` without it print a plan and exit 0 without invoking `gh`, and
-  `--dry-run` names that behavior explicitly (the two are mutually exclusive). The plan's `command`
-  field is the exact `gh` argv, so an operator can read or run it by hand. `fetch` takes `--dry-run`
-  as well and defaults `--query` to the `pr-review-threads.graphql` asset, so the query text has one
-  source. `fetch` prints a flat object — `pageInfo`, `threads`, and the counts `resolved`,
-  `unresolvedCurrent`, `unresolvedOutdated` — rather than gh's raw GraphQL envelope, because every
-  caller otherwise had to know `data.repository.pullRequest.reviewThreads` and a wrong guess read as
-  `Cannot iterate over null`. Each entry in `threads` is the GraphQL node unchanged. The counts cover
-  everything fetched, and `--cursor` merges later pages into the same set and recounts them. A failed
-  fetch exits nonzero with gh's message and prints no JSON, so `threads: []` always means the PR has
-  no review threads.
+- `pr-thread` is the only verb that mutates GitHub. `execute` is the single mutation switch: a reply
+  or resolve without it returns the plan, the exact `gh` argv, and calls nothing. `pr-read --kind
+  threads` answers a flat object (`pageInfo`, `threads`, and the counts `resolved`,
+  `unresolvedCurrent`, `unresolvedOutdated`) over every page, each thread the GraphQL node unchanged; a
+  failed read is an error, so `threads: []` always means the PR has no review threads.
 - **The reads have a verb; the writes stay literal.** `crew-tool.py pr-read --kind view|diff|repo|issue`
   answers the GitHub questions a prompt used to ask with `gh pr view`, `gh pr diff`, `gh repo view`, and
   `gh issue view` plus a `--jq` per call: `--fields a,b` returns those fields in the order asked (`--field
@@ -482,7 +470,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   rejected: it downloads the whole repository at the head for a diff that touches a few files, and
   unpacking an archive from the network is a path-traversal surface; the query reads only the changed
   paths, and a path with `..` or a leading `/` is refused before anything is written.
-- `crew-review-hunks.py <diff> --out <dir>` writes `hunks.json`, `hunks.md`, `hunks.index.md`, and
+- `review_hunks` (through `review-prepare`) writes `hunks.json`, `hunks.md`, `hunks.index.md`, and
   `package.diff` (the diff persona packages embed, generated files' hunks collapsed to one note),
   numbering every hunk `h1`, `h2`, … in diff order, including one synthetic hunk for a file with no
   textual change (binary, rename-only, mode change). It owns the ids: the persona Reading map and
@@ -503,7 +491,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   map, guidance narrowed for that lens, prior-round block, consumer and prompt extras). The head and
   the whole diff are byte-identical across the run's packages, so a harness that caches a prompt
   prefix pays for them once instead of once per persona; the layout and its test are pinned in
-  `.cursor/agents/crew-reviewer/references/context-tiers.md`. Per-run judgement (mode text,
+  `.cursor/skills/crew-reviewer/references/context-tiers.md`. Per-run judgement (mode text,
   consumer excerpts, prompt files, size-gate line) comes from `assemble.json` in the review directory,
   so the shared parts cannot drift between personas. Consumer excerpts and prompt files are read from
   the git index, not the working tree, and `mode_kind: "pr"` refuses both because a PR review may not
@@ -583,20 +571,10 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `GitError` that names both failures.
   Prompt files keep raw git only for a mutation the user approved (`git add`, `git commit`) and for
   documentation that says what must never run.
-- `crew-worktree.py` has four operations, and it is the command a prompt uses for every worktree
-  question and mutation. With no operation it resolves `BRANCH`'s worktree, creating it when absent
-  (`-b BRANCH BASE` creates the branch too). `--list` prints JSON: each worktree's `path`, `branch`,
-  `main` (the checkout it ran in), `merged` (an ancestor of the default branch), and `gone` (its
-  upstream tracking ref was deleted), plus `stale` naming the paths a cleanup may offer. `fetch`
-  refreshes the remote and prunes deleted branches. `sync --branch NAME` fetches `NAME` and checks it
-  out here, creating it from `origin/NAME` when it does not exist — what `crew implement` uses
-  instead of assembling `git fetch` and `git checkout -b`. `--remove PATH [--branch NAME] [--force]`
-  removes the worktree first and the branch only after that succeeded, so a refused worktree leaves
-  its branch alive and a refused delete names the branch it kept; `--force` is `-D`. It is stateful,
-  so its usage output is available with `--help`; do not use smoke tests that create worktrees.
-- `crew-worktree.py` auto-prunes only worktrees whose remote branch is gone and that are clean. It
-  deletes the local branch with `git branch -d` and keeps unmerged ones; merged branches with a live
-  remote are left for `--remove`.
+- `task-worktree --branch NAME` resolves the worktree holding a PR's head branch, creating it from
+  `origin/NAME` when none does (`task-prepare implement` creates the implementation worktree). Both
+  first prune worktrees whose remote branch is gone and that are clean, deleting the local branch with
+  `git branch -d` and keeping unmerged ones; the verb names each pruned worktree.
 - The `src/crew/core/evals` package targets Kibana by design (`@kbn/evals-suite-*` suites found by
   their `kibana.jsonc`). The Elasticsearch tools are read-only. `crew-evals-inspect.py` and `crew-evals-compare.py` use `ES_URL`,
   plus `ES_API_KEY` or `ES_USER`/`ES_PASS`. `evals_query.py` owns that access for the compare tool

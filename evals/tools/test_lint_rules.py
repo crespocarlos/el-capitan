@@ -90,8 +90,6 @@ CLASS_FIXTURES = tuple(row for name, native, readonly, extra in CLASSES for row 
 SKILL = ".cursor/skills/{}/SKILL.md"
 RULE, RULE_HEAD = "rules/fixture.mdc", "---\ndescription: \"Fixture rule\"\nalwaysApply: false\n---\n"
 PASSAGE = "The reviewer reads every changed file once and records the anchor it used for each finding.\n"
-POINTER = ("Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not "
-           "already know, or rely on a product or API fact.")
 # (case, files, {rule: findings expected}): a rule absent from the map must not fire at all.
 FIXTURES = (
     ("a wrong native id", dict([agent("lens-a", f"readonly: true\ntools: Read, Grap, Glob{MCP_PLACEHOLDER}\n")]),
@@ -150,10 +148,6 @@ FIXTURES = (
      {SKILL.format("a"): PASSAGE, SKILL.format("b"): PASSAGE, ".cursor/skills/spec-writing/references/spec-template.md": PASSAGE,
       ".cursor/skills/spec-writing/references/bug-spec-template.md": PASSAGE},
      {"duplicate-passages": 5}),
-    ("the lookups pointer sentence is shared by design",
-     {SKILL.format(n): POINTER + "\n" for n in "ab"}, {}),
-    ("text after the pointer sentence is still scanned",
-     {SKILL.format(n): POINTER + " " + PASSAGE for n in "ab"}, {"duplicate-passages": 1}),
     ("a glossary missing a term",
      {"src/crew/AGENTS.md": "## Glossary\n\n| Term | Meaning |\n| --- | --- |\n"
       + "".join(f"| {term} | x |\n" for term in ("persona", "worker", "gate"))}, {"glossary-terms": 1}),
@@ -165,11 +159,20 @@ FIXTURES = (
      {SKILL.format("a"): "Inputs: `$QUX` is the task, `${QUUX}` the review.\n\nRun `x $FOO $QUX $QUUX`.\n\n`BAR` is the input: `x $BAR`.\n\n"
       "```bash\nBAZ=1\nx \"$BAZ\" \"$HOME\"\nTASK_DIR=$(x)\nx \"$TASK_DIR\"\n```\n"},
      {"undefined-placeholder": 1}),
+    ("a prompt that runs a script, names an undefined tool, a harness path, another skill's reference and task state",
+     {SKILL.format("a"): "Run `~/.agent/bin/crew-task.py ship`, then `crew_task_ship`, not `crew_gone`. See [x](../b/references/x.md) "
+      "and `~/.cursor/skills/b/SKILL.md`.\n\nThen read `adversarial.out.md`.\n",
+      "src/crew/tools/crew_tool.py": '    "task-ship": ("crew.core.task.api:task_ship", "ops"),\n'},
+     {"tools-not-scripts": 2, "unknown-tool": 1, "harness-path": 2, "foreign-reference": 1, "crew-file-read": 1}),
     ("a journal write or draft import outside the closing confirmation, the resolver and the memory commands",
-     {SKILL.format("a"): "Then save a journal entry: `crew-mem.py journal\nadd --title x`.\n", ".claude/hooks/stop.sh": "crew-mem.py import-inbox \"$f\"\n",
-      ".cursor/skills/crew-open-pr/references/closing-confirmation.md": "Run `crew-mem.py journal add`.\n",
-      ".cursor/agents/crew-pr-resolver/references/acting-on-threads.md": "Run `crew-mem.py journal add`.\n",
-      SKILL.format("crew-log"): "Run `crew-mem.py import-inbox --all`.\n"}, {"one-closing-confirmation": 2}),
+     {SKILL.format("a"): "Then save a journal entry: `crew_mem_journal(title=x)`.\n", ".claude/hooks/stop.sh": "crew_mem_inbox(action=\"import\")\n",
+      ".cursor/skills/crew-open-pr/references/closing-confirmation.md": "Call `crew_mem_journal`.\n",
+      ".cursor/skills/crew-resolve/references/acting-on-threads.md": "Call `crew_mem_journal`.\n",
+      SKILL.format("crew-log"): "Call `crew_mem_inbox(action=\"import\", files=[x])`.\n"}, {"one-closing-confirmation": 2}),
+    ("a workflow skill whose trigger trails its description, and two that lead with it",
+     {SKILL.format("a"): "---\nname: a\ndescription: \"Commit it. Trigger: 'crew a'.\"\n---\n",
+      SKILL.format("b"): "---\nname: b\ndescription: \"Only when the message starts with 'crew b': commit it.\"\n---\n",
+      SKILL.format("c"): "---\nname: c\ndescription: \"Use when asked: read it. Alias: 'crew c'.\"\n---\n"}, {"skill-trigger-first": 1}),
     # A loop that reads a subprocess pipe leaves on its read variable's end of file, or spins once the pipe closes.
     ("a pipe read loop with no exit, and a readline loop",
      {"evals/tools/test_loop.py": "import os\nwhile True:\n    chunk = os.read(child.stdout.fileno(), 9)\n    drawn += chunk\n"
@@ -185,7 +188,7 @@ FIXTURES = (
 FIXTURE_RULES = {"mcp-tool-unknown", "tool-id-unknown", "missing-readonly", "unexpected-readonly", "persona-turn-budget", "pipe-read-eof",
                  "agents-inherit-tools", "invalid-agent-frontmatter", "invalid-tool-catalog", "command-name", "removed-command-form",
                  "no-incident-narration", "duplicate-passages", "glossary-terms",
-                 "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation"}
+                 "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first"}
 ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew review` | crew-reviewer |\n| `crew commit` | crew-commit |\n"
           "| `crew implement` | crew-builder |\n| `crew check` | crew-check |\n| `crew review address` | crew-address-review skill |\n")
 NEXT = "Prose.\n\n> Next: run `crew {}` to continue.\n"
@@ -304,7 +307,7 @@ def command_entry(name: str, **extra: object) -> dict:
     return {"name": name, "dir": "task", "kind": "command", "category": "task", "owner": "repository", "help": "argparse", "smoke": "--help", **extra}
 
 
-DOCS_ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew commit` | crew-commit |\n| `crew doctor` | `~/.agent/bin/crew-doctor.py` |\n"
+DOCS_ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew commit` | crew-commit |\n| `crew doctor` | `crew-doctor`, the owner's terminal command |\n"
                "| `crew idp` | crew-idp skill (quarterly, not a stage) |\n")
 DOCS_README = "".join(f"<!-- generated:{name} (crew-lint.py --write-readme) -->\n<!-- /generated:{name} -->\n" for name in ("commands", "standalone", "counts"))
 DOCS_ROOT = {

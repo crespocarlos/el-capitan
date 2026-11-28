@@ -12,10 +12,11 @@ import os
 from pathlib import Path
 
 from crew.core.task.task_gc import shown as tilde
+from crew.harness.adapters import OWNER_ONLY, REVISION_ENV
 from crew.lib.claude_plugins import enabled_plugins, plugin_installs, provided, read_object
 from crew.lib.git import slug_from_url
 from crew.lib.git_config import origin_url, repo_root
-from crew.scripts.maintenance.doctor_checks import Line, capped, config_dirs
+from crew.scripts.maintenance.doctor_checks import RERUN, Line, capped, config_dirs
 
 CAPABILITIES = (("docs", "docs server"), ("code_search", "code search"))
 MCP_HOWTO = (
@@ -99,6 +100,23 @@ def claude_capability(where: str, names: set[str], user: set[str], reach: dict[s
         return Line("ok", "mcp", f"{where} {found}")
     gaps = f" for {len(missing)} of {len(reach)} projects with crew work: {capped(missing)}" if reach else " at user level"
     return Line("WARN", "mcp", f"{where} missing{gaps}")
+
+
+def check_crew_servers(home: Path, environ: dict[str, str]) -> list[Line]:
+    """No owner-only crew tool is allowlisted, and every crew server registration carries the installed revision."""
+    banned = {"mcp__crew-ops", "mcp__crew-ops__*", *(f"mcp__crew-ops__{tool}" for tool in OWNER_ONLY)}
+    lines, registered = [], [read_object(home / ".cursor" / "mcp.json")]
+    for directory, config_file in claude_files(home, environ):
+        permissions = read_object(directory / "settings.json").get("permissions")
+        allowed = sorted(banned & names_in(permissions, "allow")) if isinstance(permissions, dict) else []
+        if allowed:
+            text = f"{tilde(directory, home)}/settings.json allowlists owner-only tools: {', '.join(allowed)}; remove them so each call asks"
+            lines.append(Line("WARN", "mcp", text))
+        registered.append(read_object(config_file))
+    servers = [config.get("mcpServers") or {} for config in registered]
+    if any(not (entry.get("env") or {}).get(REVISION_ENV) for found in servers for name, entry in found.items() if name in ("crew", "crew-ops")):
+        lines.append(Line("WARN", "mcp", f"a crew server is registered with an empty {REVISION_ENV}, so a new install does not restart it{RERUN}"))
+    return lines
 
 
 def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, environ: dict[str, str]) -> list[Line]:

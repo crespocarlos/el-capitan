@@ -420,7 +420,7 @@ def test_every_package_opens_with_both_contract_parts_as_one_text(tmp: Path) -> 
     for persona in PERSONAS:
         text = (review / f"{persona}.in.md").read_text(encoding="utf-8")
         assert text.startswith(first + "\n" + second + "\n---\n\n"), persona
-        assert text.count("Lookups: follow `~/.cursor/agents/references/lookups.md`") == 1, persona
+        assert text.count("# Lookups\n") == 1 and "name: crew-lookups" not in text, persona
 
 
 def test_a_prompt_quality_build_reads_the_diff_once(tmp: Path) -> None:
@@ -445,8 +445,6 @@ def test_a_prompt_quality_build_reads_the_diff_once(tmp: Path) -> None:
 
 PRIOR = {"file": "prompt/discovery.md.text", "line": 11, "label": "nit", "fingerprint": "aaa",
          "title": "The flaky flag and the flaky_probe reason are explained in two bullets", "disposition": "patch"}
-PRIOR_DIFF = ("diff --git a/a.ts b/a.ts\nindex 1111111..2222222 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,3 @@\n keep\n+added\n tail\n"
-              "diff --git a/b.ts b/b.ts\nindex 3333333..4444444 100644\n--- a/b.ts\n+++ b/b.ts\n@@ -10,2 +10,2 @@\n-old\n+new\n tail\n")
 
 
 def prior_dir(tmp: Path, findings: list | None) -> Path:
@@ -502,14 +500,3 @@ def test_discovery_finds_the_previous_review_round_only(tmp: Path) -> None:
     assert manifest.prior_review_dir(review / "20260101000000") is None
     (tmp / "runs" / "20260101000000").mkdir(parents=True)
     assert manifest.prior_review_dir(tmp / "runs" / "20260101000000") is None, "a directory outside review/ has no prior"
-
-
-def test_the_collapse_omits_a_reviewed_body_and_keeps_its_ids_citable(tmp: Path) -> None:
-    from crew.core.review import review_workspace as manifest
-    from crew.core.review.review_parse import parse
-
-    parsed = parse(PRIOR_DIFF)
-    collapsed = manifest.collapse_reviewed(PRIOR_DIFF, parsed, {"a.ts"}, "20260101000000")
-    note = next(line for line in collapsed.splitlines() if "already reviewed at" in line)
-    assert "h1" in note and "+added" not in collapsed and "b.ts" in collapsed and "+new" in collapsed, collapsed
-    assert manifest.collapse_reviewed(PRIOR_DIFF, parsed, set(), "20260101000000") == PRIOR_DIFF

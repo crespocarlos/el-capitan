@@ -73,7 +73,7 @@ def contract(*names: str) -> str:
     """A shared contract (its parts joined as `assemble_inputs.contract_text` joins them) with its lookups paragraph
     replaced by `NO_LOOKUPS`: the eval has no index or docs server."""
     text = "\n".join((REFERENCES / name).read_text(encoding="utf-8") for name in names)
-    return re.sub(r"^Lookups: follow .*?(?=\n\n|\Z)", NO_LOOKUPS.strip(), text, flags=re.M | re.S)
+    return re.sub(r"^Look up code and product facts as .*?(?=\n\n|\Z)", NO_LOOKUPS.strip(), text, flags=re.M | re.S)
 
 
 def package(case: Case) -> str:

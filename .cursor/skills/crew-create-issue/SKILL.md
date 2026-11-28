@@ -1,7 +1,6 @@
 ---
-disable-model-invocation: true
 name: crew-create-issue
-description: "Structure a rough idea into a well-formed GitHub issue and file it. Trigger: 'crew create issue' or 'crew create issue: <description>'."
+description: "Only when the message starts with 'crew create issue': structure a rough idea into a well-formed GitHub issue and file it."
 ---
 
 # Create Issue
@@ -20,11 +19,7 @@ Scan the conversation for an explicit issue reference (URL or bare `#N`). If fou
 issue. Otherwise, **create** a new one. If ambiguous, confirm in one line: `"Fill out existing #N,
 or open a new issue?"`
 
-```bash
-~/.agent/bin/crew-tool.py repo-facts --field origin_repo
-```
-
-If that returns `OWNER/REPO`, use it. If a repo is mentioned in the conversation (via URL or
+If `crew_repo_facts(root, field="origin_repo")` returns `OWNER/REPO`, use it. If a repo is mentioned in the conversation (via URL or
 `org/repo`), use that. If genuinely unresolvable, ask exactly one question: **"Which repo?
 (OWNER/REPO)"**
 
@@ -111,10 +106,10 @@ EOF
 
 Omit `--label` flags when no label applies.
 
-**Update** (fetch existing body first, then merge with session content):
+**Update** (fetch the existing body first with `crew_pr_read(kind="issue", number=N, repo="OWNER/REPO",
+fields="title,body")`, then merge it with session content):
 
 ```bash
-~/.agent/bin/crew-tool.py pr-read --kind issue --number N --repo OWNER/REPO --fields title,body
 GH_PAGER=cat gh issue edit N --repo OWNER/REPO --body "$(cat <<'EOF'
 NEW_BODY
 EOF

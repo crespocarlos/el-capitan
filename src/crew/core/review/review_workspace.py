@@ -138,39 +138,3 @@ def prior_review_dir(review_dir: Path) -> Path | None:
         if candidate.name < review_dir.name and (candidate / "run.json").is_file():
             return candidate
     return None
-
-
-def collapse_reviewed(diff: str, parsed: dict, reviewed: set[str], stamp: str) -> str:
-    """`package.diff` with each file an earlier round read byte for byte collapsed to a note naming that round
-    (opt-in: `--since-last-review`); every hunk id stays citable."""
-    by_file: dict[str, list[str]] = {}
-    for entry in parsed["files"]:
-        if entry["path"] in reviewed and entry.get("hunkIds"):
-            by_file[entry["path"]] = entry["hunkIds"]
-    if not by_file:
-        return diff
-    additions = {hunk["id"]: (hunk["additions"], hunk["deletions"]) for hunk in parsed["hunks"]}
-    out: list[str] = []
-    current = ""
-    skipping = False
-    for line in diff.split("\n"):
-        if line.startswith("diff --git "):
-            current = _header_new_path(line)
-            skipping = current in by_file
-            if skipping:
-                ids = by_file[current]
-                added = sum(additions.get(i, (0, 0))[0] for i in ids)
-                removed = sum(additions.get(i, (0, 0))[1] for i in ids)
-                out.append(
-                    f"# {current}: already reviewed at {stamp}, +{added}/-{removed} lines omitted ({', '.join(ids)}); unchanged since, so read it only if a finding here would depend on it"
-                )
-        if not skipping:
-            out.append(line)
-    return "\n".join(out)
-
-
-def _header_new_path(line: str) -> str:
-    """The new-side path from a `diff --git` header, quoted form included."""
-    from crew.core.review.review_parse import header_paths
-
-    return header_paths(line)[1]

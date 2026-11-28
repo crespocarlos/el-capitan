@@ -14,6 +14,8 @@ import re
 from pathlib import Path
 from types import ModuleType
 
+from crew.lib.markdown import FRONTMATTER, frontmatter
+
 HERE = Path(__file__).resolve().parent
 IDS = tuple(sorted(path.stem for path in HERE.glob("*.json")))
 # The version of the normalised event and the contract (`version`): crew-hook refuses a contract stamped otherwise.
@@ -27,9 +29,11 @@ ENTRY = '"$HOME/.agent/bin/crew-hook.py"'
 PLACEHOLDER_COMMENT = re.compile(r"[ \t]+#[ \t]*\{\{mcp_servers\}\}[ \t]*$")
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)  # the shape `lint_prompts.TOOLS_LINE` reads
 SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")  # `task_gc.SERVER_NAME` is the same pattern
-# The agents' sibling directories their relative links read.
-AGENT_DIRS = ("references", "crew-reviewer", "crew-pr-resolver")
-ACCESS = ("readonly", "probe", "worker", "inline")  # an agent's frontmatter `access:`, which `lint_prompts` checks
+# The contracts the review tools append to a dispatch, beside the agents.
+AGENT_DIRS = ("references",)
+ACCESS = ("readonly", "probe", "worker")  # an agent's frontmatter `access:`, which `lint_prompts` checks
+REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the installed revision
+OWNER_ONLY = ("crew_pr_thread", "crew_task_ship")  # crew-ops tools no harness allowlists: each call waits for the owner
 
 
 def manifest(harness: str) -> dict:
@@ -113,7 +117,7 @@ def agents(checkout: Path) -> list[Path]:
 
 
 def access(agent: Path) -> str:
-    """The agent's frontmatter `access:` class: `inline` (an orchestrator), `readonly`, `probe` or `worker`."""
+    """The agent's frontmatter `access:` class: `readonly`, `probe` or `worker`."""
     from crew.lib.markdown import frontmatter
 
     return str((frontmatter(agent.read_text(encoding="utf-8"))[0] or {}).get("access"))
@@ -142,9 +146,15 @@ def mcp_server_names(home: Path) -> tuple[list[str], str | None]:
 
 
 def crew_servers(home: Path) -> str:
-    """The `servers` entry an adapter renders: el-capitan's two MCP servers, each the `crew-mcp.py` launcher."""
+    """The `servers` entry an adapter renders: el-capitan's two MCP servers, each the `crew-mcp.py` launcher with the
+    installed revision in its env, so an install of new code changes the entry and the harness restarts the server."""
     command = str(home / ".agent" / "bin" / "crew-mcp.py")
-    return json.dumps({name: {"command": command, "args": [name]} for name in ("crew", "crew-ops")})
+    try:
+        venv = json.loads((home / ".agent" / "install-manifest.json").read_text(encoding="utf-8")).get("venv") or {}
+    except (OSError, ValueError, AttributeError):
+        venv = {}
+    env = {REVISION_ENV: str(venv.get("revision") or "")}
+    return json.dumps({name: {"command": command, "args": [name], "env": env} for name in ("crew", "crew-ops")})
 
 
 def placeholder_line(text: str) -> re.Match | None:
@@ -165,19 +175,23 @@ def render_agent(text: str, servers: list[str]) -> str:
     return text[: found.start()] + line + text[found.end() :]
 
 
-def inline_skills(checkout: Path, directory: str) -> dict[str, tuple[str, str]]:
-    """Each inline agent (an orchestrator) as a skill under `directory`: the main session runs it, never a subagent."""
-    return {f"{directory}/{agent.stem}/SKILL.md": ("link", str(agent)) for agent in agents(checkout) if access(agent) == "inline"}
+def with_skills(text: str, checkout: Path) -> str:
+    """The agent with the body of each skill its `skills:` lists appended, for a harness that preloads none."""
+    names = (frontmatter(text)[0] or {}).get("skills") or []
+    bodies = [FRONTMATTER.sub("", (checkout / ".cursor" / "skills" / name / "SKILL.md").read_text(encoding="utf-8"), count=1).strip() for name in names]
+    return text.rstrip() + "".join(f"\n\n{body}" for body in bodies) + "\n" if bodies else text
 
 
-def agent_entries(checkout: Path, home: Path, directory: str) -> dict[str, tuple[str, str]]:
+def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = True) -> dict[str, tuple[str, str]]:
     """Each dispatched agent under `directory` (relative to HOME): a link, or a file rendered with the MCP servers when
-    its `tools:` line carries the placeholder; the sibling directories its relative links read are linked beside it."""
+    its `tools:` line carries the placeholder and, unless the harness `preloads` skills, its skills' bodies; the
+    contracts the review tools append are linked beside it."""
     servers = ["crew", *mcp_server_names(home)[0]]
     found: dict[str, tuple[str, str]] = {}
-    for agent in (agent for agent in agents(checkout) if access(agent) != "inline"):
+    for agent in agents(checkout):
         text = agent.read_text(encoding="utf-8")
-        found[f"{directory}/{agent.name}"] = ("file", render_agent(text, servers)) if placeholder_line(text) else ("link", str(agent))
+        rendered = render_agent(text if preloads else with_skills(text, checkout), servers)
+        found[f"{directory}/{agent.name}"] = ("file", rendered) if rendered != text else ("link", str(agent))
     for name in AGENT_DIRS:
         if (checkout / ".cursor" / "agents" / name).is_dir():
             found[f"{directory}/{name}"] = ("link", str(checkout / ".cursor" / "agents" / name))
@@ -186,18 +200,19 @@ def agent_entries(checkout: Path, home: Path, directory: str) -> dict[str, tuple
 
 def shared(checkout: Path) -> dict[str, tuple[str, str]]:
     """What every harness reads: the hook rules and their contract, copied into ~/.agent/hooks so they change only at
-    install, with the registrations; the reference store every prompt reads by path (the agents' reference directories
-    and the skills under ~/.cursor, which Cursor also loads natively)."""
+    install, with the registrations; the review contracts and the skills under ~/.cursor, which Cursor loads
+    natively and the other adapters link."""
     hooks, source = hooks_dir(checkout), checkout / ".cursor" / "agents"
     found = {
         f".agent/hooks/{path.relative_to(hooks)}": ("file", path.read_text(encoding="utf-8"))
         for path in sorted(hooks.rglob("*"))
         if path.is_file() and "fixtures" not in path.relative_to(hooks).parts and "__pycache__" not in path.parts
     }
-    # The file guard's Status reader (stdlib only) beside it, so the copy needs no checkout.
+    # The file guard's Status reader (stdlib only) and the shell guard's open launchers beside it: the copy needs no checkout.
     found[".agent/hooks/lib/task_status.py"] = ("file", (checkout / "src" / "crew" / "core" / "task" / "task_status.py").read_text(encoding="utf-8"))
+    catalog = json.loads((checkout / "src" / "crew" / "tools.json").read_text(encoding="utf-8"))["tools"]
+    found[".agent/hooks/lib/agent-shell.txt"] = ("file", "".join(f"{entry['name']}\n" for entry in catalog if entry.get("agent_shell")))
     found.update({f".cursor/agents/{name}": ("link", str(source / name)) for name in AGENT_DIRS if (source / name).is_dir()})
-    found.update(inline_skills(checkout, ".cursor/skills"))
     for skill in skills(checkout):
         found[f".cursor/skills/{skill.name}/SKILL.md"] = ("link", str(skill / "SKILL.md"))
         for reference in sorted((skill / "references").glob("*")) if (skill / "references").is_dir() else []:

@@ -13,9 +13,9 @@ installed into a fake HOME; then this tree's `install.sh` runs into the same HOM
 - every command in the fake `~/.claude/settings.json` allow-list exists (a `~/` path under the fake
   HOME, a bare program on PATH unless listed in `EXTERNAL`);
 - the generated `el-capitan:imports` block imports exactly the `.mdc` files `.claude/CLAUDE.md`
-  imports, each one resolving (the Phase 1 import check), none of `FORBIDDEN_IMPORTS`, the `Read <path> before ...`
-  pointer line that replaces each of those, and is printed so the report records it;
-- every command in `NEW_COMMANDS` is allow-listed and runs through its installed link.
+  imports, each one resolving (the Phase 1 import check), none of `FORBIDDEN_IMPORTS` and no `Read <path> before ...`
+  pointer line (a scoped rule is a skill), and is printed so the report records it;
+- every command in `NEW_COMMANDS` runs through its installed link, and no crew script is allow-listed.
 
 Every install runs with HOME set to the temporary directory; the real HOME's install surface is
 fingerprinted before and after and must not change.
@@ -40,7 +40,7 @@ PREVIOUS = os.environ.get("UPGRADE_FROM_REF", "origin/main")
 # Bare programs in the allow-list that el-capitan does not install; each needs a reason.
 EXTERNAL = {"agent-builder": "a user tool the allow-list pre-approves; not shipped here",
             "uuidgen": "optional (absent on ubuntu-latest); crew-specwriter falls back to python3 uuid"}
-# Rules the always-on block must not charge every request for, each with the pointer that replaces it.
+# Rules the always-on block must not charge every request for: each is a skill now.
 FORBIDDEN_IMPORTS = {"typescript.md": "~/.claude/el-capitan/typescript.md",
                      "prompt-engineering.mdc": "~/.cursor/skills/prompt-authoring/SKILL.md"}
 PROMPT_GLOBS = ("rules/*.mdc", ".cursor/agents/**/*.md", ".cursor/skills/**/*.md", ".claude/CLAUDE.md")
@@ -145,8 +145,11 @@ def legacy_failures(home: Path) -> list[str]:
     """What the previous layout registered is gone: hooks run through crew-hook.py only, no rule links in ~/.cursor."""
     failures = [f"{name} still registers a script under ~/.claude/hooks" for name in (".claude/settings.json", ".cursor/hooks.json")
                 if (home / name).is_file() and any("/.claude/hooks/" in c for c in commands(json.loads((home / name).read_text(encoding="utf-8"))))]
-    rules = home / ".cursor" / "rules"
-    return failures + [f"{link} is left from the previous layout" for link in (sorted(rules.iterdir()) if rules.is_dir() else []) if link.is_symlink()]
+    rules, bin_dir = home / ".cursor" / "rules", home / ".agent" / "bin"
+    catalog = json.loads((ROOT / "src" / "crew" / "tools.json").read_text(encoding="utf-8"))["tools"]
+    cataloged = {entry["name"] for entry in catalog if entry.get("kind") == "command"}
+    stale = [f"~/.agent/bin/{link.name} is a retired launcher" for link in sorted(bin_dir.iterdir()) if link.is_symlink() and link.name not in cataloged]
+    return failures + stale + [f"{link} is left from the previous layout" for link in (sorted(rules.iterdir()) if rules.is_dir() else []) if link.is_symlink()]
 
 
 def allow_list_failures(home: Path) -> list[str]:
@@ -172,9 +175,8 @@ def allowed_programs(home: Path) -> set[str]:
 
 
 def new_command_failures(home: Path, tasks: Path) -> list[str]:
-    """Each new command is allow-listed and runs through its installed link."""
-    failures = [f"allow-list has no entry for {name}" for name in NEW_COMMANDS
-                if f"~/.agent/bin/{name}" not in allowed_programs(home)]
+    """Each new command runs through its installed link, and no crew script is allow-listed: agents call the tools."""
+    failures = [f"allow-list names a crew script: {name}" for name in allowed_programs(home) if "/.agent/bin/" in name]
     env = {**os.environ, "HOME": str(home)}
     for name, arguments in NEW_COMMANDS.items():
         argv = [str(home / ".agent" / "bin" / name), *[a.replace("{tasks}", str(tasks)) for a in arguments]]
@@ -200,10 +202,8 @@ def imports_failures(home: Path) -> list[str]:
     wanted = list(dict.fromkeys(re.findall(r"^@(\S+\.mdc?)$", (ROOT / ".claude" / "CLAUDE.md").read_text(), re.M)))
     failures = [] if got == wanted else [f"imports block {got} differs from .claude/CLAUDE.md {wanted}"]
     failures += [f"imports block names {item}, which does not resolve" for item in got if not (home / item[2:]).exists()]
-    # A rule left out of the imports keeps a one-line pointer, so other repos still learn to read it.
-    pointers = re.findall(r"^Read (\S+) before .+$", block.group(0), re.M)
-    failures += [f"imports block has no pointer line for {name} ({pointer})"
-                 for name, pointer in FORBIDDEN_IMPORTS.items() if pointer not in pointers]
+    # A scoped rule is a skill its description triggers: no pointer line and no import.
+    failures += [f"imports block keeps a pointer line: {line}" for line in re.findall(r"^Read \S+ before .+$", block.group(0), re.M)]
     return failures + [f"imports block still imports {name}" for name in FORBIDDEN_IMPORTS
                        if any(item.endswith("/" + name) for item in got)]
 

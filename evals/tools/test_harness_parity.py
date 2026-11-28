@@ -494,7 +494,7 @@ def test_every_rule_survives_bad_input(world: tuple) -> None:
 
 
 # Render goldens.
-CAPABILITIES = ("always_on", "rules", "agents", "skills", "max_turns", "mcp", "model")
+CAPABILITIES = ("always_on", "rules", "agents", "skills", "skills_preload", "max_turns", "mcp", "model")
 
 
 @pytest.mark.parametrize("harness", adapters.IDS)
@@ -565,19 +565,17 @@ def test_each_always_on_rule_is_delivered(tmp: Path) -> None:
 
 
 def test_access_classes_are_mapped(tmp: Path) -> None:
-    """Every agent has an access class; each dispatched one is an agent in every harness (Codex with its class's
-    sandbox), and each inline orchestrator is a skill in every harness and an agent in none, so no Task offers it."""
+    """Every agent has an access class and is an agent in every harness (Codex with its class's sandbox); the
+    orchestrators are skills, so no Task offers them."""
     kinds = {agent.stem: adapters.access(agent) for agent in adapters.agents(ROOT)}
     assert set(kinds.values()) == set(adapters.ACCESS), kinds
-    rendered, claude, plugin, shared = codex.render(ROOT, tmp), claude_code.render(ROOT, tmp), cursor.render(ROOT, tmp), adapters.shared(ROOT)
+    rendered, claude, plugin = codex.render(ROOT, tmp), claude_code.render(ROOT, tmp), cursor.render(ROOT, tmp)
     sandbox = adapters.manifest("codex")["sandbox"]
     for name, kind in kinds.items():
         toml = rendered.get(f".codex/agents/{name}.toml")
-        agents = (f".claude/agents/{name}.md" in claude, f"{cursor.PLUGIN}/agents/{name}.md" in plugin, toml is not None)
-        skills = (f".claude/skills/{name}/SKILL.md" in claude, f".cursor/skills/{name}/SKILL.md" in shared, f".agents/skills/{name}/SKILL.md" in rendered)
-        inline = kind == "inline"
-        assert agents == (not inline,) * 3 and skills == (inline,) * 3, (name, kind, agents, skills)
-        assert inline or f'sandbox_mode = "{sandbox[kind]}"' in toml[1], (name, kind)
+        assert f".claude/agents/{name}.md" in claude and f"{cursor.PLUGIN}/agents/{name}.md" in plugin and toml, (name, kind)
+        assert f'sandbox_mode = "{sandbox[kind]}"' in toml[1], (name, kind)
+    assert ".claude/skills/crew-reviewer" in claude and ".agents/skills/crew-specwriter" in rendered
     assert 'prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden")' in rendered[".codex/rules/el-capitan.rules"][1]
 
 

@@ -1,26 +1,50 @@
-"""`crew-tool.py task-prepare spec`: crew-specwriter's setup before the explorer, in one call.
+"""crew-specwriter's agents: `task-prepare spec` sets the task up and returns the explorer prompt; `spec-agents`
+returns the critics' prompts and every spec agent's saved reply.
 
-A new task directory under a fresh UUID with `.task-id` (remote, branch, slug, creation time), the template's
-path, recalled memory, the spec run directory, and the explorer prompt with its dispatch marker, guidance and
-memory filled in and `TODO(prepare)` where the research questions go. Prints TASK_DIR, then one summary line.
+A new task directory under a fresh UUID with `.task-id` (remote, branch, slug, creation time), recalled memory, the
+spec run directory, and the explorer prompt with its dispatch marker, guidance and memory filled in and
+`TODO(prepare)` where the research questions go.
 """
 
 from __future__ import annotations
 
 import json
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from crew.core.task.api import Prepared
 from crew.core.task.task_guidance import collect, memory_context
 from crew.core.task.task_guidance_kinds import render
 from crew.lib.clock import utc_now, utc_stamp
-from crew.lib.errors import StepFailed
+from crew.lib.errors import StepFailed, ToolError
 from crew.lib.git import GitError, current_branch, remote_url, toplevel
 from crew.lib.reply_marker import write_expect
 
 PLACEHOLDER = "TODO(prepare)"
 EXPLORER = "specwriter-explorer"
+CRITICS = ("specwriter-scope", "specwriter-adversarial")
+CRITIC_CONTRACT = "critic-contract.md"  # beside the reviewer contract
+CRITIC_PROMPT = """{marker}
+crew-task: {task_dir}
+## Critique context
+
+You are reviewing a draft SPEC.md before it is presented to the user.
+Find problems; do not suggest rewrites. The specwriter will apply fixes.
+
+## Draft spec
+
+{draft}
+
+## Critic contract
+
+{contract}
+
+---
+
+Produce your critique now, in the shape the contract and your persona define.
+"""
 
 
 def guidance_text(record: dict, paths: list[str]) -> str:
@@ -91,9 +115,45 @@ def prepare_spec(slug: str, bug: bool = False, paths: list[str] | None = None) -
         spec_run.mkdir(parents=True)
         guidance = guidance_text(collect(root, [root / p for p in paths] or [root]), paths)
         text = explorer_prompt(write_expect(spec_run, EXPLORER), task_dir, root.name, paths, guidance, recalled or "none")
-        target = spec_run / f"{EXPLORER}.prompt.md"
-        target.write_text(text, encoding="utf-8")
     except (GitError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
-    summary = f"prepare-spec: template {template}; SPEC_RUN {spec_run}; explorer prompt {target}: write its {PLACEHOLDER} lines, then dispatch it"
-    return Prepared(str(task_dir), summary)
+    summary = f"prepare-spec: {'bug' if bug else 'feature'} template; the explorer prompt below: write its {PLACEHOLDER} lines, then dispatch it"
+    return Prepared(str(task_dir), summary, [text])
+
+
+@dataclass
+class SpecAgents:
+    """The spec run's directory and, per agent, its dispatch prompt (`dispatch`) or its latest reply (`replies`)."""
+
+    spec_run: str
+    agents: dict[str, str]
+    pending: list[str]
+
+
+def spec_agents(task_dir: Path, action: Literal["dispatch", "replies"]) -> SpecAgents:
+    """The spec critics' dispatch prompts for the draft SPEC.md, or every spec agent's latest saved reply.
+
+    Args:
+        task_dir: the spec's task, which `task-prepare spec` made
+        action: dispatch (one prompt per critic, sent verbatim) or replies (`pending` names an agent with none yet)
+    """
+    runs = sorted(path for path in (task_dir / "spec-agents").glob("*") if path.is_dir())
+    if not runs or not (task_dir / "SPEC.md").is_file():
+        raise ToolError("not_a_task", f"no spec run or SPEC.md in {task_dir}", "task_dir", "run task-prepare spec, then draft SPEC.md", 2)
+    run = runs[-1]
+    if action == "dispatch":
+        from crew.core.review.assemble_inputs import contract_path
+
+        draft, contract = (task_dir / "SPEC.md").read_text(encoding="utf-8"), contract_path().with_name(CRITIC_CONTRACT).read_text(encoding="utf-8")
+        prompts = {
+            critic: CRITIC_PROMPT.format(marker=write_expect(run, critic), task_dir=task_dir, draft=draft.rstrip(), contract=contract.rstrip())
+            for critic in CRITICS
+        }
+        return SpecAgents(str(run), prompts, [])
+    replies = {name: (run / f"{name}.out.md").read_text(encoding="utf-8") for name in (EXPLORER, *CRITICS) if (run / f"{name}.out.md").is_file()}
+    pending = [
+        f"{name}: {(run / f'{name}.unanswered').read_text(encoding='utf-8').strip() if (run / f'{name}.unanswered').is_file() else 'no reply yet'}"
+        for name in (EXPLORER, *CRITICS)
+        if (run / f"{name}.expect").is_file() and (name not in replies or (run / f"{name}.unanswered").is_file())
+    ]
+    return SpecAgents(str(run), replies, pending)

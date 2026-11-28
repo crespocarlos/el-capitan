@@ -48,7 +48,7 @@ if [ -n "$closable" ]; then
   printf 'spec-status: %s ready to mark done: %s\n' "$(tr ',' '\n' <<<"$closable" | wc -l | tr -d ' ')" "$closable"
   url=$(awk -F'\t' '{sub(/^pr=/,"",$2); print $2}' <<<"$first")
   dir=$(awk -F'\t' '{sub(/^dir=/,"",$3); print $3}' <<<"$first")
-  printf 'spec-status: close one with: ~/.agent/bin/crew-tool.py task-transition --move done --task-dir %s --pr-url %s\n' "$dir" "$url"
+  printf 'spec-status: close one with: crew_task_transition(move="done", task_dir="%s", pr_url="%s")\n' "$dir" "$url"
 fi
 [ -n "$blocked_pr" ] && printf 'spec-status: %s PR open, not closable: %s\n' "$(tr ',' '\n' <<<"$blocked_pr" | wc -l | tr -d ' ')" "$blocked_pr"
 [ -n "$ready" ] && printf 'spec-status: %s ready to open PR: %s\n' "$(tr ',' '\n' <<<"$ready" | wc -l | tr -d ' ')" "$ready"
@@ -59,12 +59,6 @@ anchor_refresh >/dev/null
 # Pending decisions are surfaced here because nothing else can: a subagent that produced them could
 # not ask, and a turn already asked once is never asked again. One line, no import — importing stays
 # a named decision.
-inbox_tool="$HOME/.agent/bin/crew-inbox.py"
-if [ -x "$inbox_tool" ]; then
-  pending=$("$inbox_tool" 2>/dev/null | head -1)
-  case "$pending" in
-    "inbox: empty"|"") ;;
-    *) printf '%s; run crew-mem.py import-inbox <file>\n' "$pending" ;;
-  esac
-fi
+drafts=$("$HOME/.agent/bin/crew-tool.py" mem-inbox --root "$PWD" --json 2>/dev/null | jq -r '.data.drafts | length' 2>/dev/null || true)
+case "$drafts" in "" | 0) ;; *) printf 'memory inbox: %s draft(s) awaiting a decision; `crew memory consolidate` reviews them\n' "$drafts" ;; esac
 exit 0

@@ -6,7 +6,7 @@ reference; this file sets evidence, budget and output, and wins where the two di
 
 ## Evidence
 
-Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
+Look up code and product facts as the `crew-lookups` skill says (preloaded; otherwise invoke it first).
 A lookup note it asks for goes on its own line directly before the block.
 
 Verify the spec's claims against evidence, and flag a claim you could not verify instead of assuming

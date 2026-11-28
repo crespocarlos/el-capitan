@@ -1,7 +1,6 @@
 ---
-disable-model-invocation: true
 name: crew-handoff
-description: "Save or resume working state across a context reset or a new session. Triggers: 'crew handoff' (save) and 'crew handoff resume'."
+description: "Only when the message starts with 'crew handoff' (save) or 'crew handoff resume': save or resume working state across a context reset or a new session."
 ---
 
 **Workflow**: any | **Stage**: session boundary
@@ -13,13 +12,9 @@ Code, git, and task files stay authoritative; the handoff only points at them.
 
 ## Location
 
-```bash
-TASK_DIR=$(~/.agent/bin/crew-tool.py task-context --field task_dir)
-~/.agent/bin/crew-tool.py task-context --artifacts task_id,spec,progress,report,review,deferred,handoff --max-chars 4000
-REPO=$(basename "$(~/.agent/bin/crew-tool.py repo-facts --field root)")
-HANDOFF="${TASK_DIR:-/tmp/crew-handoff-$REPO}/HANDOFF.md"
-mkdir -p "$(dirname "$HANDOFF")"
-```
+`crew_task_context(root, artifacts="task_id,spec,progress,report,review,deferred,handoff",
+max_chars=4000)` answers `TASK_DIR` and the task's artifacts. `HANDOFF` is `$TASK_DIR/HANDOFF.md`, or
+without a task `/tmp/crew-handoff-<repo>/HANDOFF.md`, `<repo>` the last segment of `root`.
 
 Without a task, session start does not announce the handoff; resume needs an explicit `crew handoff
 resume`. Use available task artifacts as context; do not assume a resolved task contains a spec,
@@ -60,7 +55,8 @@ and the `## Next` list.
 
 ## Resume (`crew handoff resume`)
 
-Read `$HANDOFF`. If it is missing, say so and stop. Verify the recorded state against
-`~/.agent/bin/crew-tool.py repo-facts` (`branch`, `head_short`, `dirty`) and report any drift before
+Take the handoff from the returned `handoff` artifact (without a task, read `$HANDOFF`). If it is
+missing, say so and stop. Verify the recorded state against `crew_repo_facts` (`branch`,
+`head_short`, `dirty`) and report any drift before
 acting. Read every file under `## Pointers`, restate the goal and next action, and ask the open
 questions before starting work that depends on them.

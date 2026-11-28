@@ -39,8 +39,8 @@ the code, or the reasoning that produced it.
 
 ## Writing standard in this repository
 
-`crew-lint` and Vale check each point by name; `crew-lint.py --list-rules` prints crew-lint's, and
-`.vale/styles/Crew/` holds Vale's.
+`crew-lint` and Vale check each point by name; `src/crew/scripts/maintenance/lint_files.py` lists
+crew-lint's rules, and `.vale/styles/Crew/` holds Vale's.
 
 - State the rule that holds now. No incident narration, no measurements quoted as instructions
   (`no-incident-narration`).
@@ -53,7 +53,7 @@ the code, or the reasoning that produced it.
 - Use the glossary in `src/crew/AGENTS.md` and its label table (`Crew.Glossary`,
   `glossary-terms`).
 - Elastic-specific tool ids and examples live only in the prompts that target that stack by design
-  (`crew-e2e`, `crew-evals`), in the owner's personal rules (`personal.mdc`, `voice.mdc`, which
+  (`crew-e2e`, `crew-evals`), in the owner's personal rules (`personal.mdc`, the `voice` skill, which
   describe the owner's own profile), or under an `(opt-in)` heading (`vendor-tools-scoped`).
 - Define every shell placeholder before its first use: assign it, or name it in backticks in an
   inputs line, as `TASK_DIR`, `$TASK_DIR` or `${TASK_DIR}` (`undefined-placeholder`).
@@ -128,7 +128,7 @@ When an LLM workflow has multiple stages, tools, schemas, or evaluators, treat i
 
 - Prefer primary sources and link vendor-specific claims. Treat empirical claims as hypotheses
   until reproducibly evaluated. Vendor notes for this repository's prompts:
-  `~/.cursor/agents/references/prompt-vendor-principles.md`.
+  [prompt vendor principles](references/prompt-vendor-principles.md).
 - [Anthropic: Prompt engineering
   overview](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview)
 - [Anthropic: Building effective

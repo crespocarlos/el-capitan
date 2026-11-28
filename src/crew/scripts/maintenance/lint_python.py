@@ -29,7 +29,10 @@ SINGLE_OWNER_TEXT = (
 GIT_LIBRARY = Path("lib") / "git.py"
 SIBLING_COMMAND = re.compile(r"^(crew-[a-z0-9-]+\.py|crew\.\w+\.crew_\w+)$")
 # A process is the point here, not a way to reach logic: the run must outlive its caller, or show as typed.
-SIBLING_PROCESS_ALLOWED = {"core/task/task_verify.py": "detaches `verify --background`", "tools/crew_mcp.py": "each call runs the installed code"}
+SIBLING_PROCESS_ALLOWED = {
+    "core/task/task_verify.py": "detaches `verify --background`",
+    "tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules",
+}
 Finding = tuple[str, int, str, str]
 Parsed = dict[Path, tuple[str, ast.Module]]
 

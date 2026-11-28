@@ -177,7 +177,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     (repo / ".cursor" / "agents" / "x.md").write_text("prompt 2\n")
     env = environment(tmp)
     own_temp(tmp, monkeypatch)
-    done = cli(TOOL, "review-prepare", "--mode", "self", "--base", "feat/parent", env=env, cwd=repo)
+    done = cli(TOOL, "review-prepare", "--mode", "self", "--root", str(repo), "--base", "feat/parent", env=env, cwd=repo)
     assert done.returncode == 0, done.stderr
     review, line = lines(done)
     review = Path(review)
@@ -190,7 +190,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert config["prompt_files"] == [".cursor/agents/x.md"] and "Size gate: full diff" in config["size_gate"]
     assert "recommended: adversarial code-quality prompt-quality" in line
     assert "questions" not in config and "selected" not in config and config["schema_version"] == 1
-    whole = json.loads(cli(TOOL, "review-prepare", "--mode", "self", "--json", env=env, cwd=repo).stdout)["data"]
+    whole = json.loads(cli(TOOL, "review-prepare", "--mode", "self", "--root", str(repo), "--json", env=env, cwd=repo).stdout)["data"]
     assert "src/parent.py" in whole["paths"] and whole["recommended"] == ["adversarial", "code-quality", "prompt-quality"]
     assert any(h["file"] == "src/a.py" and "+B" in h["text"] for h in whole["hunks"]), whole["hunks"] and whole["spine"] is False and "memory" in whole
     assert whole["next"].startswith(f'crew_review_dispatch(review_dir="{whole["review_dir"]}", questions=') and \
@@ -217,7 +217,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     finish_with_stubbed_personas(review, env, repo)
     nothing = tmp / "clean"
     git(tmp, "clone", "-q", str(tmp / "origin.git"), str(nothing))
-    empty = cli(TOOL, "review-prepare", "--mode", "changes", env=env, cwd=nothing)
+    empty = cli(TOOL, "review-prepare", "--mode", "changes", "--root", str(nothing), env=env, cwd=tmp)
     assert empty.returncode == 1 and "error nothing_to_review [diff]" in empty.stderr
 
 
@@ -228,7 +228,7 @@ def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Pat
     repo, env = repository(tmp), environment(tmp)
     (tmp / "SPEC.md").write_text("# Spec: retry\n\n## Summary\nRetry each failed call twice.\n\n## Tasks\n- [ ] T1: add the retry.\n")
     given = ["--spec", str(tmp / "SPEC.md")] if mode == "spec" else ["--idea", "Retry each failed call twice."]
-    prepared = json.loads(cli(TOOL, "review-prepare", "--mode", mode, *given, "--json", env=env, cwd=repo).stdout)["data"]
+    prepared = json.loads(cli(TOOL, "review-prepare", "--mode", mode, "--root", str(repo), *given, "--json", env=env, cwd=repo).stdout)["data"]
     review, lenses = Path(prepared["review_dir"]), ["adversarial", "architecture", "product-flow"]
     assert prepared["recommended"] == lenses and ("## Summary" if mode == "spec" else "Retry each") in prepared["source"], prepared
     asked = json.dumps(dict.fromkeys(lenses, ["What happens on a third failure?", "Who retries a non-idempotent call?"]))
@@ -247,7 +247,7 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     repo, env = repository(tmp), environment(tmp)
     (repo / "src" / "a.py").write_text("a\nB\n")
     git(repo, "add", "-A")
-    runs = [json.loads(cli(TOOL, "review-prepare", "--mode", mode, "--json", env=env, cwd=repo).stdout)["data"] for mode in ("changes", "self")]
+    runs = [json.loads(cli(TOOL, "review-prepare", "--mode", mode, "--root", str(repo), "--json", env=env).stdout)["data"] for mode in ("changes", "self")]
     assert runs[0]["review_dir"] != runs[1]["review_dir"], "a second run in the same second gets its own directory"
     asked = json.dumps(dict.fromkeys(runs[0]["recommended"], ["Who calls a?", "What if a is empty?"]))
     sent = cli(TOOL, "review-dispatch", "--review-dir", runs[0]["review_dir"], "--questions", asked, "--json", env=env, cwd=repo)
@@ -260,7 +260,7 @@ def test_a_pr_review_records_nothing_on_a_task(tmp: Path) -> None:
     task = tmp / "home" / ".agent" / "tasks" / "T"
     task.mkdir(parents=True)
     (task / "SPEC.md").write_text("# The checkout's task\n\n## Status\nIMPLEMENTING\n")
-    pr = ["--mode", "pr", "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), "--json"]
+    pr = ["--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), "--json"]
     prepared = json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tmp).stdout)["data"]
     review, lenses = Path(prepared["review_dir"]), prepared["recommended"]
     asked = json.dumps(dict.fromkeys(lenses, ["Who calls a?", "What if a is empty?"]))  # exactly the recommended lenses
@@ -280,7 +280,7 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     task = tmp / "task"
     task.mkdir()
     (task / "SPEC.md").write_text("# Unrelated active task\n\n## Status\nIMPLEMENTING\n")
-    done = cli(TOOL, "review-prepare", "--mode", "pr", "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), env=env, cwd=tmp)
+    done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), env=env, cwd=tmp)
     assert done.returncode == 0, done.stderr
     review = Path(lines(done)[0])
     calls = [json.loads(line) for line in (tmp / "gh.log").read_text().splitlines()]
@@ -299,7 +299,7 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     with pytest.raises(ToolError, match="outside its 2 lines; ../x:1-1 is not a PR-head file"):
         head_excerpts(review, [{"path": "src/a.py", "start": 1, "end": 3, "reason": "r"}, {"path": "../x", "start": 1, "end": 1, "reason": "r"}])
     (tmp / "gh.log").unlink()
-    moved = cli(TOOL, "review-prepare", "--mode", "pr", "--pr", "7", "--repo", "acme/widgets", env={**env, "GH_MOVE": "1"}, cwd=tmp)
+    moved = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", env={**env, "GH_MOVE": "1"}, cwd=tmp)
     assert moved.returncode == 2 and "the PR moved" in moved.stderr
     resolver = cli(TOOL, "pr-read", "--kind", "head", "--pr", "7", "--repo", "acme/widgets", "--out", str(tmp / "resolver"), env=env, cwd=tmp)
     assert resolver.returncode == 0 and (tmp / "resolver" / "files" / "index.json").is_file(), resolver.stderr
@@ -321,32 +321,30 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     labelled = "- [x] T0: done.\n" + "\n".join(f"- [ ] T{n}: step {n}.\n  - **Verify:** `true`" for n in range(1, 10))
     task = spec_with(tasks / "T1", labelled, "> Tasks 7 and 8 are atomic — commit together.")
     def implement(directory: Path, *extra: str) -> subprocess.CompletedProcess:
-        return cli(TOOL, "task-prepare", "--stage", "implement", "--task-dir", str(directory), *extra, env=env, cwd=repo)
+        return cli(TOOL, "task-prepare", "--stage", "implement", "--root", str(repo), "--task-dir", str(directory), *extra, env=env, cwd=repo)
 
     asked = implement(task)
     assert asked.returncode == 1 and "error refused [where]" in asked.stderr
-    done = implement(task, "--where", "here")
+    done = implement(task, "--where", "here", "--json")
     assert done.returncode == 0, done.stderr
-    assert Path(lines(done)[0]) == repo.resolve()
+    data = json.loads(done.stdout)["data"]
+    assert Path(data["work_dir"]) == repo.resolve()
     assert git(repo, "branch", "--show-current").strip() == "feat/widgets"
     assert json.loads((task / ".task-id").read_text())["branch"] == "feat/widgets"
     assert "IMPLEMENTING" in (task / "SPEC.md").read_text() and (task / "BASELINE.diff").is_file()
     assert not (repo / ".crew-worker.lock").exists()
-    prompts = sorted(p.name for p in (task / "dispatch").iterdir())
-    assert prompts == ["builder.1-6.md", "builder.7-9.md"], prompts
-    first = (task / "dispatch" / "builder.1-6.md").read_text()
+    first, second = data["prompts"]
     assert first.startswith(f"crew-task: {task.resolve()}\nTASK_RANGE: 1-6\n")
     guidance = first[first.index("## Project guidance"):first.index("## Tasks")]
     assert "run pytest" in guidance and "recall" in guidance, "under the cap, nothing is dropped"
     assert "Guidance collected for: ." in guidance, "no task names a path: the root's guidance, said so"
-    second = (task / "dispatch" / "builder.7-9.md").read_text()
     assert "TASK_RANGE: 7-9 final" in second and "T7: step 7" in second and "T8: step 8" in second
     other = implement(task, "--branch", "feat/other")
     assert other.returncode == 1 and "feat/widgets" in other.stderr and "feat/other" in other.stderr
     git(repo, "switch", "-q", "main")
     ranged = spec_with(tasks / "T2", labelled.replace("[x] T0", "[ ] T0"), "> Tasks 5-7 are atomic.")
-    assert implement(ranged, "--branch", "feat/ranged").returncode == 0
-    assert sorted(p.name for p in (ranged / "dispatch").iterdir()) == ["builder.0-7.md", "builder.8-9.md"]
+    ranges = [prompt.splitlines()[1] for prompt in json.loads(implement(ranged, "--branch", "feat/ranged", "--json").stdout)["data"]["prompts"]]
+    assert ranges == ["TASK_RANGE: 0-7", "TASK_RANGE: 8-9 final"], ranges
     git(repo, "switch", "-q", "main")
     vague = spec_with(tasks / "T3", labelled, "> The schema tasks are atomic.")
     refused = implement(vague, "--branch", "feat/vague")
@@ -357,7 +355,7 @@ def test_only_the_spec_flow_leaves_a_todo_prepare_entry() -> None:
     """The review takes its questions at the dispatch call: no review prompt or code names a hand-filled entry."""
     grep = ["git", "grep", "--untracked", "-lF", "TODO(prepare)", "--", ".cursor", "rules", "src"]
     found = subprocess.run(grep, cwd=ROOT, capture_output=True, text=True, check=False)
-    assert set(found.stdout.split()) <= {".cursor/agents/crew-specwriter.md", "src/crew/core/task/task_prepare_spec.py"}, found.stdout
+    assert set(found.stdout.split()) <= {".cursor/skills/crew-specwriter/SKILL.md", "src/crew/core/task/task_prepare_spec.py"}, found.stdout
 
 
 def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path) -> None:
@@ -366,16 +364,22 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path) -> Non
     agent = tmp / "home" / ".agent"
     agent.mkdir(parents=True)
     (agent / "_SPEC_TEMPLATE.md").write_text("# Spec: [title]\n")
-    done = cli(TOOL, "task-prepare", "--stage", "spec", "--slug", "add-retry", "--paths", "src/a.py", env=env, cwd=repo)
+    done = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "add-retry", "--paths", "src/a.py", "--json", env=env, cwd=tmp)
     assert done.returncode == 0, done.stderr
-    task = Path(lines(done)[0])
+    data = json.loads(done.stdout)["data"]
+    task = Path(data["work_dir"])
     assert task.parent == agent / "tasks" and not (task / "SPEC.md").exists()
     identity = json.loads((task / ".task-id").read_text())
     assert identity["slug"] == "add-retry" and identity["branch"] == "main" and identity["uuid"] == task.name
-    (prompt,) = task.glob("spec-agents/*/specwriter-explorer.prompt.md")
-    text = prompt.read_text()
-    nonce = (prompt.parent / "specwriter-explorer.expect").read_text().strip()
-    assert text.splitlines()[0].endswith(f" specwriter-explorer {nonce}") and f"crew-task: {task}" in text
-    assert "Keep it small." in text and "TODO(prepare)" in text and "_SPEC_TEMPLATE.md" in done.stdout
-    missing = cli(TOOL, "task-prepare", "--stage", "spec", "--slug", "x", "--bug", env=env, cwd=repo)
+    (text,) = data["prompts"]
+    (expect,) = task.glob("spec-agents/*/specwriter-explorer.expect")
+    assert text.splitlines()[0].endswith(f" specwriter-explorer {expect.read_text().strip()}") and f"crew-task: {task}" in text
+    assert "Keep it small." in text and "TODO(prepare)" in text
+    (task / "SPEC.md").write_text("# Spec: add retry\n", encoding="utf-8")
+    critics = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "dispatch", "--json", env=env).stdout)["data"]["agents"]
+    assert sorted(critics) == ["specwriter-adversarial", "specwriter-scope"]
+    assert all("# Spec: add retry" in prompt and "## Critic contract" in prompt for prompt in critics.values())
+    pending = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]["pending"]
+    assert len(pending) == 3 and all(line.endswith("no reply yet") for line in pending), pending
+    missing = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "x", "--bug", env=env, cwd=repo)
     assert missing.returncode == 2 and "error failed [template]" in missing.stderr

@@ -3,7 +3,7 @@
 
 The telemetry and capture hooks run for real against a throwaway memory root, so the guard/queue
 ordering is observed rather than assumed: the review is queued before the guard is written, and a
-session that was asked once stays silent. `crew-inbox.py` is the read side. `repo_key` is the memory
+session that was asked once stays silent. The `mem-inbox` verb is the read side. `repo_key` is the memory
 scope a checkout resolves to; a key that changes orphans every unit stored under the old one, and
 `crew-tool.py repo-facts --field repo_name` must give the same name, because recall scopes by it.
 """
@@ -24,8 +24,7 @@ import pytest
 from harness_hook import run as run_hook
 
 ROOT = Path(__file__).resolve().parents[2]
-INBOX = ROOT / "src" / "crew" / "scripts" / "crew_inbox.py"
-MEM = ROOT / "src" / "crew" / "tools" / "crew_mem.py"
+MEM =ROOT / "src" / "crew" / "tools" / "crew_mem.py"
 # Both harness shapes, with quotes and non-ASCII in the command and the session id.
 TELEMETRY = (
     {"session_id": "claude-✓", "hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": 'echo "quotes" é→✓'}},
@@ -75,9 +74,11 @@ def queue(root: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.is_file() else []
 
 
-def inbox(root: Path, *arguments: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(INBOX), *arguments], capture_output=True, text=True,
-                          env={**os.environ, "CREW_MEMORY_DIR": str(root)})
+def inbox(root: Path, *arguments: str) -> dict:
+    """`mem-inbox` through the agent CLI: the envelope."""
+    command = [sys.executable, str(MEM.with_name("crew_tool.py")), "mem-inbox", "--json", "--root", str(MEM.parent), *arguments]
+    done = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "CREW_MEMORY_DIR": str(root)})
+    return json.loads(done.stdout)
 
 
 def test_telemetry_and_capture_prompt(tmp: Path) -> None:
@@ -106,24 +107,25 @@ def test_telemetry_and_capture_prompt(tmp: Path) -> None:
 
 def test_inbox(tmp: Path) -> None:
     root = store(tmp)
-    empty = inbox(root)
-    check("an empty inbox says so and exits 0", (empty.returncode, empty.stdout.strip()) == (0, "inbox: empty"), empty.stdout)
+    empty = inbox(root)["data"]
+    check("an empty inbox is an answer", (empty["drafts"], empty["queued_reviews"]) == ([], 0), empty)
     (root / ".inbox" / "procedure-probe.md").write_text(DRAFT.format(id="probe", title="Probe draft"), encoding="utf-8")
     (root / ".sessions" / "review-queue.jsonl").write_text(json.dumps({"session": "s1", "substantive": 2}) + "\n", encoding="utf-8")
-    body = json.loads(inbox(root, "--json").stdout or "{}")
+    body = inbox(root)["data"]
     check("the inbox lists the draft with its title and the queued review",
-          [d["title"] for d in body.get("drafts", [])] == ["Probe draft"] and len(body.get("queued_reviews", [])) == 1, body)
+          [d["title"] for d in body["drafts"]] == ["Probe draft"] and body["queued_reviews"] == 1, body)
     old = root / ".inbox" / "procedure-old.md"
     old.write_text(DRAFT.format(id="old", title="Old draft"), encoding="utf-8")
     os.utime(old, (1_700_000_000, 1_700_000_000))
-    scoped = json.loads(inbox(root, "--json", "--since", "2024-01-01T00:00:00Z").stdout or "{}")
-    shown = inbox(root, "--since", "2024-01-01T00:00:00Z").stdout
-    check("--since lists only the drafts written after it and counts the rest",
-          [d["title"] for d in scoped.get("drafts", [])] == ["Probe draft"] and scoped.get("older") == 1
-          and "since 2024-01-01T00:00:00Z" in shown and "Old draft" not in shown, (scoped, shown))
-    drained = inbox(root, "--drain")
+    scoped = inbox(root, "--since", "2024-01-01T00:00:00Z")["data"]
+    check("since lists only the drafts written after it and counts the rest",
+          [d["title"] for d in scoped["drafts"]] == ["Probe draft"] and scoped["older"] == 1, scoped)
+    check("a bare import is refused: drafts are named", inbox(root, "--action", "import")["error"]["code"] == "usage")
+    discarded = inbox(root, "--action", "discard", "--files", "procedure-old.md")["data"]
+    check("discard removes only the named draft", not old.exists() and discarded["drafts"][0]["title"] == "Probe draft", discarded)
+    inbox(root, "--action", "drain")
     check("drain clears the ask log and leaves the drafts alone",
-          not (root / ".sessions" / "review-queue.jsonl").exists() and (root / ".inbox" / "procedure-probe.md").is_file(), drained.stdout)
+          not (root / ".sessions" / "review-queue.jsonl").exists() and (root / ".inbox" / "procedure-probe.md").is_file())
 
 
 def test_add_cite_and_journal_round_trip(tmp: Path) -> None:
