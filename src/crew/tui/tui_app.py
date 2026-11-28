@@ -250,7 +250,9 @@ class CrewApp(App):
         has_children = bool(self.views.get(self.view_name) and self.views[self.view_name].children.get(key))
         if action == "fold":
             return (has_children and key not in self.opened) if parameters[0] else (key in self.opened or "::" in key)
-        if action in ("open", "copy") and parameters[0] != "path":
+        if action == "open":
+            return bool(self.opened_url(str(parameters[0])))
+        if action == "copy" and parameters[0] != "path":
             return bool(self.link(str(parameters[0])))
         if action == "copy":
             return key.startswith("/")
@@ -283,9 +285,13 @@ class CrewApp(App):
             self.opened.discard(key)
         self.draw()
 
+    def opened_url(self, key: str) -> str:
+        """The selected row's `key` URL; for `PR`, a run's report when the row has no PR."""
+        return self.link(key) or (self.link("REPORT") if key == "PR" else "")
+
     def action_open(self, key: str) -> None:
-        """Open the selected row's PR (a child's own, else the task's newest) or the task's issue in the browser."""
-        if url := self.link(key):
+        """Open the selected row's PR (a child's own, else the task's newest; a run's report without one) or issue."""
+        if url := self.opened_url(key):
             self.opener(url)
 
     def action_copy(self, key: str) -> None:

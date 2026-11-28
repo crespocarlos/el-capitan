@@ -12,7 +12,6 @@ import re
 import sys
 import time
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -20,9 +19,8 @@ if TYPE_CHECKING:
     from crew.core.task.task_prs import Lookup
 
 from crew.core.task.ls_data import STALE_DAYS, landed_lines, landed_rows, snapshot, stale
-from crew.core.task.ls_report import stage_pairs
-from crew.core.task.task_live import WINDOW
-from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock, read_locks, worktree_paths
+from crew.core.task.task_live import config_dirs, ended_at, running_agents, running_stage
+from crew.core.task.task_lock import Lock, read_locks, worktree_paths
 from crew.core.task.task_progress import Entry, append_pr, blocked_reason, count_text, read_entries, task_usage_totals
 from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, set_status, tampered
 from crew.core.task.task_status import STATUS, StatusError, token
@@ -78,22 +76,10 @@ def progress_cell(r: TaskState) -> str:
     return f"{r.done}/{r.done + r.open}" if r.done + r.open else "-"
 
 
-def running_stage(r: TaskState, entries: list[Entry], locks: list[Lock], now: float, live: bool = False) -> tuple[str, datetime | None, dict] | None:
-    """The newest open stage (name, start, METRIC fields) of a task that runs: an agent `live`, a worker lock younger
-    than the guard's threshold (stage `implement` when none is open), or a `stage_start` within `WINDOW`; else None."""
-    if head(r) == "DONE":
-        return None
-    stage, (at, given) = max(stage_pairs(entries)[1].items(), key=lambda item: item[1][0], default=("", (None, {})))
-    locked = any(lock.task == r.uuid and now - lock.started < LOCK_STALE_SECONDS for lock in locks)
-    if live or locked or (at and now - at.timestamp() < WINDOW):
-        return stage or ("implement" if locked else ""), at, given
-    return None
-
-
 def activity_cell(r: TaskState, entries: list[Entry], locks: list[Lock], now: float, live: bool = False) -> str:
-    """`running <stage>` (or `running`) while `running_stage` finds one, else `idle Nd`."""
+    """`running <stage>` or `quiet <stage>` while `running_stage` finds one, else `idle Nd`."""
     running = running_stage(r, entries, locks, now, live)
-    return f"running {running[0]}".rstrip() if running else f"idle {r.activity}d"
+    return running.text if running else f"idle {r.activity}d"
 
 
 def tokens_cell(usage: dict) -> str:
@@ -188,11 +174,8 @@ def table_lines(rows: list[TaskState], show_done: bool, markdown: bool, limit: i
     return rendered
 
 
-def json_row(r: TaskState, locks: list[Lock], now: float) -> dict:
-    """One task as machine-readable state: the fields an agent branches on, plus the ISSUE, PR, PROGRESS
-    and ACTIVITY cells (`activity` is `running <stage>`, `stale` or `idle Nd`), and `tokens`
-    (`task_usage_totals`: `new`, `cache_read`, each None when unrecorded, and `approximate`)."""
-    entries = read_entries(r.task)
+def json_row(r: TaskState, entries: list[Entry], locks: list[Lock], now: float, live: bool) -> dict:
+    """One task as `crew ls --json` prints it: the fields an agent branches on, the cells and `task_usage_totals`."""
     return {
         "slug": name(r),
         "directory": str(r.task),
@@ -212,7 +195,7 @@ def json_row(r: TaskState, locks: list[Lock], now: float) -> dict:
         "issue": r.issue,
         "prs": list(r.prs),
         "progress": progress_cell(r),
-        "activity": activity_cell(r, entries, locks, now),
+        "activity": activity_cell(r, entries, locks, now, live),
         "tokens": task_usage_totals(entries),
     }
 
@@ -232,7 +215,10 @@ def print_listing(rows: list[TaskState], args, landed=None, scope: str = "") -> 
     """
     if getattr(args, "json", False):
         locks, now = read_locks(worktree_paths()), time.time()
-        records = [json_row(r, locks, now) for r in rows]
+        entries = {r.task: read_entries(r.task) for r in rows}
+        running = [r.task for r in rows if head(r) != "DONE"]
+        live = running_agents(running, config_dirs(), {agent: at for task in running for agent, at in ended_at(entries[task]).items()}, now)
+        records = [json_row(r, entries[r.task], locks, now, bool(live.get(r.task))) for r in rows]
         if args.all:
             kept = [(record, r) for record, r in list(zip(records, rows))[: args.limit] if head(r) == "DONE"]
             for (record, _), found in zip(kept, landed_rows([r.task for _, r in kept])):

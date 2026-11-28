@@ -223,12 +223,12 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
 
 @pytest.mark.parametrize("mode", ["spec", "idea"])
 def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Path, mode: str, runs_ledger: Path) -> None:
-    """No diff and no hunks: prepare records the source and returns it, dispatch packages it with the questions, and
-    finish persists the verdict, with stubbed personas. Prepared from outside the checkout (`--root`, as an MCP server
-    started in HOME runs it), the runs ledger names the checkout and the run's own report."""
+    """A spec or idea review from outside the checkout needs `--root`, then runs prepare to finish with stub personas."""
     repo, env = repository(tmp), environment(tmp)
     (tmp / "SPEC.md").write_text("# Spec: retry\n\n## Summary\nRetry each failed call twice.\n\n## Tasks\n- [ ] T1: add the retry.\n")
     given = ["--spec", str(tmp / "SPEC.md")] if mode == "spec" else ["--idea", "Retry each failed call twice."]
+    rootless = cli(TOOL, "review-prepare", "--mode", mode, *given, env=env, cwd=tmp)
+    assert rootless.returncode == 2 and "pass root (the reviewed checkout)" in rootless.stderr, rootless.stderr
     prepared = json.loads(cli(TOOL, "review-prepare", "--mode", mode, *given, "--root", str(repo), "--json", env=env, cwd=tmp).stdout)["data"]
     review, lenses = Path(prepared["review_dir"]), ["adversarial", "architecture", "product-flow"]
     assert prepared["recommended"] == lenses and ("## Summary" if mode == "spec" else "Retry each") in prepared["source"], prepared
