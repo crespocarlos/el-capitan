@@ -37,12 +37,10 @@ PROBE = "probe"  # the reviewer-probe reply: saved with provenance like a person
 SPEC_AGENTS = {"specwriter-explorer", "specwriter-scope", "specwriter-adversarial"}
 Mode = Literal["self", "changes", "pr", "spec", "idea"]
 CODE_MODES = {"self", "changes", "pr"}
-# The orchestrator's per-lens questions, written from the diff and the spec's risks: the assembler renders
-# them under this heading and records `QUESTIONS_STAMP` in manifest.json `personas`; `check-packages` refuses a
-# stamped package without the section or outside the count.
+# The orchestrator's per-lens questions, passed to `review_dispatch` (which refuses a count outside the range) and
+# rendered under this heading.
 QUESTIONS_HEADING = "## Questions for this lens"
 QUESTIONS_MIN, QUESTIONS_MAX = 2, 5
-QUESTIONS_STAMP = "questions_rule"
 # Tiered output cap, counted separately so polish cannot evict severity: a nit has a 4-slot budget
 # and non-nits a 12-slot one, so a flat cap cannot bind a real finding out to make room for polish.
 MAX_FINDINGS = 12

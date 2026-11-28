@@ -44,9 +44,9 @@ can cite the ids `review-finish` requires, in the `path:line (h7)` form.
 
 ## assemble.json
 
-`prepare` writes `$REVIEW_ROOT/assemble.json` with `repo`, `mode`, `size_gate`, `selected`,
-`prompt_files` (the changed prompt files), `prior_review_dir`, `mode_kind`, and `pending`: the keys
-you write (`questions`, a spine `size_gate`); edit it, then run `~/.agent/bin/crew-tool.py review-dispatch "$REVIEW_ROOT"`. Other keys:
+`prepare` writes `$REVIEW_ROOT/assemble.json` with `repo`, `mode`, `size_gate`, `prompt_files`
+(the changed prompt files), `prior_review_dir` and `mode_kind`; `review-dispatch` adds the
+`questions`, their lenses as `selected`, and a spine `size_gate`. Other keys:
 `consumers` (`[[path, start, end, label], …]`) and `guidance_keep` (`{persona: [level-2 heading
 prefix, …]}`, optional). `mode_kind: "pr"` refuses `consumers` and `prompt_files`, which would come
 from the local checkout. Exact shapes: the `assemble.json` section of `src/crew/TOOLS.md`.
@@ -66,10 +66,8 @@ and a consumer (Architecture), the user's next step (Product Flow), a rule that 
 too late (Prompt Quality), a test a wrong implementation would pass (Code Quality). A question the
 diff answers wastes the budget.
 
-Diff modes write them in `assemble.json` `questions` (assembly refuses an empty list); the tool renders
-them last, after the evidence. Spec and idea packages append them by hand. `prepare` and the tool stamp
-the run in `manifest.json`, and `review-dispatch` refuses a stamped package without the section or
-with other than 2 to 5 unindented list items under its last copy.
+Diff modes pass them to `review-dispatch`, which refuses a lens with other than 2 to 5 and renders
+them last, after the evidence. Spec and idea packages append them by hand.
 
 ## Why the tool, not the hand
 

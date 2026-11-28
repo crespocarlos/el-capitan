@@ -19,9 +19,17 @@ from cli_runner import run as cli
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_tool.py"
 
 
-def dispatch(run: Path) -> subprocess.CompletedProcess:
-    """`crew-tool.py review-dispatch <run>`: the packages, then the size, skip and slice lines."""
-    return cli(TOOL, "review-dispatch", str(run))
+ASKED = ["Does any other prompt still state the old rule?", "Which agent loads prompt.md and when?"]
+GATE = "Size gate: full diff — 1 files, 3 changed lines"
+
+
+LENSES = ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality")
+
+
+def dispatch(run: Path, *flags: str, lenses: tuple[str, ...] = LENSES) -> subprocess.CompletedProcess:
+    """`crew-tool.py review-dispatch <run> <questions>`, `ASKED` for each of `lenses`: the packages, then the size,
+    skip and slice lines."""
+    return cli(TOOL, "review-dispatch", str(run), json.dumps(dict.fromkeys(lenses, ASKED)), *flags)
 
 DIFF = """diff --git a/prompt.md b/prompt.md
 --- a/prompt.md
@@ -44,7 +52,7 @@ line six
 """
 
 
-def build(tmp: Path, config: dict | None = None, guidance: dict | None = None) -> Path:
+def build(tmp: Path, config: dict | None = None, guidance: dict | None = None, lenses: tuple[str, ...] = LENSES) -> Path:
     run = tmp / "review" / "20260101000000"
     run.mkdir(parents=True)
     (run / "package.diff").write_text(DIFF)
@@ -59,14 +67,12 @@ def build(tmp: Path, config: dict | None = None, guidance: dict | None = None) -
     repo = tmp / "repo"
     repo.mkdir()
     (repo / "prompt.md").write_text(WHOLE)
-    personas = ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality")
-    for persona in personas:
+    for persona in LENSES:
         (run / f"spec.{persona}.md").write_text(f"SPEC for {persona}\n")
-    asked = ["Does any other prompt still state the old rule?", "Which agent loads prompt.md and when?"]
-    payload = {"repo": str(repo), "prompt_files": ["prompt.md"], "questions": dict.fromkeys(personas, asked)}
+    payload = {"repo": str(repo), "prompt_files": ["prompt.md"], "size_gate": GATE}
     payload.update(config or {})
     (run / "assemble.json").write_text(json.dumps(payload))
-    result = dispatch(run)
+    result = dispatch(run, lenses=lenses)
     assert result.returncode == 0, result.stderr
     return run
 
@@ -106,18 +112,21 @@ def test_a_wildcard_keeps_every_section(tmp: Path) -> None:
     assert "## Code Style Guidelines" in text and "## Data model" in text
 
 
-def test_lens_questions_come_last_and_dispatch_requires_them(tmp: Path) -> None:
-    asked = ["Does any other prompt still state the old rule?", "Which agent loads prompt.md and when?"]
-    run = build(tmp, {"questions": {"prompt-quality": asked}, "selected": ["prompt-quality"]})
+def test_lens_questions_come_last_and_a_spine_diff_needs_its_size_gate(tmp: Path) -> None:
+    asked = ("adversarial", "code-quality", "prompt-quality")
+    run = build(tmp, lenses=asked)
     text = read(run, "prompt-quality")
     section = text[text.index("## Questions for this lens"):]
     assert text.index("# Prompt tier") < text.index("## Questions for this lens"), "questions follow the evidence"
-    assert f"1. {asked[0]}" in section and f"2. {asked[1]}" in section
-    assert "## Questions for this lens" not in read(run, "adversarial"), "a persona without questions gets no section"
+    assert f"1. {ASKED[0]}" in section and f"2. {ASKED[1]}" in section
+    assert "## Questions for this lens" not in read(run, "architecture"), "a lens not asked gets no section"
     config = json.loads((run / "assemble.json").read_text())
-    (run / "assemble.json").write_text(json.dumps({**config, "selected": ["adversarial"]}))
-    missing = dispatch(run)
-    assert missing.returncode == 1 and "has no `## Questions for this lens` section" in missing.stderr
+    assert config["selected"] == list(asked), "the selection is the questions' keys"
+    (run / "assemble.json").write_text(json.dumps({key: value for key, value in config.items() if key != "size_gate"}))
+    missing = dispatch(run, lenses=asked)
+    assert missing.returncode == 1 and "the diff is spine-sized: pass size_gate" in missing.stderr, missing.stderr
+    spine = dispatch(run, "--size-gate", "Size gate: spine strategy — 1 spine files", lenses=asked)
+    assert spine.returncode == 0 and "Size gate: spine strategy" in read(run, "prompt-quality"), spine.stderr
 
 
 def test_a_missing_layer_map_still_produces_a_package(tmp: Path) -> None:
@@ -161,7 +170,7 @@ def test_a_keep_list_that_matches_nothing_is_refused(tmp: Path) -> None:
     (run / "hunks.index.md").write_text("# Hunk index\n\n- `prompt.md`: h1 @2(+2/-1)\n")
     (run / "agent-context.json").write_text(json.dumps({"files": guidance}))
     (run / "assemble.json").write_text(json.dumps({
-        "guidance_keep": {"code-quality": ["Code Style Guidelines"]}}))
+        "guidance_keep": {"code-quality": ["Code Style Guidelines"]}, "size_gate": GATE}))
     result = dispatch(run)
     assert result.returncode == 2
     assert "names no section" in result.stderr and "Tests" in result.stderr
@@ -177,7 +186,7 @@ def test_a_refusal_leaves_no_half_written_package_set(tmp: Path) -> None:
     (run / "agent-context.json").write_text(json.dumps({"files": guidance}))
     (run / "adversarial.in.md").write_text("STALE from an earlier run")
     (run / "assemble.json").write_text(json.dumps({
-        "guidance_keep": {"adversarial": ["Tests"], "prompt-quality": ["No Such Section"]}}))
+        "guidance_keep": {"adversarial": ["Tests"], "prompt-quality": ["No Such Section"]}, "size_gate": GATE}))
     result = dispatch(run)
     assert result.returncode == 2
     assert (run / "adversarial.in.md").read_text() == "STALE from an earlier run"
@@ -197,7 +206,7 @@ def test_pr_mode_refuses_local_excerpts(tmp: Path) -> None:
     assert result.returncode == 2
     assert "PR mode" in result.stderr and "consumers" in result.stderr
     # With the extras removed, the same run packages normally.
-    (run / "assemble.json").write_text(json.dumps({"mode_kind": "pr", "repo": str(tmp)}))
+    (run / "assemble.json").write_text(json.dumps({"mode_kind": "pr", "repo": str(tmp), "size_gate": GATE}))
     assert dispatch(run).returncode == 0
 
 
@@ -274,8 +283,8 @@ def custom_run(tmp: Path, files: dict[str, str], layers: list[dict], config: dic
         for kind, paths in layers]}))
     (run / "mem.md").write_text("none\n")
     (run / "agent-context.json").write_text(json.dumps({"files": {}}))
-    (run / "assemble.json").write_text(json.dumps(config or {}))
-    done = dispatch(run)
+    (run / "assemble.json").write_text(json.dumps({"size_gate": GATE, **(config or {})}))
+    done = dispatch(run, lenses=LENSES[:4])
     assert done.returncode == 0, done.stderr
     return run, done.stdout
 
