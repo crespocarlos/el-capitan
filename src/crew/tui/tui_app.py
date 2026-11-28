@@ -184,7 +184,7 @@ class CrewApp(App):
     def draw(self) -> None:
         """Update the table in place: changed cells, added and removed rows, then the new order; the cursor stays on
         its key. Then the detail pane, the header and the footer's keys."""
-        if self.view_name not in self.views:
+        if self.view_name not in self.views or not self.screen.query("#table"):  # no data yet, or the app is closing
             return
         view = expanded(self.views[self.view_name], self.opened)
         table = self.query_one("#table", DataTable)
