@@ -804,8 +804,8 @@ def test_a_move_runs_in_a_worker_while_input_still_works(home: Path) -> None:
 
 @pytest.mark.parametrize("size", [(80, 24), (160, 48)])
 @pytest.mark.parametrize("tab", ["1", "2", "3"])
-def test_snapshot_per_tab(home: Path, snap_compare: Callable[..., bool], tab: str, size: tuple[int, int]) -> None:
-    """Each tab at 80×24 and 160×48 (the detail pane shows only at 100 columns or more), GitHub facts from the stub."""
+def test_snapshot_per_tab(home: Path, runs_ledger: Path, snap_compare: Callable[..., bool], tab: str, size: tuple[int, int]) -> None:
+    """Each tab at 80×24 and 160×48, GitHub from the stub, every time from the app's clock."""
     from crew.tui.tui_app import CrewApp
 
     async def ready(pilot: Pilot) -> None:
@@ -814,5 +814,6 @@ def test_snapshot_per_tab(home: Path, snap_compare: Callable[..., bool], tab: st
         await settle(pilot.app, pilot)
 
     append_run("resolve acme/widgets#6", "start", kind="resolve", target="acme/widgets#6")
+    restamp(runs_ledger, {"resolve acme/widgets#6": stamp(0.5)})
     app = CrewApp(home / ".agent" / "tasks", Filters(repo="all"), interval=600, gh=github(SEEDED, []), clock=lambda: NOW)
     assert snap_compare(app, terminal_size=size, run_before=ready)

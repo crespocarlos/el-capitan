@@ -124,6 +124,7 @@ class CrewApp(App):
             self.query_one(f"#{name}", Tab).label = f"{label} ({views[name].count})"
         self.draw()
         if self.asked is None or not set(watch.urls) <= self.asked:  # the first read, or a PR or issue new on disk
+            self.asked = set(watch.urls)
             self.action_github()
 
     @work(thread=True, exclusive=True, group="github")
@@ -131,8 +132,7 @@ class CrewApp(App):
         """One `gh api graphql` read of every PR and issue, cached on disk; offline keeps the last good facts."""
         if self.watched is None:
             return
-        self.asked = set(self.watched.urls)
-        facts = fetch(self.watched.urls, self.facts, self.gh, clones=self.watched.clones)
+        facts = fetch(self.watched.urls, self.facts, self.gh, now=self.clock(), clones=self.watched.clones)
         save_facts(facts)
         if not get_current_worker().is_cancelled:  # the app is closing
             self.call_from_thread(self.github_read, facts)
@@ -147,7 +147,7 @@ class CrewApp(App):
         if self.watched is None or not self.reading.acquire(blocking=False):
             return
         try:
-            found, total = live_tick(self.watched, self.caches)
+            found, total = live_tick(self.watched, self.caches, now=self.clock())
         finally:
             self.reading.release()
         if not get_current_worker().is_cancelled:  # the app is closing
