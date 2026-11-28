@@ -313,6 +313,11 @@ pristine_cfg=$(tree_state "$cfg")
 pristine_c2=$(tree_state "$c2")
 CLAUDE_CONFIG_DIR="$cfg" HOME="$two" bash "$root/install.sh" --claude-config-dir "$two/c1" --claude-config-dir "$c2" > "$two.out"
 for dir in "$two/.claude" "$cfg" "$two/c1" "$c2"; do grep -q 'claude-code PreToolUse' "$dir/settings.json"; done
+# Each other config dir reads its MCP servers from its own .claude.json; ~/.claude's are in ~/.claude.json.
+for file in "$two/.claude.json" "$cfg/.claude.json" "$two/c1/.claude.json" "$c2/.claude.json"; do
+  python3 -c 'import json, sys; assert set(json.load(open(sys.argv[1]))["mcpServers"]) == {"crew", "crew-ops"}' "$file"
+done
+test ! -e "$two/.claude/.claude.json"
 grep -q 'Bash(mine \*)' "$cfg/settings.json"
 # The task directory is merged beside the user's own directory, as an absolute path under HOME, with its
 # Edit rule; the pristine check after uninstall below proves both come out again and the user's `~/mine` stays.
