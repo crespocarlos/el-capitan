@@ -5,6 +5,7 @@ plugin come with the `tui` dependency group), and one status move run for real a
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
@@ -21,6 +22,7 @@ import pytest
 from task_fixture import record_status
 
 from crew.core.task.task_gc import old_lines
+from crew.core.task.task_live import config_dirs
 from crew.core.task.task_progress import append_metric
 from crew.lib.runs import append_run, open_run, read_runs
 from crew.scripts import crew_task
@@ -258,33 +260,52 @@ def test_landed_reads_each_repository_clone(home: Path) -> None:
     assert landed({"number": 1, "state": "MERGED", "base": "release"}, PR.format(1), "", None) == "yes"
 
 
-def test_runs_ledger_shows_standalone_runs_and_gc_prunes_it(runs_ledger: Path, tmp: Path) -> None:
-    """Standalone runs show in Runs, newest first, a review inside a task does not; two resolves of one PR are two
-    rows, the end line finding its own run; a run with no end that has not moved for `WINDOW` (no line, no file added
-    to its review directory) is interrupted; a review outside a task is named by its review directory's repository
-    (a row written with the cwd's name included) and links its own report; gc prunes lines by their stamp."""
-    resolve, cut, done = "resolve acme/widgets#6", tmp / "reviews" / "kibana" / "1", tmp / "reviews" / "widgets" / "2"
-    append_run("/r/crew-review-w/review/1", "start", kind="review", mode="pr", target="acme/widgets#5", task="")
+def restamp(ledger: Path, stamps: dict[str, str]) -> None:
+    """Give every line of each run in `stamps` (run id to `at`) that stamp."""
+    lines = [json.loads(line) for line in ledger.read_text().splitlines()]
+    ledger.write_text("".join(json.dumps({**line, "at": stamps.get(line["id"], line["at"])}, separators=(",", ":")) + "\n" for line in lines))
+
+
+def test_runs_ledger_lists_standalone_runs_and_gc_prunes_it(runs_ledger: Path, tmp: Path) -> None:
+    """Standalone runs newest first with their recorded target and own report, one row per resolve; gc prunes by stamp."""
+    resolve, reviews = "resolve acme/widgets#6", tmp / "reviews"
+    own, shared, from_home = reviews / "widgets" / "1", reviews / "el-capitan" / "2", reviews / "kibana" / "3"
     append_run("/t/T1/review/2", "start", kind="review", mode="self", target="widgets", task="/t/T1")
-    append_run(f"{resolve}@2026-11-27T00:00:00Z", "start", kind="resolve", target="acme/widgets#6")
+    append_run(f"{resolve}@1", "start", kind="resolve", target="acme/widgets#6")
     append_run(open_run(resolve), "end", outcome="done")
-    append_run(f"{resolve}@2026-11-28T00:00:00Z", "start", kind="resolve", target="acme/widgets#6")
-    append_run(str(cut), "start", kind="review", mode="self", target="ccrespo", task="")
-    append_run(str(done), "start", kind="review", mode="self", target="widgets", task="")
-    append_run(str(done), "end", outcome="PASS", report=str(done / "REVIEW.md"))
-    lines = [json.loads(line) for line in runs_ledger.read_text().splitlines()]
-    lines[0]["at"], lines[5]["at"] = stamp(8), stamp(1)
-    runs_ledger.write_text("".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines))
-    cut.mkdir(parents=True)
-    os.utime(cut, (NOW - HOUR, NOW - HOUR))
+    append_run(f"{resolve}@2", "start", kind="resolve", target="acme/widgets#6")
+    append_run(str(own), "start", kind="review", mode="self", target="widgets", task="")
+    append_run(str(own), "end", outcome="PASS", report=str(own / "REVIEW.md"))
+    append_run(str(shared), "start", kind="review", mode="pr", target="acme/el-capitan#5", task="")
+    append_run(str(shared), "end", outcome="WARN", report=str(shared.parent / "REVIEW.md"))
+    append_run(str(from_home), "start", kind="review", mode="self", target=Path.home().name, task="")
+    restamp(runs_ledger, {f"{resolve}@1": stamp(8)})
     view = tui_views.runs_view([], tui_views.Snapshot({}, [], NOW, runs=read_runs()))
-    assert [row[:3] for row in view.rows] == [("review self", "widgets", "done"), ("review self", "kibana", "interrupted (no finish)"),
-                                              ("resolve pr", "acme/widgets#6", "running"), ("resolve pr", "acme/widgets#6", "done"),
-                                              ("review pr", "acme/widgets#5", "interrupted (no finish)")]
-    assert view.rows[0][4] == f"PASS · {done / 'REVIEW.md'}" and view.links[0] == {"PR": (done / "REVIEW.md").as_uri()}
-    assert view.links[4] == {"PR": "https://github.com/acme/widgets/pull/5"} and view.count == 5
+    assert [row[:2] for row in view.rows] == [("review self", "kibana"), ("review pr", "acme/el-capitan#5"), ("review self", "widgets"),
+                                              ("resolve pr", "acme/widgets#6"), ("resolve pr", "acme/widgets#6")]
+    assert [row[4] for row in view.rows[1:3]] == ["WARN · https://github.com/acme/el-capitan/pull/5", f"PASS · {own / 'REVIEW.md'}"]
+    assert view.links[1:3] == [{"PR": "https://github.com/acme/el-capitan/pull/5"}, {"REPORT": (own / "REVIEW.md").as_uri()}]
     kept, dropped = old_lines(runs_ledger, NOW - 7 * HOUR)
-    assert len(dropped) == 1 and len(kept) == 7
+    assert (len(dropped), len(kept)) == (2, 7)
+
+
+@pytest.mark.parametrize("quiet_minutes,ended,state", [
+    (5, False, "running"),
+    (60, False, "quiet 1h"),
+    (7 * 60, False, "interrupted (no finish)"),
+    (7 * 60, True, "done"),
+])
+def test_a_run_is_running_quiet_interrupted_or_done(runs_ledger: Path, tmp: Path, quiet_minutes: int, ended: bool, state: str) -> None:
+    """A run with no end reads by its review directory's newest entry: running, quiet, then interrupted."""
+    review = tmp / "reviews" / "widgets" / "1"
+    review.mkdir(parents=True)
+    (review / "adversarial.out.md").write_text("reply\n")
+    os.utime(review / "adversarial.out.md", (NOW - quiet_minutes * 60,) * 2)
+    append_run(str(review), "start", kind="review", mode="self", target="widgets", task="")
+    if ended:
+        append_run(str(review), "end", outcome="PASS", report=str(review / "REVIEW.md"))
+    restamp(runs_ledger, {str(review): stamp(8)})
+    assert tui_views.run_state(read_runs()[0], NOW) == state
 
 
 CALL = {"input_tokens": 1000, "output_tokens": 1000, "cache_read_input_tokens": 50000, "cache_creation_input_tokens": 0}
@@ -366,6 +387,7 @@ def test_the_fast_tick_reads_appended_lines_and_the_orchestrator_session(home: P
     ("unreadable", 1, 1, False),
 ])
 def test_live_running_agent_rules(home: Path, case: str, minutes_ago: float, said: float, shown: bool) -> None:
+    """A running agent makes its task `running`, never naming the 8-hour-old stage it left open."""
     tasks = home / ".agent" / "tasks"
     path = transcript(home, "a1", str(tasks / "T2"), 5, minutes_ago=minutes_ago, said_minutes_ago=said)
     if case.startswith(("resumed", "finished")):
@@ -378,7 +400,18 @@ def test_live_running_agent_rules(home: Path, case: str, minutes_ago: float, sai
         cells = [row for row in views(home, Filters())["ongoing"].rows if row[1] == "blocked"][0][6:8]
     finally:
         path.chmod(0o644)
-    assert cells == (("running review", "10k") if shown else ("idle 0d", "-")), cells
+    assert cells == (("running", "10k") if shown else ("idle 0d", "-")), cells
+
+
+def test_ls_json_activity_counts_a_running_agent(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """`crew ls --json` reads the running agents too: `blocked`, with an agent at work, is `running`, not idle."""
+    from crew.core.task.task_report import print_listing
+
+    tasks = home / ".agent" / "tasks"
+    transcript(home, "a1", str(tasks / "T2"), 1)
+    rows = tui_model.load(tasks, Filters(repo="all"), here=lambda: {})[0]
+    print_listing(rows, argparse.Namespace(json=True, all=False, limit=50, max_chars=100_000))
+    assert {item["slug"]: item["activity"] for item in json.loads(capsys.readouterr().out)["items"]}["blocked"] == "running"
 
 
 def test_live_reading_is_bounded_and_cached(home: Path) -> None:
@@ -442,14 +475,25 @@ def test_live_config_dirs_count_each_real_dir_once(home: Path, monkeypatch: pyte
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "alias"))
     manifest = {"config_dirs": ["~/other", str(home / ".claude")]}
     (home / ".agent" / "install-manifest.json").write_text(json.dumps(manifest))
-    assert tui_model.config_dirs(home) == [home / ".claude", home / "other"]
+    assert config_dirs(home) == [home / ".claude", home / "other"]
+
+
+@pytest.mark.parametrize("hours_ago,activity", [(None, "idle 0d"), (0.1, "running review"), (1, "quiet review")])
+def test_an_open_stage_is_running_quiet_or_gone(home: Path, hours_ago: float | None, activity: str) -> None:
+    """`blocked`'s review stage, left open 8 hours ago, is gone; restarted, it is running, then quiet past `WINDOW`."""
+    if hours_ago is not None:
+        with (home / ".agent" / "tasks" / "T2" / "PROGRESS.md").open("a") as progress:
+            progress.write(f"[{stamp(hours_ago)}] METRIC: stage_start stage=review\n")
+    found = views(home, Filters())
+    assert [row[6] for row in found["ongoing"].rows if row[1] == "blocked"] == [activity]
+    assert [row[2] for row in found["runs"].rows if row[1] == "blocked"] == ([activity] if hours_ago else [])
 
 
 def test_runs_view_lists_running_stages_and_locks(home: Path) -> None:
-    """A stage started within `WINDOW` shows; one left open hours ago with nothing running (`blocked`) folds away."""
+    """A running stage shows with its fields; a task's lock alone adds no stage row."""
     rows = views(home, Filters())["runs"].rows
     assert [row[:3] + row[4:] for row in rows] == [
-        ("stage", "running", "implement", "workers=2"),
+        ("stage", "running", "running implement", "workers=2"),
         ("lock", "T9", "~/old", "stale: the guard ignores it"),
         ("lock", "idle", "~/fresh", "live"),
     ]
@@ -671,31 +715,34 @@ def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:
     assert {path: path.stat().st_mtime for path in tasks.rglob("*")} == before
 
 
-def test_the_slow_tick_shows_a_task_changed_on_disk(home: Path) -> None:
-    """A stage started and a PR recorded on disk while the app runs: the next read (the slow tick's action, `r`)
-    updates the task's row in Ongoing and Summary, and the new PR's URL starts a GitHub read without waiting for
-    `REFRESH`."""
+def test_a_reload_shows_a_task_changed_on_disk(home: Path) -> None:
+    """A stage and a PR written while the app runs show after the next read (`r`), and the new PR starts a GitHub read."""
     from crew.tui.tui_app import CrewApp
 
     tasks, calls = home / ".agent" / "tasks", []
     key = str(tasks / "T2")
 
+    def cells(app: CrewApp) -> tuple:
+        ongoing, summary = app.views["ongoing"], app.views["summary"]
+        row = dict(zip(ongoing.header, ongoing.rows[ongoing.keys.index(key)], strict=True))
+        shown = str(app.query_one("#table").get_row(key)[ongoing.header.index("ACTIVITY")])
+        return row["PR"], row["ACTIVITY"], shown, summary.rows[summary.keys.index(key)][summary.header.index("PRS")], len(calls)
+
     async def drive() -> list:
         app = CrewApp(tasks, Filters(repo="all"), interval=600, gh=github(SEEDED, calls), clock=lambda: NOW)
         async with app.run_test(size=(160, 48)) as pilot:
             await settle(app, pilot)
-            seen = [(app.views["ongoing"].rows[0][4:7], app.views["summary"].rows[app.views["summary"].keys.index(key)][4], len(calls))]
+            seen = [cells(app)]
             with (tasks / "T2" / "PROGRESS.md").open("a") as progress:
                 progress.write(f"[{stamp(0)}] METRIC: stage_start stage=review\n[{stamp(0)}] PR: {PR.format(10)}\n")
             await pilot.press("r")
             await settle(app, pilot)
-            table = app.query_one("#table")
-            seen.append((tuple(map(str, table.get_row(key)[4:7])), app.views["summary"].rows[app.views["summary"].keys.index(key)][4], len(calls)))
+            seen.append(cells(app))
         return seen
 
-    before, after = asyncio.run(drive())
-    assert before == (("-", "-", "idle 0d"), "-", 1)
-    assert "]#10 " in after[0][0] and after[0][2] == "running review" and after[1].startswith("#10 ") and after[2] == 2, after
+    before, (pr, activity, shown, prs, read) = asyncio.run(drive())
+    assert before == ("-", "idle 0d", "idle 0d", "-", 1)
+    assert (pr.split()[0], activity, shown, prs.split()[0], read) == ("#10", "running review", "running review", "#10", 2)
 
 
 def test_a_move_runs_in_a_worker_while_input_still_works(home: Path) -> None:
