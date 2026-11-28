@@ -39,7 +39,7 @@ def read_artifact(path: Path, what: str) -> dict:
 
 @dataclass
 class RunConfig:
-    """`assemble.json`: what `prepare` wrote and the orchestrator's judgement filled in (`pending` names those keys)."""
+    """`assemble.json`: what `prepare` wrote, then the questions and size gate `review_dispatch` was called with."""
 
     schema_version: int = 1
     mode: str = ""
@@ -47,7 +47,6 @@ class RunConfig:
     size_gate: str = ""
     selected: list[str] = field(default_factory=list)
     questions: dict[str, list[str]] = field(default_factory=dict)
-    pending: list[str] = field(default_factory=list)
     repo: str = ""
     prompt_files: list[str] = field(default_factory=list)
     prior_review_dir: str = ""
@@ -56,11 +55,6 @@ class RunConfig:
     guidance_keep: dict[str, list[str]] = field(default_factory=dict)
     skip_personas: dict[str, str] = field(default_factory=dict)
     slice: bool = False
-
-    def unfilled(self) -> list[str]:
-        """The `pending` keys still empty; `questions` is filled only when every lens has some."""
-        filled = {"questions": bool(self.questions) and all(self.questions.values())}
-        return [key for key in self.pending if not filled.get(key, bool(getattr(self, key, None)))]
 
     def to_json(self) -> dict:
         """The record as written: every set field, the schema version always."""
@@ -79,14 +73,12 @@ def read_config(review_dir: Path) -> RunConfig:
 
 
 def check_inputs(review_dir: Path, config: RunConfig) -> None:
-    """Raise `ToolError` for a missing prerequisite, a pending `assemble.json` entry or a PR-mode index read."""
+    """Raise `ToolError` for a missing prerequisite or a PR-mode index read."""
     from crew.lib.errors import ToolError
 
     missing = [name for name in ("package.diff", "hunks.index.md") if not (review_dir / name).is_file()]
     if missing:
         raise ToolError("review", f"{review_dir} has no {missing[0]}; run review-prepare first", "assemble", exit=2)
-    if config.unfilled():
-        raise ToolError("review", f"assemble.json pending: {', '.join(config.unfilled())} not written yet; write them before assembling", "assemble", exit=2)
     leaked = [key for key in INDEX_READING_KEYS if getattr(config, key)] if config.mode_kind == "pr" else []
     if leaked:
         raise ToolError("review", f"{', '.join(leaked)} read the local git index, which PR mode forbids; excerpt them at the PR head", "assemble", exit=2)

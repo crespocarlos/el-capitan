@@ -19,7 +19,6 @@ from crew.core.review.assemble_inputs import (
     PRIMARY_KINDS,
     RunConfig,
     changed_paths,
-    check_inputs,
     common,
     decide,
     guidance_block,
@@ -29,7 +28,6 @@ from crew.core.review.assemble_inputs import (
     reading_map,
 )
 from crew.core.review.review_parse import HUNK_HEADER
-from crew.core.review.review_vocabulary import QUESTIONS_STAMP
 from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.core.task.task_verify_report import capped
 from crew.lib.errors import ToolError
@@ -303,8 +301,7 @@ def assemble_run(review_dir: Path, config: RunConfig, hunks_json: dict | None) -
 
 def assemble(review_dir: Path, config: RunConfig) -> tuple[list, list[str]]:
     """Every persona's package written, with PR-head excerpts appended when the run has them (pr-mode.md), and the
-    size, skip and slice lines; `ToolError` when an input is missing or a `TODO(prepare)` is left."""
-    check_inputs(review_dir, config)
+    size, skip and slice lines; `ToolError` when an input is unreadable."""
     try:
         hunks_path = review_dir / "hunks.json"
         assembled, skipped, sliced, note = assemble_run(review_dir, config, read_artifact(hunks_path, "the hunk index") if hunks_path.is_file() else None)
@@ -315,7 +312,7 @@ def assemble(review_dir: Path, config: RunConfig) -> tuple[list, list[str]]:
     lines = write_packages(review_dir, assembled)
     sizes = {persona: len(content) for persona, content, _ in assembled}
     lines += size_report(sizes, max(sizes.values(), default=0), skipped, sliced) + ([f"slice: {note}"] if note else [])
-    record(review_dir, sizes, skipped, sliced, bool(config.questions))
+    record(review_dir, sizes, skipped, sliced)
     return assembled, lines
 
 
@@ -333,7 +330,7 @@ def size_report(sizes: dict[str, int], full: int, skipped: dict[str, str], slice
     return lines
 
 
-def record(review_dir: Path, sizes: dict[str, int], skipped: dict[str, str], sliced: dict[str, dict], asked: bool) -> Path:
+def record(review_dir: Path, sizes: dict[str, int], skipped: dict[str, str], sliced: dict[str, dict]) -> Path:
     """Merge the decisions and sizes into `manifest.json`, keeping whatever the manifest already holds."""
     target = review_dir / MANIFEST_FILE
     try:
@@ -348,7 +345,6 @@ def record(review_dir: Path, sizes: dict[str, int], skipped: dict[str, str], sli
         "bytes": sizes,
         "skipped": [{"persona": p, "reason": r} for p, r in sorted(skipped.items())],
         "sliced": {p: {"files": n["files"], "of": n["of"], "closure": n["closure"]} for p, n in sliced.items()},
-        QUESTIONS_STAMP: asked,  # a prepared run's packages are held to the questions rule at dispatch
     }
     target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return target

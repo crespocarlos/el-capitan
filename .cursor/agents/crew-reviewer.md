@@ -50,9 +50,8 @@ supplied idea or current topic. Then set the run up in one call, from the review
 ```
 
 It writes the review directory, the diff, `paths.txt` and hunks (untracked files included), PR-head
-files under `head/`, `agent-context.json`, `mem.md`, `select`'s personas and the `assemble.json`
-skeleton; PR mode ignores `--task-dir`. A stacked branch: `--base <parent branch>`. It answers
-`review_dir:`, the review directory `REVIEW_ROOT`, and a `summary:` naming the size gate, personas and any gap, which goes in `### Reviewers`. On
+files under `head/`, `agent-context.json`, `mem.md` and the `assemble.json` skeleton; PR mode ignores `--task-dir`. A stacked branch: `--base <parent branch>`. It answers
+`review_dir:`, the review directory `REVIEW_ROOT`, and a `summary:` naming the size gate, recommended lenses and any gap, which goes in `### Reviewers`. On
 failure it names its step on stderr. Exit 1: report there is nothing to review and stop. Exit 2: report
 the step and stderr and stop; never assemble packages by hand. Pass `--contract` when a spec or PR contract supplies acceptance criteria and `--compat` when the
 change alters behavior of an existing consumer. In PR mode a `Forbidden` sandbox denial is re-run once
@@ -61,37 +60,38 @@ authorization, and scope failures remain terminal.
 
 ## Step 3: size gate
 
-Emit the `Size gate:` line (self, changes, PR); over the threshold, write the spine counts into it
-("Spine files" in [context tiers](~/.cursor/agents/crew-reviewer/references/context-tiers.md)).
+Emit the `Size gate:` line (self, changes, PR); over the threshold, write the spine line ("Spine
+files" in [context tiers](~/.cursor/agents/crew-reviewer/references/context-tiers.md)) for dispatch.
 
 ## Step 4: select reviewers
 
-Dispatch every persona `prepare` selected (`assemble.json` `selected`), unless the assembler records
-its skip with a reason and the report names it. `select` is authoritative: Code Quality and
-Adversarial for code modes, Prompt Quality and Architecture from path patterns, Product Flow under
-`--contract` or for spec and idea reviews. It never selects Explorer — dispatch that one yourself, only
-when a lens cannot ground a claim from its package. Add a persona to `selected` when the change
-touches prompt or eval files (Prompt Quality), routing, installation or cross-harness behavior
-(Architecture), or a user-visible flow (Product Flow). For a frontend diff whose `AGENTS.md` has an
+The lenses you dispatch are the keys of the dispatch `questions`. Include every lens the summary's
+`recommended:` names: Code Quality and Adversarial for code modes (dispatch refuses without them),
+Prompt Quality and Architecture from path patterns, Product Flow under `--contract` or for spec and
+idea reviews. Add a lens when the change touches prompt or eval files (Prompt Quality), routing,
+installation or cross-harness behavior (Architecture), or a user-visible flow (Product Flow).
+Explorer is never a key: dispatch it yourself, only when a lens cannot ground a claim from its
+package. For a frontend diff whose `AGENTS.md` has an
 `e2e:` line, run `crew-e2e` before Step 5 ([stage
 rules](~/.cursor/agents/references/stage-rules.md)).
 
 ## Step 5: build context
 
 Follow [context tiers](~/.cursor/agents/crew-reviewer/references/context-tiers.md) and
-[packaging](~/.cursor/agents/crew-reviewer/references/packaging.md): the layer map, then each
-`TODO(prepare)` entry of `assemble.json` — the lens questions ("Questions for each lens") and a spine
-size gate. In PR mode write the PR-head excerpts first ([PR review
+[packaging](~/.cursor/agents/crew-reviewer/references/packaging.md): the layer map, then the lens
+questions ("Questions for each lens"). In PR mode write the PR-head excerpts first ([PR review
 mode](~/.cursor/agents/crew-reviewer/references/pr-mode.md)).
 
 ## Step 6: dispatch, then finish
 
 The tools sequence the rest; your part is the judgement inside each step.
 
-1. `crew_review_dispatch` (`crew-tool.py review-dispatch "$REVIEW_ROOT"`) assembles and checks the
-   packages and returns one `prompts` entry per persona: send each `prompt` verbatim to its `agent`,
-   all in parallel, per the [shared dispatch contract](~/.cursor/agents/references/dispatch.md). A
-   refusal names the package rule or `assemble.json` entry to fix; fix it and dispatch again.
+1. `crew_review_dispatch` (`crew-tool.py review-dispatch "$REVIEW_ROOT" '<questions JSON>' [--size-gate
+   "<spine line>"]`) takes `questions`, `{lens: [2 to 5 questions]}`, and `size_gate` only for a
+   spine-sized diff; it assembles and checks the packages and returns one `prompts` entry per lens:
+   send each `prompt` verbatim to its `agent`, all in parallel, per the [shared dispatch
+   contract](~/.cursor/agents/references/dispatch.md). A refusal names the lens, count or package
+   rule; fix it and dispatch again.
 2. When every persona has stopped, `crew_review_finish` (`review-finish "$REVIEW_ROOT"`). It reads each
    saved reply's `crew-reply` block, names the ones without one, and either returns `status: probe`
    with a `prompt` (send it verbatim to `reviewer-probe`, then finish again; a probe that cannot run

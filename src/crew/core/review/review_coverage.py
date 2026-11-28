@@ -1,7 +1,7 @@
 """What a review covered: persona selection and coverage, the package rules, and the persist gates.
 
 Coverage: each dispatched persona produced output. A `<persona>.in.md` carries no builder sections of
-the spec (Product Flow excepted), no generated-file hunks, and (before dispatch) its lens questions. Persist
+the spec (Product Flow excepted) and no generated-file hunks. Persist
 checks persona evidence; `--strict` adds the diff gates (layer map, hunk references, package rules). An absent
 input is skipped.
 """
@@ -9,14 +9,12 @@ input is skipped.
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
 
 from crew.core.review.review_layers import check_coverage, check_hunk_refs, hunk_ids, layer_coverage
-from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_HEADING, QUESTIONS_MAX, QUESTIONS_MIN, QUESTIONS_STAMP, canonical_personas, persona_outcome
-from crew.core.review.review_workspace import MANIFEST_FILE
+from crew.core.review.review_vocabulary import CODE_MODES, canonical_personas, persona_outcome
 from crew.lib.files import read_json_object
 from crew.lib.markdown import render, sections
 
@@ -106,53 +104,9 @@ def spec_context(args: argparse.Namespace) -> int:
     return 0
 
 
-# An unindented list item: a nested bullet under a question is part of that question.
-QUESTION_LINE = re.compile(r"^(?:\d+[.)]|[-*+])[ \t]+\S")
-
-
-def questions_stamped(review_dir: Path) -> bool:
-    """True when the assembler that wrote these packages records the questions rule in `manifest.json`."""
-    try:
-        record = json.loads((review_dir / MANIFEST_FILE).read_text(encoding="utf-8")).get("personas") or {}
-    except (OSError, ValueError, AttributeError):
-        return False
-    return isinstance(record, dict) and record.get(QUESTIONS_STAMP) is True
-
-
-def question_violations(review_dir: Path, personas: list[str], report: dict) -> list[str]:
-    """Each stamped package carries `QUESTIONS_HEADING` (the last one counts, since a pasted prompt may quote it)
-    with `QUESTIONS_MIN` to `QUESTIONS_MAX` unindented list items under it.
-
-    Only a directory the current assembler stamped is held to it; an older one (a resume included) passes with a
-    note under `skipped`. Pre-dispatch only: `persist` does not repeat it.
-    """
-    if not questions_stamped(review_dir):
-        report["skipped"]["questions"] = "packages not stamped by the assembler's questions rule; not checked"
-        return []
-    errors = []
-    for persona in canonical_personas(personas, split_commas=False):
-        package = review_dir / f"{persona}.in.md"
-        if not package.is_file():
-            continue
-        text = package.read_text(encoding="utf-8", errors="replace")
-        lines = [line.rstrip() for line in text.splitlines()]
-        if QUESTIONS_HEADING not in lines:
-            errors.append(
-                f"{package.name} has no `{QUESTIONS_HEADING}` section; write {QUESTIONS_MIN} to {QUESTIONS_MAX} questions for this lens from the diff and the spec's risks (assemble.json `questions`)"
-            )
-            continue
-        body = lines[len(lines) - lines[::-1].index(QUESTIONS_HEADING) :]
-        end = next((index for index, line in enumerate(body) if line.startswith(("#", "---"))), len(body))
-        count = sum(bool(QUESTION_LINE.match(line)) for line in body[:end])
-        if not QUESTIONS_MIN <= count <= QUESTIONS_MAX:
-            errors.append(f"{package.name} asks {count} question(s) under `{QUESTIONS_HEADING}`; write {QUESTIONS_MIN} to {QUESTIONS_MAX}, one list item each")
-    return errors
-
-
 def package_problems(review_dir: Path, personas: list[str], mode: str, spec: Path | None = None) -> list[str]:
     """Every rule the written `<persona>.in.md` packages break, checked before dispatch (`review_dispatch`)."""
     violations, report = package_violations(review_dir, personas, mode, spec or review_dir.parent.parent / "SPEC.md", review_dir / HUNKS_FILE)
-    violations += question_violations(review_dir, personas, report)
     violations += [
         f"{name} has no `{CONTRACT_READS_HEADING}` section: append reviewer-reads.md to reviewer-contract.md"
         for name in report["read"]

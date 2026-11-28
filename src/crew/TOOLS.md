@@ -411,9 +411,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   packages that break that rule, embed filename-generated hunks, or (spec and idea modes, composed by hand)
   lack the second contract part's `## Finding things in the codebase`, and reports any check it skipped
   for a missing `SPEC.md` or `hunks.json`; `persist` runs it only for a directory holding
-  a `package.diff`. When the assembler stamped the run (`manifest.json` `personas.questions_rule`), it also
-  refuses a package whose last `## Questions for this lens` lacks 2 to 5 unindented list items; an unstamped
-  directory passes with a `skipped.questions` note, and `persist` never runs that check.
+  a `package.diff`.
 - `crew-task.py mark-done --force` is a deliberate, user-invoked escape hatch that skips every
   evidence check, including review ancestry, and accepts a free-text note (`none (committed to
   main)`) in place of a PR URL, logged as `<from> → DONE (closed: <note>)` (stripped, a leading
@@ -460,11 +458,8 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   256 KiB, which the summary lists with the `git add -N` hint; changes: the staged diff; PR: `gh pr
   diff`, the head re-read after it, exit 2 when it moved), `paths.txt`, the hunk files, `manifest.json`
   and the prior round (self, changes), `head/` (PR), `agent-context.json`, `mem.md`, and
-  `assemble.json` (`schema_version` 1) with `selected`, the size gate and `pending`: the keys the
-  orchestrator writes (`questions`, and `size_gate` for a spine-sized diff); spec and idea runs stamp the
-  questions rule in `manifest.json` instead. `review-dispatch` refuses while a `pending` key is
-  unwritten (a persona with no question, an empty size gate), or, in an `assemble.json` prepared before
-  `pending`, a `TODO(prepare)` entry is left. PR mode ignores `--task-dir`, and reads guidance only from a
+  `assemble.json` (`schema_version` 1) with the size gate (empty for a spine-sized diff; code modes
+  only); the summary names the `recommended:` lenses. PR mode ignores `--task-dir`, and reads guidance only from a
   checkout whose repository name equals the PR's: the owner is not compared, deliberately, so a fork's
   checkout counts. `crew-tool.py task-prepare implement --task-dir T [--where worktree|here] [--branch B]` and
   `task-prepare spec --slug S [--bug] [--paths …]` do the same for crew implement (the batch plan first,
@@ -497,7 +492,12 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   depend on another checkout. Its ids, statuses, and lines match nightshift-pr-helper's
   `parseDiff`; that parity is what lets a crew review and a nightshift review of one PR cite the
   same `h1`.
-- `crew-tool.py review-dispatch <review-dir>` composes one `<persona>.in.md` package per
+- `crew-tool.py review-dispatch <review-dir> <questions JSON> [--size-gate LINE]` (MCP: `questions` an
+  object keyed by lens) dispatches exactly the lenses that are its keys. It refuses, before writing
+  anything, a key that is not a lens, a lens without 2 to 5 questions, a missing lens the mode requires
+  (Code Quality and Adversarial in code modes), or a size gate passed when `prepare` wrote one or missing
+  when it could not (a spine-sized diff); it writes the lenses as `selected`, their questions and the
+  gate into `assemble.json` (`review-finish` reads `selected`), then composes one `<persona>.in.md` package per
   reviewer from files the run already wrote, in one order: the shared head (contract, lookups, mode, hunk
   reference, memory), then `package.diff` in full, then the per-persona tail (size gate, spec, reading
   map, guidance narrowed for that lens, prior-round block, consumer and prompt extras). The head and
@@ -521,8 +521,8 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   vocabulary and return shape), `mode_kind` (`pr` refuses `consumers` and `prompt_files`, which read
   the local index), `size_gate`, `consumers` (`[path, start, end, label]`), `prompt_files`,
   `guidance_keep` (`{persona: [level-2 heading prefix]}`), `report` (its Unverified claims go to every
-  persona), `slice`, `skip_personas` (`{persona: why}`), `selected`, and `questions` (`{persona:
-  [question]}`, rendered last as `## Questions for this lens`; `review-dispatch` requires 2 to 5 per package).
+  persona), `slice`, `skip_personas` (`{persona: why}`), `selected` and `questions` (`{lens:
+  [question]}`, both from the call, rendered last as `## Questions for this lens`).
 - **Evidence trail.** `crew-review-findings.py save-out` stores a persona's raw reply from stdin and a
   `<persona>.provenance.json` (`harness`, `agent_id|null`, `model|null`, `time`, `sha256`); `persist`
   verifies the hash when the record exists and passes a review directory without one with

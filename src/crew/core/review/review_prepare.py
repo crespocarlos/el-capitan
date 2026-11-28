@@ -1,9 +1,8 @@
 """`crew-tool.py review-prepare`: a review's setup in one call, for every mode.
 
 In order: the review directory; in self, changes and PR mode the diff (`diff.patch`, `paths.txt`, the hunk
-artifacts, PR head files under `head/`); `agent-context.json` and `mem.md`; `select`; and `assemble.json`, whose
-`pending` keys (the questions, a spine size gate) assembly refuses until written. Spec and idea runs stamp the questions rule
-instead. Prints the directory, then one summary line; a failure names its step (exit 1 nothing to review, else 2).
+artifacts, PR head files under `head/`); `agent-context.json` and `mem.md`; `select`; and `assemble.json` (code modes).
+Prints the directory, then one summary line; a failure names its step (exit 1 nothing to review, else 2).
 """
 
 from __future__ import annotations
@@ -16,8 +15,8 @@ from pathlib import Path
 from crew.core.review.assemble_inputs import DEFAULT_MODE, RunConfig
 from crew.core.review.review_head import MAX_FILE_BYTES, fetch_head, pr_head, summary
 from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
-from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_STAMP, SELECT_RULES, Mode, mode_arg, selected
-from crew.core.review.review_workspace import MANIFEST_FILE, claim, cleanup_stale, manifest, prior_review_dir, read, review_dir, unchanged_since, write
+from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, SELECT_RULES, Mode, mode_arg, selected
+from crew.core.review.review_workspace import claim, cleanup_stale, manifest, prior_review_dir, read, review_dir, unchanged_since, write
 from crew.core.task.task_guidance import collect, memory_context
 from crew.lib.errors import StepFailed, ToolError
 from crew.lib.git import GitError, base_ref, fork_point, gh, merge_base, output, repo_slug, run_git, toplevel
@@ -109,7 +108,7 @@ def size_gate(parsed: dict) -> str:
     files = len(parsed["files"])
     lines = sum(h["additions"] + h["deletions"] for h in parsed["hunks"])
     if files > SPINE_FILES or lines > SPINE_LINES:
-        return ""  # pending: the orchestrator writes the spine strategy
+        return ""  # the orchestrator passes the spine strategy to `review_dispatch`
     return f"Size gate: full diff — {files} files, {lines} changed lines"
 
 
@@ -155,11 +154,9 @@ def mode_block(mode: str, root: Path | None, args: Request, head: str) -> str:
     return DEFAULT_MODE.replace("# Mode\n\n", f"# Mode\n\n{source}\n\n", 1)
 
 
-def skeleton(mode: str, root: Path | None, parsed: dict, personas: list[str], extra: dict) -> RunConfig:
-    """`assemble.json` as prepared: facts filled in, and `pending` naming the keys the orchestrator's judgement writes."""
-    gate = size_gate(parsed)
-    pending = ["questions", *([] if gate else ["size_gate"])]
-    config = RunConfig(mode=extra["mode"], size_gate=gate, selected=personas, questions={p: [] for p in personas}, pending=pending)
+def skeleton(mode: str, root: Path | None, parsed: dict, extra: dict) -> RunConfig:
+    """`assemble.json` as prepared: the facts; `review_dispatch` adds the lenses, their questions and a spine size gate."""
+    config = RunConfig(mode=extra["mode"], size_gate=size_gate(parsed))
     if mode == "pr":
         config.mode_kind = "pr"
         return config
@@ -179,14 +176,6 @@ def prior_step(chosen: Path, root: Path, paths: list[str], parts: list[str]) -> 
     same = unchanged_since(root, current, read(previous) or {})
     parts.append(f"prior round {previous.name}: {len(same)} of {len(paths)} files unchanged")
     return str(previous)
-
-
-def stamp_questions(chosen: Path) -> None:
-    """Hold hand-composed spec and idea packages to the questions rule, as assembled ones are."""
-    path = chosen / MANIFEST_FILE
-    record = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    record["personas"] = {**(record.get("personas") or {}), QUESTIONS_STAMP: True}
-    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def run_steps(args: Request, mode: str) -> tuple[Path, str]:
@@ -227,16 +216,16 @@ def run_steps(args: Request, mode: str) -> tuple[Path, str]:
         step = "assemble.json"
         if mode in CODE_MODES:
             extra["mode"] = mode_block(mode, root, args, found["sha"])
-            config = skeleton(mode, root, parsed, personas, extra)
+            config = skeleton(mode, root, parsed, extra)
             (chosen / "assemble.json").write_text(json.dumps(config.to_json(), indent=2) + "\n", encoding="utf-8")
             parts.insert(0, f"{len(parsed['files'])} files, {len(parsed['hunks'])} hunks; {config.size_gate or 'size gate: spine strategy'}")
-            parts.append(f"write the pending {', '.join(config.pending)} in assemble.json, then crew-tool.py review-dispatch")
+            gate = "" if config.size_gate else "; and the spine size gate"
+            parts.append(f"pass {QUESTIONS_MIN} to {QUESTIONS_MAX} questions for each lens you dispatch to review-dispatch{gate}")
         else:
-            stamp_questions(chosen)
             parts.append("compose the packages by hand, each ending with its lens questions")
     except (GitError, RuntimeError, ValueError, OSError) as error:
         raise StepFailed(step, str(error)) from error
-    line = "; ".join([f"prepare: {mode}", *parts[:1], f"personas {' '.join(personas)}", *parts[1:], *notes])
+    line = "; ".join([f"prepare: {mode}", *parts[:1], f"recommended: {' '.join(personas)}", *parts[1:], *notes])
     return chosen, line
 
 
