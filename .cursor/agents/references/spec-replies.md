@@ -14,8 +14,8 @@ explorer prompt `prepare-spec` wrote has both; a critic's are:
 2. Line two is `crew-task: <TASK_DIR>`, so the hook records the run's usage on the task.
 
 Read each reply from `$SPEC_RUN/<agent>.out.md`. The latest reply to a marker is the reply: a
-resumed agent's lands there and the earlier one moves to `<agent>.prev.md`, so its `Verdict:` line is
-the critic's outcome. A reply is pending, not answered, while `<agent>.unanswered` sits beside it (an
-empty reply, a pointer, a critic with no `Verdict:` line): resume it under the no-reply rule of
+resumed agent's lands there and the earlier one moves to `<agent>.prev.md`, so its `crew-reply`
+block's `verdict` is the critic's outcome. A reply is pending, not answered, while `<agent>.unanswered`
+sits beside it (no valid block; the file says why): resume it under the no-reply rule of
 [dispatch](dispatch.md). An `<agent>.out.md` missing after the agent stops: `save-out --review-dir
 "$SPEC_RUN" --persona <agent>` per [dispatch](dispatch.md), from its transcript.

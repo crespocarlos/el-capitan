@@ -186,8 +186,8 @@ agents and skill files load per command, and memory is retrieved on demand.
 
 Dispatched agents get repository guidance ranked for their kind and capped
 (`src/crew/core/task/task_guidance_kinds.py`). The prompt names every section the cap dropped, with its file.
-`crew-review-findings.py dispatch-bytes <dir>` prints the bytes each prepared dispatch carries, and
-`crew-review-findings.py cache-report --task-dir <task>` prints one review run's cache counts per persona.
+`scripts/dev/dispatch_stats.py dispatch-bytes <dir>` prints the bytes each prepared dispatch carries, and
+`cache-report --task-dir <task>` one review run's cache counts per persona (a dev script, not installed).
 
 **Staggered dispatch: measured, not adopted.** Dispatching the first persona, waiting, and then the rest was
 measured on a Claude Code self review (2026-11-28): 92,719 shared package bytes, about 23k tokens. After a 30 s

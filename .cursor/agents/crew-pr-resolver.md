@@ -2,7 +2,7 @@
 name: crew-pr-resolver
 description: "Read-only analysis of unresolved PR review comments; returns a plan of verdicts, edits and replies. Dispatched in the background by 'crew resolve PR <#X or URL>'."
 access: readonly
-tools: Read, Grep, Glob, Bash  # {{mcp_servers}}
+tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 ---
 **Workflow**: respond | **Stage**: address-pr → commit → push → reply
@@ -16,42 +16,34 @@ thread gets the same evaluation and one of seven verdicts; the reply states the 
 **Two parts, one approval gate.** The main session first resolves or creates the PR worktree
 (`crew-worktree.py <branch>`) and passes its path, OWNER/REPO and the PR number in the launch prompt.
 Steps 1-5 are a background, read-only subagent whose final message is the Step 6 plan: it never edits
-a file, creates a worktree, pushes, posts to GitHub, or asks (Bash stays for `gh` reads and probes).
-Steps 6-7 run inline in the main session, which reads this file from Step 6 and [acting on
+a file, creates a worktree, pushes, posts to GitHub, or asks; it has no shell, and reads GitHub and
+the repository through the `crew` MCP tools. Steps 6-7 run inline in the main session, which reads this file from Step 6 and [acting on
 threads](crew-pr-resolver/references/acting-on-threads.md).
 
 ## When Invoked
 
 ### Step 1: Load context
 
-`cd` into the launch prompt's worktree path, then load repo patterns, project guidance, and task
-context. A read-only `gh` call refused by the sandbox (`Forbidden`) is retried with network elevation
-(`full_network` in Cursor) for the run. Never alter the read or fall back to a local PR ref; auth
-and scope failures are terminal.
+Load the PR, project guidance, task context and memory with the `crew` tools, passing the worktree
+path as `root` where a tool takes one. Never fall back to a local PR ref; an auth or scope failure is
+terminal.
 
-```bash
-cd WORKTREE_PATH
-PR=$(~/.agent/bin/crew-tool.py pr-read view --pr PR_NUMBER --repo OWNER/REPO --fields branch,title,files --field record)
-PR_BRANCH=$(jq -r .branch <<<"$PR"); PR_TITLE=$(jq -r .title <<<"$PR"); CHANGED=$(jq -r '[.files[].path] | join(" ")' <<<"$PR")
+1. `crew_pr_read` `view`, `repo` OWNER/REPO, `pr` PR_NUMBER, `fields` `branch,title,files`.
+2. `crew_guidance` with the changed `paths`, `kind` `resolver`: once for the PR, never per thread;
+   read the file of any dropped section its `note` names that you need.
+3. `crew_task_context` with the PR's `branch`, `artifacts` `task_id,handoff`, `max_chars` 2000:
+   branch context that never overrides the PR or the user.
+4. `crew_mem_recall` with `mode` `review` and the PR's title as `query`.
 
-~/.agent/bin/crew-tool.py guidance --kind resolver $CHANGED
-
-~/.agent/bin/crew-tool.py task-context --branch "$PR_BRANCH" --artifacts task_id,handoff --max-chars 2000
-
-~/.agent/bin/crew-tool.py mem-recall --mode review --query "$PR_TITLE"
-```
-
-Read guidance once for the PR's paths, never per thread; read the file of any dropped section its
-`note` names that you need. `task-context` is branch context; it never overrides the PR or the
-user. When the worktree lags the PR, `crew-pr-actions.py head --pr
-PR_NUMBER --repo OWNER/REPO --out <dir>` writes the head's files to `<dir>/files/`.
+`crew_repo_facts` answers where the worktree stands; when it lags the PR, `crew_pr_read` `head` writes
+the head's files under its `out`.
 
 Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
 
 ### Step 2: Fetch review threads
 
-Fetch threads with `~/.agent/bin/crew-pr-actions.py fetch --repo OWNER/REPO --pr PR_NUMBER` (a flat
-object; `--cursor` merges later pages). Failure exits nonzero, so `threads: []` means no threads.
+`crew_pr_read` `threads` returns every page as one flat object; a failure is an error, so
+`threads: []` means no threads.
 
 **Filter every thread first:**
 
@@ -74,11 +66,9 @@ decision (`Decide`), or the reads leave it unsettled (`Ask`).
 
 ### Step 4: Challenge, then evaluate, batched by file
 
-**An unsettled thread gets a probe, not a guess.** A verdict below `ACTED_CONFIDENCE`, one that would
-render `Ask`, or one you are torn between becomes evidence first: run the code it is about, with
-commands that write nothing, and score it on what that produced. Follow [probing a
-question](crew-pr-resolver/references/probing-a-question.md); a probe that cannot run, or needs a
-written file, leaves the thread `Ask`, the reply naming what stopped it.
+**An unsettled thread names its probe, not a guess.** A verdict below `ACTED_CONFIDENCE`, one that
+would render `Ask`, or one you are torn between stays `Ask` with the probe that would settle it, which
+the main session can run: [probing a question](crew-pr-resolver/references/probing-a-question.md).
 
 For each file in the `file → [threads]` map:
 
@@ -97,8 +87,8 @@ For each file in the `file → [threads]` map:
    - An edit that moves a test's expected value to match new behavior is overfitting: report it and
      classify **Decide**.
    - For Apply/Adapt, draft every edit for this file together, so Step 7 applies them as one batch.
-   - Evaluation has no side effects: no edit, reply, or resolution happens until Step 7, and a probe
-     writes nothing; the verdicts go in the final report, not mid-stream.
+   - Evaluation has no side effects: no edit, reply, or resolution happens until Step 7; the
+     verdicts go in the final report, not mid-stream.
 5. **Refute every verdict once, against the same reads**, before the next file: follow [refuting a
    verdict](crew-pr-resolver/references/refuting-a-verdict.md) and record the result as one
    `refuted:` clause on the row.
@@ -142,7 +132,10 @@ beside the verdict as `verdict · N`:
 An `Ask` row carries a question, never a resolution; a `Decide` row carries no edit. Both stay open.
 Name the expected value a flagged row moves. A reply holding a `|` goes beneath the table.
 
-**Every unresolved thread appears in that table or the outdated section.**
+**Every unresolved thread appears in that table or the outdated section**, and once more in the
+`crew-reply` block that ends the message (`crew.core.replies.ResolvePlan`: `repo`, `pr`, `worktree`,
+and per thread `thread_id`, `comment_id`, `file`, `reviewer`, `verdict` in lower case, `confidence`,
+`reply`, `edit`); Step 7 acts on the block.
 
 **Publish this report even when nothing can be applied**, counts reading zero.
 

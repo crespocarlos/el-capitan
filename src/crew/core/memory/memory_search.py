@@ -106,16 +106,14 @@ def print_ranked(items: list[dict], as_json: bool, args: argparse.Namespace) -> 
     if as_json:
         print(json_payload(items, args.limit, args.max_chars, what="memory units"))
         return
-    printed, marker = rows_limit(items, args.limit)
-    lines = []
-    for item in printed:
-        stale = ", STALE" if item["stale"] else ""
-        lines.append(f"[mem:{item['id']}] ({item['type']}, {item['age']}d{stale}) {item['claim']}")
-    if marker:
-        lines.append(marker)
-    else:
-        lines.append(FOOTER)
-    print_lines(lines, args.max_chars, what="memory context", flag="--limit")
+    print_lines(ranked_lines(items, args.limit), args.max_chars, what="memory context", flag="--limit")
+
+
+def ranked_lines(items: list[dict], limit: int | None = None) -> list[str]:
+    """One `[mem:id] (type, age) claim` line per unit up to `limit`, then the clip marker or the footer."""
+    printed, marker = rows_limit(items, limit)
+    lines = [f"[mem:{item['id']}] ({item['type']}, {item['age']}d{', STALE' if item['stale'] else ''}) {item['claim']}" for item in printed]
+    return [*lines, marker or FOOTER]
 
 
 def path_overlap(unit_paths: list[str], requested_paths: list[str]) -> int:

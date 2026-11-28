@@ -1,5 +1,6 @@
 """`dispatch-bytes` and `cache-report`: what a prepared dispatch carries, and what a review run's personas paid for it.
 
+Usage: uv run python scripts/dev/dispatch_stats.py dispatch-bytes DIR | cache-report --task-dir TASK (not installed).
 `dispatch-bytes DIR` prints each prompt's bytes, its repository guidance bytes and the prefix it shares with the others:
 a review directory's `<persona>.in.md`, or a task's `dispatch/*.md` and `spec-agents/*/*.prompt.md`. `cache-report`
 reads one review run's METRIC lines: per persona its raw `agent_end` counts, its first call's cache read above the first
@@ -11,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -24,16 +26,6 @@ COUNTS = ("cache_read", "cache_write", "input", "first_cache_read", "first_cache
 GUIDANCE = re.compile(rb'^<guidance kind="[^"]*" cap="\d+">\n.*?^</guidance>\n?', re.S | re.M)
 # A package written before the `<guidance>` element: its section runs to the next package separator.
 LEGACY_GUIDANCE = re.compile(rb"^# Repository guidance\n.*?(?=\n---\n\n|\Z)", re.S | re.M)
-
-
-def add_stats_parsers(commands) -> None:
-    sizes = commands.add_parser("dispatch-bytes", help="bytes per dispatch prompt: total, guidance, shared prefix")
-    sizes.add_argument("dir", type=Path, help="a review directory, or a task directory with dispatch/ or spec-agents/")
-    sizes.add_argument("--json", action="store_true")
-    cache = commands.add_parser("cache-report", help="per persona of one review run: cache counts and wall time")
-    cache.add_argument("--task-dir", type=Path, required=True)
-    cache.add_argument("--run", default="", help="the review run (its directory name); default: the latest")
-    cache.add_argument("--json", action="store_true")
 
 
 def prompts(folder: Path) -> list[Path]:
@@ -51,7 +43,8 @@ def measure(folder: Path) -> dict:
     files = prompts(folder)
     texts = [path.read_bytes() for path in files]
     shared = common_prefix(texts)
-    rows = [{"dispatch": path.name, "bytes": len(text), "guidance": guidance_bytes(text), "shared_prefix": shared} for path, text in zip(files, texts)]
+    pairs = zip(files, texts, strict=True)
+    rows = [{"dispatch": path.name, "bytes": len(text), "guidance": guidance_bytes(text), "shared_prefix": shared} for path, text in pairs]
     return {
         "dir": str(folder),
         "rows": rows,
@@ -154,3 +147,21 @@ def cache_report(args: argparse.Namespace) -> int:
     wall = "unknown (no started= on its agent_end lines)" if result["wall_s"] is None else f"{result['wall_s']} s"
     print(f"wall time, first dispatch to last agent_end: {wall}")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="What a prepared dispatch carries, and what a review run's personas paid for it.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    sizes = commands.add_parser("dispatch-bytes", help="bytes per dispatch prompt: total, guidance, shared prefix")
+    sizes.add_argument("dir", type=Path, help="a review directory, or a task directory with dispatch/ or spec-agents/")
+    sizes.add_argument("--json", action="store_true")
+    cache = commands.add_parser("cache-report", help="per persona of one review run: cache counts and wall time")
+    cache.add_argument("--task-dir", type=Path, required=True)
+    cache.add_argument("--run", default="", help="the review run (its directory name); default: the latest")
+    cache.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    return dispatch_bytes(args) if args.command == "dispatch-bytes" else cache_report(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

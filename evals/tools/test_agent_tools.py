@@ -15,7 +15,7 @@ import pytest
 from cli_runner import run as cli
 
 from crew.lib.errors import Code, ToolError
-from crew.tools.crew_tool import VERBS, function
+from crew.tools.crew_tool import READ, VERBS, function
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
@@ -28,7 +28,7 @@ REFUSED = {
     "pr-read": ["issue"],
     "mem-recall": ["--repo", "../escape"],
     "guidance": ["x.md"],
-    "review-prepare": ["bogus"],
+    "review-prepare": ["changes"],
     "task-transition": ["approve", "{tmp}/none"],
     "task-log": ["{tmp}/none", "--step", "a → b"],
     "task-prepare": ["implement", "--task-dir", "{tmp}/none"],
@@ -36,7 +36,7 @@ REFUSED = {
     "task-ship": ["t", "{tmp}/body", "main", "o/r", "--task-dir", "{tmp}/none"],
     "review-dispatch": ["{tmp}/none"],
     "review-finish": ["{tmp}/none"],
-    "review-record-outcome": ["{tmp}/none", "f", "p", "nit", "applied", "r"],
+    "review-record-outcome": ["{tmp}/none", "f", "p", "nit", "fixed", "r"],
     "mem-write": ["bogus", "s", "t", "b"],
 }
 
@@ -45,8 +45,10 @@ def tool(tmp: Path, *args: str, cwd: Path | None = None, env: dict | None = None
     return cli(TOOL, *args, env={"HOME": str(tmp), "CREW_TASK_DIR": None, "CREW_WORKER_TASK": None, **(env or {})}, cwd=cwd or tmp)
 
 
-def test_every_verb_has_an_error_case() -> None:
+def test_every_verb_has_an_error_case_and_no_read_verb_writes() -> None:
     assert set(REFUSED) == set(VERBS)
+    writes = ("prepare", "transition", "log", "lock", "ship", "dispatch", "finish", "record", "write")
+    assert not [verb for verb in READ if any(word in verb.split("-") for word in writes)]
 
 
 @pytest.mark.parametrize("verb", sorted(VERBS))
@@ -146,3 +148,75 @@ def test_no_verb_offers_an_owner_only_move() -> None:
     assert set(moves) == {"approve", "implement", "done", "block"}
     assert not {"force", "accept"} & set(inspect.signature(task_transition).parameters)
     assert not {"gc", "restore-status", "normalize-status"} & {name.removeprefix("task-") for name in VERBS}
+
+
+@pytest.mark.parametrize(("name", "call", "arguments", "expected"), [
+    ("crew", "crew_repo_facts", {"field": "root"}, "root: "),
+    ("crew-ops", "crew_task_lock", {"action": "remove", "tree": "/nonexistent", "task": "T"}, None),
+])
+def test_each_mcp_server_conforms(name: str, call: str, arguments: dict, expected: str | None) -> None:
+    """Over stdio (initialize, list, call): the server names itself with its code version, lists exactly its verbs
+    with their schemas, and answers in the envelope's text (a refusal as an MCP error carrying the same text)."""
+    import anyio
+    from mcp import Client
+    from mcp.client.stdio import StdioServerParameters
+
+    from crew.tools import crew_mcp
+
+    async def session() -> tuple:
+        parameters = StdioServerParameters(command=sys.executable, args=["-m", "crew.tools.crew_mcp", name])
+        async with Client(parameters, mode="legacy") as client:
+            listed = await client.list_tools()
+            return client.server_info, listed.tools, await client.call_tool(call, arguments)
+
+    info, tools, result = anyio.run(session)
+    assert info.name == name and info.version == crew_mcp.code_version()
+    assert sorted(tool.name for tool in tools) == sorted(f"crew_{verb.replace('-', '_')}" for verb in crew_mcp.SERVERS[name])
+    assert all(tool.description and tool.input_schema["type"] == "object" for tool in tools)
+    text = result.content[0].text
+    assert (not result.is_error and text.startswith(expected)) if expected else (result.is_error and "error " in text), text
+
+
+NOISY = """
+import subprocess, sys
+from crew.tools import crew_mcp
+def noisy(field: str) -> str:
+    "Print, spawn a child that prints, then answer."
+    print("stray line")
+    subprocess.run(["echo", "child line"], check=True)
+    return field
+crew_mcp.function = lambda verb: noisy
+sys.exit(crew_mcp.main(["crew"]))
+"""
+
+
+def test_a_verb_that_prints_or_spawns_leaves_the_protocol_intact() -> None:
+    """The transport owns the real stdout: a verb's print and a child's output go to stderr, never into a frame."""
+    import anyio
+    from mcp import Client
+    from mcp.client.stdio import StdioServerParameters
+
+    async def session() -> object:
+        async with Client(StdioServerParameters(command=sys.executable, args=["-c", NOISY]), mode="legacy") as client:
+            return await client.call_tool("crew_repo_facts", {"field": "kept"})
+
+    result = anyio.run(session)
+    assert not result.is_error and "kept" in result.content[0].text, result
+
+
+def test_a_stale_mcp_server_says_to_restart(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Code changed on disk after the server started: the call is refused with "restart", not run on old modules."""
+    import anyio
+    from mcp import Client
+
+    from crew.tools import crew_mcp
+
+    server = crew_mcp.server("crew")
+    monkeypatch.setattr(crew_mcp, "code_version", lambda: "changed")
+
+    async def session() -> object:
+        async with Client(server) as client:
+            return await client.call_tool("crew_repo_facts", {"field": "root"})
+
+    result = anyio.run(session)
+    assert result.is_error and "error stale" in result.content[0].text and "restart" in result.content[0].text

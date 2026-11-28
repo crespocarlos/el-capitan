@@ -2,7 +2,7 @@
 
 After outputting the consolidated report, check:
 
-**Gate:** does any finding lack a `Fix:` field, is any finding labeled `[needs more info]`, or would
+**Gate:** does any finding lack a fix (its `suggestion` or `comment`), is any finding labeled `[needs more info]`, or would
 any fix expand or change the approved scope (or user request when no spec exists), change a public
 contract or schema, touch files outside the reviewed diff, or require a hard-to-reverse or external
 action?
@@ -14,7 +14,7 @@ action?
 > lines for self-review BLOCK.
 
 - **No (gate passes):** do not ask for approval — apply all code fixes inline now:
-  1. Collect all findings and their `Fix:` fields.
+  1. Collect all findings and their fixes.
   2. For each finding: read the affected file(s), apply the fix, write the file.
   3. **Sibling-check:** for every fix that addresses a pattern, scan all other changed branch files
      for structurally identical instances and apply the same fix.
@@ -46,7 +46,7 @@ action?
 
 After outputting the consolidated report, check:
 
-**Gate:** does any finding lack a `Fix:` field, is any finding labeled `[needs more info]`, or would
+**Gate:** does any finding lack a fix (its `suggestion` or `comment`), is any finding labeled `[needs more info]`, or would
 any fix expand or change the approved scope (or user request when no spec exists), change a public
 contract or schema, touch files outside the reviewed diff, or require a hard-to-reverse or external
 action?
@@ -58,7 +58,7 @@ action?
 > lines for changes review BLOCK.
 
 - **No (gate passes):** do not ask for approval — apply all code fixes inline now:
-  1. Collect all findings and their `Fix:` fields.
+  1. Collect all findings and their fixes.
   2. For each finding: read the affected file(s), apply the fix, write the file.
   3. **Sibling-check:** for every fix that addresses a pattern (e.g. missing null check, wrong
      variable name convention), scan all other staged files for structurally identical instances and
@@ -91,7 +91,7 @@ action?
 
 After outputting the consolidated report, check:
 
-**Gate:** does any finding lack a `Fix:` field, or is any finding labeled `[needs more info]`?
+**Gate:** does any finding lack a fix (its `suggestion` or `comment`), or is any finding labeled `[needs more info]`?
 
 - **Yes (gate fails):** output the consolidated report normally. Then output:
 
@@ -100,10 +100,10 @@ After outputting the consolidated report, check:
 > lines for idea review BLOCK.
 
 - **No (gate passes):** do not ask for approval — apply all fixes inline now:
-  1. Collect all findings and their `Fix:` fields.
+  1. Collect all findings and their fixes.
   2. Locate the original idea text in context (pasted text or most recent `## Revised Idea`
      section).
-  3. Apply each fix mechanically per its `Fix:` field.
+  3. Apply each fix mechanically.
   4. **Sibling-check:** for every fix that addresses a pattern, scan the full idea text for
      structurally identical instances and apply the same fix to each.
   5. **Self-review pass** (internal, no tool calls): adversarial + product-flow lenses — did the

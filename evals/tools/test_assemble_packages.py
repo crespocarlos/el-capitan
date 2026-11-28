@@ -59,9 +59,11 @@ def build(tmp: Path, config: dict | None = None, guidance: dict | None = None) -
     repo = tmp / "repo"
     repo.mkdir()
     (repo / "prompt.md").write_text(WHOLE)
-    for persona in ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality"):
+    personas = ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality")
+    for persona in personas:
         (run / f"spec.{persona}.md").write_text(f"SPEC for {persona}\n")
-    payload = {"repo": str(repo), "prompt_files": ["prompt.md"]}
+    asked = ["Does any other prompt still state the old rule?", "Which agent loads prompt.md and when?"]
+    payload = {"repo": str(repo), "prompt_files": ["prompt.md"], "questions": dict.fromkeys(personas, asked)}
     payload.update(config or {})
     (run / "assemble.json").write_text(json.dumps(payload))
     result = dispatch(run)
@@ -104,18 +106,17 @@ def test_a_wildcard_keeps_every_section(tmp: Path) -> None:
     assert "## Code Style Guidelines" in text and "## Data model" in text
 
 
-def test_lens_questions_come_last_and_check_packages_requires_them(tmp: Path) -> None:
+def test_lens_questions_come_last_and_dispatch_requires_them(tmp: Path) -> None:
     asked = ["Does any other prompt still state the old rule?", "Which agent loads prompt.md and when?"]
-    run = build(tmp, {"questions": {"prompt-quality": asked}})
+    run = build(tmp, {"questions": {"prompt-quality": asked}, "selected": ["prompt-quality"]})
     text = read(run, "prompt-quality")
     section = text[text.index("## Questions for this lens"):]
     assert text.index("# Prompt tier") < text.index("## Questions for this lens"), "questions follow the evidence"
     assert f"1. {asked[0]}" in section and f"2. {asked[1]}" in section
     assert "## Questions for this lens" not in read(run, "adversarial"), "a persona without questions gets no section"
-    findings_tool = TOOL.with_name("crew_review_findings.py")
-    ok = cli(findings_tool, "check-packages", "--review-dir", str(run), "--personas", "prompt-quality")
-    assert ok.returncode == 0, ok.stderr
-    missing = cli(findings_tool, "check-packages", "--review-dir", str(run), "--personas", "adversarial")
+    config = json.loads((run / "assemble.json").read_text())
+    (run / "assemble.json").write_text(json.dumps({**config, "selected": ["adversarial"]}))
+    missing = dispatch(run)
     assert missing.returncode == 1 and "has no `## Questions for this lens` section" in missing.stderr
 
 
@@ -214,8 +215,9 @@ def test_a_layer_without_kind_or_title_still_packages(tmp: Path) -> None:
 
 def test_the_builders_unverified_claims_reach_every_persona(tmp: Path) -> None:
     report = tmp / "REPORT.md"
-    data = {"schema_version": 1, "unverified_claims": [{"claim": "cursor runs the hook", "verify": "bash run.sh"}]}
-    report.write_text(f"### Report data\n```json\n{json.dumps(data)}\n```\n")
+    data = {"schema_version": 1, "tasks": {"passed": 1, "total": 1}, "gates": [],
+            "unverified_claims": [{"claim": "cursor runs the hook", "verify": "bash run.sh"}]}
+    report.write_text(f"## Implementation Report\n\n```crew-reply\n{json.dumps(data)}\n```\n")
     run = build(tmp / "new", {"report": str(report)})
     for persona in ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality"):
         text = read(run, persona)
@@ -416,7 +418,7 @@ def test_every_package_opens_with_both_contract_parts_as_one_text(tmp: Path) -> 
 
 def test_a_prompt_quality_build_reads_the_diff_once(tmp: Path) -> None:
     review, _ = layout(tmp, {"guidance_keep": {}})
-    from crew.core.review import assemble_build
+    from crew.core.review import assemble_build, assemble_inputs
     original, reads = pathlib.Path.read_text, []
 
     def counting(self: Path, *args: object, **kwargs: object) -> str:
@@ -425,7 +427,7 @@ def test_a_prompt_quality_build_reads_the_diff_once(tmp: Path) -> None:
 
     pathlib.Path.read_text = counting  # type: ignore[method-assign]
     try:
-        content, _ = assemble_build.build("prompt-quality", review, json.loads((review / "assemble.json").read_text()), "HEAD\n",
+        content, _ = assemble_build.build("prompt-quality", review, assemble_inputs.read_config(review), "HEAD\n",
                                           json.loads((review / "hunks.json").read_text()))
     finally:
         pathlib.Path.read_text = original  # type: ignore[method-assign]

@@ -29,6 +29,10 @@
       "command": "crew open pr",
       "why": "attention findings do not block, so the change is shipped: committed and opened as a draft PR"
     },
+    "build.review.incomplete": {
+      "command": "crew review",
+      "why": "a lens that never answered has not judged the change, so it is reviewed again before it ships"
+    },
     "build.review.pr": {
       "human": "paste the bodies from `comments.md` onto the PR; nothing was posted",
       "why": "a PR review's findings are about someone else's branch, so a person posts them"

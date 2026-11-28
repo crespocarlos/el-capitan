@@ -1,17 +1,18 @@
-"""Formats written before Phase 5a still read: `key=value` METRIC lines, a REPORT.md without a Report data block,
-and an `assemble.json` without `pending`. Each test feeds the old form to every reader of it and compares with the
-new form, so an in-flight task keeps its cost history, its builder's claims and its review gate across the upgrade."""
+"""Stored METRIC lines written before Phase 5a (`key=value`) read as the JSON ones in every reader."""
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
 
-from crew.core.review.assemble_inputs import check_inputs
-from crew.core.review.review_dispatch_stats import run_entries
 from crew.core.task.ls_report import review_runs, stage_pairs
 from crew.core.task.task_cost import task_summary
 from crew.core.task.task_progress import agent_ends, has_metric, read_entries, stage_usage
-from crew.core.task.task_verify_report import unverified_claims
+
+SPEC = importlib.util.spec_from_file_location("dispatch_stats", Path(__file__).resolve().parents[2] / "scripts" / "dev" / "dispatch_stats.py")
+assert SPEC and SPEC.loader
+STATS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(STATS)
 
 LINES = [
     ("2026-11-20T10:00:00Z", "stage_start stage=review"),
@@ -37,7 +38,7 @@ def readings(task: Path) -> tuple:
     entries = read_entries(task)
     ends = [given for _, given in agent_ends(entries)]
     pairs = [{k: v for k, v in run.items() if k != "at"} for run in stage_pairs(entries)[0]]
-    line, lenses = run_entries(task, "r1")
+    line, lenses = STATS.run_entries(task, "r1")
     return (stage_usage(entries), ends, pairs, review_runs(entries, entries[0].at), line, [given for _, given in lenses],
             has_metric(task, "review", run="r1"), task_summary(task))
 
@@ -46,17 +47,3 @@ def test_old_metric_lines_read_as_the_json_ones_in_every_reader(tmp: Path) -> No
     old, new = readings(progress(tmp / "old", True)), readings(progress(tmp / "new", False))
     assert old == new, (old, new)
     assert old[6] and "review: 1 personas, new 7k" in old[7], old  # the review line is found and the cost line counts the agent
-
-
-def test_a_report_without_report_data_keeps_its_claims(tmp: Path) -> None:
-    old = "## Implementation Report\n\n### Unverified claims\n- `the cache survives a restart` — verify: `pytest -k cache`\n- none\n"
-    data = {"schema_version": 1, "unverified_claims": [{"claim": "the cache survives a restart", "verify": "pytest -k cache"}]}
-    new = f"## Implementation Report\n\n### Report data\n```json\n{json.dumps(data)}\n```\n"
-    assert unverified_claims(old) == unverified_claims(new) == [("the cache survives a restart", "pytest -k cache")]
-
-
-def test_an_assemble_json_without_pending_still_refuses_its_placeholders(tmp: Path) -> None:
-    for name in ("package.diff", "hunks.index.md"):
-        (tmp / name).write_text("x\n", encoding="utf-8")
-    assert "TODO(prepare)" in check_inputs(tmp, {"questions": {"adversarial": ["TODO(prepare)"]}})
-    assert check_inputs(tmp, {"questions": {"adversarial": ["Who reads it?"]}}) == ""

@@ -7,7 +7,8 @@ Claude Code's `SubagentStop`: each agent kind lands where its orchestrator reads
 nothing, the latest reply to a marker is the reply (the earlier one `.prev.md`), a reply that answers nothing leaves
 `.unanswered` and asks once for the reply, the subagent's transcript is found when the payload's path misses, a
 repeated stop changes nothing, and Cursor's Claude-format copy does nothing. `usage.sh` records each Cursor `stop`'s
-raw counts on its conversation's first task; readers count only rises.
+raw counts on its conversation's first task; readers count only rises. A reply answers when its closing `crew-reply`
+block validates against its agent kind's record (`crew.core.replies`): one case per kind, valid and broken.
 """
 from __future__ import annotations
 
@@ -24,6 +25,8 @@ from cli_runner import run as cli
 from harness_hook import command
 from harness_hook import run as hook
 
+from crew.core.replies import KINDS as REPLY_KINDS
+from crew.core.replies import ReplyError, kind_of, parse
 from crew.core.task.task_progress import metric, read_entries
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,12 +34,27 @@ TOOLS = ROOT / "src" / "crew"
 FINDINGS = TOOLS / "tools" / "crew_review_findings.py"
 TASK = TOOLS / "scripts" / "crew_task.py"
 LS = TOOLS / "scripts" / "crew_ls.py"
-PERSONA_REPLY = "### Findings: none\n\nAssessment: approve — nothing in this lane.\n"
-CRITIC_REPLY = "Verdict: pass\n\n1. [Consider] The verify line could name the test file.\n"
-EXPLORER_REPLY = "## Files involved\n- a.py\n\n## Tests\n- test_a.py\n"
+def block(prose: str, record: dict) -> str:
+    """A reply: prose for people, then the crew-reply block a tool reads."""
+    return f"{prose}\n\n```crew-reply\n{json.dumps(record)}\n```\n"
+
+
+def persona(clause: str) -> str:
+    return block("Nothing in this lane.", {"assessment": {"word": "approve", "clause": clause}, "findings": []})
+
+
+def critic(verdict: str) -> str:
+    finding = {"severity": "consider", "reference": "T1", "summary": "name the test file", "explanation": "a reader looks for it", "fix": "name it"}
+    return block("One thing to consider.", {"verdict": verdict, "findings": [finding]})
+
+
+PERSONA_REPLY = persona("nothing in this lane, read in full")
+CRITIC_REPLY = critic("proceed")
+EXPLORER_REPLY = block("Found the files.", {"sections": {"Files involved": ["a.py"], "Tests": ["test_a.py"]}})
+PROBE_REPLY = block("Ran it.", {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "confirmed"}], "tree": "clean"})
 POINTER = "The findings are listed above.\n"
 REPORT = ("## Implementation Report\n\n**Tasks:** 1/1 passed\n**Harness:** cursor\n\n### Quality gates\ntest exit=0\n"
-          "- `test` — pass\n\n### Unverified claims\nnone\n\n### Report data\n```json\n"
+          "- `test` — pass\n\n```crew-reply\n"
           '{"schema_version": 1, "tasks": {"passed": 1, "total": 1}, "gates": [{"name": "test", "exit": 0}], "unverified_claims": []}\n```\n')
 
 
@@ -121,9 +139,8 @@ def progress(task: Path) -> str:
 # (agent kind, the directory under the task, the name its marker carries, the reply, the file it lands in)
 KINDS = [
     ("reviewer-adversarial", "review/1", "adversarial", PERSONA_REPLY, "adversarial.out.md"),
-    ("reviewer-explorer", "review/1/claims/1", "explorer", "## Similar patterns\n- a.py:3 does the same\n",
-     "explorer.out.md"),
-    ("reviewer-probe", "review/1", "probe", "observed: exit 0\n", "probe.out.md"),
+    ("reviewer-explorer", "review/1/claims/1", "explorer", EXPLORER_REPLY, "explorer.out.md"),
+    ("reviewer-probe", "review/1", "probe", PROBE_REPLY, "probe.out.md"),
     ("specwriter-scope", "spec-agents/1", "specwriter-scope", CRITIC_REPLY, "specwriter-scope.out.md"),
     ("specwriter-adversarial", "spec-agents/1", "specwriter-adversarial", CRITIC_REPLY,
      "specwriter-adversarial.out.md"),
@@ -212,10 +229,10 @@ def test_a_quoted_marker_with_no_expect_saves_nothing(tmp: Path, harness: str) -
 
 @pytest.mark.parametrize("name, place, first, again, second_agent", [
     ("adversarial", "review/1", POINTER, PERSONA_REPLY, "s1"),
-    ("adversarial", "review/1", PERSONA_REPLY, "### Findings: none\n\nAssessment: approve — re-checked.\n", "s1"),
-    ("adversarial", "review/1", PERSONA_REPLY, "### Findings: none\n\nAssessment: approve — corrected.\n", "s9"),
+    ("adversarial", "review/1", PERSONA_REPLY, persona("re-checked every hunk again"), "s1"),
+    ("adversarial", "review/1", PERSONA_REPLY, persona("corrected after a second read"), "s9"),
     ("specwriter-scope", "spec-agents/1", "I could not finish.\n", CRITIC_REPLY, "s1"),
-    ("specwriter-scope", "spec-agents/1", CRITIC_REPLY, "Verdict: pass\n\nNothing more.\n", "s9"),
+    ("specwriter-scope", "spec-agents/1", CRITIC_REPLY, critic("revisit"), "s9"),
 ], ids=["a pointer is replaced", "an answered persona is replaced, kept as prev", "a resume with a new agent id",
         "a critic with no verdict is replaced", "an answered critic's resume under a new id"])
 def test_the_latest_reply_to_a_marker_is_the_reply(tmp: Path, name: str, place: str, first: str, again: str,
@@ -577,3 +594,46 @@ def test_the_readers_label_both_harnesses_per_agent_kind(tmp: Path) -> None:
                  env={"HOME": str(home)}).stdout
     assert "agent crew-builder (claude-code): 1 run, new 7k, cache reads 40k" in report, report
     assert "agent crew-builder (cursor): 1 run, tokens unknown, 31 tool calls, 10m" in report, report
+
+
+FINDING = {"label": "attention", "title": "t", "kind": "correctness", "confidence": 4, "file": "a.py", "line": 2,
+           "evidence": "a.py:2", "validation": "read it", "verified": True}
+# One valid block per kind, each from a different agent that carries it, and the same block with one field broken.
+VALID = {
+    "reviewer-adversarial": {"assessment": {"word": "comment", "clause": "cannot judge the spec from here"}, "findings": [FINDING]},
+    "reviewer-explorer": {"sections": {"Similar patterns": ["a.py:3 retries the same way"]}},
+    "specwriter-scope": {"verdict": "revisit", "findings": [{"severity": "important", "reference": "T2", "summary": "s", "explanation": "e", "fix": "f"}]},
+    "reviewer-layers": {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "reviewFocus": "f", "hunks": ["h1"]}]},
+    "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
+    "crew-builder": {"schema_version": 1, "tasks": {"passed": 1, "total": 1}, "gates": [{"name": "test", "exit": 0}], "unverified_claims": []},
+    "crew-pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "threads": [
+        {"thread_id": "T1", "comment_id": 11, "file": "a.py:2", "reviewer": "@r", "verdict": "reject", "confidence": 4, "reply": "No."}]},
+}
+INVALID = {
+    "reviewer-adversarial": ("findings", [{**FINDING, "confidence": 6}], "confidence"),
+    "reviewer-explorer": ("sections", {"Similar patterns": "a.py:3"}, "must be a list"),
+    "specwriter-scope": ("verdict", "pass", "not one of"),
+    "reviewer-layers": ("layers", [{"id": "a"}], "is missing"),
+    "reviewer-probe": ("tree", "dirty", "not one of"),
+    "crew-builder": ("gates", [{"name": "test", "exit": "0"}], "must be an integer"),
+    "crew-pr-resolver": ("pr", True, "must be an integer"),
+}
+
+
+@pytest.mark.parametrize("agent", sorted(VALID))
+def test_one_validator_per_kind_parses_a_valid_block_and_names_a_broken_one(agent: str) -> None:
+    """Valid parses into the kind's record; no block, a block before trailing prose (a Cursor summary), a block that
+    is not JSON and one that is not the record are each refused with their reason."""
+    assert {kind_of(name) for name in VALID} == set(REPLY_KINDS.values())
+    assert isinstance(parse(block("Prose.", VALID[agent]), agent), kind_of(agent))
+    field, value, says = INVALID[agent]
+    cases = {"missing": "Prose only.\n", "missing ": block("Prose.", VALID[agent]) + "\nA summary after the block.\n",
+             "malformed": '```crew-reply\n{"findings": [,]}\n```\n', "invalid": block("Prose.", {**VALID[agent], field: value})}
+    for reason, text in cases.items():
+        with pytest.raises(ReplyError) as error:
+            parse(text, agent)
+        assert error.value.reason == reason.strip(), (agent, reason, str(error.value))
+    with pytest.raises(ReplyError, match=says):
+        parse(cases["invalid"], agent)
+    with pytest.raises(ReplyError, match="has no field 'score'"):
+        parse(block("Prose.", {**VALID[agent], "score": 1}), agent)

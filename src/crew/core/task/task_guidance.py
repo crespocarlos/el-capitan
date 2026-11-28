@@ -1,20 +1,16 @@
 """The context a dispatched agent starts from: repository guidance per path, and ranked memory.
 
 `collect` is the `guidance` verb's record: per directory from the root to a target, `AGENTS.md`, else
-`CLAUDE.md`, each file's content once. `memory_context` is `crew-mem.py context` in process, its text or
-`(None, reason)` when the store is unavailable, so a caller records the gap instead of an empty file.
+`CLAUDE.md`, each file's content once. `memory_context` is the ranked recall's text, or `(None, reason)` when the
+store is unavailable, so a caller records the gap instead of an empty file.
 """
 
 from __future__ import annotations
 
-import argparse
-import contextlib
-import io
 import sqlite3
 from pathlib import Path
 
 from crew.lib.git import GitError, toplevel
-from crew.lib.output import DEFAULT_MAX_CHARS
 
 
 def repo_root(explicit: Path | None) -> Path:
@@ -78,16 +74,12 @@ def memory_context(mode: str, query: str, paths: list[str], repo: str | None = N
 
     The scope is `repo` (`owner/repo` or a bare name), else the checkout at `root`, else the current one."""
     from crew.core.memory.memory_paths import MemoryStoreError, repo_key
-    from crew.core.memory.memory_search import context
+    from crew.core.memory.memory_search import ensure_store, ranked_lines, ranked_units, refresh, selected_scopes
 
     scope = repo or (repo_key(root) if root is not None else None)
-    args = argparse.Namespace(
-        repo=scope, query=query, paths=paths, mode=mode, include_observations=False, json=False, limit=None, max_chars=DEFAULT_MAX_CHARS, warn_unavailable=False
-    )
-    printed = io.StringIO()
     try:
-        with contextlib.redirect_stdout(printed):
-            context(args)
+        ensure_store()
+        chosen = ranked_units(refresh(), query, paths, mode, selected_scopes(scope))
     except (MemoryStoreError, OSError, sqlite3.Error) as error:
         return None, str(error).splitlines()[0] if str(error) else type(error).__name__
-    return printed.getvalue(), ""
+    return ("\n".join(ranked_lines(chosen)) if chosen else "memory: no relevant entries") + "\n", ""

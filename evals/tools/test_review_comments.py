@@ -19,12 +19,24 @@ from pathlib import Path
 
 import pytest
 from cli_runner import run as cli
+from task_fixture import ANSWERED
+
+from crew.core.review.review_findings import read_findings
+from crew.core.review.review_layers import write_map
+from crew.core.review.review_report import Persist, Persisted, persist_review
 
 TOOL =Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_findings.py"
+HEAD = "0123456789abcdef0123456789abcdef01234567"
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
     return cli(TOOL, *args)
+
+
+def pr_persist(directory: Path, report: Path) -> Persisted:
+    """`persist_review` of a PR review over the directory's consolidation.json."""
+    findings = read_findings(directory / "consolidation.json")
+    return persist_review(Persist(directory, report.read_text(), findings, "pr", [], ["adversarial", "code-quality"], HEAD))
 
 
 def finding(**overrides: object) -> dict:
@@ -48,7 +60,7 @@ def review_dir(tmp: Path, findings: list[dict]) -> Path:
     directory.mkdir(parents=True)
     for persona in ("adversarial", "code-quality"):
         (directory / f"{persona}.in.md").write_text("in")
-        (directory / f"{persona}.out.md").write_text("### Findings: none\n")
+        (directory / f"{persona}.out.md").write_text(ANSWERED)
     (directory / "consolidation.json").write_text(json.dumps({"findings": findings}))
     return directory
 
@@ -98,13 +110,8 @@ def test_persist_drafts_comments_for_a_pr_review(tmp: Path) -> None:
     report.write_text("## Review: PR — one finding\n\n"
                       "1. [attention · 4] **`a.ts:12`** — Status is published twice\n\n"
                       "Verdict: WARN — one real duplication.\n")
-    result = run("persist", "--review-dir", str(directory), "--report", str(report),
-                 "--findings", str(directory / "consolidation.json"), "--mode", "pr",
-                 "--head", "0123456789abcdef0123456789abcdef01234567",
-                 "--personas", "adversarial", "code-quality")
-    assert result.returncode == 0, result.stderr
+    assert pr_persist(directory, report).comments.endswith("comments.md")
     assert (directory / "comments.md").is_file()
-    assert json.loads(result.stdout)["comments"].endswith("comments.md")
 
 
 def test_a_concrete_fix_renders_a_github_suggestion_block_after_the_prose(tmp: Path) -> None:
@@ -171,34 +178,22 @@ def test_a_clean_pr_review_still_writes_the_file(tmp: Path) -> None:
     directory = review_dir(tmp, [])
     report = tmp / "report.md"
     report.write_text("## Review: PR #1 — nothing to fix\n")
-    result = run("persist", "--review-dir", str(directory), "--report", str(report),
-                 "--findings", str(directory / "consolidation.json"), "--mode", "pr",
-                 "--head", "0123456789abcdef0123456789abcdef01234567",
-                 "--personas", "adversarial", "code-quality")
-    assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
-    assert "comments" in payload, payload
+    assert pr_persist(directory, report).comments
     text = (directory / "comments.md").read_text()
     assert "No comments were drafted for this review." in text, text
-    assert "no paste-ready comment exists" not in result.stderr, result.stderr
 
 
-def test_findings_without_bodies_do_not_claim_a_clean_review(tmp: Path) -> None:
+def test_findings_without_bodies_do_not_claim_a_clean_review(tmp: Path, capsys: pytest.CaptureFixture) -> None:
     """A body-less PR review must not read as finished: the file is the deliverable, and "none drafted" is a lie."""
     directory = review_dir(tmp, [finding(comment=None)])
     report = tmp / "report.md"
     report.write_text("## Review: PR #1 — one finding\n\n"
                       "1. [attention · 4] **`a.ts:12`** — Status is published twice\n\n"
                       "Verdict: WARN — one real duplication.\n")
-    result = run("persist", "--review-dir", str(directory), "--report", str(report),
-                 "--findings", str(directory / "consolidation.json"), "--mode", "pr",
-                 "--head", "0123456789abcdef0123456789abcdef01234567",
-                 "--personas", "adversarial", "code-quality")
-    assert result.returncode == 0 and (directory / "REVIEW.md").is_file(), result.stderr
-    assert "comments_missing" in json.loads(result.stdout), result.stdout
+    assert pr_persist(directory, report).comments_missing and (directory / "REVIEW.md").is_file()
     assert not (directory / "comments.md").exists()
-    assert "no comment drafted for 1 finding(s)" in result.stderr, result.stderr
-    assert "comments --review-dir" in result.stderr, "the warning does not say how to finish"
+    warned = capsys.readouterr().err
+    assert "no comment drafted for 1 finding(s)" in warned and "comments --review-dir" in warned, warned
 
 
 def test_dropped_findings_are_recorded_not_lost(tmp: Path) -> None:
@@ -210,53 +205,23 @@ def test_dropped_findings_are_recorded_not_lost(tmp: Path) -> None:
     ])
     report = tmp / "report.md"
     report.write_text("## Review: PR — one finding\n")
-    result = run("persist", "--review-dir", str(directory), "--report", str(report),
-                 "--findings", str(directory / "consolidation.json"), "--mode", "pr",
-                 "--head", "0123456789abcdef0123456789abcdef01234567",
-                 "--personas", "adversarial", "code-quality")
-    assert result.returncode == 0, result.stderr
+    result = pr_persist(directory, report)
     owner = directory.parent.parent
     dropped = (owner / "DROPPED.md").read_text()
     assert "Cut nit" in dropped and "budget: 12 candidates for 4 slots" in dropped
     deferred = (owner / "DEFERRED.md").read_text()
     assert "Deferred thing" in deferred
     assert "Cut nit" not in deferred
-    payload = json.loads(result.stdout)
-    assert payload["dropped"] == 1 and payload["deferred"] == 1
+    assert result.dropped == 1 and result.deferred == 1
 
 
-def test_check_map_rejects_a_malformed_block_before_packaging(tmp: Path) -> None:
-    """A stray comma is a parse error at the reply, not a coverage failure after every persona ran."""
-    reply = tmp / "layers.reply.md"
-    reply.write_text(
-        "```json\n"
-        '{"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e",\n'
-        '  "reviewFocus": "- f", "hunks": ["h1"],},]}\n'
-        "```\n"
-    )
-    result = run("check-map", str(reply))
-    assert result.returncode == 2
-    assert "not valid JSON" in result.stderr, result.stderr
-
-
-def test_check_map_rejects_the_wrong_number_of_blocks(tmp: Path) -> None:
-    reply = tmp / "layers.reply.md"
-    reply.write_text('```json\n{"layers": []}\n```\n\n```json\n{"layers": []}\n```\n')
-    result = run("check-map", str(reply))
-    assert result.returncode == 2 and "2 fenced json blocks" in result.stderr, result.stderr
-
-
-def test_check_map_writes_the_parsed_map(tmp: Path) -> None:
-    reply = tmp / "layers.reply.md"
-    reply.write_text(
-        "Here is the map.\n\n```json\n"
-        '{"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e",\n'
-        '  "reviewFocus": "- f", "hunks": ["h1", "h2"], "hunkNotes": {"h2": "the fix"}}]}\n'
-        "```\n"
-    )
-    out = tmp / "layers.json"
-    result = run("check-map", str(reply), "--output", str(out))
-    assert result.returncode == 0, result.stderr
-    written = json.loads(out.read_text())
-    assert written["layers"][0]["hunkNotes"] == {"h2": "the fix"}
-    assert json.loads(result.stdout)["layers"] == 1
+def test_dispatch_writes_the_layer_map_and_refuses_a_hunk_left_out(tmp: Path) -> None:
+    """The layer map is the reply's crew-reply block (`test_capture_all_agents.py` covers a missing or malformed one)."""
+    (tmp / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}, {"id": "h2"}]}))
+    layer = {"id": "a", "kind": "core", "title": "t", "explainer": "e", "reviewFocus": "- f", "hunks": ["h1", "h2"], "hunkNotes": {"h2": "the fix"}}
+    (tmp / "layers.reply.md").write_text(f"Here is the map.\n\n```crew-reply\n{json.dumps({'layers': [layer]})}\n```\n")
+    write_map(tmp)
+    assert json.loads((tmp / "layers.json").read_text())["layers"][0]["hunkNotes"] == {"h2": "the fix"}
+    (tmp / "layers.reply.md").write_text(f"```crew-reply\n{json.dumps({'layers': [{**layer, 'hunks': ['h1'], 'hunkNotes': {}}]})}\n```\n")
+    with pytest.raises(ValueError, match="h2"):
+        write_map(tmp)

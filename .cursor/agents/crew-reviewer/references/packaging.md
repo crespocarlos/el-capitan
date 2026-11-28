@@ -21,26 +21,11 @@ each generated file's hunks collapsed to one note line. Packages embed `package.
 also collapses every file whose bytes the earlier round already read, naming its ids in the note;
 that flag is opt-in because a hunk unchanged since the last round can still be newly wrong.
 
-Dispatch `reviewer-layers` with `hunks.md`, extract its one fenced `json` block, and write that raw
-JSON to `$REVIEW_ROOT/layers.json`. No block, several blocks, or any text outside the block is invalid
-output. Validate the block by parsing it before anything packages it:
-
-```bash
-~/.agent/bin/crew-review-findings.py check-map "$REVIEW_ROOT/layers.reply.md" \
-  --output "$REVIEW_ROOT/layers.json"
-```
-
-Save the reply verbatim as `layers.reply.md` first, then let the command parse and write the map. It
-fails on a stray comma inside the fence, which coverage would otherwise report only after every
-persona had run, and which a hand-repair before writing would hide entirely. On failure re-dispatch
-`reviewer-layers` once with the parser's error text. It reports no findings and is not a persona, so
-never add it to `--personas`. In PR mode the diff comes only from `gh pr diff`, which reads the PR
-head over the network and never the local checkout.
-
-Check the map before any persona runs: `crew-review-findings.py coverage --hunks
-"$REVIEW_ROOT/hunks.json" --layers "$REVIEW_ROOT/layers.json"`. On failure, re-dispatch
-`reviewer-layers` once with the error text; if it still fails, delete `layers.json`, continue without
-a map, and name the gap in the report.
+Dispatch `reviewer-layers` with `hunks.md` and save its reply verbatim as `layers.reply.md`;
+`review-dispatch` validates its block, writes `layers.json` and checks that every hunk lands in one
+layer. On its refusal, re-dispatch `reviewer-layers` once with the error text; if it still fails,
+delete `layers.reply.md` and dispatch without a map. It reports no findings and is not a persona. In
+PR mode the diff comes only from `gh pr diff`, never the local checkout.
 
 **A map assertion must be grounded in its own hunks.** `reviewer-layers` sees hunk bodies and no
 repository, so an explainer about anything outside them is a guess that three personas then restate
@@ -48,19 +33,14 @@ as a `[needs more info]`. When reading the map, drop any
 explainer or `hunkNotes` claim its hunks do not show, and when reviewing a map that reached a real
 run, verify such a claim against the diff before quoting it.
 
-Without a map, personas get their normal size-gated package with no `## Reading map` section.
-Without `layers.json`, `persist` skips the coverage gate and warns when `hunks.json` exists,
-so an unmapped review is never silent; with one, any hunk left out is rejected, so a map is never
-partially applied.
+Without a map, personas get their normal size-gated package with no `## Reading map` section, and
+`review-finish` names the skipped coverage gate in the report; with one, it rejects a hunk left out.
 
 ## Hunk reference
 
-When `hunks.json` exists, append each id, file, and changed-line range from `hunks.index.md` — never
-the `hunks.md` bodies, which re-quote a diff the package already holds — under `## Hunk reference`,
-paired with the hunk-citation sentence the packaging rules require (see
-[context tiers](context-tiers.md)). Without a Reading map the index imposes no reading order, but the
-heading plus that sentence is what lets every persona cite the ids `persist` requires, in the
-`path:line (h7)` form the rest of the pipeline reads.
+The tool appends each id, file and changed-line range from `hunks.index.md` under `## Hunk
+reference`, with the hunk-citation sentence ([context tiers](context-tiers.md)), so every persona
+can cite the ids `review-finish` requires, in the `path:line (h7)` form.
 
 ## assemble.json
 
@@ -88,9 +68,8 @@ diff answers wastes the budget.
 
 Diff modes write them in `assemble.json` `questions` (assembly refuses an empty list); the tool renders
 them last, after the evidence. Spec and idea packages append them by hand. `prepare` and the tool stamp
-the run in `manifest.json`, and `check-packages` refuses a stamped package without the section or
-with other than 2 to 5 unindented list items under its last copy; an unstamped
-directory passes with a note.
+the run in `manifest.json`, and `review-dispatch` refuses a stamped package without the section or
+with other than 2 to 5 unindented list items under its last copy.
 
 ## Why the tool, not the hand
 
@@ -101,9 +80,9 @@ prior-round block, consumers, and prompt extras — in one fixed order, listed i
 because every persona receives them byte for byte: a harness that caches a prompt prefix then pays
 for them once per run instead of once per persona. A subagent loads only its own
 persona file, so a rule living in a reference file reaches it only if the package carries it.
-Composing by hand is how one run delivered a reviewer a prebuilt header instead of the contract, and
-`check-packages` passed anyway, because it checks the rules whose absence is detectable rather than
-that two reviewers read the same evidence. `evals/tools/test_assemble_packages.py` checks that every
+Composing by hand can deliver a prebuilt header instead of the contract, which the package checks
+cannot see: they check the rules whose absence is detectable, not that two reviewers read the same
+evidence. `evals/tools/test_assemble_packages.py` checks that every
 package opens with the same contract and hunk reference.
 
 In spec and idea reviews there is no diff, so the tool does not apply: compose by hand in the same
@@ -112,10 +91,5 @@ first. A PR review appends excerpts from `head/files/` ([PR review mode](pr-mode
 
 ## The reply marker
 
-Before each dispatch, in Claude Code and Cursor, the probe included (a claim-check
-`reviewer-explorer`: its own `claims/<n>` directory, [consolidation](consolidation.md)), run
-`~/.agent/bin/crew-review-findings.py expect --review-dir "$REVIEW_ROOT" --persona <persona>` and
-make the line it prints the first line of the dispatch prompt, unchanged. It writes
-`<persona>.expect` with a random nonce; the subagent-stop hook saves each reply whose marker carries
-that nonce ([dispatch](~/.cursor/agents/references/dispatch.md) says which reply counts). With a
-task, the next line is `crew-task: <TASK_DIR>`, so the hook records the persona's usage on it.
+Each prompt `review-dispatch` and `review-finish` return already opens with its marker line: send it
+unchanged. With a task, add `crew-task: <TASK_DIR>` as the next line, so the hook records usage.

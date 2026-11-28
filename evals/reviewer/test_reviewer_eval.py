@@ -22,6 +22,26 @@ SAMPLE = score.HERE / "recorded" / "sample"
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
+def reply(record: dict) -> str:
+    """A reply: a prose line, then its crew-reply block."""
+    return f"For people.\n\n```crew-reply\n{json.dumps(record)}\n```\n"
+
+
+def review(*findings: dict, clause: str = "the change is right for its problem") -> str:
+    return reply({"assessment": {"word": "request-changes", "clause": clause}, "findings": list(findings)})
+
+
+def finding(title: str, file: str, line: int, comment: str = "", label: str = "attention") -> dict:
+    return {"label": label, "title": title, "kind": "correctness", "confidence": 4, "file": file, "line": line,
+            "evidence": f"{file}:{line}", "verified": True, "validation": "read it", "comment": comment}
+
+
+def critique(*references: tuple[str, str, str]) -> str:
+    """A critic's reply; each finding as `(reference, summary, explanation)`."""
+    items = [{"severity": "critical", "reference": ref, "summary": summary, "explanation": why, "fix": "reorder"} for ref, summary, why in references]
+    return reply({"verdict": "blocked" if items else "proceed", "findings": items})
+
+
 def case_by_id(case_id: str) -> score.Case:
     return next(case for case in score.load_cases() if case.id == case_id)
 
@@ -48,9 +68,9 @@ def test_a_design_case_matches_its_keywords_inside_code_spans() -> None:
     a keyword inside code counts; for any other case code stays a quote and does not."""
     plain = case_by_id("spec-task-order")
     design = dataclasses.replace(plain, match_code=True)
-    reply = ("**Task 1 / Task 3** — reorder so `slug_from_url` exists before Task 1 runs\n\n"
-             "Task 1's verify fails because the function arrives two tasks later.\n\nMove Task 3 first.\n")
-    assert score.catches(reply, design) and not score.catches(reply, plain)
+    text = critique(("Task 1 / Task 3", "reorder so `slug_from_url` exists before Task 1 runs",
+                     "Task 1's verify fails because the function arrives two tasks later."))
+    assert score.catches(text, design) and not score.catches(text, plain)
     loaded = score.load_case(plain.directory)
     assert loaded.match_code is False, "a case without the key keeps prose-only matching"
 
@@ -104,19 +124,21 @@ def test_the_scorer_reads_recorded_replies_per_run() -> None:
     assert set(result) == {"adversarial", "specwriter-scope"}, "a persona with no replies is not scored"
 
 
-@pytest.mark.parametrize("reply", [
-    # An unrelated finding at the defect's line, quoting the regex (which holds \r) only in code.
-    "1. [attention · 4] **`.claude/hooks/check-task-spec-owner.sh:27`** — a MultiEdit payload skips the heading check\n"
-    "```\nSTATUS = re.compile(r\"^(## Status[ \\t]*\\r?\\n)\")\n```\nThe parser never sees `edits[]` or `\\r CR`.\n"
-    "Fix: apply the edits.\n",
-    # The right defect, anchored at a range that covers the whole file rather than the line.
-    "1. [blocking · 4] **`.claude/hooks/check-task-spec-owner.sh:1-40`** — the awk misses a CR heading\nFix: x.\n",
-    # The right words, but only in text after the last finding ends.
-    "1. [nit · 2] **`.claude/hooks/check-task-spec-owner.sh:27`** — the comment is long\nFix: shorten it.\n\n"
-    "Also, the awk heading reader and a CR heading disagree.\n",
+HOOK = ".claude/hooks/check-task-spec-owner.sh"
+
+
+@pytest.mark.parametrize("text", [
+    # An unrelated finding at the defect's line, naming the CR only in code.
+    review(finding("a MultiEdit payload skips the heading check", HOOK, 27, "The parser never sees `edits[]` or `\\r CR`.")),
+    # The right defect, anchored far from the line.
+    review(finding("the awk misses a CR heading", HOOK, 1)),
+    # The right words, but only in the prose outside the block.
+    "The awk heading reader and a CR heading disagree.\n\n" + review(finding("the comment is long", HOOK, 27, label="nit")),
+    # The right finding in a reply with no valid block.
+    "1. [blocking · 4] **`.claude/hooks/check-task-spec-owner.sh:27`** — the awk misses a CR heading\n",
 ])
-def test_a_finding_at_the_right_spot_about_something_else_is_not_a_catch(reply: str) -> None:
-    assert not score.catches(reply, case_by_id("status-guard-cr-heading"))
+def test_a_finding_at_the_right_spot_about_something_else_is_not_a_catch(text: str) -> None:
+    assert not score.catches(text, case_by_id("status-guard-cr-heading"))
 
 
 def test_the_bar_needs_the_runs_the_mean_and_every_always_caught_case() -> None:
@@ -140,8 +162,7 @@ def test_the_scorer_counts_findings_and_the_ones_at_no_case_location() -> None:
     assert (adversarial["findings"], adversarial["unmatched"]) == (1.2, 0.2)
     # spec-task-too-wide holds only a failure record, spec-task-order run-3 is tainted; runs 1 and 2 hold 1 and 0.
     assert (scope["findings"], scope["unmatched"]) == (0.5, 0.0)
-    empty = "Assessment: approve — nothing here.\n### Findings: none\n"
-    assert score.volume(empty, case_by_id("force-before-approval")) == (0, 0)
+    assert score.volume(review(), case_by_id("force-before-approval")) == (0, 0)
 
 
 @pytest.mark.parametrize(("persona", "fields", "rise", "fails"), [
@@ -173,38 +194,22 @@ def test_against_prints_and_records_the_noise_counts(capsys) -> None:
 
 
 def test_a_critic_finding_is_located_by_the_reference_it_names() -> None:
-    """The bold reference may quote a glob (`*` inside it), and a ref anywhere on its first line locates it; a
-    `SPEC.md:N` near the defect also counts, but no line number is required."""
+    """A ref anywhere in the reference locates a critic's finding, a glob inside it included; a `SPEC.md:N` near the
+    defect also counts, but no line number is required."""
     case = case_by_id("spec-task-order")
-    reply = ("**Critical**\n\n**Files under `**/*.py`, Task 1** — the helper does not exist yet\n\n"
-             "Task 1 runs its verify line before the helper is added, so the sequential loop fails there.\n\n"
-             "Move it later.\n\n**Task 2** — no verify line\n\nThe builder cannot check it.\n\nAdd one.\n\n"
-             "Verdict: 2 finding(s)\n")
-    blocks = score.findings(reply)
-    assert len(blocks) == 2 and score.located(blocks[0], case) and score.catches(reply, case)
-    numbered = "**Ordering, SPEC.md:22** — the helper does not exist yet when it is called\n\nFix: reorder.\n"
-    assert score.located(score.findings(numbered)[0], case)
-    colon = ("**Task 1 / Task 3**: Task 1 calls the helper before Task 3 adds it\n\nThe ordering fails the "
-             "sequential loop.\n\nMove Task 3 first.\n\n**Task 2**: no verify line\n\nAdd one.\n")
-    blocks = score.findings(colon)
-    assert len(blocks) == 2 and score.located(blocks[0], case), "a reference followed by a colon starts a finding"
+    text = critique(("Files under `**/*.py`, Task 1", "the helper does not exist yet",
+                     "Task 1 runs its verify line before the helper is added, so the sequential loop fails there."),
+                    ("Task 2", "no verify line", "The builder cannot check it."))
+    found = score.findings(text, case.lens)
+    assert len(found) == 2 and score.located(found[0], case) and score.catches(text, case)
+    numbered = critique(("Ordering, SPEC.md:22", "the helper does not exist yet when it is called", "it fails"))
+    assert score.located(score.findings(numbered, case.lens)[0], case)
 
 
 def test_against_needs_a_baseline_with_replies(tmp: Path, capsys) -> None:
     assert score.main([str(SAMPLE), "--against", str(tmp / "missing")]) == 2
     assert score.main([str(SAMPLE), "--against", str(tmp)]) == 2
     assert "no recorded replies" in capsys.readouterr().err
-
-
-def test_a_handoff_line_is_neither_a_finding_nor_part_of_the_last_one() -> None:
-    """The reviewer contract's handoff follows the findings; it must not lengthen the last finding or add one."""
-    reply = ("Assessment: comment — the change is fine in this lane; one defect belongs to another lens.\n"
-             "Read beyond the package: `a.py`\n\n"
-             "1. [needs more info · 2] **`a.py:3`** — is the empty branch meant to return None?\n"
-             "A caller that iterates the result fails on None.\n"
-             "Handoff to adversarial: a.py:9 — a partial write truncates the cache\n")
-    blocks = score.findings(reply)
-    assert len(blocks) == 1 and "Handoff" not in blocks[0] and "a.py:9" not in blocks[0]
 
 
 STUB = """#!{python}
@@ -254,10 +259,9 @@ def harness(tmp: Path, monkeypatch) -> Path:
 
 
 def reply_for(case: score.Case) -> str:
-    """A reply that catches `case`: its first location and one term of each keyword group, in prose."""
+    """A reply that catches `case`: its first location and one term of each keyword group, in its block."""
     path, line = case.locations[0]
-    words = " ".join(group[0].rstrip("*") for group in case.keywords)
-    return f"1. [attention · 4] **`{path}:{line}`** — {words}\nFix: address it.\n"
+    return review(finding(" ".join(group[0].rstrip("*") for group in case.keywords), path, line))
 
 
 def test_the_live_run_spends_nothing_without_the_flag_and_never_under_ci(tmp: Path, monkeypatch, capsys) -> None:
@@ -347,11 +351,10 @@ def test_the_live_run_stops_after_three_failures_in_a_row(tmp: Path, harness: Pa
 
 
 def test_a_design_case_counts_the_approach_verdict_before_the_findings() -> None:
-    """A design reply judges the whole change in its preamble (the approach verdict); a defect case never does."""
-    design = next(c for c in score.load_cases() if c.match_code)
+    """A design reply judges the whole change in its assessment (the approach); a defect case never does."""
+    design = next(c for c in score.load_cases() if c.match_code and c.kind != "spec")
     words = " ".join(group[0].rstrip("*") for group in design.keywords)
-    reply = f"Assessment: request-changes.\n\nApproach: redirect — {words}.\n\n### Findings: none\n"
-    assert score.catches(reply, design)
+    assert score.catches(review(clause=f"redirect: {words}"), design)
     defect = next(c for c in score.load_cases() if not c.match_code and c.kind != "spec")
     plain = " ".join(group[0].rstrip("*") for group in defect.keywords)
-    assert not score.catches(f"Assessment: request-changes — {plain}.\n\n### Findings: none\n", defect)
+    assert not score.catches(review(clause=plain), defect)

@@ -186,20 +186,25 @@ def supersede(args: argparse.Namespace) -> int:
 
 
 def archive(args: argparse.Namespace) -> int:
-    """Archive one unit; observations are immutable and refused."""
+    """`archive ID`: the CLI adapter over `archive_unit`."""
+    return archive_unit(args.id)
+
+
+def archive_unit(ident: str) -> int:
+    """Archive one unit, 0 when done; observations are immutable and refused (1, the reason on stderr)."""
     ensure_store()
 
     def change() -> list[tuple[Path, str | None]]:
         conn = refresh()
-        path = unit_path(conn, args.id)
-        if not path:
+        path, row = unit_path(conn, ident), unit_row(conn, ident)
+        if not path or row is None:
             raise ValueError("unknown id")
-        if unit_row(conn, args.id)["type"] == "observation":
+        if row["type"] == "observation":
             raise ValueError("observations are immutable")
         return [update_frontmatter(path, {"status": "archived"})]
 
     try:
-        return mutate(f"mem: archive {args.id}", change)
+        return mutate(f"mem: archive {ident}", change)
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 1

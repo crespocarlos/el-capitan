@@ -12,7 +12,7 @@ import argparse
 import json
 from pathlib import Path
 
-from crew.core.memory.memory_add import archive
+from crew.core.memory.memory_add import archive_unit
 from crew.core.memory.memory_inbox import inbox_report
 from crew.core.memory.memory_paths import memory_root, normalized, repo_key, tokens
 from crew.core.memory.memory_search import is_stale
@@ -85,7 +85,7 @@ def consolidate(args: argparse.Namespace) -> int:
     if input("Archive proposed units? [y/N] ").strip().lower() != "y":
         return 0
     for ident in archives:
-        result = archive(argparse.Namespace(id=ident))
+        result = archive_unit(ident)
         if result:
             return result
     print(run_git(["diff", "--stat"], check=False).stdout, end="")
