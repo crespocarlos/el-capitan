@@ -272,6 +272,9 @@ def main(argv: list[str]) -> int:
         if argv[:1] == ["show"] and len(argv) == 5:
             print(adapters.adapter(argv[1]).render(Path(argv[4]), Path(argv[3]))[argv[2]][1], end="")
             return 0
+        if argv[:1] == ["servers"] and len(argv) in (3, 4):  # another Claude config dir reads <dir>/.claude.json
+            set_servers(Path(argv[1]), json.loads(adapters.crew_servers(Path(argv[2]))), remove=argv[3:] == ["--remove"])
+            return 0
         if argv[:1] == ["refresh"] and len(argv) == 2:
             changed = refresh(Path(argv[1]))
             print(f"agents: re-rendered {changed} stale agent file(s)" if changed else "", end="\n" if changed else "")
@@ -288,7 +291,8 @@ def main(argv: list[str]) -> int:
     except (OSError, ValueError, KeyError) as error:
         print(f"harness_install: {error}", file=sys.stderr)
         return 2
-    print("usage: harness_install apply|diff <home> <checkout> [--dry-run] | refresh <home> | show <harness> <path> <home> <checkout>", file=sys.stderr)
+    usage = "apply|diff <home> <checkout> [--dry-run] | refresh <home> | show <harness> <path> <home> <checkout> | servers <file> <home> [--remove]"
+    print(f"usage: harness_install {usage}", file=sys.stderr)
     return 2
 
 

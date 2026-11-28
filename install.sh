@@ -281,6 +281,12 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
     echo "  Run manually: $PY $SCRIPT_DIR/.claude/merge_claude_settings.py $SETTINGS_SRC $SETTINGS_DEST --manifest $HOME" >&2
     FAILED=1
   fi
+  # ~/.claude's servers live in ~/.claude.json (the adapter writes it); another config dir reads <dir>/.claude.json.
+  if [ "$(cd "$config_dir" && pwd -P)" != "$(cd "$HOME/.claude" && pwd -P)" ] \
+    && ! "$PY" -m crew.harness.harness_install servers "$config_dir/.claude.json" "$HOME"; then
+    echo "  ERROR: the crew MCP servers were not registered in $config_dir/.claude.json" >&2
+    FAILED=1
+  fi
 done
 
 # What every harness reads, rendered by its adapter (crew.harness, harness_install apply): Claude Code's rules, agents
