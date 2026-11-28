@@ -14,13 +14,25 @@ from typing import Literal, get_args
 
 from crew.core.replies import Probe, ReplyError, parse
 from crew.core.review.assemble_build import assemble
-from crew.core.review.assemble_inputs import read_config
+from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from crew.core.review.review_consolidate import draft, render_report
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
 from crew.core.review.review_models import to_finding
 from crew.core.review.review_report import Persist, persist_review
-from crew.core.review.review_vocabulary import ACTED_CONFIDENCE, DISPOSITION, EMITTED, MAX_FINDINGS, MAX_NITS, Mode, Verdict
+from crew.core.review.review_vocabulary import (
+    ACTED_CONFIDENCE,
+    DISPOSITION,
+    EMITTED,
+    MAX_FINDINGS,
+    MAX_NITS,
+    QUESTIONS_MAX,
+    QUESTIONS_MIN,
+    Lens,
+    Mode,
+    Verdict,
+    selected,
+)
 from crew.core.task.task_progress import append_metric
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
@@ -66,11 +78,30 @@ def dispatch_prompt(review_dir: Path, persona: str, content: str) -> Prompt:
     return Prompt(persona, f"reviewer-{persona}", "path", f"{marker}\n\nYour package is {review_dir / f'{persona}.in.md'} ({size} bytes): read it whole first.")
 
 
-def review_dispatch(review_dir: Path) -> Dispatched:
-    """Assemble one reviewer package per persona, check them, and return the prompt to send each selected persona.
+def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, list[str]], size_gate: str) -> None:
+    """Record the lenses asked (the selection), their questions and the size gate in `assemble.json`; `ToolError`
+    naming each lens or gate out of rule."""
+    mode = run_mode(review_dir)
+    asked: dict[str, list[str]] = {lens: [q.strip() for q in items if q.strip()] for lens, items in sorted(questions.items())}
+    wrong = [f"{lens} is not a lens" for lens in asked if lens not in get_args(Lens)]
+    wrong += [f"{lens} is required in {mode} mode; pass its questions" for lens in selected(mode, [], False, False) if lens not in asked]
+    span = f"write {QUESTIONS_MIN} to {QUESTIONS_MAX}"
+    wrong += [f"{lens} has {len(qs)} question(s); {span}" for lens, qs in asked.items() if not QUESTIONS_MIN <= len(qs) <= QUESTIONS_MAX]
+    if bool(size_gate.strip()) == bool(config.size_gate):
+        wrong.append("prepare wrote the size gate; pass none" if config.size_gate else "the diff is spine-sized: pass size_gate with the spine strategy")
+    if wrong:
+        raise ToolError("review", "; ".join(wrong), "questions", "call review-dispatch again with the questions fixed")
+    config.selected, config.questions, config.size_gate = list(asked), asked, config.size_gate or size_gate.strip()
+    atomic_write(review_dir / "assemble.json", json.dumps(config.to_json(), indent=2) + "\n")
+
+
+def review_dispatch(review_dir: Path, questions: dict[Lens, list[str]], size_gate: str = "") -> Dispatched:
+    """Assemble one reviewer package per lens asked, check them, and return the prompt to send each.
 
     Args:
         review_dir: the review run's directory (`<task>/review/<timestamp>`)
+        questions: the lenses to dispatch, each with 2 to 5 questions written from the diff and the spec's risks
+        size_gate: the spine size-gate line, only when prepare found the diff spine-sized
     """
     from crew.core.review.review_coverage import package_problems
 
@@ -79,16 +110,17 @@ def review_dispatch(review_dir: Path) -> Dispatched:
         config = read_config(review_dir)
     except ValueError as error:
         raise ToolError("review", str(error), "assemble", exit=2) from error
+    check_inputs(review_dir, config)
+    take_questions(review_dir, config, questions, size_gate)
     try:
         write_map(review_dir)
     except ValueError as error:
         raise ToolError("review", str(error), "layers", "re-dispatch layers once with this error; if it fails again, delete layers.reply.md") from error
     assembled, lines = assemble(review_dir, config)
-    selected = config.selected or [persona for persona, _, _ in assembled]
-    problems = package_problems(review_dir, selected, run_mode(review_dir))
+    problems = package_problems(review_dir, config.selected, run_mode(review_dir))
     if problems:
-        raise ToolError("review", "; ".join(problems), "check-packages", "fix assemble.json and dispatch again")
-    return Dispatched([dispatch_prompt(review_dir, persona, content) for persona, content, _ in assembled if persona in selected], lines)
+        raise ToolError("review", "; ".join(problems), "check-packages", "fix the named package input and dispatch again")
+    return Dispatched([dispatch_prompt(review_dir, persona, content) for persona, content, _ in assembled if persona in config.selected], lines)
 
 
 @dataclass

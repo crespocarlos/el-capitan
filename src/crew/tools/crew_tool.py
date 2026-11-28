@@ -1,7 +1,7 @@
 """The agent tools, one verb each: `crew-tool.py <verb> [--json] [--field NAME]`.
 
 Each verb is a typed core function (`VERBS`) whose signature builds its command line: no default is positional, a
-`bool` a switch, a `list` several values, a `Literal` its choices; the docstring's `Args:` lines are the help. Every
+`bool` a switch, a `list` several values, a `dict` one JSON object, a `Literal` its choices; the docstring's `Args:` lines are the help. Every
 verb answers in one envelope (`envelope.py`); `--field` prints one data field bare (exit 1 when it is unavailable).
 Exits: 0, 1 a refusal or failure, 2 a bad invocation or missing infrastructure, 3 a duplicate memory unit.
 """
@@ -72,6 +72,8 @@ def add_arguments(parser: Parser, verb: typing.Callable[..., object]) -> None:
             options["action"] = "store_true"
         elif typing.get_origin(kind) is list:
             options["nargs"] = "*" if default is not REQUIRED else "+"
+        elif typing.get_origin(kind) is dict:  # the CLI only: MCP takes the typed object
+            options["type"] = json.loads
         else:
             options["type"] = kind
         if default is REQUIRED:

@@ -619,24 +619,17 @@ def test_markdown_sections_round_trip_and_skip_a_fenced_heading(text: str) -> No
     assert "## inside a fence" not in [part.heading for part in found]
 
 
-# The section every package ends with; the helper appends it so each row tests only its own rule.
-QUESTIONS = "\n---\n\n## Questions for this lens\n\n1. Can an empty token reach parseToken?\n2. Who catches EmptyTokenError?\n"
-
-
 CONTRACT_READS = "## Finding things in the codebase\n\nStop calling tools at your budget.\n\n"
 
 
-def write_packages(tmp: Path, packages: dict[str, str], stamped: bool = True) -> Path:
-    """Packages as the current assembler leaves them: both contract parts, the questions section, and the stamp
-    in manifest.json."""
+def write_packages(tmp: Path, packages: dict[str, str]) -> Path:
+    """Packages carrying both contract parts, as the assembler leaves them."""
     task = tmp / "task"
     review_dir = task / "review" / "20261118150000"
     review_dir.mkdir(parents=True)
     (task / "SPEC.md").write_text(SPEC)
     for persona, text in packages.items():
-        (review_dir / f"{persona}.in.md").write_text(CONTRACT_READS + text + QUESTIONS)
-    if stamped:
-        (review_dir / "manifest.json").write_text(json.dumps({"personas": {"questions_rule": True}}))
+        (review_dir / f"{persona}.in.md").write_text(CONTRACT_READS + text)
     return review_dir
 
 
@@ -646,26 +639,6 @@ def check_packages(review_dir: Path, *personas: str, mode: str = "self") -> subp
 
     found = package_problems(review_dir, list(personas), mode)
     return subprocess.CompletedProcess([], 1 if found else 0, "", "; ".join(found))
-
-
-@pytest.mark.parametrize("questions, problem", [
-    ("", "has no `## Questions for this lens` section"),
-    ("\n## Questions for this lens\n\n1. Only one?\n\n## Next\n- not a question\n", "asks 1 question(s)"),
-    ("\n## Questions for this lens\n\n" + "".join(f"- q{n}?\n" for n in range(6)), "asks 6 question(s)"),
-    # A pasted prompt quoting the heading comes first; the section the assembler appends last is the one counted.
-    ("\n## Questions for this lens\n\n1. a?\n2. b?\n\n# Prompt tier\n\n## Questions for this lens\n\n1. only?\n",
-     "asks 1 question(s)"),
-    # Nested bullets belong to their question, so this is 2 questions, not 6.
-    ("\n## Questions for this lens\n\n1. a?\n   - x\n   - y\n2. b?\n   - z\n   - w\n", None),
-])
-def test_check_packages_requires_two_to_five_lens_questions(tmp: Path, questions: str, problem: str | None) -> None:
-    review_dir = write_packages(tmp, {})
-    (review_dir / "adversarial.in.md").write_text("## Spec\nshort\n" + questions)
-    result = check_packages(review_dir, "adversarial")
-    if problem is None:
-        assert result.returncode == 0, result.stderr
-    else:
-        assert result.returncode == 1 and problem in result.stderr, result.stderr
 
 
 @pytest.mark.parametrize("mode", ["spec", "idea", "self"])
@@ -707,7 +680,7 @@ def test_check_packages_rejects_generated_hunks_and_persist_strict_agrees(tmp: P
     (review_dir / "package.diff").write_text("")
     assert "generated file yarn.lock" in refused(review_dir, report, no_findings(tmp), personas=["adversarial"])
     collapsed = lock.split("@@")[0] + "# yarn.lock: likely generated, +1/-1 lines omitted (h1)\n"
-    (review_dir / "adversarial.in.md").write_text(collapsed + QUESTIONS)
+    (review_dir / "adversarial.in.md").write_text(collapsed)
     assert check_packages(review_dir, "adversarial").returncode == 0
 
 

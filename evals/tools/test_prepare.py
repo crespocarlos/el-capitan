@@ -173,18 +173,27 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
         assert (review / name).is_file(), name
     assert str(repo.resolve() / "AGENTS.md") in json.loads((review / "agent-context.json").read_text())["files"]
     config = json.loads((review / "assemble.json").read_text())
-    assert config["selected"] == ["adversarial", "code-quality", "prompt-quality"]
     assert config["prompt_files"] == [".cursor/agents/x.md"] and "Size gate: full diff" in config["size_gate"]
-    assert "personas adversarial code-quality prompt-quality" in line and "write the pending questions" in line
-    assert config["pending"] == ["questions"] and config["schema_version"] == 1
+    assert "recommended: adversarial code-quality prompt-quality" in line and "questions for each lens you dispatch" in line
+    assert "questions" not in config and "selected" not in config and config["schema_version"] == 1
     whole = cli(TOOL, "review-prepare", "self", env=env, cwd=repo)
     assert "src/parent.py" in (Path(lines(whole)[0]) / "paths.txt").read_text()
-    refused = cli(TOOL, "review-dispatch", str(review), env=env)
-    assert refused.returncode == 2 and "pending: questions" in refused.stderr
-    config["questions"] = {p: ["Does a question left unwritten stop assembly?", "Who reads src/a.py?"] for p in config["questions"]}
-    (review / "assemble.json").write_text(json.dumps(config))
-    sent = cli(TOOL, "review-dispatch", str(review), "--json", env=env)
+    asked = ["Does a question left unwritten stop assembly?", "Who reads src/a.py?"]
+    wrong = {"code-quality": asked[:1], "architecture": asked * 3, "explorer": asked}
+    prepared = (review / "assemble.json").read_text()
+    refused = cli(TOOL, "review-dispatch", str(review), json.dumps(wrong), "--size-gate", "Size gate: spine", env=env)
+    assert refused.returncode == 1, refused.stderr
+    problems = ("explorer is not a lens", "adversarial is required in self mode", "code-quality has 1 question(s)", "architecture has 6 question(s)")
+    problems += ("prepare wrote the size gate",)
+    assert all(problem in refused.stderr for problem in problems), refused.stderr
+    assert not list(review.glob("*.in.md")) and (review / "assemble.json").read_text() == prepared, "refused before assembly"
+    lenses = ["adversarial", "code-quality", "prompt-quality"]
+    sent = cli(TOOL, "review-dispatch", str(review), json.dumps(dict.fromkeys(lenses, asked)), "--json", env=env)
     assert sent.returncode == 0, sent.stdout
+    assert json.loads((review / "assemble.json").read_text())["selected"] == lenses, "finish reads the dispatched lenses"
+    for persona in lenses:
+        text = (review / f"{persona}.in.md").read_text()
+        assert text[text.rindex("## Questions for this lens"):].endswith(f"1. {asked[0]}\n2. {asked[1]}\n"), persona
     dispatched = json.loads(sent.stdout)["data"]["prompts"]
     assert [p["agent"] for p in dispatched] == ["reviewer-adversarial", "reviewer-code-quality", "reviewer-prompt-quality"]
     assert all(p["delivery"] == "inline" and p["prompt"].startswith(f"crew-review-out: {review} {p['persona']} ") for p in dispatched)
@@ -269,6 +278,13 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     vague = spec_with(tasks / "T3", labelled, "> The schema tasks are atomic.")
     refused = implement(vague, "--branch", "feat/vague")
     assert refused.returncode == 1 and "The schema tasks are atomic" in refused.stderr
+
+
+def test_only_the_spec_flow_leaves_a_todo_prepare_entry() -> None:
+    """The review takes its questions at the dispatch call: no review prompt or code names a hand-filled entry."""
+    grep = ["git", "grep", "--untracked", "-lF", "TODO(prepare)", "--", ".cursor", "rules", "src"]
+    found = subprocess.run(grep, cwd=ROOT, capture_output=True, text=True, check=False)
+    assert set(found.stdout.split()) <= {".cursor/agents/crew-specwriter.md", "src/crew/core/task/task_prepare_spec.py"}, found.stdout
 
 
 def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path) -> None:
