@@ -119,7 +119,7 @@ class Sandbox:
 
     def read(self, *arguments):
         """`crew-tool.py pr-read ... --json` against the stub gh."""
-        return cli(TOOL.with_name("crew_tool.py"), "pr-read", *arguments, "--json",
+        return cli(TOOL.with_name("crew_tool.py"), "pr-read", "--kind", *arguments, "--json",
                    env={"PATH": f"{self.bindir}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(self.path)})
 
     def calls(self):

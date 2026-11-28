@@ -25,19 +25,19 @@ REFUSED = {
     "task-context": ["--task-dir", "{tmp}/none"],
     "task-list": [],
     "repo-facts": [],
-    "pr-read": ["issue"],
+    "pr-read": ["--kind", "issue"],
     "mem-recall": ["--repo", "../escape"],
-    "guidance": ["x.md"],
-    "review-prepare": ["changes"],
-    "task-transition": ["approve", "{tmp}/none"],
-    "task-log": ["{tmp}/none", "--step", "a → b"],
-    "task-prepare": ["implement", "--task-dir", "{tmp}/none"],
-    "task-lock": ["write", "{tmp}/none", "t"],
-    "task-ship": ["t", "{tmp}/body", "main", "o/r", "--task-dir", "{tmp}/none"],
-    "review-dispatch": ["{tmp}/none", "{{}}"],
-    "review-finish": ["{tmp}/none"],
-    "review-record-outcome": ["{tmp}/none", "f", "p", "nit", "fixed", "r"],
-    "mem-write": ["bogus", "s", "t", "b"],
+    "guidance": ["--paths", "x.md"],
+    "review-prepare": ["--mode", "changes"],
+    "task-transition": ["--move", "approve", "--task-dir", "{tmp}/none"],
+    "task-log": ["--task-dir", "{tmp}/none", "--step", "a → b"],
+    "task-prepare": ["--stage", "implement", "--task-dir", "{tmp}/none"],
+    "task-lock": ["--action", "write", "--tree", "{tmp}/none", "--task", "t"],
+    "task-ship": ["--title", "t", "--body-file", "{tmp}/body", "--base", "main", "--repo", "o/r", "--task-dir", "{tmp}/none"],
+    "review-dispatch": ["--review-dir", "{tmp}/none", "--questions", "{{}}"],
+    "review-finish": ["--review-dir", "{tmp}/none"],
+    "review-record-outcome": ["--review-dir", "{tmp}/none", "--fingerprint", "f", "--persona", "p", "--label", "nit", "--outcome", "fixed", "--reason", "r"],
+    "mem-write": ["--type", "bogus", "--scope", "s", "--title", "t", "--body", "b"],
 }
 
 
@@ -101,6 +101,13 @@ def repo(tmp: Path) -> Path:
     return tree
 
 
+def test_task_context_in_a_checkout_with_no_remote_answers_no_task(tmp: Path) -> None:
+    """With no origin the checkout's root path stands in for the remote: no task, never an error."""
+    done = tool(tmp, "task-context", "--json", cwd=repo(tmp))
+    data = json.loads(done.stdout)["data"]
+    assert done.returncode == 0 and (data["state"], data["task_dir"]) == ("none", "") and data["remote"].endswith("repo"), done
+
+
 def test_a_held_worker_lock_refuses_lock_and_its_removal(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The rule lives in the core (`task_lock.worker_tree`): the function refuses, and so does the CLI over it."""
     from crew.core.task.task_lock import remove_lock, write_lock
@@ -113,8 +120,8 @@ def test_a_held_worker_lock_refuses_lock_and_its_removal(tmp: Path, monkeypatch:
             call()
         assert refused.value.code == "worker_tree"
     for action in ("write", "remove"):
-        assert json.loads(tool(tmp, "task-lock", action, str(tree), "mine", "--json").stdout)["error"]["code"] == "worker_tree"
-    assert tool(tmp, "task-lock", "remove", str(tree), "mine", env={"CREW_WORKER_TASK": "other"}).returncode == 0
+        assert json.loads(tool(tmp, "task-lock", "--action", action, "--tree", str(tree), "--task", "mine", "--json").stdout)["error"]["code"] == "worker_tree"
+    assert tool(tmp, "task-lock", "--action", "remove", "--tree", str(tree), "--task", "mine", env={"CREW_WORKER_TASK": "other"}).returncode == 0
 
 
 def test_a_secret_in_the_diff_refuses_ship(tmp: Path) -> None:
@@ -126,7 +133,7 @@ def test_a_secret_in_the_diff_refuses_ship(tmp: Path) -> None:
     task, tree, env = world(tmp, "true")
     (tree / "a.txt").write_text(f"token = {TOKEN}\n", encoding="utf-8")
     (tmp / "body.md").write_text("body\n", encoding="utf-8")
-    args = ["task-ship", "t", str(tmp / "body.md"), "main", "acme/widgets", "--task-dir", str(task), "--json"]
+    args = ["task-ship", "--title", "t", "--body-file", str(tmp / "body.md"), "--base", "main", "--repo", "acme/widgets", "--task-dir", str(task), "--json"]
     envelope = json.loads(cli(TOOL, *args, env=env, cwd=tree).stdout)
     assert not envelope["ok"] and "credential-like token" in envelope["error"]["message"], envelope
     assert callable(ship_task)
@@ -177,46 +184,22 @@ def test_each_mcp_server_conforms(name: str, call: str, arguments: dict, expecte
     assert (not result.is_error and text.startswith(expected)) if expected else (result.is_error and "error " in text), text
 
 
-NOISY = """
-import subprocess, sys
-from crew.tools import crew_mcp
-def noisy(field: str) -> str:
-    "Print, spawn a child that prints, then answer."
-    print("stray line")
-    subprocess.run(["echo", "child line"], check=True)
-    return field
-crew_mcp.function = lambda verb: noisy
-sys.exit(crew_mcp.main(["crew"]))
-"""
-
-
-def test_a_verb_that_prints_or_spawns_leaves_the_protocol_intact() -> None:
-    """The transport owns the real stdout: a verb's print and a child's output go to stderr, never into a frame."""
-    import anyio
-    from mcp import Client
-    from mcp.client.stdio import StdioServerParameters
-
-    async def session() -> object:
-        async with Client(StdioServerParameters(command=sys.executable, args=["-c", NOISY]), mode="legacy") as client:
-            return await client.call_tool("crew_repo_facts", {"field": "kept"})
-
-    result = anyio.run(session)
-    assert not result.is_error and "kept" in result.content[0].text, result
-
-
-def test_a_stale_mcp_server_says_to_restart(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Code changed on disk after the server started: the call is refused with "restart", not run on old modules."""
+def test_a_changed_signature_says_to_restart_and_a_changed_body_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each call runs the installed code; only a verb whose signature changed since the server started is refused."""
     import anyio
     from mcp import Client
 
     from crew.tools import crew_mcp
 
-    server = crew_mcp.server("crew")
-    monkeypatch.setattr(crew_mcp, "code_version", lambda: "changed")
+    fresh = crew_mcp.server("crew")
+    monkeypatch.setattr(crew_mcp, "signature", lambda verb: "changed")
+    stale = crew_mcp.server("crew")
 
-    async def session() -> object:
+    async def session(server: object) -> object:
         async with Client(server) as client:
             return await client.call_tool("crew_repo_facts", {"field": "root"})
 
-    result = anyio.run(session)
-    assert result.is_error and "error stale" in result.content[0].text and "restart" in result.content[0].text
+    assert not anyio.run(session, fresh).is_error
+    result = anyio.run(session, stale)
+    text = result.content[0].text
+    assert result.is_error and "error stale" in text and "repo-facts's arguments changed" in text and "restart the crew servers" in text

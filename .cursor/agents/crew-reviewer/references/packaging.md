@@ -66,8 +66,8 @@ and a consumer (Architecture), the user's next step (Product Flow), a rule that 
 too late (Prompt Quality), a test a wrong implementation would pass (Code Quality). A question the
 diff answers wastes the budget.
 
-Diff modes pass them to `review-dispatch`, which refuses a lens with other than 2 to 5 and renders
-them last, after the evidence. Spec and idea packages append them by hand.
+Every mode passes them to `crew_review_dispatch`, which refuses a lens with other than 2 to 5 and
+renders them last, after the evidence.
 
 ## Why the tool, not the hand
 
@@ -83,11 +83,10 @@ cannot see: they check the rules whose absence is detectable, not that two revie
 evidence. `evals/tools/test_assemble_packages.py` checks that every
 package opens with the same contract and hunk reference.
 
-In spec and idea reviews there is no diff, so the tool does not apply: compose by hand in the same
-order, the contract (`reviewer-contract.md`, one blank line, `reviewer-reads.md`) and `lookups.md`
-first. A PR review appends excerpts from `head/files/` ([PR review mode](pr-mode.md)).
+A spec or idea review has no diff: the tool packages the same shared head, then the whole spec or
+idea, the guidance and the questions. A PR review adds its `excerpts` ([PR review mode](pr-mode.md)).
 
 ## The reply marker
 
-Each prompt `review-dispatch` and `review-finish` return already opens with its marker line: send it
-unchanged. With a task, add `crew-task: <TASK_DIR>` as the next line, so the hook records usage.
+Each prompt `crew_review_dispatch` and `crew_review_finish` return opens with its marker line (and,
+with a task, the `crew-task:` line the hook records usage by): send it unchanged.

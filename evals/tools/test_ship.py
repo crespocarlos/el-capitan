@@ -86,7 +86,8 @@ def ship(tmp: Path, env: dict, *target: str, base: str = "main",
          cwd: Path | None = None) -> subprocess.CompletedProcess:
     """Run task-ship with the approved base and target: TASK_DIR (and `--phase`), or nothing for the checkout's branch."""
     named = [f"--task-dir={word}" if not word.startswith("--") else word for word in target]
-    return cli(TOOL, "task-ship", "feat(x): ship it", str(tmp / "body.md"), base, "acme/widgets", *named, env=env, cwd=cwd)
+    shipped = ["--title", "feat(x): ship it", "--body-file", str(tmp / "body.md"), "--base", base, "--repo", "acme/widgets"]
+    return cli(TOOL, "task-ship", *shipped, *named, env=env, cwd=cwd)
 
 
 def progress(task: Path) -> str:

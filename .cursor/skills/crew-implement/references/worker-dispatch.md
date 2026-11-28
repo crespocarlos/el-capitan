@@ -52,8 +52,8 @@ it on exit, and the orchestrator removes it as soon as a worker returns or fails
 never leaves the tree denied for 6 hours:
 
 ```bash
-~/.agent/bin/crew-tool.py task-lock write "$WORK_DIR" "$(basename "$TASK_DIR")"    # Step 5, before the first dispatch
-~/.agent/bin/crew-tool.py task-lock remove "$WORK_DIR" "$(basename "$TASK_DIR")"   # builder's last step; the orchestrator's too, when a worker returns or fails
+~/.agent/bin/crew-tool.py task-lock --action write --tree "$WORK_DIR" --task "$(basename "$TASK_DIR")"    # Step 5, before the first dispatch
+~/.agent/bin/crew-tool.py task-lock --action remove --tree "$WORK_DIR" --task "$(basename "$TASK_DIR")"   # builder's last step; the orchestrator's too, when a worker returns or fails
 ```
 
 The lock is `<tree root>/.crew-worker.lock` (`task=<id>`, `started=<epoch>`), excluded from git
@@ -84,7 +84,7 @@ An autonomous run that pauses or stops (open question, scope change, stacked bas
 blocked gate) records why, once, before the final message:
 
 ```bash
-~/.agent/bin/crew-tool.py task-transition block "$TASK_DIR" --reason "<reason in one line>"
+~/.agent/bin/crew-tool.py task-transition --move block --task-dir "$TASK_DIR" --reason "<reason in one line>"
 ```
 
 `crew ls` shows the line until the next stage writes its own transition.
@@ -94,9 +94,8 @@ blocked gate) records why, once, before the final message:
 `prepare-implement` writes it as `$TASK_DIR/dispatch/builder.md` (a batch: `builder.<first>-<last>.md`):
 the unchecked tasks with their verify lines, `TASK_DIR`, `WORK_DIR`, the `SPEC.md` path,
 `RECALLED_PATTERNS`, `TASK_RANGE`, and the guidance for the files they name, ranked for a builder.
-The builder file
-(`~/.claude/agents/crew-builder.md`) owns the rules, the report shape and the verification commands,
-so the prompt names its path: pasted rules drift and are paid for per worker. The prompt's first line is `crew-task: <TASK_DIR>`: the subagent-stop hook appends the worker's `agent_end` METRIC to that task
+The `crew-builder` agent definition owns the rules, the report shape and the verification commands,
+so the prompt carries none of them: pasted rules drift and are paid for per worker. The prompt's first line is `crew-task: <TASK_DIR>`: the subagent-stop hook appends the worker's `agent_end` METRIC to that task
 (Claude Code: its transcript's tokens; Cursor: duration and tool calls, tokens unknown), which the
 cost line below then reports, and saves the builder's reply as that task's `REPORT.md`. A `TASK_RANGE: <first>-<last>` line right under it makes
 the reply a part report, and `TASK_RANGE: <first>-<last> final` both the part report and `REPORT.md`.
@@ -130,10 +129,9 @@ Under Claude Code the `agent_end` entries make the stage's cost line, so `tokens
 enough. Elsewhere tokens exist only in the harness, so record what it reported when the workers finish:
 
 ```bash
-~/.agent/bin/crew-tool.py task-log "$TASK_DIR" --metric stage_end stage=implement workers=<n> tokens_reported=<n|unknown>
+~/.agent/bin/crew-tool.py task-log --task-dir "$TASK_DIR" --metric stage_end stage=implement workers=<n> tokens_reported=<n|unknown>
 ```
 
 It validates the keys, appends the line to PROGRESS.md and prints `implement: 3 workers, 410k tokens`;
 show that line in the handoff. Use `unknown` when the harness gives nothing, never an estimate.
-`crew ls --cost` lists the lines of every task. Review's counterpart is in
-`~/.cursor/agents/references/stage-rules.md`.
+`crew ls --cost` lists the lines of every task; a review's are recorded by `crew_review_finish`.

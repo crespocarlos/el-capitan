@@ -17,8 +17,7 @@ def add_normalize_parsers(commands) -> None:
     normalize_parser.add_argument("--lenient", action="store_true", help="skip the evidence gates")
     normalize_parser.add_argument("--hunks", type=Path, help="hunks.json; emitted findings must cite real hunk ids")
     normalize_parser.add_argument("--files", nargs="*", default=[], help="reviewed paths; evidence must point inside this set")
-    normalize_parser.add_argument("--repo", type=Path, default=None, help="with --files: a tracked file at --head outside the set is a non-hunk anchor")
-    normalize_parser.add_argument("--head", default="", help="the reviewed commit for --repo (default HEAD)")
+    normalize_parser.add_argument("--pr", action="store_true", help="a PR review: a finding outside --files is capped at needs more info")
 
 
 def add_context_parsers(commands) -> None:

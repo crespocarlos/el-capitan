@@ -8,8 +8,7 @@ alwaysApply: true
 Route `crew <command>` triggers to the right crew member. If the message doesn't start with `crew`,
 respond normally — no routing.
 
-Known paths, never searched for: agents in `~/.cursor/agents/` (`crew-*.md`, personas
-`<orchestrator>-<persona>.md`), skills in `~/.cursor/skills/<name>/SKILL.md`, tools in
+Never search for a crew member: invoke a skill by name, dispatch an agent by its type. Tools are in
 `~/.agent/bin/`, task state in `~/.agent/tasks/<uuid>/` (resolve with `crew-tool.py task-context`).
 
 Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
@@ -43,8 +42,7 @@ Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for c
 
 ## Dispatch
 
-`crew spec` and `crew review` run inline only, because each dispatches its personas from the main
-session. Everything else runs inline too, except two background workers: `crew implement` →
+`crew spec` and `crew review` are skills the main session runs, since each dispatches personas. Everything else runs inline too, except two background workers: `crew implement` →
 `crew-builder`; `crew resolve PR` → read-only `crew-pr-resolver`, given the worktree
 `crew-worktree.py <branch>` prints; on its plan (its final message), read `crew-pr-resolver.md` from
 Step 6 and `references/acting-on-threads.md`; follow them. Both dispatches follow the reliability

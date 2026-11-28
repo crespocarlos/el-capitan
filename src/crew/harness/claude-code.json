@@ -26,8 +26,9 @@
     "readonly": "frontmatter tools: the class list plus the MCP servers",
     "probe": "frontmatter tools: with Write and Bash",
     "worker": "every tool (no tools: line)",
-    "inline": "read and run in the main session (.claude/CLAUDE.md, Invocation)"
+    "inline": "a skill, ~/.claude/skills/<agent>/SKILL.md, the main session runs; never a subagent"
   },
+  "model": {"value": "frontmatter model: (alias, full id or inherit; omitted: the subagent model order); a reviewer persona, critic or the probe sets inherit"},
   "max_turns": {"value": "frontmatter maxTurns"},
   "mcp": {"value": "crew and crew-ops in ~/.claude.json; frontmatter tools: mcp__crew__* (never crew-ops) and one mcp__<server>__* per configured server"},
   "permissions": {
@@ -77,8 +78,8 @@
       "Bash(realpath *)",
       "Bash(~/.agent/bin/crew-ls.py *)",
       "Bash(~/.agent/bin/crew-doctor.py *)",
-      "Bash(~/.agent/bin/crew-tool.py task-transition implement *)",
-      "Bash(~/.agent/bin/crew-tool.py task-transition block *)",
+      "Bash(~/.agent/bin/crew-tool.py task-transition --move implement *)",
+      "Bash(~/.agent/bin/crew-tool.py task-transition --move block *)",
       "Bash(~/.agent/bin/crew-tool.py task-lock *)",
       "Bash(~/.agent/bin/crew-task.py reconcile *)",
       "Bash(~/.agent/bin/crew-task.py worktree *)",
@@ -96,6 +97,6 @@
       "Edit(~/.agent/tasks/**)"
     ],
     "deny": ["Bash(gh pr checkout*)", "Bash(gh pr co *)"],
-    "additionalDirectories": ["~/.agent/tasks"]
+    "additionalDirectories": ["~/.agent/tasks", "~/.agent/reviews"]
   }
 }

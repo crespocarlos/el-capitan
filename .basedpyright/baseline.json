@@ -90,16 +90,6 @@
                 }
             }
         ],
-        "./src/crew/core/review/review_findings.py": [
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 32,
-                    "endColumn": 37,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/crew/core/review/review_head.py": [
             {
                 "code": "reportOptionalSubscript",

@@ -46,7 +46,7 @@ read and write `<WORK_DIR>/src/foo.ts`.
 
 **Project context is the prompt's `## Project guidance`,** capped; a note after its opening tag names
 each dropped section and its file. Read that file for a dropped section you need. For a file it does
-not cover, run `~/.agent/bin/crew-tool.py guidance <file>`. Apply it silently. Record each
+not cover, run `~/.agent/bin/crew-tool.py guidance --paths <file>`. Apply it silently. Record each
 guidance file you applied in the report's `### Guidance applied` section. If an applicable file defines a test
 command, use it as the default verify command in step 5 when the task's own verify line does not
 specify one; treat forbidden patterns as task failures.
@@ -108,7 +108,7 @@ Then return the report (below).
 
 **Exit step, every run (also a batch part, also after a failure):** the orchestrator wrote
 `<WORK_DIR>/.crew-worker.lock` at dispatch; right before your final reply run
-`~/.agent/bin/crew-tool.py task-lock remove <WORK_DIR> "$CREW_WORKER_TASK"` so the tree is free for the next stage.
+`~/.agent/bin/crew-tool.py task-lock --action remove --tree <WORK_DIR> --task "$CREW_WORKER_TASK"` so the tree is free for the next stage.
 
 ## Report
 

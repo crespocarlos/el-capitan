@@ -221,7 +221,8 @@ def test_a_deferred_finding_is_not_appended_twice_across_a_score_change(tmp: Pat
 
 
 def run_outcome(review_dir: Path, *extra: str) -> subprocess.CompletedProcess:
-    return cli(TOOL.with_name("crew_tool.py"), "review-record-outcome", str(review_dir), "c3", "adversarial", "attention", "fixed", "applied", *extra)
+    return cli(TOOL.with_name("crew_tool.py"), "review-record-outcome", "--review-dir", str(review_dir), "--fingerprint", "c3", "--persona", "adversarial",
+               "--label", "attention", "--outcome", "fixed", "--reason", "applied", *extra)
 
 
 

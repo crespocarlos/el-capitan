@@ -94,4 +94,5 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     found.update({f".claude/el-capitan/{rule.stem}.md": ("link", str(rule)) for rule in adapters.rules(checkout)})
     found.update(adapters.agent_entries(checkout, home, AGENTS))
     found.update({f".claude/skills/{skill.name}": ("link", str(skill)) for skill in adapters.skills(checkout)})
+    found.update(adapters.inline_skills(checkout, ".claude/skills"))
     return found

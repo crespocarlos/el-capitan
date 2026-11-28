@@ -158,7 +158,7 @@ def guidance_for(work_dir: Path, chosen: list[tuple[int, bool, str]]) -> tuple[s
     folders = sorted({os.path.relpath(Path(t["path"]).parent, work_dir) for t in record["targets"] if "error" not in t})
     if not folders:
         record, folders = collect(work_dir, [work_dir]), ["."]
-    said = [f"Guidance collected for: {', '.join(folders)}. For a file outside these, run `~/.agent/bin/crew-tool.py guidance <file>`."]
+    said = [f"Guidance collected for: {', '.join(folders)}. For a file outside these, run `~/.agent/bin/crew-tool.py guidance --paths <file>`."]
     if ambiguous:
         said.append("Ambiguous, not collected: " + ", ".join(f"{name} ({count} files)" for name, count in sorted(ambiguous.items())) + ".")
     return render("builder", record["files"], paths, said)
@@ -171,7 +171,7 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[tuple[int
         [
             *header,
             "",
-            "Follow ~/.cursor/agents/crew-builder.md (it owns the rules and the report).",
+            "Implement the tasks below as crew-builder: your agent definition owns the rules and the report.",
             "",
             f"TASK_DIR: {task_dir}",
             f"WORK_DIR: {work_dir}",

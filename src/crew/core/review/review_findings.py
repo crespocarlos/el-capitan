@@ -1,8 +1,7 @@
 """The finding gates and the `normalize`/`validate` work over a findings file.
 
-`check_findings` is per finding (spec and idea reviews pass no `--files`); `check_strict` adds the
-path-scoped evidence rule and the output caps. With `--repo`, a path outside the diff that is tracked
-at the reviewed head may carry a finding (`outside_diff`); an untracked path is refused.
+`check_findings` is per finding; `check_strict` adds the output caps. A finding anchored outside the reviewed files is
+kept as `outside_diff`, never refused (in PR mode capped at `needs more info`).
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from pathlib import Path
 
 from crew.core.review.review_models import Finding, check_confidence_floor, check_confidence_raise, check_probe_move, to_finding
 from crew.core.review.review_vocabulary import ABSENT, EVIDENCE_LOCATION, KINDS, MAX_FINDINGS, MAX_NITS, confidence_scale
-from crew.lib.git import GitError, output
 from crew.lib.output import bounded_json
 
 
@@ -99,20 +97,10 @@ def is_path_prefix(name: str, location: str) -> bool:
     return longer.endswith(f"/{shorter}")
 
 
-def check_strict(findings: list[Finding], files: list[str] | None = None) -> None:
-    """The per-finding rules plus the ones that need the reviewed file set and the two caps."""
+def check_strict(findings: list[Finding]) -> None:
+    """The per-finding rules plus the two caps."""
     emitted = [f for f in findings if f.is_emitted()]
     check_findings(emitted)
-    for f in emitted:
-        evidence = None if f.evidence is ABSENT else f.evidence
-        if files and evidence and not f.outside_diff:
-            # Shape is not enough: evidence must point at something under review, or a
-            # finding about an untouched file is reported as verified. A finding with no
-            # evidence is allowed here — `blocking`/`attention` were already required to have
-            # it above, and a nit may stay unanchored, so there is nothing to check.
-            location = evidence.split("@", 1)[0].rsplit(":", 1)[0]
-            if not any(is_path_prefix(name, location) for name in files):
-                raise ValueError(f"finding {f.title!r} cites {location}, which is not in the reviewed file set")
     nits = [f for f in emitted if f.label == "nit"]
     severity = len(emitted) - len(nits)
     # Counted separately: a nit must never consume a severity slot, so the two budgets do not
@@ -138,31 +126,17 @@ def evidence_path(finding: Finding) -> str:
     return evidence.split("@", 1)[0].rsplit(":", 1)[0] if evidence else ""
 
 
-def tracked_at(repo: Path, head: str) -> set[str]:
-    try:
-        return set(output(repo, ["ls-tree", "-r", "--name-only", head or "HEAD"]).splitlines())
-    except GitError as error:
-        raise ValueError(
-            f"cannot list tracked files at {head or 'HEAD'} ({error}); a PR head is not in the local checkout, so in PR mode leave out --repo and --head and anchor every finding in the diff"
-        ) from error
-
-
-def mark_outside(findings: list[Finding], files: list[str], repo: Path, head: str) -> list[str]:
-    """Mark each emitted finding anchored outside `files`; return their paths."""
-    outside = [(f, evidence_path(f)) for f in findings if f.is_emitted()]
-    outside = [(f, path) for f, path in outside if path and not any(is_path_prefix(n, path) for n in files)]
-    if not outside:
-        return []
-    tracked = tracked_at(repo, head)
-    for finding, path in outside:
-        if path not in tracked:
-            raise ValueError(f"finding {finding.title!r} cites {path}, which is not in the reviewed file set and not a tracked file at {head or 'HEAD'}")
-        if finding.label == "blocking" and not finding.line_read:
-            raise ValueError(
-                f"blocking finding {finding.title!r} anchors outside the diff at {path}; set line_read=true only after reading the cited line at the reviewed head, or lower the label"
-            )
+def mark_outside(findings: list[Finding], files: list[str], pr: bool) -> None:
+    """Mark each emitted finding anchored outside `files` `outside_diff`, never refused; in PR mode (read from the local
+    checkout, not the head) and for a blocking one with no `line_read`, its label is capped at `needs more info`."""
+    for finding in findings:
+        path = evidence_path(finding)
+        if not finding.is_emitted() or not path or any(is_path_prefix(name, path) for name in files):
+            continue
         finding.outside_diff = True
-    return sorted({path for _, path in outside})
+        if pr or (finding.label == "blocking" and not finding.line_read):
+            why = "read from the local checkout, not the PR head" if pr else "a blocking anchor outside the diff whose line was not read"
+            finding.label, finding.reason = "needs more info", f"outside the diff: {why}"
 
 
 def read_findings(path: Path) -> list[Finding]:
@@ -186,15 +160,14 @@ class Normalized:
         return {"findings": [finding.to_json() for finding in self.findings], "duplicates": self.duplicates}
 
 
-def normalize_findings(
-    findings: list[Finding], files: list[str], hunks: Path | None = None, repo: Path | None = None, head: str = "", lenient: bool = False
-) -> Normalized:
-    """The findings deduplicated by fingerprint; unless `lenient`, each hunk id, anchor and evidence gate checked first."""
+def normalize_findings(findings: list[Finding], files: list[str], hunks: Path | None = None, lenient: bool = False, pr: bool = False) -> Normalized:
+    """The findings deduplicated by fingerprint; unless `lenient`, each outside the diff marked and each hunk id and
+    evidence gate checked first."""
     from crew.core.review.review_layers import check_hunk_refs, hunk_ids
 
     strip_markers(findings)
-    if not lenient and repo and files:
-        mark_outside(findings, files, repo, head)
+    if not lenient and files:
+        mark_outside(findings, files, pr)
     if not lenient and hunks:
         check_hunk_refs(findings, hunk_ids(hunks))  # before deduplication, so a duplicate's bad attribution is not lost
     kept: dict[str, Finding] = {}
@@ -207,13 +180,13 @@ def normalize_findings(
         else:
             kept[finding.fingerprint] = finding
     if not lenient:
-        check_strict(list(kept.values()), files)
+        check_strict(list(kept.values()))
     return Normalized(list(kept.values()), duplicates)
 
 
 def normalize(args: argparse.Namespace) -> int:
     """`normalize`: the CLI adapter over `normalize_findings`; writes `--output`, else prints the bounded JSON."""
-    result = normalize_findings(read_findings(args.input), args.files, args.hunks, args.repo, args.head, args.lenient).to_json()
+    result = normalize_findings(read_findings(args.input), args.files, args.hunks, args.lenient, args.pr).to_json()
     if args.output:
         args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     else:
