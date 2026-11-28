@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 REVIEWED_AT = re.compile(r"^Reviewed at:\s*([0-9a-f]{7,40})\s*$", re.M)
-LOCAL = "REVIEW.md"
+REVIEW_FILE = "REVIEW.md"  # a review's report, in its task and in its own review directory
 # The one reader of a review's `Verdict:` word: `##` and bold allowed, any case. The word is the whole token after
 # it, so `pass-with-nits` is no code verdict.
 VERDICT_LINE = re.compile(r"^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?Verdict:(?:\*\*)?[ \t]*([\w-]*)", re.M | re.I)
@@ -44,11 +44,11 @@ def review_file(task: Path) -> Path | None:
     The task's own copy wins: it is what a person reads beside the spec, and it is the only file a
     `crew review address` rewrites. The recorded directory is the fallback a PR-mode review needs.
     """
-    local = task / LOCAL
+    local = task / REVIEW_FILE
     if local.is_file():
         return local
     directory = recorded_review_dir(task)
-    candidate = directory / LOCAL if directory is not None else None
+    candidate = directory / REVIEW_FILE if directory is not None else None
     return candidate if candidate is not None and candidate.is_file() else None
 
 
