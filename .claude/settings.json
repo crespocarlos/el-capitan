@@ -46,8 +46,8 @@
       "Bash(realpath *)",
       "Bash(~/.agent/bin/crew-ls.py *)",
       "Bash(~/.agent/bin/crew-doctor.py *)",
-      "Bash(~/.agent/bin/crew-tool.py task-transition implement *)",
-      "Bash(~/.agent/bin/crew-tool.py task-transition block *)",
+      "Bash(~/.agent/bin/crew-tool.py task-transition --move implement *)",
+      "Bash(~/.agent/bin/crew-tool.py task-transition --move block *)",
       "Bash(~/.agent/bin/crew-tool.py task-lock *)",
       "Bash(~/.agent/bin/crew-task.py reconcile *)",
       "Bash(~/.agent/bin/crew-task.py worktree *)",
@@ -69,7 +69,8 @@
       "Bash(gh pr co *)"
     ],
     "additionalDirectories": [
-      "~/.agent/tasks"
+      "~/.agent/tasks",
+      "~/.agent/reviews"
     ]
   }
 }

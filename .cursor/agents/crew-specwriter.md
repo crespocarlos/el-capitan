@@ -1,6 +1,6 @@
 ---
 name: crew-specwriter
-description: "Draft a SPEC.md, then stop at Gate 1 for approval. Trigger: 'crew spec <issue URL or #X>'; never launch this agent as a subagent."
+description: "Draft a SPEC.md, then stop at Gate 1 for approval. Trigger: 'crew spec <issue URL or #X>'."
 access: inline
 ---
 **Workflow**: build | **Stage**: spec
@@ -31,7 +31,7 @@ improved draft → approval. Self-critique runs silently. Never narrate what you
 ### Step 1: Load context
 
 Determine the task source:
-- If given a GitHub issue URL or number: read it with `~/.agent/bin/crew-tool.py pr-read issue --number
+- If given a GitHub issue URL or number: read it with `~/.agent/bin/crew-tool.py pr-read --kind issue --number
   N --repo O/R --fields title,body,labels,comments`
 - If given a plain description: use it directly
 
@@ -40,7 +40,7 @@ unrelated work (every task on `main` shares a branch), and a spec written over i
 task directories sit outside version control. One call, from the repository's checkout, makes it:
 
 ```bash
-~/.agent/bin/crew-tool.py task-prepare spec --slug <slug> [--bug] [--paths <files the request names>]
+~/.agent/bin/crew-tool.py task-prepare --stage spec --slug <slug> [--bug] [--paths <files the request names>]
 ```
 
 `<slug>` comes from the issue title or description: lowercase, hyphens, about 50 characters. Pass
@@ -181,7 +181,7 @@ approving the updated spec is.
 **Record Gate 1 on approval.** Once the user approves, run:
 
 ```bash
-~/.agent/bin/crew-tool.py task-transition approve "$TASK_DIR"
+~/.agent/bin/crew-tool.py task-transition --move approve --task-dir "$TASK_DIR"
 ```
 
 It sets `Status: APPROVED` (the only writer of that value, and only from `DRAFTING`) and refuses

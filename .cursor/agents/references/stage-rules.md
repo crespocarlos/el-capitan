@@ -1,21 +1,7 @@
-# Review stage rules: cost line and e2e
+# Review stage rules: e2e and skipped personas
 
-`crew-reviewer` links here for the two things it does after the personas are dispatched and before it
-hands off. `TASK_DIR` is the review's task directory, empty for none.
-
-## The cost line
-
-When the review finishes, record the stage and print one cost line from what the harness reported:
-
-```bash
-~/.agent/bin/crew-tool.py task-log "$TASK_DIR" --metric stage_start stage=review   # before the first persona
-~/.agent/bin/crew-tool.py task-log "$TASK_DIR" --metric stage_end stage=review personas=<n> tokens_reported=<n|unknown>
-```
-
-`stage_end` prints the line (`review: 4 personas, 380k tokens`) and appends it to PROGRESS.md; show it
-as the last line of the review output. Use `tokens_reported=unknown` when the harness gives nothing: a
-token count is never estimated. `crew ls --cost` reads the same lines. With no task directory (a PR
-review outside a task) print the line from the same numbers and write nothing.
+`crew-reviewer` links here for e2e and the skipped personas. Its METRICs are `crew_review_finish`'s:
+the orchestrator logs none.
 
 ## e2e for a frontend diff
 

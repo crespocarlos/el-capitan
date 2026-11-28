@@ -2,27 +2,29 @@
 
 In order: the review directory; in self, changes and PR mode the diff (`diff.patch`, `paths.txt`, the hunk
 artifacts, PR head files under `head/`); `agent-context.json` and `mem.md`; `select`; and `assemble.json` (code modes).
-Prints the directory, then one summary line; a failure names its step (exit 1 nothing to review, else 2).
+Returns the directory, a summary line, the paths, hunks, memory, lenses and spine flag the questions are written from,
+and the next call; a failure names its step (exit 1 nothing to review, else 2).
 """
 
 from __future__ import annotations
 
 import fnmatch
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from crew.core.review.assemble_inputs import DEFAULT_MODE, RunConfig
+from crew.core.review.assemble_inputs import DEFAULT_MODE, SOURCE_FILE, RunConfig
 from crew.core.review.review_head import MAX_FILE_BYTES, fetch_head, pr_head, summary
 from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
 from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, SELECT_RULES, Mode, mode_arg, selected
-from crew.core.review.review_workspace import claim, cleanup_stale, manifest, prior_review_dir, read, review_dir, unchanged_since, write
+from crew.core.review.review_workspace import claim, manifest, prior_review_dir, read, review_dir, unchanged_since, write
 from crew.core.task.task_guidance import collect, memory_context
 from crew.lib.errors import StepFailed, ToolError
 from crew.lib.git import GitError, base_ref, fork_point, gh, merge_base, output, repo_slug, run_git, toplevel
 from crew.lib.runs import append_run
 
 SPINE_FILES, SPINE_LINES = 30, 1500
+HUNK_LINES, HUNKS_LINES = 40, 400  # the changed lines `Prepared.hunks` carries per hunk, and in all
 # Untracked files whose name says secret: never copied into a diff that every persona package carries.
 SECRET_NAMES = (".env*", "*.pem", "*.key", "id_rsa*", "*.p12", "credentials*")
 
@@ -41,6 +43,8 @@ class Request:
     query: str
     contract: bool
     compat: bool
+    spec: str = ""
+    idea: str = ""
 
 
 def local_root(explicit: Path | None) -> Path | None:
@@ -126,8 +130,8 @@ def guidance_root(mode: str, root: Path | None, repo: str) -> tuple[Path | None,
     return root, ""
 
 
-def context_step(chosen: Path, mode: str, root: Path | None, paths: list[str], args: Request) -> list[str]:
-    """`agent-context.json` and `mem.md`; returns the notes a gap leaves."""
+def context_step(chosen: Path, mode: str, root: Path | None, paths: list[str], args: Request) -> tuple[list[str], str]:
+    """`agent-context.json` and `mem.md`; returns the notes a gap leaves and the memory text."""
     notes = []
     checkout, note = guidance_root(mode, root, args.repo)
     record = {"files": {}, "targets": []}
@@ -141,7 +145,7 @@ def context_step(chosen: Path, mode: str, root: Path | None, paths: list[str], a
         notes.append(f"memory unavailable ({reason})")
     else:
         (chosen / "mem.md").write_text(text, encoding="utf-8")
-    return notes
+    return notes, text or ""
 
 
 def mode_block(mode: str, root: Path | None, args: Request, head: str) -> str:
@@ -156,9 +160,8 @@ def mode_block(mode: str, root: Path | None, args: Request, head: str) -> str:
 
 def skeleton(mode: str, root: Path | None, parsed: dict, extra: dict) -> RunConfig:
     """`assemble.json` as prepared: the facts; `review_dispatch` adds the lenses, their questions and a spine size gate."""
-    config = RunConfig(mode=extra["mode"], size_gate=size_gate(parsed))
+    config = RunConfig(mode=extra["mode"], mode_kind=mode, size_gate=size_gate(parsed))
     if mode == "pr":
-        config.mode_kind = "pr"
         return config
     config.repo = str(root)
     config.prompt_files = [e["path"] for e in parsed["files"] if SELECT_RULES["prompt-quality"].search(e["path"]) and (Path(str(root)) / e["path"]).is_file()]
@@ -178,7 +181,14 @@ def prior_step(chosen: Path, root: Path, paths: list[str], parts: list[str]) -> 
     return str(previous)
 
 
-def run_steps(args: Request, mode: str) -> tuple[Path, str]:
+def next_call(chosen: Path, spine: bool, pr: bool) -> str:
+    """The dispatch call the orchestrator makes next, its arguments named."""
+    gate = (', size_gate="<the spine size-gate line>"' if spine else "") + (", excerpts=[{path, start, end, reason}, ...]" if pr else "")
+    asked = f'{{"<lens>": [{QUESTIONS_MIN} to {QUESTIONS_MAX} questions], ...}}'
+    return f'crew_review_dispatch(review_dir="{chosen}", questions={asked}{gate}): one key per lens you dispatch, every recommended one included'
+
+
+def run_steps(args: Request, mode: str) -> Prepared:
     root = local_root(args.root)
     pr = mode == "pr"
     if pr and not (args.pr and "/" in args.repo):
@@ -189,7 +199,6 @@ def run_steps(args: Request, mode: str) -> tuple[Path, str]:
     try:
         chosen = review_dir(task_dir, name, mode)
         claim(chosen, mode, name, task_dir)
-        cleanup_stale(chosen.parent, chosen)
         parsed, extra, parts, found = {"files": [], "hunks": []}, {}, [], {"sha": ""}
         if pr:
             step = "head"
@@ -210,31 +219,78 @@ def run_steps(args: Request, mode: str) -> tuple[Path, str]:
             step = "head"
             parts.append("head: " + summary(fetch_head(found["head_repo"], found["sha"], paths, chosen / "head")))
         step = "context"
-        notes = context_step(chosen, mode, root, paths, args)
+        notes, memory = context_step(chosen, mode, root, paths, args)
         step = "select"
         personas = sorted(selected(mode, paths, args.contract, args.compat))
         step = "assemble.json"
+        spine, follow, source = False, "", ""
         if mode in CODE_MODES:
             extra["mode"] = mode_block(mode, root, args, found["sha"])
             config = skeleton(mode, root, parsed, extra)
             (chosen / "assemble.json").write_text(json.dumps(config.to_json(), indent=2) + "\n", encoding="utf-8")
             parts.insert(0, f"{len(parsed['files'])} files, {len(parsed['hunks'])} hunks; {config.size_gate or 'size gate: spine strategy'}")
-            gate = "" if config.size_gate else "; and the spine size gate"
-            parts.append(f"pass {QUESTIONS_MIN} to {QUESTIONS_MAX} questions for each lens you dispatch to review-dispatch{gate}")
+            spine, follow = not config.size_gate, next_call(chosen, not config.size_gate, pr)
         else:
-            parts.append("compose the packages by hand, each ending with its lens questions")
+            mode_line, source = source_step(chosen, mode, args)
+            config = RunConfig(mode=DEFAULT_MODE + mode_line + "\n", mode_kind=mode, repo=str(root or ""))
+            (chosen / "assemble.json").write_text(json.dumps(config.to_json(), indent=2) + "\n", encoding="utf-8")
+            follow = next_call(chosen, False, False)
     except (GitError, RuntimeError, ValueError, OSError) as error:
         raise StepFailed(step, str(error)) from error
     line = "; ".join([f"prepare: {mode}", *parts[:1], f"recommended: {' '.join(personas)}", *parts[1:], *notes])
-    return chosen, line
+    return Prepared(str(chosen), line, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source)
+
+
+def head_listing(chosen: Path) -> list[str]:
+    """PR mode: each head file as `<path> (<n> lines)`, what excerpts may span."""
+    files = chosen / "head" / "files"
+    return [f"{path.relative_to(files).as_posix()} ({len(path.read_bytes().splitlines())} lines)" for path in sorted(files.rglob("*")) if path.is_file()]
+
+
+def source_step(chosen: Path, mode: str, args: Request) -> tuple[str, str]:
+    """Write the reviewed spec or idea to `SOURCE_FILE`; the mode line, and what the questions are written from (the
+    spec's headings, or the idea text)."""
+    if mode == "idea":
+        if not args.idea.strip():
+            raise StepFailed("arguments", "idea mode needs idea=<the idea text>")
+        text, mode_line = args.idea.strip() + "\n", "Idea review: the idea under review is below."
+    else:
+        path = Path(args.spec or (Path(args.task_dir) / "SPEC.md" if args.task_dir else ""))
+        if not args.spec and not args.task_dir or not path.is_file():
+            raise StepFailed("arguments", "spec mode needs spec=<the spec's path>, or a task_dir holding SPEC.md")
+        text, mode_line = path.read_text(encoding="utf-8"), f"Spec review of {path}: the whole spec is below."
+    (chosen / SOURCE_FILE).write_text(text, encoding="utf-8")
+    return mode_line, text.strip() if mode == "idea" else "\n".join(line for line in text.splitlines() if line.startswith("#"))
+
+
+def hunk_records(parsed: dict) -> tuple[list[dict], bool]:
+    """Each hunk's id, file, header and changed text (`HUNK_LINES` each, `HUNKS_LINES` in all), and whether any was cut."""
+    files = {hunk_id: entry["path"] for entry in parsed["files"] for hunk_id in entry["hunkIds"]}
+    records, budget, cut = [], HUNKS_LINES, False
+    for hunk in parsed["hunks"]:
+        lines = [f"{line['t']}{line['s']}" for line in hunk.get("lines") or []]
+        shown = lines[: min(HUNK_LINES, budget)]
+        budget, cut = budget - len(shown), cut or len(shown) < len(lines)
+        header = f"{hunk['header']} {hunk['context']}".strip()
+        records.append({"id": hunk["id"], "file": files.get(hunk["id"], ""), "header": header, "text": "\n".join(shown)})
+    return records, cut
 
 
 @dataclass
 class Prepared:
-    """The review directory and one summary line."""
+    """The review directory, a summary line, the facts the lens questions are written from, and the next call."""
 
     review_dir: str
     summary: str
+    paths: list[str]
+    hunks: list[dict]  # each hunk's id, file, header and changed text
+    truncated: bool  # a hunk's text was cut at HUNK_LINES or HUNKS_LINES
+    memory: str
+    recommended: list[str]
+    spine: bool  # the diff is spine-sized: dispatch takes the spine size-gate line
+    next: str
+    head_files: list[str] = field(default_factory=list)  # PR mode: `<path> (<n> lines)`, what excerpts may span
+    source: str = ""  # spec mode: the spec's headings; idea mode: the idea text
 
 
 def review_prepare(
@@ -248,6 +304,8 @@ def review_prepare(
     query: str = "",
     contract: bool = False,
     compat: bool = False,
+    spec: str = "",
+    idea: str = "",
 ) -> Prepared:
     """A review's setup in one call: directory, diff, hunks, guidance, memory, persona selection, assemble.json.
 
@@ -258,13 +316,15 @@ def review_prepare(
         root: the reviewed checkout (default: the current one)
         pr: PR mode: the PR number
         repo: PR mode: OWNER/REPO
-        paths: spec and idea: the paths guidance is read for
+        paths: spec and idea: the related paths guidance is read for
         query: the memory query, such as the spec or PR title
+        spec: spec mode: the spec's path (default: SPEC.md in task_dir)
+        idea: idea mode: the idea text under review
     """
-    args = Request(mode_arg(mode), task_dir, base, Path(root) if root else None, pr, repo, paths or [], query, contract, compat)
+    args = Request(mode_arg(mode), task_dir, base, Path(root) if root else None, pr, repo, paths or [], query, contract, compat, spec, idea)
     if args.mode not in CODE_MODES | {"spec", "idea"}:
         raise StepFailed("arguments", f"unknown mode {mode!r}")
-    chosen, line = run_steps(args, args.mode)
+    prepared = run_steps(args, args.mode)
     target = f"{repo}#{pr}" if args.mode == "pr" else repo or Path.cwd().name
-    append_run(str(chosen.resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == "pr" else task_dir)
-    return Prepared(str(chosen), line)
+    append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == "pr" else task_dir)
+    return prepared

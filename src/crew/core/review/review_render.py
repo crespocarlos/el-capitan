@@ -1,16 +1,14 @@
 """What a report and a persona reply carry: rendered findings, sections, degraded mark, provenance.
 
 The score joins the label (`[attention · 4]`); the decision footer is written once from the findings.
-A body that already holds a generated section is refused. `save-out` stores a reply's raw bytes beside
+A body that already holds a generated section is refused. The capture hook stores a reply's raw bytes beside
 `<persona>.provenance.json`; persist checks its sha256 and counts agents (fewer than lenses: degraded).
 """
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -159,13 +157,8 @@ REVIEWERS_HEADING = "### Reviewers"
 
 
 def hand_saved(name: str, record: dict | None) -> str:
-    """The `### Reviewers` line for a reply not captured from its transcript (`source: manual`, or the payload's
-    `summary`), or ""."""
-    if not record:
-        return ""
-    if record.get("source") == "manual":
-        return f"- {name}: reply saved by hand (`save-out` from stdin), not read from the agent's transcript"
-    if record.get("reply_from") == "summary":
+    """The `### Reviewers` line for a reply taken from the payload's `summary`, not the transcript, or ""."""
+    if record and record.get("reply_from") == "summary":
         return f"- {name}: reply is the harness's summary of the agent's output, not its transcript"
     return ""
 
@@ -199,12 +192,10 @@ def read_record(review_dir: Path, persona: str) -> dict | None:
 
 
 def agent_key(persona: str, record: dict | None) -> tuple:
-    """Which agent answered: shared ids and declared degraded runs collapse to one key."""
-    if record is None or record.get("resumed"):
+    """Which agent answered: replies sharing an agent id collapse to one key."""
+    if record is None or record.get("resumed") or not record.get("agent_id"):
         return ("persona", persona)
-    if record.get("agent_id"):
-        return ("id", record["agent_id"])
-    return ("degraded",) if record.get("degraded") else ("persona", persona)
+    return ("id", record["agent_id"])
 
 
 def check(review_dir: Path, personas: list[str]) -> Trail:
@@ -215,14 +206,14 @@ def check(review_dir: Path, personas: list[str]) -> Trail:
         reply = review_dir / f"{name}.out.md"
         if record and hashlib.sha256(reply.read_bytes()).hexdigest() != record["sha256"]:
             raise ValueError(
-                f"{reply.name} no longer matches its provenance record (sha256 mismatch): it was edited after save-out; save the persona's real reply again"
+                f"{reply.name} does not match its provenance record (sha256 mismatch): it was edited after the hook saved it; re-dispatch the persona"
             )
     verified = [name for name, record in records.items() if record]
     legacy = [name for name in names if name not in verified]
     if not verified:
         line = "provenance: absent (legacy)"
     else:
-        line = f"provenance: verified ({len(verified)} of {len(names)} replies hashed at save-out)"
+        line = f"provenance: verified ({len(verified)} of {len(names)} replies hashed at capture)"
         if legacy:
             line += f"; absent (legacy) for {', '.join(legacy)}"
     agents = len({agent_key(name, record) for name, record in records.items()})
@@ -236,24 +227,6 @@ SCHEMA_VERSION = 1
 
 def provenance_path(review_dir: Path, persona: str) -> Path:
     return review_dir / f"{persona}.provenance.json"
-
-
-def add_save_out_parser(commands) -> None:
-    parser = commands.add_parser("save-out", help="store a persona reply from stdin as <persona>.out.md with its provenance")
-    parser.add_argument("--review-dir", required=True, type=Path)
-    parser.add_argument("--persona", required=True)
-    parser.add_argument("--harness", required=True, help="cursor, claude-code, codex, ...")
-    parser.add_argument("--agent-id", default=None, help="the dispatched agent's id, when known")
-    parser.add_argument("--model", default=None, help="the model that answered, when known")
-    parser.add_argument("--resume", action="store_true", help="this reply is a resume of the persona")
-    parser.add_argument("--degraded", action="store_true", help="the orchestrator played this lens itself (no separate agent)")
-    parser.add_argument(
-        "--from-transcript",
-        type=Path,
-        default=None,
-        metavar="JSONL",
-        help="read the reply from the agent's transcript (checked against its marker and .expect) instead of stdin",
-    )
 
 
 def saved_persona(name: str) -> str:
@@ -276,21 +249,10 @@ class Saver:
     agent_id: str | None = None
     model: str | None = None
     resume: bool = False
-    degraded: bool = False
 
 
-def save_out(args: argparse.Namespace) -> int:
-    """`save-out`: the reply on stdin stored with its provenance; warns when it has no valid block."""
-    saver = Saver(args.review_dir, args.persona, args.harness, args.agent_id, args.model, args.resume, args.degraded)
-    saved = store_reply(saver, sys.stdin.buffer.read())
-    if saved["outcome"] != "ok":
-        print(f"warning: {saved['saved']} has no valid crew-reply block; the review counts it as unanswered", file=sys.stderr)
-    print(json.dumps(saved))
-    return 0
-
-
-def store_reply(saver: Saver, raw: bytes, nonce: str | None = None, source: str = "manual", reply_from: str | None = None) -> dict:
-    """The saved reply, its record's hash and its outcome; `source` is `hook`, `transcript` or `manual`."""
+def store_reply(saver: Saver, raw: bytes, nonce: str | None = None, reply_from: str | None = None) -> dict:
+    """The saved reply, its record's hash and its outcome."""
     persona = saved_persona(saver.persona)
     if not saver.review_dir.is_dir():
         raise ValueError(f"no such review directory: {saver.review_dir}")
@@ -308,9 +270,8 @@ def store_reply(saver: Saver, raw: bytes, nonce: str | None = None, source: str 
         "sha256": hashlib.sha256(raw).hexdigest(),
         "bytes": len(raw),
         "resumed": saver.resume,
-        "degraded": saver.degraded,
         "nonce": nonce,
-        "source": source,
+        "source": "hook",
         **({"reply_from": reply_from} if reply_from else {}),
     }
     atomic_write(provenance_path(saver.review_dir, persona), json.dumps(record, indent=2) + "\n")

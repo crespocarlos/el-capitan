@@ -424,6 +424,19 @@ def test_an_unanswered_first_stop_asks_for_the_reply_once(tmp: Path) -> None:
     assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
 
 
+def test_the_last_turn_with_a_block_is_the_reply_when_a_prose_summary_ends_the_run(tmp: Path) -> None:
+    """A Cursor persona can end with a prose summary of an earlier turn: the last turn with a valid block is saved; a
+    transcript with no block anywhere leaves the dispatch unanswered."""
+    home, task = world(tmp)
+    directory, other = task / "review" / "1", task / "review" / "2"
+    prompt = marker(directory, "adversarial", home)
+    cursor_stop(home, cursor_transcript(tmp / "s.jsonl", prompt, [PERSONA_REPLY, "In short: one finding, above."]))
+    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
+    assert not (directory / "adversarial.unanswered").exists()
+    cursor_stop(home, cursor_transcript(tmp / "n.jsonl", marker(other, "adversarial", home), ["Read it.", "Looks fine."]), "s2")
+    assert (other / "adversarial.unanswered").exists()
+
+
 def test_a_half_written_final_line_keeps_the_dispatch_pending(tmp: Path) -> None:
     """The stop fires while the last assistant line is still being written: that line does not parse, the interim
     text is saved, and `<name>.unanswered` marks the dispatch pending (logged) until a later reply answers it."""
@@ -622,12 +635,13 @@ INVALID = {
 
 @pytest.mark.parametrize("agent", sorted(VALID))
 def test_one_validator_per_kind_parses_a_valid_block_and_names_a_broken_one(agent: str) -> None:
-    """Valid parses into the kind's record; no block, a block before trailing prose (a Cursor summary), a block that
-    is not JSON and one that is not the record are each refused with their reason."""
+    """Valid parses into the kind's record, trailing prose (a Cursor summary) included; no block, a block that is not
+    JSON and one that is not the record are each refused with their reason."""
     assert {kind_of(name) for name in VALID} == set(REPLY_KINDS.values())
     assert isinstance(parse(block("Prose.", VALID[agent]), agent), kind_of(agent))
+    assert isinstance(parse(block("Prose.", VALID[agent]) + "\nA summary after the block.\n", agent), kind_of(agent))
     field, value, says = INVALID[agent]
-    cases = {"missing": "Prose only.\n", "missing ": block("Prose.", VALID[agent]) + "\nA summary after the block.\n",
+    cases = {"missing": "Prose only.\n",
              "malformed": '```crew-reply\n{"findings": [,]}\n```\n', "invalid": block("Prose.", {**VALID[agent], field: value})}
     for reason, text in cases.items():
         with pytest.raises(ReplyError) as error:

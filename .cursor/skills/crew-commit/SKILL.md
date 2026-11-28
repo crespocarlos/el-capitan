@@ -148,7 +148,7 @@ After a successful commit, log the event using the already-resolved `$TASK_DIR`.
 change pipeline state, so this is a `METRIC` audit line, not a `TRANSITION`:
 
 ```bash
-[ -z "$TASK_DIR" ] || ~/.agent/bin/crew-tool.py task-log "$TASK_DIR" --metric commit \
+[ -z "$TASK_DIR" ] || ~/.agent/bin/crew-tool.py task-log --task-dir "$TASK_DIR" --metric commit \
   sha="$(~/.agent/bin/crew-tool.py repo-facts --field head_short)"
 ```
 

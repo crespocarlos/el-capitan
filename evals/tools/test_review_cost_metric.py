@@ -130,7 +130,7 @@ LS_CLI = ROOT / "src" / "crew" / "scripts" / "crew_ls.py"
 
 
 def metric(owner: Path, *words: str) -> subprocess.CompletedProcess:
-    return cli(AGENT_TOOL, "task-log", str(owner), "--metric", *words, *(["--field", "cost"] if words[0] == "stage_end" else []))
+    return cli(AGENT_TOOL, "task-log", "--task-dir", str(owner), "--metric", *words, *(["--field", "cost"] if words[0] == "stage_end" else []))
 
 
 def test_stage_keys_parse_and_stage_end_prints_the_cost_line(tmp: Path) -> None:

@@ -3,24 +3,16 @@
 Every rule `crew-reviewer` applies only to a PR review. Read it before Step 2 of a PR review; the
 other modes never need it. `REVIEW_ROOT` is the review directory.
 
-## The local checkout is read-only
+## Read only the PR head
 
-The PR head is authoritative, and nothing from the local checkout builds or verifies PR context: no
-file reads, repository search, code-index search, explorer local-repository tools, or shell
-filesystem commands, in either harness, and no checkout of the PR (`gh pr checkout`, a fetch or pull
-of the PR ref, `git switch`, a worktree); `gh pr checkout` is denied. The one local read is
-repository guidance, below.
+In PR mode read only `head/files/`, which `crew_review_prepare` lists in `head_files` with each file's
+line count, using the Read tool. Code outside that set is unknown: name it as a gap in a question or
+an excerpt `reason`. Never read or search the local checkout or another branch, and never check the
+PR out (`gh pr checkout` is denied). The one local input is repository guidance, below.
 
-- `prepare --mode pr` resolves the head SHA (`gh pr view`), reads the diff (`gh pr diff`), checks the
-  head again (a push in between exits 2: rerun), and writes every changed file at that SHA under
-  `$REVIEW_ROOT/head/files/<path>`, one GraphQL call per 100 paths; `head/index.json` records the SHA
-  and each path's status (`ok`, `absent`, `binary`, `oversized` over 256 KiB, `truncated`). Every
-  `path:line@headSHA7` label uses that SHA.
-- An `oversized` or `truncated` file uses the command its `read` entry in `head/index.json` names; a
-  file outside the diff uses `gh api "repos/<owner>/<repo>/contents/<path>?ref=<headSHA>"` (quoted:
-  an unquoted `?ref=` is a zsh glob), output redirected to a file. The guard rejects shell loops and
-  variable expansion. Never guess a path from a symbol name: list the parent first (`gh api
-  "repos/<owner>/<repo>/contents/<dir>?ref=<headSHA>" --jq '.[].name'`).
+- Prepare writes every changed file at the head SHA under `$REVIEW_ROOT/head/files/<path>`;
+  `head/index.json` records the SHA and each path's status (`ok`, `absent`, `binary`, `oversized`,
+  `truncated`). Every `path:line@headSHA7` label uses that SHA.
 - `crew-pr-resolver` writes the same layout with `crew_pr_read` `head` when it needs the PR's files at
   the head rather than its worktree.
 
@@ -30,7 +22,7 @@ Build the same Tier 1–3 and prompt-tier packages ([context tiers](context-tier
 `head/files/`, labeling every excerpt `path:line@headSHA7`.
 
 **Repository guidance** is the orchestrator's one local read, and it belongs to the orchestrator
-rather than the persona: `crew-reviewer` may run `crew-tool.py guidance` to collect repository
+rather than the persona: `crew-reviewer` may call `crew_guidance` to collect repository
 guidance (`AGENTS.md`, `CLAUDE.md`) and place the result in the package. Guidance describes the
 reviewer's own conventions rather than the change, so it is legitimate context. It also comes from
 the local checkout, not the PR head, and therefore is **not PR-head evidence**: when the PR itself
@@ -59,8 +51,8 @@ Two additions apply only to this mode:
   Apply the server-response contract supplement of context tiers to Architecture and Product Flow,
   with the producer or consumer fetched at the PR head.
 
-For large PRs, use the spine-focused strategy on the PR diff: excerpt spine files from `head/files/` and
-fetch named consumers through `gh api`. PR mode has no local-read fallback.
+For large PRs, use the spine-focused strategy on the PR diff: excerpt spine files from `head/files/`.
+PR mode has no local-read fallback.
 
 ## The PR-head excerpt pass
 
@@ -69,10 +61,10 @@ git index, which PR mode forbids. But something has to replace them, or a PR per
 with three context lines and no way to ground a claim about a function's scope, a consumer, or an
 absence.
 
-Before `review-dispatch`, **write the PR-head excerpts to `$REVIEW_ROOT/head-excerpts.md`** with the
-write tool; dispatch appends it to every package under `## PR-head excerpts`. Excerpt from
-`$REVIEW_ROOT/head/files/`, never the local checkout, labeled `path:line@headSHA7`: the material the
-refused extras would have supplied, scoped to the files the diff touches — Tier 1's surrounding lines
-and signatures, Tier 2's enclosing function, Tier 3's consumers (a file outside the diff is one `gh
-api` read), and any file a claim turns on, per claim, not per file set. A pass that fails leaves the
-packages as assembled, weaker evidence but not broken: name the gap in `### Reviewers`.
+Pass the spans as `crew_review_dispatch`'s `excerpts`, each `{path, start, end, reason}` with `path`
+from `head_files`. Dispatch checks each span against `head/files/` and renders it, labelled
+`path:line@headSHA7`, into every package under `## PR-head excerpts`. Choose the material the
+refused extras would have supplied, scoped to the files the diff touches: Tier 1's surrounding lines
+and signatures, Tier 2's enclosing function, Tier 3's consumers, and any file a claim turns on, per
+claim, not per file set. Write no excerpt file. A refused span names its problem: fix it and dispatch
+again.

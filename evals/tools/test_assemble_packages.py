@@ -27,9 +27,9 @@ LENSES = ("adversarial", "architecture", "code-quality", "product-flow", "prompt
 
 
 def dispatch(run: Path, *flags: str, lenses: tuple[str, ...] = LENSES) -> subprocess.CompletedProcess:
-    """`crew-tool.py review-dispatch <run> <questions>`, `ASKED` for each of `lenses`: the packages, then the size,
-    skip and slice lines."""
-    return cli(TOOL, "review-dispatch", str(run), json.dumps(dict.fromkeys(lenses, ASKED)), *flags)
+    """`crew-tool.py review-dispatch --review-dir <run> --questions <questions>`, `ASKED` for each of `lenses`: the
+    packages, then the size, skip and slice lines."""
+    return cli(TOOL, "review-dispatch", "--review-dir", str(run), "--questions", json.dumps(dict.fromkeys(lenses, ASKED)), *flags)
 
 DIFF = """diff --git a/prompt.md b/prompt.md
 --- a/prompt.md
@@ -67,8 +67,7 @@ def build(tmp: Path, config: dict | None = None, guidance: dict | None = None, l
     repo = tmp / "repo"
     repo.mkdir()
     (repo / "prompt.md").write_text(WHOLE)
-    for persona in LENSES:
-        (run / f"spec.{persona}.md").write_text(f"SPEC for {persona}\n")
+    (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")  # the task above the review directory
     payload = {"repo": str(repo), "prompt_files": ["prompt.md"], "size_gate": GATE}
     payload.update(config or {})
     (run / "assemble.json").write_text(json.dumps(payload))
@@ -260,7 +259,7 @@ def test_guidance_that_failed_to_load_is_refused_not_a_traceback(tmp: Path) -> N
         path.write_text(contents) if contents is not None else path.unlink()
         result = dispatch(run)
         assert result.returncode == 2 and "Traceback" not in result.stderr, result.stderr
-        assert f"agent-context.json is {state}: rerun crew-tool.py review-prepare" in result.stderr, result.stderr
+        assert f"agent-context.json is {state}: rerun crew_review_prepare" in result.stderr, result.stderr
         assert not (run / "adversarial.in.md").exists(), state
 
 
@@ -373,8 +372,7 @@ def layout(tmp: Path, config: dict | None = None) -> tuple[Path, str]:
     review.mkdir(parents=True)
     for name in ("package.diff", "hunks.index.md", "hunks.json", "layers.json", "agent-context.json", "mem.md"):
         (review / name).write_bytes((FIXTURES / name).read_bytes())
-    for persona in PERSONAS:
-        (review / f"spec.{persona}.md").write_text(f"SPEC for {persona}\n")
+    (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")  # the task above the review directory
     payload = {"repo": str(repo), "size_gate": "Size gate: full diff — 2 files, 4 changed lines\n",
                "consumers": [["src/crew/core/review/assemble_build.py", 18, 21, "the builder"]], "prompt_files": ["prompts/rule.md"],
                "prior_review_dir": str(previous), "guidance_keep": {"code-quality": ["Testing"]}, **(config or {})}
@@ -401,7 +399,7 @@ def test_the_layout_shares_a_byte_identical_head_and_the_whole_diff(tmp: Path) -
         assert positions == sorted(positions), f"{persona}: {list(zip(order, positions))}"
         assert text.count(diff) == 1, f"{persona} must carry the diff once, unchanged"
         tail = text[text.index(diff) + len(diff):]
-        assert f"SPEC for {persona}" in tail and "The build reads the diff twice" in tail, persona
+        assert "SPEC for the task" in tail and "The build reads the diff twice" in tail, persona
         assert ("# Consumers of the changed contracts" in tail) == (persona in CONSUMER_PERSONAS), persona
         assert ("# Prompt tier" in tail) == (persona == "prompt-quality"), persona
     head = texts["adversarial"][:texts["adversarial"].index(diff) + len(diff)]

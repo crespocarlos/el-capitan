@@ -16,7 +16,7 @@ description: "Write the PR description, then after approval ship the task (commi
 
 ```bash
 EXISTING_PR=""
-if PR_FACTS=$(~/.agent/bin/crew-tool.py pr-read view --fields number,state,url --field record 2>&1); then
+if PR_FACTS=$(~/.agent/bin/crew-tool.py pr-read --kind view --fields number,state,url --field record 2>&1); then
   read -r NUMBER STATE URL < <(jq -r '"\(.number) \(.state) \(.url)"' <<<"$PR_FACTS")
   EXISTING_PR="#$NUMBER ($STATE): $URL"
 fi
@@ -72,7 +72,7 @@ default branch only is normal. For any other base, print exactly this one line a
 `stack` keeps the named base; `<default>` retargets to the default branch. List in the merge order
 only PRs that exist (look them up); with none, omit the clause. An autonomous run stops with that
 line at the top of the final message and opens nothing, after running
-`crew-tool.py task-transition block "$TASK_DIR" --reason "<reason>"`. With an `upstream` remote, a non-default base must exist there, so check; if it
+`crew-tool.py task-transition --move block --task-dir "$TASK_DIR" --reason "<reason>"`. With an `upstream` remote, a non-default base must exist there, so check; if it
 does not, the PR cannot target upstream. Say so, and switch to `origin` only after the user confirms:
 
 ```bash
@@ -124,7 +124,7 @@ default). `TARGET` is `--task-dir "$TASK_DIR"`, or empty when `TASK_DIR` is empt
 checkout to ship; there is no `mark-done`). If `task-context` failed, stop and report instead.
 
 ```bash
-~/.agent/bin/crew-tool.py task-ship "TITLE" "$BODY" "$BASE" "$TARGET_REPO" $TARGET --attribution "$ATTRIBUTION"
+~/.agent/bin/crew-tool.py task-ship --title "TITLE" --body-file "$BODY" --base "$BASE" --repo "$TARGET_REPO" $TARGET --attribution "$ATTRIBUTION"
 ```
 
 `ship` is the one way a task is committed and its PR opened. It runs in the task's recorded worktree
@@ -161,7 +161,7 @@ for it is open. `mark-done` adds the URL to the task's PR list and refuses unles
 HEAD:
 
 ```bash
-[ -n "$TASK_DIR" ] && ~/.agent/bin/crew-tool.py task-transition done "$TASK_DIR" --pr-url "$PR_URL"
+[ -n "$TASK_DIR" ] && ~/.agent/bin/crew-tool.py task-transition --move done --task-dir "$TASK_DIR" --pr-url "$PR_URL"
 ```
 
 Show a refusal's `error:` line with its reason and the PR URL, and say the task is not marked done.

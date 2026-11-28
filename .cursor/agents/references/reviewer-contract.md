@@ -3,7 +3,7 @@
 Your persona file sets your lens; this file sets your output. A persona's `## Attacks` (or focus
 areas) are the inputs and sequences to try; run each one. A finding is a defect one of them, or the
 persona's procedure, exposed.
-Where persona and contract disagree about output, this file wins: `crew-tool.py review-finish` reads
+Where persona and contract disagree about output, this file wins: `crew_review_finish` reads
 only the block defined in "Your reply". The artifact may be a code diff, a plan, a design
 proposal, or a session discussion; apply your lens to whatever is provided. Your persona's label
 table says what counts as each label in your lens.

@@ -17,6 +17,8 @@ from crew.core.review.assemble_inputs import (
     CONSUMER_LENSES,
     PERSONAS,
     PRIMARY_KINDS,
+    SOURCE_FILE,
+    SOURCE_MODES,
     RunConfig,
     changed_paths,
     common,
@@ -27,6 +29,7 @@ from crew.core.review.assemble_inputs import (
     read_artifact,
     reading_map,
 )
+from crew.core.review.review_coverage import spec_for
 from crew.core.review.review_parse import HUNK_HEADER
 from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.core.task.task_verify_report import capped
@@ -74,6 +77,7 @@ def prompt_tier(repo: Path, files: list[str], diff: str, hunks_json: dict | None
 def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks_json: dict | None, narrowed: Narrowed) -> list[Section]:
     """Everything after the diff, in the order a lens reads it: what the run decided, then what it read from the repo."""
     repo, prior = Path(config.repo or ".").resolve(), config.prior_review_dir
+    spec = review_dir.parent.parent / "SPEC.md"  # the task's spec, when the review belongs to one
     claims = capped(text_of(Path(config.report)), CLAIMS_SHOWN) if config.report else []
     layers = read_artifact(review_dir / "layers.json", "the layer map").get("layers") or [] if (review_dir / "layers.json").is_file() else None
     consumers = [excerpt(repo, *consumer) for consumer in config.consumers] if persona in CONSUMER_LENSES else []
@@ -82,7 +86,7 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
     return [
         Section("# Size gate", config.size_gate.rstrip() + "\n" if config.size_gate else ""),
         Section("## Builder's unverified claims (from REPORT.md)", "\n".join(claims) + "\n" if claims else ""),
-        Section("## Spec", text_of(review_dir / f"spec.{persona}.md", "\n")),
+        Section("## Spec", spec_for(persona, spec.read_text(encoding="utf-8")) + "\n" if spec.is_file() else ""),
         Section("", reading_map(persona, layers) + "\n" if layers is not None else ""),
         Section("# Repository guidance", guidance),
         Section("", prior_section(Path(prior)) if prior else ""),
@@ -281,8 +285,19 @@ def layers_of(review_dir: Path) -> list[dict]:
     return (read_artifact(path, "the layer map").get("layers") or []) if path.is_file() else []
 
 
+def source_package(persona: str, review_dir: Path, config: RunConfig, shared: str) -> tuple[str, Narrowed]:
+    """A spec or idea review's package: the shared header, the reviewed text, the guidance and the questions."""
+    narrowed = Narrowed({})
+    guidance, narrowed.guidance = guidance_block(review_dir, persona, config)
+    source = Section(f"# The {config.mode_kind} under review", text_of(review_dir / SOURCE_FILE))
+    return shared + render([source, Section("# Repository guidance", guidance), Section("", questions_block(persona, config))]), narrowed
+
+
 def assemble_run(review_dir: Path, config: RunConfig, hunks_json: dict | None) -> tuple[list[tuple], dict, dict, str]:
     """`(assembled, skipped, sliced, note)`; nothing is written."""
+    if config.mode_kind in SOURCE_MODES:  # no diff and no hunks: one package per lens asked
+        head = common(review_dir, config)
+        return [(p, *source_package(p, review_dir, config, head)) for p in PERSONAS if p in config.selected], {}, {}, ""
     diff = (review_dir / "package.diff").read_text(encoding="utf-8")
     packaged, skipped = decide(PERSONAS, diff, config)
     sliced, note = ({}, "")
@@ -299,15 +314,15 @@ def assemble_run(review_dir: Path, config: RunConfig, hunks_json: dict | None) -
     return assembled, skipped, sliced, note
 
 
-def assemble(review_dir: Path, config: RunConfig) -> tuple[list, list[str]]:
-    """Every persona's package written, with PR-head excerpts appended when the run has them (pr-mode.md), and the
-    size, skip and slice lines; `ToolError` when an input is unreadable."""
+def assemble(review_dir: Path, config: RunConfig, excerpts: str = "") -> tuple[list, list[str]]:
+    """Every persona's package written, with the PR-head excerpts dispatch rendered appended, and the size, skip and
+    slice lines; `ToolError` when an input is unreadable."""
     try:
         hunks_path = review_dir / "hunks.json"
         assembled, skipped, sliced, note = assemble_run(review_dir, config, read_artifact(hunks_path, "the hunk index") if hunks_path.is_file() else None)
     except ValueError as error:
         raise ToolError("review", str(error), "assemble", exit=2) from error
-    extra = render([Section("## PR-head excerpts", text_of(review_dir / "head-excerpts.md"))])
+    extra = render([Section("## PR-head excerpts", excerpts)])
     assembled = [(persona, content + extra, rest) for persona, content, rest in assembled]
     lines = write_packages(review_dir, assembled)
     sizes = {persona: len(content) for persona, content, _ in assembled}

@@ -1,9 +1,9 @@
 """Reply capture: `expect` writes an agent's nonce at dispatch; `capture` (the subagent-stop hook, on the normalised
 event) saves its reply. The marker `crew-review-out: <dir> <name> <nonce>` (the event's `prompt`, else the
 transcript's first user line) counts only when `<name>.expect` holds its nonce. The latest reply is `<name>.out.md`
-(the earlier `.prev.md`); one that does not end with a valid `crew-reply` block (`crew.core.replies`) leaves
-`.unanswered` and, once per nonce, a `capture-continue:` line. The same stop twice changes nothing. Usage goes to
-the task, a builder's reply to REPORT.md. Exit 0.
+(the earlier `.prev.md`). A final message with no valid `crew-reply` block gives way to the last transcript turn
+with one; with none anywhere it leaves `.unanswered` and, once per nonce, a `capture-continue:` line. The same stop
+twice changes nothing. Usage goes to the task, a builder's reply to REPORT.md. Exit 0.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from crew.core.replies import problem
-from crew.core.review.review_render import Saver, provenance_path, save_out, saved_persona, store_reply
+from crew.core.review.review_render import Saver, provenance_path, saved_persona, store_reply
 from crew.core.review.review_transcript import diagnostic, resolve
 from crew.core.task.task_builder_report import capture_builder
 from crew.core.task.task_usage import record_usage, text_of
@@ -100,6 +100,12 @@ def reply_and_origin(found: list[dict], payload: dict) -> tuple[str, str]:
     return "", "transcript"
 
 
+def block_turn(found: list[dict], persona: str) -> str:
+    """The last assistant turn of the transcript whose `crew-reply` block is valid for `persona`, or ""."""
+    texts = (text_of(item["message"].get("content")) for item in reversed(found) if item.get("type") == "assistant")
+    return next((text for text in texts if text.strip() and not problem(text, persona)), "")
+
+
 def reply_of(found: list[dict], payload: dict) -> str:
     return reply_and_origin(found, payload)[0]
 
@@ -111,8 +117,8 @@ def model_of(found: list[dict], payload: dict) -> str | None:
 
 
 def saved_nonce(review_dir: Path, persona: str) -> str | None:
-    """The marker nonce recorded for an existing reply: None when there is no reply, "" when it was saved by hand
-    (`save-out`) or before nonces were recorded."""
+    """The marker nonce recorded for an existing reply: None when there is no reply, "" when it was saved before
+    nonces were recorded."""
     if not (review_dir / f"{persona}.out.md").exists():
         return None
     try:
@@ -130,7 +136,7 @@ def keep_previous(review_dir: Path, persona: str) -> None:
         record.replace(provenance_path(review_dir, f"{persona}.prev"))
 
 
-def save_reply(payload: dict, found: list[dict], match: re.Match | None, source: str = "hook") -> str:
+def save_reply(payload: dict, found: list[dict], match: re.Match | None) -> str:
     """Save the reply the marker names; the one line saying what happened.
 
     The nonce is the check, never the agent id: `.expect` stays after a save and the record keeps the nonce, so any
@@ -150,6 +156,8 @@ def save_reply(payload: dict, found: list[dict], match: re.Match | None, source:
     if previous and previous != nonce:
         return f"{persona}: {persona}.out.md answers another dispatch (a name collision); kept"
     text, origin = reply_and_origin(found, payload)
+    if (origin == "summary" or problem(text, persona)) and (earlier := block_turn(found, persona)):
+        text, origin = earlier, "transcript"  # the final message has no block: the turn the agent wrote it in
     reply, out, pending = text.encode("utf-8"), review_dir / f"{persona}.out.md", review_dir / f"{persona}.unanswered"
     if previous is not None and out.read_bytes() == reply:
         return f"{persona}: {ALREADY} ({out.name} holds this reply); nothing changed"
@@ -163,7 +171,7 @@ def save_reply(payload: dict, found: list[dict], match: re.Match | None, source:
     if previous is not None:
         keep_previous(review_dir, persona)
     saver = Saver(review_dir, persona, payload["harness"], payload["agent_id"] or None, model_of(found, payload), previous is not None)
-    saved = store_reply(saver, reply, nonce=nonce, source=source, reply_from=None if origin == "transcript" else origin)
+    saved = store_reply(saver, reply, nonce=nonce, reply_from=None if origin == "transcript" else origin)
     how = (", resumed; the earlier reply is " + f"{persona}.prev.md") if saver.resume else ""
     flag = f"; unanswered: {pending.name} written" if pending.exists() else ""
     via = f"; from the payload's {origin}" if origin != "transcript" else ""
@@ -330,21 +338,3 @@ def capture(args: argparse.Namespace) -> int:
     if cont:
         print(f"capture-continue: {cont}")
     return 0
-
-
-def save_out_command(args: argparse.Namespace) -> int:
-    """`save-out`: the reply on stdin (`source: manual`), or `--from-transcript <file>`: the reply extracted as the
-    hook extracts it, saved only when the file's marker names this directory and persona and `.expect` holds its
-    nonce (`source: transcript`)."""
-    if not args.from_transcript:
-        return save_out(args)
-    found = entries(args.from_transcript)
-    match = MARKER.search(first_prompt(found))
-    if not match:
-        raise ValueError(f"{args.from_transcript}: the first user message carries no crew-review-out marker")
-    if Path(match.group(1)).resolve() != args.review_dir.resolve() or saved_persona(match.group(2)) != saved_persona(args.persona):
-        raise ValueError(f"{args.from_transcript}: its marker names {match.group(1)} {match.group(2)}, not {args.review_dir} {args.persona}")
-    payload = {"harness": args.harness, "agent_id": args.agent_id or "", "model": args.model}
-    line = save_reply(payload, found, match, source="transcript")
-    print(f"save-out: {line}")
-    return 0 if line.startswith("saved ") or ALREADY in line else 1

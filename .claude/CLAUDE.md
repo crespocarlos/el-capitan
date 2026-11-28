@@ -22,16 +22,10 @@ harness specifics.
 
 ## Invocation
 
-**Orchestrators** (`crew-reviewer`, `crew-specwriter`) run inline in the main session: read
-`~/.claude/agents/crew-<name>.md` and execute it. Claude Code cannot nest agent calls, so an
-orchestrator in a subagent cannot dispatch its personas. `crew-pr-resolver`: the router's Dispatch.
-
-For an explicit `crew <command>`, do not call Claude's `Skill` tool: read the routed
-`~/.claude/skills/<name>/SKILL.md` and execute its workflow inline.
-
-**Personas** are dispatched by the orchestrator from the main session, each with its own context
-window. Without the Agent tool, fall back to file-based `claude -p` dispatch, then to inline
-sequential runs (degraded: ordering bias).
+For an explicit `crew <command>`, invoke the routed skill with the `Skill` tool; it runs in the main
+session. The orchestrators (`crew-reviewer`, `crew-specwriter`) are skills, so they dispatch their
+personas from the main session, each with its own context window. Never load a skill or agent file
+by path to run it. `crew-pr-resolver`: the router's Dispatch.
 
 <!-- el-capitan:memory -->
 Claude Code and Cursor inject session memory at session start; other harnesses run `~/.agent/bin/crew-mem.py context --mode session` at task start. Follow `~/.cursor/skills/crew-memory/references/contract.md`.

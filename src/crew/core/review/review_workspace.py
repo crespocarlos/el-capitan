@@ -1,6 +1,7 @@
 """Where a review writes its artifacts, and what it read, identified by content.
 
-The task directory when writable, `/tmp` otherwise, chosen by trying the write. Each changed file is
+The task directory when writable, `~/.agent/reviews/<repo>` otherwise (a home every harness's sandbox reads; `crew
+gc` prunes it), chosen by trying the write. Each changed file is
 hashed as a git blob id in Python, so two rounds at the same `HEAD` still differ by content; a missing
 file records `None`, which equals only `None`.
 """
@@ -9,20 +10,24 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
-import tempfile
 from datetime import datetime
 from pathlib import Path
 
-
-def _timestamp() -> str:
-    return datetime.now().strftime("%Y%m%d%H%M%S")
+REVIEWS = Path(".agent") / "reviews"  # under HOME: the review directories outside a task
 
 
-def _try(path: Path) -> Path | None:
-    """The directory when it can be created and written, else None."""
+def _try(base: Path) -> Path | None:
+    """A new directory under `base`, named by the time to the microsecond and never one another run holds (two reviews
+    of one repository may start in the same second), when it can be created and written; else None."""
     try:
-        path.mkdir(parents=True, exist_ok=True)
+        base.mkdir(parents=True, exist_ok=True)
+        while True:
+            path = base / datetime.now().strftime("%Y%m%d%H%M%S%f")
+            try:
+                path.mkdir()
+                break
+            except FileExistsError:
+                continue
         probe = path / ".write-probe"
         probe.write_text("", encoding="utf-8")
         probe.unlink()
@@ -32,32 +37,20 @@ def _try(path: Path) -> Path | None:
 
 
 def review_dir(task_dir: str | None, repo: str | None = None, mode: str = "self") -> Path:
-    """Create and return the review directory for this run.
-
-    A PR review always uses the temp form, because it must not depend on a task directory at all.
-    Everything else prefers the task directory and falls back to a temp path that names the
-    repository, so two reviews of different repos cannot collide.
-    """
-    stamp = _timestamp()
+    """Create and return a new review directory: `<task>/review/<stamp>`, else (and always for a PR) `REVIEWS/<repo>/<stamp>`."""
     if mode != "pr" and task_dir:
-        chosen = _try(Path(task_dir) / "review" / stamp)
+        chosen = _try(Path(task_dir) / "review")
         if chosen is not None:
             return chosen
-    name = repo or "review"
-    base = Path(tempfile.gettempdir()) / f"crew-review-{name}" / "review"
-    chosen = _try(base / stamp)
+    base = Path.home() / REVIEWS / (repo or "review")
+    chosen = _try(base)
     if chosen is None:
-        raise OSError(f"no writable review directory: tried {base / stamp}")
+        raise OSError(f"no writable review directory under {base}")
     return chosen
 
 
 def record_task_review(task_dir: str | Path | None, review_dir_path: Path, mode: str = "") -> None:
-    """Point the task at the directory holding its review, so a gate can find it later.
-
-    `persist` writes `REVIEW.md` beside the spec in every mode but PR, and a task reviewed in PR
-    mode would otherwise have no readable review at all once the temp directory is the only copy.
-    The record is additive: a task with no `SPEC.md` is not a task and is left alone.
-    """
+    """Record the review directory (and mode) in the task's `run.json`, so a gate finds it; a dir with no SPEC.md is left alone."""
     if not task_dir:
         return
     task = Path(task_dir)
@@ -76,12 +69,7 @@ def record_task_review(task_dir: str | Path | None, review_dir_path: Path, mode:
 
 
 def claim(path: Path, mode: str, repo: str | None, task_dir: str | None) -> None:
-    """Write `run.json` so a run identifies itself without anyone guessing from a timestamp.
-
-    The directory name is a timestamp, which says when but not what: two reviews of different
-    repositories or modes look identical in a `/tmp` listing. `run.json` records what the directory
-    is for, so a person or an agent can pick the right one instead of taking the newest by mtime.
-    """
+    """Write the run's `run.json`: its mode, repository, task and creation time."""
     record = {
         "mode": mode,
         "repo": repo or None,
@@ -93,41 +81,11 @@ def claim(path: Path, mode: str, repo: str | None, task_dir: str | None) -> None
     record_task_review(task_dir, path, mode)
 
 
-def cleanup_stale(base: Path, keep: Path, limit: int = 10) -> list[Path]:
-    """Remove older sibling review directories beyond `limit`, newest kept.
-
-    A temp fallback accumulates one directory per review and nothing else prunes them; the task
-    path does not need this because it lives with the task that will be committed or discarded.
-    """
-    removed: list[Path] = []
-    if not base.is_dir():
-        return removed
-    siblings = sorted((p for p in base.iterdir() if p.is_dir() and p != keep), reverse=True)
-    for stale in siblings[limit:]:
-        for child in stale.rglob("*"):
-            if child.is_file():
-                try:
-                    child.unlink()
-                except OSError:
-                    break
-        try:
-            os.removedirs(stale)
-        except OSError:
-            continue
-        removed.append(stale)
-    return removed
-
-
 MANIFEST_FILE = "manifest.json"
 
 
 def blob_id(path: Path) -> str | None:
-    """The git blob id of a file's current bytes, or None when it is not there to hash.
-
-    The formula is git's own: `sha1(b"blob <len>\\0" + bytes)`. Not a content hash of the project's
-    choosing — an id a reader can check against `git hash-object` costs nothing and avoids a second
-    identity vocabulary in the artifacts.
-    """
+    """The git blob id (`git hash-object`) of a file's current bytes, or None when it is not there."""
     try:
         raw = path.read_bytes()
     except OSError:
@@ -137,11 +95,7 @@ def blob_id(path: Path) -> str | None:
 
 
 def manifest(root: Path, paths: list[str]) -> dict:
-    """The per-file ids for `paths`, plus the revision they were read at.
-
-    `paths` is the review's own changed-path list, so a file that did not change is absent rather
-    than recorded as unchanged: the manifest describes what was in the diff, not the repository.
-    """
+    """The blob id of each changed path that exists, and the checkout root."""
     files = {}
     for path in paths:
         identifier = blob_id(root / path)
@@ -158,13 +112,7 @@ def write(review_dir: Path, payload: dict) -> Path:
 
 
 def read(target: Path) -> dict | None:
-    """The manifest at a run directory or at a `manifest.json` path, or None when there is none.
-
-    Accepts either spelling because two callers arrive with different ones: `prior-review` names the
-    run directory, and `--reviewed` on the hunk build is documented as the manifest file itself.
-    Treating the file as a directory reads `<file>/manifest.json` and silently reports "no earlier
-    review", which would disable the collapse while looking like a successful run.
-    """
+    """The manifest at a run directory or at a `manifest.json` path (callers pass either), or None."""
     path = target if target.name == MANIFEST_FILE else target / MANIFEST_FILE
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -174,25 +122,16 @@ def read(target: Path) -> dict | None:
 
 
 def unchanged_since(root: Path, current: dict, previous: dict) -> set[str]:
-    """Paths whose bytes are identical in both manifests.
-
-    A path in only one of them is not unchanged: added files are unreviewed, removed files are not
-    there to review. Both sides must name the same id.
-    """
+    """Paths both manifests name with the same id."""
     old = previous.get("files") or {}
     new = current.get("files") or {}
     return {path for path, identifier in new.items() if old.get(path) == identifier}
 
 
 def prior_review_dir(review_dir: Path) -> Path | None:
-    """The newest sibling run directory older than this one, or None for a first review.
-
-    Siblings are the `<task>/review/<timestamp>` directories `review-dir` creates. The name is a
-    timestamp, so ordering is lexical and no file is opened to decide; `run.json` is read only to
-    skip a directory that is not a review.
-    """
+    """The newest sibling run directory (a timestamp holding `run.json`) older than this one, or None."""
     parent = review_dir.parent
-    if parent.name != "review" or not parent.is_dir():
+    if not parent.is_dir():
         return None
     names = sorted((entry for entry in parent.iterdir() if entry.is_dir() and entry.name.isdigit() and entry != review_dir), reverse=True)
     for candidate in names:
@@ -202,18 +141,8 @@ def prior_review_dir(review_dir: Path) -> Path | None:
 
 
 def collapse_reviewed(diff: str, parsed: dict, reviewed: set[str], stamp: str) -> str:
-    """`package.diff` with every file whose bytes an earlier round already read collapsed to a note.
-
-    File granularity, not hunk granularity: the manifest compares whole files, so a file whose id
-    matches the earlier round contributes exactly the hunks that round saw, and matching them again
-    by body would only add a way to get it wrong. Every id stays citable and the coverage gate still
-    passes, which is what the generated-file collapse already established.
-
-    The note names the round, because a persona cannot judge whether an omission is safe without
-    knowing how old it is. This is opt-in through `--since-last-review`: a hunk unchanged since the
-    last round can still be newly wrong because a change elsewhere invalidated it, and only the
-    caller knows whether cross-file context matters more than the saved reading.
-    """
+    """`package.diff` with each file an earlier round read byte for byte collapsed to a note naming that round
+    (opt-in: `--since-last-review`); every hunk id stays citable."""
     by_file: dict[str, list[str]] = {}
     for entry in parsed["files"]:
         if entry["path"] in reviewed and entry.get("hunkIds"):

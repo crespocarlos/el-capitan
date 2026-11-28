@@ -44,6 +44,7 @@ from crew.scripts.maintenance.lint_writing import (
     lint_progress_transitions,
     lint_removed_forms,
     lint_tool_prose,
+    lint_tools_not_scripts,
 )
 
 Finding = tuple[str, int, str, str]
@@ -114,6 +115,7 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_local_state_tracked(root))
     findings.extend(lint_python(root))
     findings.extend(lint_removed_forms(root))
+    findings.extend(lint_tools_not_scripts(root))
     findings.extend(lint_tool_prose(root))
     findings.extend(lint_style(root))
     findings.extend(lint_readme(root))

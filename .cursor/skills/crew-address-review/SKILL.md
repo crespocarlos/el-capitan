@@ -39,7 +39,7 @@ If no review is visible in context (new session or context reset):
 TASK_DIR=$(~/.agent/bin/crew-tool.py task-context --field task_dir)
 ~/.agent/bin/crew-tool.py task-context --artifacts spec,review,deferred,handoff --max-chars 4000
 REPO=$(basename "$(~/.agent/bin/crew-tool.py repo-facts --field root)")
-OUTPUT_DIR=${TASK_DIR:-/tmp/crew-review-$REPO}
+OUTPUT_DIR=${TASK_DIR:-~/.agent/reviews/$REPO}
 REVIEW_FILE="$OUTPUT_DIR/REVIEW.md"
 ```
 

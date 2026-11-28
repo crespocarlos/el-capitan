@@ -37,6 +37,7 @@ PROBE = "probe"  # the reviewer-probe reply: saved with provenance like a person
 SPEC_AGENTS = {"specwriter-explorer", "specwriter-scope", "specwriter-adversarial"}
 Mode = Literal["self", "changes", "pr", "spec", "idea"]
 CODE_MODES = {"self", "changes", "pr"}
+METRIC_MODES = {"self", "changes", "spec"}  # the modes whose review records its METRICs on its task; never pr or idea
 # The orchestrator's per-lens questions, passed to `review_dispatch` (which refuses a count outside the range) and
 # rendered under this heading.
 QUESTIONS_HEADING = "## Questions for this lens"
@@ -137,25 +138,6 @@ def canonical_personas(value: object, *, split_commas: bool = True) -> list[str]
         if name not in result:
             result.append(name)
     return result
-
-
-def without_fences(text: str) -> str:
-    """The text with every fenced block blanked, line breaks kept so line numbers still resolve.
-
-    The contract requires each finding to quote the lines it anchors verbatim, and the templates a
-    persona may quote are themselves finding-shaped, so a reader looking for the report's own list or
-    verdict has to skip what a finding quotes. Blanking the fence and its contents rather than
-    deleting them keeps every line below it on the line it occupied before.
-    """
-    kept: list[str] = []
-    in_fence = False
-    for line in text.splitlines(keepends=True):
-        if line.lstrip().startswith(("```", "~~~")):
-            in_fence = not in_fence
-            kept.append("\n")
-            continue
-        kept.append("\n" if in_fence else line)
-    return "".join(kept)
 
 
 def persona_outcome(path) -> str:

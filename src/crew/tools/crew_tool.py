@@ -1,15 +1,17 @@
 """The agent tools, one verb each: `crew-tool.py <verb> [--json] [--field NAME]`.
 
-Each verb is a typed core function (`VERBS`) whose signature builds its command line: no default is positional, a
-`bool` a switch, a `list` several values, a `dict` one JSON object, a `Literal` its choices; the docstring's `Args:` lines are the help. Every
-verb answers in one envelope (`envelope.py`); `--field` prints one data field bare (exit 1 when it is unavailable).
-Exits: 0, 1 a refusal or failure, 2 a bad invocation or missing infrastructure, 3 a duplicate memory unit.
+Each verb is a typed core function (`VERBS`) whose signature builds its options, named as over MCP (no default:
+required; `bool` a switch, `list` several values, `dict` one JSON object, `Literal` its choices; `Args:` is the help).
+One envelope (`envelope.py`); `--field` prints one data field bare (exit 1 when unavailable). Exits: 0, 1 a refusal or
+failure, 2 a bad invocation or missing infrastructure, 3 a duplicate memory unit.
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
+import os
 import re
 import sys
 import types
@@ -40,7 +42,9 @@ VERBS: dict[str, tuple[str, Access]] = {
 READ = tuple(verb for verb, (_, access) in VERBS.items() if access == "read")
 OPS = tuple(verb for verb, (_, access) in VERBS.items() if access == "ops")
 ARG = re.compile(r"^\s+(\w+): (.+)$", re.M)
-REQUIRED = object()  # a parameter with no default: positional
+REQUIRED = object()  # a parameter with no default: a required option
+SIGNATURE_ENV = "CREW_TOOL_SIGNATURE"  # set by the MCP server: the signature its schema advertised
+SIGNATURE_LENGTH = 16
 
 
 def function(verb: str) -> typing.Callable[..., object]:
@@ -72,14 +76,13 @@ def add_arguments(parser: Parser, verb: typing.Callable[..., object]) -> None:
             options["action"] = "store_true"
         elif typing.get_origin(kind) is list:
             options["nargs"] = "*" if default is not REQUIRED else "+"
+            options.update({} if typing.get_args(kind)[0] is str else {"type": json.loads})  # a record: one JSON object each
         elif typing.get_origin(kind) is dict:  # the CLI only: MCP takes the typed object
             options["type"] = json.loads
         else:
             options["type"] = kind
-        if default is REQUIRED:
-            parser.add_argument(name, **options)
-        else:
-            parser.add_argument(f"--{name.replace('_', '-')}", dest=name, default=default, **options)
+        given = {"required": True} if default is REQUIRED else {"default": default}
+        parser.add_argument(f"--{name.replace('_', '-')}", dest=name, **given, **options)
 
 
 def make_parser(only: str = "") -> Parser:
@@ -99,8 +102,20 @@ def field_text(value: object) -> str:
     return "\n".join(map(str, value)) if isinstance(value, list) else value if isinstance(value, str) else json.dumps(value)
 
 
+def signature(verb: typing.Callable[..., object]) -> str:
+    """A hash of the verb's parameter names, defaults and types: what an MCP server built its schema from."""
+    hints = typing.get_type_hints(verb)
+    shape = [(name, "required" if default is REQUIRED else repr(default), repr(hints[name])) for name, default in parameters(verb).items()]
+    return hashlib.sha256(repr(shape).encode()).hexdigest()[:SIGNATURE_LENGTH]
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
+    name, advertised = (arguments[0] if arguments and arguments[0] in VERBS else ""), os.environ.get(SIGNATURE_ENV, "")
+    if name and advertised and advertised != signature(function(name)):  # the server's schema for this verb is out of date
+        stale = ToolError("stale", f"{name}'s arguments changed since this MCP server started", "version", "restart the crew servers")
+        print(json.dumps(failed(stale, []), separators=(",", ":")))
+        return 1
     args = make_parser(arguments[0] if arguments and arguments[0] in VERBS else "").parse_args(arguments)
     verb, given = function(args.verb), vars(args)
     wanted = {name: given[name] for name in parameters(verb)}

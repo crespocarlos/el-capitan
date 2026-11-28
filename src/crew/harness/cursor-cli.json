@@ -42,8 +42,9 @@
     "readonly": "frontmatter readonly: true",
     "probe": "frontmatter tools: with Write and Bash",
     "worker": "every tool",
-    "inline": "read and run in the main session"
+    "inline": "a skill, ~/.cursor/skills/<agent>/SKILL.md, the main session runs; never a subagent"
   },
+  "model": {"value": "the plugin's agents: frontmatter model: as in the cursor manifest"},
   "max_turns": {"fallback": "none: no turn cap"},
   "mcp": {"fallback": "subagents inherit every MCP tool"}
 }

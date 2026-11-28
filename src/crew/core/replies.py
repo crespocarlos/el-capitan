@@ -1,9 +1,8 @@
 """The structured reply every agent ends with: one fenced `crew-reply` block of JSON, validated against its kind.
 
 Each kind is a typed record below, and `parse` is generated from it: the fields, their types and closed sets, which
-are required (no default: a string non-empty), and no field the record does not name. The block must close the reply:
-a reply whose last fence is not a `crew-reply` block has none, however many earlier turns carried one (a Cursor reply
-can end with a summary of an earlier turn). Prose around the block is for people; tools read only the block.
+are required (no default: a string non-empty), and no field the record does not name. The reply's last `crew-reply`
+block is its record; prose around it, before or after, is for people and tools read only the block.
 """
 
 from __future__ import annotations
@@ -245,11 +244,11 @@ def build(kind: object, value: object, where: str) -> object:
 
 
 def parse(text: str, agent: str) -> typing.Any:
-    """The agent's record from the `crew-reply` block closing `text`, or ReplyError."""
-    blocks = list(FENCED.finditer(text))  # fences open at a line start only: a JSON string may quote the opener
-    last = blocks[-1] if blocks else None
-    if last is None or last.group(1).strip() != BLOCK_INFO or text[last.end() :].strip():
-        raise ReplyError("missing", f"the reply does not end with a ```{BLOCK_INFO} block")
+    """The agent's record from the last `crew-reply` block in `text`, or ReplyError."""
+    # fences open at a line start only: a JSON string may quote the opener
+    last = next((block for block in reversed(list(FENCED.finditer(text))) if block.group(1).strip() == BLOCK_INFO), None)
+    if last is None:
+        raise ReplyError("missing", f"the reply has no ```{BLOCK_INFO} block")
     try:
         value = json.loads(last.group(2))
     except ValueError as error:

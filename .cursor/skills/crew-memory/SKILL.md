@@ -10,7 +10,7 @@ Follow `~/.cursor/skills/crew-memory/references/contract.md`.
 
 ## Add
 
-`crew memory add <text>`: validate the candidate against the write gate. For an approved candidate, run `crew-tool.py mem-write TYPE SCOPE TITLE BODY`
+`crew memory add <text>`: validate the candidate against the write gate. For an approved candidate, run `crew-tool.py mem-write --type T --scope S --title T --body B`
 with a typed scope and title and the claim as BODY. On exit 3, show the duplicate ids and ask
 whether to supersede or skip. On exit 2, print `warning: memory unavailable`.
 
