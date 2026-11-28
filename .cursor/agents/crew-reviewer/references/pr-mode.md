@@ -21,8 +21,8 @@ repository guidance, below.
   an unquoted `?ref=` is a zsh glob), output redirected to a file. The guard rejects shell loops and
   variable expansion. Never guess a path from a symbol name: list the parent first (`gh api
   "repos/<owner>/<repo>/contents/<dir>?ref=<headSHA>" --jq '.[].name'`).
-- `crew-pr-resolver` writes the same layout with `crew-pr-actions.py head --pr <n> --repo
-  <owner/repo> --out <dir>` when it needs the PR's files at the head rather than its worktree.
+- `crew-pr-resolver` writes the same layout with `crew_pr_read` `head` when it needs the PR's files at
+  the head rather than its worktree.
 
 ## Context packages
 
@@ -69,15 +69,10 @@ git index, which PR mode forbids. But something has to replace them, or a PR per
 with three context lines and no way to ground a claim about a function's scope, a consumer, or an
 absence.
 
-After `crew-tool.py review-dispatch "$REVIEW_ROOT"` succeeds, **append the PR-head excerpts to each
-`<persona>.in.md` before `check-packages`**, under a heading that says where they came from. Excerpt
-them from `$REVIEW_ROOT/head/files/`, never the local checkout, labeled `path:line@headSHA7`. What to
-excerpt is the material the refused extras would have supplied, scoped to the files the diff touches:
-Tier 1's surrounding lines and signatures, Tier 2's enclosing function, Tier 3's consumers (a file
-outside the diff is one `gh api` read), and any file a finding's claim turns on — per claim, not per
-file set.
-
-Write the appended block with the edit or write tool, then run `check-packages`. An excerpt pass that
-fails leaves the package exactly as assembled, which is weaker evidence but not a broken package: say
-so in `### Reviewers` as a gap, since a persona that returns `[needs more info]` naming an unfetched
-path is reporting this pass, not a defect in the PR.
+Before `review-dispatch`, **write the PR-head excerpts to `$REVIEW_ROOT/head-excerpts.md`** with the
+write tool; dispatch appends it to every package under `## PR-head excerpts`. Excerpt from
+`$REVIEW_ROOT/head/files/`, never the local checkout, labeled `path:line@headSHA7`: the material the
+refused extras would have supplied, scoped to the files the diff touches — Tier 1's surrounding lines
+and signatures, Tier 2's enclosing function, Tier 3's consumers (a file outside the diff is one `gh
+api` read), and any file a claim turns on, per claim, not per file set. A pass that fails leaves the
+packages as assembled, weaker evidence but not broken: name the gap in `### Reviewers`.

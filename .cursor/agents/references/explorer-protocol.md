@@ -30,7 +30,9 @@ When the code index is unreachable, the index slots go to repository search, and
 
 ## Returning
 
-Return the structured summary the explorer file defines. Omit a section with nothing in it rather
-than padding it; keep excerpts to the lines that show the pattern; never paste a whole file. The
-summary feeds directly into the consumer's context, so a fact you already summarized is one the
-consumer does not re-read.
+Return the summary the explorer file defines, closed by one `crew-reply` block (the last thing in the
+reply): `{"sections": {"<section heading>": ["<item, path:line first>", ...]}}`, one key per
+section that has items (`{}` when nothing was found). A reply without a valid block is pending. Omit
+an empty section rather than padding it; keep excerpts to the lines that show the pattern; never
+paste a whole file. The summary feeds the consumer's context, so a fact you summarized is one it
+does not re-read.

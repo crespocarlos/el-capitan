@@ -15,13 +15,15 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
 from cli_runner import run as cli
+from task_fixture import ANSWERED
 
+from crew.core.review.review_report import Persist, Persisted, persist_review
 from crew.core.task.task_progress import metric as read_metric
 from crew.core.task.task_progress import read_entries
 
 ROOT =Path(__file__).resolve().parents[2]
-TOOL = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
 PERSONAS = ("adversarial", "architecture")
 
 
@@ -30,17 +32,12 @@ def review_dir(tmp: Path, packages: dict[str, str], name: str = "20260101000000"
     directory.mkdir(parents=True)
     for persona, text in packages.items():
         (directory / f"{persona}.in.md").write_text(text, encoding="utf-8")
-        (directory / f"{persona}.out.md").write_text("### Findings: none\n", encoding="utf-8")
+        (directory / f"{persona}.out.md").write_text(ANSWERED, encoding="utf-8")
     return directory
 
 
-def persist(directory: Path, tmp: Path, extra: list[str] | None = None) -> subprocess.CompletedProcess:
-    report = tmp / "report.md"
-    report.write_text("## Review: changes\n\nVerdict: PASS\n", encoding="utf-8")
-    findings = tmp / "findings.json"
-    findings.write_text("[]", encoding="utf-8")
-    return cli(TOOL, "persist", "--review-dir", str(directory), "--report", str(report), "--files", "a.ts",
-               "--findings", str(findings), "--personas", *PERSONAS, *(extra or []))
+def persist(directory: Path, **fields: object) -> Persisted:
+    return persist_review(Persist(directory, "## Review: changes\n", [], files=["a.ts"], personas=list(PERSONAS), **fields))  # type: ignore[arg-type]
 
 
 def task(tmp: Path, packages: dict[str, str] | None = None) -> Path:
@@ -58,9 +55,7 @@ def metric_lines(owner: Path) -> list[dict]:
 
 
 def test_a_persisted_review_records_one_metric_line(tmp: Path) -> None:
-    directory = task(tmp)
-    result = persist(directory, tmp)
-    assert result.returncode == 0, result.stderr
+    persist(task(tmp))
     lines = metric_lines(tmp / "task")
     assert len(lines) == 1, lines
     assert {"run", "in_bytes", "mapped"} <= lines[0].keys(), lines[0]
@@ -70,7 +65,7 @@ def test_the_recorded_numbers_are_the_files_they_come_from(tmp: Path) -> None:
     """Input, reply, persona count, shared prefix, and the map flag are measured, not estimated."""
     directory = task(tmp, {"adversarial": "ZZZ COMMON\nadversarial tail\n",
                            "architecture": "AAA COMMON\narchitecture tail\n"})
-    assert persist(directory, tmp).returncode == 0
+    persist(directory)
     line = metric_lines(tmp / "task")[0]
     in_bytes = sum((directory / f"{p}.in.md").stat().st_size for p in PERSONAS)
     out_bytes = sum((directory / f"{p}.out.md").stat().st_size for p in PERSONAS)
@@ -83,8 +78,7 @@ def test_a_run_with_a_layer_map_records_mapped_one(tmp: Path) -> None:
     """The flag reports whether a map existed, which is the fact a later comparison needs."""
     directory = task(tmp, {"adversarial": "COMMON HEAD\nA\n", "architecture": "COMMON HEAD\nB\n"})
     (directory / "layers.json").write_text(json.dumps({"layers": []}), encoding="utf-8")
-    result = persist(directory, tmp, ["--lenient"])
-    assert result.returncode == 0, result.stderr
+    persist(directory, lenient=True)
     line = metric_lines(tmp / "task")[0]
     assert line["mapped"] == "1", line
     # A package set that really does share a head records its length, not more and not less.
@@ -92,18 +86,15 @@ def test_a_run_with_a_layer_map_records_mapped_one(tmp: Path) -> None:
 
 
 def test_an_unmapped_run_records_mapped_zero(tmp: Path) -> None:
-    directory = task(tmp)
-    assert persist(directory, tmp).returncode == 0
+    persist(task(tmp))
     assert metric_lines(tmp / "task")[0]["mapped"] == "0"
 
 
-def test_a_run_with_no_task_directory_writes_no_line_and_still_exits_zero(tmp: Path) -> None:
+def test_a_run_with_no_task_directory_writes_no_line_and_still_exits_zero(tmp: Path, capsys: pytest.CaptureFixture) -> None:
     """A PR review persists outside task state; telemetry must not turn that into a failure."""
-    directory = review_dir(tmp, {"adversarial": "A\n", "architecture": "B\n"})
-    result = persist(directory, tmp, ["--mode", "pr", "--head", "0123456789abcdef0123456789ab"])
-    assert result.returncode == 0, result.stderr
+    persist(review_dir(tmp, {"adversarial": "A\n", "architecture": "B\n"}), mode="pr", head="0123456789abcdef0123456789ab")
     assert not (tmp / "task" / "PROGRESS.md").exists()
-    assert "warning: cost metric" not in result.stderr, result.stderr
+    assert "warning: cost metric" not in capsys.readouterr().err
 
 
 def test_a_task_directory_is_recognised_by_its_id_alone(tmp: Path) -> None:
@@ -111,7 +102,7 @@ def test_a_task_directory_is_recognised_by_its_id_alone(tmp: Path) -> None:
     directory = task(tmp)
     (tmp / "task" / "SPEC.md").unlink()
     (tmp / "task" / ".task-id").write_text('{"slug": "something"}\n', encoding="utf-8")
-    assert persist(directory, tmp).returncode == 0
+    persist(directory)
     assert len(metric_lines(tmp / "task")) == 1
 
 

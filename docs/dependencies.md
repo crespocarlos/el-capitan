@@ -7,6 +7,7 @@ maintain or does the job measurably better, and never loads on a hook or hot com
 |---|---|---|
 | PyYAML | runtime | Replaces the hand-written workflow reader (`lib/workflow_yaml.py`) and the frontmatter regexes; loaded only by crew-lint, crew-doctor and crew-verify |
 | shfmt-py | runtime | Bundles shfmt v3.14.1, the guards' bash parser, into `~/.agent/venv`; replaces the 290-line awk parser in `.claude/hooks/lib/hook.sh` and its separate binary install. A binary, never imported |
+| mcp 2.3.0 (with pydantic) | runtime | The official MCP SDK's `MCPServer` (FastMCP, renamed in 2.x): the protocol loop and each tool's schema from the verb's typed signature, for `crew-mcp.py`'s two servers; imported by that command only (`test_the_hook_path_loads_no_mcp_stack`) |
 | Textual | `tui` | The dashboard's terminal UI; never installed into `~/.agent/venv` |
 | pytest-textual-snapshot | `tui` | SVG snapshots of each dashboard tab at 80×24 and 160×48, in place of hand-written screen assertions |
 | pytest, pytest-xdist, pytest-timeout | `dev` | The test runner, parallel workers and the per-test timeout |

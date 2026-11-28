@@ -8,7 +8,7 @@ record that may lower it. `PROBE_OUTCOMES` is the closed set `to_finding` valida
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 
 from crew.core.review.review_vocabulary import (
     ABSENT,
@@ -172,18 +172,20 @@ def score_move(args) -> dict:
 
 @dataclass
 class Finding:
-    """One review finding: the fields the gates read, plus everything else the persona wrote."""
+    """One review finding: what the persona's block carried, then what consolidation and normalize decided
+    (`group`, `merged_into`, `group_severity`; `outside_diff` for a tracked file outside the diff, read at its line)."""
 
     title: str
     label: str
     file: object = ABSENT
     line: object = ABSENT
+    line_end: object = ABSENT
     kind: object = ABSENT
     confidence: object = ABSENT
     confidence_from: object = ABSENT
     probe: object = ABSENT
     disposition: object = ABSENT
-    persona: object = ABSENT
+    persona: list[str] = field(default_factory=list)
     hunks: object = ABSENT
     verified: object = ABSENT
     evidence: object = ABSENT
@@ -193,8 +195,12 @@ class Finding:
     suggestion: object = ABSENT
     reason: object = ABSENT
     memory_ids: object = ABSENT
+    group: str = ""
+    merged_into: str = ""
+    group_severity: str = ""
+    outside_diff: bool = False
+    line_read: bool = False
     fingerprint: str = ""
-    extra: dict = field(default_factory=dict)
 
     def is_emitted(self) -> bool:
         """True for a finding the review stands behind, as opposed to one it deferred."""
@@ -208,28 +214,10 @@ class Finding:
     def to_json(self) -> dict:
         """The finding as JSON, with a key present only when the persona supplied it."""
         out: dict = {"title": self.title, "label": self.label}
-        for key, value in (
-            ("file", self.file),
-            ("line", self.line),
-            ("kind", self.kind),
-            ("confidence", self.confidence),
-            ("confidence_from", self.confidence_from),
-            ("probe", self.probe),
-            ("disposition", self.disposition),
-            ("persona", self.persona),
-            ("hunks", self.hunks),
-            ("verified", self.verified),
-            ("evidence", self.evidence),
-            ("validation", self.validation),
-            ("excerpt", self.excerpt),
-            ("comment", self.comment),
-            ("suggestion", self.suggestion),
-            ("reason", self.reason),
-            ("memory_ids", self.memory_ids),
-        ):
-            if value is not ABSENT:
-                out[key] = value
-        out.update(self.extra)
+        for name in FIELDS[2:]:
+            value = getattr(self, name)
+            if value not in (ABSENT, [], "", False):
+                out[name] = value
         out["fingerprint"] = self.fingerprint
         return out
 
@@ -242,12 +230,7 @@ class Finding:
         beside a merged score that rose. `excerpt`, `comment`, and `suggestion` keep the first value
         either lens supplied, since candidate order must not decide which reaches `comments.md`.
         """
-        if isinstance(other.persona, list):
-            for persona in other.persona:
-                if not isinstance(self.persona, list):
-                    self.persona = []
-                if persona not in self.persona:
-                    self.persona.append(persona)
+        self.persona = list(dict.fromkeys(self.persona + other.persona))
         ours = [] if self.hunks is ABSENT else self.hunks
         theirs = [] if other.hunks is ABSENT else other.hunks
         if isinstance(ours, list) and isinstance(theirs, list):
@@ -262,6 +245,9 @@ class Finding:
         for name in ("excerpt", "comment", "suggestion"):
             if getattr(self, name) is ABSENT and getattr(other, name) is not ABSENT:
                 setattr(self, name, getattr(other, name))
+
+
+FIELDS = tuple(spec.name for spec in fields(Finding) if spec.name != "fingerprint")
 
 
 def fingerprint(finding: Finding) -> str:
@@ -316,60 +302,14 @@ def to_finding(finding: dict, index: int) -> Finding:
     confidence = confidence_value_in(finding, index)
     confidence_from = confidence_from_in(finding, index)
     probe = probe_value(finding, index)
-    persona = ABSENT
-    if "persona" in finding or "personas" in finding:
-        persona = canonical_personas(finding.get("persona", finding.get("personas")))
-        if not persona:
-            # An absent key is legacy data the tool must still re-read; an empty list is a caller
-            # that meant to attribute the finding and did not, so it is refused here rather than
-            # landing in an unattributed bucket that no precision number can ever explain.
-            raise ValueError(
-                f"finding {index} names no persona; attribute it to the one that raised it (or omit the key entirely for a record written before personas were recorded)"
-            )
-    known = {
-        "title",
-        "label",
-        "file",
-        "line",
-        "kind",
-        "confidence",
-        "confidence_from",
-        "probe",
-        "disposition",
-        "persona",
-        "personas",
-        "hunks",
-        "verified",
-        "evidence",
-        "validation",
-        "excerpt",
-        "comment",
-        "suggestion",
-        "reason",
-        "memory_ids",
-        "fingerprint",
-    }
-    record = Finding(
-        title=finding["title"],
-        label=label,
-        kind=kind,
-        confidence=confidence,
-        confidence_from=confidence_from,
-        probe=probe,
-        persona=persona,
-        file=finding.get("file", ABSENT),
-        line=finding.get("line", ABSENT),
-        disposition=finding.get("disposition", ABSENT),
-        hunks=finding.get("hunks", ABSENT),
-        verified=finding.get("verified", ABSENT),
-        evidence=finding.get("evidence", ABSENT),
-        validation=finding.get("validation", ABSENT),
-        excerpt=finding.get("excerpt", ABSENT),
-        comment=finding.get("comment", ABSENT),
-        suggestion=finding.get("suggestion", ABSENT),
-        reason=finding.get("reason", ABSENT),
-        memory_ids=finding.get("memory_ids", ABSENT),
-        extra={key: value for key, value in finding.items() if key not in known},
-    )
+    unknown = sorted(set(finding) - set(FIELDS) - {"fingerprint"})
+    if unknown:
+        raise ValueError(f"finding {index} has no field {unknown[0]!r}")
+    persona = canonical_personas(finding["persona"]) if "persona" in finding else []
+    if "persona" in finding and not persona:
+        raise ValueError(f"finding {index} names no persona; attribute it to the one that raised it, or omit the key")
+    plain = {name: finding[name] for name in FIELDS[2:] if name in finding}
+    checked = {"kind": kind, "confidence": confidence, "confidence_from": confidence_from, "probe": probe, "persona": persona}
+    record = Finding(**{**plain, **checked, "title": finding["title"], "label": label})
     record.fingerprint = fingerprint(record)
     return record

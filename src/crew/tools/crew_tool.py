@@ -18,30 +18,33 @@ import typing
 from crew.lib.errors import ToolError
 from crew.tools.envelope import Parser, failed, ok, text
 
-VERBS = {
-    "task-context": "crew.core.task.api:task_context",
-    "task-list": "crew.core.task.api:task_list",
-    "repo-facts": "crew.core.task.api:repo_facts",
-    "guidance": "crew.core.task.api:guidance",
-    "pr-read": "crew.core.review.review_pr_reads:pr_read",
-    "mem-recall": "crew.core.memory.memory_search:mem_recall",
-    "review-prepare": "crew.core.review.review_prepare:review_prepare",
-    "task-transition": "crew.core.task.api:task_transition",
-    "task-log": "crew.core.task.api:task_log",
-    "task-prepare": "crew.core.task.api:task_prepare",
-    "task-lock": "crew.core.task.api:task_lock",
-    "task-ship": "crew.core.task.api:task_ship",
-    "review-dispatch": "crew.core.review.assemble_build:review_dispatch",
-    "review-finish": "crew.core.review.review_consolidate:review_finish",
-    "review-record-outcome": "crew.core.review.review_report:review_record_outcome",
-    "mem-write": "crew.core.memory.memory_add:mem_write",
+Access = typing.Literal["read", "ops"]  # the MCP split (`crew-mcp.py`): a read-only agent is granted `crew`, never `crew-ops`
+VERBS: dict[str, tuple[str, Access]] = {
+    "task-context": ("crew.core.task.api:task_context", "read"),
+    "task-list": ("crew.core.task.api:task_list", "read"),
+    "repo-facts": ("crew.core.task.api:repo_facts", "read"),
+    "guidance": ("crew.core.task.api:guidance", "read"),
+    "pr-read": ("crew.core.review.review_pr_reads:pr_read", "read"),
+    "mem-recall": ("crew.core.memory.memory_search:mem_recall", "read"),
+    "review-prepare": ("crew.core.review.review_prepare:review_prepare", "ops"),
+    "task-transition": ("crew.core.task.api:task_transition", "ops"),
+    "task-log": ("crew.core.task.api:task_log", "ops"),
+    "task-prepare": ("crew.core.task.api:task_prepare", "ops"),
+    "task-lock": ("crew.core.task.api:task_lock", "ops"),
+    "task-ship": ("crew.core.task.api:task_ship", "ops"),
+    "review-dispatch": ("crew.core.review.review_flow:review_dispatch", "ops"),
+    "review-finish": ("crew.core.review.review_flow:review_finish", "ops"),
+    "review-record-outcome": ("crew.core.review.review_report:review_record_outcome", "ops"),
+    "mem-write": ("crew.core.memory.memory_add:mem_write", "ops"),
 }
+READ = tuple(verb for verb, (_, access) in VERBS.items() if access == "read")
+OPS = tuple(verb for verb, (_, access) in VERBS.items() if access == "ops")
 ARG = re.compile(r"^\s+(\w+): (.+)$", re.M)
 REQUIRED = object()  # a parameter with no default: positional
 
 
 def function(verb: str) -> typing.Callable[..., object]:
-    module, name = VERBS[verb].split(":")
+    module, name = VERBS[verb][0].split(":")
     return getattr(importlib.import_module(module), name)
 
 

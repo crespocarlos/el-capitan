@@ -66,9 +66,7 @@
       "category": "review",
       "owner": "crew-reviewer",
       "help": "argparse",
-      "smoke": "--help",
-      "output": "json",
-      "json_smoke": ["select", "--mode", "self"]
+      "smoke": "--help"
     },
     {
       "name": "crew-review-hunks.py",
@@ -211,6 +209,17 @@
       "smoke": "--help",
       "output": "json",
       "json_smoke": ["repo-facts", "--json"]
+    },
+    {
+      "name": "crew-mcp.py",
+      "dir": "tools",
+      "audience": "agent",
+      "kind": "command",
+      "category": "task",
+      "owner": "repository",
+      "help": "--help",
+      "smoke": "--help",
+      "output": "human"
     }
   ],
   "modules": [
@@ -474,15 +483,6 @@
       "owner": "crew-specwriter",
       "help": "imported by crew-tool.py: `task-prepare spec`, crew spec's setup before the explorer in one call",
       "smoke": "imported by crew-tool.py"
-    },
-    {
-      "name": "review_dispatch_stats.py",
-      "dir": "core/review",
-      "kind": "module",
-      "category": "review",
-      "owner": "crew-reviewer",
-      "help": "imported by crew-review-findings.py: `dispatch-bytes` (bytes per prepared dispatch prompt) and `cache-report` (a review run's cache reads per persona)",
-      "smoke": "imported by crew-review-findings.py"
     },
     {
       "name": "review_prepare.py",
@@ -1039,7 +1039,7 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-pr-resolver",
-      "help": "imported by crew-pr-actions.py and crew-review-findings.py: the write half: the `gh` mutation plan, `comments` and `check-map`",
+      "help": "imported by crew-pr-actions.py and crew-review-findings.py: the write half: the `gh` mutation plan and `comments`",
       "smoke": "imported by crew-pr-actions.py and crew-review-findings.py"
     },
     {
@@ -1075,8 +1075,26 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-reviewer",
-      "help": "imported by crew-review-findings.py: the `consolidate` subcommand: grouping and `candidates.json`",
-      "smoke": "imported by crew-review-findings.py"
+      "help": "imported by review_flow.py: grouping, `candidates.json` and the rendered `report.md`",
+      "smoke": "imported by crew-tool.py"
+    },
+    {
+      "name": "review_flow.py",
+      "dir": "core/review",
+      "kind": "module",
+      "category": "review",
+      "owner": "crew-reviewer",
+      "help": "imported by crew-tool.py review-dispatch and review-finish: prompts, replies, probe re-entry, persist",
+      "smoke": "imported by crew-tool.py"
+    },
+    {
+      "name": "replies.py",
+      "dir": "core",
+      "kind": "module",
+      "category": "review",
+      "owner": "repository",
+      "help": "imported by the reply capture, review-finish and report-check: each agent's crew-reply record and its validator",
+      "smoke": "imported by crew-tool.py"
     },
     {
       "name": "review_cli.py",

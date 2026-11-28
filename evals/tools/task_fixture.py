@@ -11,6 +11,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+# A reviewer persona's reply that answered and found nothing: prose, then its crew-reply block.
+ANSWERED = ('Nothing in my lane.\n\n```crew-reply\n{"assessment": {"word": "approve", "clause": "the change reads as intended"}, '
+            '"findings": []}\n```\n')
+
 
 def record_status(task: Path, status: str) -> Path:
     """Put `TRANSITION: (fixture) → <status token> [gate]` first in `task`'s PROGRESS.md; returns `task`."""

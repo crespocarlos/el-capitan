@@ -3,8 +3,8 @@
 Your persona file sets your lens; this file sets your output. A persona's `## Attacks` (or focus
 areas) are the inputs and sequences to try; run each one. A finding is a defect one of them, or the
 persona's procedure, exposed.
-Where persona and contract disagree about output, this file wins: `crew-review-findings.py` and
-`consolidation.md` parse the format defined here. The artifact may be a code diff, a plan, a design
+Where persona and contract disagree about output, this file wins: `crew-tool.py review-finish` reads
+only the block defined in "Your reply". The artifact may be a code diff, a plan, a design
 proposal, or a session discussion; apply your lens to whatever is provided. Your persona's label
 table says what counts as each label in your lens.
 
@@ -32,8 +32,7 @@ path and misses a sibling of the same kind is a defect, and keeps its label.
 
 ## Confidence
 
-Every finding carries `confidence`: **your own belief that it is real**, on a 1-5 scale, stated after the
-label as `[attention · 4]`. It is not a severity — the label already says how bad the defect is, and a
+Every finding carries `confidence`: **your own belief that it is real**, on a 1-5 scale. It is not a severity — the label already says how bad the defect is, and a
 low score never downgrades one. An honest 2 is more useful than an inflated 4.
 
 | score | band | when |
@@ -50,15 +49,8 @@ stated. A spec or idea `[concern]` and a `[nit]` may carry any score, since neit
 
 ## Assessment of the change
 
-Before your findings, state what you think of the change as a whole, not of its lines: a clean
-change that does not solve the problem it was written for is still not worth merging. Say it even
-when you have no findings.
-
-Write exactly one line, first in your reply:
-
-```
-Assessment: approve | request-changes | comment — <one clause of evidence for it>
-```
+Judge the change as a whole, not its lines: a clean change that does not solve the problem it was
+written for is still not worth merging. Give it even with no findings, as `assessment` (below):
 
 - **`approve`** — as built, this addresses the problem the change exists for; your findings are the
   remaining work, not a reason to redo it.
@@ -69,22 +61,29 @@ Assessment: approve | request-changes | comment — <one clause of evidence for 
   judge: the problem statement is not in your package, the evidence is inconclusive, or the
   change has no surface your lens covers. Name which.
 
-Say what you saw that decided it — what would
-have made this the wrong change, or the specific thing you could not judge — in at least a short
-sentence (the gate refuses anything under 20 characters, so `Assessment: approve — correct.` is
-rejected).
+The `clause` says what you saw that decided it, in at least a short sentence. This is not the
+review's verdict, which `review-finish` derives from your findings (`PASS`/`WARN`/`BLOCK`); the
+disagreement is the useful signal: `request-changes` with no `[blocking]` finding means the code is
+fine and the change is not.
 
-This is not the review's verdict. `persist` derives that from your findings (`PASS`/`WARN`/`BLOCK`),
-so the two can disagree, and that disagreement is the useful signal: `request-changes` with no
-`[blocking]` finding means the code is fine and the change is not.
+## Your reply
 
-## Finding shape
+Write your review for people, then end the reply with one fenced `crew-reply` block of JSON, with
+nothing after it; tools read only the block, and a reply without a valid one counts as unanswered:
 
-Each finding is a comment body the reader can paste without editing:
-`N. [label · 4] **\`path/to/file.ts:42\`** — one-line title`, then a 2-5 line fenced block
-anchoring the finding, then 2-3 sentences (the failure scenario, or a nit's cost), then `Fix:`
-(that exact spelling: the consolidator parses it). After the `Assessment:` line the findings are one
-numbered list; a `[needs more info]` finding ends with its question and stakes instead of `Fix:`.
+```crew-reply
+{"assessment": {"word": "request-changes", "clause": "bounds the symptom, not the loop the spec measured"},
+ "findings": [{"label": "attention", "title": "one line", "kind": "correctness", "confidence": 4,
+   "file": "src/a.ts", "line": 42, "evidence": "src/a.ts:42", "verified": true,
+   "validation": "what the read showed", "comment": "the failure scenario", "suggestion": "", "hunks": ["h7"],
+   "preexisting": false}]}
+```
+
+`findings` is `[]` when you found nothing, which is a valid outcome; never pad. `kind` is one of
+`security`, `correctness`, `reliability`, `documentation`, `testing`, `other`; `verified` says you
+read `evidence` yourself, and `validation` what that read showed. `comment` is a body the reader can
+paste without editing: the failure scenario, or a nit's cost, or a `[needs more info]` question with
+its stakes.
 
 **The failure scenario** makes a `[blocking]` or `[attention]` finding actionable, since both ask for
 a change: the concrete input, state or sequence of steps, and the wrong outcome it produces (inputs →
@@ -94,42 +93,18 @@ takes the empty branch, so the report says nothing was exported" are scenarios; 
 fragile" is not. Such a finding whose scenario you cannot state is `[needs more info]`, with the
 question that would settle it.
 
-- Anchor to `path:line`. In a spec or idea review, anchor to the section and quote the sentence.
-- With a hunk index in the package, a `[blocking]` or `[attention]` finding also cites the hunk ids
-  that cause it, next to the anchor: `[attention · 4] src/a.ts:42 (h7) — …`.
+- Anchor to `file` and `line`. In a spec or idea review, `file` is the spec and `comment` quotes the
+  sentence.
+- With a hunk index in the package, a `[blocking]` or `[attention]` finding lists in `hunks` the ids
+  that cause it.
 - Quote the wording, line, or behavior verbatim; a paraphrase is an anchor nobody can verify.
-- When you verified a claim at a PR head (`path:line@sha`), the orchestrator records the lines you
-  read; it is not your field to fill. A claim you could only verify against a base revision is
-  reported as `[needs more info]` naming the base excerpt you need.
+- At a PR head, `evidence` is `path:line@sha7`; the tool records the lines from the head. A claim you
+  could only verify against a base revision is `[needs more info]` naming the base excerpt you need.
 - One issue per finding: split two problems even when they share a root cause.
-- **A concrete fix is a `suggestion` value, not a fenced block in the body.** Put the exact
-  replacement for the anchored line range in `suggestion`; `comments.md` fences it as a one-click
-  GitHub suggestion, while a fence written in `comment` lands outside the anchored range. A finding
-  whose fix is a decision asks the question instead.
-- Say whether the defect pre-exists: a finding whose cause is in code or text the change does not
-  touch is pre-existing, and consolidation defers it instead of blocking on it.
-
-## When you have nothing
-
-A complete review with nothing in your lane still opens with its `Assessment:` line — the judgement
-is about the change, not about whether you had findings — and then ends with exactly these two lines,
-then one sentence naming what the artifact lacks:
-```
-Assessment: comment — nothing in this lens's lane; <what the artifact lacks>
-Nothing in my lane for this artifact.
-### Findings: none
-```
-
-A review that examined the artifact and found no defect ends with `### Findings: none` alone. That
-line is required: a response with neither a finding nor that line is read as truncated and
-relaunched. Zero findings is a valid outcome; never pad, and never report a finding you could not
-ground. The sentinel avoids the word `Verdict:`, which other stages use for an outcome scale.
-
-## The leading `status:` line
-
-A `status:` line at the very start declares how your own run ended; only `failed`, `skipped` and
-`truncated` are read from it (`ok` or `done` cannot stand in for a finding or the sentinel, and
-`condensed` or `summarized` marks a digest, which is refused). Leave it for a failure.
+- **A concrete fix is `suggestion`**: the exact replacement for the anchored line, which
+  `comments.md` fences as a one-click GitHub suggestion. A fix that is a decision asks the question.
+- Set `preexisting` when the cause is in code or text the change does not touch; the review defers
+  it instead of blocking on it.
 
 ## Evidence rules
 
@@ -146,8 +121,8 @@ A `status:` line at the very start declares how your own run ended; only `failed
 ## One owner per shared concern
 
 Some concerns sit where two lenses meet. Each has one owner; any other lens skips it, or, when the
-owner may not be dispatched and the defect is serious, hands it off in one line after its findings:
-`Handoff to <lens>: path:line — <one clause>`. A handoff is not a finding and carries no label.
+owner may not be dispatched and the defect is serious, hands it off in one prose line before the
+block: `Handoff to <lens>: path:line — <one clause>`. A handoff is not a finding.
 
 | Concern | Owner | Others |
 | --- | --- | --- |

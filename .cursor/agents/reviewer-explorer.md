@@ -101,6 +101,6 @@ Return a structured summary under 600 words. Omit sections with no findings — 
 - <version/gate> — subsystem at version N, diff adds fields without bumping
 ```
 
-Excerpts: 5–10 lines. End every response with `### Findings: none` when you found no cross-file or pattern
-inconsistency; that line is how the orchestrator distinguishes a complete exploration from a
-truncated one.
+Excerpts: 5–10 lines. End every response with the `crew-reply` block the explorer protocol defines,
+`{"sections": {}}` when you found no cross-file or pattern inconsistency: the block is how the
+orchestrator tells a complete exploration from a truncated one.

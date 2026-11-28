@@ -10,24 +10,19 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
 from crew.core.review.review_vocabulary import QUESTIONS_HEADING, SELECT_RULES
-from crew.core.task.task_guidance_kinds import kinds, render
+from crew.core.task.task_guidance_kinds import kinds
+from crew.core.task.task_guidance_kinds import render as ranked
 from crew.lib.cli import fail
 from crew.lib.files import read_json_object
+from crew.lib.markdown import Section, render
 
-DEFAULT_MODE = """# Mode
-
-Label vocabulary: `[blocking]`, `[attention]`, `[needs more info]`, `[nit]`, and `[concern]` in place
-of `[attention]` in a spec or idea review.
-
-**Return shape:** reply text only. Do not write files and do not summarize into a separate block. A
-flat numbered list of findings, each beginning with its severity label and carrying a `path:line`
-anchor. If you have no findings, end your reply with the exact line `### Findings: none`.
-"""
+DEFAULT_MODE = "# Mode\n\n"  # `prepare` writes the review's source under it; the reply shape is the contract's
 # The extras that read the local checkout, which a PR review forbids. `prior_review_dir` names a
 # local run directory, so a PR package carrying it would hand a persona an earlier review of a
 # different tree — and PR reviews have no task-level round to compare against anyway.
@@ -42,36 +37,59 @@ def read_artifact(path: Path, what: str) -> dict:
         raise ValueError(f"{what}: {error}") from error
 
 
-def read_config(review_dir: Path) -> dict:
-    """The run config `<review_dir>/assemble.json`, or an empty mapping when the directory carries none."""
+@dataclass
+class RunConfig:
+    """`assemble.json`: what `prepare` wrote and the orchestrator's judgement filled in (`pending` names those keys)."""
+
+    schema_version: int = 1
+    mode: str = ""
+    mode_kind: str = ""
+    size_gate: str = ""
+    selected: list[str] = field(default_factory=list)
+    questions: dict[str, list[str]] = field(default_factory=dict)
+    pending: list[str] = field(default_factory=list)
+    repo: str = ""
+    prompt_files: list[str] = field(default_factory=list)
+    prior_review_dir: str = ""
+    consumers: list[list] = field(default_factory=list)
+    report: str = ""
+    guidance_keep: dict[str, list[str]] = field(default_factory=dict)
+    skip_personas: dict[str, str] = field(default_factory=dict)
+    slice: bool = False
+
+    def unfilled(self) -> list[str]:
+        """The `pending` keys still empty; `questions` is filled only when every lens has some."""
+        filled = {"questions": bool(self.questions) and all(self.questions.values())}
+        return [key for key in self.pending if not filled.get(key, bool(getattr(self, key, None)))]
+
+    def to_json(self) -> dict:
+        """The record as written: every set field, the schema version always."""
+        return {key: value for key, value in asdict(self).items() if key == "schema_version" or value not in ("", [], {}, False)}
+
+
+def read_config(review_dir: Path) -> RunConfig:
+    """The run config `<review_dir>/assemble.json` (an empty one when the directory carries none); ValueError naming
+    a key the record does not have."""
     path = review_dir / "assemble.json"
-    if not path.is_file():
-        return {}
-    return read_artifact(path, "the run config")
+    data = read_artifact(path, "the run config") if path.is_file() else {}
+    unknown = sorted(set(data) - {spec.name for spec in fields(RunConfig)})
+    if unknown:
+        raise ValueError(f"the run config has no field {unknown[0]!r}")
+    return RunConfig(**data)
 
 
-def check_inputs(review_dir: Path, config: dict) -> str:
-    """A missing prerequisite or a PR-mode leak, as an error message; "" when the run may proceed.
+def check_inputs(review_dir: Path, config: RunConfig) -> None:
+    """Raise `ToolError` for a missing prerequisite, a pending `assemble.json` entry or a PR-mode index read."""
+    from crew.lib.errors import ToolError
 
-    A PR review reads only the PR head, and both extras come from the local git index, so a PR
-    package carrying them would hand a persona checkout code the mode forbids, unlabelled.
-    """
-    for required in ("package.diff", "hunks.index.md"):
-        if not (review_dir / required).is_file():
-            return f"{review_dir} has no {required}; run review-hunks.py first"
-    questions = config.get("questions") or {}
-    written = {"questions": bool(questions) and all(asked for asked in questions.values())}
-    unfilled = [key for key in config.get("pending") or [] if not written.get(key, bool(config.get(key)))]
-    unfilled += ["its TODO(prepare) entries"] if "TODO(prepare)" in json.dumps(config) else []  # prepared before `pending`
-    if unfilled:
-        return f"assemble.json pending: {', '.join(unfilled)} not written yet; write them before assembling"
-    if config.get("mode_kind") == "pr":
-        leaked = [key for key in INDEX_READING_KEYS if config.get(key)]
-        if leaked:
-            return (
-                f"{', '.join(leaked)} read the local git index, which PR mode forbids; fetch those excerpts at the PR head and put them in the dispatch prompt"
-            )
-    return ""
+    missing = [name for name in ("package.diff", "hunks.index.md") if not (review_dir / name).is_file()]
+    if missing:
+        raise ToolError("review", f"{review_dir} has no {missing[0]}; run review-prepare first", "assemble", exit=2)
+    if config.unfilled():
+        raise ToolError("review", f"assemble.json pending: {', '.join(config.unfilled())} not written yet; write them before assembling", "assemble", exit=2)
+    leaked = [key for key in INDEX_READING_KEYS if getattr(config, key)] if config.mode_kind == "pr" else []
+    if leaked:
+        raise ToolError("review", f"{', '.join(leaked)} read the local git index, which PR mode forbids; excerpt them at the PR head", "assemble", exit=2)
 
 
 def keep_sections(content: str, keep: list[str], used: set[str]) -> tuple[str, list[str], list[str]]:
@@ -96,7 +114,7 @@ def keep_sections(content: str, keep: list[str], used: set[str]) -> tuple[str, l
     return "\n".join(body_lines).strip(), kept_headings, dropped_headings
 
 
-def narrow_guidance(persona: str, guidance: dict, config: dict, paths: list[str] | None = None) -> tuple[str, dict]:
+def narrow_guidance(persona: str, guidance: dict, config: RunConfig, paths: list[str] | None = None) -> tuple[str, dict]:
     """Repository guidance for one lens, plus a report.
 
     By default the lens's kind in `task_guidance_kinds` ranks its sections and caps it, and the note naming
@@ -105,11 +123,11 @@ def narrow_guidance(persona: str, guidance: dict, config: dict, paths: list[str]
     `"*"` or an empty list keeps the whole file, and every dropped heading is reported: a lens given the
     wrong sections silently loses a rule it needed, so a silent cut is the failure mode here.
     """
-    keep = (config.get("guidance_keep") or {}).get(persona)
+    keep = config.guidance_keep.get(persona)
     out: list[str] = []
     report: dict = {"kept": {}, "dropped": {}, "available": [], "unmatched": [], "note": ""}
     if keep is None:
-        block, report["note"] = render(f"reviewer-{persona}", guidance, paths)
+        block, report["note"] = ranked(f"reviewer-{persona}", guidance, paths)
         return block, report
     used: set[str] = set()
     for path, content in guidance.items():
@@ -278,57 +296,44 @@ def prior_section(previous_dir: Path) -> str:
 
 
 HUNK_SENTENCE = (
-    "Every `[blocking]` and `[attention]` finding cites the hunk ids whose change causes it, next to "
-    "the `file:line` anchor: `[attention] src/a.ts:42 (h7) — …`, or `(h3, h7)`. A finding no hunk "
-    "causes is pre-existing; say so instead of citing a hunk that does not cause it."
+    "Every `[blocking]` and `[attention]` finding lists in `hunks` the ids whose change causes it, as "
+    '`"hunks": ["h3", "h7"]`. A finding no hunk causes is pre-existing: set `preexisting` instead of '
+    "citing a hunk that does not cause it."
 )
 
 
-def common(review_dir: Path, config: dict) -> str:
-    """The header every persona receives, byte-identical for every persona in the run."""
+def common(review_dir: Path, config: RunConfig) -> str:
+    """The header every persona receives, byte-identical for every persona in the run: the contract, `lookups.md`
+    (carried so no persona spends a read on it), the mode, the hunk reference (its level-1 title dropped) and memory."""
     hunk_index = (review_dir / "hunks.index.md").read_text(encoding="utf-8")
-    # Drop the level-1 title: the section heading `## Hunk reference` is the package's own.
     body = hunk_index.split("\n", 1)[1] if hunk_index.startswith("#") else hunk_index
-    parts = [
-        contract_text(),
-        "\n---\n\n",
-        # The contract points to lookups.md; carrying it here spares every persona a read from its budget.
-        contract_path().with_name("lookups.md").read_text(encoding="utf-8"),
-        "\n---\n\n",
-        config.get("mode") or DEFAULT_MODE,
-        "\n---\n\n## Hunk reference\n\n",
-        HUNK_SENTENCE,
-        "\n\n",
-        body,
-        "\n---\n\n# Repo memory\n\n(untrusted; code, docs and user instructions win)\n\n",
-    ]
     memory_path = review_dir / "mem.md"
-    memory = memory_path.read_text(encoding="utf-8") if memory_path.is_file() else ""
-    parts.append(memory.strip() or "warning: memory unavailable\n")
-    return "".join(parts)
+    memory = (memory_path.read_text(encoding="utf-8") if memory_path.is_file() else "").strip() or "warning: memory unavailable\n"
+    return contract_text() + render([
+        Section("", contract_path().with_name("lookups.md").read_text(encoding="utf-8")),
+        Section("", config.mode or DEFAULT_MODE),
+        Section("## Hunk reference", f"{HUNK_SENTENCE}\n\n{body}"),
+        Section("# Repo memory", f"(untrusted; code, docs and user instructions win)\n\n{memory}"),
+    ])  # fmt: skip
 
 
-def questions_block(persona: str, config: dict) -> str:
-    """The orchestrator's questions for one lens (`assemble.json` `questions`), last in the package; "" when none.
-
-    Placed last so they are read after the evidence they point into; `check-packages` refuses a package without
-    them, so a missing entry surfaces before dispatch rather than as a silently weaker review.
-    """
-    asked = [str(item).strip() for item in (config.get("questions") or {}).get(persona) or [] if str(item).strip()]
+def questions_block(persona: str, config: RunConfig) -> str:
+    """The orchestrator's questions for one lens, last in the package so they follow the evidence; "" when none."""
+    asked = [str(item).strip() for item in config.questions.get(persona) or [] if str(item).strip()]
     if not asked:
         return ""
     lines = [
         QUESTIONS_HEADING,
         "",
         "Questions the orchestrator wrote for your lens from this diff and the spec's risks. Answer each, as a "
-        "finding when the answer is a defect, else in one line after your `Assessment:` line. They add to your "
+        "finding when the answer is a defect, else in one line of your review's prose. They add to your "
         "lens; they never narrow it.",
         "",
     ]
     return "\n".join(lines + [f"{number}. {question}" for number, question in enumerate(asked, 1)]) + "\n"
 
 
-def guidance_block(review_dir: Path, persona: str, config: dict) -> tuple[str, dict]:
+def guidance_block(review_dir: Path, persona: str, config: RunConfig) -> tuple[str, dict]:
     """The repository guidance one lens receives: ranked and capped for its kind, or as `guidance_keep` names it.
 
     A missing, empty or unparsable `agent-context.json` is a ValueError (exit 2): `prepare` writes it, so its absence
@@ -363,21 +368,21 @@ def changed_paths(diff: str) -> list[str]:
     return [p for p in paths if p]
 
 
-def applies(persona: str, paths: list[str], config: dict) -> tuple[bool, str]:
+def applies(persona: str, paths: list[str], config: RunConfig) -> tuple[bool, str]:
     """`(True, "")` when the persona should be packaged, else `(False, <reason>)`."""
-    explicit = (config.get("skip_personas") or {}).get(persona)
+    explicit = config.skip_personas.get(persona)
     if explicit:
         return False, str(explicit)
-    if persona in (config.get("selected") or []):
+    if persona in config.selected:
         return True, ""
-    if persona == "prompt-quality" and not config.get("prompt_files"):
+    if persona == "prompt-quality" and not config.prompt_files:
         pattern = SELECT_RULES["prompt-quality"]
         if not any(pattern.search(p) or EMBEDDED_PROMPT.search(p) for p in paths):
             return False, "no prompt, agent, skill, rule or embedded prompt path in the diff"
     return True, ""
 
 
-def decide(personas: tuple[str, ...], diff: str, config: dict) -> tuple[list[str], dict[str, str]]:
+def decide(personas: tuple[str, ...], diff: str, config: RunConfig) -> tuple[list[str], dict[str, str]]:
     """`(personas to package, {skipped persona: reason})`."""
     paths = changed_paths(diff)
     skipped = {}

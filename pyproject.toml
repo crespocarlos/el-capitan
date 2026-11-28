@@ -4,7 +4,7 @@
 name = "el-capitan"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["pyyaml==6.0.3", "shfmt-py==4.2.0"]
+dependencies = ["mcp==2.3.0", "pyyaml==6.0.3", "shfmt-py==4.2.0"]
 
 [project.scripts]
 "crew-lint.py" = "crew.scripts.crew_lint:main"
@@ -23,6 +23,7 @@ dependencies = ["pyyaml==6.0.3", "shfmt-py==4.2.0"]
 "crew-worktree.py" = "crew.tools.crew_worktree:main"
 "crew-hook.py" = "crew.harness.crew_hook:main"
 "crew-tool.py" = "crew.tools.crew_tool:main"
+"crew-mcp.py" = "crew.tools.crew_mcp:main"
 
 [dependency-groups]
 tui = ["textual==8.2.8", "pytest-textual-snapshot==1.1.0"]

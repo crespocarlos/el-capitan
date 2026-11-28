@@ -2,8 +2,8 @@
 
 Step 3b. Input: `TASK_DIR` from Step 1 (empty for none). Applies to both modes whenever a review run
 directory exists. A spec review has one:
-`pipeline.md` sets `REVIEW_ROOT` for self, changes, spec, and idea reviews, and `persist` writes
-`REVIEW.spec.md` beside `SPEC.md`, while `normalize` assigns every finding a fingerprint. Skip this
+`review-prepare` sets `REVIEW_ROOT` for self, changes, spec, and idea reviews, and `review-finish`
+writes `REVIEW.spec.md` beside `SPEC.md` and assigns every finding a fingerprint. Skip this
 step only when `$TASK_DIR` is empty and no review directory exists, and say so.
 
 Run it after the user responds and before any edit. `<review-dir>` is the newest directory under
@@ -22,9 +22,7 @@ attached to the read: pass the final score with the outcome (`--confidence <n> -
 <old> --validation "<the read>"`) so the record keeps the score the finding was acted on under, not
 the score it arrived with. The raise is refused without that sentence, and an unchanged
 pair is refused outright, so a raise that cannot name its evidence cannot be logged. A `Needs Input`
-row keeps the score it arrived with. The `+2` ceiling is
-[consolidation](~/.cursor/agents/crew-reviewer/references/consolidation.md)'s to state and no gate
-enforces it, so a raise above it passes every check.
+row keeps the score it arrived with. Raise by at most 2; no gate enforces it.
 
 For each finding the user did not approve (a Needs Input row left unanswered counts as `deferred`):
 

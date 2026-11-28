@@ -1,8 +1,8 @@
 """A builder's reply saved as its task's report: by the subagent-stop hook, or by `crew-task.py report save`.
 
-From the `## Implementation Report` heading on, the reply goes atomically to `REPORT.md`, or for a batch to
-`REPORT.part-<a>-<b>.md` (the final batch: both), each beside `<name>.provenance.json`. A report that fails
-`report-check` against `gates.json` is still saved, with one WARN entry in PROGRESS.md; a run it cannot save says why.
+From the `## Implementation Report` heading on, a reply that ends with a valid `crew-reply` block goes atomically to
+`REPORT.md`, or for a batch to `REPORT.part-<a>-<b>.md` (the final batch: both), each beside `<name>.provenance.json`.
+One whose gates differ from `gates.json` is still saved, with one WARN entry in PROGRESS.md; a run it cannot save says why.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import re
 import sys
 from pathlib import Path
 
+from crew.core.replies import problem
 from crew.core.task.task_progress import append_entry
 from crew.core.task.task_usage import TASK_LINE, is_task, task_of
 from crew.core.task.task_verify_report import load_gates, problems
@@ -46,7 +47,10 @@ def save_report(task_dir: Path, reply: str, harness: str, task_range: TaskRange 
         return UNSAVED + f"{task_dir} is not a task directory under ~/.agent/tasks"
     names = report_names(task_range)
     text = reply[heading.start() :].rstrip() + "\n"
-    found = problems(text, load_gates(task_dir / "gates.json"), lenient=False)
+    wrong = problem(text, BUILDER)
+    if wrong:
+        return UNSAVED + f"the reply has no valid crew-reply block ({wrong})"
+    found = problems(text, load_gates(task_dir / "gates.json"))
     for name in names:
         atomic_write(task_dir / name, text)
         record = {

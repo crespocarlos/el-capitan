@@ -12,7 +12,7 @@ group those hunks into layers a reviewer can read in order, and to write one JSO
 `reviewFocus` bullet instead.
 
 The whole point is coverage. Every hunk id appears in exactly one layer. A hunk you leave out is a
-part of the diff nobody was told to read, and `crew-review-findings.py coverage` fails the review.
+part of the diff nobody was told to read, and `review-dispatch` refuses the map.
 
 Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
 
@@ -55,27 +55,15 @@ Guidelines:
 
 ## Output
 
-You are read-only, so do not try to write a file. Reply with exactly one fenced `json` block holding
-the layer map, and nothing after it:
+You are read-only, so do not try to write a file. End the reply with one fenced `crew-reply` block
+holding the layer map, and nothing after it:
 
-```json
-{
-  "layers": [
-    {
-      "id": "foundation",
-      "kind": "foundation",
-      "title": "Types and the config contract",
-      "explainer": "…",
-      "reviewFocus": "- …\n- …",
-      "hunks": ["h1", "h4"],
-      "hunkNotes": { "h4": "…" }
-    }
-  ]
-}
+```crew-reply
+{"layers": [{"id": "foundation", "kind": "foundation", "title": "Types and the config contract",
+  "explainer": "…", "reviewFocus": "- …\n- …", "hunks": ["h1", "h4"], "hunkNotes": {"h4": "…"}}]}
 ```
 
-`crew-reviewer` writes that block to `layers.json` unchanged, so inventing or omitting a hunk id there
-fails the coverage gate at persist time. Validate before replying: every id from the hunk index
-appears exactly once across all layers, no layer is empty, and no id is invented. The block must
-parse as JSON on its own; the orchestrator checks that with `crew-review-findings.py check-map` and
-re-dispatches you once if it does not.
+The block becomes `layers.json` unchanged, so inventing or omitting a hunk id fails the coverage
+gate. Validate before replying: every id from the hunk index appears exactly once across all layers,
+no layer is empty, and no id is invented. A block that is not valid JSON of that shape is refused,
+and you are dispatched once more with the error.

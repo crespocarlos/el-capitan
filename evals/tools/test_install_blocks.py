@@ -258,8 +258,9 @@ def copy_install(installed: Path, home: Path) -> None:
         if target.startswith(str(installed) + os.sep):
             link.unlink()
             link.symlink_to(str(home) + target[len(str(installed)):])
-    manifest = home / ".agent" / "install-manifest.json"
-    manifest.write_text(manifest.read_text(encoding="utf-8").replace(str(installed), str(home)), encoding="utf-8")
+    for name in (".agent/install-manifest.json", ".claude.json", ".cursor/mcp.json", ".codex/config.toml"):  # MCP servers name the launcher
+        path = home / name
+        path.write_text(path.read_text(encoding="utf-8").replace(str(installed), str(home)), encoding="utf-8")
 
 
 def doctor(home: Path) -> tuple[int, list[tuple[str, str]]]:
@@ -553,7 +554,7 @@ def test_rendered_agents(tmp: Path) -> None:
     install_with_config(home, {"docs": ["docs-a", "docs-b"], "code_search": ["search-x"]})
     config, env = home / ".agent" / "config.json", home_env(home)
     templated = sorted(path.name for path in (PROJECT / ".cursor" / "agents").glob("*.md") if "{{mcp_servers}}" in path.read_text())
-    servers_part = ", mcp__docs-a__*, mcp__docs-b__*, mcp__search-x__*"
+    servers_part = ", mcp__crew__*, mcp__docs-a__*, mcp__docs-b__*, mcp__search-x__*"  # the read server, never crew-ops
     done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
     recorded = json.loads((home / ".agent/install-manifest.json").read_text())["rendered"]
     for directory in AGENT_DIRS:
@@ -562,7 +563,7 @@ def test_rendered_agents(tmp: Path) -> None:
               done.returncode == 0 and sorted(lines) == templated and len(templated) == 12
               and lines["reviewer-adversarial.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and lines["reviewer-probe.md"] == f"tools: Read, Grep, Glob, Write, Bash{servers_part}"
-              and lines["crew-pr-resolver.md"] == f"tools: Read, Grep, Glob, Bash{servers_part}"
+              and lines["crew-pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and (home / directory / "crew-builder.md").is_symlink()
               and all(f"{directory}/{name}" in recorded for name in templated), (done.stderr[-400:], lines))
     config.write_text(json.dumps({"mcp": {"docs": ["docs-a"]}}), encoding="utf-8")
@@ -571,16 +572,35 @@ def test_rendered_agents(tmp: Path) -> None:
     check("the session-start refresh re-renders every stale file once, in one line, and exits 0",
           first.returncode == second.returncode == 0 and second.stdout == "" and first.stderr == ""
           and first.stdout.strip() == "agents: re-rendered 24 stale agent file(s)"
-          and tools_lines(home, AGENT_DIRS[1])["reviewer-adversarial.md"] == "tools: Read, Grep, Glob, mcp__docs-a__*", (first, second))
+          and tools_lines(home, AGENT_DIRS[1])["reviewer-adversarial.md"] == "tools: Read, Grep, Glob, mcp__crew__*, mcp__docs-a__*", (first, second))
     config.write_text(json.dumps({"gc": {"artifacts_days": 7}}), encoding="utf-8")
     done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
     lines = tools_lines(home, AGENT_DIRS[0])
-    check("a re-install with no mcp section renders the plain list",
-          done.returncode == 0 and lines["reviewer-adversarial.md"] == "tools: Read, Grep, Glob"
-          and lines["crew-pr-resolver.md"] == "tools: Read, Grep, Glob, Bash" and sorted(lines) == templated, lines)
+    check("a re-install with no mcp section renders the read server alone",
+          done.returncode == 0 and lines["reviewer-adversarial.md"] == "tools: Read, Grep, Glob, mcp__crew__*"
+          and lines["crew-pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__crew__*" and sorted(lines) == templated, lines)
+    servers = json.loads((home / ".claude.json").read_text())["mcpServers"]
+    check("install registers both servers; no rendered agent is granted crew-ops",
+          sorted(servers) == ["crew", "crew-ops"] and servers["crew-ops"]["args"] == ["crew-ops"]
+          and not any("crew-ops" in line for line in lines.values()), (servers, lines))
     done = subprocess.run(["bash", str(INSTALL), "--uninstall"], capture_output=True, text=True, env=env)
-    check("uninstall removes the rendered files", done.returncode == 0 and not any((home / d).exists() for d in AGENT_DIRS),
-          done.stdout[-600:])
+    check("uninstall removes the rendered files and the servers (a config holding nothing else goes)",
+          done.returncode == 0 and not any((home / d).exists() for d in AGENT_DIRS) and not (home / ".claude.json").exists(), done.stdout[-600:])
+
+
+def test_codex_servers_are_replaced_and_removed_by_header(tmp: Path) -> None:
+    """A changed registration and a user's own `[mcp_servers.crew]` are both replaced whole; uninstall removes our
+    tables by header and keeps every other table."""
+    from crew.harness.harness_install import registered, set_servers
+
+    config = tmp / "config.toml"
+    config.write_text('model = "m"\n\n[mcp_servers.crew]\ncommand = "old"\nargs = ["x"]\nenv = { A = "1" }\n\n[mcp_servers.docs]\ncommand = "d"\n')
+    servers = {"crew": {"command": "/py", "args": ["crew"]}, "crew-ops": {"command": "/py", "args": ["crew-ops"]}}
+    assert set_servers(config, servers) and registered(config) == {**servers, "docs": {"command": "d"}}
+    changed = {name: {**server, "command": "/new"} for name, server in servers.items()}
+    assert set_servers(config, changed) and not set_servers(config, changed) and registered(config) == {**changed, "docs": {"command": "d"}}
+    assert set_servers(config, changed, remove=True) and registered(config) == {"docs": {"command": "d"}}
+    assert config.read_text().startswith('model = "m"\n\n[mcp_servers.docs]')
 
 
 def test_render_rules(tmp: Path) -> None:

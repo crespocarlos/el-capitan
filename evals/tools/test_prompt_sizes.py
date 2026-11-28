@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 from cli_runner import run as cli
@@ -19,7 +20,7 @@ from crew.core.task.task_guidance import collect  # noqa: E402
 from crew.core.task.task_guidance_kinds import KINDS, RECOVERY, narrow  # noqa: E402
 from crew.core.task.task_prepare import guidance_for  # noqa: E402
 
-FINDINGS = TOOLS / "tools" / "crew_review_findings.py"
+STATS = ROOT / "scripts" / "dev" / "dispatch_stats.py"
 CONTEXT = TOOLS / "tools" / "crew_tool.py"
 CONVENTIONS = ("# Repo\n\nintro\n\n## Conventions\n\n### Frontend\nui rules\n\n"
                "### Node\nMigrations are expand-only.\n\n## Hooks\nA hook exits 2 with one stderr line.\n\n"
@@ -88,15 +89,19 @@ def test_builder_paths_skip_an_ambiguous_basename_and_fall_back_to_the_root(tmp:
     assert shown.returncode == 0 and "AGENTS.md" in " ".join(json.loads(shown.stdout)["data"]["files"]), shown
 
 
+def stats(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(STATS), *args], capture_output=True, text=True)
+
+
 def test_dispatch_bytes_reports_size_guidance_and_the_shared_prefix(tmp: Path) -> None:
     head, guidance = "shared head\n" * 10, '<guidance kind="x" cap="1">\n## From\n</guidance>\n'
     for name in ("adversarial", "architecture"):
         (tmp / f"{name}.in.md").write_text(f"{head}{name}\n{guidance}")
-    done = cli(FINDINGS, "dispatch-bytes", str(tmp), "--json")
+    done = stats("dispatch-bytes", str(tmp), "--json")
     result = json.loads(done.stdout)
     assert result["shared_prefix"] == len(head) + 1, result  # the names share their first letter
     assert [row["guidance"] for row in result["rows"]] == [len(guidance)] * 2
-    assert cli(FINDINGS, "dispatch-bytes", str(tmp / "empty")).returncode == 1
+    assert stats("dispatch-bytes", str(tmp / "empty")).returncode == 1
 
 
 def end(at: str, persona: str, ident: str, started: str, first_read: int) -> str:
@@ -116,10 +121,9 @@ def test_cache_report_counts_one_run_against_the_first_personas_own_cache_read(t
         "[2026-11-28T10:04:00Z] METRIC: review run=20261128110000 in_bytes=1 shared_prefix=92719 mapped=0",
     ]
     (tmp / "PROGRESS.md").write_text("\n".join(lines) + "\n")
-    result = json.loads(cli(FINDINGS, "cache-report", "--task-dir", str(tmp), "--json").stdout)
+    result = json.loads(stats("cache-report", "--task-dir", str(tmp), "--json").stdout)
     assert [row["persona"] for row in result["agents"]] == ["adversarial", "architecture"], "this run's lenses only"
     assert (result["baseline"], [row["above_baseline"] for row in result["agents"]]) == (2893, [0, 0])
     assert result["wall_s"] == 170 and "bar_met" not in result, result
-    earlier = json.loads(cli(FINDINGS, "cache-report", "--task-dir", str(tmp), "--run", "20261128100000",
-                             "--json").stdout)
+    earlier = json.loads(stats("cache-report", "--task-dir", str(tmp), "--run", "20261128100000", "--json").stdout)
     assert [row["started"] for row in earlier["agents"]] == ["2026-11-28T08:59:00Z"], "its window ends at its line"

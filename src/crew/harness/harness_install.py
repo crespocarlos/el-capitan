@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -76,6 +77,44 @@ def add_tokens(path: Path, tokens: list[str]) -> None:
         if missing := [token for token in tokens if token not in deny]:
             deny.extend(missing)
             atomic_write(path, json.dumps(data, indent=2) + "\n")
+
+
+def registered(path: Path) -> dict:
+    """The MCP servers a harness's own config registers: JSON `mcpServers`, TOML `[mcp_servers.<name>]`."""
+    if not path.is_file():
+        return {}
+    if path.suffix == ".toml":
+        import tomllib
+
+        return tomllib.loads(path.read_text(encoding="utf-8")).get("mcp_servers", {})
+    return json.loads(path.read_text(encoding="utf-8")).get("mcpServers", {})
+
+
+def set_servers(path: Path, servers: dict, remove: bool = False) -> bool:
+    """Register (with `remove`, unregister) el-capitan's servers in a harness's config, keeping every other entry;
+    True when the file changed. A TOML table is el-capitan's by its header, up to the next header."""
+    have, wanted = registered(path), {} if remove else servers
+    if all(have.get(name) == wanted.get(name) for name in servers):
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.suffix == ".toml":
+        names = "|".join(re.escape(name) for name in servers)
+        ours = re.compile(rf'^\[mcp_servers\.("?)(?:{names})\1\][ \t]*$.*?(?=^\[|\Z)', re.M | re.S)
+        tables = [f"[mcp_servers.{json.dumps(name)}]\ncommand = {json.dumps(s['command'])}\nargs = {json.dumps(s['args'])}" for name, s in wanted.items()]
+        kept = ours.sub("", path.read_text(encoding="utf-8") if path.is_file() else "").strip("\n")
+        text = "\n\n".join(part for part in [kept, *tables] if part) + "\n"
+    else:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        table = data.setdefault("mcpServers", {})
+        for name in servers:
+            table.pop(name, None)
+        table.update(wanted)
+        text = "" if data == {"mcpServers": {}} else json.dumps(data, indent=2) + "\n"
+    if text.strip():
+        atomic_write(path, text)
+    else:  # nothing but el-capitan's servers was there: uninstall leaves no file install made
+        path.unlink()
+    return True
 
 
 def write(rel: str, kind: str, value: str, home: Path, ours: bool, roots: set[str], created: list[str]) -> str | None:
@@ -182,6 +221,8 @@ def apply(checkout: Path, home: Path, dry_run: bool = False) -> list[str]:
     for rel, (kind, value) in sorted(wanted.items()):
         if kind == "deny":
             add_tokens(home / rel, json.loads(value))
+        elif kind == "servers":
+            set_servers(home / rel, json.loads(value))
         elif kind in ("link", "file"):
             line = write(rel, kind, value, home, rel in recorded, roots, created)
             if line:
@@ -220,6 +261,8 @@ def diff(checkout: Path, home: Path) -> list[str]:
             problems.append(f"~/{rel} is not a link to {value}")
         elif kind == "file" and not (path.is_file() and path.read_text(encoding="utf-8") == value):
             problems.append(f"~/{rel} differs from its render")
+        elif kind == "servers" and any(registered(path).get(name) != server for name, server in json.loads(value).items()):
+            problems.append(f"~/{rel} does not register el-capitan's MCP servers (crew, crew-ops) as rendered")
     stale = sorted(set(load(home).get("rendered", [])) - set(wanted))
     return problems + [f"~/{rel} is installed but no adapter renders it" for rel in stale]
 

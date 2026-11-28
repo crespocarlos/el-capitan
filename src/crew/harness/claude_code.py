@@ -87,9 +87,10 @@ def hooks(checkout: Path, harness: str = ID) -> dict:
 
 def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     """Every file this harness reads, relative to HOME: the settings fragment install merges into each config dir
-    (`merge`), the rules the imports name, the agents and the skills."""
+    (`merge`), the user-scope MCP servers (`servers`, in ~/.claude.json), the rules the imports name, the agents and the
+    skills."""
     fragment = {"permissions": adapters.manifest(ID)["permissions"], "hooks": hooks(checkout)}
-    found = {".claude/settings.json": ("merge", json.dumps(fragment, indent=2) + "\n")}
+    found = {".claude/settings.json": ("merge", json.dumps(fragment, indent=2) + "\n"), ".claude.json": ("servers", adapters.crew_servers(home))}
     found.update({f".claude/el-capitan/{rule.stem}.md": ("link", str(rule)) for rule in adapters.rules(checkout)})
     found.update(adapters.agent_entries(checkout, home, AGENTS))
     found.update({f".claude/skills/{skill.name}": ("link", str(skill)) for skill in adapters.skills(checkout)})

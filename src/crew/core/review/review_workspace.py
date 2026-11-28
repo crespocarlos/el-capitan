@@ -7,11 +7,9 @@ file records `None`, which equals only `None`.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
-import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -93,20 +91,6 @@ def claim(path: Path, mode: str, repo: str | None, task_dir: str | None) -> None
     }
     (path / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     record_task_review(task_dir, path, mode)
-
-
-def report(path: Path, task_dir: str | None) -> int:
-    """Print the chosen path, and say so on stderr when it is not the task directory.
-
-    The fallback is not an error, but a silent switch would hide why a later `crew commit` cannot
-    find the review, so the reason goes to stderr where it stays out of a `$(...)` capture.
-    """
-    print(path)
-    if task_dir and str(path).startswith(str(task_dir)):
-        return 0
-    reason = "PR review uses a temp directory" if task_dir is None or task_dir == "" else (f"{task_dir} is not writable in this sandbox")
-    print(f"review-dir: using {path} ({reason})", file=sys.stderr)
-    return 0
 
 
 def cleanup_stale(base: Path, keep: Path, limit: int = 10) -> list[Path]:
@@ -261,25 +245,3 @@ def _header_new_path(line: str) -> str:
     from crew.core.review.review_parse import header_paths
 
     return header_paths(line)[1]
-
-
-def prior_review(args: argparse.Namespace) -> int:
-    """The `prior-review` subcommand: write this run's manifest, print what the previous round covered.
-
-    One JSON object: `prior` (the earlier run directory, or null on a first review), `unchanged` (files
-    whose bytes match what that round saw) and `files`; a first review is a success.
-    """
-    review_dir = args.review_dir.resolve()
-    previous = prior_review_dir(review_dir)
-    current = manifest(args.repo.resolve(), args.paths)
-    kept = (read(review_dir) or {}).get("personas")
-    write(review_dir, {**current, **({"personas": kept} if kept else {})})
-    unchanged = set()
-    if previous is not None:
-        earlier = read(previous)
-        if earlier is not None:
-            unchanged = unchanged_since(args.repo.resolve(), current, earlier)
-    print(
-        json.dumps({"prior": str(previous) if previous is not None else None, "unchanged": sorted(unchanged), "files": len(current["files"])}, sort_keys=True)
-    )
-    return 0

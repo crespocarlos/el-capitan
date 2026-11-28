@@ -37,10 +37,12 @@ def prefix_rules() -> str:
 
 
 def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
-    """The agents (an inline orchestrator is not one), the skills, the forbidden prefixes and the hooks."""
+    """The agents (an inline orchestrator is not one), the skills, the forbidden prefixes, the hooks and the MCP
+    servers (`[mcp_servers]` tables in ~/.codex/config.toml)."""
     sandbox = adapters.manifest(ID)["sandbox"]
     hooks = json.dumps({"hooks": claude_code.hooks(checkout, ID)}, indent=2) + "\n"
     found = {".codex/rules/el-capitan.rules": ("file", prefix_rules()), ".codex/hooks.json": ("file", hooks)}
+    found[".codex/config.toml"] = ("servers", adapters.crew_servers(home))
     for agent in adapters.agents(checkout):
         kind = adapters.access(agent)
         if kind in sandbox:

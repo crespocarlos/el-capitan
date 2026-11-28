@@ -27,25 +27,17 @@ def flag(option: str, value: object) -> list[str]:
     return [option, str(value)] if value not in (None, "") else []
 
 
-def read_argv(command: str, args: argparse.Namespace) -> list[str]:
-    """The exact `gh` argv for one read.
-
-    gh takes the PR and issue numbers positionally and `--repo` as its scope flag, so the argv mirrors
-    that rather than inventing options gh does not have. An absent `--repo` or number lets gh resolve
-    the current checkout, which is how a prompt asks about its own branch.
-    """
-    repo = flag("--repo", args.repo)
-    number = [str(args.pr)] if getattr(args, "pr", None) is not None else []
+def read_argv(command: str, repo: str | None, pr: int | None, number: int = 0, fields: list[str] | None = None, name_only: bool = False) -> list[str]:
+    """The exact `gh` argv for one read; an absent repo or number lets gh resolve the current checkout."""
+    scope, numbered = flag("--repo", repo), [str(pr)] if pr is not None else []
     if command == "diff":
-        argv = ["pr", "diff", *number, *repo]
-        return [*argv, "--name-only"] if args.name_only else argv
-    fields = ",".join(gh_fields(args.field))
-    if command == "repo":
-        # `gh repo view` takes the repository positionally and has no `--repo` flag.
-        return ["repo", "view", *([str(args.repo)] if args.repo else []), "--json", fields]
+        return ["pr", "diff", *numbered, *scope, *(["--name-only"] if name_only else [])]
+    names = ",".join(gh_fields(fields or []))
+    if command == "repo":  # `gh repo view` takes the repository positionally and has no `--repo` flag
+        return ["repo", "view", *([str(repo)] if repo else []), "--json", names]
     if command == "issue":
-        return ["issue", "view", str(args.number), *repo, "--json", fields]
-    return ["pr", "view", *number, *repo, "--json", fields]
+        return ["issue", "view", str(number), *scope, "--json", names]
+    return ["pr", "view", *numbered, *scope, "--json", names]
 
 
 def add_read_parser(commands: argparse._SubParsersAction, name: str) -> argparse.ArgumentParser:
