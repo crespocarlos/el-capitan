@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from crew.core.review.assemble_inputs import (
     CONSUMER_LENSES,
     PERSONAS,
     PRIMARY_KINDS,
+    RunConfig,
     changed_paths,
     check_inputs,
     common,
@@ -25,7 +26,6 @@ from crew.core.review.assemble_inputs import (
     prior_section,
     questions_block,
     read_artifact,
-    read_config,
     reading_map,
 )
 from crew.core.review.review_parse import HUNK_HEADER
@@ -34,8 +34,8 @@ from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.core.task.task_verify_report import capped
 from crew.lib.errors import ToolError
 from crew.lib.git import GitError, blob_at, rev_parse
+from crew.lib.markdown import Section, render
 
-DIFF_HEADING = "\n---\n\n# Diff (package.diff — every non-generated hunk)\n\n```diff\n"
 SLICED = ("product-flow", "code-quality")
 DEFINES = re.compile(
     r"\b(?:def|class|function|const|let|var|interface|type|enum|fn|func|struct|trait)"
@@ -43,95 +43,67 @@ DEFINES = re.compile(
 )
 MIN_NAME = 4
 SCHEMA_VERSION = 1  # of the `personas` record in manifest.json
+CLAIMS_SHOWN = 20  # the builder's unverified claims a package carries before pointing at REPORT.md
+PROMPT_TIER = (
+    "The diff above shows what changed; these are the same files with the changed lines elided and every unchanged "
+    "line kept, because a rule collides with the text around it rather than with itself. Line numbers prefix every "
+    "kept line, so an anchor resolves against the file; an elided range is marked with the lines it stands for.\n\n"
+)
 
 
-def unverified_block(report: str | None) -> str:
-    """The builder's unverified claims from REPORT.md (config key `report`); '' when absent or unreadable."""
-    try:
-        text = Path(report).read_text(encoding="utf-8") if report else ""
-    except OSError:
-        return ""
-    lines = capped(text, 20)
-    return "\n".join(lines) + "\n" if lines else ""
+@dataclass
+class Narrowed:
+    """What a persona's package left out or sent whole: the guidance report, the prompt files no elision was safe for."""
+
+    guidance: dict
+    whole: list[str] = field(default_factory=list)
 
 
-def tail(persona: str, review_dir: Path, config: dict) -> tuple[list[str], dict]:
-    """The per-persona material that follows the diff: everything a lens reads alone."""
-    parts: list[str] = []
-    report: dict = {"whole": [], "guidance": {}}
-    if config.get("size_gate"):
-        parts += ["\n---\n\n# Size gate\n\n", config["size_gate"].rstrip() + "\n"]
-    claims = unverified_block(config.get("report"))
-    if claims:
-        parts += ["\n---\n\n## Builder's unverified claims (from REPORT.md)\n\n", claims]
-    spec_path = review_dir / f"spec.{persona}.md"
-    if spec_path.is_file():
-        parts += ["\n---\n\n## Spec\n\n", spec_path.read_text(encoding="utf-8"), "\n"]
-    layers_path = review_dir / "layers.json"
-    if layers_path.is_file():
-        layers = read_artifact(layers_path, "the layer map").get("layers") or []
-        parts += ["\n---\n\n", reading_map(persona, layers), "\n"]
-    guidance, guidance_report = guidance_block(review_dir, persona, config)
-    if guidance:
-        parts += ["\n---\n\n# Repository guidance\n\n", guidance]
-    report["guidance"] = guidance_report
-    prior = config.get("prior_review_dir")
-    if prior:
-        block = prior_section(Path(prior))
-        if block:
-            parts += ["\n---\n\n", block]
-    return parts, report
+def text_of(path: Path, end: str = "") -> str:
+    return path.read_text(encoding="utf-8") + end if path.is_file() else ""
 
 
-def extras(persona: str, config: dict, diff: str, hunks_json: dict | None, report: dict) -> list[str]:
-    """The consumer excerpts and prompt tier, which read the repository rather than the run."""
-    parts: list[str] = []
-    repo = Path(config.get("repo") or ".").resolve()
-    consumers = config.get("consumers") or []
-    if persona in CONSUMER_LENSES and consumers:
-        parts += ["\n---\n\n# Consumers of the changed contracts (unchanged files)\n\n"]
-        for path, start, end, label in consumers:
-            parts.append(excerpt(repo, path, start, end, label))
-    prompt_files = config.get("prompt_files") or []
-    if persona == "prompt-quality" and prompt_files:
-        parts += [
-            "\n---\n\n# Prompt tier: complete changed prompt and contract files\n\n",
-            "The diff above shows what changed; these are the same files with the changed lines "
-            "elided and every unchanged line kept, because a rule collides with the text around it "
-            "rather than with itself. Line numbers prefix every kept line, so an anchor resolves "
-            "against the file; an elided range is marked with the lines it stands for.\n\n",
-        ]
-        for path in prompt_files:
-            block, elided = full_file(repo, path, diff, hunks_json)
-            parts.append(block)
-            if not elided:
-                report["whole"].append(path)
-    return parts
+def prompt_tier(repo: Path, files: list[str], diff: str, hunks_json: dict | None, narrowed: Narrowed) -> str:
+    """The changed prompt files with what the diff already quotes elided; one sent whole is recorded."""
+    blocks = []
+    for path in files:
+        block, elided = full_file(repo, path, diff, hunks_json)
+        blocks.append(block)
+        narrowed.whole += [] if elided else [path]
+    return PROMPT_TIER + "".join(blocks) if blocks else ""
 
 
-def build(persona: str, review_dir: Path, config: dict, shared: str, hunks_json: dict | None, sliced: dict | None = None) -> tuple[str, dict]:
-    """One persona's package and what was narrowed or elided; `sliced` narrows this lens's diff.
+def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks_json: dict | None, narrowed: Narrowed) -> list[Section]:
+    """Everything after the diff, in the order a lens reads it: what the run decided, then what it read from the repo."""
+    repo, prior = Path(config.repo or ".").resolve(), config.prior_review_dir
+    claims = capped(text_of(Path(config.report)), CLAIMS_SHOWN) if config.report else []
+    layers = read_artifact(review_dir / "layers.json", "the layer map").get("layers") or [] if (review_dir / "layers.json").is_file() else None
+    consumers = [excerpt(repo, *consumer) for consumer in config.consumers] if persona in CONSUMER_LENSES else []
+    prompts = config.prompt_files if persona == "prompt-quality" else []
+    guidance, narrowed.guidance = guidance_block(review_dir, persona, config)
+    return [
+        Section("# Size gate", config.size_gate.rstrip() + "\n" if config.size_gate else ""),
+        Section("## Builder's unverified claims (from REPORT.md)", "\n".join(claims) + "\n" if claims else ""),
+        Section("## Spec", text_of(review_dir / f"spec.{persona}.md", "\n")),
+        Section("", reading_map(persona, layers) + "\n" if layers is not None else ""),
+        Section("# Repository guidance", guidance),
+        Section("", prior_section(Path(prior)) if prior else ""),
+        Section("# Consumers of the changed contracts (unchanged files)", "".join(consumers)),
+        Section("# Prompt tier: complete changed prompt and contract files", prompt_tier(repo, prompts, diff, hunks_json, narrowed)),
+        Section("", questions_block(persona, config)),
+    ]
 
-    The diff is read once, so the prompt tier decides elision on the same bytes the package quotes.
-    """
+
+def build(persona: str, review_dir: Path, config: RunConfig, shared: str, hunks_json: dict | None, sliced: dict | None = None) -> tuple[str, Narrowed]:
+    """One persona's package and what was narrowed or elided; `sliced` narrows this lens's diff. The diff is read
+    once, so the prompt tier decides elision on the same bytes the package quotes."""
     diff = (review_dir / "package.diff").read_text(encoding="utf-8")
-    shown = diff if sliced is None else sliced["text"]
-    heading = (
-        DIFF_HEADING
-        if sliced is None
-        else DIFF_HEADING.replace(
-            "every non-generated hunk",
-            f"sliced to {sliced['files']} of {sliced['of']} files for this lens; the rest are with the lenses that read the whole diff",
-        )
-    )
-    parts = [shared, heading, shown, "\n```\n"]
-    tail_parts, report = tail(persona, review_dir, config)
-    parts += tail_parts
-    parts += extras(persona, config, diff, hunks_json, report)
-    asked = questions_block(persona, config)
-    if asked:
-        parts += ["\n---\n\n", asked]
-    return "".join(parts), report
+    scope = "every non-generated hunk"
+    if sliced is not None:
+        scope = f"sliced to {sliced['files']} of {sliced['of']} files for this lens; the rest are with the lenses that read the whole diff"
+    shown, narrowed = diff if sliced is None else sliced["text"], Narrowed({})
+    after = sections(persona, review_dir, config, diff, hunks_json, narrowed)
+    return shared + render([Section(f"# Diff (package.diff — {scope})", f"```diff\n{shown}\n```\n"), *after]), narrowed
 
 
 def write_packages(review_dir: Path, assembled: list[tuple]) -> list[str]:
@@ -139,19 +111,15 @@ def write_packages(review_dir: Path, assembled: list[tuple]) -> list[str]:
     lines = []
     for persona, content, report in assembled:
         (review_dir / f"{persona}.in.md").write_text(content, encoding="utf-8")
-        guidance_report = report["guidance"]
-        narrowed = sum(len(v) for v in guidance_report["dropped"].values())
-        notes = []
-        if narrowed:
-            # Said, never silent: a lens given the wrong sections loses a rule silently.
-            notes.append(
-                f"guidance narrowed, {narrowed} section(s) dropped: "
-                + "; ".join(f"{p.split('/')[-1]}: {', '.join(v)}" for p, v in guidance_report["dropped"].items() if v)
-            )
-        if guidance_report.get("note"):
-            notes.append(guidance_report["note"])
-        if report["whole"]:
-            notes.append("prompt files sent whole (elision unsafe): " + ", ".join(p.split("/")[-1] for p in report["whole"]))
+        dropped = report.guidance["dropped"]
+        count = sum(len(v) for v in dropped.values())
+        sections_dropped = "; ".join(f"{p.split('/')[-1]}: {', '.join(v)}" for p, v in dropped.items() if v)
+        notes = [
+            f"guidance narrowed, {count} section(s) dropped: {sections_dropped}" if count else "",
+            report.guidance.get("note") or "",
+            "prompt files sent whole (elision unsafe): " + ", ".join(p.split("/")[-1] for p in report.whole) if report.whole else "",
+        ]
+        notes = [note for note in notes if note]
         lines.append(f"{persona:<15} {len(content):>7} bytes" + (f"  [{' | '.join(notes)}]" if notes else ""))
     return lines
 
@@ -315,12 +283,12 @@ def layers_of(review_dir: Path) -> list[dict]:
     return (read_artifact(path, "the layer map").get("layers") or []) if path.is_file() else []
 
 
-def assemble_run(review_dir: Path, config: dict, hunks_json: dict | None) -> tuple[list[tuple], dict, dict, str]:
+def assemble_run(review_dir: Path, config: RunConfig, hunks_json: dict | None) -> tuple[list[tuple], dict, dict, str]:
     """`(assembled, skipped, sliced, note)`; nothing is written."""
     diff = (review_dir / "package.diff").read_text(encoding="utf-8")
     packaged, skipped = decide(PERSONAS, diff, config)
     sliced, note = ({}, "")
-    if config.get("slice") is True:
+    if config.slice:
         sliced, note = plan(layers_of(review_dir), hunks_json, diff, packaged)
     head = common(review_dir, config)
     assembled = []
@@ -333,35 +301,22 @@ def assemble_run(review_dir: Path, config: dict, hunks_json: dict | None) -> tup
     return assembled, skipped, sliced, note
 
 
-@dataclass
-class Dispatched:
-    """The persona packages written, and the size, skip and slice lines."""
-
-    packages: list[str]
-    sizes: list[str]
-
-
-def review_dispatch(review_dir: Path) -> Dispatched:
-    """Assemble one reviewer package per persona from the review directory's artifacts and `assemble.json`.
-
-    Args:
-        review_dir: the review run's directory (`<task>/review/<timestamp>`)
-    """
-    review_dir = review_dir.resolve()
+def assemble(review_dir: Path, config: RunConfig) -> tuple[list, list[str]]:
+    """Every persona's package written, with PR-head excerpts appended when the run has them (pr-mode.md), and the
+    size, skip and slice lines; `ToolError` when an input is missing or a `TODO(prepare)` is left."""
+    check_inputs(review_dir, config)
     try:
-        config = read_config(review_dir)
-        problem = check_inputs(review_dir, config)
-        if problem:
-            raise ValueError(problem)
         hunks_path = review_dir / "hunks.json"
         assembled, skipped, sliced, note = assemble_run(review_dir, config, read_artifact(hunks_path, "the hunk index") if hunks_path.is_file() else None)
     except ValueError as error:
         raise ToolError("review", str(error), "assemble", exit=2) from error
+    extra = render([Section("## PR-head excerpts", text_of(review_dir / "head-excerpts.md"))])
+    assembled = [(persona, content + extra, rest) for persona, content, rest in assembled]
     lines = write_packages(review_dir, assembled)
     sizes = {persona: len(content) for persona, content, _ in assembled}
     lines += size_report(sizes, max(sizes.values(), default=0), skipped, sliced) + ([f"slice: {note}"] if note else [])
-    record(review_dir, sizes, skipped, sliced)
-    return Dispatched(sorted(str(path) for path in review_dir.glob("*.in.md")), lines)
+    record(review_dir, sizes, skipped, sliced, bool(config.questions))
+    return assembled, lines
 
 
 def size_report(sizes: dict[str, int], full: int, skipped: dict[str, str], sliced: dict[str, dict]) -> list[str]:
@@ -378,7 +333,7 @@ def size_report(sizes: dict[str, int], full: int, skipped: dict[str, str], slice
     return lines
 
 
-def record(review_dir: Path, sizes: dict[str, int], skipped: dict[str, str], sliced: dict[str, dict]) -> Path:
+def record(review_dir: Path, sizes: dict[str, int], skipped: dict[str, str], sliced: dict[str, dict], asked: bool) -> Path:
     """Merge the decisions and sizes into `manifest.json`, keeping whatever the manifest already holds."""
     target = review_dir / MANIFEST_FILE
     try:
@@ -393,7 +348,7 @@ def record(review_dir: Path, sizes: dict[str, int], skipped: dict[str, str], sli
         "bytes": sizes,
         "skipped": [{"persona": p, "reason": r} for p, r in sorted(skipped.items())],
         "sliced": {p: {"files": n["files"], "of": n["of"], "closure": n["closure"]} for p, n in sliced.items()},
-        QUESTIONS_STAMP: True,  # these packages are held to the questions rule by `check-packages`
+        QUESTIONS_STAMP: asked,  # a prepared run's packages are held to the questions rule at dispatch
     }
     target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return target

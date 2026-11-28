@@ -15,6 +15,10 @@ from pathlib import Path
 
 import pytest
 from cli_runner import run as cli
+from task_fixture import ANSWERED
+
+from crew.core.review.review_findings import read_findings
+from crew.core.review.review_report import Persist, Persisted, persist_review
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
@@ -51,19 +55,16 @@ def review_dir(tmp: Path) -> Path:
     directory = tmp / "task" / "review" / "ts"
     directory.mkdir(parents=True)
     (directory / "adversarial.in.md").write_text("in")
-    (directory / "adversarial.out.md").write_text("### Findings: none\n")
+    (directory / "adversarial.out.md").write_text(ANSWERED)
     return directory
 
 
-def persist(tmp: Path, payload: list[dict], report_text: str = "## Verdict: PASS\n", *flags: str):
+def persist(tmp: Path, payload: list[dict], report_text: str = "## Verdict: PASS\n") -> Persisted:
     directory = review_dir(tmp) if not (tmp / "task" / "review" / "ts").exists() else (
         tmp / "task" / "review" / "ts")
-    (tmp / "report.md").write_text(report_text)
     findings = tmp / "findings.json"
     findings.write_text(json.dumps(payload))
-    return run("persist", "--review-dir", str(directory), "--report", str(tmp / "report.md"),
-               "--findings", str(findings), "--mode", "changes", "--files", "a.ts",
-               "--personas", "adversarial", *flags)
+    return persist_review(Persist(directory, report_text, read_findings(findings), "changes", ["a.ts"], ["adversarial"]))
 
 
 # --- the field and its gate -------------------------------------------------
@@ -71,11 +72,11 @@ def persist(tmp: Path, payload: list[dict], report_text: str = "## Verdict: PASS
 
 def test_a_finding_with_no_confidence_is_rejected_naming_every_band(tmp: Path) -> None:
     """Absence is refused at persist, and the message is the remedy: every band, with its anchor."""
-    result = persist(tmp, [base(confidence=None)], "## Verdict: PASS\n")
-    assert result.returncode == 2, result.stdout
-    assert "has no confidence" in result.stderr, result.stderr
+    with pytest.raises(ValueError) as refused:
+        persist(tmp, [base(confidence=None)], "## Verdict: PASS\n")
+    assert "has no confidence" in str(refused.value)
     for score, name in BANDS.items():
-        assert f"{score} {name}" in result.stderr, f"the rejection must name {score} {name}: {result.stderr}"
+        assert f"{score} {name}" in str(refused.value), f"the rejection must name {score} {name}"
     assert not (tmp / "task" / "REVIEW.md").exists(), "a rejected run writes no report"
 
 
@@ -160,12 +161,10 @@ def test_a_routed_finding_keeps_its_original_score(tmp: Path) -> None:
               "reason": "whether the guard fires before the retry is unread"}
     listed = ("## Review: changes\n\n1. [needs more info · 2] **`a.ts — line 9`**"
               " — Retry loop may double-fire\n\nprobe: skipped no-runtime: no runner here\n\nVerdict: PASS\n")
-    result = persist(tmp, [routed], listed)
-    assert result.returncode == 0, result.stderr
+    persist(tmp, [routed], listed)
     written = (tmp / "task" / "review" / "ts" / "REVIEW.md").read_text()
     assert "[needs more info · 2]" in written, written
     # And the routed finding is not a raise, so it needs no `confidence_from`.
-    assert persist(tmp, [routed], listed).returncode == 0
     stored = json.loads(normalize(tmp, [routed]).stdout)["findings"][0]
     assert stored["confidence"] == 2 and "confidence_from" not in stored, stored
 
@@ -215,7 +214,7 @@ def test_a_deferred_finding_is_not_appended_twice_across_a_score_change(tmp: Pat
                     validation=None, confidence=2)
     raised = {**deferred, "confidence": 4, "confidence_from": 2,
               "validation": "read a.ts:1-9; the guard is absent"}
-    assert persist(tmp, [raised], "## Review: changes\n").returncode == 0
+    persist(tmp, [raised], "## Review: changes\n")
     lines = (tmp / "task" / "DEFERRED.md").read_text().splitlines()
     assert len(lines) == 1, lines
     assert "[attention · 4]" not in lines[0], "the legacy line is left as written, not rewritten"
@@ -255,8 +254,7 @@ def test_the_deferred_line_and_the_coverage_table_carry_the_score(tmp: Path) -> 
                base(title="Old bug", label="attention", disposition="defer", confidence=3,
                     verified=None, evidence=None, validation=None, file=None, line=None)]
     listed = ("## Review: changes\n\n1. [attention · 5] **`a.ts:3`** — Guard missing\n")
-    result = persist(tmp, payload, listed)
-    assert result.returncode == 0, result.stderr
+    persist(tmp, payload, listed)
     written = (directory / "REVIEW.md").read_text()
     assert "[attention · 5] Guard missing" in written, written
     deferred = (tmp / "task" / "DEFERRED.md").read_text()

@@ -12,10 +12,14 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from cli_runner import run as cli
 from task_fixture import record_status
+
+from crew.core.review.review_flow import cap
+from crew.core.review.review_vocabulary import DISPOSITION, MAX_FINDINGS, Label
 
 ROOT = Path(__file__).resolve().parents[2]
 FINDINGS = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
@@ -104,6 +108,47 @@ def own_temp(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(tempfile, "tempdir", str(tmp / "t"))
 
 
+def reply(block: dict | None) -> str:
+    """A persona's reply: prose for people, then the crew-reply block (none: prose only)."""
+    return "Read src/a.py.\n" + (f"\n```crew-reply\n{json.dumps(block)}\n```\n" if block is not None else "")
+
+
+def finding(title: str, confidence: int, kind: str) -> dict:
+    return {"label": "attention", "title": title, "kind": kind, "confidence": confidence, "file": "src/a.py",
+            "line": 2, "evidence": "src/a.py:2", "validation": "line 2 reads B", "verified": True}
+
+
+def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
+    """The end of a review with stubbed personas: one answers, one replies without a block (unanswered), one scores
+    a finding too low to act on, so finish first returns the probe's prompt; the probe confirms it, and finish
+    persists a report holding both findings, the unanswered lens named."""
+    none = cli(TOOL, "review-finish", str(review), env=env, cwd=repo)
+    assert none.returncode != 0 and "no persona answered" in none.stderr and not (review / "REVIEW.md").exists(), none.stderr
+    assessment = {"word": "approve", "clause": "the change does what its title says"}
+    (review / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B is upper case", 4, "correctness")]}))
+    (review / "code-quality.out.md").write_text(reply(None))
+    (review / "prompt-quality.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B may be read twice", 2, "reliability")]}))
+    first = json.loads(cli(TOOL, "review-finish", str(review), "--json", env=env, cwd=repo).stdout)
+    assert first["ok"] and first["data"]["status"] == "probe" and "B may be read twice" in first["data"]["prompt"], first
+    assert (review / "code-quality.unanswered").is_file() and first["data"]["unanswered"] == ["code-quality"]
+    assert '"claim": 1' in first["data"]["prompt"]
+    probe = {"results": [{"claim": 1, "command": "python -c 'print(2)'", "observed": "2", "outcome": "confirmed"}], "tree": "clean"}
+    (review / "probe.out.md").write_text(reply(probe))
+    done = json.loads(cli(TOOL, "review-finish", str(review), "--json", env=env, cwd=repo).stdout)
+    assert done["ok"] and done["data"]["status"] == "done", done
+    report = done["data"]["report"]
+    assert "[attention · 4] — B is upper case" in report and "[attention · 4] — B may be read twice" in report, report
+    assert "code-quality (unanswered)" in report and "Verdict: INCOMPLETE" in report and done["data"]["verdict"] == "INCOMPLETE", report
+
+
+def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_finding() -> None:
+    assert set(DISPOSITION) == set(get_args(Label))
+    labels = ["blocking"] * (MAX_FINDINGS + 2) + ["attention"]
+    found = [{**finding(f"t{n}", 4, "correctness"), "label": label, "disposition": "patch"} for n, label in enumerate(labels)]
+    cap(found)
+    assert [f["disposition"] for f in found] == ["patch"] * (MAX_FINDINGS + 2) + ["dropped"]
+
+
 def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Path, monkeypatch) -> None:
     repo = repository(tmp)
     git(repo, "switch", "-qc", "feat/parent")
@@ -138,9 +183,12 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert refused.returncode == 2 and "pending: questions" in refused.stderr
     config["questions"] = {p: ["Does a question left unwritten stop assembly?", "Who reads src/a.py?"] for p in config["questions"]}
     (review / "assemble.json").write_text(json.dumps(config))
-    assert cli(TOOL, "review-dispatch", str(review), env=env).returncode == 0
-    personas = ["--personas", *config["selected"]]
-    assert cli(FINDINGS, "check-packages", "--review-dir", str(review), *personas, env=env).returncode == 0
+    sent = cli(TOOL, "review-dispatch", str(review), "--json", env=env)
+    assert sent.returncode == 0, sent.stdout
+    dispatched = json.loads(sent.stdout)["data"]["prompts"]
+    assert [p["agent"] for p in dispatched] == ["reviewer-adversarial", "reviewer-code-quality", "reviewer-prompt-quality"]
+    assert all(p["delivery"] == "inline" and p["prompt"].startswith(f"crew-review-out: {review} {p['persona']} ") for p in dispatched)
+    finish_with_stubbed_personas(review, env, repo)
     nothing = tmp / "clean"
     git(tmp, "clone", "-q", str(tmp / "origin.git"), str(nothing))
     empty = cli(TOOL, "review-prepare", "changes", env=env, cwd=nothing)
@@ -154,7 +202,7 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     task = tmp / "task"
     task.mkdir()
     (task / "SPEC.md").write_text("# Unrelated active task\n\n## Status\nIMPLEMENTING\n")
-    done = cli(TOOL, "review-prepare", "PR", "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), env=env, cwd=tmp)
+    done = cli(TOOL, "review-prepare", "pr", "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), env=env, cwd=tmp)
     assert done.returncode == 0, done.stderr
     review = Path(lines(done)[0])
     calls = [json.loads(line) for line in (tmp / "gh.log").read_text().splitlines()]
@@ -171,8 +219,7 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     (tmp / "gh.log").unlink()
     moved = cli(TOOL, "review-prepare", "pr", "--pr", "7", "--repo", "acme/widgets", env={**env, "GH_MOVE": "1"}, cwd=tmp)
     assert moved.returncode == 2 and "the PR moved" in moved.stderr
-    resolver = cli(ROOT / "src" / "crew" / "tools" / "crew_pr_actions.py", "head", "--pr", "7", "--repo",
-                   "acme/widgets", "--out", str(tmp / "resolver"), env=env, cwd=tmp)
+    resolver = cli(TOOL, "pr-read", "head", "--pr", "7", "--repo", "acme/widgets", "--out", str(tmp / "resolver"), env=env, cwd=tmp)
     assert resolver.returncode == 0 and (tmp / "resolver" / "files" / "index.json").is_file(), resolver.stderr
 
 

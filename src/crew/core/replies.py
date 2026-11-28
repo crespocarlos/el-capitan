@@ -1,0 +1,267 @@
+"""The structured reply every agent ends with: one fenced `crew-reply` block of JSON, validated against its kind.
+
+Each kind is a typed record below, and `parse` is generated from it: the fields, their types and closed sets, which
+are required (no default: a string non-empty), and no field the record does not name. The block must close the reply:
+a reply whose last fence is not a `crew-reply` block has none, however many earlier turns carried one (a Cursor reply
+can end with a summary of an earlier turn). Prose around the block is for people; tools read only the block.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import types
+import typing
+from dataclasses import dataclass, field
+from typing import Literal, get_args
+
+from crew.core.review.review_vocabulary import AssessmentWord, Kind, Label, Lens, ProbeOutcome
+from crew.lib.markdown import FENCED
+
+Score = Literal[1, 2, 3, 4, 5]
+BLOCK_INFO = "crew-reply"
+
+
+@dataclass
+class Assessment:
+    """A lens's judgement on the change as a whole, with the evidence for it."""
+
+    word: AssessmentWord
+    clause: str
+
+
+@dataclass
+class Finding:
+    """One reviewer finding: `file`/`line` its anchor, `evidence` the `path:line[@sha]` read, `validation` what that
+    read showed, `suggestion` an exact replacement for the anchored lines."""
+
+    label: Label
+    title: str
+    kind: Kind
+    confidence: Score
+    file: str
+    line: int
+    evidence: str
+    validation: str
+    verified: bool
+    comment: str = ""
+    suggestion: str = ""
+    hunks: list[str] = field(default_factory=list)
+    preexisting: bool = False
+
+
+@dataclass
+class Review:
+    """A reviewer persona: its assessment and its findings (`[]` is a complete review that found nothing)."""
+
+    assessment: Assessment
+    findings: list[Finding]
+
+
+@dataclass
+class CriticFinding:
+    severity: Literal["critical", "important", "consider"]
+    reference: str
+    summary: str
+    explanation: str
+    fix: str
+
+
+@dataclass
+class Critique:
+    """A spec critic: its verdict on the spec and at most five findings."""
+
+    verdict: Literal["proceed", "revisit", "blocked"]
+    findings: list[CriticFinding]
+
+
+@dataclass
+class Exploration:
+    """An explorer: its sections by heading, each a list of grounded items (`path:line` first); `{}` found nothing."""
+
+    sections: dict[str, list[str]]
+
+
+@dataclass
+class Layer:
+    id: str
+    kind: str
+    title: str
+    explainer: str
+    reviewFocus: str
+    hunks: list[str]
+    hunkNotes: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class LayerMap:
+    """`reviewer-layers`: every hunk id in exactly one layer, in reading order."""
+
+    layers: list[Layer]
+
+
+@dataclass
+class ProbeResult:
+    """One claim probed: its number in the prompt, the command run, what it printed, and the outcome (`unprobed` when
+    it could not run: `observed` names what stopped it)."""
+
+    claim: int
+    command: str
+    observed: str
+    outcome: ProbeOutcome
+
+
+@dataclass
+class Probe:
+    """`reviewer-probe`: one result per claim, and whether the tree is as it was (`dirty` lists what is left)."""
+
+    results: list[ProbeResult]
+    tree: Literal["clean", "did not restore"]
+    dirty: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Gate:
+    name: str
+    exit: int
+
+
+@dataclass
+class Claim:
+    claim: str
+    verify: str
+
+
+@dataclass
+class Tasks:
+    passed: int
+    total: int
+
+
+@dataclass
+class BuildReport:
+    """`crew-builder`: the tasks that passed, every gate's exit as `crew-verify.py` wrote it, the claims left to check."""
+
+    schema_version: Literal[1]
+    tasks: Tasks
+    gates: list[Gate]
+    unverified_claims: list[Claim]
+
+
+@dataclass
+class ThreadPlan:
+    """One review thread's decision: the ids to reply with, the verdict and its score, the edit and the exact reply."""
+
+    thread_id: str
+    comment_id: int
+    file: str
+    reviewer: str
+    verdict: Literal["apply", "adapt", "decide", "reject", "defer", "already addressed", "ask", "outdated"]
+    confidence: Score
+    reply: str
+    edit: str = ""
+
+
+@dataclass
+class ResolvePlan:
+    """`crew-pr-resolver`: one row per unresolved thread, outdated ones included."""
+
+    repo: str
+    pr: int
+    worktree: str
+    threads: list[ThreadPlan]
+
+
+KINDS: dict[str, type] = {
+    **dict.fromkeys(get_args(Lens), Review),
+    **dict.fromkeys(("explorer", "specwriter-explorer"), Exploration),
+    **dict.fromkeys(("specwriter-scope", "specwriter-adversarial"), Critique),
+    "layers": LayerMap,
+    "probe": Probe,
+    "crew-builder": BuildReport,
+    "crew-pr-resolver": ResolvePlan,
+}
+
+
+class ReplyError(ValueError):
+    """A reply with no valid block: `missing`, `malformed` (not JSON) or `invalid` (not its kind's record)."""
+
+    def __init__(self, reason: Literal["missing", "malformed", "invalid"], detail: str) -> None:
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
+
+
+def kind_of(agent: str) -> type:
+    """The record an agent's reply carries, by its name (`reviewer-` and a plugin prefix dropped); KeyError else."""
+    name = agent.rsplit(":", 1)[-1].strip().lower()
+    return KINDS[name if name in KINDS else name.removeprefix("reviewer-")]
+
+
+def record(kind: type, value: object, where: str) -> object:
+    """`value` as the dataclass `kind`: no unknown field, every required one present, a required text non-empty."""
+    if not isinstance(value, dict):
+        raise ReplyError("invalid", f"{where} must be an object")
+    fields, hints = {f.name: f for f in dataclasses.fields(kind)}, typing.get_type_hints(kind)
+    extra = sorted(set(value) - set(fields))
+    if extra:
+        raise ReplyError("invalid", f"{where} has no field {extra[0]!r} (fields: {', '.join(fields)})")
+    built = {}
+    for name, spec in fields.items():
+        required = spec.default is dataclasses.MISSING and spec.default_factory is dataclasses.MISSING
+        if name not in value:
+            if required:
+                raise ReplyError("invalid", f"{where}.{name} is missing")
+            continue
+        built[name] = build(hints[name], value[name], f"{where}.{name}")
+        if required and hints[name] is str and not built[name].strip():  # type: ignore[union-attr]
+            raise ReplyError("invalid", f"{where}.{name} is empty")
+    return kind(**built)
+
+
+def build(kind: object, value: object, where: str) -> object:
+    """`value` as an instance of the type `kind`, or ReplyError naming the first field that does not fit."""
+    origin, args = typing.get_origin(kind), typing.get_args(kind)
+    if isinstance(kind, type) and dataclasses.is_dataclass(kind):
+        return record(kind, value, where)
+    if origin is Literal:
+        if value not in args or isinstance(value, bool):
+            raise ReplyError("invalid", f"{where} is {value!r}, not one of {', '.join(map(repr, args))}")
+        return value
+    if origin in (typing.Union, types.UnionType):
+        return None if value is None and type(None) in args else build(next(a for a in args if a is not type(None)), value, where)
+    if origin is list:
+        if not isinstance(value, list):
+            raise ReplyError("invalid", f"{where} must be a list")
+        return [build(args[0], item, f"{where}[{index}]") for index, item in enumerate(value)]
+    if origin is dict:
+        if not isinstance(value, dict):
+            raise ReplyError("invalid", f"{where} must be an object")
+        return {str(key): build(args[1], item, f"{where}.{key}") for key, item in value.items()}
+    if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
+        raise ReplyError("invalid", f"{where} must be an integer")
+    if kind in (str, bool) and not isinstance(value, kind):  # type: ignore[arg-type]
+        raise ReplyError("invalid", f"{where} must be a {kind.__name__}")  # type: ignore[union-attr]
+    return value
+
+
+def parse(text: str, agent: str) -> typing.Any:
+    """The agent's record from the `crew-reply` block closing `text`, or ReplyError."""
+    blocks = list(FENCED.finditer(text))  # fences open at a line start only: a JSON string may quote the opener
+    last = blocks[-1] if blocks else None
+    if last is None or last.group(1).strip() != BLOCK_INFO or text[last.end() :].strip():
+        raise ReplyError("missing", f"the reply does not end with a ```{BLOCK_INFO} block")
+    try:
+        value = json.loads(last.group(2))
+    except ValueError as error:
+        raise ReplyError("malformed", f"the crew-reply block is not JSON ({error})") from None
+    kind = kind_of(agent)
+    return build(kind, value, kind.__name__)
+
+
+def problem(text: str, agent: str) -> str:
+    """Empty when `text` ends with a valid block for `agent`, else what is wrong."""
+    try:
+        parse(text, agent)
+    except ReplyError as error:
+        return str(error)
+    return ""

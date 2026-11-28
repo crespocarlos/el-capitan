@@ -13,17 +13,19 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from crew.core.review.review_models import Finding
-from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, PROBE, SPEC_AGENTS, canonical_personas, persona_outcome, verdict
+from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, PROBE, SPEC_AGENTS, Verdict, canonical_personas, persona_outcome
 from crew.lib.clock import utc_stamp
 from crew.lib.files import atomic_write
+from crew.lib.markdown import sections
 from crew.lib.next_steps import next_sentence
 
 CAP_NOTE = "The lenses were not independent agents, so the verdict is capped at WARN."
 
 
-def capped(verdict: str, degraded: bool) -> str:
+def capped(verdict: Verdict, degraded: bool) -> Verdict:
     """`WARN` for a degraded `PASS`; every other verdict, and every non-degraded one, unchanged."""
     return "WARN" if degraded and verdict == "PASS" else verdict
 
@@ -42,29 +44,8 @@ ASSESSMENT_HEADING = "### Assessment of the change"
 COVERAGE_HEADING = "### Coverage by layer"
 FILES_HEADING = "### Files reviewed"
 PROVENANCE_HEADING = "### Provenance"
-# What `persist` appends. A report must not carry any of them, or it renders twice.
-GENERATED_SECTIONS = (ASSESSMENT_HEADING, COVERAGE_HEADING, FILES_HEADING, PROVENANCE_HEADING)
-# A lens writes a sentence or three of reason. Past this the line is cut with its remainder reported,
-# so a reader skimming `REVIEW.md` gets every lens's judgement without paying for four long paragraphs.
+# A lens's reason past this many characters is cut, its remainder reported.
 CLAUSE_DISPLAY_MAX = 600
-
-
-def heading_lines(text: str) -> set[str]:
-    """The level-3 heading lines of a report, ignoring fenced blocks.
-
-    A finding may quote a heading verbatim (the contract requires quoting, not paraphrasing), and a
-    sub-heading such as `#### Files reviewed` is a different section. Only an exact level-3 heading
-    outside a fence means the caller wrote the generated section themselves.
-    """
-    headings: set[str] = set()
-    in_fence = False
-    for line in text.splitlines():
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-            continue
-        if not in_fence and line.startswith("### "):
-            headings.add(line.rstrip())
-    return headings
 
 
 def assessment_section(rows: dict) -> str:
@@ -85,9 +66,8 @@ def assessment_section(rows: dict) -> str:
     lens approved" — which is why the tally alone cannot decide whether the section appears.
     """
     assessed = rows.get("assessed") or {}
-    skipped = rows.get("skipped") or {}
     unavailable = rows.get("unavailable") or {}
-    if not (assessed or skipped or unavailable):
+    if not (assessed or unavailable):
         return ""
     by_word: dict[str, list[str]] = {}
     for persona, (word, _clause) in assessed.items():
@@ -99,8 +79,6 @@ def assessment_section(rows: dict) -> str:
             lines.append(f"- **{word}** — {', '.join(sorted(names))}")
     for word in sorted(by_word):
         lines.append(f"- **{word}** — {', '.join(sorted(by_word[word]))}")
-    if skipped:
-        lines.append(f"- not asked (package predates the rule) — {', '.join(sorted(skipped))}")
     if unavailable:
         named = ", ".join(f"{name} ({outcome})" for name, outcome in sorted(unavailable.items()))
         lines.append(f"- no assessment — {named}")
@@ -134,13 +112,12 @@ def clause_text(persona: str, clause: str, limit: int = CLAUSE_DISPLAY_MAX) -> s
 STAGE_BY_MODE = {"self": "review", "changes": "review", "pr": "review.pr", "spec": "review.spec", "idea": "review.idea"}
 
 
-def stage_key(mode: str, findings: list[Finding], degraded: bool = False) -> str:
-    """The `next-steps.json` key for this mode and its derived verdict (capped when degraded)."""
+def stage_key(mode: str, word: Verdict | Literal[""]) -> str:
+    """The `next-steps.json` key for this mode and its verdict."""
     stage = STAGE_BY_MODE.get(mode)
     if stage is None:
         raise ValueError(f"no next-step stage for mode {mode!r}: {', '.join(sorted(STAGE_BY_MODE))}")
-    word = capped(verdict(findings), degraded).lower()
-    return f"build.{stage}.{word}" if stage == "review" else f"build.{stage}"
+    return f"build.{stage}.{(word or 'pass').lower()}" if stage == "review" else f"build.{stage}"
 
 
 def score_suffix(finding: Finding) -> str:
@@ -157,28 +134,13 @@ def label_with_score(finding: Finding) -> str:
     return f"[{finding.label}{score_suffix(finding)}]"
 
 
-def footer(findings: list[Finding], head: str, mode: str, next_step: str = "", derived: bool = True, degraded: bool = False) -> str:
-    """The decision block `persist` appends last: verdict, next step, and the reviewed commit.
-
-    Written from the findings rather than copied from the report, because the report's verdict is a
-    model's word and this one is derived. `Reviewed at:` is omitted entirely when no `--head` was
-    passed: an empty value would claim a tree identity the run never had, and a spec or idea review
-    always passes a head, so the omission is a local review saying so.
-
-    `derived=False` writes the next step and the commit without a `Verdict:` line. That is the
-    no-`--findings` path: `persist` compared nothing there, so a verdict derived from an empty list
-    would be `PASS` stamped under a body that may say `BLOCK`, and every tail-first reader of the
-    file takes the last `Verdict:` it finds.
-
-    The next step comes from `next-steps.json` keyed by this mode's stage and the verdict just
-    derived, so the persisted report's `> Next:` and the table cannot disagree. A caller may pass
-    `next_step` to override it, which is what `persist --next` does. A skill's own trailer is written
-    prose that `lint_handoff` holds to the router; it does not read this table.
-    """
-    step = next_step or next_sentence(stage_key(mode, findings, degraded))
+def footer(word: Verdict | Literal[""], head: str, mode: str, next_step: str = "") -> str:
+    """The decision block persisted last: the verdict (none for a review without findings), the next step from
+    `next-steps.json` unless `next_step` overrides it, and the reviewed commit when there is one."""
+    step = next_step or next_sentence(stage_key(mode, word))
     lines = [f"> Next: {step}"]
-    if derived:
-        lines.insert(0, f"Verdict: {capped(verdict(findings), degraded)}")
+    if word:
+        lines.insert(0, f"Verdict: {word}")
     if head:
         lines.append(f"Reviewed at: {head}")
     return "\n".join(lines)
@@ -213,7 +175,7 @@ def with_reviewers(body: str, lines: tuple) -> str:
     if not lines:
         return body
     text = body.rstrip("\n").split("\n")
-    if REVIEWERS_HEADING not in heading_lines(body):
+    if REVIEWERS_HEADING not in {part.heading.rstrip() for part in sections(body, level=3)}:
         return "\n".join([*text, "", REVIEWERS_HEADING, "", *lines]) + "\n"
     start = text.index(REVIEWERS_HEADING)
     end = next((index for index in range(start + 1, len(text)) if text[index].startswith("#")), len(text))
@@ -304,41 +266,52 @@ def saved_persona(name: str) -> str:
     return persona
 
 
+@dataclass
+class Saver:
+    """Who answered: the review directory, the persona, and the harness, agent and model that ran it."""
+
+    review_dir: Path
+    persona: str
+    harness: str
+    agent_id: str | None = None
+    model: str | None = None
+    resume: bool = False
+    degraded: bool = False
+
+
 def save_out(args: argparse.Namespace) -> int:
-    """Write the raw reply and its provenance record; warn, without refusing, on a digest. `--persona probe`
-    saves the reviewer-probe reply as `probe.out.md`, which the probe gate of `persist` reads."""
-    print(json.dumps(store_reply(args, sys.stdin.buffer.read())))
+    """`save-out`: the reply on stdin stored with its provenance; warns when it has no valid block."""
+    saver = Saver(args.review_dir, args.persona, args.harness, args.agent_id, args.model, args.resume, args.degraded)
+    saved = store_reply(saver, sys.stdin.buffer.read())
+    if saved["outcome"] != "ok":
+        print(f"warning: {saved['saved']} has no valid crew-reply block; the review counts it as unanswered", file=sys.stderr)
+    print(json.dumps(saved))
     return 0
 
 
-def store_reply(args: argparse.Namespace, raw: bytes, nonce: str | None = None, source: str = "manual", reply_from: str | None = None) -> dict:
-    """`save-out`'s write, shared with the reply-capture hook: the reply, its record, and what was saved. The hook
-    passes the marker's `nonce`, recorded as consumed; a hand save records none. `source` is `hook`, `transcript`
-    (`save-out --from-transcript`) or `manual` (stdin); `reply_from` names a payload field the reply came from."""
-    persona = saved_persona(args.persona)
-    if not args.review_dir.is_dir():
-        raise ValueError(f"no such review directory: {args.review_dir}")
+def store_reply(saver: Saver, raw: bytes, nonce: str | None = None, source: str = "manual", reply_from: str | None = None) -> dict:
+    """The saved reply, its record's hash and its outcome; `source` is `hook`, `transcript` or `manual`."""
+    persona = saved_persona(saver.persona)
+    if not saver.review_dir.is_dir():
+        raise ValueError(f"no such review directory: {saver.review_dir}")
     if not raw.strip():
         raise ValueError("the reply is empty: there is nothing to save")
-    target = args.review_dir / f"{persona}.out.md"
+    target = saver.review_dir / f"{persona}.out.md"
     target.write_bytes(raw)
     record = {
         "schema_version": SCHEMA_VERSION,
         "persona": persona,
-        "harness": args.harness,
-        "agent_id": args.agent_id or None,
-        "model": args.model or None,
+        "harness": saver.harness,
+        "agent_id": saver.agent_id or None,
+        "model": saver.model or None,
         "time": utc_stamp(),
         "sha256": hashlib.sha256(raw).hexdigest(),
         "bytes": len(raw),
-        "resumed": bool(args.resume),
-        "degraded": bool(args.degraded),
+        "resumed": saver.resume,
+        "degraded": saver.degraded,
         "nonce": nonce,
         "source": source,
         **({"reply_from": reply_from} if reply_from else {}),
     }
-    atomic_write(provenance_path(args.review_dir, persona), json.dumps(record, indent=2) + "\n")
-    outcome = persona_outcome(target)
-    if outcome in ("summarized", "unknown") and persona != PROBE and persona not in SPEC_AGENTS:
-        print(f"warning: {target.name} reads as `{outcome}`; persist will refuse it unless it is the persona's real reply", file=sys.stderr)
-    return {"saved": str(target), "sha256": record["sha256"], "outcome": outcome}
+    atomic_write(provenance_path(saver.review_dir, persona), json.dumps(record, indent=2) + "\n")
+    return {"saved": str(target), "sha256": record["sha256"], "outcome": persona_outcome(target)}

@@ -39,7 +39,7 @@ READS = {
     # Plans only: a reply mutates GitHub solely with --execute.
     "crew-pr-actions.py": (["reply", "--repo", "o/r", "--pr", "1", "--thread-id", "T",
                             "--comment-id", "C", "--body", "b"], {0}),
-    "crew-review-findings.py": (["select", "--mode", "self"], {0}),
+    "crew-review-findings.py": (["spec-context", "--persona", "adversarial", "{repo}/AGENTS.md"], {0}),
     "crew-review-hunks.py": (["{diff}", "--out", "{tmp}/hunks"], {0}),
     "crew-nightshift-e2e.py": (["worktrees", "--help"], {0}),
     "crew-evals-compare.py": (["runs", "--help"], {0}),
@@ -50,6 +50,7 @@ READS = {
     "crew-inbox.py": (["--json"], {0}),
     "crew-worktree.py": (["--list"], {0}),
     "crew-hook.py": (["--help"], {0}),
+    "crew-mcp.py": (["--help"], {0}),  # serving needs a client on stdin: test_agent_tools.py
 }
 
 SAMPLE_DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n one\n+two\n"

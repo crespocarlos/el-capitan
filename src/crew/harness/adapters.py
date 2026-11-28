@@ -22,7 +22,8 @@ VERSION = 1
 # strands an installed registration.
 ENTRY = '"$HOME/.agent/bin/crew-hook.py"'
 # A read-only agent's frontmatter `tools:` line ends with this YAML comment, so the source line is a valid list by
-# itself; rendering replaces it with one `, mcp__<server>__*` per server in `mcp` of ~/.agent/config.json.
+# itself; rendering replaces it with one `, mcp__<server>__*` for el-capitan's read server (`crew`, never `crew-ops`)
+# and per server in `mcp` of ~/.agent/config.json.
 PLACEHOLDER_COMMENT = re.compile(r"[ \t]+#[ \t]*\{\{mcp_servers\}\}[ \t]*$")
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)  # the shape `lint_prompts.TOOLS_LINE` reads
 SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")  # `task_gc.SERVER_NAME` is the same pattern
@@ -140,6 +141,12 @@ def mcp_server_names(home: Path) -> tuple[list[str], str | None]:
     return names, None
 
 
+def crew_servers(home: Path) -> str:
+    """The `servers` entry an adapter renders: el-capitan's two MCP servers, each the `crew-mcp.py` launcher."""
+    command = str(home / ".agent" / "bin" / "crew-mcp.py")
+    return json.dumps({name: {"command": command, "args": [name]} for name in ("crew", "crew-ops")})
+
+
 def placeholder_line(text: str) -> re.Match | None:
     """The frontmatter `tools:` line when it ends with the placeholder comment; the placeholder in prose is not one."""
     if not text.startswith("---\n"):
@@ -161,7 +168,7 @@ def render_agent(text: str, servers: list[str]) -> str:
 def agent_entries(checkout: Path, home: Path, directory: str) -> dict[str, tuple[str, str]]:
     """Each agent under `directory` (relative to HOME): a link, or a file rendered with the MCP servers when its
     `tools:` line carries the placeholder; the sibling directories its relative links read are linked beside it."""
-    servers = mcp_server_names(home)[0]
+    servers = ["crew", *mcp_server_names(home)[0]]
     found: dict[str, tuple[str, str]] = {}
     for agent in agents(checkout):
         text = agent.read_text(encoding="utf-8")

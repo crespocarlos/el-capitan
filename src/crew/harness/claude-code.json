@@ -2,7 +2,7 @@
   "id": "claude-code",
   "name": "Claude Code",
   "live": "verified",
-  "paths": [".claude/settings.json", ".claude/el-capitan/", ".claude/agents/", ".claude/skills/"],
+  "paths": [".claude/settings.json", ".claude.json", ".claude/el-capitan/", ".claude/agents/", ".claude/skills/"],
   "events": {
     "session_start": {"native": "SessionStart"},
     "prompt_submit": {"native": "UserPromptSubmit"},
@@ -29,7 +29,7 @@
     "inline": "read and run in the main session (.claude/CLAUDE.md, Invocation)"
   },
   "max_turns": {"value": "frontmatter maxTurns"},
-  "mcp": {"value": "frontmatter tools: one mcp__<server>__* per configured server"},
+  "mcp": {"value": "crew and crew-ops in ~/.claude.json; frontmatter tools: mcp__crew__* (never crew-ops) and one mcp__<server>__* per configured server"},
   "permissions": {
     "allow": [
       "Bash(jq *)",

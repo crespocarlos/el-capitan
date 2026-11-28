@@ -47,13 +47,15 @@ def atomic_write(path: Path, content: str) -> None:
 def checkout() -> Path:
     """The el-capitan checkout: the tree this package runs from (`uv run`), else the one ~/.agent/venv was built from."""
     here = Path(__file__).resolve().parents[3]
-    if (here / "install.sh").is_file():
-        return here
+    return here if (here / "install.sh").is_file() else Path(installed_venv().get("checkout") or here)
+
+
+def installed_venv() -> dict:
+    """The `venv` record of ~/.agent/install-manifest.json (its checkout and revision); {} without one."""
     try:
-        recorded = read_json_object(Path.home() / ".agent" / "install-manifest.json").get("venv") or {}
+        return read_json_object(Path.home() / ".agent" / "install-manifest.json").get("venv") or {}
     except ValueError:
-        recorded = {}
-    return Path(recorded.get("checkout") or here)
+        return {}
 
 
 def read_json_object(path: Path, key: str | None = None) -> dict:

@@ -41,5 +41,5 @@
   },
   "sandbox": {"readonly": "read-only", "probe": "workspace-write", "worker": "workspace-write"},
   "max_turns": {"fallback": "none: no turn cap in an agent file"},
-  "mcp": {"fallback": "the session's MCP servers"}
+  "mcp": {"fallback": "the session's MCP servers: crew and crew-ops in ~/.codex/config.toml; a read-only agent's sandbox keeps it from writing"}
 }

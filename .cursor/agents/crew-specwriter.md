@@ -142,8 +142,8 @@ Run two critic personas in parallel against the draft spec.
 
 3. **Collect findings** from both critics' saved replies. A critic with no reply follows
    [the no-reply rule](~/.cursor/agents/references/dispatch.md) (one `deliver now` resume); if it
-   errors or still returns nothing, proceed anyway. **A reply without a `Verdict:` line is
-   incomplete, not a clean pass:** resume it once for that line, then name the lens and what it could
+   errors or still returns nothing, proceed anyway. **A reply without a valid `crew-reply` block is
+   incomplete, not a clean pass:** resume it once for the block, then name the lens and what it could
    not check; silence and "no findings" differ. A criterion about existing code whose behaviour you
    cannot confirm by reading goes to one `reviewer-probe` run:
    [probing an unsettled claim](~/.cursor/agents/references/probing.md).

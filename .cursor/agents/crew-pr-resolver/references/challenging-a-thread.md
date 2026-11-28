@@ -3,8 +3,7 @@
 `crew-pr-resolver` Step 4 asks these of every thread, against the reads already made and with no new
 read, before any verdict.
 
-Answer four questions in this order, citing the `path:line` behind each; the last three are the ones
-`.cursor/agents/crew-reviewer/references/consolidation.md` asks of a review finding.
+Answer four questions in this order, citing the `path:line` behind each.
 
 1. **Is this a fault or a decision?** A fault is code misbehaving against an intent nobody disputes,
    and the code settles it. A decision is an intent the author chose that the comment asks to change

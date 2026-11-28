@@ -20,7 +20,7 @@ from cli_runner import run as cli
 
 from crew.scripts import crew_lint as LINT
 from crew.scripts.maintenance import lint_prompts as LINT_PROMPTS
-from crew.scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, PROBE_AGENT_TOOLS, READONLY_AGENT_TOOLS, RESOLVER_AGENT_TOOLS
+from crew.scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, PROBE_AGENT_TOOLS, READONLY_AGENT_TOOLS
 from crew.scripts.maintenance.lint_references import lint_handoff
 from crew.scripts.maintenance.lint_writing import lint_local_state_tracked
 
@@ -73,7 +73,7 @@ def classed(name: str, tools: str | None, readonly: bool) -> tuple[str, str]:
 
 # (agent, its class's native list or None to inherit, readonly: true expected, a tool outside the class): the exact
 # line passes; a missing placeholder, a dropped tool and an extra tool fail; an inheriting agent fails any line.
-CLASSES = (("lens-a", READONLY_AGENT_TOOLS, True, "Bash"), ("crew-pr-resolver", RESOLVER_AGENT_TOOLS, True, "Write"),
+CLASSES = (("lens-a", READONLY_AGENT_TOOLS, True, "Bash"), ("crew-pr-resolver", READONLY_AGENT_TOOLS, True, "Bash"),
            ("reviewer-probe", PROBE_AGENT_TOOLS, False, "Edit"), ("crew-builder", None, False, "Read"))
 CLASS_FIXTURES = tuple(row for name, native, readonly, extra in CLASSES for row in ((
     (f"{name}: its exact line", dict([classed(name, ", ".join(native) + MCP_PLACEHOLDER, readonly)]), {}),
@@ -110,7 +110,7 @@ FIXTURES = (
     ("a read-only agent without the flag", dict([agent("lens-a", READONLY.replace("readonly: true\n", ""))]), {"missing-readonly": 1}),
     ("readonly: false is not a declaration", dict([agent("lens-a", READONLY.replace("true", "false"))]), {"missing-readonly": 1}),
     ("the resolver analysis must declare readonly",
-     dict([classed("crew-pr-resolver", ", ".join(RESOLVER_AGENT_TOOLS) + MCP_PLACEHOLDER, False)]), {"missing-readonly": 1}),
+     dict([classed("crew-pr-resolver", ", ".join(READONLY_AGENT_TOOLS) + MCP_PLACEHOLDER, False)]), {"missing-readonly": 1}),
     ("a worker that declares readonly", dict([agent("crew-builder", "readonly: true\n")]), {"unexpected-readonly": 1}),
     ("the builder and the orchestrators inherit", dict([agent("crew-builder", ""), agent("crew-reviewer", ""), agent("crew-specwriter", "")]), {}),
     ("a read-only agent with no tools: line inherits everything", dict([agent("lens-open", "readonly: true\n")]), {"agents-inherit-tools": 1}),

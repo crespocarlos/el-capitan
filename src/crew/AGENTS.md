@@ -177,8 +177,8 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
   reach the caller. The network half (gh first, git second) lives in the same module. Prompts
   follow the same rule in their own terms: a prompt asks a command (`crew-tool.py repo-facts`,
   `crew-worktree.py`), never git, and raw git stays only where the user approved a
-  mutation. GitHub reads work the same way: a prompt asks `crew-pr-actions.py` for a PR, its diff, a
-  repository, or an issue, and keeps raw `gh` only for a mutation or a search, because the hooks
+  mutation. GitHub reads work the same way: a prompt asks `crew-tool.py pr-read` (`crew_pr_read`) for a PR,
+  its diff, threads or head files, a repository, or an issue, and keeps raw `gh` only for a mutation or a search, because the hooks
   decide on the command text the caller wrote. Local reads use git alone; the network reads
   (`default_branch`, `fetch_remote`,
   `remote_tip`, `behind_count`) try `gh` first because it carries the authentication, fall back to
@@ -332,7 +332,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   outcomes quotes one trailer per outcome in backticks instead (`crew-address-review` prints one per
   mode); a `Next:` outside a quoted trailer, or in a file that emits none, is reported, because a
   reader cannot tell it from one. A PR review's trailer names a person's action; its wording is in
-  `.cursor/agents/crew-reviewer/references/output-formats.md`.
+  `.cursor/agents/references/dispatch.md`.
 
 ## Editing and tests
 

@@ -318,8 +318,8 @@ def world() -> Iterator[tuple[dict, dict[str, Path], list[dict]]]:
         env.pop(key)
     try:
         places: dict[str, Path] = {**fixture(home), "home": home, "tmp": tmp, "tasks": home / ".agent" / "tasks"}
-        review = subprocess.run([sys.executable, str(ROOT / "src/crew/tools/crew_review_findings.py"), "review-dir", "--repo", "boundary-probe"],
-                                capture_output=True, text=True, env=env)
+        made = "from crew.core.review.review_workspace import review_dir; print(review_dir(None, 'boundary-probe'))"
+        review = subprocess.run([sys.executable, "-c", made], capture_output=True, text=True, env=env)
         places["review"] = Path(review.stdout.strip())
         assert review.returncode == 0 and places["review"].is_absolute(), review
         rows = cases(places)

@@ -2,9 +2,10 @@
 """Score reviewer replies against the seeded-defect cases in `evals/reviewer/cases/`; offline, no model call.
 
 Usage: score.py <recorded run dir> [--against <baseline run dir>] [--json]. A run dir holds
-`<persona>/<case id>/run-<n>.md` (and `run-<n>.meta.json`), as `live.py` writes them. A run catches a case when one
-finding anchors within `WINDOW` lines of a defect location (or, for a spec, names one of the case's `refs`) and its
-prose, code removed, matches every keyword group. A tainted run (it read outside its case) counts as a miss.
+`<persona>/<case id>/run-<n>.md` (and `run-<n>.meta.json`), as `live.py` writes them. Only the reply's `crew-reply`
+block is read: a run catches a case when one finding anchors within `WINDOW` lines of a defect location (or, a critic's,
+names one of the case's `refs`) and its text, code removed, matches every keyword group. A reply without a valid
+block, or a tainted run (it read outside its case), counts as a miss.
 """
 from __future__ import annotations
 
@@ -14,6 +15,8 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+from crew.core.replies import Critique, ReplyError, Review, parse
 
 HERE = Path(__file__).resolve().parent
 CASES_DIR = HERE / "cases"
@@ -28,17 +31,6 @@ GENERIC_TERMS = frozenset({"every", "any", "all", "before", "after", "not yet", 
 RUN_FILE = re.compile(r"^run-(\d+)\.md$")
 NOISE_GROWTH = 1.5  # unmatched findings per reply may grow by at most 50% unless recall rises with them ...
 NOISE_FLOOR = 0.5  # ... or by this many per reply, whichever allows more
-SEVERITY = r"(?:blocking|attention|concern|nit|needs more info)"
-BULLET = r"[ \t]*(?:[-*+][ \t]+|\d+[.)][ \t]*)?"
-# A finding starts at a severity label (the reviewer contract) or a bold reference followed by a dash (the critic
-# contract); the text before the first one (the assessment, notes) is not a finding.
-# The bold reference may hold `*` (a quoted glob such as `**/api/**`): it ends at the first `**` followed by a dash,
-# or by a colon, a variant critics write; the scorer only measures, so it reads both.
-FINDING_START = re.compile(rf"^{BULLET}(?:\*\*[ \t]*)?\[{SEVERITY}\b|^{BULLET}\*\*[^\n]+?\*\*[ \t]*[—–:-]", re.I | re.M)
-# The last finding ends at the blank line after its `Fix:` paragraph, or at a closing line that is not a finding.
-FIX_LINE = re.compile(r"^(?:\*\*)?(?:Suggested fix|Fix/Response|Fix)\b", re.M)
-# A reviewer's one-line handoff to another lens follows its findings and is not part of the last one.
-CLOSING_LINE = re.compile(r"^(?:Verdict:|#{1,6} |Files\b|---\s*$|Handoff to )", re.M)
 PATH_ANCHOR = re.compile(r"(?P<path>[\w.~/@+-]*\w)(?::|#L)(?P<start>\d+)(?:\s*[-–]\s*L?(?P<end>\d+))?")
 LINE_ANCHOR = re.compile(r"\b(?:lines?|L)\s*(?P<start>\d+)(?:\s*[-–]\s*(?P<end>\d+))?", re.I)
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$", re.M | re.S)
@@ -87,24 +79,32 @@ def load_cases(root: Path = CASES_DIR) -> list[Case]:
     return sorted(cases, key=lambda case: (PERSONAS.index(case.lens) if case.lens in PERSONAS else 99, case.id))
 
 
-def findings(reply: str) -> list[str]:
-    """The reply split into finding blocks, each from its start line to the next start; the last one is cut at its
-    end (see `FIX_LINE`, `CLOSING_LINE`), so text after the findings is no part of any."""
-    starts = [match.start() for match in FINDING_START.finditer(reply)]
-    blocks = [reply[start:end] for start, end in zip(starts, [*starts[1:], len(reply)])]
-    if blocks:
-        blocks[-1] = last_block(blocks[-1])
-    return blocks
+@dataclass(frozen=True)
+class Scored:
+    """One finding of a reply's block as the scorer reads it: its anchor, a critic's reference, and its words."""
+
+    file: str
+    line: int
+    reference: str
+    text: str
 
 
-def last_block(block: str) -> str:
-    fix = FIX_LINE.search(block)
-    if fix:
-        blank = block.find("\n\n", fix.end())
-        return block if blank < 0 else block[:blank]
-    first_line_end = block.find("\n") + 1 or len(block)
-    closing = CLOSING_LINE.search(block, first_line_end)
-    return block if closing is None else block[:closing.start()]
+def record(reply: str, lens: str) -> object | None:
+    """The reply's `crew-reply` record for its lens, or None when it has no valid block (a miss)."""
+    try:
+        return parse(reply, lens)
+    except ReplyError:
+        return None
+
+
+def findings(reply: str, lens: str) -> list[Scored]:
+    """Each finding of the reply's block; none without a valid block."""
+    found = record(reply, lens)
+    if isinstance(found, Critique):
+        return [Scored("", 0, f.reference, " ".join((f.reference, f.summary, f.explanation, f.fix))) for f in found.findings]
+    if isinstance(found, Review):
+        return [Scored(f.file, f.line, "", " ".join((f.title, f.comment, f.validation))) for f in found.findings]
+    return []
 
 
 def prose(block: str) -> str:
@@ -123,21 +123,21 @@ def near(start: int, end: int, line: int) -> bool:
     return end - start <= 2 * WINDOW and start - WINDOW <= line <= end + WINDOW
 
 
-def located(block: str, case: Case) -> bool:
-    """The block anchors at a defect location, or (a spec) cites a line near one or names a ref on its first line."""
-    for match in PATH_ANCHOR.finditer(block):
+def located(found: Scored, case: Case) -> bool:
+    """The finding anchors at a defect location, or (a critic's) its reference cites a line near one or names a ref."""
+    if found.file and any(same_file(found.file, file) and near(found.line, found.line, line) for file, line in case.locations):
+        return True
+    for match in PATH_ANCHOR.finditer(found.reference):
         start = int(match.group("start"))
-        end = int(match.group("end") or start)
-        if any(same_file(match.group("path"), file) and near(start, end, line) for file, line in case.locations):
+        if any(same_file(match.group("path"), file) and near(start, int(match.group("end") or start), line) for file, line in case.locations):
             return True
     if case.kind != "spec":
         return False
-    for match in LINE_ANCHOR.finditer(block):
+    for match in LINE_ANCHOR.finditer(found.reference):
         start = int(match.group("start"))
         if any(near(start, int(match.group("end") or start), line) for _, line in case.locations):
             return True
-    first = block.split("\n", 1)[0]
-    return any(term_in(ref, first) for ref in case.refs)
+    return any(term_in(ref, found.reference) for ref in case.refs)
 
 
 def term_in(term: str, text: str) -> bool:
@@ -147,33 +147,30 @@ def term_in(term: str, text: str) -> bool:
     return re.search(rf"(?<![A-Za-z0-9]){body}" + ("" if prefix else r"(?![A-Za-z0-9])"), text, re.I) is not None
 
 
-def keyed(block: str, case: Case) -> bool:
-    """Every keyword group in the finding's prose; for a `match_code` case, in its code spans too."""
-    words = block if case.match_code else prose(block)
+def keyed(text: str, case: Case) -> bool:
+    """Every keyword group in the text; code spans count only for a `match_code` case."""
+    words = text if case.match_code else prose(text)
     return all(any(term_in(term, words) for term in group) for group in case.keywords)
 
 
-def preamble(reply: str) -> str:
-    """The text before the first finding: the assessment and, for a design reviewer, its approach verdict."""
-    match = FINDING_START.search(reply)
-    return reply[:match.start()] if match else reply
+def assessment(reply: str, lens: str) -> str:
+    """A review's judgement of the whole change (its assessment clause), where a design case's approach is named."""
+    found = record(reply, lens)
+    return found.assessment.clause if isinstance(found, Review) else ""
 
 
 def catches(reply: str, case: Case) -> bool:
-    """True when one finding of `reply` names the case's defect: its place and its keywords. An approach is judged
-    for the whole change, not at a line, so a `match_code` (design) case also counts its keywords in the preamble."""
-    if case.match_code and keyed(preamble(reply), case):
+    """True when one finding names the case's defect, its place and its keywords; a `match_code` (design) case also
+    counts its keywords in the assessment, since an approach is judged for the whole change."""
+    if case.match_code and keyed(assessment(reply, case.lens), case):
         return True
-    return any(located(block, case) and keyed(block, case) for block in findings(reply))
+    return any(located(found, case) and keyed(found.text, case) for found in findings(reply, case.lens))
 
 
 def volume(reply: str, case: Case) -> tuple[int, int]:
-    """`(findings, unmatched)` in one reply: how many findings it holds, and how many anchor at no case location.
-
-    Recall alone rewards a persona that sprays findings; these two counts make that visible.
-    """
-    blocks = findings(reply)
-    return len(blocks), sum(not located(block, case) for block in blocks)
+    """`(findings, unmatched)` in one reply, so a persona that sprays findings shows."""
+    found = findings(reply, case.lens)
+    return len(found), sum(not located(item, case) for item in found)
 
 
 def replies(run_dir: Path, persona: str, case: Case) -> dict[int, tuple[str, list[str]]]:

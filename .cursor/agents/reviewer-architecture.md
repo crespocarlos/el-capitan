@@ -87,7 +87,7 @@ table that names another lens.
 This lens's `Assessment:` question: is this the approach a principal engineer would choose, and if
 not, which one and why?
 
-After the lines the contract puts below the `Assessment:` line, and before the findings, write:
+Before the findings, write:
 
 ```
 Approach: endorse | redirect | reject — <one sentence: the decision and the reason>

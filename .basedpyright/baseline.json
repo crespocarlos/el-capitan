@@ -24,14 +24,6 @@
                     "endColumn": 39,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportOptionalSubscript",
-                "range": {
-                    "startColumn": 11,
-                    "endColumn": 34,
-                    "lineCount": 1
-                }
             }
         ],
         "./src/crew/core/memory/memory_frontmatter.py": [
@@ -98,34 +90,6 @@
                 }
             }
         ],
-        "./src/crew/core/review/review_coverage.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 93,
-                    "endColumn": 101,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 24,
-                    "endColumn": 32,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./src/crew/core/review/review_dispatch_stats.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 34,
-                    "endColumn": 40,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/crew/core/review/review_findings.py": [
             {
                 "code": "reportAttributeAccessIssue",
@@ -182,32 +146,12 @@
                 }
             }
         ],
-        "./src/crew/core/review/review_pr_plan.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 8,
-                    "endColumn": 22,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/crew/core/review/review_prepare.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
                     "startColumn": 48,
                     "endColumn": 52,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./src/crew/core/review/review_report.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 67,
-                    "endColumn": 75,
                     "lineCount": 1
                 }
             }
