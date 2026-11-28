@@ -173,8 +173,10 @@ def remove_rendered(checkout: Path, home: Path, manifest: dict, roots: set[str],
             path.unlink()
     # The MCP registrations name launchers that are gone now: a harness would fail to start them.
     for rel, (kind, value) in harness_install.entries(checkout, home).items():
-        if kind == "servers" and harness_install.set_servers(home / rel, json.loads(value), remove=True):
-            print(f"  removed the el-capitan MCP servers from {tilde(home / rel, home)}")
+        targets = [home / rel, *(d / ".claude.json" for d in install_blocks.config_dirs(home)[1:])] if rel == ".claude.json" else [home / rel]
+        for target in targets:
+            if kind == "servers" and harness_install.set_servers(target, json.loads(value), remove=True):
+                print(f"  removed the el-capitan MCP servers from {tilde(target, home)}")
     # `dirs` are relative to HOME; `created_config_dirs` are absolute, wherever the config dir lives.
     relative = sorted(manifest.get("dirs", []), key=lambda d: d.count("/"), reverse=True)
     absolute = [Path(name) for name in manifest.get("created_config_dirs", []) if os.path.isabs(name)]
