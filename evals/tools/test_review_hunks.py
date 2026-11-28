@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract checks for crew-review-hunks.py: hunk ids, statuses, and markdown shape.
+"""Contract checks for the hunk artifacts `prepare` writes (`review_hunks`): hunk ids, statuses, and markdown shape.
 
 The parser owns the ids every layer map and coverage gate refers to, so these tests pin the
 exact shapes: one id per textual hunk in diff order, plus one synthetic id for a file with no
@@ -10,12 +10,11 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_hunks.py"
+from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
 
 SIMPLE = """diff --git a/src/a.ts b/src/a.ts
 index 1111111..2222222 100644
@@ -63,17 +62,10 @@ new file mode 100644
 """
 
 
-def run(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(TOOL), *args], capture_output=True, text=True,
-                          input=stdin)
-
-
 def parse(diff: str, tmp: Path) -> dict:
-    source = tmp / "x.diff"
-    source.write_text(diff)
     out = tmp / "out"
-    result = run([str(source), "--out", str(out)])
-    assert result.returncode == 0, result.stderr
+    parsed = check_diff(diff, "x.diff")
+    write_hunks(parsed, out, package_diff(diff, parsed))
     return {"json": json.loads((out / "hunks.json").read_text()),
             "md": (out / "hunks.md").read_text(),
             "index": (out / "hunks.index.md").read_text()}
@@ -127,11 +119,8 @@ def test_generated_file_is_flagged(tmp: Path) -> None:
 
 def test_package_diff_collapses_generated_files_only(tmp: Path) -> None:
     """A lockfile's lines cost every persona and carry no intent; a source file must survive intact."""
-    source = tmp / "x.diff"
-    source.write_text(SIMPLE + GENERATED)
-    result = run([str(source), "--out", str(tmp / "out")])
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["omitted"] == ["package-lock.json"]
+    parsed = parse(SIMPLE + GENERATED, tmp)["json"]
+    assert [entry["path"] for entry in parsed["files"] if entry["byName"]] == ["package-lock.json"]
     package = (tmp / "out" / "package.diff").read_text()
     assert package.startswith(SIMPLE), "a non-generated file must be embedded byte for byte"
     assert "diff --git a/package-lock.json b/package-lock.json" in package
@@ -144,11 +133,8 @@ def test_package_diff_keeps_source_files_the_content_heuristic_flags(tmp: Path) 
     long_line = "x" * 3000
     diff = ("diff --git a/src/constants.ts b/src/constants.ts\n--- a/src/constants.ts\n"
             f"+++ b/src/constants.ts\n@@ -1 +1 @@\n-old\n+{long_line}\n")
-    source = tmp / "x.diff"
-    source.write_text(diff)
-    result = run([str(source), "--out", str(tmp / "out")])
-    payload = json.loads(result.stdout)
-    assert payload["omitted"] == [] and payload["keptDespiteContentFlag"] == ["src/constants.ts"]
+    (entry,) = parse(diff, tmp)["json"]["files"]
+    assert entry["generated"] and not entry["byName"], entry
     assert (tmp / "out" / "package.diff").read_text() == diff
 
 
@@ -167,19 +153,10 @@ def test_index_is_the_hunk_list_without_diff_bodies(tmp: Path) -> None:
     assert "-const b = 2;" not in index
 
 
-def test_stdin_and_empty_input(tmp: Path) -> None:
-    ok = run(["-", "--out", str(tmp / "o")], stdin=SIMPLE)
-    assert ok.returncode == 0, ok.stderr
-    assert json.loads((tmp / "o" / "hunks.json").read_text())["hunks"]
-    empty = run(["-", "--out", str(tmp / "e")], stdin="")
-    assert empty.returncode == 2 and "empty" in empty.stderr
-
-
-def test_rejects_non_diff_input(tmp: Path) -> None:
-    source = tmp / "notes.txt"
-    source.write_text("just some prose\n")
-    result = run([str(source), "--out", str(tmp / "out")])
-    assert result.returncode == 2 and "not a unified diff" in result.stderr
+@pytest.mark.parametrize(("text", "says"), [("", "empty"), ("just some prose\n", "not a unified diff")])
+def test_rejects_an_empty_or_non_diff_input(text: str, says: str) -> None:
+    with pytest.raises(ValueError, match=says):
+        check_diff(text, "x.diff")
 
 
 def test_quoted_paths_are_decoded(tmp: Path) -> None:
@@ -196,11 +173,6 @@ def test_quoted_paths_are_decoded(tmp: Path) -> None:
         ("café.md", "café.md", "modified"),
         ('new"name.md', "old\tname.md", "renamed"),
     ]
-
-
-def test_missing_input_file_is_an_error(tmp: Path) -> None:
-    result = run([str(tmp / "nope.diff"), "--out", str(tmp / "out")])
-    assert result.returncode == 2
 
 
 def test_python_parser_matches_nightshift_when_available(tmp: Path) -> None:

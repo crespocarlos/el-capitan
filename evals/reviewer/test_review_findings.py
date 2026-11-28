@@ -18,8 +18,9 @@ from harness_hook import run as hook
 
 from crew.core.review.review_findings import read_findings
 from crew.core.review.review_layers import check_coverage
-from crew.core.review.review_render import Saver, store_reply
+from crew.core.review.review_render import Saver, saved_persona, store_reply
 from crew.core.review.review_report import Persist, Persisted, persist_review
+from crew.lib.reply_marker import write_expect
 
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_findings.py"
 
@@ -855,9 +856,7 @@ def capture_hook(tmp: Path, prompt: str, agent: str, reply: str, handback: bool 
 
 
 def marker(review_dir: Path, persona: str) -> str:
-    done = run("expect", "--review-dir", str(review_dir), "--persona", persona)
-    assert done.returncode == 0 and (review_dir / f"{persona}.expect").is_file(), done.stderr
-    return done.stdout.strip()
+    return write_expect(review_dir, saved_persona(persona))
 
 
 @pytest.mark.parametrize("persona,handback", [("adversarial", True), ("adversarial", False), ("probe", True)])
@@ -1149,7 +1148,7 @@ def test_kind_is_required_at_persist_and_names_every_value(tmp: Path) -> None:
 def outcome_dir(tmp: Path) -> Path:
     directory = tmp / "task" / "review" / "20261122120000"
     directory.mkdir(parents=True)
-    (directory / "findings.json").write_text(json.dumps({"findings": [
+    (directory / "consolidation.json").write_text(json.dumps({"findings": [
         {"title": "Guard missing", "label": "attention", "disposition": "patch", "fingerprint": "aaa111",
          "persona": ["adversarial"], "kind": "correctness"},
         {"title": "Rename helper", "label": "nit", "disposition": "patch", "fingerprint": "bbb222",
@@ -1163,8 +1162,10 @@ def log_outcome(directory: Path, fingerprint: str, outcome: str, review_dir: str
 
 
 def outcomes(directory: Path, *acted: str) -> tuple[int, dict]:
-    result = run("outcomes", "--review-dir", str(directory), *(("--acted", *acted) if acted else ()))
-    return result.returncode, json.loads(result.stdout or "{}")
+    """`review-outcomes`: its exit, and its recorded outcomes (`missing` the refusal's message)."""
+    result = verb("review-outcomes", "--review-dir", str(directory), "--json", *(("--acted", *acted) if acted else ()))
+    envelope = json.loads(result.stdout)
+    return result.returncode, {**envelope["data"]["outcomes"], "missing": []} if envelope["ok"] else {"missing": envelope["error"]["message"]}
 
 
 def test_one_outcome_per_decision_the_latest_wins_and_a_gap_fails(tmp: Path) -> None:
@@ -1174,7 +1175,7 @@ def test_one_outcome_per_decision_the_latest_wins_and_a_gap_fails(tmp: Path) -> 
     assert code == 0 and payload["recorded"] == 0, "an absent journal is an answer, not a failure"
     log_outcome(directory, "aaa111", "fixed")
     code, payload = outcomes(directory, "aaa111", "bbb222")
-    assert code == 1 and payload["missing"] == ["bbb222"], payload
+    assert code == 1 and payload["missing"].endswith("bbb222"), payload
     log_outcome(directory, "bbb222", "deferred")
     log_outcome(directory, "bbb222", "rejected")
     journal = tmp / "task" / "review" / "outcomes.jsonl"

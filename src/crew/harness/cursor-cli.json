@@ -41,9 +41,9 @@
   "access": {
     "readonly": "frontmatter readonly: true",
     "probe": "frontmatter tools: with Write and Bash",
-    "worker": "every tool",
-    "inline": "a skill, ~/.cursor/skills/<agent>/SKILL.md, the main session runs; never a subagent"
+    "worker": "every tool"
   },
+  "skills_preload": {"fallback": "none: Cursor subagents have no skills field, and the CLI reads no home-folder subagents (https://cursor.com/docs/agent/subagents)"},
   "model": {"value": "the plugin's agents: frontmatter model: as in the cursor manifest"},
   "max_turns": {"fallback": "none: no turn cap"},
   "mcp": {"fallback": "subagents inherit every MCP tool"}

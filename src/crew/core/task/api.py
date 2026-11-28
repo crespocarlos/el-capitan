@@ -9,19 +9,22 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from crew.lib.cli import in_checkout
 from crew.lib.errors import ToolError
 
 
 @dataclass
 class Prepared:
-    """A stage's setup: the directory the next step works in, and one summary line."""
+    """A stage's setup: the directory the next step works in, one summary line, and its dispatch prompts, in order."""
 
     work_dir: str
     summary: str
+    prompts: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -57,10 +60,11 @@ def identity(directory: Path) -> TaskContext:
     return TaskContext("ok", str(directory), read_status(directory / "SPEC.md"), record.get("slug"), record.get("branch"), record.get("repo_remote_url"))
 
 
-def task_context(task_dir: str = "", branch: str = "", remote: str = "", artifacts: str = "", max_chars: int = 12_000) -> TaskContext:
-    """The task for a directory, else CREW_TASK_DIR, else this checkout's repo and branch, with the artifacts asked for.
+def task_context(root: str, task_dir: str = "", branch: str = "", remote: str = "", artifacts: str = "", max_chars: int = 12_000) -> TaskContext:
+    """The task for a directory, else CREW_TASK_DIR, else the checkout's repo and branch, with the artifacts asked for.
 
     Args:
+        root: the checkout whose repo and branch resolve the task
         task_dir: this task directory
         branch: resolve for this branch instead of the checkout's
         remote: resolve for this remote URL instead of origin's
@@ -79,7 +83,8 @@ def task_context(task_dir: str = "", branch: str = "", remote: str = "", artifac
         found = identity(Path(directory).expanduser())
     else:
         try:
-            remote, branch = resolve_context(remote, branch)
+            with nullcontext() if remote and branch else in_checkout(root):
+                remote, branch = resolve_context(remote, branch)
         except ResolverUnavailable as error:
             raise ToolError("unresolved", str(error), "resolve", "check out a branch with an origin remote, or pass --task-dir", 2) from error
         matches = matching_tasks(remote, branch)
@@ -123,10 +128,11 @@ def collection(items: list, limit: int) -> Collection:
     return Collection(kept, len(kept), len(items), cut, f"{len(items) - len(kept)} more: raise --limit" if cut else "")
 
 
-def task_list(repo: str = "", status: list[str] | None = None, all: bool = False, limit: int = 30) -> Collection:
+def task_list(root: str, repo: str = "", status: list[str] | None = None, all: bool = False, limit: int = 30) -> Collection:
     """Tasks, one compact item each, newest activity first; DONE only with `all` or a `status` naming it.
 
     Args:
+        root: the checkout `here` means
         repo: OWNER/NAME, here, or all (default: ls.repo of ~/.agent/config.json, else here)
         status: only tasks in these states
         all: DONE tasks too
@@ -139,7 +145,9 @@ def task_list(repo: str = "", status: list[str] | None = None, all: bool = False
     if not tasks_dir.is_dir():  # "no tasks" must not be read from a store that is not there
         raise ToolError("unavailable", f"no tasks directory {tasks_dir}", "tasks", "run install.sh", 2)
     try:
-        rows = select(load_rows(tasks_dir), repo_filter(repo or None), status)
+        with in_checkout(root):
+            repos = repo_filter(repo or None)
+        rows = select(load_rows(tasks_dir), repos, status)
     except ConfigError as error:
         raise ToolError("config", str(error), "scope", "fix ls.repo in ~/.agent/config.json or pass --repo", 2) from error
     rows = sorted((row for row in rows if all or status or head(row) != "DONE"), key=lambda row: row.activity)
@@ -175,12 +183,12 @@ class RepoFacts:
     diff: str | None = None
 
 
-def repo_facts(field: str = "", root: str = "", remote: str = "", network: bool = False, files: list[str] | None = None) -> RepoFacts:
+def repo_facts(root: str, field: str = "", remote: str = "", network: bool = False, files: list[str] | None = None) -> RepoFacts:
     """Root, branch, files, remotes, default branch and the review diff, each read only when asked.
 
     Args:
+        root: the checkout to read
         field: the one fact to read (default: every one but the diff fields)
-        root: the checkout to read (default: the current one)
         remote: the remote to report (default: upstream, else origin)
         network: resolve default_branch over the network (gh, then git)
         files: narrow the diff fields to these paths
@@ -190,9 +198,9 @@ def repo_facts(field: str = "", root: str = "", remote: str = "", network: bool 
 
     if field and field not in FIELDS:
         raise ToolError("usage", f"no field {field}", "arguments", f"choose from {', '.join(FIELDS)}", 2)
-    facts = Facts(Path(root) if root else None, remote, network, files)
     try:
-        return RepoFacts(**facts.record((field,) if field else DEFAULT))
+        with in_checkout(root):
+            return RepoFacts(**Facts(Path.cwd(), remote, network, files).record((field,) if field else DEFAULT))
     except NothingToReview as error:
         raise ToolError("nothing_to_review", str(error), "diff", "review an open PR (crew review PR #N) or a spec (crew review spec)") from error
     except GitError as error:
@@ -207,30 +215,29 @@ class Guidance:
     note: str = ""
 
 
-def guidance(paths: list[str], root: str = "", kind: str = "builder", full: bool = False) -> Guidance:
+def guidance(root: str, paths: list[str], kind: str = "builder", full: bool = False) -> Guidance:
     """The AGENTS.md (else CLAUDE.md) files from the checkout root to each path, ranked and capped for `kind`.
 
     Args:
+        root: the checkout the paths belong to; a relative path is read from it
         paths: the files or folders the work touches
-        root: the checkout the paths belong to (default: the current one)
         kind: whose cap and ranking apply (builder, reviewer-<lens>, specwriter, ...)
         full: every guidance file whole, uncapped
     """
-    from crew.core.task.task_guidance import collect, repo_root
+    from crew.core.task.task_guidance import collect
     from crew.core.task.task_guidance_kinds import kinds, narrow
 
     if kind not in kinds():
         raise ToolError("usage", f"unknown kind {kind}", "arguments", f"choose from {', '.join(kinds())}", 2)
-    try:
-        checkout = repo_root(Path(root) if root else None)
-    except (OSError, ValueError) as error:
-        raise ToolError("not_a_repo", str(error).strip(), "root", "run from the checkout, or pass --root", 2) from error
-    record = collect(checkout, [Path(path) for path in paths])
-    if all("error" in target for target in record["targets"]):
-        raise ToolError("unresolved", "no target resolved", "paths", "pass paths inside the checkout")
+    with in_checkout(root):
+        checkout = Path.cwd()
+        record = collect(checkout, [Path(path) for path in paths])
+        if all("error" in target for target in record["targets"]):
+            raise ToolError("unresolved", "no target resolved", "paths", "pass paths inside the checkout")
+        relative = [os.path.relpath(Path(path).resolve(), checkout) for path in paths]
     if full:
         return Guidance(record["files"])
-    files, note = narrow(kind, record["files"], [os.path.relpath(Path(path).resolve(), checkout) for path in paths])
+    files, note = narrow(kind, record["files"], relative)
     return Guidance(files, note)
 
 
@@ -306,6 +313,7 @@ def task_log(task_dir: Path, step: str = "", metric: list[str] | None = None) ->
 
 def task_prepare(
     stage: Literal["implement", "spec"],
+    root: str,
     task_dir: str = "",
     where: Literal["", "worktree", "here"] = "",
     branch: str = "",
@@ -317,6 +325,7 @@ def task_prepare(
 
     Args:
         stage: implement or spec
+        root: the checkout the spec is drafted in
         task_dir: implement: the task
         where: implement: worktree or here, where the worker runs
         branch: implement: default the spec's `## Branch:`
@@ -327,13 +336,12 @@ def task_prepare(
     from crew.core.task.task_prepare import prepare_implement
     from crew.core.task.task_prepare_spec import prepare_spec
 
-    if stage == "spec":
-        if not slug:
-            raise ToolError("usage", "spec needs --slug", "arguments", exit=2)
-        return prepare_spec(slug, bug, paths)
-    if not task_dir:
+    if stage == "spec" and not slug:
+        raise ToolError("usage", "spec needs --slug", "arguments", exit=2)
+    if stage == "implement" and not task_dir:
         raise ToolError("usage", "implement needs TASK_DIR", "arguments", exit=2)
-    return prepare_implement(Path(task_dir), where, branch)
+    with in_checkout(root):
+        return prepare_spec(slug, bug, paths) if stage == "spec" else prepare_implement(Path(task_dir), where, branch)
 
 
 @dataclass

@@ -1,7 +1,7 @@
 ## Finding things in the codebase
 
-Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
-Your package appends that file after this contract, so following it costs no read. When it sends you
+Look up code and product facts as the `crew-lookups` skill says. Your package appends it after this
+contract, so following it costs no read. When it sends you
 to text search, put `code search unreachable: used text search` on its own line at the top of your reply.
 
 **Look beyond the package, briefly.** A package shows the change, not what depends on it, and an

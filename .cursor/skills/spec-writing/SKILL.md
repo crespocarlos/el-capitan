@@ -32,7 +32,7 @@ what exists, with `path:line` pointers, and do not propose changes yet. Collect:
 - lint, type-check, and other quality-gate commands from the repository's agent or contributor
   guide.
 
-Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
+Look up code whose file you do not know, and product or API facts, as the `crew-lookups` skill says.
 
 ## Step 2: Clarify before drafting
 

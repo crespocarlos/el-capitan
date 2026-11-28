@@ -42,20 +42,18 @@ REMOVED_FORMS = (
     (re.compile(r"crew-prune(?:\.py)?\b|\bprune_callers(?:\.py)?\b|\bcrew prune\b"), "`crew-lint.py --dead-code`"),
     (re.compile(r"\bcrew remember\b"), "`crew memory add`"),
     (re.compile(r"\.claude/hooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`evals/tools/test_hook_cases.py`"),
-    (  # a positional argument: every verb takes the MCP names as options
-        re.compile(r"crew-tool(?:\.py)?\s+(?:guidance|pr-read|review-[\w-]+|task-(?:transition|log|prepare|lock|ship)|mem-write)\s+(?=[\w\"$<{][^\s`]*\s)"),
-        "named options (`crew-tool.py VERB --help`)",
-    ),
 )
-# The review flow's prompts, which call the crew tools: no script command in them (Phase 5c widens this to every prompt).
-TOOLS_ONLY = (
-    ".cursor/agents/crew-reviewer.md",
-    ".cursor/agents/reviewer-*.md",
-    ".cursor/agents/references/reviewer-contract.md",
-    ".cursor/agents/crew-reviewer/references/auto-apply.md",
-    ".cursor/agents/crew-reviewer/references/pr-mode.md",
-)
+# Every prompt calls the crew tools: no script command, no undefined tool, no harness path, no read of crew state.
+PROMPTS = ("rules/*.mdc", ".cursor/agents/**/*.md", ".cursor/skills/**/*.md", ".claude/CLAUDE.md")
 SCRIPT_COMMAND = re.compile(r"~/\.agent/bin/|\bcrew-[\w-]+\.(?:py|sh)\b")
+TOOL_NAME = re.compile(r"\bcrew_[a-z_]+\b")
+VERB_ENTRY = re.compile(r'^\s+"([a-z-]+)": \("crew\.', re.M)  # a `VERBS` row of src/crew/tools/crew_tool.py
+HARNESS_PATH = re.compile(r"~/\.(?:agent|cursor|claude|codex|agents)/")
+CLAUDE_IMPORT = re.compile(r"^@~/\S+$", re.M)  # `.claude/CLAUDE.md`'s imports are Claude Code configuration
+FOREIGN_REFERENCE = re.compile(r"\]\((?!\.?/?references/|https?:)[^)]*references/[^)]*\)")
+CREW_FILE_READ = re.compile(
+    r"(?i)\bread\b[^.\n`]{0,30}`?(?:\$TASK_DIR/(?:SPEC|PROGRESS|REPORT|REVIEW|HANDOFF)\b|\$REVIEW_ROOT|\$SPEC_RUN|[\w./-]*\.out\.md|assemble\.json|~/\.agent)"
+)
 MAX_MODULE_DOCSTRING_LINES = 6
 # Phrases that narrate what code or a run once did, rather than state what holds now. A present
 # state of something outside the code ("a ref that no longer exists") is not narration, and neither
@@ -254,12 +252,31 @@ HARNESS_CODE = ("src/crew/**/*.py", ".claude/**/*.sh", ".claude/*.py", ".claude/
 
 
 def lint_tools_not_scripts(root: Path) -> Findings:
-    """A script command in a prompt that calls the crew tools (`TOOLS_ONLY`): agents call tools, never scripts."""
+    """Every prompt: no script command (`tools-not-scripts`) or undefined `crew_*` tool (`unknown-tool`), no absolute
+    or harness path (`harness-path`), no link into another skill's references (`foreign-reference`), no read of crew
+    state by path (`crew-file-read`)."""
+    verbs = root / "src/crew/tools/crew_tool.py"
+    known = {f"crew_{verb.replace('-', '_')}" for verb in VERB_ENTRY.findall(verbs.read_text(encoding="utf-8"))} if verbs.is_file() else set()
+    catalog = root / "src/crew/tools.json"
+    entries = json.loads(catalog.read_text(encoding="utf-8"))["tools"] if catalog.is_file() else []
+    shell = [(f".cursor/skills/{entry['owner']}/", entry["name"]) for entry in entries if entry.get("agent_shell")]  # the guard's open launchers
     found: Findings = []
-    for path in sorted({path for pattern in TOOLS_ONLY for path in root.glob(pattern)}):
-        text = path.read_text(encoding="utf-8")
-        hits = SCRIPT_COMMAND.finditer(text)
-        found += [(rel(root, path), line_no(text, hit.start()), "tools-not-scripts", f"`{hit.group(0)}`: call the crew tool (`crew_*`)") for hit in hits]
+    for path in sorted({path for pattern in PROMPTS for path in root.glob(pattern)}):
+        name, text = rel(root, path), path.read_text(encoding="utf-8")
+        vendor = [command for prefix, command in shell if name.startswith(prefix)]
+        checked = CLAUDE_IMPORT.sub("", text) if name == ".claude/CLAUDE.md" else text
+        hits = [
+            *(
+                ("tools-not-scripts", hit, "call the crew tool (`crew_*`)")
+                for hit in SCRIPT_COMMAND.finditer(checked)
+                if not any(command in checked[hit.start() : hit.end() + 40] for command in vendor)
+            ),
+            *(("unknown-tool", hit, "no crew verb has this name") for hit in TOOL_NAME.finditer(checked) if known and hit.group(0) not in known),
+            *(("harness-path", hit, "name the skill or tool instead of a path") for hit in HARNESS_PATH.finditer(checked) if not vendor),
+            *(("foreign-reference", hit, "link only your own references/; invoke another skill by name") for hit in FOREIGN_REFERENCE.finditer(checked)),
+            *(("crew-file-read", hit, "a crew tool returns what this step needs") for hit in CREW_FILE_READ.finditer(checked)),
+        ]
+        found += [(name, line_no(checked, hit.start()), rule, f"`{hit.group(0)}`: {why}") for rule, hit, why in hits]
     return found
 
 

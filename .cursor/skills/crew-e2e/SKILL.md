@@ -1,7 +1,6 @@
 ---
-disable-model-invocation: true
 name: crew-e2e
-description: "Start and read a nightshift e2e run for a PR on demand: real browser/API tests of a deployed Kibana PR. Trigger: 'crew e2e PR #X', 'crew e2e <URL>', 'crew e2e' (current branch), 'crew e2e status', 'crew e2e ask \"<text>\"', 'crew e2e stop', 'crew e2e teardown', 'crew e2e setup'."
+description: "Only when the message starts with 'crew e2e': start and read a nightshift e2e run for a PR on demand: real browser/API tests of a deployed Kibana PR. Forms: 'crew e2e PR #X', 'crew e2e <URL>', 'crew e2e' (current branch), 'crew e2e status', 'crew e2e ask \"<text>\"', 'crew e2e stop', 'crew e2e teardown', 'crew e2e setup'."
 ---
 
 **Workflow**: build | **Stage**: test (on demand)
@@ -17,7 +16,7 @@ report. There is nothing to reimplement, only to call.
 A run takes roughly 30 minutes and lives in nightshift's own process, so this skill **starts and
 returns**. Never block waiting for a report; `crew e2e status` is a separate invocation. Nothing polls
 unless the user opts in (Step 3) — say that in the start message instead of waiting to be asked.
-`TASK_DIR` is the active task (`crew-tool.py task-context --field task_dir`), empty without one.
+`TASK_DIR` is the active task (`task_dir` of `crew_task_context`), empty without one.
 
 ## Step 0: preflight (always first)
 
@@ -58,12 +57,9 @@ Never paste an unmasked value, even partially, even from a local file.
 
 ## Step 1: resolve the PR
 
-Take `PR #123` (passed as `--pr 123`), a URL, or nothing (current branch):
-
-```bash
-~/.agent/bin/crew-tool.py pr-read --kind view --fields number,headRefName,headRefOid,url,title,state,isDraft
-~/.agent/bin/crew-tool.py pr-read --kind repo --fields nameWithOwner
-```
+Take `PR #123` (passed as `pr=123`), a URL, or nothing (current branch):
+`crew_pr_read(kind="view", fields="number,headRefName,headRefOid,url,title,state,isDraft")` and
+`crew_pr_read(kind="repo", fields="nameWithOwner")`.
 
 Build nightshift's key as `<owner>__<repo>__<number>`, with `/` replaced by `__` in the repo part:
 `elastic/kibana` + `12345` becomes `elastic__kibana__12345`. Pass it to every later command.
@@ -103,21 +99,16 @@ rejected start costs a round trip and a second confirmation). When asking, say w
 checkout --force --detach <headRefOid>`, removes untracked files, clears the rspack cache — a real
 reset, not an incremental update.
 
-**Record the starting state** before any `--deploy` (skip for a worktree you are not deploying into):
-
-```bash
-~/.agent/bin/crew-tool.py repo-facts --root <worktree path>
-```
-
-Write the branch, HEAD SHA, every dirty path, and the yaml hash to `$TASK_DIR/e2e-state.json` (or
+**Record the starting state** before any `--deploy` (skip for a worktree you are not deploying into)
+from `crew_repo_facts(root=<worktree path>)`. Write the branch, HEAD SHA, every dirty path, and the yaml hash to `$TASK_DIR/e2e-state.json` (or
 `/tmp/crew-e2e-<key>/e2e-state.json` without a task). The stash count and yaml hash come from the
 worktree: `git stash list | wc -l` and `shasum -a 256 kibana.dev.yml`. This is the
 baseline Step 4's teardown prints a diff against — record it even when you expect to restore nothing.
 
 **Auto-generate `--instructions`** rather than leaving it blank. Build one or two sentences of focus
 from what is available, and let the user edit it rather than write from scratch:
-- the SPEC's acceptance criteria (`$TASK_DIR/SPEC.md`), when a task is active;
-- the PR description (`~/.agent/bin/crew-tool.py pr-read --kind view --pr N --fields body`);
+- the SPEC's acceptance criteria (`crew_task_context(root, artifacts="spec")`), when a task is active;
+- the PR description (`crew_pr_read(kind="view", pr=N, fields="body")`);
 - a changed-file classification from Step 1's diff — server route/service, UI component, or
   prompt/agent file — each implying a different check worth asking the tester to run.
 
@@ -134,6 +125,8 @@ Mark the recommended option first. Without a question tool, ask the same questio
 and require an answer per number.
 
 ## Step 3: start
+
+Show the PR, the worktree and whether it deploys, and start only after the user's yes.
 
 ```bash
 ~/.agent/bin/crew-nightshift-e2e.py start <key> --worktree <id> [--deploy] [--instructions "<focus>"]

@@ -1,24 +1,23 @@
 ---
 name: crew-memory
-disable-model-invocation: true
-description: "Add a durable lesson to memory, draft candidates from the journal, consolidate the inbox, or import legacy journals. Triggers: 'crew memory add <text>' and 'crew memory seed|consolidate|journal'."
+description: "Only when the message starts with 'crew memory add <text>' or 'crew memory seed|consolidate': add a durable lesson to memory, draft candidates from the journal, or consolidate the inbox."
 ---
 
 # Memory
 
-Follow `~/.cursor/skills/crew-memory/references/contract.md`.
+Follow the [memory contract](references/contract.md). Every step is a `crew_*` tool call.
 
 ## Add
 
-`crew memory add <text>`: validate the candidate against the write gate. For an approved candidate, run `crew-tool.py mem-write --type T --scope S --title T --body B`
-with a typed scope and title and the claim as BODY. On exit 3, show the duplicate ids and ask
-whether to supersede or skip. On exit 2, print `warning: memory unavailable`.
+`crew memory add <text>`: validate the candidate against the write gate. For an approved candidate,
+call `crew_mem_write(type, scope, title, body)` with a typed scope and title and the claim as `body`.
+A `refused` duplicate names the duplicate ids: ask whether to supersede or skip. A `memory` error:
+print `warning: memory unavailable`.
 
-## Journal, seed, consolidate
+## Seed, consolidate
 
-`crew memory journal [import] [--dry-run]` (bare `journal` means `import`) runs `crew-mem.py journal
-import`, which imports legacy `~/.agent/journal` files as immutable observations without editing
-them; on exit 2 print `warning: memory unavailable`. New entries use `crew-mem.py journal add` via `crew
-log`. `crew memory seed` follows the seed procedure. `crew memory consolidate` runs `crew-mem.py
-consolidate`, which classifies each inbox candidate as `ADD`, `UPDATE`, `SUPERSEDE`, or `NOOP`;
-present those actions and wait for explicit approval before changing memory.
+`crew memory seed` follows the seed procedure in the contract. `crew memory consolidate` calls
+`crew_mem_consolidate`, which proposes archives and promotions and classifies each inbox draft as
+`ADD`, `UPDATE`, `SUPERSEDE`, or `NOOP`; present them and wait for explicit approval before changing
+memory: `crew_mem_consolidate(root, apply=true)` archives, `crew_mem_inbox(root, action="import", files=[...])`
+imports the approved drafts. New journal entries are `crew log`'s.

@@ -1,7 +1,6 @@
 ---
-disable-model-invocation: true
 name: crew-commit
-description: "Generate a semantic commit message and commit. Trigger: 'crew commit'."
+description: "Only when the message starts with 'crew commit': generate a semantic commit message and commit."
 ---
 
 **Workflow**: build | **Stage**: commit
@@ -12,15 +11,10 @@ description: "Generate a semantic commit message and commit. Trigger: 'crew comm
 
 ### Step 1: Gather context (parallel)
 
-Run these simultaneously:
-
-```bash
-git diff --staged --stat          # size check + file list
-~/.agent/bin/crew-tool.py repo-facts --field staged     # file list for scope check
-
-TASK_DIR=$(~/.agent/bin/crew-tool.py task-context --field task_dir)
-~/.agent/bin/crew-tool.py task-context --artifacts spec,review --max-chars 4000
-```
+Make these calls together: `git diff --staged --stat` (size and file list),
+`crew_repo_facts(root, field="staged")` (the scope check's list), and
+`crew_task_context(root, artifacts="spec,review", max_chars=4000)`, whose `task_dir` is `TASK_DIR` (empty
+outside a task).
 
 If nothing staged, run `git status --short` and show the user what's unstaged. Ask which files to
 stage — never `git add -A` without explicit approval (it can pick up .env files, debug logs, scratch
@@ -28,28 +22,20 @@ files).
 
 ### Step 2: Read the diff (fast path first)
 
-**Fast path — use when `$TASK_DIR/REVIEW.md` exists AND the reviewed tree is unchanged since the
-review:**
+**Fast path — use when the task has a review AND the reviewed tree is unchanged since the review:**
 
-The review records the identity it approved. Verify all three:
+The review records the identity it approved. Compare `crew_repo_facts(root, field="head")` with its
+`Reviewed at:` line, the sorted `staged` list with its `### Files reviewed`, and require
+`crew_repo_facts(root, field="staged_dirty")` to be empty: an edited-but-restaged file keeps the same staged
+name set, so the file list alone cannot prove the review still applies. Any mismatch (new file,
+removed file, different path, new commits, or unstaged edits) → fall back to slow path.
 
-```bash
-~/.agent/bin/crew-tool.py repo-facts --field head          # compare to "Reviewed at:" in REVIEW.md
-~/.agent/bin/crew-tool.py repo-facts --field staged | sort # compare to "### Files reviewed"
-~/.agent/bin/crew-tool.py repo-facts --field staged_dirty  # must be empty: no unstaged edits
-```
+If the file set matches: use the returned review and spec for intent context. Skip reading the full
+diff unless the review summary is insufficient to determine type and scope. A `TRUNCATED` review keeps
+its end, where the identity fields live; a truncated spec is asked for again with a larger
+`max_chars`.
 
-Compare `HEAD` against the `Reviewed at:` line, the staged list against `### Files reviewed`, and
-require `staged_dirty` to print nothing — an edited-but-restaged file keeps the same staged name set,
-so the file list alone cannot prove the review still applies. Any mismatch (new file, removed file,
-different path, new commits, or unstaged edits) → fall back to slow path.
-
-If the file set matches: use the returned REVIEW.md and SPEC.md contents when present for intent
-context. Skip reading the full diff unless the review summary is insufficient to determine type and
-scope. If either artifact is marked `TRUNCATED`, read `$TASK_DIR/REVIEW.md` or `$TASK_DIR/SPEC.md`
-directly before judging the fast path — the identity fields live at the end of the review.
-
-**Slow path — use when REVIEW.md is absent:**
+**Slow path — use when the task has no review:**
 
 Read the full staged diff: `git diff --staged`. Use the returned SPEC.md when present for intent
 context.
@@ -96,38 +82,36 @@ chore(deps): bump @acme/inference-common to 1.4.0
 Before proposing the commit message, check for out-of-scope modifications. `TASK_DIR` was already
 resolved in Step 1.
 
-If `$TASK_DIR/BASELINE.diff` exists:
+With a task:
 
 1. List currently modified files: `git diff --name-only HEAD`
-2. For each modified file, check if its name (basename or relative path) appears as a literal string
-   in `$TASK_DIR/SPEC.md`:
-   ```bash
-   grep -q "<filename>" "$TASK_DIR/SPEC.md"
-   ```
-3. For each modified file whose name does **not** appear as a literal string in SPEC.md, emit: >
-   "Out-of-scope warning: [file] was modified but is not referenced in SPEC.md."
+2. For each modified file whose name (basename or relative path) does **not** appear as a literal
+   string in the returned spec, emit: "Out-of-scope warning: [file] was modified but is not
+   referenced in SPEC.md."
 
 Surface all warnings before proposing the commit message. The user decides whether to proceed,
 remove the files from staging, or update the spec.
 
 ### Step 2c: Gates
 
-Run the repository's gates as its CI does: `~/.agent/bin/crew-verify.py --task-dir
-"$TASK_DIR"` (a pass on an unchanged tree is reused; no task: `--out /tmp/gates.json`). It reads the
-commands from the base branch, never the PR head, and prints `<name> exit=<N>`. Act on the outcome
-per `~/.cursor/skills/crew-implement/references/verify-outcomes.md`.
+Run the repository's gates as its CI does: `crew_task_verify(repo=<the checkout's root>,
+task_dir=TASK_DIR)` (a pass on an unchanged tree is reused; no task: omit `task_dir`). It reads the
+commands from the base branch, never the PR head, and returns a `verdict` with the `<name> exit=<N>`
+lines: `pass` commits; `failed` blocks (show the lines, do not commit, ask); `not_verified` is
+neither (show its first line and ask once); `running` waits; `error` means verify itself failed (show
+it, do not commit, ask).
 
 ### Step 3: Commit
 
 Generate the message. Then:
 
-**Auto-commit (default)** — the explicit `crew commit` invocation approves committing. If all of the
-following are true, commit immediately:
+**Auto-commit (default)** — a message that starts with `crew commit` approves committing (any other
+invocation pauses). If all of the following are true, commit immediately:
 - Message follows `type(scope): description` format
 - Message is ≤72 characters
 - No out-of-scope warnings from Step 2b
 - Type and scope were unambiguously derivable from the diff/SPEC/REVIEW
-- verify exited 0 (Step 2c)
+- verify's verdict was `pass` (Step 2c)
 
 ```bash
 git commit -m "<the message>"
@@ -140,17 +124,13 @@ Show the committed message after: `Committed: <hash> — <message>`
 - Out-of-scope files detected (Step 2b warnings)
 - Message would exceed 72 characters
 - The diff touches an unusual combination of areas with no clear single scope
-- verify exited nonzero (Step 2c): act on it per the verify outcomes before any commit
+- verify's verdict was not `pass` (Step 2c): act on it as that step says before any commit
 
 In pause mode, show the proposed message and ask: "Look good?" before committing.
 
-After a successful commit, log the event using the already-resolved `$TASK_DIR`. A commit does not
-change pipeline state, so this is a `METRIC` audit line, not a `TRANSITION`:
-
-```bash
-[ -z "$TASK_DIR" ] || ~/.agent/bin/crew-tool.py task-log --task-dir "$TASK_DIR" --metric commit \
-  sha="$(~/.agent/bin/crew-tool.py repo-facts --field head_short)"
-```
+After a successful commit in a task, log it: a commit does not change pipeline state, so this is a
+`METRIC` audit line, not a `TRANSITION`: `crew_task_log(task_dir=TASK_DIR, metric=["commit",
+"sha=<crew_repo_facts(root, field="head_short")>"])`.
 
 ## Plain-language gates
 

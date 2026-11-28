@@ -1,4 +1,4 @@
-"""`crew-ls.py --report`: what happened over a window, over the rows `ls_data` loads and filters.
+"""`task-stats` (and `crew-ls.py --report`): what happened over a window, over the rows `ls_data` loads and filters.
 
 Tasks opened (`created_at`, else the first PROGRESS entry) and closed (a `→ DONE` transition), verdicts of the tasks
 active in the window, findings by label with the fixed rate (`<task>/review/outcomes.jsonl`, the last record per
@@ -19,7 +19,9 @@ from crew.core.task.task_cost import agent_kinds, cursor_session_usage, kind_tex
 from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
 from crew.core.task.task_progress import count_text, metric, read_entries, stage_usage, sum_usage, usage_text
 from crew.core.task.task_state import TaskState, head
+from crew.lib.cli import in_checkout
 from crew.lib.clock import parse_stamp
+from crew.lib.errors import ToolError
 
 SINCE = re.compile(r"^(\d+)d$")
 QUEUE = "review-queue.jsonl"
@@ -274,3 +276,26 @@ def render(report: dict, scope: str) -> list[str]:
     if report.get("retention_note"):
         lines.append(f"note: the window is longer than the retention policy: {report['retention_note']}")
     return lines
+
+
+def task_stats(root: str, since: str = "30d", repo: str = "") -> dict:
+    """What happened over a window: tasks opened and closed, verdicts, findings fixed, stage costs, tool failures.
+
+    Args:
+        root: the checkout `here` means
+        since: the window, as Nd
+        repo: OWNER/NAME, here, or all (default: ls.repo of ~/.agent/config.json, else here)
+    """
+    from crew.core.task.ls_data import load_rows, repo_filter, select
+
+    try:
+        with in_checkout(root):
+            days, repos = since_days(since), repo_filter(repo or None)
+    except ConfigError as error:
+        raise ToolError("config", str(error), "scope", "fix ls.repo in ~/.agent/config.json or pass repo", 2) from error
+    except ValueError as error:
+        raise ToolError("usage", str(error), "since", exit=2) from error
+    tasks = Places.here().tasks
+    if not tasks.is_dir():
+        raise ToolError("unavailable", f"no tasks directory {tasks}", "tasks", "run install.sh", 2)
+    return gather(select(load_rows(tasks), repos, None), days) | {"scope": "repo " + ", ".join(sorted(repos)) if repos else "every repo"}

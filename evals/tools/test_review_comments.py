@@ -23,7 +23,9 @@ from task_fixture import ANSWERED
 
 from crew.core.review.review_findings import read_findings
 from crew.core.review.review_layers import write_map
+from crew.core.review.review_pr_plan import review_comments
 from crew.core.review.review_report import Persist, Persisted, persist_review
+from crew.lib.errors import ToolError
 
 TOOL =Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_findings.py"
 HEAD = "0123456789abcdef0123456789abcdef01234567"
@@ -73,8 +75,7 @@ def test_comments_are_drafted_per_anchor_and_never_posted(tmp: Path) -> None:
         finding(title="Silent skip", file="b.ts", line=4, label="blocking",
                 evidence="b.ts:4@0ec93ba", comment="This drops the event when the rule is gone."),
     ])
-    result = run("comments", "--review-dir", str(directory), "--head", "0ec93baa")
-    assert result.returncode == 0, result.stderr
+    assert review_comments(directory, head="0ec93baa").drafted == 2
     text = (directory / "comments.md").read_text()
     assert body in text
     assert "## 1. a.ts:12" in text and "## 2. b.ts:4" in text, text
@@ -82,24 +83,17 @@ def test_comments_are_drafted_per_anchor_and_never_posted(tmp: Path) -> None:
     assert "Reviewed at: 0ec93baa" in text
     # The verified lines travel with the comment, so the paste needs no second lookup.
     assert "publish(event);" in text
-    assert json.loads(result.stdout)["drafted"] == 2
 
 
 @pytest.mark.parametrize("label", ["attention", "nit"])
-def test_a_missing_comment_body_fails_the_comments_command(label: str, tmp: Path) -> None:
-    """A finding with no drafted wording is named, and no partial file is written; a nit is worded like any other."""
-    directory = review_dir(tmp, [finding(label=label, comment=None)])
-    result = run("comments", "--review-dir", str(directory))
-    assert result.returncode == 1, result.stdout
-    assert "no comment drafted for 'Status is published twice'" in result.stderr, result.stderr
+def test_a_missing_comment_body_is_refused_until_passed(label: str, tmp: Path) -> None:
+    """A finding with no drafted wording is named and no partial file is written; a body passed by fingerprint is
+    recorded and renders; a nit is worded like any other."""
+    directory = review_dir(tmp, [finding(label=label, comment=None, fingerprint="f1")])
+    with pytest.raises(ToolError, match="no comment drafted for: Status is published twice"):
+        review_comments(directory)
     assert not (directory / "comments.md").exists()
-
-
-def test_a_nit_with_a_body_reaches_the_paste_ready_file(tmp: Path) -> None:
-    """The positive control for the case above: one nit is enough to produce the file."""
-    directory = review_dir(tmp, [finding(label="nit", comment="nit: could this reuse the helper?")])
-    result = run("comments", "--review-dir", str(directory), "--head", "0ec93baa")
-    assert result.returncode == 0, result.stderr
+    assert review_comments(directory, bodies={"f1": "nit: could this reuse the helper?"}).drafted == 1
     assert "nit: could this reuse the helper?" in (directory / "comments.md").read_text()
 
 
@@ -117,8 +111,7 @@ def test_persist_drafts_comments_for_a_pr_review(tmp: Path) -> None:
 def test_a_concrete_fix_renders_a_github_suggestion_block_after_the_prose(tmp: Path) -> None:
     """GitHub commits the lines in a bare ```suggestion fence read from the end of the body; the renderer owns it."""
     directory = review_dir(tmp, [finding(comment="Safer as ?? null.", suggestion="const first = rows[0] ?? null;")])
-    result = run("comments", "--review-dir", str(directory))
-    assert result.returncode == 0, result.stderr
+    review_comments(directory)
     text = (directory / "comments.md").read_text()
     assert "```suggestion\nconst first = rows[0] ?? null;\n```" in text, text
     assert text.index("Safer as ?? null.") < text.index("```suggestion"), text
@@ -128,7 +121,7 @@ def test_a_concrete_fix_renders_a_github_suggestion_block_after_the_prose(tmp: P
 def test_no_replacement_renders_no_fence(suggestion: str | None, tmp: Path) -> None:
     """A decision has no replacement to commit, nor is whitespace one: an empty fence offers a one-click deletion."""
     directory = review_dir(tmp, [finding(comment="Your call which way the value moves.", suggestion=suggestion)])
-    run("comments", "--review-dir", str(directory))
+    review_comments(directory)
     assert "```suggestion" not in (directory / "comments.md").read_text()
 
 
@@ -157,8 +150,7 @@ def test_a_suggestion_is_only_code(tmp: Path) -> None:
         finding(title="Second", file="b.ts", comment="Same shape here.",
                 suggestion="```ts\nconst x = 1;\n```"),
     ])
-    result = run("comments", "--review-dir", str(directory))
-    assert result.returncode == 0, result.stderr
+    review_comments(directory)
     text = (directory / "comments.md").read_text()
     assert "```ts" not in text, "a language tag inside `suggestion` would demote the block"
     assert text.count("```suggestion") == 2, text
@@ -167,10 +159,8 @@ def test_a_suggestion_is_only_code(tmp: Path) -> None:
 def test_a_clean_review_writes_a_file_saying_so(tmp: Path) -> None:
     """No findings is a result: the report links this path, so the file must exist."""
     directory = review_dir(tmp, [])
-    result = run("comments", "--review-dir", str(directory))
-    assert result.returncode == 0, result.stderr
+    assert review_comments(directory).drafted == 0
     assert "No comments were drafted for this review." in (directory / "comments.md").read_text()
-    assert json.loads(result.stdout)["drafted"] == 0
 
 
 def test_a_clean_pr_review_still_writes_the_file(tmp: Path) -> None:
@@ -193,7 +183,7 @@ def test_findings_without_bodies_do_not_claim_a_clean_review(tmp: Path, capsys: 
     assert pr_persist(directory, report).comments_missing and (directory / "REVIEW.md").is_file()
     assert not (directory / "comments.md").exists()
     warned = capsys.readouterr().err
-    assert "no comment drafted for 1 finding(s)" in warned and "comments --review-dir" in warned, warned
+    assert "no comment drafted for 1 finding(s)" in warned and "review-comments" in warned, warned
 
 
 def test_dropped_findings_are_recorded_not_lost(tmp: Path) -> None:

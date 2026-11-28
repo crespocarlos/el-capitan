@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.memory.memory_add import archive_unit
 from crew.core.memory.memory_inbox import inbox_report
 from crew.core.memory.memory_paths import memory_root, normalized, repo_key, tokens
 from crew.core.memory.memory_search import is_stale
-from crew.core.memory.memory_store import ensure_store, initialize_database, refresh, run_git
+from crew.core.memory.memory_store import ensure_store, initialize_database, refresh, run_git, store_errors
+from crew.lib.cli import in_checkout
+from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 
 
@@ -56,8 +59,8 @@ def duplicate_report(rows: list) -> list[str]:
     return report
 
 
-def consolidate(args: argparse.Namespace) -> int:
-    """Report what consolidation would do, then archive the confirmed units."""
+def proposals() -> tuple[list[str], list[str]]:
+    """What consolidation would do, one line each, and the ids it would archive."""
     ensure_store()
     conn = refresh()
     report, archives = [], []
@@ -79,10 +82,14 @@ def consolidate(args: argparse.Namespace) -> int:
     report.extend(duplicate_report(rows))
     for source in sorted((memory_root() / ".inbox").glob("*.md")):
         report.append(inbox_report(conn, source))
+    return report, archives
+
+
+def consolidate(args: argparse.Namespace) -> int:
+    """Report what consolidation would do, then archive the confirmed units."""
+    report, archives = proposals()
     print("\n".join(report) if report else "no proposals")
-    if args.dry_run or not archives:
-        return 0
-    if input("Archive proposed units? [y/N] ").strip().lower() != "y":
+    if args.dry_run or not archives or input("Archive proposed units? [y/N] ").strip().lower() != "y":
         return 0
     for ident in archives:
         result = archive_unit(ident)
@@ -90,3 +97,26 @@ def consolidate(args: argparse.Namespace) -> int:
             return result
     print(run_git(["diff", "--stat"], check=False).stdout, end="")
     return 0
+
+
+@dataclass
+class Consolidation:
+    """Consolidation's proposals, and the units archived when applied."""
+
+    proposals: list[str]
+    archived: list[str]
+
+
+def mem_consolidate(root: str, apply: bool = False) -> Consolidation:
+    """Consolidation's proposals: archive, promote, missing paths, duplicates, and each inbox draft's verdict.
+
+    Args:
+        root: the checkout whose units' paths are checked
+        apply: archive the units proposed for archiving, after the owner's go
+    """
+    with in_checkout(root), store_errors("consolidate"):
+        report, archives = proposals()
+        for ident in archives if apply else []:
+            if archive_unit(ident):
+                raise ToolError("failed", f"could not archive {ident}", "consolidate")
+    return Consolidation(report, archives if apply else [])

@@ -10,12 +10,11 @@ review, and neither asks. Nothing durable is written without this answer (`memor
   a decision that will constrain future work, or a surprise with a lesson. Derive it from SPEC.md and
   REPORT.md when a task exists, otherwise from the commit log and PR description: a title
   `PR opened: <title>` and one to three plain-prose paragraphs, each a self-contained idea.
-- **Memory drafts.** Only the drafts this run wrote: `~/.agent/bin/crew-inbox.py --json --since
-  <start>`, where `<start>` is `created_at` from the task's `.task-id`, or without a task the time of
+- **Memory drafts.** Only the drafts this run wrote: `crew_mem_inbox(root, since=<start>)`, where `<start>`
+  is the task's `created_at` (`crew_task_context(root, artifacts="task_id")`), or without a task the time of
   the branch's first commit (`git log --reverse --format=%cI <base>..HEAD`, first line). Older drafts
-  are counted in `older` and left out: they belong to the next session start's inbox listing. Run
-  `~/.agent/bin/crew-mem.py consolidate --dry-run` so a draft that repeats an existing memory is shown
-  as such, not as new.
+  are counted in `older` and left out: they belong to the next session start's inbox listing. Call
+  `crew_mem_consolidate` so a draft that repeats an existing memory is shown as such, not as new.
 
 With neither, report `journal: none, memory: none` and ask nothing.
 
@@ -41,13 +40,13 @@ Omit the options that name a part with nothing in it.
 
 ## Act on the answer
 
-- Journal: `~/.agent/bin/crew-mem.py journal add --title "PR opened: <title>" --tags <tags> --repo
-  <scope>` with the approved prose on stdin.
-- Drafts: `~/.agent/bin/crew-mem.py import-inbox <file> ...`, naming each approved file, never the
-  bare form (`memory-capture.mdc`).
+- Journal: `crew_mem_journal(title="PR opened: <title>", body=<the approved prose>, tags=[...],
+  repo=<scope>)`.
+- Drafts: `crew_mem_inbox(root, action="import", files=[...])`, naming each approved file, never the whole
+  inbox (`memory-capture.mdc`).
 - A part the user declined is not written. Name the declined drafts and offer once to discard them
-  (`rm ~/.agent/memory/.inbox/<file> ...`); kept ones stay in the inbox for `crew memory`.
-- Then run `~/.agent/bin/crew-inbox.py --drain`: it clears the stop hook's review queue, so the next
-  session start does not ask the same question again; it leaves the drafts alone.
-- Exit 2 from either memory command: print `warning: memory unavailable` and continue; the PR is
+  (`crew_mem_inbox(root, action="discard", files=[...])`); kept ones stay in the inbox for `crew memory`.
+- Then `crew_mem_inbox(root, action="drain")`: it clears the stop hook's review queue, so the next session
+  start does not ask the same question again; it leaves the drafts alone.
+- A `memory` error from either call: print `warning: memory unavailable` and continue; the PR is
   already open, so a memory failure never undoes the stage.

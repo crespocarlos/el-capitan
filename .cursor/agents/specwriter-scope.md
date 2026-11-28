@@ -2,6 +2,8 @@
 name: specwriter-scope
 description: "Spec scope and implementer critic for PR boundaries, task granularity, and builder compatibility. Dispatched by crew-specwriter — do not invoke directly."
 access: readonly
+skills:
+  - crew-lookups
 model: inherit
 readonly: true
 tools: Read, Grep, Glob  # {{mcp_servers}}

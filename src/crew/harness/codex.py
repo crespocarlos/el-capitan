@@ -22,10 +22,11 @@ def encode(native: str, result: dict) -> tuple[str, str, int]:
 
 
 def agent_toml(agent: Path, sandbox: str) -> str:
-    """One agent as Codex TOML: its name, description and body; JSON strings are valid TOML basic strings."""
+    """One agent as Codex TOML: its name, description and body with its skills' (Codex preloads none); JSON strings are
+    valid TOML basic strings."""
     from crew.lib.markdown import frontmatter
 
-    text = agent.read_text(encoding="utf-8")
+    text = adapters.with_skills(agent.read_text(encoding="utf-8"), agent.parents[2])
     meta, _ = frontmatter(text)
     body = text.split("\n---\n", 1)[1].lstrip("\n") if text.startswith("---\n") else text
     fields = {"name": agent.stem, "description": str((meta or {}).get("description") or ""), "sandbox_mode": sandbox, "developer_instructions": body}
@@ -37,8 +38,8 @@ def prefix_rules() -> str:
 
 
 def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
-    """The agents (an inline orchestrator is a skill), the skills, the forbidden prefixes, the hooks and the MCP
-    servers (`[mcp_servers]` tables in ~/.codex/config.toml)."""
+    """The agents, the skills, the forbidden prefixes, the hooks and the MCP servers (`[mcp_servers]` tables in
+    ~/.codex/config.toml)."""
     sandbox = adapters.manifest(ID)["sandbox"]
     hooks = json.dumps({"hooks": claude_code.hooks(checkout, ID)}, indent=2) + "\n"
     found = {".codex/rules/el-capitan.rules": ("file", prefix_rules()), ".codex/hooks.json": ("file", hooks)}
@@ -48,5 +49,4 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
         if kind in sandbox:
             found[f".codex/agents/{agent.stem}.toml"] = ("file", agent_toml(agent, sandbox[kind]))
     found.update({f".agents/skills/{skill.name}": ("link", str(skill)) for skill in adapters.skills(checkout)})
-    found.update(adapters.inline_skills(checkout, ".agents/skills"))
     return found

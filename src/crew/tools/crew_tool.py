@@ -3,7 +3,7 @@
 Each verb is a typed core function (`VERBS`) whose signature builds its options, named as over MCP (no default:
 required; `bool` a switch, `list` several values, `dict` one JSON object, `Literal` its choices; `Args:` is the help).
 One envelope (`envelope.py`); `--field` prints one data field bare (exit 1 when unavailable). Exits: 0, 1 a refusal or
-failure, 2 a bad invocation or missing infrastructure, 3 a duplicate memory unit.
+failure, 2 a bad invocation or missing infrastructure, 3 a duplicate memory unit. `--call` serves the MCP servers.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import re
 import sys
 import types
 import typing
+from pathlib import Path
 
 from crew.lib.errors import ToolError
 from crew.tools.envelope import Parser, failed, ok, text
@@ -28,22 +29,34 @@ VERBS: dict[str, tuple[str, Access]] = {
     "guidance": ("crew.core.task.api:guidance", "read"),
     "pr-read": ("crew.core.review.review_pr_reads:pr_read", "read"),
     "mem-recall": ("crew.core.memory.memory_search:mem_recall", "read"),
+    "task-stats": ("crew.core.task.ls_report:task_stats", "read"),
+    "review-outcomes": ("crew.core.review.review_report:review_outcomes", "read"),
     "review-prepare": ("crew.core.review.review_prepare:review_prepare", "ops"),
     "task-transition": ("crew.core.task.api:task_transition", "ops"),
     "task-log": ("crew.core.task.api:task_log", "ops"),
     "task-prepare": ("crew.core.task.api:task_prepare", "ops"),
     "task-lock": ("crew.core.task.api:task_lock", "ops"),
     "task-ship": ("crew.core.task.api:task_ship", "ops"),
+    "task-verify": ("crew.core.task.task_verify:task_verify", "ops"),
+    "task-report": ("crew.core.task.task_builder_report:task_report", "ops"),
+    "task-worktree": ("crew.core.task.task_worktree_cli:task_worktree", "ops"),
+    "spec-agents": ("crew.core.task.task_prepare_spec:spec_agents", "ops"),
     "review-dispatch": ("crew.core.review.review_flow:review_dispatch", "ops"),
     "review-finish": ("crew.core.review.review_flow:review_finish", "ops"),
     "review-record-outcome": ("crew.core.review.review_report:review_record_outcome", "ops"),
+    "review-comments": ("crew.core.review.review_pr_plan:review_comments", "ops"),
+    "pr-thread": ("crew.core.review.review_pr_plan:pr_thread", "ops"),
     "mem-write": ("crew.core.memory.memory_add:mem_write", "ops"),
+    "mem-journal": ("crew.core.memory.memory_journal:mem_journal", "ops"),
+    "mem-inbox": ("crew.core.memory.memory_inbox:mem_inbox", "ops"),
+    "mem-cite": ("crew.core.memory.memory_add:mem_cite", "ops"),
+    "mem-consolidate": ("crew.core.memory.memory_maintenance:mem_consolidate", "ops"),
 }
 READ = tuple(verb for verb, (_, access) in VERBS.items() if access == "read")
 OPS = tuple(verb for verb, (_, access) in VERBS.items() if access == "ops")
 ARG = re.compile(r"^\s+(\w+): (.+)$", re.M)
 REQUIRED = object()  # a parameter with no default: a required option
-SIGNATURE_ENV = "CREW_TOOL_SIGNATURE"  # set by the MCP server: the signature its schema advertised
+CALL = "--call"  # the MCP server's child: one JSON request on stdin, one envelope on stdout
 SIGNATURE_LENGTH = 16
 
 
@@ -81,6 +94,8 @@ def add_arguments(parser: Parser, verb: typing.Callable[..., object]) -> None:
             options["type"] = json.loads
         else:
             options["type"] = kind
+        if name == "root" and default is REQUIRED:  # required over MCP; a person's or a hook's CLI call is in its checkout
+            default = "."
         given = {"required": True} if default is REQUIRED else {"default": default}
         parser.add_argument(f"--{name.replace('_', '-')}", dest=name, **given, **options)
 
@@ -102,20 +117,47 @@ def field_text(value: object) -> str:
     return "\n".join(map(str, value)) if isinstance(value, list) else value if isinstance(value, str) else json.dumps(value)
 
 
+def described(kind: object) -> str:
+    """A type's text with each TypedDict's fields spelled out, recursively."""
+    if typing.is_typeddict(kind):
+        return f"{getattr(kind, '__name__', '')}{{{', '.join(f'{name}: {described(part)}' for name, part in typing.get_type_hints(kind).items())}}}"
+    parts = typing.get_args(kind)
+    return f"{typing.get_origin(kind)}[{', '.join(map(described, parts))}]" if parts else repr(kind)
+
+
 def signature(verb: typing.Callable[..., object]) -> str:
     """A hash of the verb's parameter names, defaults and types: what an MCP server built its schema from."""
     hints = typing.get_type_hints(verb)
-    shape = [(name, "required" if default is REQUIRED else repr(default), repr(hints[name])) for name, default in parameters(verb).items()]
+    shape = [(name, "required" if default is REQUIRED else repr(default), described(hints[name])) for name, default in parameters(verb).items()]
     return hashlib.sha256(repr(shape).encode()).hexdigest()[:SIGNATURE_LENGTH]
+
+
+def typed(verb: typing.Callable[..., object], arguments: dict) -> dict:
+    """The JSON arguments with each `Path` parameter's text as a `Path`."""
+    hints = typing.get_type_hints(verb)
+    return {name: Path(value) if hints.get(name) in (Path, Path | None) and isinstance(value, str) else value for name, value in arguments.items()}
+
+
+def call(request: dict) -> dict:
+    """One MCP call (`{verb, arguments, signature}`): the verb run on its typed arguments, its envelope; a schema the
+    server advertised before the verb's signature changed is refused as stale."""
+    name = request["verb"]
+    verb = function(name)
+    if request.get("signature") != signature(verb):
+        return failed(ToolError("stale", f"{name}'s arguments changed since this MCP server started", "version", "restart the crew servers"), [])
+    try:
+        return ok(verb(**typed(verb, request["arguments"])), [])
+    except ToolError as error:
+        return failed(error, [])
 
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
-    name, advertised = (arguments[0] if arguments and arguments[0] in VERBS else ""), os.environ.get(SIGNATURE_ENV, "")
-    if name and advertised and advertised != signature(function(name)):  # the server's schema for this verb is out of date
-        stale = ToolError("stale", f"{name}'s arguments changed since this MCP server started", "version", "restart the crew servers")
-        print(json.dumps(failed(stale, []), separators=(",", ":")))
-        return 1
+    if arguments == [CALL]:  # fd 1 carries only the envelope: whatever the verb or its children print goes to stderr
+        with os.fdopen(os.dup(1), "w", encoding="utf-8") as envelope:
+            os.dup2(2, 1)
+            envelope.write(json.dumps(call(json.loads(sys.stdin.read())), separators=(",", ":")) + "\n")
+        return 0
     args = make_parser(arguments[0] if arguments and arguments[0] in VERBS else "").parse_args(arguments)
     verb, given = function(args.verb), vars(args)
     wanted = {name: given[name] for name in parameters(verb)}

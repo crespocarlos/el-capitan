@@ -106,7 +106,7 @@ def test_every_persona_fits_the_attack_shape() -> None:
     shapeless = [path.stem for path in files if path.stem not in ATTACK_SHAPE_EXEMPT
                  and not re.search(r"^## Attacks$", path.read_text(encoding="utf-8"), re.M)]
     assert shapeless == []
-    guide = (live.AGENTS_DIR / "crew-reviewer" / "references" / "persona-authoring.md").read_text(encoding="utf-8")
+    guide = (live.ROOT / ".cursor" / "skills" / "crew-reviewer" / "references" / "persona-authoring.md").read_text(encoding="utf-8")
     assert [name for name in ATTACK_SHAPE_EXEMPT if f"`{name}`" not in guide] == [], "an undocumented exemption"
 
 

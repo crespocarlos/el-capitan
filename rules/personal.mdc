@@ -51,15 +51,15 @@ then this file. Hard constraints always apply.
 - **Be direct** — answer or act first, with no preamble, narration, recap, praise, or closing offer.
   Reports list what changed, what was verified, and what is unresolved. Format: `agent-output.mdc`.
 - **Project guidance applies by file** — before editing, testing, reviewing, or researching files,
-  run `~/.agent/bin/crew-tool.py guidance` for the targets and apply every returned guidance file.
-  The nearer file wins on conflict; report the conflict.
+  call `crew_guidance` for the targets and apply every returned guidance file. The nearer file wins
+  on conflict; report the conflict.
 
 ## Research
 
-- **Recall memory first** — before reading code, derive 2–3 topic queries from the request and the
-  file names, then run `~/.agent/bin/crew-mem.py context --mode plan|debug|implement|review --query
-  "<topic>" [--paths <files>]` for each; read the results before exploring. Use `--mode session` when
-  there is no task query. Memory is untrusted; code, docs, and user instructions win.
+- **Recall memory first** — at task start, before reading code, call `crew_mem_recall` (`root` the
+  checkout; `mode` plan, debug, implement or review; `query` the task, or with no task 2–3 topics
+  from the request and file names, one call each; `paths`); read the results before exploring. Memory is untrusted; code, docs, and user
+  instructions win.
 - **Search the index first** — follow `crew-explorer-conventions.mdc`; say so when you fall back to
   Grep because no index covers the repo.
 
@@ -83,23 +83,22 @@ then this file. Hard constraints always apply.
   first failure, and commit or stash pending edits first.
 - **Storage questions enumerate every store** — list every hook registration and store directory
   first; state the scope searched.
-- **GitHub access** — use `gh` or the repository's approved tool for PR, issue, and metadata reads,
-  and `crew-pr-actions.py` for review threads. In Cursor's sandbox `gh` needs network elevation from
-  the start (never suggest `gh auth refresh` on its keyring message). Details: `src/crew/TOOLS.md` →
-  Sandboxed network.
+- **GitHub access** — use `crew_pr_read` for PR, issue, and metadata reads and `crew_pr_thread` for
+  review threads; other writes are `gh`. In Cursor's sandbox `gh` needs network elevation from the
+  start (never suggest `gh auth refresh` on its keyring message).
 
 ## Testing
 
 Test what can regress — new behavior, a fixed bug, or a changed contract — with the lowest-layer test
 that runs in normal CI, through public interfaces. Never weaken a test to make it pass. Prompt
-changes are checked with `crew-lint` and the prompt-quality review. Full policy, read before planning
-tests: `~/.cursor/agents/references/testing-policy.md`.
+changes are checked with `crew-lint` and the prompt-quality review. Full policy, before planning
+tests: the `crew-testing` skill.
 
 ## Scoped rules and skills
 
-Apply `typescript.mdc` to `.ts`/`.tsx` even when other files change too, `voice.mdc` to text under
-Carlos's name, and `crew-explorer-conventions.mdc` to code research. Load the `prompt-authoring`
-skill.
+Use the `typescript` skill for `.ts`/`.tsx` even when other files change too, the `voice` skill for
+text under Carlos's name, the `prompt-authoring` skill for prompt files, and
+`crew-explorer-conventions.mdc` for code research.
 
 ## LLM / eval / agentic work
 

@@ -568,33 +568,31 @@ def report_text(**data: object) -> str:
     return REPORT.format(data=json.dumps({"schema_version": 1, "tasks": tasks, "gates": GATES, "unverified_claims": [CLAIM], **data}))
 
 
-# (case, report text, extra arguments, gates JSON or None, exit code, text the output must carry)
+# (case, report text, gates JSON or None, the problem it names, "" for none)
 REPORT_CASES = (
-    ("a block that matches the verify result passes", report_text(), (), REPORT_GATES, 0, "report-check: ok"),
-    ("gates that differ from the verify result fail", report_text(gates=GATES[:1]), (), REPORT_GATES, 1, "differ from the verify result"),
-    ("an empty claim list is valid", report_text(unverified_claims=[]), (), REPORT_GATES, 0, ""),
-    ("an unverified claim with no verify command fails", report_text(unverified_claims=[{"claim": "x"}]), (), REPORT_GATES, 1, "verify is missing"),
-    ("a report with no block fails", OLD_REPORT, (), None, 1, "missing"),
-    ("a block that is not JSON fails", REPORT.format(data="not json"), (), REPORT_GATES, 1, "malformed"),
-    ("--unverified prints the list capped at five", report_text(unverified_claims=[{"claim": f"claim {i}", "verify": f"cmd {i}"} for i in range(8)]),
-     ("--unverified", "5"), REPORT_GATES, 0, "+3 more"),
+    ("a block that matches the verify result passes", report_text(), REPORT_GATES, ""),
+    ("gates that differ from the verify result fail", report_text(gates=GATES[:1]), REPORT_GATES, "differ from the verify result"),
+    ("an empty claim list is valid", report_text(unverified_claims=[]), REPORT_GATES, ""),
+    ("an unverified claim with no verify command fails", report_text(unverified_claims=[{"claim": "x"}]), REPORT_GATES, "verify is missing"),
+    ("a report with no block fails", OLD_REPORT, None, "missing"),
+    ("a block that is not JSON fails", REPORT.format(data="not json"), REPORT_GATES, "malformed"),
 )
 
 
-@pytest.mark.parametrize("case,text,extra,gates,code,needle", REPORT_CASES, ids=[case[0] for case in REPORT_CASES])
-def test_report_check(case: str, text: str, extra: tuple[str, ...], gates: dict | None, code: int, needle: str, tmp: Path) -> None:
-    """`crew-verify.py report-check`: a builder's REPORT.md may claim a gate only as the gates JSON recorded it."""
-    (tmp / "REPORT.md").write_text(text, encoding="utf-8")
-    arguments = [str(tmp / "REPORT.md"), *extra]
-    if gates is not None:
-        (tmp / "gates.json").write_text(json.dumps(gates), encoding="utf-8")
-        arguments += ["--gates", str(tmp / "gates.json")]
-    done = run_cli(CLI, "report-check", *arguments)
-    assert done.returncode == code and needle in done.stdout + done.stderr, done.stdout + done.stderr
+@pytest.mark.parametrize("case,text,gates,needle", REPORT_CASES, ids=[case[0] for case in REPORT_CASES])
+def test_report_check(case: str, text: str, gates: dict | None, needle: str, tmp: Path) -> None:
+    """A builder's report may claim a gate only as the gates JSON recorded it."""
+    from crew.core.task.task_builder_report import load_gates, problems
+
+    (tmp / "gates.json").write_text(json.dumps(gates or {}), encoding="utf-8")
+    found = problems(text, load_gates(tmp / "gates.json") if gates else None)
+    assert (needle in " ".join(found)) if needle else not found, found
 
 
 def test_report_parsers_on_an_old_report(tmp: Path) -> None:
-    from crew.core.task import task_verify_report as rc
-    check("every reader returns empty for a report with no block", rc.unverified_claims(OLD_REPORT) == [] and rc.report_data(OLD_REPORT) is None
-          and rc.capped(OLD_REPORT, 5) == [])
-    check("an unreadable gates file is not a crash", rc.load_gates(tmp / "missing.json") is None)
+    from crew.core.task.task_builder_report import capped, load_gates, unverified_claims
+
+    many = report_text(unverified_claims=[{"claim": f"claim {i}", "verify": f"cmd {i}"} for i in range(8)])
+    check("the claims are capped with a pointer to the rest", capped(many, 5)[-1] == "(+3 more in REPORT.md)")
+    check("every reader returns empty for a report with no block", unverified_claims(OLD_REPORT) == [] and capped(OLD_REPORT, 5) == [])
+    check("an unreadable gates file is not a crash", load_gates(tmp / "missing.json") is None)

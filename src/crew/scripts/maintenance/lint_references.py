@@ -112,7 +112,7 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
         for match in re.finditer(r"\]\((references/[^)#]+)\)", text):
             if not (path.parent / match.group(1)).is_file():
                 findings.append((name, line_no(text, match.start()), "missing-reference", f"{match.group(1)} does not exist"))
-    if path != router and name != ".cursor/agents/crew-reviewer.md":
+    if path != router and name != ".cursor/skills/crew-reviewer/SKILL.md":
         for match in ROUTING_ROW.finditer(text):
             findings.append((name, line_no(text, match.start()), "routing-drift", "routing tables belong only in crew-router.mdc"))
     return findings
@@ -128,7 +128,7 @@ def lint_documents(root: Path, all_files: list[Path], installed_names: set[str],
         text = path.read_text(encoding="utf-8", errors="replace")
         name = rel(root, path)
         for match in re.finditer(r"tasks/(?:\$REPO|<repo>)", text):
-            findings.append((name, line_no(text, match.start()), "stale-task-path", "use crew-tool.py task-context instead"))
+            findings.append((name, line_no(text, match.start()), "stale-task-path", "use crew_task_context instead"))
         findings.extend(lint_document_refs(root, path, text, name, rules, agents, routed_commands, router))
         findings.extend(lint_git_facts(name, text))
     return findings
@@ -147,7 +147,7 @@ def lint_git_facts(name: str, text: str) -> Findings:
     if name.startswith(GIT_FACT_EXEMPT_PREFIX):
         return []
     return [
-        (name, line_no(text, match.start()), "git-fact-in-prompt", "ask crew-tool.py repo-facts (or crew-worktree.py for worktrees) instead of running git")
+        (name, line_no(text, match.start()), "git-fact-in-prompt", "ask crew_repo_facts (or crew_task_worktree for worktrees) instead of running git")
         for match in GIT_FACT.finditer(text)
     ]
 

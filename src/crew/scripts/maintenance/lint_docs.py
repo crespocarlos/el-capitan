@@ -22,12 +22,12 @@ ROUTER_ROW = re.compile(r"^\|\s*`crew [^`]+`")
 CELL = re.compile(r"(?<!\\)\|")
 VERB = re.compile(r"`(crew [^`]+)`")
 MEMBER = re.compile(r"\bcrew-[a-z0-9-]+\b")
-TOOL = re.compile(r"~/\.agent/bin/(crew-[a-z0-9-]+\.(?:py|sh))")
+TOOL = re.compile(r"`(crew_[a-z_]+|crew-[a-z0-9-]+)`")  # a crew tool (its routes are on crew-tool.py) or an owner command
 
 # A description's routing tail (who triggers it, how it is launched) is not what the command does.
 ROUTING_TAIL = re.compile(r"\s*(?:Triggers?:|Alias:|Dispatched\b|Launched\b).*$", re.DOTALL)
-# A leading "Use when ..." clause says when to load the prompt, also not what the command does.
-USE_WHEN = re.compile(r"^Use when [^.;:]*[.;:]\s*")
+# A leading "Use when ..." or "Only when ...:" clause says when to load the prompt, also not what the command does.
+USE_WHEN = re.compile(r"^(?:Use when [^.;:]*[.;:]|Only when [^:]*:)\s*")
 FIRST_SENTENCE = re.compile(r"^(.+?\.)(?=\s|$)", re.DOTALL)
 # A router row outside the pipeline: `(quarterly, not a stage)` puts it in the standalone table.
 NOT_A_STAGE = re.compile(r"\(\s*(?:([^(),]*?),\s*)?not a stage\s*\)")
@@ -94,8 +94,9 @@ def command_rows(root: Path, standalone: bool = False) -> tuple[list[tuple[str, 
             continue
         tool = TOOL.search(handler)
         if tool:
+            command = "crew-tool.py" if tool.group(1).startswith("crew_") else f"{tool.group(1)}.py"
             name, summary = routes.get(verb, ("", ""))
-            description = summary if name == tool.group(1) else None
+            description = summary if name == command else None
         else:
             description = member_description(root, handler)
         if not description:

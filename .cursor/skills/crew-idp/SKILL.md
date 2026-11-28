@@ -1,7 +1,6 @@
 ---
 name: crew-idp
-description: "Draft concise, evidence-based Impact Connection / IDP responses from time-bounded GitHub and Slack activity. Trigger: 'crew idp'."
-disable-model-invocation: true
+description: "Only when the message starts with 'crew idp': draft concise, evidence-based Impact Connection / IDP responses from time-bounded GitHub and Slack activity."
 ---
 
 # Impact Connection
@@ -77,9 +76,9 @@ impact metrics or stakeholder feedback rather than guessing.
 
 Draft each requested response separately, using the user's exact question as the heading.
 
-- Read `~/.cursor/rules/voice.mdc` in full (Core traits, Never, and the Impact Connection / IDP
-  answers channel) before drafting or revising; it owns voice and wording. If the file is missing,
-  use plain first-person prose with no em dashes or promotional claims.
+- Invoke the `voice` skill (Core traits, Never, and the Impact Connection / IDP answers channel)
+  before drafting or revising; it owns voice and wording. Without it, use plain first-person prose
+  with no em dashes or promotional claims.
 - Keep each answer below **2,500 characters**; target **800–1,400 characters** unless the user
   requests another length.
 - Lead with the 2–4 highest-impact themes, not a chronological activity list.
@@ -96,7 +95,7 @@ Draft each requested response separately, using the user's exact question as the
 When the user supplies draft text, priorities, or obstacles:
 
 - Preserve their structure, claims, and technical terms unless they ask for a substantive rewrite.
-  Apply the Never list from `voice.mdc` to wording only.
+  Apply the `voice` skill's Never list to wording only.
 - Correct grammar, remove repetition, and improve clarity without adding unsupported evidence.
 - Apply the user's per-question format constraints over the default structure.
 - Keep shipped work, work in progress, and future priorities distinct.

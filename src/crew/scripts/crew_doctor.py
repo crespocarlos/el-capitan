@@ -17,7 +17,7 @@ from pathlib import Path
 from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
 from crew.scripts.maintenance.doctor_checks import ROOT, Line, check_auto_memory, check_blocks, check_harness_files, check_hooks, check_links
 from crew.scripts.maintenance.doctor_env import check_environment, check_state, check_tools
-from crew.scripts.maintenance.doctor_mcp import check_mcp
+from crew.scripts.maintenance.doctor_mcp import check_crew_servers, check_mcp
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -44,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_tools(sign_in=not args.offline),
         *check_state(places, limits),
         *check_mcp(home, mcp, Path.cwd(), dict(os.environ)),
+        *check_crew_servers(home, dict(os.environ)),
     ]
     print(f"crew doctor: install from {ROOT}")
     for line in lines:

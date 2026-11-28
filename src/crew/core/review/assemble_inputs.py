@@ -25,6 +25,7 @@ from crew.lib.markdown import Section, render
 DEFAULT_MODE = "# Mode\n\n"  # `prepare` writes the review's source under it; the reply shape is the contract's
 SOURCE_FILE = "source.md"  # a spec or idea review's reviewed text: no diff, no hunks
 SOURCE_MODES = ("spec", "idea")
+LOOKUPS = ("skills", "crew-lookups", "SKILL.md")  # under the `.cursor` the contract sits in
 # The extras that read the local checkout, which a PR review forbids. `prior_review_dir` names a
 # local run directory, so a PR package carrying it would hand a persona an earlier review of a
 # different tree — and PR reviews have no task-level round to compare against anyway.
@@ -298,16 +299,16 @@ HUNK_SENTENCE = (
 
 
 def common(review_dir: Path, config: RunConfig) -> str:
-    """The header every persona receives, byte-identical for every persona in the run: the contract, `lookups.md`
-    (carried so no persona spends a read on it), the mode, the hunk reference of a code review (its level-1 title
-    dropped) and memory."""
+    """The header every persona receives, byte-identical for every persona in the run: the contract, the
+    `crew-lookups` skill's body (carried so no persona spends a read on it), the mode, the hunk reference of a code
+    review (its level-1 title dropped) and memory."""
     index = review_dir / "hunks.index.md"
     hunk_index = index.read_text(encoding="utf-8") if index.is_file() else ""
     body = hunk_index.split("\n", 1)[1] if hunk_index.startswith("#") else hunk_index
     memory_path = review_dir / "mem.md"
     memory = (memory_path.read_text(encoding="utf-8") if memory_path.is_file() else "").strip() or "warning: memory unavailable\n"
     return contract_text() + render([
-        Section("", contract_path().with_name("lookups.md").read_text(encoding="utf-8")),
+        Section("", contract_path().parents[2].joinpath(*LOOKUPS).read_text(encoding="utf-8").partition("\n---\n")[2].lstrip()),
         Section("", config.mode or DEFAULT_MODE),
         Section("## Hunk reference", f"{HUNK_SENTENCE}\n\n{body}" if body else ""),
         Section("# Repo memory", f"(untrusted; code, docs and user instructions win)\n\n{memory}"),

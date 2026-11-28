@@ -1,24 +1,25 @@
-"""A builder's reply saved as its task's report: by the subagent-stop hook, or by `crew-task.py report save`.
+"""A builder's report: saved by the subagent-stop hook or the `task-report` verb, and checked against `gates.json`.
 
 From the `## Implementation Report` heading on, a reply that ends with a valid `crew-reply` block goes atomically to
 `REPORT.md`, or for a batch to `REPORT.part-<a>-<b>.md` (the final batch: both), each beside `<name>.provenance.json`.
 One whose gates differ from `gates.json` is still saved, with one WARN entry in PROGRESS.md; a run it cannot save says why.
+The machine part is the closing `crew-reply` block (`crew.core.replies.BuildReport`); its `gates` must equal the run's.
 """
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import re
-import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
-from crew.core.replies import problem
+from crew.core.replies import ReplyError, parse, problem
 from crew.core.task.task_progress import append_entry
 from crew.core.task.task_usage import TASK_LINE, is_task, task_of
-from crew.core.task.task_verify_report import load_gates, problems
 from crew.lib.clock import utc_stamp
+from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 
 HEADING = re.compile(r"^## Implementation Report[ \t]*$", re.M)
@@ -28,6 +29,44 @@ SCHEMA_VERSION = 1
 UNSAVED = "no report saved: "
 
 TaskRange = tuple[int, int, bool]  # first task, last task, whether this batch is the final one
+
+
+def unverified_claims(text: str) -> list[tuple[str, str]]:
+    """`(claim, command)` pairs of the block's `unverified_claims`; none without a valid block."""
+    try:
+        return [(claim.claim, claim.verify) for claim in parse(text, BUILDER).unverified_claims]
+    except ReplyError:
+        return []
+
+
+def load_gates(path: Path | None) -> dict[str, int] | None:
+    """`{gate name: exit}` from a verify result file, or None when there is no such file."""
+    if path is None or not path.is_file():
+        return None
+    try:
+        gates = json.loads(path.read_text(encoding="utf-8")).get("gates", [])
+        return {g["name"]: int(g["exit"]) for g in gates}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def problems(text: str, gates: dict[str, int] | None) -> list[str]:
+    """Every problem with a report: no valid block, or its `gates` unequal to the verify result."""
+    try:
+        data = parse(text, BUILDER)
+    except ReplyError as error:
+        return [f"the report's crew-reply block: {error}"]
+    reported = {gate.name: gate.exit for gate in data.gates}
+    return [f"the report's gates {reported} differ from the verify result {gates}"] if gates is not None and reported != gates else []
+
+
+def capped(text: str, limit: int) -> list[str]:
+    """The Unverified claims for a confirmation step: at most `limit`, then a pointer to the rest."""
+    claims = unverified_claims(text)
+    lines = [f"- {claim} — verify: `{command}`" for claim, command in claims[:limit]]
+    if len(claims) > limit:
+        lines.append(f"(+{len(claims) - limit} more in REPORT.md)")
+    return lines
 
 
 def report_names(task_range: TaskRange | None) -> list[str]:
@@ -110,26 +149,43 @@ def capture_builder(payload: dict, prompt: str, reply: str, model: str | None, h
     return save_report(task_dir, reply, harness, task_range, str(payload.get("agent_id") or ""), model)
 
 
-def parse_range(value: str) -> tuple[int, int]:
-    found = re.fullmatch(r"(\d+)-(\d+)", value)
-    if not found:
-        raise argparse.ArgumentTypeError("write the range as <first>-<last>, for example 1-6")
-    return int(found.group(1)), int(found.group(2))
+@dataclass
+class ReportCheck:
+    """`task-report`'s answer: what `save` wrote, the unverified `claims`, and whether the report matches the run."""
+
+    saved: str
+    claims: list[str]
+    matches: bool
 
 
-def main(argv: list[str]) -> int:
-    """`crew-task.py report save <TASK_DIR>`: the builder's reply on stdin, saved as the hook saves it."""
-    parser = argparse.ArgumentParser(prog="crew-task.py report", description="Save a builder's reply (stdin) as its task's REPORT.md.")
-    commands = parser.add_subparsers(dest="action", required=True)
-    save = commands.add_parser("save", help="save the reply on stdin; exit 1 when nothing was saved")
-    save.add_argument("task_dir", type=Path, metavar="TASK_DIR")
-    save.add_argument("--range", type=parse_range, default=None, metavar="FIRST-LAST", help="the batch's TASK_RANGE: saves REPORT.part-<first>-<last>.md")
-    save.add_argument("--final", action="store_true", help="with --range, the final batch: also saves REPORT.md")
-    save.add_argument("--harness", default="cursor", help="recorded in the provenance (default: cursor)")
-    args = parser.parse_args(argv)
-    if args.final and args.range is None:
-        parser.error("--final needs --range")
-    task_range = (*args.range, args.final) if args.range else None
-    line = save_report(args.task_dir, sys.stdin.read(), args.harness, task_range)
-    print(f"report: {line}")
-    return 0 if line.startswith("saved ") else 1
+def task_report(
+    task_dir: Path, action: Literal["check", "claims", "save"], reply: str = "", task_range: str = "", final: bool = False, limit: int = 5
+) -> ReportCheck:
+    """A builder's report: `check` a draft or REPORT.md against gates.json, its unverified `claims`, or `save` a reply.
+
+    Args:
+        action: check (a `mismatch` error names each difference), claims (at most `limit`), or save (as the hook saves it)
+        reply: check: the draft (default REPORT.md); save: the builder's final reply
+        task_range: save: the batch's TASK_RANGE, FIRST-LAST
+        final: save with task_range: the final batch, saved as REPORT.md too
+        limit: claims: how many to list
+    """
+    if not is_task(task_dir):
+        raise ToolError("not_a_task", f"{task_dir} is not a task directory", "task_dir", "pass the TASK_DIR from task-context", 2)
+    if action == "save":
+        bounds = re.fullmatch(r"(\d+)-(\d+)", task_range) if task_range else None
+        if (task_range and not bounds) or (final and not bounds):
+            raise ToolError("usage", "task_range is FIRST-LAST, and final needs it", "task_range", exit=2)
+        line = save_report(task_dir, reply, "main-session", (int(bounds[1]), int(bounds[2]), final) if bounds else None)
+        if not line.startswith("saved "):
+            raise ToolError("refused", line, "save")
+        return ReportCheck(line, [], "report-check ok" in line)
+    text = reply or ((task_dir / "REPORT.md").read_text(encoding="utf-8") if (task_dir / "REPORT.md").is_file() else "")
+    if not text:
+        raise ToolError("unavailable", f"no REPORT.md in {task_dir}", "report")
+    if action == "claims":
+        return ReportCheck("", capped(text, limit), True)
+    found = problems(text, load_gates(task_dir / "gates.json"))
+    if found:
+        raise ToolError("mismatch", "; ".join(found), "check", "make the report's crew-reply gates equal gates.json")
+    return ReportCheck("", [], True)
