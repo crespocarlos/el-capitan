@@ -34,7 +34,7 @@ REFUSED = {
     "task-prepare": ["implement", "--task-dir", "{tmp}/none"],
     "task-lock": ["write", "{tmp}/none", "t"],
     "task-ship": ["t", "{tmp}/body", "main", "o/r", "--task-dir", "{tmp}/none"],
-    "review-dispatch": ["{tmp}/none"],
+    "review-dispatch": ["{tmp}/none", "{{}}"],
     "review-finish": ["{tmp}/none"],
     "review-record-outcome": ["{tmp}/none", "f", "p", "nit", "fixed", "r"],
     "mem-write": ["bogus", "s", "t", "b"],
