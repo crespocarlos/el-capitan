@@ -41,10 +41,9 @@ signatures of changed functions. Assigned to: **Code Quality**
 type definitions + import statements. Assigned to: **Product Flow**
 
 **Spec in every code-mode package.** Code modes are self, changes, and PR (`CODE_MODES` in
-`crew-review-findings.py`); spec and idea reviews already send the whole artifact. This section owns
-the rule. When the task dir has a SPEC.md, append the output of
-`crew-review-findings.py spec-context --persona <name> "$TASK_DIR/SPEC.md"` under a `## Spec` heading.
-Product Flow gets the whole spec; every other persona gets it without `## Tasks` and `## Hints`,
+`crew-review-findings.py`); spec and idea reviews already send the whole artifact. When the review
+belongs to a task, `crew_review_dispatch` adds its SPEC.md under a `## Spec` heading. Product Flow
+gets the whole spec; every other persona gets it without `## Tasks` and `## Hints`,
 which are implementation steps only Product Flow checks against the diff.
 
 **Tier 3 — Function-scoped + consumers**: For each changed file: use Grep to locate changed

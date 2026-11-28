@@ -3,23 +3,16 @@
 Every rule `crew-reviewer` applies only to a PR review. Read it before Step 2 of a PR review; the
 other modes never need it. `REVIEW_ROOT` is the review directory.
 
-## The local checkout is read-only
+## Read only the PR head
 
-The PR head is authoritative, and nothing from the local checkout builds or verifies PR context: no
-file reads, repository search, code-index search, explorer local-repository tools, or shell
-filesystem commands, in either harness, and no checkout of the PR (`gh pr checkout`, a fetch or pull
-of the PR ref, `git switch`, a worktree); `gh pr checkout` is denied. The one local read is
-repository guidance, below.
+In PR mode read only `head/files/`, which `crew_review_prepare` lists in `head_files` with each file's
+line count, using the Read tool. Code outside that set is unknown: name it as a gap in a question or
+an excerpt `reason`. Never read or search the local checkout or another branch, and never check the
+PR out (`gh pr checkout` is denied). The one local input is repository guidance, below.
 
-- `prepare --mode pr` resolves the head SHA (`gh pr view`), reads the diff (`gh pr diff`), checks the
-  head again (a push in between exits 2: rerun), and writes every changed file at that SHA under
-  `$REVIEW_ROOT/head/files/<path>`, one GraphQL call per 100 paths; `head/index.json` records the SHA
-  and each path's status (`ok`, `absent`, `binary`, `oversized` over 256 KiB, `truncated`). Every
-  `path:line@headSHA7` label uses that SHA.
-- `crew_review_prepare` returns `head_files`, each head file with its line count. To choose a span,
-  read a head file's lines with the Read tool on `head/files/`, never `gh api`, `sed` or a redirect. A
-  file not in `head/files/` (oversized, truncated, outside the diff) is a gap you name in
-  `### Reviewers`.
+- Prepare writes every changed file at the head SHA under `$REVIEW_ROOT/head/files/<path>`;
+  `head/index.json` records the SHA and each path's status (`ok`, `absent`, `binary`, `oversized`,
+  `truncated`). Every `path:line@headSHA7` label uses that SHA.
 - `crew-pr-resolver` writes the same layout with `crew_pr_read` `head` when it needs the PR's files at
   the head rather than its worktree.
 

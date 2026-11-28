@@ -28,7 +28,7 @@ SPEC_FULL_PERSONAS = frozenset({"product-flow"})
 # guidance or memory, so two are the proof the builder sections were copied.
 SPEC_LINE_MIN = 40
 SPEC_COPIED_LINES = 2
-# reviewer-reads.md's heading: a hand-built spec or idea package without it has no tool budget or lookups pointer.
+# reviewer-reads.md's heading: a spec or idea package without it has no tool budget or lookups pointer.
 CONTRACT_READS_HEADING = "## Finding things in the codebase"
 BUILDER_OMITTED = "\n_Tasks and Hints omitted: implementation steps are Product Flow's to check._\n"
 

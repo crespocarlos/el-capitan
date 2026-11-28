@@ -134,5 +134,4 @@ enough. Elsewhere tokens exist only in the harness, so record what it reported w
 
 It validates the keys, appends the line to PROGRESS.md and prints `implement: 3 workers, 410k tokens`;
 show that line in the handoff. Use `unknown` when the harness gives nothing, never an estimate.
-`crew ls --cost` lists the lines of every task. Review's counterpart is in
-`~/.cursor/agents/references/stage-rules.md`.
+`crew ls --cost` lists the lines of every task; a review's are recorded by `crew_review_finish`.

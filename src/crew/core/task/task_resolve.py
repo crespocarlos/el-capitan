@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from crew.core.task.task_status import read_status
-from crew.lib.git import GitError, current_branch, remote_url
+from crew.lib.git import GitError, current_branch, remote_url, toplevel
 
 
 class ResolverUnavailable(RuntimeError):
@@ -17,16 +17,10 @@ class ResolverUnavailable(RuntimeError):
 
 
 def resolve_context(remote: str = "", branch: str = "") -> tuple[str, str]:
-    """The remote and branch to match on, from the overrides or the current git context.
-
-    An unresolvable remote or a detached HEAD is a broken pipeline state, not "no task": git
-    answering failure raises here, and the entry point exits 1 instead of silently taking the
-    no-task path: empty output is never read as an answer.
-    """
+    """The remote (with no origin, the checkout's root path) and branch to match on, from the overrides or the current
+    git context; `ResolverUnavailable` outside a checkout or on a detached HEAD."""
     try:
-        current_remote = remote or remote_url(None, "origin")
-        if not current_remote:
-            raise ResolverUnavailable("No git remote configured; cannot resolve task state.")
+        current_remote = remote or remote_url(None, "origin") or str(toplevel(None))
         if branch:
             return current_remote, branch
         return current_remote, current_branch(None)

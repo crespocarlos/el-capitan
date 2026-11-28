@@ -221,6 +221,58 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert empty.returncode == 1 and "error nothing_to_review [diff]" in empty.stderr
 
 
+@pytest.mark.parametrize("mode", ["spec", "idea"])
+def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Path, mode: str) -> None:
+    """No diff and no hunks: prepare records the source and returns it, dispatch packages it with the questions, and
+    finish persists the verdict, with stubbed personas."""
+    repo, env = repository(tmp), environment(tmp)
+    (tmp / "SPEC.md").write_text("# Spec: retry\n\n## Summary\nRetry each failed call twice.\n\n## Tasks\n- [ ] T1: add the retry.\n")
+    given = ["--spec", str(tmp / "SPEC.md")] if mode == "spec" else ["--idea", "Retry each failed call twice."]
+    prepared = json.loads(cli(TOOL, "review-prepare", "--mode", mode, *given, "--json", env=env, cwd=repo).stdout)["data"]
+    review, lenses = Path(prepared["review_dir"]), ["adversarial", "architecture", "product-flow"]
+    assert prepared["recommended"] == lenses and ("## Summary" if mode == "spec" else "Retry each") in prepared["source"], prepared
+    asked = json.dumps(dict.fromkeys(lenses, ["What happens on a third failure?", "Who retries a non-idempotent call?"]))
+    sent = json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=repo).stdout)
+    package = (review / "adversarial.in.md").read_text()
+    assert sent["ok"] and f"# The {mode} under review" in package and "Retry each failed call twice." in package and "# Diff" not in package, sent
+    for lens in lenses:
+        (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "the plan holds"}, "findings": []}))
+    done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
+    assert done["ok"] and done["data"]["status"] == "done" and done["data"]["verdict"] == "PASS", done
+
+
+def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_directory(tmp: Path) -> None:
+    """Dispatch reads the run's own mode, so the recommended lenses are enough; two runs started together never share
+    a directory."""
+    repo, env = repository(tmp), environment(tmp)
+    (repo / "src" / "a.py").write_text("a\nB\n")
+    git(repo, "add", "-A")
+    runs = [json.loads(cli(TOOL, "review-prepare", "--mode", mode, "--json", env=env, cwd=repo).stdout)["data"] for mode in ("changes", "self")]
+    assert runs[0]["review_dir"] != runs[1]["review_dir"], "a second run in the same second gets its own directory"
+    asked = json.dumps(dict.fromkeys(runs[0]["recommended"], ["Who calls a?", "What if a is empty?"]))
+    sent = cli(TOOL, "review-dispatch", "--review-dir", runs[0]["review_dir"], "--questions", asked, "--json", env=env, cwd=repo)
+    assert json.loads(sent.stdout)["ok"], sent.stdout
+
+
+def test_a_pr_review_records_nothing_on_a_task(tmp: Path) -> None:
+    """A PR review run from a task's checkout attaches to no task: its finish writes no PROGRESS line anywhere."""
+    env = environment(tmp, {"src/a.py": "a\nnew\n"})
+    task = tmp / "home" / ".agent" / "tasks" / "T"
+    task.mkdir(parents=True)
+    (task / "SPEC.md").write_text("# The checkout's task\n\n## Status\nIMPLEMENTING\n")
+    pr = ["--mode", "pr", "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), "--json"]
+    prepared = json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tmp).stdout)["data"]
+    review, lenses = Path(prepared["review_dir"]), prepared["recommended"]
+    asked = json.dumps(dict.fromkeys(lenses, ["Who calls a?", "What if a is empty?"]))  # exactly the recommended lenses
+    sent = json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=tmp).stdout)
+    assert sent["ok"] and "crew-task:" not in "".join(sent["data"]["prompts"].values()), sent
+    for lens in lenses:
+        (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "it holds"}, "findings": []}))
+    done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)
+    assert done["ok"] and done["data"]["status"] == "done", done
+    assert not list((tmp / "home" / ".agent" / "tasks").rglob("PROGRESS.md")), "a PR review logs no METRIC on any task"
+
+
 def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, monkeypatch) -> None:
     files = {"src/a.py": "a\nnew\n", "index.json": '{"own": true}\n', "img/logo.png": "<binary>", "gone.txt": None}
     env = environment(tmp, files)
