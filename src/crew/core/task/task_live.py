@@ -12,14 +12,41 @@ import json
 import os
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 
-from crew.core.task.task_lock import LOCK_STALE_SECONDS
+from crew.core.task.ls_report import stage_pairs
+from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
 from crew.core.task.task_progress import Entry, agent_ends, new_tokens
+from crew.core.task.task_state import TaskState, head
 from crew.core.task.task_usage import TASK_LINE, text_of, usage
 
-WINDOW = 15 * 60  # seconds: a transcript quiet for longer is not running
+WINDOW = 15 * 60  # seconds: a transcript, a stage start or a run quiet for longer is not running
 SESSION_WINDOW = LOCK_STALE_SECONDS  # a `subagents` dir with no agent added for longer holds no running agent
+LOCK_STAGE = "implement"  # the stage a live worker lock runs when no stage is open
+
+
+class Liveness(StrEnum):
+    """A start with no end, by how long it has been quiet: within `WINDOW`, up to `LOCK_STALE_SECONDS`, past it."""
+
+    RUNNING = "running"
+    QUIET = "quiet"
+    INTERRUPTED = "interrupted (no finish)"
+
+
+@dataclass(frozen=True)
+class Running:
+    """A task's running or quiet stage: its name, state, start (None for a lock or agent alone) and METRIC fields."""
+
+    stage: str
+    state: Liveness
+    started: datetime | None = None
+    fields: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def text(self) -> str:
+        """`running implement`, `quiet review`, or `running` for an agent with no stage."""
+        return " ".join(filter(None, (self.state.value, self.stage)))
 
 
 @dataclass
@@ -56,6 +83,41 @@ class Live:
     modified: float
     new: int
     cache_read: int
+
+
+def liveness(quiet_for: float) -> Liveness:
+    """The state of a start with no end that has been quiet for `quiet_for` seconds."""
+    return Liveness.RUNNING if quiet_for < WINDOW else Liveness.QUIET if quiet_for < LOCK_STALE_SECONDS else Liveness.INTERRUPTED
+
+
+def running_stage(r: TaskState, entries: list[Entry], locks: list[Lock], now: float, live: bool = False) -> Running | None:
+    """The newest open stage of a task not DONE while running or quiet; a live agent or worker lock runs without one."""
+    if head(r) == "DONE":
+        return None
+    stage, (at, given) = max(stage_pairs(entries)[1].items(), key=lambda item: item[1][0], default=("", (None, {})))
+    state = liveness(now - at.timestamp()) if at else Liveness.INTERRUPTED
+    locked = any(lock.task == r.uuid and now - lock.started < LOCK_STALE_SECONDS for lock in locks)
+    if state is Liveness.INTERRUPTED:
+        stage, at, given = LOCK_STAGE if locked else "", None, {}
+    if live or locked:
+        return Running(stage, Liveness.RUNNING, at, given)
+    return None if state is Liveness.INTERRUPTED else Running(stage, state, at, given)
+
+
+def config_dirs(home: Path | None = None) -> list[Path]:
+    """`~/.claude`, `$CLAUDE_CONFIG_DIR` and the install manifest's `config_dirs`, each real directory once."""
+    home = Path.home() if home is None else home
+    named = os.environ.get("CLAUDE_CONFIG_DIR", "")
+    try:
+        manifest = json.loads((home / ".agent" / "install-manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    recorded = manifest.get("config_dirs", []) if isinstance(manifest, dict) else []
+    found: dict[str, Path] = {}
+    for directory in [home / ".claude", *([named] if named else []), *(i for i in recorded if isinstance(i, str))]:
+        path = Path(directory).expanduser()
+        found.setdefault(os.path.realpath(path), path)
+    return list(found.values())
 
 
 def real(path: str | Path) -> str:

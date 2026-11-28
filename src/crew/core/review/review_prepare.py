@@ -188,13 +188,13 @@ def next_call(chosen: Path, spine: bool, pr: bool) -> str:
     return f'crew_review_dispatch(review_dir="{chosen}", questions={asked}{gate}): one key per lens you dispatch, every recommended one included'
 
 
-def run_steps(args: Request, mode: str) -> Prepared:
-    root = local_root(args.root)
+def run_steps(args: Request, root: Path | None) -> Prepared:
+    mode = args.mode
     pr = mode == "pr"
     if pr and not (args.pr and "/" in args.repo):
         raise StepFailed("arguments", "PR mode needs --pr N and --repo OWNER/REPO")
     task_dir = None if pr else (args.task_dir or None)
-    name = args.repo.split("/")[-1] if pr else (root.name if root else "review")
+    name = args.repo.split("/")[-1] if pr or root is None else root.name
     step = "review-dir"
     try:
         chosen = review_dir(task_dir, name, mode)
@@ -313,7 +313,7 @@ def review_prepare(
         mode: self, changes, pr, spec or idea (`auto` modifiers accepted)
         task_dir: the resolved task; PR mode ignores it
         base: self mode: diff from merge-base(BASE, HEAD) (default: the fork point from the default branch)
-        root: the reviewed checkout (default: the current one)
+        root: the reviewed checkout (default: the current one; required outside it, except in PR mode)
         pr: PR mode: the PR number
         repo: PR mode: OWNER/REPO
         paths: spec and idea: the related paths guidance is read for
@@ -324,7 +324,10 @@ def review_prepare(
     args = Request(mode_arg(mode), task_dir, base, Path(root) if root else None, pr, repo, paths or [], query, contract, compat, spec, idea)
     if args.mode not in CODE_MODES | {"spec", "idea"}:
         raise StepFailed("arguments", f"unknown mode {mode!r}")
-    prepared = run_steps(args, args.mode)
-    target = f"{repo}#{pr}" if args.mode == "pr" else repo or Path.cwd().name
+    checkout = local_root(args.root)
+    if checkout is None and args.mode != "pr":
+        raise StepFailed("arguments", "pass root (the reviewed checkout)")
+    prepared = run_steps(args, checkout)
+    target = checkout.name if checkout and args.mode != "pr" else f"{repo}#{pr}"
     append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == "pr" else task_dir)
     return prepared

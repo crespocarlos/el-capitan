@@ -20,6 +20,7 @@ from crew.core.review.review_render import assessment_section, capped, footer, w
 from crew.core.review.review_render import check as check_provenance
 from crew.core.review.review_vocabulary import CODE_MODES, METRIC_MODES, Label, Mode, Outcome, Verdict, verdict
 from crew.core.review.review_workspace import REVIEWS, record_task_review
+from crew.core.task.task_status import REVIEW_FILE
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
@@ -113,14 +114,15 @@ def persist_review(request: Persist) -> Persisted:
     tidy = [Section(part.heading, part.body.strip("\n") + "\n" if part.body.strip() else "") for part in generated]
     report = body.rstrip("\n") + "\n" + render(tidy, separator="\n")
     rows = [f for f in findings if f.disposition in records.RECORDED_DISPOSITIONS]
-    atomic_write(request.review_dir / "REVIEW.md", report)
-    task_report = owner / ("REVIEW.md" if request.mode in CODE_MODES else f"REVIEW.{request.mode}.md")
+    run_report = request.review_dir / REVIEW_FILE
+    atomic_write(run_report, report)
+    task_report = owner / (REVIEW_FILE if request.mode in CODE_MODES else f"REVIEW.{request.mode}.md")
     atomic_write(task_report, report)
     record_task_review(str(owner), request.review_dir)
     counts = records.append(owner, rows) if rows else {}
     records.record_cost(owner if request.mode in METRIC_MODES else None, request.review_dir, (request.review_dir / "layers.json").is_file())
     drafted = comments.write_for_mode(request.review_dir, findings, request.mode, request.head)
-    append_run(str(request.review_dir), "end", outcome=word or "done", report=str(task_report))
+    append_run(str(request.review_dir), "end", outcome=word or "done", report=str(run_report))
     return Persisted(
         str(task_report),
         word,

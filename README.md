@@ -86,7 +86,8 @@ shows the cost report. GitHub is read in one `gh api graphql` call every 6 minut
 `~/.agent/state/tui-github.json`; LANDED is computed for every merged PR in that repository's own clone (a task's worktree or the current
 directory; `landed? (repo not local)` without one), and the header says how fresh the facts are and the last read's
 error (offline or a partial read keeps the last ones). Each task shows its progress (checked over total criteria) and its activity
-(`running <stage>`, `stuck <stage>` for a stage open past 6 hours, or days idle such as `idle 3d`). TOKENS is
+(`running <stage>` while an agent, a worker lock or a start within 15 minutes shows it, `quiet <stage>` up to 6 hours,
+then days idle such as `idle 3d`); a standalone run is `running`, `quiet 20m` or `interrupted (no finish)` the same way. TOKENS is
 what the task's agents used: **new** tokens (input, output and cache writes, summed over every call), such as `259k`,
 or `~259k` when only the orchestrator's reported figure exists; a line under the table totals new tokens and cache
 reads over the tasks shown. While agents run, LIVE shows what they have used so far (`92k`, `2 · 180k`), and the

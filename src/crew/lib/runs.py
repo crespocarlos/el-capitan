@@ -6,18 +6,35 @@ owner/repo#N@<stamp>`, whose end lines find it by `open_run`); a later line upda
 from __future__ import annotations
 
 import json
+import os
+from dataclasses import dataclass, fields
 from pathlib import Path
 
-from crew.lib.clock import utc_stamp
+from crew.lib.clock import parse_stamp, utc_stamp
+
+
+@dataclass(frozen=True)
+class Run:
+    """One run, its lines merged; times in POSIX seconds, `outcome` and `report` empty until it ends."""
+
+    id: str
+    started: float
+    last_moved: float
+    kind: str = ""
+    mode: str = ""
+    target: str = ""
+    task: str = ""
+    outcome: str = ""
+    report: str = ""
 
 
 def ledger() -> Path:
     return Path.home() / ".agent" / "state" / "runs.jsonl"
 
 
-def append_run(run_id: str, event: str, **fields: str) -> None:
+def append_run(run_id: str, event: str, **values: str) -> None:
     """Append one line (`event` is `start` or `end`); a write that fails never fails the run it records."""
-    line, path = json.dumps({"at": utc_stamp(), "id": run_id, "event": event, **fields}, separators=(",", ":")), ledger()
+    line, path = json.dumps({"at": utc_stamp(), "id": run_id, "event": event, **values}, separators=(",", ":")), ledger()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as handle:
@@ -26,9 +43,9 @@ def append_run(run_id: str, event: str, **fields: str) -> None:
         pass
 
 
-def read_runs(path: Path | None = None) -> list[dict]:
-    """Each run once, its lines merged in file order (`started` is its first line's `at`), oldest first."""
-    runs: dict[str, dict] = {}
+def read_runs(path: Path | None = None) -> list[Run]:
+    """Each run once, its lines merged in file order, oldest first."""
+    merged: dict[str, dict] = {}
     try:
         lines = (path or ledger()).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -39,12 +56,31 @@ def read_runs(path: Path | None = None) -> list[dict]:
         except ValueError:
             continue
         if isinstance(record, dict) and record.get("id"):
-            run = runs.setdefault(record["id"], {"started": record.get("at", "")})
-            run.update(record)
-    return list(runs.values())
+            merged.setdefault(record["id"], {"started": record.get("at", "")}).update(record)
+    return [run_of(record) for record in merged.values()]
+
+
+def run_of(record: dict) -> Run:
+    """The `Run` of one run's merged lines."""
+    text = {item.name: str(record.get(item.name, "")) for item in fields(Run) if item.default == ""}
+    return Run(record["id"], seconds(record["started"]), last_moved(record["id"], record.get("at", "")), **text)
+
+
+def seconds(stamp: str) -> float:
+    parsed = parse_stamp(stamp)
+    return parsed.timestamp() if parsed else 0.0
+
+
+def last_moved(run_id: str, at: str) -> float:
+    """The newest of the run's last line and the top-level entries of its review directory (an id that is a path)."""
+    try:
+        changed = [entry.stat().st_mtime for entry in os.scandir(run_id)] if Path(run_id).is_absolute() else []
+    except OSError:  # no such directory, or an entry renamed away while it was read
+        changed = []
+    return max([seconds(at), *changed])
 
 
 def open_run(prefix: str) -> str:
     """The id of the newest run started as `<prefix>@<stamp>`, for its end line; `prefix` when none was."""
-    ids = [run["id"] for run in read_runs() if run["id"].startswith(prefix + "@")]
+    ids = [run.id for run in read_runs() if run.id.startswith(prefix + "@")]
     return ids[-1] if ids else prefix
