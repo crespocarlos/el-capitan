@@ -120,7 +120,7 @@ def persist_review(request: Persist) -> Persisted:
     counts = records.append(owner, rows) if rows else {}
     records.record_cost(owner if request.mode in METRIC_MODES else None, request.review_dir, (request.review_dir / "layers.json").is_file())
     drafted = comments.write_for_mode(request.review_dir, findings, request.mode, request.head)
-    append_run(str(request.review_dir), "end", outcome=word or "done", report=str(task_report))
+    append_run(str(request.review_dir), "end", outcome=word or "done", report=str(request.review_dir / "REVIEW.md"))
     return Persisted(
         str(task_report),
         word,

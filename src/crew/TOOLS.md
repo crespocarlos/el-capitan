@@ -337,7 +337,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   open PR` excludes a task with a PR. It never writes DONE. `crew ls --json` prints one object,
   `{"items": [...], "returned", "total", "truncated", "what"}` plus a `hint` when bounded, whatever the
   flags; each item adds `issue`, `prs`,
-  `progress` and `activity` (`running <stage>`, `stuck <stage>` past 6 hours, or `idle 3d` from the
+  `progress` and `activity` (`running <stage>` while `task_report.running_stage` finds one, or `idle 3d` from the
   last PROGRESS entry; not the 14-day `stale`) from `task_report.task_cells`, the same cells the TUI shows,
   and `tokens`: `{"new": int|null, "cache_read": int|null, "approximate": bool}` (`task_usage_totals`).
 - **The status token is canonical and normalized on read.** `DRAFTING`, `APPROVED`, `IMPLEMENTING`,

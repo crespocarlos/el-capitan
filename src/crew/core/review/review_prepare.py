@@ -238,6 +238,7 @@ def run_steps(args: Request, mode: str) -> Prepared:
     except (GitError, RuntimeError, ValueError, OSError) as error:
         raise StepFailed(step, str(error)) from error
     line = "; ".join([f"prepare: {mode}", *parts[:1], f"recommended: {' '.join(personas)}", *parts[1:], *notes])
+    append_run(str(chosen.resolve()), "start", kind="review", mode=mode, target=f"{args.repo}#{args.pr}" if pr else name, task=task_dir or "")
     return Prepared(str(chosen), line, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source)
 
 
@@ -324,7 +325,4 @@ def review_prepare(
     args = Request(mode_arg(mode), task_dir, base, Path(root) if root else None, pr, repo, paths or [], query, contract, compat, spec, idea)
     if args.mode not in CODE_MODES | {"spec", "idea"}:
         raise StepFailed("arguments", f"unknown mode {mode!r}")
-    prepared = run_steps(args, args.mode)
-    target = f"{repo}#{pr}" if args.mode == "pr" else repo or Path.cwd().name
-    append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == "pr" else task_dir)
-    return prepared
+    return run_steps(args, args.mode)

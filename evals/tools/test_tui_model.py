@@ -63,7 +63,7 @@ def seed(home: Path) -> Path:
         ("T1", "running", "IMPLEMENTING", "acme/widgets", f"Issue: {ISSUE}\n\n- [x] a\n- [ ] b\n",
          [(5, "METRIC: stage_start stage=review"), (4.5, agent_end("a1", 259_000, 401_000)),
           (4, "METRIC: stage_end stage=review"),
-          (2, "METRIC: stage_start stage=implement workers=2"), (2, f"PR: {PR.format(9)}")]),
+          (2, f"PR: {PR.format(9)}"), (0.1, "METRIC: stage_start stage=implement workers=2")]),
         ("T2", "blocked", "APPROVED", "acme/gadgets", "## Branch: feat/gadgets\n\n",
          [(8, "METRIC: stage_start stage=review"), (1, "BLOCKED: waiting for keys")]),
         ("T3", "idle", "IMPLEMENTING", "acme/widgets", "",
@@ -155,11 +155,11 @@ def test_ongoing_order_and_scope(home: Path, config: str | None, filters: Filter
 
 @pytest.mark.parametrize("slug,cells,links", [
     ("running", ("#12 ●open", "#9 ●open CI✗ approved", "1/2", "running implement", "-", "259k", ""), {"ISSUE": ISSUE, "PR": PR.format(9)}),
-    ("blocked", ("-", "-", "-", "stuck review", "-", "-", "BLOCKED: waiting for keys"), {}),
+    ("blocked", ("-", "-", "-", "idle 0d", "-", "-", "BLOCKED: waiting for keys"), {}),
     ("idle", ("-", "-", "-", "running implement", "-", "~259k", "stale"), {}),
 ])
 def test_ongoing_cells(home: Path, slug: str, cells: tuple, links: dict) -> None:
-    """ISSUE and PR with their GitHub state, PROGRESS, ACTIVITY (an open stage, a live lock, a stage past 6 h), LIVE,
+    """ISSUE and PR with their GitHub state, PROGRESS, ACTIVITY (a fresh stage, a live lock, a dead stage), LIVE,
     TOKENS (agents' new tokens, none, a `tokens_reported` as `~`), NOTE."""
     view = views(home, Filters(), facts_of(SEEDED))["ongoing"]
     index = [row[1] for row in view.rows].index(slug)
@@ -258,24 +258,33 @@ def test_landed_reads_each_repository_clone(home: Path) -> None:
     assert landed({"number": 1, "state": "MERGED", "base": "release"}, PR.format(1), "", None) == "yes"
 
 
-def test_runs_ledger_shows_standalone_runs_and_gc_prunes_it(runs_ledger: Path) -> None:
+def test_runs_ledger_shows_standalone_runs_and_gc_prunes_it(runs_ledger: Path, tmp: Path) -> None:
     """Standalone runs show in Runs, newest first, a review inside a task does not; two resolves of one PR are two
-    rows, the end line finding its own run; a run with no end past 6 h says so; gc prunes lines by their stamp."""
-    resolve = "resolve acme/widgets#6"
+    rows, the end line finding its own run; a run with no end that has not moved for `WINDOW` (no line, no file added
+    to its review directory) is interrupted; a review outside a task is named by its review directory's repository
+    (a row written with the cwd's name included) and links its own report; gc prunes lines by their stamp."""
+    resolve, cut, done = "resolve acme/widgets#6", tmp / "reviews" / "kibana" / "1", tmp / "reviews" / "widgets" / "2"
     append_run("/r/crew-review-w/review/1", "start", kind="review", mode="pr", target="acme/widgets#5", task="")
     append_run("/t/T1/review/2", "start", kind="review", mode="self", target="widgets", task="/t/T1")
     append_run(f"{resolve}@2026-11-27T00:00:00Z", "start", kind="resolve", target="acme/widgets#6")
     append_run(open_run(resolve), "end", outcome="done")
     append_run(f"{resolve}@2026-11-28T00:00:00Z", "start", kind="resolve", target="acme/widgets#6")
+    append_run(str(cut), "start", kind="review", mode="self", target="ccrespo", task="")
+    append_run(str(done), "start", kind="review", mode="self", target="widgets", task="")
+    append_run(str(done), "end", outcome="PASS", report=str(done / "REVIEW.md"))
     lines = [json.loads(line) for line in runs_ledger.read_text().splitlines()]
-    lines[0]["at"] = stamp(8)
+    lines[0]["at"], lines[5]["at"] = stamp(8), stamp(1)
     runs_ledger.write_text("".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines))
+    cut.mkdir(parents=True)
+    os.utime(cut, (NOW - HOUR, NOW - HOUR))
     view = tui_views.runs_view([], tui_views.Snapshot({}, [], NOW, runs=read_runs()))
-    assert [row[:3] for row in view.rows] == [("resolve pr", "acme/widgets#6", "running"), ("resolve pr", "acme/widgets#6", "done"),
-                                              ("review pr", "acme/widgets#5", "no end recorded")]
-    assert view.links[2] == {"PR": "https://github.com/acme/widgets/pull/5"} and view.count == 3
+    assert [row[:3] for row in view.rows] == [("review self", "widgets", "done"), ("review self", "kibana", "interrupted (no finish)"),
+                                              ("resolve pr", "acme/widgets#6", "running"), ("resolve pr", "acme/widgets#6", "done"),
+                                              ("review pr", "acme/widgets#5", "interrupted (no finish)")]
+    assert view.rows[0][4] == f"PASS · {done / 'REVIEW.md'}" and view.links[0] == {"PR": (done / "REVIEW.md").as_uri()}
+    assert view.links[4] == {"PR": "https://github.com/acme/widgets/pull/5"} and view.count == 5
     kept, dropped = old_lines(runs_ledger, NOW - 7 * HOUR)
-    assert len(dropped) == 1 and len(kept) == 4
+    assert len(dropped) == 1 and len(kept) == 7
 
 
 CALL = {"input_tokens": 1000, "output_tokens": 1000, "cache_read_input_tokens": 50000, "cache_creation_input_tokens": 0}
@@ -369,7 +378,7 @@ def test_live_running_agent_rules(home: Path, case: str, minutes_ago: float, sai
         cells = [row for row in views(home, Filters())["ongoing"].rows if row[1] == "blocked"][0][6:8]
     finally:
         path.chmod(0o644)
-    assert cells == (("running review", "10k") if shown else ("stuck review", "-")), cells
+    assert cells == (("running review", "10k") if shown else ("idle 0d", "-")), cells
 
 
 def test_live_reading_is_bounded_and_cached(home: Path) -> None:
@@ -437,10 +446,10 @@ def test_live_config_dirs_count_each_real_dir_once(home: Path, monkeypatch: pyte
 
 
 def test_runs_view_lists_running_stages_and_locks(home: Path) -> None:
+    """A stage started within `WINDOW` shows; one left open hours ago with nothing running (`blocked`) folds away."""
     rows = views(home, Filters())["runs"].rows
     assert [row[:3] + row[4:] for row in rows] == [
         ("stage", "running", "implement", "workers=2"),
-        ("stage", "blocked", "review", "stale: no stage_end"),
         ("lock", "T9", "~/old", "stale: the guard ignores it"),
         ("lock", "idle", "~/fresh", "live"),
     ]
@@ -655,11 +664,38 @@ def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:
     seen = asyncio.run(drive())
     assert seen[0] == ([str(tasks / name) for name in ("T3", "T1", "T2")], 0, "moved"), "the cursor stays on T3, now first"
     assert opened == [PR.format(9), ISSUE, PR.format(8)], "o opens the PR, O the issue; o on a child its own PR"
-    assert seen[1:5] == [("summary", 4, False), ("runs", 2, False), ("runs", 2, True), ("ongoing", 1, False)]
-    assert seen[5] == ["1 Ongoing (3)", "2 Tasks · PRs · Issues (4)", "3 Runs (2)"]
+    assert seen[1:5] == [("summary", 4, False), ("runs", 1, False), ("runs", 1, True), ("ongoing", 1, False)]
+    assert seen[5] == ["1 Ongoing (3)", "2 Tasks · PRs · Issues (4)", "3 Runs (1)"]
     assert seen[6:] == [6, (True, f"{tasks / 'T4'}::0"), str(tasks / "T4"), 4], "enter expands, s on a child is nothing, ← folds"
     assert len(calls) == 1, "one GitHub read for every PR and issue"
     assert {path: path.stat().st_mtime for path in tasks.rglob("*")} == before
+
+
+def test_the_slow_tick_shows_a_task_changed_on_disk(home: Path) -> None:
+    """A stage started and a PR recorded on disk while the app runs: the next read (the slow tick's action, `r`)
+    updates the task's row in Ongoing and Summary, and the new PR's URL starts a GitHub read without waiting for
+    `REFRESH`."""
+    from crew.tui.tui_app import CrewApp
+
+    tasks, calls = home / ".agent" / "tasks", []
+    key = str(tasks / "T2")
+
+    async def drive() -> list:
+        app = CrewApp(tasks, Filters(repo="all"), interval=600, gh=github(SEEDED, calls), clock=lambda: NOW)
+        async with app.run_test(size=(160, 48)) as pilot:
+            await settle(app, pilot)
+            seen = [(app.views["ongoing"].rows[0][4:7], app.views["summary"].rows[app.views["summary"].keys.index(key)][4], len(calls))]
+            with (tasks / "T2" / "PROGRESS.md").open("a") as progress:
+                progress.write(f"[{stamp(0)}] METRIC: stage_start stage=review\n[{stamp(0)}] PR: {PR.format(10)}\n")
+            await pilot.press("r")
+            await settle(app, pilot)
+            table = app.query_one("#table")
+            seen.append((tuple(map(str, table.get_row(key)[4:7])), app.views["summary"].rows[app.views["summary"].keys.index(key)][4], len(calls)))
+        return seen
+
+    before, after = asyncio.run(drive())
+    assert before == (("-", "-", "idle 0d"), "-", 1)
+    assert "]#10 " in after[0][0] and after[0][2] == "running review" and after[1].startswith("#10 ") and after[2] == 2, after
 
 
 def test_a_move_runs_in_a_worker_while_input_still_works(home: Path) -> None:

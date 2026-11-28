@@ -11,14 +11,14 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from crew.core.task.ls_data import stale
-from crew.core.task.ls_report import cursor_sessions, stage_pairs
+from crew.core.task.ls_report import cursor_sessions
 from crew.core.task.ls_report import render as render_report
 from crew.core.task.task_cost import session_text
 from crew.core.task.task_gc import stamp_of
-from crew.core.task.task_live import Live
+from crew.core.task.task_live import WINDOW, Live
 from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
 from crew.core.task.task_progress import blocked_reason, count_text, sum_usage, task_usage_totals, usage_text
-from crew.core.task.task_report import CLOSED_OUTSIDE, held_from, number_cell, ordered_rows, task_cells
+from crew.core.task.task_report import CLOSED_OUTSIDE, held_from, number_cell, ordered_rows, running_stage, task_cells
 from crew.core.task.task_state import DONE_ITEM, OPEN_ITEM, TaskState, closed_outside, head, name, spec_branch, tampered
 from crew.tui.tui_github import Facts, issue_cell, pr_cell
 from crew.tui.tui_moves import Move, moves, restore_moves
@@ -26,8 +26,6 @@ from crew.tui.tui_moves import Move, moves, restore_moves
 VIEWS = ("ongoing", "summary", "runs", "cost")
 
 TABS = {"ongoing": "1 Ongoing", "summary": "2 Tasks · PRs · Issues", "runs": "3 Runs"}
-
-STAGE_STALE_SECONDS = LOCK_STALE_SECONDS  # a stage open this long outlived any worker the guard still protects
 
 LINKED = ("ISSUE", "PR")  # the URLs a row carries; `o` and `O` open them, `y` copies the PR's
 
@@ -266,10 +264,11 @@ def summary_view(rows: list[TaskState], seen: Snapshot) -> View:
 
 
 def runs_view(rows: list[TaskState], seen: Snapshot) -> View:
-    """Running stages (from PROGRESS) and worker locks, each with its age (past 6 h either is stale), each running
-    agent (`task_live`) with the time since its transcript last moved and its tokens so far; then the newest standalone
-    runs of the ledger (no task): KIND (`review pr`, `resolve pr`, `review self`), TARGET (`owner/repo#n`), WHAT
-    (running, done, or `no end recorded` past 6 h), AGE since it started, NOTE (the verdict and report, or the PR)."""
+    """Each task's running stage (`running_stage`), worker locks with their age (past 6 h stale), each running agent
+    (`task_live`) with the time since its transcript last moved and its tokens so far; then the newest standalone runs
+    of the ledger (no task): KIND (`review pr`, `resolve pr`, `review self`), TARGET (`owner/repo#n`, else the
+    repository of the run's review directory), WHAT (done; running while it moved within `WINDOW`; else interrupted),
+    AGE since it started, NOTE (the verdict and the run's report, or the PR), and the PR or report behind `o`."""
     view = View("runs", ("KIND", "TARGET", "WHAT", "AGE", "NOTE"))
     entries, locks, now, live = seen.entries, seen.locks, seen.now, seen.live
 
@@ -278,11 +277,11 @@ def runs_view(rows: list[TaskState], seen: Snapshot) -> View:
         view.rows.append(row)
         view.links.append({"PR": link} if link else {})
 
-    for r in (r for r in rows if head(r) != "DONE"):
-        for stage, (at, given) in stage_pairs(entries.get(r.task, []))[1].items():
-            detail = [" ".join(f"{k}={v}" for k, v in given.items() if k not in ("stage", "session"))]
-            stale_note = ["stale: no stage_end"] if now - at.timestamp() >= STAGE_STALE_SECONDS else []
-            add(f"stage {r.task} {stage}", "stage", name(r), stage, ago(now - at.timestamp()), "; ".join(filter(None, detail + stale_note)))
+    for r in rows:
+        stage, at, given = running_stage(r, entries.get(r.task, []), locks, now, bool(live.get(r.task))) or ("", None, {})
+        if at:
+            detail = " ".join(f"{k}={v}" for k, v in given.items() if k not in ("stage", "session"))
+            add(f"stage {r.task} {stage}", "stage", name(r), stage, ago(now - at.timestamp()), detail)
     slugs, home = {r.uuid: name(r) for r in rows}, str(Path.home())
     for lock in sorted(locks, key=lambda lock: lock.started):
         state = "stale: the guard ignores it" if now - lock.started >= LOCK_STALE_SECONDS else "live"
@@ -293,13 +292,13 @@ def runs_view(rows: list[TaskState], seen: Snapshot) -> View:
         add(f"agent {agent.path}", "agent", tasks.get(agent.task, str(agent.task)), f"agent-{agent.agent_id}", ago(now - agent.modified), used)
     standalone = [run for run in seen.runs if not run.get("task")][-RUNS_SHOWN:]
     for run in reversed(standalone):
-        age = now - (stamp_of(run["started"]) or 0)
-        state = "done" if "outcome" in run else "running" if age < STAGE_STALE_SECONDS else "no end recorded"
-        target = run.get("target", "-")
-        repo, _, number = target.partition("#")
-        pr = f"https://github.com/{repo}/pull/{number}" if number else ""
-        note = " · ".join(filter(None, [run.get("outcome", ""), run.get("report", pr).replace(home, "~")]))
-        add(f"run {run['id']}", f"{run.get('kind', '?')} {run.get('mode', 'pr')}", target, state, ago(age), note, link=pr)
+        state = "done" if "outcome" in run else "running" if now - run.get("moved", 0) < WINDOW else "interrupted (no finish)"
+        repo, _, number = run.get("target", "-").partition("#")
+        pr, report = f"https://github.com/{repo}/pull/{number}" if number else "", run.get("report", "")
+        target = run.get("target", "-") if number else Path(run["id"]).parent.name  # `~/.agent/reviews/<repo>/<stamp>`
+        note = " · ".join(filter(None, [run.get("outcome", ""), (report or pr).replace(home, "~")]))
+        link = pr or (Path(report).as_uri() if report else "")
+        add(f"run {run['id']}", f"{run.get('kind', '?')} {run.get('mode', 'pr')}", target, state, ago(now - (stamp_of(run["started"]) or 0)), note, link=link)
     view.notes = [] if view.rows else ["no stage, worker lock, agent or standalone run to show"]
     view.moves = [[] for _ in view.rows]
     view.count = len(view.rows)

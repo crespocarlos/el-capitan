@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from crew.lib.clock import utc_stamp
+from crew.lib.clock import parse_stamp, utc_stamp
 
 
 def ledger() -> Path:
@@ -27,7 +27,8 @@ def append_run(run_id: str, event: str, **fields: str) -> None:
 
 
 def read_runs(path: Path | None = None) -> list[dict]:
-    """Each run once, its lines merged in file order (`started` is its first line's `at`), oldest first."""
+    """Each run once, its lines merged in file order (`started` is its first line's `at`, `moved` from `moved`), oldest
+    first."""
     runs: dict[str, dict] = {}
     try:
         lines = (path or ledger()).read_text(encoding="utf-8", errors="replace").splitlines()
@@ -41,7 +42,14 @@ def read_runs(path: Path | None = None) -> list[dict]:
         if isinstance(record, dict) and record.get("id"):
             run = runs.setdefault(record["id"], {"started": record.get("at", "")})
             run.update(record)
-    return list(runs.values())
+    return [{**run, "moved": moved(run)} for run in runs.values()]
+
+
+def moved(run: dict) -> float:
+    """When the run last moved, as a POSIX time: its newest line, or a file added to its review directory since."""
+    stamp, review = parse_stamp(run.get("at", "")), Path(run["id"])
+    added = review.stat().st_mtime if review.is_absolute() and review.is_dir() else 0.0
+    return max(stamp.timestamp() if stamp else 0.0, added)
 
 
 def open_run(prefix: str) -> str:

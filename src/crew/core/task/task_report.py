@@ -12,6 +12,7 @@ import re
 import sys
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 
 from crew.core.task.ls_data import STALE_DAYS, landed_lines, landed_rows, snapshot, stale
 from crew.core.task.ls_report import stage_pairs
+from crew.core.task.task_live import WINDOW
 from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock, read_locks, worktree_paths
 from crew.core.task.task_progress import Entry, append_pr, blocked_reason, count_text, read_entries, task_usage_totals
 from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, set_status, tampered
@@ -76,25 +78,22 @@ def progress_cell(r: TaskState) -> str:
     return f"{r.done}/{r.done + r.open}" if r.done + r.open else "-"
 
 
-def activity_cell(r: TaskState, entries: list[Entry], locks: list[Lock], now: float, live: bool = False) -> str:
-    """`running <stage>` for an open stage or a live worker lock, `stuck <stage>` for a stage open past 6 h,
-    else `idle Nd`; with an agent `live` (the TUI's transcripts), `running <stage>` or `running`, never stuck or idle.
+def running_stage(r: TaskState, entries: list[Entry], locks: list[Lock], now: float, live: bool = False) -> tuple[str, datetime | None, dict] | None:
+    """The newest open stage (name, start, METRIC fields) of a task that runs: an agent `live`, a worker lock younger
+    than the guard's threshold (stage `implement` when none is open), or a `stage_start` within `WINDOW`; else None."""
+    if head(r) == "DONE":
+        return None
+    stage, (at, given) = max(stage_pairs(entries)[1].items(), key=lambda item: item[1][0], default=("", (None, {})))
+    locked = any(lock.task == r.uuid and now - lock.started < LOCK_STALE_SECONDS for lock in locks)
+    if live or locked or (at and now - at.timestamp() < WINDOW):
+        return stage or ("implement" if locked else ""), at, given
+    return None
 
-    A stage is open from its `stage_start` until its `stage_end`; the lock is the one `crew implement`
-    writes, live while younger than the guard's threshold. A DONE task is never running. `stuck` is not
-    the 14-day `stale` of the listing and the JSON.
-    """
-    if head(r) != "DONE":
-        _, open_starts = stage_pairs(entries)
-        opened = sorted(((at.timestamp(), stage) for stage, (at, _) in open_starts.items()), reverse=True)
-        fresh = [stage for at, stage in opened if now - at < LOCK_STALE_SECONDS]
-        if fresh:
-            return f"running {fresh[0]}"
-        if any(lock.task == r.uuid and now - lock.started < LOCK_STALE_SECONDS for lock in locks):
-            return "running implement"
-        if opened or live:
-            return f"{'running' if live else 'stuck'} {opened[0][1] if opened else ''}".rstrip()
-    return f"idle {r.activity}d"
+
+def activity_cell(r: TaskState, entries: list[Entry], locks: list[Lock], now: float, live: bool = False) -> str:
+    """`running <stage>` (or `running`) while `running_stage` finds one, else `idle Nd`."""
+    running = running_stage(r, entries, locks, now, live)
+    return f"running {running[0]}".rstrip() if running else f"idle {r.activity}d"
 
 
 def tokens_cell(usage: dict) -> str:
