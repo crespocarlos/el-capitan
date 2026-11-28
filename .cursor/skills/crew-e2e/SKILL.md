@@ -61,8 +61,8 @@ Never paste an unmasked value, even partially, even from a local file.
 Take `PR #123` (passed as `--pr 123`), a URL, or nothing (current branch):
 
 ```bash
-~/.agent/bin/crew-tool.py pr-read view --fields number,headRefName,headRefOid,url,title,state,isDraft
-~/.agent/bin/crew-tool.py pr-read repo --fields nameWithOwner
+~/.agent/bin/crew-tool.py pr-read --kind view --fields number,headRefName,headRefOid,url,title,state,isDraft
+~/.agent/bin/crew-tool.py pr-read --kind repo --fields nameWithOwner
 ```
 
 Build nightshift's key as `<owner>__<repo>__<number>`, with `/` replaced by `__` in the repo part:
@@ -117,7 +117,7 @@ baseline Step 4's teardown prints a diff against — record it even when you exp
 **Auto-generate `--instructions`** rather than leaving it blank. Build one or two sentences of focus
 from what is available, and let the user edit it rather than write from scratch:
 - the SPEC's acceptance criteria (`$TASK_DIR/SPEC.md`), when a task is active;
-- the PR description (`~/.agent/bin/crew-tool.py pr-read view --pr N --fields body`);
+- the PR description (`~/.agent/bin/crew-tool.py pr-read --kind view --pr N --fields body`);
 - a changed-file classification from Step 1's diff — server route/service, UI component, or
   prompt/agent file — each implying a different check worth asking the tester to run.
 

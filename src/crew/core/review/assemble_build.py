@@ -299,15 +299,15 @@ def assemble_run(review_dir: Path, config: RunConfig, hunks_json: dict | None) -
     return assembled, skipped, sliced, note
 
 
-def assemble(review_dir: Path, config: RunConfig) -> tuple[list, list[str]]:
-    """Every persona's package written, with PR-head excerpts appended when the run has them (pr-mode.md), and the
-    size, skip and slice lines; `ToolError` when an input is unreadable."""
+def assemble(review_dir: Path, config: RunConfig, excerpts: str = "") -> tuple[list, list[str]]:
+    """Every persona's package written, with the PR-head excerpts dispatch rendered appended, and the size, skip and
+    slice lines; `ToolError` when an input is unreadable."""
     try:
         hunks_path = review_dir / "hunks.json"
         assembled, skipped, sliced, note = assemble_run(review_dir, config, read_artifact(hunks_path, "the hunk index") if hunks_path.is_file() else None)
     except ValueError as error:
         raise ToolError("review", str(error), "assemble", exit=2) from error
-    extra = render([Section("## PR-head excerpts", text_of(review_dir / "head-excerpts.md"))])
+    extra = render([Section("## PR-head excerpts", excerpts)])
     assembled = [(persona, content + extra, rest) for persona, content, rest in assembled]
     lines = write_packages(review_dir, assembled)
     sizes = {persona: len(content) for persona, content, _ in assembled}

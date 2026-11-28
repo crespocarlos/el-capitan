@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Literal, TypedDict, get_args
 
 from crew.core.replies import Probe, ReplyError, parse
 from crew.core.review.assemble_build import assemble
@@ -40,26 +40,16 @@ from crew.lib.git import GitError, rev_parse
 from crew.lib.reply_marker import write_expect
 
 PROBE_STRENGTH = 4  # a confirmed probe is a measurement: `strong`
-INLINE_MAX = 120_000  # above this a package goes by path: an inline send that large predictably truncates
 UNPROBED = ("nit", "concern")  # a polish or a judgement call: no command settles either
 
 
 @dataclass
-class Prompt:
-    """One persona's dispatch: the agent to run and the whole prompt to send it, its marker line first."""
-
-    persona: str
-    agent: str
-    delivery: Literal["inline", "path"]
-    prompt: str
-
-
-@dataclass
 class Dispatched:
-    """The prompts to send, one per selected persona, and the size, skip and slice lines."""
+    """The prompt to send each agent, verbatim, the size, skip and slice lines, and the next call."""
 
-    prompts: list[Prompt]
+    prompts: dict[str, str]
     sizes: list[str]
+    next: str
 
 
 def run_mode(review_dir: Path) -> Mode:
@@ -69,13 +59,52 @@ def run_mode(review_dir: Path) -> Mode:
     return next((known for known in get_args(Mode) if known == mode), "self")
 
 
-def dispatch_prompt(review_dir: Path, persona: str, content: str) -> Prompt:
-    """The marker (a fresh nonce in `<persona>.expect`, which the capture hook checks), then the package inline, or
-    past `INLINE_MAX` the path to read it from."""
-    marker, size = write_expect(review_dir, persona), len(content.encode())
-    if size <= INLINE_MAX:
-        return Prompt(persona, f"reviewer-{persona}", "inline", f"{marker}\n\n{content}")
-    return Prompt(persona, f"reviewer-{persona}", "path", f"{marker}\n\nYour package is {review_dir / f'{persona}.in.md'} ({size} bytes): read it whole first.")
+def opening(review_dir: Path, name: str) -> str:
+    """The marker (a fresh nonce in `<name>.expect`, which the capture hook checks), then the task line when the review
+    belongs to a task (the hook records usage there)."""
+    task = review_dir.parent.parent
+    return write_expect(review_dir, name) + (f"\ncrew-task: {task}" if (task / "SPEC.md").is_file() else "")
+
+
+def dispatch_prompt(review_dir: Path, persona: str) -> str:
+    package = review_dir / f"{persona}.in.md"
+    return f"{opening(review_dir, persona)}\nYour package is the file {package}: read it in full, follow it, and end your reply with its `crew-reply` block."
+
+
+def finish_call(review_dir: Path) -> str:
+    return f'crew_review_finish(review_dir="{review_dir}")'
+
+
+class Excerpt(TypedDict):
+    """A span of a PR-head file every package carries: `path` under `head/files/`, lines `start` to `end`, and why."""
+
+    path: str
+    start: int
+    end: int
+    reason: str
+
+
+def head_excerpts(review_dir: Path, excerpts: list[Excerpt]) -> str:
+    """The PR-head excerpts, each span numbered and labelled `path:line@headSHA7`; `ToolError` naming each excerpt that
+    is not a PR-head file or not within its lines."""
+    if not excerpts:
+        return ""
+    root = review_dir / "head" / "files"
+    if not root.is_dir():
+        raise ToolError("review", "excerpts are PR mode only: this review has no head/files", "excerpts")
+    sha = json.loads((review_dir / "head" / "index.json").read_text(encoding="utf-8"))["head"][:7]
+    parts, wrong = [], []
+    for item in excerpts:
+        path, start, end = root / item["path"], item["start"], item["end"]
+        lines = path.read_text(encoding="utf-8").splitlines() if path.resolve().is_relative_to(root.resolve()) and path.is_file() else None
+        if lines is None or not 1 <= start <= end <= len(lines):
+            wrong.append(f"{item['path']}:{start}-{end} is " + ("not a PR-head file" if lines is None else f"outside its {len(lines)} lines"))
+            continue
+        body = "\n".join(f"{number}: {line}" for number, line in enumerate(lines[start - 1 : end], start))
+        parts.append(f"### `{item['path']}:{start}@{sha}` ({item['reason']})\n\n```\n{body}\n```\n")
+    if wrong:
+        raise ToolError("review", "; ".join(wrong), "excerpts", "pick spans from prepare's head_files and dispatch again")
+    return "\n".join(parts)
 
 
 def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, list[str]], size_gate: str) -> None:
@@ -95,13 +124,14 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, li
     atomic_write(review_dir / "assemble.json", json.dumps(config.to_json(), indent=2) + "\n")
 
 
-def review_dispatch(review_dir: Path, questions: dict[Lens, list[str]], size_gate: str = "") -> Dispatched:
+def review_dispatch(review_dir: Path, questions: dict[Lens, list[str]], size_gate: str = "", excerpts: list[Excerpt] | None = None) -> Dispatched:
     """Assemble one reviewer package per lens asked, check them, and return the prompt to send each.
 
     Args:
         review_dir: the review run's directory (`<task>/review/<timestamp>`)
         questions: the lenses to dispatch, each with 2 to 5 questions written from the diff and the spec's risks
         size_gate: the spine size-gate line, only when prepare found the diff spine-sized
+        excerpts: PR mode: spans of head files (path, start, end, reason) every package carries
     """
     from crew.core.review.review_coverage import package_problems
 
@@ -111,24 +141,28 @@ def review_dispatch(review_dir: Path, questions: dict[Lens, list[str]], size_gat
     except ValueError as error:
         raise ToolError("review", str(error), "assemble", exit=2) from error
     check_inputs(review_dir, config)
+    extra = head_excerpts(review_dir, excerpts or [])
     take_questions(review_dir, config, questions, size_gate)
     try:
         write_map(review_dir)
     except ValueError as error:
         raise ToolError("review", str(error), "layers", "re-dispatch layers once with this error; if it fails again, delete layers.reply.md") from error
-    assembled, lines = assemble(review_dir, config)
+    assembled, lines = assemble(review_dir, config, extra)
     problems = package_problems(review_dir, config.selected, run_mode(review_dir))
     if problems:
         raise ToolError("review", "; ".join(problems), "check-packages", "fix the named package input and dispatch again")
-    return Dispatched([dispatch_prompt(review_dir, persona, content) for persona, content, _ in assembled if persona in config.selected], lines)
+    prompts = {f"reviewer-{persona}": dispatch_prompt(review_dir, persona) for persona, _, _ in assembled if persona in config.selected}
+    follow = f"send each prompt verbatim to its agent, all in parallel; once every one has returned, {finish_call(review_dir)}"
+    return Dispatched(prompts, lines, follow)
 
 
 @dataclass
 class Finished:
-    """`probe`: send `prompt` to reviewer-probe, then finish again; `done`: the persisted report, its text included."""
+    """`probe`: send `prompt` to reviewer-probe, then the `next` call; `done`: the persisted report, its text included."""
 
     status: Literal["probe", "done"]
     prompt: str = ""
+    next: str = ""
     report: str = ""
     review: str = ""
     verdict: Verdict | Literal[""] = ""
@@ -166,7 +200,7 @@ def probe_prompt(review_dir: Path, unsettled: list[dict]) -> str:
     """The marker, then each claim a read could not settle, numbered from 1, for reviewer-probe."""
     fields = ("title", "file", "line", "comment", "validation")
     claims = json.dumps([{"claim": number, **{key: f.get(key) for key in fields}} for number, f in enumerate(unsettled, 1)], indent=2)
-    return f"{write_expect(review_dir, 'probe')}\n\nProbe each claim below and reply as reviewer-probe.md says.\n\n```json\n{claims}\n```\n"
+    return f"{opening(review_dir, 'probe')}\n\nProbe each claim below and reply as reviewer-probe.md says.\n\n```json\n{claims}\n```\n"
 
 
 def settle(unsettled: list[dict], probe: Probe | None, skipped: str) -> None:
@@ -219,6 +253,8 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
     try:
         mode = run_mode(review_dir)
         personas = read_config(review_dir).selected
+        if personas and not any((review_dir / f"{persona}.out.md").exists() for persona in personas):
+            raise ToolError("review", "no persona has replied yet", "finish", "send each dispatch prompt, wait for every completion notice, then call finish")
         found, unanswered = candidates(review_dir, personas)
         if personas and len(unanswered) == len(personas):
             raise ToolError("review", f"no persona answered with a valid crew-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
@@ -226,7 +262,8 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         reply, probe = review_dir / "probe.out.md", None
         if unsettled and mode in ("self", "changes") and not probe_skipped:
             if not reply.is_file():
-                return Finished("probe", prompt=probe_prompt(review_dir, unsettled), unanswered=unanswered)
+                follow = f"send prompt verbatim to reviewer-probe; once it has returned, {finish_call(review_dir)}"
+                return Finished("probe", prompt=probe_prompt(review_dir, unsettled), next=follow, unanswered=unanswered)
             try:
                 probe = parse(reply.read_text(encoding="utf-8"), "probe")
             except ReplyError as error:
@@ -240,7 +277,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         files = paths.read_text(encoding="utf-8").split() if paths.is_file() else []
         hunks = review_dir / "hunks.json"
         sha = reviewed_head(review_dir, mode, head)
-        normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, head=sha)
+        normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == "pr")
         atomic_write(review_dir / "consolidation.json", json.dumps(normalized.to_json(), indent=2, sort_keys=True) + "\n")
         report = Path(render_report(review_dir, mode).path).read_text(encoding="utf-8")
         written = persist_review(Persist(review_dir, report, normalized.findings, mode, files, personas, sha))

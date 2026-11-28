@@ -14,12 +14,12 @@ from typing import Literal
 from crew.core.review import review_pr_plan as comments
 from crew.core.review import review_records as records
 from crew.core.review.review_coverage import check_assessments, check_personas_present, strict_gates
-from crew.core.review.review_findings import check_findings, check_strict
+from crew.core.review.review_findings import check_strict
 from crew.core.review.review_models import Finding
 from crew.core.review.review_render import assessment_section, capped, footer, with_banner, with_reviewers
 from crew.core.review.review_render import check as check_provenance
 from crew.core.review.review_vocabulary import CODE_MODES, Label, Mode, Outcome, Verdict, verdict
-from crew.core.review.review_workspace import record_task_review
+from crew.core.review.review_workspace import REVIEWS, record_task_review
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
@@ -58,15 +58,16 @@ class Persisted:
 
 def owner_of(request: Persist) -> Path:
     """The task directory the review directory belongs to; ValueError for a run persist cannot write."""
-    if request.review_dir.parent.name != "review":
-        raise ValueError(f"--review-dir must be <task>/review/<timestamp>, got {request.review_dir}")
-    owner = request.review_dir.parent.parent
+    in_task = request.review_dir.parent.name == "review"
+    if not in_task and request.review_dir.resolve().parent.parent != (Path.home() / REVIEWS).resolve():
+        raise ValueError(f"--review-dir must be <task>/review/<timestamp> or ~/{REVIEWS}/<repo>/<timestamp>, got {request.review_dir}")
+    owner = request.review_dir.parent.parent if in_task else request.review_dir.parent
     if request.mode in ("self", "changes") and request.findings is None:
         raise ValueError(f"--mode {request.mode} requires --findings: the report and probe gates read it")
     if request.mode == "pr" and not request.head.strip():
         raise ValueError("--mode pr requires --head with the reviewed GitHub SHA")
     if request.mode == "pr" and (owner / "SPEC.md").is_file():
-        raise ValueError("PR reviews must persist outside task state; use /tmp/crew-review-<repo>/review/<timestamp>")
+        raise ValueError(f"PR reviews must persist outside task state; use ~/{REVIEWS}/<repo>/<timestamp>")
     return owner
 
 
@@ -99,9 +100,7 @@ def persist_review(request: Persist) -> Persisted:
     coverage_section = coverage_gap = ""
     if not request.lenient:
         coverage_section, coverage_gap = strict_gates(request.review_dir, request.mode, request.personas, owner, findings)
-        check_findings(emitted)
-        if request.files:
-            check_strict(emitted, request.files)
+        check_strict(emitted)
     generated = [
         Section("", assessment_section(assessments)),
         Section("", trail.section),

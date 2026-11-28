@@ -1,26 +1,27 @@
 """The agent tools over MCP: `crew-mcp.py crew` serves the read verbs, `crew-mcp.py crew-ops` the mutating ones.
 
-Each tool is a `crew-tool.py` verb (schema from its signature, description from its docstring) answering in the
-envelope's concise text; a refusal is an MCP error. A call after a later install recorded another revision is refused
-with "restart". The SDK's stdio transport writes from a private copy of stdout and points fd 1 at stderr.
+Each tool is a `crew-tool.py` verb (schema from its signature, description from its docstring). A call runs the verb
+in a `crew-tool.py --json` child on the installed code, so the server never serves old modules; the child refuses
+only when the verb's signature no longer matches the schema advertised at start. A refusal is an MCP error.
 """
 
 from __future__ import annotations
 
 import functools
+import json
+import os
+import subprocess
 import sys
 import typing
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as McpError
 
-from crew.lib.errors import ToolError
 from crew.lib.files import installed_venv
-from crew.tools.crew_tool import OPS, READ, function
-from crew.tools.envelope import failed, ok, text
+from crew.tools.crew_tool import OPS, READ, SIGNATURE_ENV, function, parameters, signature
+from crew.tools.envelope import text
 
 SERVERS = {"crew": READ, "crew-ops": OPS}
-RESTART = "restart the MCP server, or run ~/.agent/bin/crew-tool.py"
 
 
 def code_version() -> str:
@@ -28,31 +29,48 @@ def code_version() -> str:
     return str(installed_venv().get("revision") or "")[:12]
 
 
-def tool(verb: str, version: str) -> typing.Callable[..., str]:
-    """The verb as an MCP tool: its signature and docstring, its result as the envelope's concise text."""
+def command(verb: str, arguments: dict[str, object]) -> list[str]:
+    """The `crew-tool.py` command line for one call: each argument given away from its default as its named option."""
+    defaults, found = parameters(function(verb)), [sys.executable, "-m", "crew.tools.crew_tool", verb, "--json"]
+    for name, value in arguments.items():
+        if value is None or value == defaults.get(name):
+            continue
+        option = f"--{name.replace('_', '-')}"
+        if isinstance(value, bool):
+            found.append(option)
+        elif isinstance(value, list):
+            found += [option, *(json.dumps(item) if isinstance(item, dict) else str(item) for item in value)]
+        else:
+            found += [option, json.dumps(value) if isinstance(value, dict) else str(value)]
+    return found
+
+
+def tool(verb: str) -> typing.Callable[..., str]:
+    """The verb as an MCP tool: its signature and docstring; a call answers in the envelope's concise text."""
     core = function(verb)
+    advertised = signature(core)
 
     @functools.wraps(core)
     def call(**arguments: object) -> str:
-        if code_version() != version:
-            stale = ToolError("stale", f"the crew code changed since this server started ({version})", "version", RESTART)
-            raise McpError(text(failed(stale, [])))
-        try:
-            return text(ok(core(**arguments), []))
-        except ToolError as error:
-            raise McpError(text(failed(error, []))) from error
+        done = subprocess.run(command(verb, arguments), capture_output=True, text=True, env={**os.environ, SIGNATURE_ENV: advertised}, check=False)
+        try:  # the envelope is the last line: a verb's own print or a child's output may come before it
+            envelope = json.loads(done.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError) as error:
+            raise McpError(f"error failed [{verb}]: {done.stderr.strip() or done.stdout.strip()}") from error
+        if not envelope["ok"]:
+            raise McpError(text(envelope))
+        return text(envelope)
 
     call.__annotations__ = {**core.__annotations__, "return": "str"}
     return call
 
 
 def server(name: str) -> MCPServer:
-    version = code_version()
     role = "read" if name == "crew" else "mutating"
-    built = MCPServer(name, version=version, instructions=f"el-capitan's {role} agent tools; the same verbs as crew-tool.py")
+    built = MCPServer(name, version=code_version(), instructions=f"el-capitan's {role} agent tools; the same verbs as crew-tool.py")
     for verb in SERVERS[name]:
         core = function(verb)
-        built.add_tool(tool(verb, version), name=f"crew_{verb.replace('-', '_')}", description=(core.__doc__ or "").strip(), structured_output=False)
+        built.add_tool(tool(verb), name=f"crew_{verb.replace('-', '_')}", description=(core.__doc__ or "").strip(), structured_output=False)
     return built
 
 

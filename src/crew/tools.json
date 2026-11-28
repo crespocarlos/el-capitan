@@ -571,7 +571,7 @@
       "kind": "module",
       "category": "task",
       "owner": "crew-orchestrator",
-      "help": "imported by crew-tool.py task-log and crew-ls.py: the status PROGRESS.md records, the [gate] stamp, the transitions task-log refuses",
+      "help": "imported by crew-ls.py and the task-log verb: the status PROGRESS.md records, the [gate] stamp, the transitions task-log refuses",
       "smoke": "imported by crew-tool.py"
     },
     {
@@ -1084,7 +1084,7 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-reviewer",
-      "help": "imported by crew-tool.py review-dispatch and review-finish: prompts, replies, probe re-entry, persist",
+      "help": "imported by the review-dispatch and review-finish verbs: prompts, replies, probe re-entry, persist",
       "smoke": "imported by crew-tool.py"
     },
     {
@@ -1111,7 +1111,7 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-reviewer",
-      "help": "imported by crew-review-findings.py: rendered findings, generated sections, the degraded mark, `save-out` and provenance",
+      "help": "imported by crew-review-findings.py: rendered findings, generated sections, the degraded mark, the stored reply and provenance",
       "smoke": "imported by crew-review-findings.py"
     },
     {
@@ -1120,7 +1120,7 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-reviewer",
-      "help": "imported by crew-review-findings.py: `expect` (the dispatch nonce and marker), `capture` (the SubagentStop reply hook) and `save-out --from-transcript`",
+      "help": "imported by crew-review-findings.py: `expect` (the dispatch nonce and marker), `capture` (the SubagentStop reply hook)",
       "smoke": "imported by crew-review-findings.py"
     },
     {

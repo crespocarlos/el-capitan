@@ -37,7 +37,7 @@ def prefix_rules() -> str:
 
 
 def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
-    """The agents (an inline orchestrator is not one), the skills, the forbidden prefixes, the hooks and the MCP
+    """The agents (an inline orchestrator is a skill), the skills, the forbidden prefixes, the hooks and the MCP
     servers (`[mcp_servers]` tables in ~/.codex/config.toml)."""
     sandbox = adapters.manifest(ID)["sandbox"]
     hooks = json.dumps({"hooks": claude_code.hooks(checkout, ID)}, indent=2) + "\n"
@@ -48,4 +48,5 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
         if kind in sandbox:
             found[f".codex/agents/{agent.stem}.toml"] = ("file", agent_toml(agent, sandbox[kind]))
     found.update({f".agents/skills/{skill.name}": ("link", str(skill)) for skill in adapters.skills(checkout)})
+    found.update(adapters.inline_skills(checkout, ".agents/skills"))
     return found

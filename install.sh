@@ -303,9 +303,9 @@ fi
 
 # `agents` and `skills` of every other config dir: a directory link into ~/.claude when the dir has none (an earlier
 # install's link into ~/.cursor is replaced). When it is a real directory (another tool syncs into it), one link per
-# crew entry inside it, leaving its other entries alone. Anything of the user's (a link elsewhere, a file or link of
-# a crew entry's name) is kept with a line, never replaced, and uninstall removes only the links named after their
-# ~/.claude entry.
+# crew entry inside it (one ~/.claude holds), leaving its other entries alone. A crew entry's link into an earlier
+# layout (~/.cursor/{skills,agents}/<name>, this checkout) is repointed; anything else of a crew entry's name (a link
+# elsewhere, a file) is the user's, kept with a line. Uninstall removes only the links named after their ~/.claude entry.
 link_config_entries() {
   local target="$1/$2" source="$HOME/.claude/$2" entry name link
   if [ -L "$target" ] && [ "$(readlink "$target")" = "$HOME/.cursor/$2" ]; then run rm -f "$target"; fi
@@ -322,10 +322,14 @@ link_config_entries() {
     return 0
   fi
   shopt -s nullglob
-  for entry in "$SCRIPT_DIR/.cursor/$2"/*; do
+  for entry in "$SCRIPT_DIR/.cursor/$2"/* "$SCRIPT_DIR/.cursor/agents"/*.md; do  # the agents' .md: inline ones are skills
     name=$(basename "$entry")
+    [ "$2" = skills ] && name=${name%.md}
     link="$target/$name"
-    if [ -L "$link" ] && [ "$(readlink "$link")" = "$source/$name" ]; then continue; fi
+    if [ ! -e "$source/$name" ] || { [ -L "$link" ] && [ "$(readlink "$link")" = "$source/$name" ]; }; then continue; fi
+    case "$(readlink "$link" 2>/dev/null)" in
+      "$HOME/.cursor/skills/$name" | "$HOME/.cursor/agents/$name" | "$SCRIPT_DIR"/*) run rm -f "$link" ;;
+    esac
     if [ -e "$link" ] || [ -L "$link" ]; then
       echo "  kept $link: yours; the crew entry $name is not linked there"
       continue

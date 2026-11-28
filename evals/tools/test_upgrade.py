@@ -31,6 +31,8 @@ from pathlib import Path
 
 import pytest
 
+from crew.harness import adapters
+
 # Two installs into one HOME (each allowed 300 s): more than the suite's 60 s per test.
 pytestmark = pytest.mark.timeout(600)
 ROOT = Path(__file__).resolve().parents[2]
@@ -108,9 +110,12 @@ def reference_failures(home: Path) -> list[str]:
         if not (home / ".cursor" / "skills" / skill.parent.name / "SKILL.md").exists():
             failures.append(f"skill {skill.parent.name} is not installed")
     for agent in sorted((ROOT / ".cursor" / "agents").glob("*.md")):
+        inline = adapters.access(agent) == "inline"  # an orchestrator: a skill, and the previous release's agent file retired
         for place in (".claude/agents", ".cursor/plugins/local/el-capitan/agents"):
-            if not (home / place / agent.name).exists():
-                failures.append(f"agent {agent.name} is not installed in ~/{place}")
+            if (home / place / agent.name).exists() == inline:
+                failures.append(f"agent {agent.name} is {'still' if inline else 'not'} installed in ~/{place}")
+        if inline and not (home / ".claude" / "skills" / agent.stem / "SKILL.md").exists():
+            failures.append(f"orchestrator {agent.stem} is not installed as a skill")
     return failures
 
 

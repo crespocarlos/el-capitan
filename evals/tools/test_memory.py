@@ -136,8 +136,8 @@ def test_add_cite_and_journal_round_trip(tmp: Path) -> None:
         return cli(MEM, *arguments, env=env, cwd=tmp, stdin=stdin)
 
     check("init prepares the store", mem("init").returncode == 0)
-    added = cli(MEM.with_name("crew_tool.py"), "mem-write", "procedure", "global", "Run the hook suite first",
-                "Run the hook suite before any guard change.\n", "--evidence", "x", env=env, cwd=tmp)
+    added = cli(MEM.with_name("crew_tool.py"), "mem-write", "--type", "procedure", "--scope", "global", "--title", "Run the hook suite first",
+                "--body", "Run the hook suite before any guard change.\n", "--evidence", "x", env=env, cwd=tmp)
     check("add writes one unit", added.returncode == 0, added.stderr)
     units = json.loads(mem("list", "--json").stdout)
     unit = units[0] if isinstance(units, list) and units else {}
@@ -359,7 +359,8 @@ def test_import_claude(tmp: Path) -> None:
         return cli(MEM, *arguments, env=env, cwd=tmp, stdin=stdin)
 
     mem("init")
-    stored = cli(MEM.with_name("crew_tool.py"), "mem-write", "project", "cebola-fit", "Stored", "Stored before the import.\n", env=env, cwd=tmp)
+    stored = cli(MEM.with_name("crew_tool.py"), "mem-write", "--type", "project", "--scope", "cebola-fit", "--title", "Stored",
+                 "--body", "Stored before the import.\n", env=env, cwd=tmp)
     claude = ("import-claude", "--config-dir", str(paths["config"]))
     dry = mem(*claude, "--dry-run")
     check("the dry run names six drafts and writes none",

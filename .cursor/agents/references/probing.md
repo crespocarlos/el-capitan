@@ -81,10 +81,9 @@ not the whole workflow, the stored record, or the call path around it.
 
 ## Saving the reply
 
-In a review, `review-finish` writes the probe's prompt with its marker, the hook saves the reply, and
-the next `review-finish` applies its block; with no `probe.out.md` after the worker stops, `save-out
---persona probe` per [dispatch](dispatch.md). When the probe cannot run here, finish with
-`--probe-skipped "<no-runtime|no-network|external-service>: <detail>"`: every unsettled finding stays
+In a review, `crew_review_finish` writes the probe's prompt with its marker, the hook saves the reply,
+and the next `crew_review_finish` applies its block. When the probe cannot run here, finish with
+`probe_skipped="<no-runtime|no-network|external-service>: <detail>"`: every unsettled finding stays
 `[needs more info]`.
 
 ## Who probes

@@ -8,8 +8,8 @@ hands off. `TASK_DIR` is the review's task directory, empty for none.
 When the review finishes, record the stage and print one cost line from what the harness reported:
 
 ```bash
-~/.agent/bin/crew-tool.py task-log "$TASK_DIR" --metric stage_start stage=review   # before the first persona
-~/.agent/bin/crew-tool.py task-log "$TASK_DIR" --metric stage_end stage=review personas=<n> tokens_reported=<n|unknown>
+~/.agent/bin/crew-tool.py task-log --task-dir "$TASK_DIR" --metric stage_start stage=review   # before the first persona
+~/.agent/bin/crew-tool.py task-log --task-dir "$TASK_DIR" --metric stage_end stage=review personas=<n> tokens_reported=<n|unknown>
 ```
 
 `stage_end` prints the line (`review: 4 personas, 380k tokens`) and appends it to PROGRESS.md; show it

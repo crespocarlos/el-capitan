@@ -37,8 +37,9 @@
     "readonly": "sandbox_mode = \"read-only\"",
     "probe": "sandbox_mode = \"workspace-write\"",
     "worker": "sandbox_mode = \"workspace-write\"",
-    "inline": "not rendered: run in the main session"
+    "inline": "a skill, ~/.agents/skills/<agent>/SKILL.md, the main session runs; never an agent"
   },
+  "model": {"fallback": "not rendered: an agent's TOML carries no model, so it runs on the session's"},
   "sandbox": {"readonly": "read-only", "probe": "workspace-write", "worker": "workspace-write"},
   "max_turns": {"fallback": "none: no turn cap in an agent file"},
   "mcp": {"fallback": "the session's MCP servers: crew and crew-ops in ~/.codex/config.toml; a read-only agent's sandbox keeps it from writing"}

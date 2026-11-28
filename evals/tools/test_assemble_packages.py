@@ -27,9 +27,9 @@ LENSES = ("adversarial", "architecture", "code-quality", "product-flow", "prompt
 
 
 def dispatch(run: Path, *flags: str, lenses: tuple[str, ...] = LENSES) -> subprocess.CompletedProcess:
-    """`crew-tool.py review-dispatch <run> <questions>`, `ASKED` for each of `lenses`: the packages, then the size,
-    skip and slice lines."""
-    return cli(TOOL, "review-dispatch", str(run), json.dumps(dict.fromkeys(lenses, ASKED)), *flags)
+    """`crew-tool.py review-dispatch --review-dir <run> --questions <questions>`, `ASKED` for each of `lenses`: the
+    packages, then the size, skip and slice lines."""
+    return cli(TOOL, "review-dispatch", "--review-dir", str(run), "--questions", json.dumps(dict.fromkeys(lenses, ASKED)), *flags)
 
 DIFF = """diff --git a/prompt.md b/prompt.md
 --- a/prompt.md
@@ -260,7 +260,7 @@ def test_guidance_that_failed_to_load_is_refused_not_a_traceback(tmp: Path) -> N
         path.write_text(contents) if contents is not None else path.unlink()
         result = dispatch(run)
         assert result.returncode == 2 and "Traceback" not in result.stderr, result.stderr
-        assert f"agent-context.json is {state}: rerun crew-tool.py review-prepare" in result.stderr, result.stderr
+        assert f"agent-context.json is {state}: rerun crew_review_prepare" in result.stderr, result.stderr
         assert not (run / "adversarial.in.md").exists(), state
 
 

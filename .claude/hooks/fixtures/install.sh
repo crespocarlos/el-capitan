@@ -30,19 +30,22 @@ chmod 644 "$home/.claude/CLAUDE.md"
 HOME="$home" bash "$root/install.sh" >/dev/null
 test -f "$home/.claude/agents/my-custom-agent.md"          # user agent stays loadable
 test -L "$home/.claude/agents/crew-builder.md" && test -L "$home/.cursor/plugins/local/el-capitan/agents/crew-builder.md"
-# Every reference an installed agent links, relative or under ~/.cursor/agents, exists once installed, for
-# Claude Code and in the Cursor plugin.
+# Every reference an installed agent or orchestrator skill links, relative or under ~/.cursor/agents, exists once
+# installed, for Claude Code and in the Cursor plugin; an orchestrator is a skill there, never an agent.
 python3 - "$home" <<'PY'
 import re, sys
 from pathlib import Path
 home = Path(sys.argv[1])
-for agents in (home / ".claude" / "agents", home / ".cursor" / "plugins" / "local" / "el-capitan" / "agents"):
-    for agent in ("crew-pr-resolver.md", "crew-reviewer.md"):
-        text = (agents / agent).read_text(encoding="utf-8")
-        links = re.findall(r"\]\(((?:~/\.cursor/agents/)?crew-[\w-]+/references/[\w.-]+\.md)", text)
-        assert links, f"{agent} links no reference"
-        missing = [link for link in links if not ((home / link[2:]) if link.startswith("~/") else agents / link).is_file()]
-        assert not missing, f"{agents / agent}: installed references missing: {missing}"
+plugin = home / ".cursor" / "plugins" / "local" / "el-capitan" / "agents"
+installed = [home / ".claude/agents/crew-pr-resolver.md", plugin / "crew-pr-resolver.md"]
+installed += [home / base / "crew-reviewer/SKILL.md" for base in (".claude/skills", ".cursor/skills", ".agents/skills")]
+assert not (home / ".claude/agents/crew-reviewer.md").exists() and not (plugin / "crew-reviewer.md").exists()
+for path in installed:
+    text = path.read_text(encoding="utf-8")
+    links = re.findall(r"\]\(((?:~/\.cursor/agents/)?crew-[\w-]+/references/[\w.-]+\.md)", text)
+    assert links, f"{path} links no reference"
+    missing = [link for link in links if not ((home / link[2:]) if link.startswith("~/") else path.parent / link).is_file()]
+    assert not missing, f"{path}: installed references missing: {missing}"
 PY
 test -f "$home/.claude/skills/my-skill/SKILL.md"           # user skill stays loadable
 test ! -e "$home/.cursor/rules"                            # the old rules link is retired
@@ -311,6 +314,7 @@ python3 -c 'import json, sys; open(sys.argv[1], "w").write(json.dumps({"permissi
 pristine_two=$(tree_state "$two")
 pristine_cfg=$(tree_state "$cfg")
 pristine_c2=$(tree_state "$c2")
+ln -s "$two/.cursor/skills/crew-log" "$c2/skills/crew-log"   # an earlier layout's link: repointed, and uninstall takes it
 CLAUDE_CONFIG_DIR="$cfg" HOME="$two" bash "$root/install.sh" --claude-config-dir "$two/c1" --claude-config-dir "$c2" > "$two.out"
 for dir in "$two/.claude" "$cfg" "$two/c1" "$c2"; do grep -q 'claude-code PreToolUse' "$dir/settings.json"; done
 # Each other config dir reads its MCP servers from its own .claude.json; ~/.claude's are in ~/.claude.json.
@@ -324,17 +328,19 @@ grep -q 'Bash(mine \*)' "$cfg/settings.json"
 python3 - "$cfg/settings.json" "$two" <<'PY'
 import json, sys
 permissions = json.load(open(sys.argv[1]))["permissions"]
-assert permissions["additionalDirectories"] == ["~/mine", f"{sys.argv[2]}/.agent/tasks"], permissions
+assert permissions["additionalDirectories"] == ["~/mine", f"{sys.argv[2]}/.agent/tasks", f"{sys.argv[2]}/.agent/reviews"], permissions
 assert "Edit(~/.agent/tasks/**)" in permissions["allow"], permissions["allow"]
 PY
 # The blocks go into ~/.claude/CLAUDE.md only: Claude Code reads the user CLAUDE.md from there.
 grep -q 'el-capitan:imports' "$two/.claude/CLAUDE.md" && test ! -e "$cfg/CLAUDE.md" && test ! -e "$c2/CLAUDE.md"
 test "$(readlink "$two/c1/agents")" = "$two/.claude/agents" && test "$(readlink "$two/c1/skills")" = "$two/.claude/skills"
 test -f "$cfg/agents/myagent.md" && test "$(readlink "$cfg/agents/crew-builder.md")" = "$cfg/dotfiles/my-builder.md"
-test "$(readlink "$cfg/agents/crew-specwriter.md")" = "$two/.claude/agents/crew-specwriter.md"
+test "$(readlink "$cfg/agents/crew-pr-resolver.md")" = "$two/.claude/agents/crew-pr-resolver.md"
 test "$(readlink "$cfg/skills")" = "$cfg/dotfiles/skills" && test ! -e "$cfg/dotfiles/skills/crew-memory"
 test "$(readlink "$c2/skills/crew-memory")" = "$c2/mine" && test -f "$c2/skills/synced/SKILL.md"
 test "$(readlink "$c2/skills/crew-commit")" = "$two/.claude/skills/crew-commit" && test "$(readlink "$c2/agents")" = "$two/.claude/agents"
+test "$(readlink "$c2/skills/crew-log")" = "$two/.claude/skills/crew-log" && test "$(readlink "$c2/skills/crew-reviewer")" = "$two/.claude/skills/crew-reviewer"
+if grep -q "kept $c2/skills/crew-log" "$two.out"; then exit 1; fi
 grep -q "kept $cfg/agents/crew-builder.md" "$two.out" && grep -q "kept $cfg/skills" "$two.out"
 grep -q "kept $c2/skills/crew-memory" "$two.out"
 rm -r "$two/c1"

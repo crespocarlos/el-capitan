@@ -27,8 +27,9 @@
     "readonly": "frontmatter readonly: true",
     "probe": "frontmatter tools: with Write and Bash",
     "worker": "every tool",
-    "inline": "read and run in the main session"
+    "inline": "a skill, ~/.cursor/skills/<agent>/SKILL.md, the main session runs; never a subagent"
   },
+  "model": {"value": "frontmatter model: (inherit or a model id; documented default inherit); a reviewer persona, critic or the probe sets inherit"},
   "max_turns": {"fallback": "none: Cursor enforces no turn cap; maxTurns is advisory"},
   "mcp": {"fallback": "crew and crew-ops in ~/.cursor/mcp.json; subagents inherit every MCP tool, so a read-only agent's prompt names the servers it may call (references/lookups.md: crew, never crew-ops)"}
 }
