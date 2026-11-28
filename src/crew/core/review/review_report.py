@@ -18,7 +18,7 @@ from crew.core.review.review_findings import check_strict
 from crew.core.review.review_models import Finding
 from crew.core.review.review_render import assessment_section, capped, footer, with_banner, with_reviewers
 from crew.core.review.review_render import check as check_provenance
-from crew.core.review.review_vocabulary import CODE_MODES, Label, Mode, Outcome, Verdict, verdict
+from crew.core.review.review_vocabulary import CODE_MODES, METRIC_MODES, Label, Mode, Outcome, Verdict, verdict
 from crew.core.review.review_workspace import REVIEWS, record_task_review
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
@@ -118,7 +118,7 @@ def persist_review(request: Persist) -> Persisted:
     atomic_write(task_report, report)
     record_task_review(str(owner), request.review_dir)
     counts = records.append(owner, rows) if rows else {}
-    records.record_cost(None if request.mode == "pr" else owner, request.review_dir, (request.review_dir / "layers.json").is_file())
+    records.record_cost(owner if request.mode in METRIC_MODES else None, request.review_dir, (request.review_dir / "layers.json").is_file())
     drafted = comments.write_for_mode(request.review_dir, findings, request.mode, request.head)
     append_run(str(request.review_dir), "end", outcome=word or "done", report=str(task_report))
     return Persisted(

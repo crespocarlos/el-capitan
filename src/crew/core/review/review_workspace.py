@@ -16,14 +16,18 @@ from pathlib import Path
 REVIEWS = Path(".agent") / "reviews"  # under HOME: the review directories outside a task
 
 
-def _timestamp() -> str:
-    return datetime.now().strftime("%Y%m%d%H%M%S")
-
-
-def _try(path: Path) -> Path | None:
-    """The directory when it can be created and written, else None."""
+def _try(base: Path) -> Path | None:
+    """A new directory under `base`, named by the time to the microsecond and never one another run holds (two reviews
+    of one repository may start in the same second), when it can be created and written; else None."""
     try:
-        path.mkdir(parents=True, exist_ok=True)
+        base.mkdir(parents=True, exist_ok=True)
+        while True:
+            path = base / datetime.now().strftime("%Y%m%d%H%M%S%f")
+            try:
+                path.mkdir()
+                break
+            except FileExistsError:
+                continue
         probe = path / ".write-probe"
         probe.write_text("", encoding="utf-8")
         probe.unlink()
@@ -33,16 +37,15 @@ def _try(path: Path) -> Path | None:
 
 
 def review_dir(task_dir: str | None, repo: str | None = None, mode: str = "self") -> Path:
-    """Create and return the review directory: `<task>/review/<stamp>`, else (and always for a PR) `REVIEWS/<repo>/<stamp>`."""
-    stamp = _timestamp()
+    """Create and return a new review directory: `<task>/review/<stamp>`, else (and always for a PR) `REVIEWS/<repo>/<stamp>`."""
     if mode != "pr" and task_dir:
-        chosen = _try(Path(task_dir) / "review" / stamp)
+        chosen = _try(Path(task_dir) / "review")
         if chosen is not None:
             return chosen
     base = Path.home() / REVIEWS / (repo or "review")
-    chosen = _try(base / stamp)
+    chosen = _try(base)
     if chosen is None:
-        raise OSError(f"no writable review directory: tried {base / stamp}")
+        raise OSError(f"no writable review directory under {base}")
     return chosen
 
 

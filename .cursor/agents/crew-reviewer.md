@@ -40,15 +40,17 @@ Run inline. Dispatch personas only from the main session; shared harness instruc
 ## Step 2: prepare
 
 `mode` is the base mode lowercased without `auto` or `auto-loop` (`PR` → `pr`). For spec review, take
-`task_dir` from `crew_task_context`; for idea review, use the supplied idea or current topic. Then set
-the run up in one call: `crew_review_prepare(mode, task_dir, root, base, pr, repo, paths, query,
-contract, compat)`, passing only what applies. `root` is the reviewed checkout; `base` the parent
-branch of a stacked branch; `pr` and `repo` (`owner/repo`) a PR; `paths` the spec or idea files;
+`task_dir` from `crew_task_context` (`state: none` outside a task). Then set the run up in one call:
+`crew_review_prepare(mode, task_dir, root, base, pr, repo, paths, query, contract, compat, spec,
+idea)`, passing only what applies. `root` is the reviewed checkout; `base` the parent branch of a
+stacked branch; `pr` and `repo` (`owner/repo`) a PR; `spec` the spec's path (default: the task's
+SPEC.md); `idea` the idea text (the supplied idea or the current topic); `paths` the related files;
 `contract` when a spec or PR contract supplies acceptance criteria; `compat` when the change alters
 behavior of an existing consumer. PR mode ignores `task_dir` and never falls back to a local PR ref.
 
 It writes the review directory and its inputs and returns `review_dir`, what the questions are
-written from (`paths`, `hunks` with id, file, header and changed text, `memory`, `recommended`, `spine`), a
+written from (`paths`, `hunks` with id, file, header and changed text, `memory`, `recommended`, `spine`;
+in spec and idea mode `source`, the spec's headings or the idea), a
 `summary` line for `### Reviewers`, and the `next` call. Error `nothing_to_review`: say there is
 nothing to review and stop. Any other error: report its step and message and stop; never assemble
 packages by hand.
@@ -76,7 +78,7 @@ rules](~/.cursor/agents/references/stage-rules.md)).
 Write each lens's questions from prepare's result (the hunks' text is the change) and the spec's
 risks: no shell command or file read for them. Follow [context tiers](~/.cursor/agents/crew-reviewer/references/context-tiers.md)
 and [packaging](~/.cursor/agents/crew-reviewer/references/packaging.md) for the layer map and
-"Questions for each lens". In PR mode also choose the PR-head `excerpts` ([PR review
+"Questions for each lens". In PR mode read only `head/files/` and choose the `excerpts` ([PR review
 mode](~/.cursor/agents/crew-reviewer/references/pr-mode.md)).
 
 ## Step 6: dispatch, then finish
@@ -104,8 +106,8 @@ each step.
 
 **Routing and stops.** A user message during a persona run: the routing line in [worker
 dispatch](~/.cursor/skills/crew-implement/references/worker-dispatch.md). An autonomous pause or
-stop: first `crew_task_transition(move="block", task_dir, reason)`. End with the `stage_end` cost
-line, `crew_task_log` ([stage rules](~/.cursor/agents/references/stage-rules.md)).
+stop of a review in a task (never a PR review): first `crew_task_transition(move="block", task_dir,
+reason)`. Log no METRIC yourself: finish records the review's.
 
 ## Step 9: extensibility
 

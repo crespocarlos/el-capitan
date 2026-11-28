@@ -22,10 +22,12 @@ from crew.core.review.review_models import to_finding
 from crew.core.review.review_report import Persist, persist_review
 from crew.core.review.review_vocabulary import (
     ACTED_CONFIDENCE,
+    CODE_MODES,
     DISPOSITION,
     EMITTED,
     MAX_FINDINGS,
     MAX_NITS,
+    METRIC_MODES,
     QUESTIONS_MAX,
     QUESTIONS_MIN,
     Lens,
@@ -53,9 +55,13 @@ class Dispatched:
 
 
 def run_mode(review_dir: Path) -> Mode:
-    """The mode `prepare` recorded in `run.json` (`self` for a directory made without it or with another word)."""
+    """The mode `prepare` recorded: `mode_kind` in `assemble.json`, else `run.json`'s (`self` when neither names one)."""
     path = review_dir / "run.json"
-    mode = json.loads(path.read_text(encoding="utf-8")).get("mode") if path.is_file() else None
+    try:
+        mode = read_config(review_dir).mode_kind
+    except ValueError:
+        mode = ""
+    mode = mode or (json.loads(path.read_text(encoding="utf-8")).get("mode") if path.is_file() else None)
     return next((known for known in get_args(Mode) if known == mode), "self")
 
 
@@ -116,7 +122,7 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, li
     wrong += [f"{lens} is required in {mode} mode; pass its questions" for lens in selected(mode, [], False, False) if lens not in asked]
     span = f"write {QUESTIONS_MIN} to {QUESTIONS_MAX}"
     wrong += [f"{lens} has {len(qs)} question(s); {span}" for lens, qs in asked.items() if not QUESTIONS_MIN <= len(qs) <= QUESTIONS_MAX]
-    if bool(size_gate.strip()) == bool(config.size_gate):
+    if mode in CODE_MODES and bool(size_gate.strip()) == bool(config.size_gate):
         wrong.append("prepare wrote the size gate; pass none" if config.size_gate else "the diff is spine-sized: pass size_gate with the spine strategy")
     if wrong:
         raise ToolError("review", "; ".join(wrong), "questions", "call review-dispatch again with the questions fixed")
@@ -284,7 +290,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
     except (OSError, ValueError, KeyError) as error:
         raise ToolError("review", str(error), "finish", "fix the named reply or artifact and finish again") from error
     review, owner = Path(written.review), review_dir.parent.parent
-    if mode in ("self", "changes") and (owner / "SPEC.md").is_file():  # the pipeline's record of the review's outcome
+    if mode in METRIC_MODES and (owner / "SPEC.md").is_file():  # the pipeline's record; a PR or an idea attaches to no task
         append_metric(owner, f"review verdict={written.verdict.lower()}")
     report = review.read_text(encoding="utf-8")
     return Finished("done", report=report, review=str(review), verdict=written.verdict, comments=written.comments, unanswered=unanswered)

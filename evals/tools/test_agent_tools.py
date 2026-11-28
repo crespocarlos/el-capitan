@@ -101,6 +101,13 @@ def repo(tmp: Path) -> Path:
     return tree
 
 
+def test_task_context_in_a_checkout_with_no_remote_answers_no_task(tmp: Path) -> None:
+    """With no origin the checkout's root path stands in for the remote: no task, never an error."""
+    done = tool(tmp, "task-context", "--json", cwd=repo(tmp))
+    data = json.loads(done.stdout)["data"]
+    assert done.returncode == 0 and (data["state"], data["task_dir"]) == ("none", "") and data["remote"].endswith("repo"), done
+
+
 def test_a_held_worker_lock_refuses_lock_and_its_removal(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The rule lives in the core (`task_lock.worker_tree`): the function refuses, and so does the CLI over it."""
     from crew.core.task.task_lock import remove_lock, write_lock

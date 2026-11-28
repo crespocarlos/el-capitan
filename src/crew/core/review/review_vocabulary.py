@@ -37,6 +37,7 @@ PROBE = "probe"  # the reviewer-probe reply: saved with provenance like a person
 SPEC_AGENTS = {"specwriter-explorer", "specwriter-scope", "specwriter-adversarial"}
 Mode = Literal["self", "changes", "pr", "spec", "idea"]
 CODE_MODES = {"self", "changes", "pr"}
+METRIC_MODES = {"self", "changes", "spec"}  # the modes whose review records its METRICs on its task; never pr or idea
 # The orchestrator's per-lens questions, passed to `review_dispatch` (which refuses a count outside the range) and
 # rendered under this heading.
 QUESTIONS_HEADING = "## Questions for this lens"
