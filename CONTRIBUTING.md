@@ -45,8 +45,8 @@ literals, and never pin prose. A guard change adds an allow and a deny case to
 
 ## Prompts, commands and hooks
 
-- A rule, agent, skill or reference file is a prompt: read the `prompt-authoring` skill
-  (`.cursor/skills/prompt-authoring/SKILL.md`) before editing one.
+- A rule, agent, skill or reference file is a prompt: load the `prompt-authoring` skill before
+  writing or editing a prompt file (`.cursor/skills/prompt-authoring/SKILL.md`).
 - A new command goes in `src/crew/tools.json` and `src/crew/TOOLS.md`; a command a `crew`
   verb routes to also needs a routing row in the `crew` skill (`.cursor/skills/crew/SKILL.md`) and a `routes` summary in the
   catalog.

@@ -268,7 +268,7 @@ that failed to look.
 
 One term per concept across every rule, agent, skill and reference (Vale's `Crew.Glossary` fails the
 off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one glossary). Load the
-`prompt-authoring` skill.
+`prompt-authoring` skill before writing or editing a prompt file.
 
 | Term | Meaning |
 | --- | --- |
