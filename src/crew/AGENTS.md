@@ -54,18 +54,9 @@ functions that read YAML).
 
 ## The catalog decides what exists
 
-`src/crew/tools.json` is the source of truth for the command surface. Every entry carries `kind`:
-
-| `kind` | Meaning | Installed |
-|---|---|---|
-| `command` | Something a person or prompt invokes | yes, linked into `~/.agent/bin` |
-| `module` | Internal code imported by a command | never |
-| `asset` | Data a command reads (query text, transitions) | never |
-
-A new command needs a `tools.json` entry with `kind: command`, `category`, `owner`, `help`, and a
-`smoke` line. A new module needs `kind: module` and must not be invoked. `install.sh` links commands
-from the manifest rather than walking directories, so a file that is not in the catalog does not
-install — and a module cannot leak into the command surface.
+`src/crew/tools.json` lists the commands, and only they are installed: `install.sh` links the catalog rather
+than walking directories, so a module cannot leak into the command surface. Modules and data files are found on
+disk and carry no entry. The fields, naming and the steps to add a command: `TOOLS.md`.
 
 ## Features that live inside existing commands
 
@@ -119,33 +110,23 @@ optional and the absence of each has one default.
   matches `^\d+\.x$`, `feat/9.x-fix` does not). A merged PR into a matching base is `landed: yes
   (backport to <base>)` in `crew ls`, and `crew open pr` opens against it without the stack message.
   Any other non-default base is still `no`.
-- `verify` pins Node from the first of `.nvmrc`, `.node-version`, `.tool-versions` (`nodejs` line)
-  and `package.json` `engines.node`; with none it prints "no Node pin found, using PATH" and leaves
-  the PATH alone. CI it cannot read (`.buildkite/`, `.circleci/`, ...) is named ("CI not readable
-  here (buildkite)") and skipped; the nearest `AGENTS.md` of each touched path may describe checks in
-  prose, which `verify` prints as "repo-declared check, run this: <line>" and never runs.
+- `verify`'s Node pin, unreadable CI and prose checks: `TOOLS.md` "Gates and cost".
 - The worktree question is asked at most once per repo (see `worker-dispatch.md`): a recorded
   choice lives in `<git dir>/crew-worktree` and in a `WORKTREE:` line of the task's PROGRESS.md.
 
 ## Naming
 
-- **Commands**: `crew-<kebab-case>.py`, for example `crew-review-findings.py`, is the name in
-  `~/.agent/bin`. Its module is `crew_<snake_case>.py` in its audience's package (`tools/` for an
-  agent, `scripts/` for the owner, `harness/` for hooks; `audience` in `tools.json`), and its launcher is
-  the `[project.scripts]` entry of that name in `pyproject.toml` (crew-lint checks all three).
-- **Modules**: snake_case inside their package, imported as `crew.<package>.<module>`.
-- A rename is a breaking change applied in one change. Do not add a compatibility wrapper for an old
-  basename; update every caller instead. `.claude/hooks/`, `rules/`, and `.cursor/` are the caller
-  surface, and `rg -n --hidden "agent/bin/" .cursor .claude rules install.sh` lists it.
+Commands, modules, audiences and renames: `TOOLS.md` "Naming". `.claude/hooks/`, `rules/` and `.cursor/` are the
+caller surface, and `rg -n --hidden "agent/bin/" .cursor .claude rules install.sh` lists it.
 
 ## Module layout
 
 ```
 src/crew/
-  tools.json  TOOLS.md   catalog and its documentation
+  tools.json  TOOLS.md   the command catalog and its contracts
   tools/          the agent tools: crew-tool.py (envelope, read and mutating verbs) and the agent commands
   scripts/        the owner's commands: doctor, lint, ls, inbox, evals, nightshift e2e
-  lib/            claude_plugins.py cli.py clock.py files.py git.py git_config.py gh_reads.py markdown.py next_steps.py output.py  shared helpers (map: TOOLS.md)
+  lib/            claude_plugins.py cli.py clock.py files.py git.py git_config.py gh_reads.py markdown.py next_steps.py output.py  shared helpers (each module's docstring says what it owns)
   core/           the domain logic, no entry points:
     task/         Task state, worktrees, progress and metric logging
     review/       Review pipeline: findings, layers, personas, report, hunk parsing (nightshift/ inside)

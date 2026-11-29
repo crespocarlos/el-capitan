@@ -148,7 +148,7 @@ el-capitan/
 │   └── settings.json        # This checkout's project settings: permissions, no hooks
 ├── .agent/
 │   ├── tools/               # Commands grouped by responsibility: task/, review/, memory/, evals/, maintenance/, lib/
-│   │   └── tools.json, TOOLS.md, AGENTS.md   # The catalog, the command reference, the tool-tree guide
+│   │   └── tools.json, TOOLS.md, AGENTS.md   # The command catalog, its contracts, the tool-tree guide
 │   └── _*TEMPLATE.md        # Spec, memory and journal templates
 ├── evals/                   # Hermetic test suites and the memory evaluation
 └── install.sh               # Installer and uninstaller
@@ -197,6 +197,26 @@ shares, and none of the package. Each persona is its own agent type, so its syst
 diverges before the package, and Cursor has one agent definition per persona as well. Reviews dispatch every
 persona in parallel. Sharing would need one agent type for every persona, with the package ahead of the
 lens-specific text: a different design.
+
+## Harness differences
+
+The harnesses differ in ways that produce false conclusions when generalized from one; scope any "elevate the
+command" or "the write was blocked" advice to the harness that produced the failure.
+
+- **Network.** Cursor sandboxes the shell against an allowlist without `api.github.com` (`github.com`,
+  `codeload.github.com` and `*.githubusercontent.com` are on it), so every `gh` call fails with
+  `Get "https://api.github.com/…": Forbidden`, and `gh auth status` reports an invalid keyring token. Both are the
+  network gap, not credentials: run `gh` with `required_permissions: ["full_network"]` from the start, never
+  suggest `gh auth refresh`, and fix it for good by adding `api.github.com` in `~/.cursor/sandbox-policies/`.
+  `curl -s -o /dev/null -w "%{http_code}" https://api.github.com` prints `000` when blocked. Claude Code does not
+  sandbox the shell.
+- **Workspace trust.** Claude Code ignores `permissions.allow` in `.claude/settings.json` until the workspace is
+  trusted (`projects["<path>"].hasTrustDialogAccepted` in `~/.claude.json`); untrusted, a `claude -p` run refuses
+  the calls that need approval. Cursor has no such gate.
+- **Write boundary.** Cursor's `Write` refuses paths outside the workspace, `/tmp` included; Claude Code writes
+  wherever the OS allows (`install.sh --sandbox` limits Bash).
+- **Shell aliases.** An `ls` aliased to `eza` prints a symlink as `path -> target`, so `$(ls … | head -1)` captures
+  the arrow; use `command ls`, or `printf '%s\n'` a known path, whenever output becomes a filename.
 
 ## Configuration
 
