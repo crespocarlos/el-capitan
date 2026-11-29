@@ -38,7 +38,40 @@ printf '\n<!-- el-capitan:imports -->\n@~/.claude/el-capitan/crew-orchestrator.m
 ln -s "$root/.claude/skills/crew-reviewer" "$home/.claude/skills/crew-reviewer"
 ln -s "$root/.claude/skills/crew-specwriter" "$home/.claude/skills/crew-specwriter"
 
+# Every path under HOME with its size and mtime (`path<TAB>size<TAB>mtime`, of the entry itself, never a link's target).
+snapshot() {
+  python3 - "$home" <<'PY'
+import os, sys
+home = sys.argv[1]
+for top, dirs, files in os.walk(home):
+    for name in sorted(dirs + files):
+        path = os.path.join(top, name)
+        stat = os.lstat(path)
+        print(f"{os.path.relpath(path, home)}\t{stat.st_size}\t{stat.st_mtime_ns}")
+PY
+}
+# A dry run writes nothing in HOME. Before any venv exists it builds none (no uv cache, no CPython, no network) and
+# prints one line per Python step; with the venv, it lists by path every file, link and folder the real install deletes.
+# uv's cache follows HOME here, as on a user's machine: this fixture's UV_CACHE_DIR would hide a write into it.
+snapshot > "$scratch/before.txt"
+env -u UV_CACHE_DIR -u XDG_CACHE_HOME HOME="$home" bash "$root/install.sh" --dry-run > "$scratch/coarse.txt"
+snapshot | diff "$scratch/before.txt" -
+grep -q 'run --dry-run again after the first install' "$scratch/coarse.txt"
+UV_PROJECT_ENVIRONMENT="$home/.agent/venv" uv sync --project "$root" --frozen --no-dev --managed-python --no-editable --quiet
+snapshot > "$scratch/before.txt"
+env -u UV_CACHE_DIR -u XDG_CACHE_HOME HOME="$home" bash "$root/install.sh" --dry-run > "$scratch/dry-run.txt"
+snapshot | diff "$scratch/before.txt" -
 HOME="$home" bash "$root/install.sh" >/dev/null
+python3 - "$home" "$scratch/before.txt" "$scratch/dry-run.txt" <<'PY'
+import os, re, sys
+from pathlib import Path
+home, dry = Path(sys.argv[1]), Path(sys.argv[3]).read_text()
+before = [line.split("\t")[0] for line in Path(sys.argv[2]).read_text().splitlines()]
+listed = {Path(path) for path in re.findall(r"\[dry-run\] delete (\S+)", dry)}
+gone = [home / rel for rel in before if not os.path.lexists(home / rel)]
+unlisted = [str(path) for path in gone if not ({path, *path.parents} & listed)]
+assert gone and not unlisted, f"deleted by install but not listed by --dry-run: {unlisted}"
+PY
 if grep -q 'crew-orchestrator' "$home/.claude/CLAUDE.md"; then exit 1; fi
 test ! -L "$home/.claude/el-capitan/crew-orchestrator.md" && test ! -L "$home/.claude/skills/crew-reviewer" && test ! -L "$home/.claude/skills/crew-specwriter"
 test -f "$home/.claude/agents/my-custom-agent.md"          # user agent stays loadable
@@ -158,9 +191,9 @@ PY
 }
 "$home/.agent/venv/bin/python" -m crew.harness.harness_install show claude-code .claude/settings.json "$home" "$root" > "$home/fragment.json"
 cp "$home/fragment.json" "$home/merge.json"
-python3 "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/merge.json" >/dev/null
+"$home/.agent/venv/bin/python" "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/merge.json" >/dev/null
 first=$(counts "$home/merge.json")
-python3 "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/merge.json" >/dev/null
+"$home/.agent/venv/bin/python" "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/merge.json" >/dev/null
 test "$first" = "$(counts "$home/merge.json")"
 
 # A hook this repository retired must be removed from an existing install: the guard files fail
@@ -176,7 +209,7 @@ data["hooks"].setdefault("PreToolUse", []).append({"hooks": [
     {"type": "command", "command": "bash \"$HOME/.claude/hooks/my-own-hook.sh\""}]})
 json.dump(data, open(path, "w"), indent=2)
 PY
-python3 "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/merge.json" >/dev/null
+"$home/.agent/venv/bin/python" "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/merge.json" >/dev/null
 if grep -q 'block-destructive-git.sh' "$home/merge.json"; then exit 1; fi
 grep -q 'myhooks/session-start.sh' "$home/merge.json"
 grep -q 'my-own-hook.sh' "$home/merge.json"
@@ -188,13 +221,13 @@ assert any("crew-hook.py\" claude-code PreToolUse" in c for c in commands), "the
 assert any("crew-hook.py\" claude-code SessionStart" in c for c in commands), "the SessionStart entry point is not registered"
 PY
 printf '{bad' > "$home/broken.json"
-if python3 "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/broken.json" >/dev/null 2>&1; then exit 1; fi
+if "$home/.agent/venv/bin/python" "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/broken.json" >/dev/null 2>&1; then exit 1; fi
 test "$(cat "$home/broken.json")" = '{bad'
 
-# Dry-run must change nothing.
-before=$(find "$home" -type f | wc -l | tr -d ' ')
-HOME="$home" bash "$root/install.sh" --dry-run >/dev/null
-test "$before" = "$(find "$home" -type f | wc -l | tr -d ' ')"
+# Dry-run must change nothing, over an install.
+snapshot > "$scratch/before.txt"
+env -u UV_CACHE_DIR -u XDG_CACHE_HOME HOME="$home" bash "$root/install.sh" --dry-run >/dev/null
+snapshot | diff "$scratch/before.txt" -
 
 # Uninstall round trip: a HOME holding the user's own CLAUDE.md, settings, Cursor hooks and agent is
 # installed into and uninstalled from, and equals its snapshot again, except ~/.agent (data that stays)

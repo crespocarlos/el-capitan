@@ -1,7 +1,7 @@
 {
   "id": "claude-code",
   "name": "Claude Code",
-  "live": "verified",
+  "tested": {"version": "2.1.332", "on": "2026-11-29", "command": ["claude", "--version"]},
   "paths": [".claude/settings.json", ".claude.json", ".claude/el-capitan/", ".claude/agents/", ".claude/skills/"],
   "events": {
     "session_start": {"native": "SessionStart"},
