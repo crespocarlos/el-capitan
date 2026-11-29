@@ -19,7 +19,7 @@ from crew.core.review.review_vocabulary import ABSENT
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write, read_json_object
 from crew.lib.git import gh
-from crew.lib.runs import append_run, open_run
+from crew.lib.runs import append_run, open_run, read_runs
 
 INSTALLED_QUERY = ".agent/bin/pr-review-threads.graphql"  # under HOME, read at call time
 RESOLVE_QUERY = "mutation($threadId: ID!) { resolveReviewThread(input: {threadId: $threadId}) { thread { isResolved } } }"
@@ -66,7 +66,7 @@ class ThreadAction:
 
 
 def pr_thread(
-    action: Literal["reply", "resolve"], repo: str, pr: int, thread_id: str, comment_id: str = "", body: str = "", execute: bool = False
+    action: Literal["reply", "resolve"], repo: str, pr: int, thread_id: str, comment_id: str = "", body: str = "", execute: bool = False, run: str = ""
 ) -> ThreadAction:
     """Reply on or resolve one PR review thread: the plan by default; `execute` runs it, only after the owner's go.
 
@@ -78,6 +78,7 @@ def pr_thread(
         comment_id: reply: the thread's first comment's databaseId
         body: reply: the approved reply
         execute: run the call (default: return the plan, call nothing)
+        run: the resolve run the threads read started (its `run`; default: the PR's newest)
     """
     try:
         owner, name = repository(repo)
@@ -95,8 +96,12 @@ def pr_thread(
     result = gh(*command[1:], cwd=None)
     if result.returncode:
         raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", action)
-    append_run(open_run(f"resolve {repo}#{pr}"), "end", outcome="done")  # each reply or resolve moves its end
-    return ThreadAction(action, command, True, result.stdout.strip(), [thread_id] if action == "resolve" else [])
+    run = run or open_run(f"resolve {repo}#{pr}")
+    append_run(run, "steps", completed=[thread_id])  # a reply completes an Ask or Decide thread, which stays open
+    ledgered = next((each for each in read_runs() if each.id == run), None)
+    if ledgered and set(ledgered.steps) <= set(ledgered.completed):  # a thread left open settles by the quiet window
+        append_run(run, "end", outcome="done")
+    return ThreadAction(action, command, True, result.stdout.strip(), [thread_id])
 
 
 # A PR comment is how a finding reaches the author, so every emitted label needs one — a nit

@@ -84,7 +84,10 @@ backticks, with that branch's PR and the phase's criteria) or per PR, and `o` op
 `2 Tasks · PRs · Issues` is a read-only summary (`PgUp`/`PgDn` scroll a screen at a time) of every task, DONE included, with its
 issue and one cell per PR (`#52 ✓merged landed`, `#56 ●open CI✗`). `3 Runs` shows open stages, worker locks,
 live agents and the present standalone `crew review PR` and `crew resolve PR` runs of `~/.agent/state/runs.jsonl`:
-every unfinished one, and per kind and target only the newest that ended or stopped within a day; `h` lists every run, and `c`
+every running or quiet one, and per kind and target the newest done one plus a newer stopped one, each settled within a day.
+A run shows its progress, listed in the detail pane: `lenses 3/4` counts saved persona replies (a task's review on its
+review stage row), `threads 1/3` the threads replied to or resolved, and an implement stage's `tasks 2/12` the SPEC.md ticks
+of the tasks it covers (`spec tasks` when no start recorded them); `h` lists every run, and `c`
 shows the cost report. GitHub is read in one `gh api graphql` call every 6 minutes and on `R`, cached in
 `~/.agent/state/tui-github.json`; LANDED is computed for every merged PR in that repository's own clone (a task's worktree or the current
 directory; `landed? (repo not local)` without one), and the header says how fresh the facts are and the last read's

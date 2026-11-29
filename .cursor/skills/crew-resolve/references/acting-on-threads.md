@@ -76,15 +76,15 @@ the deliverable rather than a style preference. If the skill is unavailable, sto
 nothing.
 
 Two calls per thread, each `execute=true` because the user approved it (without it the tool only
-returns the plan); `thread_id` and `comment_id` come from the plan's block, `repo` and `pr` from its
-opening lines:
+returns the plan); `thread_id`, `comment_id` and `run` come from the plan's block, `repo` and `pr`
+from its opening lines. Passing `run` lands each end on this resolve's own run:
 
 1. **Reply** with the draft the user approved: say what changed and why, name the check that backs it,
    or why it remains as-is. No verdict label. Put every code symbol, path, command, field, API, and
    identifier in inline backticks; leave prose unquoted:
    `crew_pr_thread(action="reply", repo, pr, thread_id, comment_id, body="Fixed in <short sha>: <what
-   changed and why>.", execute=true)`.
-2. **Resolve** the thread: `crew_pr_thread(action="resolve", repo, pr, thread_id, execute=true)`.
+   changed and why>.", run, execute=true)`.
+2. **Resolve** the thread: `crew_pr_thread(action="resolve", repo, pr, thread_id, run, execute=true)`.
 
 An `Ask` or `Decide` thread is never resolved: `Ask` gets its question as the reply, `Decide` gets the
 decision named, and both stay open for the author. Edits the user excluded are not applied; threads

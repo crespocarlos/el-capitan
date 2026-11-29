@@ -212,11 +212,29 @@ def test_threads_merge_every_page(box):
 
 
 def test_every_threads_read_starts_its_own_resolve_run(box, runs_ledger):
+    """Each threads read starts a run and returns its id; a thread action passing it ends that run, not the PR's newest."""
+    from crew.lib.runs import read_runs
+
     box.stub(envelope([THREAD]))
-    threads(box)
-    threads(box)
-    starts = [line for line in runs_ledger.read_text().splitlines() if '"event":"start"' in line]
-    check("every threads read starts its own resolve run", len(starts) == 2, starts)
+    first, second = (json.loads(threads(box).stdout)["data"]["record"]["run"] for _ in range(2))
+    check("every threads read starts its own resolve run", first != second and len(read_runs()) == 2, read_runs())
+    for run in (first, second):
+        box.run("pr-thread", "--action", "resolve", "--repo", "owner/repo", "--pr", "42", "--thread-id", "T_1", "--run", run, "--execute")
+        check(f"{run} ends on its own run", {r.id for r in read_runs() if r.outcome} == {first} | ({second} if run == second else set()),
+              read_runs())
+    check("an unresolved thread is a step its resolve completes", {(r.steps, r.completed) for r in read_runs()} == {(("T_1",), ("T_1",))}, read_runs())
+
+
+def test_a_resolve_ends_only_once_every_thread_is_acted_on(box, runs_ledger):
+    """An Ask reply completes its thread; the run gets its end line only when the last open thread is acted on."""
+    from crew.lib.runs import read_runs
+
+    box.stub(envelope([THREAD, {**THREAD, "id": "T_2"}]))
+    run = json.loads(threads(box).stdout)["data"]["record"]["run"]
+    for thread, expected in (("T_1", (("T_1",), "")), ("T_2", (("T_1", "T_2"), "done"))):
+        box.run("pr-thread", "--action", "reply", "--repo", "owner/repo", "--pr", "42", "--thread-id", thread, "--comment-id", "9",
+                "--body", "Which one?", "--run", run, "--execute")
+        check(f"after {thread}'s reply: {expected}", [(r.completed, r.outcome) for r in read_runs()] == [expected], read_runs())
 
 
 def test_threads_failure_and_empty(box):
@@ -248,6 +266,7 @@ def test_writes(box):
           and "threadId=T_1" in box.calls()[0] and "stub" in result.stdout, (box.calls(), result.stdout))
     check("a resolve completes its thread's progress step", json.loads(result.stdout)["data"]["completed"] == ["T_1"], result.stdout)
     replied = box.run(*ON_THREAD, "--action", "reply", "--comment-id", "123", "--body", "Fixed.", "--execute")
-    check("a reply completes nothing: the resolve is the thread's last action", json.loads(replied.stdout)["data"]["completed"] == [], replied.stdout)
+    check("a reply completes its thread: an Ask or Decide thread is never resolved", json.loads(replied.stdout)["data"]["completed"] == ["T_1"],
+          replied.stdout)
     refused = box.run("pr-thread", "--action", "resolve", "--repo", "nope", "--pr", "7", "--thread-id", "T_1", "--execute")
     check("a repo without a slash is refused before any call", refused.returncode == 2 and len(box.calls()) == 2)
