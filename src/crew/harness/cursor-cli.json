@@ -42,6 +42,7 @@
     "probe": "frontmatter tools: with Write and Bash",
     "worker": "every tool"
   },
+  "progress": {"fallback": "unverified: the CLI is not installed to probe for the app's to-do tool; the record (SPEC.md, PROGRESS.md, crew_task_list) carries the steps"},
   "skills_preload": {"fallback": "none: Cursor subagents have no skills field, and the CLI reads no home-folder subagents (https://cursor.com/docs/agent/subagents)"},
   "model": {"value": "the cursor adapter's agents: frontmatter model: as in the cursor manifest"},
   "max_turns": {"fallback": "none: no turn cap"},

@@ -43,6 +43,14 @@ At conversation start, resolve the active task with `crew_task_context(root, art
 - `none`: say nothing.
 - an error: surface it, then say nothing further.
 
+## Workflow progress
+
+A skill `crew-router.mdc` routes that has two or more `Step N` headings: mirror them and its tools'
+`steps` in your harness's progress tool, if any. In progress at its start (parallel ones together);
+done when its check passes, its gate is answered, a tool's `completed` names it, or (a heading) the
+next starts; removed if skipped. A failure or no answer overrides every done trigger: back to
+pending, named in the report. Only the main session drives it.
+
 ## Invariants
 
 - Never start `build` implementation without an approved SPEC.md.

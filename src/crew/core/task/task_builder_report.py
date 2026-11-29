@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -157,11 +157,12 @@ def capture_builder(payload: dict, prompt: str, reply: str, model: str | None, h
 
 @dataclass
 class ReportCheck:
-    """`task-report`'s answer: what `save` wrote, the unverified `claims`, and whether the report matches the run."""
+    """`task-report`'s answer: what `save` wrote, the unverified `claims`, whether it matches the run, and in `completed` the task ids SPEC.md ticks."""
 
     saved: str
     claims: list[str]
     matches: bool
+    completed: list[str] = field(default_factory=list)
 
 
 def task_report(
@@ -194,4 +195,6 @@ def task_report(
     found = problems(text, load_gates(task_dir / "gates.json"))
     if found:
         raise ToolError("mismatch", "; ".join(found), "check", "make the report's crew-reply gates equal gates.json")
-    return ReportCheck("", [], True)
+    from crew.core.task.task_prepare import tasks  # deferred: the save hook never loads the prepare stack
+
+    return ReportCheck("", [], True, [ident for ident, done, _ in tasks((task_dir / "SPEC.md").read_text(encoding="utf-8"))[0] if done])

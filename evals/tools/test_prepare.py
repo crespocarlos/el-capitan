@@ -135,11 +135,12 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     first = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert first["ok"] and first["data"]["status"] == "probe" and "B may be read twice" in first["data"]["prompt"], first
     assert (review / "code-quality.unanswered").is_file() and first["data"]["unanswered"] == ["code-quality"]
-    assert '"claim": 1' in first["data"]["prompt"]
+    assert '"claim": 1' in first["data"]["prompt"] and first["data"]["completed"] == [], "a probe completes no lens step"
     probe = {"results": [{"claim": 1, "command": "python -c 'print(2)'", "observed": "2", "outcome": "confirmed"}], "tree": "clean"}
     (review / "probe.out.md").write_text(reply(probe))
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert done["ok"] and done["data"]["status"] == "done", done
+    assert done["data"]["completed"] == ["adversarial", "prompt-quality"], "only `done` names the finished lens steps"
     report = done["data"]["report"]
     assert "[attention · 4] — B is upper case" in report and "[attention · 4] — B may be read twice" in report, report
     assert "A caller outside the diff breaks" in report and "Outside the diff" in report, "kept, never a refusal"
@@ -212,7 +213,8 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
         text = (review / f"{persona}.in.md").read_text()
         assert text[text.rindex("## Questions for this lens"):].endswith(f"1. {asked[0]}\n2. {asked[1]}\n"), persona
     data = json.loads(sent.stdout)["data"]
-    assert list(data["prompts"]) == [f"reviewer-{lens}" for lens in lenses] and data["next"].endswith(f'crew_review_finish(review_dir="{review}")')
+    assert list(data["prompts"]) == [f"reviewer-{lens}" for lens in lenses] and data["next"].endswith(f'crew_review_finish(review_dir="{review}")') and \
+        data["steps"] == [{"id": lens, "title": f"{lens} review", "active_form": f"Reviewing {lens}"} for lens in lenses]
     for persona, prompt in zip(lenses, data["prompts"].values(), strict=True):  # under 1 KB: it points at the package
         assert prompt.startswith(f"crew-review-out: {review} {persona} ") and str(review / f"{persona}.in.md") in prompt and len(prompt.encode()) < 1024
     finish_with_stubbed_personas(review, env, repo)
@@ -322,6 +324,21 @@ def implement_cli(repo: Path, env: dict, directory: Path, *extra: str) -> subpro
     return cli(TOOL, "task-prepare", "--stage", "implement", "--root", str(repo), "--task-dir", str(directory), *extra, env=env, cwd=repo)
 
 
+@pytest.mark.parametrize("lines,expected", [
+    ("- [ ] **T3**: bold label", [("T3", "bold label")]),
+    ("- [ ] T5.11: dotted\n- [ ] T5.12 dotted too", [("T5.11", "dotted"), ("T5.12", "dotted too")]),
+    ("- [x] T5.6b: done\n- [ ] T5.6c: letter suffix", [("T5.6c", "letter suffix")]),
+    ("- [ ] Do the **first** thing\n- [ ] Second", [("T1", "Do the first thing"), ("T2", "Second")]),
+    ("- [ ] 1) From the template", [("T1", "From the template")]),
+    ("- [ ] Setup\n- [ ] T3 fix", [("T1", "Setup"), ("T3", "fix")]),  # mixed labels: the ids TASK_RANGE and SCOPE name
+], ids=["bold", "dotted", "suffix", "unlabelled", "template", "mixed"])
+def test_each_open_task_is_one_step_keyed_by_its_full_label(lines: str, expected: list[tuple[str, str]]) -> None:
+    from crew.core.task.task_prepare import plan_batches, task_steps
+
+    plan, _ = plan_batches(f"## Tasks\n{lines}\n", [])
+    assert [(step.id, step.title) for step in task_steps(plan)] == expected
+
+
 def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: Path) -> None:
     repo = repository(tmp)
     env = environment(tmp)
@@ -347,6 +364,7 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     assert "run pytest" in guidance and "recall" in guidance, "under the cap, nothing is dropped"
     assert "Guidance collected for: ." in guidance, "no task names a path: the root's guidance, said so"
     assert "TASK_RANGE: T7-T9 final" in second and "T7: step 7" in second and "T8: step 8" in second
+    assert data["steps"] == [{"id": f"T{n}", "title": f"step {n}.", "active_form": f"Implementing T{n}"} for n in range(1, 10)], "open tasks only"
     other = implement(task, "--branch", "feat/other")
     assert other.returncode == 1 and "feat/widgets" in other.stderr and "feat/other" in other.stderr
     (only,) = json.loads(implement(task, "--tasks", "T2", "T9", "--json").stdout)["data"]["prompts"]
