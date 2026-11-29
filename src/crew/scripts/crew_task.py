@@ -56,10 +56,10 @@ def gate(args: argparse.Namespace) -> int:
     if args.command == "mark-approved":
         return said(lambda: mark_approved(args.task_dir))
     if args.command == "mark-implementing":
-        return said(lambda: mark_implementing(args.task_dir, args.branch or "", args.root))
+        return said(lambda: mark_implementing(args.task_dir, args.branch or "", args.root or Path.cwd()))
     if args.command == "blocked":
         return said(lambda: blocked(Path(args.task_dir), args.reason))
-    return said(lambda: mark_done(args.task_dir, args.pr_url, args.force))
+    return said(lambda: mark_done(args.task_dir, args.pr_url, args.force, args.root))
 
 
 def restore(args: argparse.Namespace) -> int:
@@ -82,7 +82,7 @@ def reconcile_tasks(args: argparse.Namespace) -> int:
         return 2
     cache = args.tasks_dir.parent / CACHE_NAME
     try:
-        return reconcile(load_rows(args.tasks_dir), args.apply, lambda rows: branch_prs(rows, cache, args.pr_budget, write=args.apply))
+        return reconcile(load_rows(args.tasks_dir), args.apply, lambda rows: branch_prs(rows, cache, args.pr_budget, write=args.apply), Path.cwd())
     except RulesError as error:
         print(str(error), file=sys.stderr)
         return 2
@@ -127,6 +127,7 @@ def make_parser() -> argparse.ArgumentParser:
     implementing.add_argument("--root", type=Path, default=None, help="the implementation checkout, recorded as .task-id worktree (default: the cwd)")
     done.add_argument("--pr-url", required=True, help="the GitHub PR URL to add to the task's PR list (with --force, any note)")
     done.add_argument("--force", action="store_true", help="skip the evidence checks (user-invoked only)")
+    done.add_argument("--root", type=Path, default=None, help="the implementation checkout the review must cover (default: the task's recorded worktree)")
     restorer = commands.add_parser("restore-status", help="clear a TAMPERED task: write the gate-stamped status back into SPEC.md")
     restorer.add_argument("task_dir", metavar="TASK_DIR")
     restorer.add_argument(

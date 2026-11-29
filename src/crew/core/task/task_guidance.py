@@ -17,7 +17,7 @@ def guidance_paths(root: Path, target: Path) -> list[Path]:
     An `AGENTS.md` wins over a `CLAUDE.md` in the same directory: it is the harness-neutral file,
     and loading both would duplicate every rule for a path that has each.
     """
-    resolved = target if target.is_absolute() else Path.cwd() / target
+    resolved = root / target  # a relative target is read from the checkout, never the process's cwd
     directory = resolved if resolved.is_dir() else resolved.parent
     try:
         directory = directory.resolve()
@@ -60,14 +60,16 @@ def collect(root: Path, paths: list[Path]) -> dict:
 def memory_context(mode: str, query: str, paths: list[str], repo: str | None = None, root: Path | None = None) -> tuple[str | None, str]:
     """`(text, "")` from the ranked recall `crew-mem.py context` prints, or `(None, reason)` when it fails.
 
-    The scope is `repo` (`owner/repo` or a bare name), else the checkout at `root`, else the current one."""
-    from crew.core.memory.memory_paths import MemoryStoreError, repo_key
+    The scope is `repo` (`owner/repo` or a bare name), else the checkout at `root`; with neither, no recall."""
+    from crew.core.memory.memory_paths import MemoryStoreError, canonical_scope
     from crew.core.memory.memory_search import ensure_store, ranked_lines, ranked_units, refresh, selected_scopes
 
-    scope = repo or (repo_key(root) if root is not None else None)
+    if root is None and not repo:
+        return None, "no repository scope: pass repo or root"
+    scopes = selected_scopes(repo, root) if root is not None else ["global", canonical_scope(repo or "")]
     try:
         ensure_store()
-        chosen = ranked_units(refresh(), query, paths, mode, selected_scopes(scope))
+        chosen = ranked_units(refresh(), query, paths, mode, scopes)
     except (MemoryStoreError, OSError, sqlite3.Error) as error:
         return None, str(error).splitlines()[0] if str(error) else type(error).__name__
     return ("\n".join(ranked_lines(chosen)) if chosen else "memory: no relevant entries") + "\n", ""

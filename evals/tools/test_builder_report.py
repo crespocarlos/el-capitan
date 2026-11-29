@@ -60,14 +60,16 @@ FAILING = REPORT.replace('"exit": 0', '"exit": 1')
 # (case, agent, the dispatch prompt, the reply, the files that must be saved, a WARN expected, what stdout must say)
 CASES = [
     ("a builder reply", "crew-builder", HEAD + "Implement T1.", "Done.\n\n" + REPORT, ["REPORT.md"], False, "saved"),
-    ("a batch reply", "crew-builder", "TASK_RANGE: 1-6\n" + HEAD + "\nImplement T1-T6.", REPORT,
-     ["REPORT.part-1-6.md"], False, "saved"),
-    ("the final batch's reply", "crew-builder", HEAD + "TASK_RANGE: 7-9 final\n\nMerge the parts.", REPORT,
-     ["REPORT.md", "REPORT.part-7-9.md"], False, "saved"),
-    ("a range quoted below the header", "crew-builder", HEAD + "\nEarlier parts:\nTASK_RANGE: 1-6\n", REPORT,
+    ("a batch reply", "crew-builder", "TASK_RANGE: T4.1-T4.6\n" + HEAD + "\nImplement T4.1-T4.6.", REPORT,
+     ["REPORT.part-T4.1-T4.6.md"], False, "saved"),
+    ("the final batch's reply", "crew-builder", HEAD + "TASK_RANGE: T7-T9 final\n\nMerge the parts.", REPORT,
+     ["REPORT.md", "REPORT.part-T7-T9.md"], False, "saved"),
+    ("a range quoted below the header", "crew-builder", HEAD + "\nEarlier parts:\nTASK_RANGE: T1-T6\n", REPORT,
      ["REPORT.md"], False, "saved"),
-    ("two ranges in the header", "crew-builder", HEAD + "TASK_RANGE: 1-6\nTASK_RANGE: 7-9 final\n", REPORT, [],
+    ("two ranges in the header", "crew-builder", HEAD + "TASK_RANGE: T1-T6\nTASK_RANGE: T7-T9 final\n", REPORT, [],
      False, "no report saved: 2 TASK_RANGE lines"),
+    ("an unreadable range", "crew-builder", HEAD + "TASK_RANGE: 1-6\n", REPORT, [], False,
+     "no report saved: unreadable TASK_RANGE"),
     ("a reply that fails report-check", "crew-builder", HEAD + "Implement T1.", FAILING, ["REPORT.md"], True, "saved"),
     ("a reply without the heading", "crew-builder", HEAD + "Implement T1.", "report: done\n", [], False,
      "no report saved: the reply has no"),
@@ -106,10 +108,10 @@ def test_the_report_verb_saves_a_reply_and_checks_it(tmp: Path) -> None:
     env = {"HOME": str(home)}
     missing = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", "report: done", env=env)
     assert missing.returncode == 1 and not (task_dir / "REPORT.md").exists(), missing
-    args = ("task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", REPORT, "--task-range", "7-9", "--final")
+    args = ("task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", REPORT, "--task-range", "T7-T9", "--final")
     done = cli(TOOL, *args, env=env)
-    record = json.loads((task_dir / "REPORT.part-7-9.provenance.json").read_text(encoding="utf-8"))
-    assert done.returncode == 0 and (task_dir / "REPORT.part-7-9.md").read_text(encoding="utf-8") == REPORT, done
+    record = json.loads((task_dir / "REPORT.part-T7-T9.provenance.json").read_text(encoding="utf-8"))
+    assert done.returncode == 0 and (task_dir / "REPORT.part-T7-T9.md").read_text(encoding="utf-8") == REPORT, done
     assert (task_dir / "REPORT.md").read_text(encoding="utf-8") == REPORT, "the final batch also saves REPORT.md"
     assert record["harness"] == "main-session" and record["report_check"] == "ok", record
     wrong = {"verb": "task-report", "arguments": {"task_dir": str(task_dir), "action": "check", "reply": REPORT.replace('"exit": 0}]', '"exit": 1}]')}}

@@ -32,7 +32,7 @@ from crew.core.memory.memory_store import (
     unit_row,
     write_indexes_for_scopes,
 )
-from crew.lib.cli import Ran
+from crew.lib.cli import Ran, checkout_root
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.output import json_payload, print_lines, rows_limit
@@ -150,10 +150,10 @@ def cite(args: argparse.Namespace) -> int:
         conn = refresh()
         paths = []
         for ident in args.ids:
-            path = unit_path(conn, ident)
-            if not path:
+            path, row = unit_path(conn, ident, args.root), unit_row(conn, ident, args.root)
+            if not path or row is None:
                 raise ValueError(f"unknown id: {ident}")
-            if unit_row(conn, ident)["type"] == "observation":
+            if row["type"] == "observation":
                 print(f"skipped observation (immutable, cite in evidence): {ident}", file=sys.stderr)
                 continue
             paths.append(path)
@@ -176,14 +176,16 @@ def cite(args: argparse.Namespace) -> int:
         return 1
 
 
-def mem_cite(ids: list[str], outcome: Literal["used", "helped", "misled"]) -> Ran:
+def mem_cite(root: str, ids: list[str], outcome: Literal["used", "helped", "misled"]) -> Ran:
     """Count one use of each memory unit a step relied on, with its outcome; an observation is skipped.
 
     Args:
+        root: the checkout whose repository scope an id is looked up in before global
         ids: the `[mem:id]` values cited
         outcome: used, helped, or misled
     """
-    return stored(lambda: cite(argparse.Namespace(ids=ids, outcome=outcome)), "cite")
+    top = checkout_root(root)
+    return stored(lambda: cite(argparse.Namespace(ids=ids, outcome=outcome, root=top)), "cite")
 
 
 def supersede(args: argparse.Namespace) -> int:
@@ -192,15 +194,15 @@ def supersede(args: argparse.Namespace) -> int:
 
     def change() -> list[tuple[Path, str | None]]:
         conn = refresh()
-        old = unit_row(conn, args.old)
-        new = unit_row(conn, args.new, old["scope"] if old else None)
+        old = unit_row(conn, args.old, args.root)
+        new = unit_row(conn, args.new, args.root, old["scope"] if old else None)
         if not old or not new:
             raise ValueError("unknown id")
         if old["type"] == "observation" or new["type"] == "observation":
             raise ValueError("observations are immutable")
         if old["scope"] != new["scope"]:
             raise ValueError("superseded memories must share a scope")
-        path = unit_path(conn, args.old)
+        path = unit_path(conn, args.old, args.root)
         return [update_frontmatter(path, {"status": "superseded", "superseded_by": args.new})]
 
     try:
@@ -212,16 +214,17 @@ def supersede(args: argparse.Namespace) -> int:
 
 def archive(args: argparse.Namespace) -> int:
     """`archive ID`: the CLI adapter over `archive_unit`."""
-    return archive_unit(args.id)
+    return archive_unit(args.id, args.root)
 
 
-def archive_unit(ident: str) -> int:
-    """Archive one unit, 0 when done; observations are immutable and refused (1, the reason on stderr)."""
+def archive_unit(ident: str, root: Path) -> int:
+    """Archive one unit (looked up in the scope of `root`, then global), 0 when done; observations are immutable and
+    refused (1, the reason on stderr)."""
     ensure_store()
 
     def change() -> list[tuple[Path, str | None]]:
         conn = refresh()
-        path, row = unit_path(conn, ident), unit_row(conn, ident)
+        path, row = unit_path(conn, ident, root), unit_row(conn, ident, root)
         if not path or row is None:
             raise ValueError("unknown id")
         if row["type"] == "observation":
@@ -270,7 +273,7 @@ def show(args: argparse.Namespace) -> int:
     """
     ensure_store()
     conn = refresh()
-    path = unit_path(conn, args.id, args.scope)
+    path = unit_path(conn, args.id, args.root, args.scope)
     if not path:
         print("unknown id", file=sys.stderr)
         return 1

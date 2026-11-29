@@ -13,9 +13,8 @@ import subprocess
 from pathlib import Path
 
 NETWORK_TIMEOUT = 20
-# The one owner/repo parser: https, ssh:// (port allowed), git:// and scp-like `user@host:` or `host:`
-# (an ssh alias) forms, exactly two path segments, so a lookalike `x/owner/repo` path is refused rather
-# than read as `owner/repo`.
+# The one owner/repo parser: https, ssh:// (port allowed), git:// and scp-like `user@host:` or `host:` (an ssh
+# alias) forms, exactly two path segments, so a lookalike `x/owner/repo` path is refused, not read as `owner/repo`.
 REMOTE_SLUG = re.compile(r"^(?:(?:https?|ssh|git)://[^/\s]+/|(?:[^/@:\s]+@)?[^:/@\s]+:)(?P<slug>[^/\s]+/[^/\s]+?)(?:\.git)?/?$")
 # The last path segment of any remote, local paths and file:// included: the memory scope key.
 REMOTE_TAIL = re.compile(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?$")
@@ -30,18 +29,23 @@ def _env() -> dict[str, str]:
     return {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
 
 
-def run_git(root: Path | None, arguments: list[str], check: bool = True, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
-    """Run git in `root`, or in the current directory when `root` is None."""
-    command = ["git", *(["-C", str(root)] if root is not None else []), *arguments]
-    return subprocess.run(command, text=True, capture_output=True, check=check, env=_env(), timeout=timeout)
+def run_git(root: Path, arguments: list[str], check: bool = True, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
+    """Run git in the checkout `root`."""
+    return run_unrooted(["-C", str(root), *arguments], check, timeout)
 
 
-def gh(*arguments: str, timeout: float = NETWORK_TIMEOUT) -> subprocess.CompletedProcess[str]:
-    """Run gh with both streams captured, so a caller surfaces its own error text."""
-    return subprocess.run(["gh", *arguments], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), timeout=timeout)
+def run_unrooted(arguments: list[str], check: bool = True, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
+    """Run git outside any checkout, for a question no repository answers (`git --version`)."""
+    return subprocess.run(["git", *arguments], text=True, capture_output=True, check=check, env=_env(), timeout=timeout)
 
 
-def output(root: Path | None, arguments: list[str], timeout: float | None = None) -> str:
+def gh(*arguments: str, cwd: Path | None, timeout: float = NETWORK_TIMEOUT) -> subprocess.CompletedProcess[str]:
+    """Run gh with both streams captured, so a caller surfaces its own error text; `cwd` is required: the checkout
+    a read without `--repo` resolves against, or None when the call names its repository."""
+    return subprocess.run(["gh", *arguments], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), timeout=timeout, cwd=cwd)
+
+
+def output(root: Path, arguments: list[str], timeout: float | None = None) -> str:
     """Stdout of a git command that must succeed, or GitError carrying git's own stderr (or the timeout)."""
     try:
         result = run_git(root, arguments, check=False, timeout=timeout)
@@ -52,17 +56,17 @@ def output(root: Path | None, arguments: list[str], timeout: float | None = None
     return result.stdout
 
 
-def rev_parse(root: Path | None, ref: str) -> str:
+def rev_parse(root: Path, ref: str) -> str:
     """The object `ref` names; raises when it does not resolve."""
     return output(root, ["rev-parse", ref]).strip()
 
 
-def toplevel(root: Path | None) -> Path:
+def toplevel(root: Path) -> Path:
     """The repository root, following worktrees and symlinks to a real directory."""
     return Path(output(root, ["rev-parse", "--show-toplevel"]).strip()).resolve()
 
 
-def current_branch(root: Path | None) -> str:
+def current_branch(root: Path) -> str:
     """The checked-out branch name; a detached HEAD raises rather than answering ""."""
     name = output(root, ["branch", "--show-current"]).strip()
     if not name:
@@ -70,12 +74,12 @@ def current_branch(root: Path | None) -> str:
     return name
 
 
-def remotes(root: Path | None) -> list[str]:
+def remotes(root: Path) -> list[str]:
     """Every configured remote name; empty inside a repository that has none."""
     return output(root, ["remote"]).split()
 
 
-def remote_url(root: Path | None, name: str = "origin") -> str | None:
+def remote_url(root: Path, name: str = "origin") -> str | None:
     """The URL of remote `name`, or None only when that remote is not configured.
 
     `git remote get-url` answers exit 2 for an unconfigured remote and 128 outside a repository,
@@ -107,12 +111,12 @@ def repo_name_from_url(url: str | None) -> str | None:
     return found.group(2) if found else None
 
 
-def dirty_files(root: Path | None) -> list[str]:
+def dirty_files(root: Path) -> list[str]:
     """Every path git reports as changed, including untracked files."""
     return [line for line in output(root, ["status", "--porcelain"]).splitlines() if line]
 
 
-def conflicted_paths(root: Path | None) -> list[str]:
+def conflicted_paths(root: Path) -> list[str]:
     """Conflicted paths, or GitError when git cannot answer.
 
     A failed `git diff` (broken index, missing repo, held lock) is not "no conflicts": reporting
@@ -124,12 +128,12 @@ def conflicted_paths(root: Path | None) -> list[str]:
     return [line for line in result.stdout.splitlines() if line.strip()]
 
 
-def staged_paths(root: Path | None) -> list[str]:
+def staged_paths(root: Path) -> list[str]:
     """Paths staged against HEAD; before the first commit that is the whole index."""
     return [line for line in output(root, ["diff", "--cached", "--name-only"]).splitlines() if line]
 
 
-def unstaged_paths(root: Path | None, paths: list[str] | None = None) -> list[str]:
+def unstaged_paths(root: Path, paths: list[str] | None = None) -> list[str]:
     """Paths with working-tree edits, optionally narrowed to `paths`.
 
     Answers the question `crew commit`'s fast path asks: are the files I just checked still edited
@@ -140,7 +144,7 @@ def unstaged_paths(root: Path | None, paths: list[str] | None = None) -> list[st
     return [line for line in output(root, arguments).splitlines() if line]
 
 
-def status(root: Path | None) -> dict:
+def status(root: Path) -> dict:
     """One `status --porcelain=v2 --branch` read: branch (None when detached), head, upstream, and the paths
     staged, edited in the tree (`changed`), both (`staged_dirty`), untracked, and all of them (`dirty`)."""
     heads, paths = {}, {"staged": [], "changed": [], "staged_dirty": [], "untracked": []}
@@ -162,23 +166,23 @@ def status(root: Path | None) -> dict:
     return {"branch": heads.get("branch.head"), "head": heads.get("branch.oid"), "upstream": heads.get("branch.upstream"), **paths, "dirty": dirty}
 
 
-def remote_urls(root: Path | None) -> dict[str, str]:
+def remote_urls(root: Path) -> dict[str, str]:
     """Every remote's fetch URL, `insteadOf` applied, in one read."""
     lines = [line.split() for line in output(root, ["remote", "-v"]).splitlines()]
     return {name: url for name, url, *kind in lines if kind == ["(fetch)"]}
 
 
-def diff(root: Path | None, base: str, mode: str = "", files: list[str] | None = None) -> str:
+def diff(root: Path, base: str, mode: str = "", files: list[str] | None = None) -> str:
     """`git diff [mode] <base> -- files`: the base against the working tree (mode `--stat`, `--name-only`, ...)."""
     return output(root, ["diff", *([mode] if mode else []), base, "--", *(files or [])])
 
 
-def blob_at(root: Path | None, ref_and_path: str) -> str:
+def blob_at(root: Path, ref_and_path: str) -> str:
     """The content at `<ref>:<path>`, or `:<path>` for the index; raises when there is none."""
     return output(root, ["show", ref_and_path])
 
 
-def tree_sizes(root: Path | None, ref: str, paths: list[str]) -> dict[str, int]:
+def tree_sizes(root: Path, ref: str, paths: list[str]) -> dict[str, int]:
     """Byte size of every blob under `paths` at `ref` (`ls-tree -r -l -z`, so no path is quoted); raises when `ref`
     does not resolve."""
     sizes: dict[str, int] = {}
@@ -190,7 +194,7 @@ def tree_sizes(root: Path | None, ref: str, paths: list[str]) -> dict[str, int]:
     return sizes
 
 
-def commit_time(root: Path | None, ref: str = "HEAD") -> int:
+def commit_time(root: Path, ref: str = "HEAD") -> int:
     """`ref`'s committer date as a Unix timestamp, for comparing a build against its source."""
     text = output(root, ["log", "-1", "--format=%ct", ref]).strip()
     if not text.isdigit():
@@ -198,12 +202,12 @@ def commit_time(root: Path | None, ref: str = "HEAD") -> int:
     return int(text)
 
 
-def head_sha(root: Path | None, short: bool = False) -> str:
+def head_sha(root: Path, short: bool = False) -> str:
     """HEAD's commit id, abbreviated to git's own short form when asked."""
     return output(root, ["rev-parse", "--short", "HEAD"] if short else ["rev-parse", "HEAD"]).strip()
 
 
-def is_ancestor(root: Path | None, older: str, newer: str) -> bool:
+def is_ancestor(root: Path, older: str, newer: str) -> bool:
     """True when `older` is an ancestor of `newer`; any other git failure raises."""
     try:
         result = run_git(root, ["merge-base", "--is-ancestor", older, newer], check=False)
@@ -214,7 +218,7 @@ def is_ancestor(root: Path | None, older: str, newer: str) -> bool:
     raise GitError(result.stderr.strip() or f"git exit {result.returncode}")
 
 
-def merge_base(root: Path | None, base: str, ref: str = "HEAD") -> str:
+def merge_base(root: Path, base: str, ref: str = "HEAD") -> str:
     """The best common ancestor of `base` and `ref` (`git merge-base`); raises when there is none."""
     found = output(root, ["merge-base", base, ref]).strip()
     if not found:
@@ -222,7 +226,7 @@ def merge_base(root: Path | None, base: str, ref: str = "HEAD") -> str:
     return found
 
 
-def fork_point(root: Path | None, base: str, ref: str = "HEAD") -> str:
+def fork_point(root: Path, base: str, ref: str = "HEAD") -> str:
     """Where `ref` left `base`; the fork-point form first, then a plain merge base, else raise."""
     for arguments in (["merge-base", "--fork-point", base, ref], ["merge-base", base, ref]):
         result = run_git(root, arguments, check=False)
@@ -231,7 +235,7 @@ def fork_point(root: Path | None, base: str, ref: str = "HEAD") -> str:
     raise GitError(f"no fork point between {base} and {ref}")
 
 
-def base_ref(root: Path | None) -> str:
+def base_ref(root: Path) -> str:
     """The ref a branch's diff starts from, from local refs only (each remote's `HEAD` symref, never the network):
     a fork's `upstream` default, then `origin`'s, then `HEAD~1` for a checkout with no remote."""
     for remote in ("upstream", "origin"):
@@ -253,7 +257,7 @@ def base_ref(root: Path | None) -> str:
 def gh_answer(arguments: list[str]) -> tuple[str, str]:
     """(stdout, error) for one gh call; error carries gh's own text so a caller can name both."""
     try:
-        result = gh(*arguments)
+        result = gh(*arguments, cwd=None)
     except (OSError, subprocess.SubprocessError) as error:
         return "", f"gh unavailable: {error}"
     if result.returncode:
@@ -261,7 +265,7 @@ def gh_answer(arguments: list[str]) -> tuple[str, str]:
     return result.stdout.strip(), ""
 
 
-def repo_slug(root: Path | None, remote: str = "origin") -> str:
+def repo_slug(root: Path, remote: str = "origin") -> str:
     """The `owner/repo` a remote points at, which is the path segment `gh api` takes."""
     url = remote_url(root, remote)
     if not url:
@@ -272,13 +276,13 @@ def repo_slug(root: Path | None, remote: str = "origin") -> str:
     return slug
 
 
-def symref_default(root: Path | None, remote: str) -> str | None:
+def symref_default(root: Path, remote: str) -> str | None:
     """The default branch from the remote's local `HEAD` symref alone: no request leaves the machine."""
     local = run_git(root, ["symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD"], check=False)
     return local.stdout.strip().removeprefix(f"{remote}/") if local.returncode == 0 and local.stdout.strip() else None
 
 
-def local_default_branch(root: Path | None, remote: str) -> tuple[str, str]:
+def local_default_branch(root: Path, remote: str) -> tuple[str, str]:
     """(branch, error) from git alone: the local symref, then `ls-remote --symref`, then remote show."""
     try:
         if found := symref_default(root, remote):
@@ -298,7 +302,7 @@ def local_default_branch(root: Path | None, remote: str) -> tuple[str, str]:
     return "", (lsremote.stderr.strip() or shown.stderr.strip() or "git named no remote HEAD")
 
 
-def default_branch(root: Path | None, remote: str = "origin") -> str:
+def default_branch(root: Path, remote: str = "origin") -> str:
     """A remote's default branch, gh first and git as the fallback.
 
     gh goes first because it carries the authentication and answers where git has no credential;
@@ -318,7 +322,7 @@ def default_branch(root: Path | None, remote: str = "origin") -> str:
     raise GitError(f"default branch of '{remote}' unknown; gh: {gh_error}; git: {git_error}")
 
 
-def remote_tip(root: Path | None, remote: str, ref: str) -> str:
+def remote_tip(root: Path, remote: str, ref: str) -> str:
     """The commit `remote/ref` points at: `gh api` first, `git ls-remote` as the fallback."""
     gh_error = ""
     try:
@@ -343,7 +347,7 @@ def remote_tip(root: Path | None, remote: str, ref: str) -> str:
     raise GitError(f"cannot read {remote}/{ref}; gh: {gh_error}; git: {git_error}")
 
 
-def fetch_remote(root: Path | None, remote: str = "origin", ref: str = "") -> str:
+def fetch_remote(root: Path, remote: str = "origin", ref: str = "") -> str:
     """Make `<remote>/<ref>` current and return the tip gh reported, when it reported one.
 
     gh answers the tip first; when the local tracking ref already holds it there is nothing to
@@ -371,7 +375,7 @@ def fetch_remote(root: Path | None, remote: str = "origin", ref: str = "") -> st
     return tip
 
 
-def behind_count(root: Path | None, remote: str, branch: str) -> int:
+def behind_count(root: Path, remote: str, branch: str) -> int:
     """Commits `remote/branch` has that HEAD does not, gh first and git as the fallback.
 
     gh's compare endpoint answers straight from the server, so it needs no objects locally; the head

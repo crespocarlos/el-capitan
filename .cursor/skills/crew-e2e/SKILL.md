@@ -58,8 +58,8 @@ Never paste an unmasked value, even partially, even from a local file.
 ## Step 1: resolve the PR
 
 Take `PR #123` (passed as `pr=123`), a URL, or nothing (current branch):
-`crew_pr_read(kind="view", fields="number,headRefName,headRefOid,url,title,state,isDraft")` and
-`crew_pr_read(kind="repo", fields="nameWithOwner")`.
+`crew_pr_read(kind="view", root, fields="number,headRefName,headRefOid,url,title,state,isDraft")` and
+`crew_pr_read(kind="repo", root, fields="nameWithOwner")`.
 
 Build nightshift's key as `<owner>__<repo>__<number>`, with `/` replaced by `__` in the repo part:
 `elastic/kibana` + `12345` becomes `elastic__kibana__12345`. Pass it to every later command.
@@ -105,10 +105,10 @@ from `crew_repo_facts(root=<worktree path>)`. Write the branch, HEAD SHA, every 
 worktree: `git stash list | wc -l` and `shasum -a 256 kibana.dev.yml`. This is the
 baseline Step 4's teardown prints a diff against — record it even when you expect to restore nothing.
 
-**Auto-generate `--instructions`** rather than leaving it blank. Build one or two sentences of focus
+**Auto-generate `--instructions`**. Build one or two sentences of focus
 from what is available, and let the user edit it rather than write from scratch:
 - the SPEC's acceptance criteria (`crew_task_context(root, artifacts="spec")`), when a task is active;
-- the PR description (`crew_pr_read(kind="view", pr=N, fields="body")`);
+- the PR description (`crew_pr_read(kind="view", root, pr=N, fields="body")`);
 - a changed-file classification from Step 1's diff — server route/service, UI component, or
   prompt/agent file — each implying a different check worth asking the tester to run.
 

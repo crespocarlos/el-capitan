@@ -166,11 +166,9 @@ def check_harness_files(home: Path, root: Path = ROOT) -> list[Line]:
     """The installed files equal what every adapter's `render()` returns now (crew.harness.harness_install diff); the
     session-start refresh repairs a stale rendered file, a missing one needs install."""
     problems = harness_install.diff(root, home)
-    local_off = "Cursor isn't loading local plugins: check 'Include third-party Plugins, Skills, and other configs', or ask an Enterprise admin to allow local plugin imports"
-    lines = [Line("note", "harness", local_off)] if adapters.adapter("cursor").local_plugins_off(home) else []
     if problems:
-        return [Line("FAIL", "harness", f"{len(problems)} installed files differ from render(): {capped(problems)}{RERUN}"), *lines]
-    return [Line("ok", "harness", f"every file {', '.join(adapters.IDS)} read matches render()"), *lines]
+        return [Line("FAIL", "harness", f"{len(problems)} installed files differ from render(): {capped(problems)}{RERUN}")]
+    return [Line("ok", "harness", f"every file {', '.join(adapters.IDS)} read matches render()")]
 
 
 def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:

@@ -1,5 +1,5 @@
-"""The Cursor CLI ("unverified live"): it loads the cursor adapter's local plugin and sends the same payloads, so it
-reuses that adapter's normalize and encode. Its own file is the deny tokens added to ~/.cursor/cli-config.json.
+"""The Cursor CLI ("unverified live"): it reads the cursor adapter's ~/.cursor/hooks.json and sends the same payloads,
+so it reuses that adapter's normalize and encode. Its own file is the deny tokens added to ~/.cursor/cli-config.json.
 """
 
 from __future__ import annotations

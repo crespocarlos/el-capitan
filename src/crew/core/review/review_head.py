@@ -47,7 +47,7 @@ def ask(repo: str, sha: str, paths: list[str]) -> dict:
     argv = ["api", "graphql", "-f", f"query={query_text(len(paths))}", "-f", f"owner={owner}", "-f", f"name={name}"]
     for index, path in enumerate(paths):
         argv += ["-f", f"e{index}={sha}:{path}"]
-    result = gh(*argv, timeout=FETCH_TIMEOUT)
+    result = gh(*argv, cwd=None, timeout=FETCH_TIMEOUT)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
     try:
@@ -107,7 +107,7 @@ def fetch_head(repo: str, sha: str, paths: list[str], out: Path) -> dict:
 
 def changed_paths(repo: str, pr: int) -> list[str]:
     """The PR's changed paths from `gh pr diff --name-only`, the same source `prepare` parses its paths from."""
-    result = gh("pr", "diff", str(pr), "--repo", repo, "--name-only")
+    result = gh("pr", "diff", str(pr), "--repo", repo, "--name-only", cwd=None)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
     return [line for line in result.stdout.splitlines() if line.strip()]
@@ -116,7 +116,7 @@ def changed_paths(repo: str, pr: int) -> list[str]:
 def pr_head(repo: str, pr: int) -> dict:
     """`{"sha", "head_repo"}` from one `gh pr view`: the immutable head and the repository holding it (a fork's
     own). RuntimeError with gh's message when the read fails."""
-    result = gh("pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,headRepository,headRepositoryOwner")
+    result = gh("pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,headRepository,headRepositoryOwner", cwd=None)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
     try:

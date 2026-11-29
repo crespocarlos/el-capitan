@@ -7,7 +7,7 @@ installed into a fake HOME; then this tree's `install.sh` runs into the same HOM
 
 - every `crew-*` command, `~/.agent/bin/...`, `~/.cursor/skills/...`, `~/.cursor/agents/...` and `~/.claude/agents/...`
   path named in a prompt (rules, agents, skills, `.claude/CLAUDE.md`) resolves under the fake HOME, and
-  every repo skill and agent file is installed for Claude Code and in the Cursor plugin;
+  every repo skill and agent file is installed for Claude Code and Cursor;
 - no registration of the previous layout is left: no hook under ~/.claude/hooks in settings.json or ~/.cursor/hooks.json,
   no link in ~/.cursor/rules;
 - every command in the fake `~/.claude/settings.json` allow-list exists (a `~/` path under the fake
@@ -111,7 +111,7 @@ def reference_failures(home: Path) -> list[str]:
             failures.append(f"skill {skill.parent.name} is not installed")
     for agent in sorted((ROOT / ".cursor" / "agents").glob("*.md")):
         inline = adapters.access(agent) == "inline"  # an orchestrator: a skill, and the previous release's agent file retired
-        for place in (".claude/agents", ".cursor/plugins/local/el-capitan/agents"):
+        for place in (".claude/agents", ".cursor/agents"):
             if (home / place / agent.name).exists() == inline:
                 failures.append(f"agent {agent.name} is {'still' if inline else 'not'} installed in ~/{place}")
         if inline and not (home / ".claude" / "skills" / agent.stem / "SKILL.md").exists():

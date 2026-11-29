@@ -40,6 +40,7 @@ class Persist:
     head: str = ""
     next: str = ""
     lenient: bool = False
+    root: str = ""  # the reviewed checkout, where a non-PR head must be a commit
 
 
 @dataclass
@@ -71,16 +72,19 @@ def owner_of(request: Persist) -> Path:
     return owner
 
 
-def reviewed_head(head: str, mode: str) -> str:
-    """The reviewed commit, checked as a local commit outside PR mode (a PR head is never fetched); "" for none."""
+def reviewed_head(head: str, mode: str, root: str) -> str:
+    """The reviewed commit, checked as a commit of the checkout `root` outside PR mode (a PR head is never fetched);
+    "" for none."""
     head = head.strip()
     if head and not re.fullmatch(r"[0-9a-f]{7,40}", head):
         raise ValueError(f"--head must be a commit SHA, got {head!r}")
     if head and mode != "pr":
+        if not root:
+            raise ValueError("the review records no checkout to check --head in; pass the reviewed checkout")
         try:
-            rev_parse(None, f"{head}^{{commit}}")
+            rev_parse(Path(root), f"{head}^{{commit}}")
         except GitError:
-            raise ValueError(f"--head {head} is not a commit in this repository") from None
+            raise ValueError(f"--head {head} is not a commit in {root}") from None
     return head
 
 
@@ -96,7 +100,7 @@ def persist_review(request: Persist) -> Persisted:
     if word and word != "BLOCK" and assessments["unavailable"]:  # a lens that never answered cannot pass the change
         word = "INCOMPLETE"
     body = with_reviewers(request.body, trail.reviewers)
-    head = reviewed_head(request.head, request.mode)
+    head = reviewed_head(request.head, request.mode, request.root)
     coverage_section = coverage_gap = ""
     if not request.lenient:
         coverage_section, coverage_gap = strict_gates(request.review_dir, request.mode, request.personas, owner, findings)

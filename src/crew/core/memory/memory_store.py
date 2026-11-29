@@ -176,9 +176,9 @@ def write_indexes_for_scopes(conn: sqlite3.Connection) -> list[tuple[Path, str |
     return backups
 
 
-def unit_row(conn: sqlite3.Connection, ident: str, scope: str | None = None) -> sqlite3.Row | None:
-    """Resolve IDs in the current repository scope before falling back to global."""
-    scopes = [canonical_scope(scope)] if scope else [repo_key(), "global"]
+def unit_row(conn: sqlite3.Connection, ident: str, root: Path, scope: str | None = None) -> sqlite3.Row | None:
+    """Resolve an id in `scope`, else in the repository scope of the checkout `root` before falling back to global."""
+    scopes = [canonical_scope(scope)] if scope else [repo_key(root), "global"]
     for candidate_scope in scopes:
         row = conn.execute("SELECT * FROM units WHERE id = ? AND scope = ? ORDER BY source_path", (ident, candidate_scope)).fetchone()
         if row:
@@ -186,8 +186,8 @@ def unit_row(conn: sqlite3.Connection, ident: str, scope: str | None = None) -> 
     return None
 
 
-def unit_path(conn: sqlite3.Connection, ident: str, scope: str | None = None) -> Path | None:
-    row = unit_row(conn, ident, scope)
+def unit_path(conn: sqlite3.Connection, ident: str, root: Path, scope: str | None = None) -> Path | None:
+    row = unit_row(conn, ident, root, scope)
     return memory_root() / row["source_path"] if row else None
 
 

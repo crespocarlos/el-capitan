@@ -46,6 +46,7 @@ At conversation start, resolve the active task with `crew_task_context(root, art
 ## Invariants
 
 - Never start `build` implementation without an approved SPEC.md.
+- Which code changes route through `crew implement` without a `crew` command: `crew-router.mdc`.
 - Done means the acceptance criteria pass.
 - Git/gh is the source of truth for pipeline state; PROGRESS.md is the audit trail.
 - Autopilot chains between gates, never through them, and never retries a failure on its own.

@@ -1097,7 +1097,7 @@
       "kind": "module",
       "category": "maintenance",
       "owner": "repository",
-      "help": "imported by crew-hook.py: the cursor adapter and its local plugin (render, normalize, encode)",
+      "help": "imported by crew-hook.py: the cursor adapter (render, normalize, encode)",
       "smoke": "evals/tools/test_harness_parity.py"
     },
     {

@@ -121,7 +121,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `task_builder_report.py`: a builder's reply saved as its task's `REPORT.md` (a batch's part report; the `final` batch both), by the `capture-reply.sh` hook or the `task-report` verb, which also checks a report against `gates.json` and lists its unverified claims; a report that fails the check is saved with a `WARN` line in PROGRESS.md
 - `task_live.py`: the TUI's tokens of agents still running: transcripts modified in the last 15 minutes whose first user line names the task, read on from a per-file cache
 - `task_record_pr.py`: `crew-task.py record-pr`, the PR hook: the task of a `gh pr create` PR (from `gh pr view`), marked done, given the PR, or created minimal and DONE
-- `task_ship.py`: `crew-tool.py task-ship --title T --body-file F --base B --repo R [--task-dir T [--phase]]`, run in the task's recorded worktree (or the current checkout) after the owner's go. Exit 2 before anything runs when the task is not IMPLEMENTING, the worktree is missing, on another branch or of another repository, `mark-done` would refuse it (with `--phase`, only a review that does not cover HEAD counts), or the approved base and target differ from its own resolution. Then: stage (never an ignored file; an untracked or staged file named like a secret or over 1 MB stops it), commit (after scanning the added lines with the credential hook's pattern, `.claude/hooks/lib/token-patterns.ere`), merge the freshly fetched base, re-run the spec's `## Tests` commands (10 min each, 20 in all, every `CLAUDE*` variable unset, the process group killed on exit; files they leave stop it), push (never forced), open or reuse this head's open draft PR (`task_prs.branch_urls`), then `mark-done`, or with `--phase` (one PR of a program) `append_pr` with the task left IMPLEMENTING; each finished step appends `SHIP: <branch> <step> <value>` to PROGRESS.md and a re-run on that branch resumes at the first missing step or the first whose re-check fails (the PR's must still be OPEN), so a later phase on a new branch starts fresh
+- `task_ship.py`: `crew-tool.py task-ship --title T --body-file F --base B --repo R [--task-dir T [--phase] | --root C]`, run in the task's recorded worktree (with no task, the checkout `--root`) after the owner's go. Exit 2 before anything runs when the task is not IMPLEMENTING, the worktree is missing, on another branch or of another repository, `mark-done` would refuse it (with `--phase`, only a review that does not cover HEAD counts), or the approved base and target differ from its own resolution. Then: stage (never an ignored file; an untracked or staged file named like a secret or over 1 MB stops it), commit (after scanning the added lines with the credential hook's pattern, `.claude/hooks/lib/token-patterns.ere`), merge the freshly fetched base, re-run the spec's `## Tests` commands (10 min each, 20 in all, every `CLAUDE*` variable unset, the process group killed on exit; files they leave stop it), push (never forced), open or reuse this head's open draft PR (`task_prs.branch_urls`), then `mark-done`, or with `--phase` (one PR of a program) `append_pr` with the task left IMPLEMENTING; each finished step appends `SHIP: <branch> <step> <value>` to PROGRESS.md and a re-run on that branch resumes at the first missing step or the first whose re-check fails (the PR's must still be OPEN), so a later phase on a new branch starts fresh
 - `task_ship_checks.py`: what `ship` refuses to commit: untracked or staged files named like a secret or over 1 MB, and added lines matching the credential hook's pattern
 - `task_resolve.py`: task resolution: repo and branch to `.task-id`
 - `task_report.py`: rendering task state for `crew-ls.py`, the ISSUE, PR, PROGRESS, ACTIVITY and TOKENS cells, the 120-column fit, and `reconcile`
@@ -284,6 +284,15 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   move), `task-log`, `task-prepare`, `task-lock`, `task-ship`, `review-dispatch`, `review-finish`,
   `review-record-outcome`, `mem-write`. The worker-tree rule lives in `task_lock.worker_tree` (lock write and
   remove, the implement move, ship); the credential scan in `task_ship`.
+- **No verb reads git from the process's cwd**: an MCP server starts in whatever directory the session did. Git
+  and gh run in the call's `root`, else the task's recorded worktree, else the review directory's recorded
+  checkout (`assemble.json` `repo`); a verb with none refuses naming the argument to pass. Nothing
+  changes directory: `gh` requires `cwd` (a checkout, or `None` when the call names its repository), and
+  the memory verbs (`mem-cite` included) and `repo_filter` take the checkout. Every `crew.lib.git` helper
+  takes `root: Path`, so basedpyright refuses a missing root; `run_unrooted` alone runs git outside a
+  checkout (doctor's `git --version`). crew-lint `no-cwd-git` flags `Path.cwd()`, `pathlib.Path.cwd()`,
+  `os.getcwd()` and `getcwd()` imported by name under `core/` and `tools/`; only an argparse option's
+  `default=` may take the cwd.
 - `task-context` resolves `--task-dir`, else `CREW_TASK_DIR`, else this repo and branch: `state: ok`, or
   `state: none` with an empty `task_dir` (exit 0); git it cannot read is exit 2. `--artifacts` selects
   artifacts (`task_artifacts.py`), each bounded by `--max-chars`, keeping the tail for append-only logs and
@@ -449,11 +458,12 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `assemble.json` (`schema_version` 1) with the size gate (empty for a spine-sized diff; code modes
   only); the summary names the `recommended:` lenses. PR mode ignores `--task-dir`, and reads guidance only from a
   checkout whose repository name equals the PR's: the owner is not compared, deliberately, so a fork's
-  checkout counts. `crew-tool.py task-prepare --stage implement --task-dir T [--where worktree|here] [--branch B]` and
+  checkout counts. `crew-tool.py task-prepare --stage implement --task-dir T [--where worktree|here] [--branch B] [--tasks ID …]` and
   `task-prepare --stage spec --slug S [--bug] [--paths …]` do the same for crew implement (the batch plan first,
   then where the worker runs, the branch or worktree, `mark-implementing`, the stage metrics,
-  `BASELINE.diff`, memory, `dispatch/builder*.md`, batched over 8 open tasks, never inside an atomic
-  group; no lock, which the orchestrator writes at dispatch, after the bootstrap) and crew spec (the
+  `BASELINE.diff`, memory, each builder prompt written to `artifacts/builder-<range>.prompt.md` and returned
+  as a short dispatch naming it, batched over 8 open tasks, never inside an atomic group, or with `--tasks`
+  one final batch of those ids; no lock, which the orchestrator writes at dispatch, after the bootstrap) and crew spec (the
   task directory, `.task-id`, the template, `SPEC_RUN` and the explorer prompt with its marker). Each
   prints its directory, then one summary line; a failure prints `<command>: <step>: <reason>` on
   stderr, exit 1 for a state the user decides (nothing to review, the worktree question, a dirty tree,

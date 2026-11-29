@@ -49,7 +49,7 @@ REFUSED = {
     "pr-thread": ["--action", "reply", "--repo", "nope", "--pr", "1", "--thread-id", "T"],
     "mem-journal": ["--title", "t", "--body", "b"],
     "mem-inbox": ["--action", "import", "--root", "{tmp}"],
-    "mem-cite": ["--ids", "x", "--outcome", "used"],
+    "mem-cite": ["--root", "{tmp}", "--ids", "x", "--outcome", "used"],
     "mem-consolidate": ["--root", "{tmp}"],
 }
 
@@ -167,6 +167,17 @@ def test_a_held_worker_lock_refuses_lock_and_its_removal(tmp: Path, monkeypatch:
     assert tool(tmp, "task-lock", "--action", "remove", "--tree", str(tree), "--task", "mine", env={"CREW_WORKER_TASK": "other"}).returncode == 0
 
 
+@pytest.mark.parametrize(("written", "removed"), [("/tasks/ABC", "ABC"), ("ABC", "/tasks/ABC/")], ids=["dir then id", "id then dir"])
+def test_a_lock_is_removed_by_its_task_as_id_or_directory(tmp: Path, monkeypatch: pytest.MonkeyPatch, written: str, removed: str) -> None:
+    """A task directory and its last segment name one task: the lock written with either is removed with the other."""
+    from crew.core.task.task_lock import remove_lock, write_lock
+
+    tree = repo(tmp)
+    monkeypatch.delenv("CREW_WORKER_TASK", raising=False)
+    write_lock(tree, written)
+    assert (tree / ".crew-worker.lock").read_text().startswith("task=ABC\n") and remove_lock(tree, removed)
+
+
 def test_a_secret_in_the_diff_refuses_ship(tmp: Path) -> None:
     """The credential scan runs inside the core `ship_task`: the function refuses, and so does the verb."""
     from test_ship import TOKEN, world
@@ -184,9 +195,11 @@ def test_a_secret_in_the_diff_refuses_ship(tmp: Path) -> None:
 
 def test_the_hook_path_loads_no_mcp_stack() -> None:
     """The hook entry point and the commands hooks run (crew-task.py, crew-review-findings.py, crew-tool.py) import no
-    `pydantic`, `mcp` or `githubkit`: those load on the MCP path only, so a hook's start-up never pays for them."""
+    `pydantic`, `mcp` or `githubkit`: those load on the MCP path only, so a hook's start-up never pays for them; nor
+    `task_prepare`, whose graph (guidance, memory, worktrees) the capture hook does not need."""
     modules = ("crew.harness.crew_hook", "crew.scripts.crew_task", "crew.tools.crew_review_findings", "crew.tools.crew_tool")
-    code = f"import sys\nfor m in {modules!r}: __import__(m)\nprint(sorted({{n.split('.')[0] for n in sys.modules}} & {{'pydantic', 'mcp', 'githubkit'}}))"
+    heavy = {"pydantic", "mcp", "githubkit", "crew.core.task.task_prepare"}
+    code = f"import sys\nfor m in {modules!r}: __import__(m)\nprint(sorted(({{n.split('.')[0] for n in sys.modules}} | set(sys.modules)) & {heavy!r}))"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]", done.stdout
 

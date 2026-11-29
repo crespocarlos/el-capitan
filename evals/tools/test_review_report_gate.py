@@ -44,11 +44,26 @@ def persist(tmp: Path, payload: list[dict] | None, replies: dict[str, str] | Non
     return Path(done.review).read_text()
 
 
-def test_the_footer_closes_the_report(tmp: Path) -> None:
-    """The last three lines are the decision: verdict, next step, and the reviewed commit."""
+def test_the_footer_closes_the_report(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The last three lines are the decision: verdict, next step, and the reviewed commit, checked in the reviewed
+    checkout `root` even when the process runs outside any repository."""
     head = local_commit()
-    lines = [line for line in persist(tmp, [attention()], head=head).splitlines() if line]
+    monkeypatch.chdir(tmp)
+    lines = [line for line in persist(tmp, [attention()], head=head, root=str(ROOT)).splitlines() if line]
     assert lines[-3] == "Verdict: WARN" and lines[-2].startswith("> Next: ") and lines[-1] == f"Reviewed at: {head}", lines[-4:]
+
+
+def test_finish_defaults_to_the_head_of_the_recorded_checkout(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Finish's default head is the HEAD of the checkout prepare recorded, never the process cwd's; none recorded refuses."""
+    from crew.core.review.review_flow import reviewed_head
+
+    monkeypatch.chdir(tmp)
+    full = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    assert reviewed_head(tmp, "self", "", str(ROOT)) == full
+    with pytest.raises(ValueError, match="records no checkout"):
+        reviewed_head(tmp, "self", "", "")
+    with pytest.raises(ValueError, match="cannot read HEAD in the recorded checkout .*gone: "):
+        reviewed_head(tmp, "self", "", str(tmp / "gone"))
 
 
 def test_a_run_without_head_omits_the_reviewed_line_and_next_overrides_the_default(tmp: Path) -> None:
@@ -57,8 +72,14 @@ def test_a_run_without_head_omits_the_reviewed_line_and_next_overrides_the_defau
 
 
 def test_a_head_that_is_not_a_commit_is_rejected(tmp: Path) -> None:
-    with pytest.raises(ValueError, match="is not a commit in this repository"):
-        persist(tmp, [], head="0ec93ba")
+    with pytest.raises(ValueError, match="is not a commit in"):
+        persist(tmp, [], head="0ec93ba", root=str(ROOT))
+
+
+def test_a_head_without_a_recorded_checkout_is_refused(tmp: Path) -> None:
+    """A non-PR head is checked in the reviewed checkout; with none recorded there is nowhere to check it."""
+    with pytest.raises(ValueError, match="records no checkout"):
+        persist(tmp, [], head=local_commit())
 
 
 def test_a_run_without_findings_is_never_rejected(tmp: Path) -> None:

@@ -55,10 +55,16 @@ def read_locks(trees: list[Path]) -> list[Lock]:
     return found
 
 
+def lock_owner(task: str) -> str:
+    """The name a lock records for a task: its task directory's UUID segment, unique because every task directory
+    sits directly under `~/.agent/tasks`; a path and that segment name the same owner."""
+    return Path(task).name if task else ""
+
+
 def foreign_lock(tree: Path, own: str) -> Lock | None:
     """The live lock on `tree` when a task other than `own` (or `CREW_WORKER_TASK`) holds it: the worker-tree rule."""
-    mine = {own, os.environ.get("CREW_WORKER_TASK", "")} - {""}
-    return next((lock for lock in read_locks([tree]) if lock.task not in mine and time.time() - lock.started < LOCK_STALE_SECONDS), None)
+    mine = {lock_owner(own), lock_owner(os.environ.get("CREW_WORKER_TASK", ""))} - {""}
+    return next((lock for lock in read_locks([tree]) if lock_owner(lock.task) not in mine and time.time() - lock.started < LOCK_STALE_SECONDS), None)
 
 
 def worker_tree(tree: Path, own: str) -> None:
@@ -72,8 +78,8 @@ def worker_tree(tree: Path, own: str) -> None:
         raise ToolError("worker_tree", f"task {lock.task} holds {root} with a live worker", "worker-tree", "wait for that worker, or work in another tree")
 
 
-def worktree_paths(roots: Iterable[Path | None] = (None,)) -> list[Path]:
-    """The worktrees of the repositories around `roots` (None: the cwd), each listed once; none outside a repository."""
+def worktree_paths(roots: Iterable[Path]) -> list[Path]:
+    """The worktrees of the repositories around `roots`, each listed once; none outside a repository."""
     from crew.core.task.task_worktrees import worktrees
 
     found: dict[Path, None] = {}
@@ -98,7 +104,7 @@ def write_lock(tree: Path, task: str, now: float | None = None) -> Path:
     moment = time.time() if now is None else now
     stamp = utc_stamp(moment)
     lock = tree / LOCK_NAME
-    lock.write_text(f"task={task}\nstarted={int(moment)}\nstarted_at={stamp}\n", encoding="utf-8")
+    lock.write_text(f"task={lock_owner(task)}\nstarted={int(moment)}\nstarted_at={stamp}\n", encoding="utf-8")
     try:
         exclude = exclude_path(tree)
         known = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""

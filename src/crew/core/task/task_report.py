@@ -19,10 +19,11 @@ if TYPE_CHECKING:
     from crew.core.task.task_prs import Lookup
 
 from crew.core.task.ls_data import STALE_DAYS, landed_lines, landed_rows, snapshot, stale
+from crew.core.task.task_gates import task_checkout
 from crew.core.task.task_live import config_dirs, ended_at, running_agents, running_stage
 from crew.core.task.task_lock import Lock, read_locks, worktree_paths
 from crew.core.task.task_progress import Entry, append_pr, blocked_reason, count_text, read_entries, task_usage_totals
-from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, set_status, tampered
+from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, recorded_worktree, set_status, tampered
 from crew.core.task.task_status import STATUS, StatusError, token
 from crew.lib.output import json_envelope, print_lines, rows_limit
 
@@ -207,28 +208,28 @@ def landed_section(landed: list[str]) -> list[str]:
     return ["", "landed (DONE means a PR was opened, not that it reached the default branch):", *landed]
 
 
-def print_listing(rows: list[TaskState], args, landed=None, scope: str = "") -> None:
+def print_listing(rows: list[TaskState], args, root: Path, landed=None, scope: str = "") -> None:
     """The listing in whichever shape the flags select, bounded by `--limit` and `--max-chars`.
 
-    `landed` replaces the `landed:` line reader (a `--watch` loop passes its cache); `scope` is the
-    repository line printed under the table (never in `--json`).
+    `root` is the checkout whose remotes and landing bases answer `landed`; `landed` replaces the `landed:` line
+    reader (a `--watch` loop passes its cache); `scope` is the repository line printed under the table (never in `--json`).
     """
     if getattr(args, "json", False):
-        locks, now = read_locks(worktree_paths()), time.time()
+        locks, now = read_locks(worktree_paths(tree for r in rows if (tree := recorded_worktree(r)))), time.time()
         entries = {r.task: read_entries(r.task) for r in rows}
         running = [r.task for r in rows if head(r) != "DONE"]
         live = running_agents(running, config_dirs(), {agent: at for task in running for agent, at in ended_at(entries[task]).items()}, now)
         records = [json_row(r, entries[r.task], locks, now, bool(live.get(r.task))) for r in rows]
         if args.all:
             kept = [(record, r) for record, r in list(zip(records, rows))[: args.limit] if head(r) == "DONE"]
-            for (record, _), found in zip(kept, landed_rows([r.task for _, r in kept])):
+            for (record, _), found in zip(kept, landed_rows([r.task for _, r in kept], root=root)):
                 record.update(found)
         print(json.dumps(json_envelope(records, args.limit, args.max_chars, what="tasks"), indent=2))
         return
     states = [state.upper() for state in getattr(args, "status", None) or []]
     show_done = args.all or "DONE" in states
     folded = [] if states else [r for r in rows if stale(r)]
-    data = snapshot(rows, show_done, landed or landed_lines, args.limit)
+    data = snapshot(rows, show_done, landed or (lambda done: landed_lines(done, root=root)), args.limit)
     print_lines(
         table_lines(rows, show_done, args.md, args.limit, folded) + ([f"scope: {scope}"] if scope else []) + data.blocked + landed_section(data.landed),
         args.max_chars,
@@ -301,9 +302,10 @@ def record_branch_prs(rows: list[TaskState], find: PrFinder, apply: bool) -> int
     return failed
 
 
-def reconcile(rows: list[TaskState], apply: bool, find: PrFinder | None = None) -> int:
+def reconcile(rows: list[TaskState], apply: bool, find: PrFinder | None = None, here: Path | None = None) -> int:
     """Report the five reconcile sections (and the TAMPERED tasks, which no rule moves), and with `apply` write the
-    idle holds and the branch PRs `find` reads.
+    idle holds and the branch PRs `find` reads. A task ready to mark done names the `root` to close it from: its
+    recorded worktree, else `here` when that is a checkout of the task's repository; otherwise its `repo`.
 
     It never writes a status other than ON-HOLD: a task with an open PR is reported ready to mark done,
     and `crew-task.py mark-done` closes it.
@@ -314,7 +316,8 @@ def reconcile(rows: list[TaskState], apply: bool, find: PrFinder | None = None) 
     of_kind = lambda kind: [r for r, rule in decisions if rule["kind"] == kind]
     print("ready to mark done (a PR is open, every criterion checked; crew-task.py mark-done closes it):")
     for r in of_kind("done"):
-        print(f"  {name(r)}\tpr={r.prs[-1]}\tdir={r.task}")
+        tree = recorded_worktree(r) or (task_checkout(r, here)[0] if here else None)
+        print(f"  {name(r)}\tpr={r.prs[-1]}\tdir={r.task}\t" + (f"root={tree}" if tree else f"repo={r.repo or 'unrecorded'}"))
     print("PR open, not closable (fix the reason, then crew-task.py mark-done):")
     for r in of_kind("pr-open"):
         print(f"  {name(r)}\tpr={r.prs[-1]}\t{'; '.join(done_blockers(r))}")
