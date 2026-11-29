@@ -1,10 +1,9 @@
 """Tokens in use by running agents, from their transcripts `<config dir>/projects/*/*/subagents/agent-<id>.jsonl`
 and the orchestrator's own `<config dir>/projects/*/<session>.jsonl` named at `stage_start` (`session_agents`).
 Bounded: only the config dirs given, `subagents` dirs changed within `SESSION_WINDOW`, transcripts modified within
-`WINDOW`, and only the first user line of a transcript naming no task asked for. Usage is summed from assistant
-lines (`task_usage.usage`); `cache` keeps each file's offset and calls. An agent runs while its file is fresh and its
-last assistant message is newer than its latest `agent_end`. Nothing writes.
-"""
+`WINDOW`, and only the first user line of a transcript naming no task (`crew-task:`, else a review marker) asked for.
+Usage is summed from assistant lines; `cache` keeps offsets and calls. An agent runs while its file is fresh and its
+last assistant message is newer than its `agent_end` (a persona: its `<name>.out.md`). Nothing writes."""
 
 from __future__ import annotations
 
@@ -20,6 +19,7 @@ from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
 from crew.core.task.task_progress import Entry, agent_ends, new_tokens
 from crew.core.task.task_state import TaskState, head
 from crew.core.task.task_usage import TASK_LINE, text_of, usage
+from crew.lib.reply_marker import MARKER
 
 WINDOW = 15 * 60  # seconds: a transcript, a stage start or a run quiet for longer is not running
 SESSION_WINDOW = LOCK_STALE_SECONDS  # a `subagents` dir with no agent added for longer holds no running agent
@@ -54,13 +54,15 @@ class Seen:
     """One transcript as read so far: the byte offset after its last whole line read, the task its first user line
     names (its real path; "" when it names none, None before that line), its assistant usage by message id, and the
     time of its last assistant message (None before one carries a readable `timestamp`). Usage stamped before `since`
-    is skipped (a main session counts from its stage's start)."""
+    is skipped (a main session counts from its stage's start). `name` is the persona a review marker names, else "".
+    """
 
     offset: int = 0
     task: str | None = None
     calls: dict[str, dict] = field(default_factory=dict)
     said: float | None = None
     since: float = 0.0
+    name: str = ""
 
 
 def seconds(stamp: object) -> float | None:
@@ -177,8 +179,11 @@ def advance(path: Path, seen: Seen, wanted: set[str]) -> None:
                 continue
             if seen.task is None:
                 if item.get("type") == "user":
-                    named = TASK_LINE.search(text_of(message.get("content")))
+                    text = text_of(message.get("content"))
+                    marker = MARKER.search(text)  # a standalone review's persona: its review dir and name
+                    named = TASK_LINE.search(text) or marker
                     seen.task = real(named.group(1)) if named else ""
+                    seen.name = marker.group(2) if marker and named is marker else ""
                     if seen.task not in wanted:
                         return
                 continue
@@ -218,7 +223,8 @@ def running_agents(
             continue
         # The hook writes `agent_end` before the transcript's last write, so the file's mtime cannot tell a finished
         # agent from a resumed one; its last assistant message can, compared at the stamp's one-second resolution.
-        finished = agent_id in ended and (seen.said is None or int(seen.said) <= ended[agent_id])
+        reply = modified(Path(seen.task) / f"{seen.name}.out.md") if seen.name and seen.task else 0.0  # a persona's saved reply
+        finished = any(at and (seen.said is None or int(seen.said) <= at) for at in (ended.get(agent_id), reply))
         if seen.task in wanted and not finished:
             found.setdefault(wanted[seen.task], []).append(live(wanted[seen.task], agent_id, path, stamp, seen))
     return found

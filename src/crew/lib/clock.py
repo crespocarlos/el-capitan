@@ -34,6 +34,14 @@ def utc_date() -> str:
     return utc_now().strftime("%Y-%m-%d")
 
 
+def ago(seconds: float) -> str:
+    """A duration as `5m`, `3h` or `2d`."""
+    minutes = max(0, int(seconds // 60))
+    if minutes < 60:
+        return f"{minutes}m"
+    return f"{minutes // 60}h" if minutes < 24 * 60 else f"{minutes // (24 * 60)}d"
+
+
 def parse_stamp(text: str) -> datetime | None:
     """Aware UTC from a UTC stamp, a legacy local `YYYY-MM-DD HH:MM[:SS]` stamp, or an offset ISO string; else None."""
     text = text.strip()
