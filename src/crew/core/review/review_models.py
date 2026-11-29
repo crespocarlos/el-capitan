@@ -173,7 +173,8 @@ def score_move(args) -> dict:
 @dataclass
 class Finding:
     """One review finding: what the persona's block carried, then what consolidation and normalize decided
-    (`group`, `merged_into`, `group_severity`; `outside_diff` for a tracked file outside the diff, read at its line)."""
+    (`group`, `merged_into`, `group_severity`; `outside_diff` for a tracked file outside the diff, read at its line;
+    `uncapped`, stamped by `cap` from the label as raised, for one the caps never cut nor count)."""
 
     title: str
     label: str
@@ -200,6 +201,7 @@ class Finding:
     group_severity: str = ""
     outside_diff: bool = False
     line_read: bool = False
+    uncapped: bool = False
     fingerprint: str = ""
 
     def is_emitted(self) -> bool:
@@ -231,6 +233,7 @@ class Finding:
         either lens supplied, since candidate order must not decide which reaches `comments.md`.
         """
         self.persona = list(dict.fromkeys(self.persona + other.persona))
+        self.uncapped = self.uncapped or other.uncapped  # the exemption follows the personas it came from
         ours = [] if self.hunks is ABSENT else self.hunks
         theirs = [] if other.hunks is ABSENT else other.hunks
         if isinstance(ours, list) and isinstance(theirs, list):

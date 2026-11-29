@@ -15,7 +15,7 @@ from pathlib import Path
 
 from crew.core.review.review_models import Finding, score_move
 from crew.core.review.review_render import label_with_score
-from crew.core.review.review_vocabulary import LABELS, OUTCOMES, PERSONAS, PROBE_OUTCOMES, canonical_personas
+from crew.core.review.review_vocabulary import EMITTED, LABELS, OUTCOMES, PERSONAS, PROBE_OUTCOMES, canonical_personas
 from crew.core.task.task_progress import append_metric, has_metric
 from crew.lib.clock import utc_date, utc_iso
 
@@ -199,6 +199,44 @@ def missing(review_dir: Path, acted: list[str]) -> list[str]:
     """
     outcomes = decided(review_dir)
     return [fingerprint for fingerprint in acted if fingerprint not in outcomes]
+
+
+def unhandled(review_dir: Path) -> list[str]:
+    """Each adversarial finding stamped `uncapped` (blocking or attention as raised, whatever its label now) the review
+    neither emitted nor has an outcome for, as `title [fingerprint]`; a probe's refutation settles one, and a
+    pre-existing one deferred to DEFERRED.md never holds. A review written before the stamp holds on the label alone.
+    Raises OSError or ValueError when `consolidation.json` is missing or holds no findings list."""
+    path = review_dir / "consolidation.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    findings = data.get("findings") if isinstance(data, dict) else None
+    if not isinstance(findings, list) or not all(isinstance(f, dict) for f in findings):
+        raise ValueError(f"{path} holds no findings list")
+    outcomes = decided(review_dir)
+    return [
+        f"{f.get('title')} [{f.get('fingerprint')}]"
+        for f in findings
+        if "adversarial" in f.get("persona", [])
+        and (f.get("uncapped") or f.get("label") in ("blocking", "attention"))
+        and f.get("disposition") not in (*EMITTED, "merged", "defer")
+        and f.get("probe") != "refuted"
+        and f.get("fingerprint") not in outcomes
+    ]
+
+
+def ship_hold(review_dir: Path) -> str:
+    """Why ship waits on this review: it has no `consolidation.json`, or `unhandled` findings, each named with the
+    directory an outcome is recorded against; "" when none. Raises OSError or ValueError on an unreadable file."""
+    if not (review_dir / "consolidation.json").is_file():
+        return f"the latest review {review_dir} has no consolidation.json; finish that review or run a new one"
+    open_findings = unhandled(review_dir)
+    if not open_findings:
+        return ""
+    listed = "".join(f"\n- {finding}" for finding in open_findings)
+    return (
+        f"the latest review {review_dir} neither emitted nor recorded an outcome for:{listed}\n"
+        "Decide each like an emitted finding and record it with crew_review_record_outcome (that review_dir and fingerprint): "
+        "fixed when the fix round fixed it, deferred with a reason when it is left for later, rejected when it is wrong."
+    )
 
 
 @dataclass

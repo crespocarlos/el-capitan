@@ -92,12 +92,16 @@ each step.
    names the lenses without one, and either returns `status: probe` with a `prompt` for
    `reviewer-probe` and its `next` call (a probe that cannot run here: the `crew-probing` skill,
    "Saving the reply") or persists the review and
-   returns its `report` and `completed`, the lens steps done. A review that never reaches finish has no verdict and no report: it is not
-   done, even with one reviewer.
+   returns its `report`, `completed` (the lens steps done) and `coverage` (per lens; step 3 reports
+   `cut`, `deferred`, `refuted` and `refused`, and `src/crew/TOOLS.md` → Findings has their sum). A
+   review that never reaches finish has no verdict and no report: it is not done, even with one reviewer.
 3. Reply with that `report` verbatim, never a rewrite from your own notes. In PR mode also report the
    `comments` path and say that nothing was posted. End with a `### Reviewers` section naming any lens
-   in `unanswered`; where the assessment tally and the verdict disagree, say so there for the reader
-   who acts on it. Then [auto-apply](references/auto-apply.md) in an auto mode.
+   in `unanswered`, and each lens whose `cut`, `deferred`, `refuted` or `refused` count is above 0, with
+   each such count under its own name (never merge one count into another), so a finding not
+   emitted is never silent; an answered lens with all four at 0 is not named for coverage. Where the assessment tally and the
+   verdict disagree, say so there for the reader who acts on it.
+   Then [auto-apply](references/auto-apply.md) in an auto mode.
 
 **Routing and stops.** A user message during a persona run: the routing line in `crew-dispatch`. An
 autonomous pause or stop of a review in a task (never a PR review): first
