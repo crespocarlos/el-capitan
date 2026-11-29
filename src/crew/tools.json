@@ -863,7 +863,7 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-review",
-      "help": "imported by crew-review-findings.py: the finding gates, anchors outside the diff, `normalize` and `validate`",
+      "help": "imported by crew-review-findings.py: the finding gates, anchors outside the diff, and `normalize_findings`",
       "smoke": "imported by crew-review-findings.py"
     },
     {

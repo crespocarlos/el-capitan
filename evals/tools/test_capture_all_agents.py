@@ -55,7 +55,7 @@ PERSONA_REPLY = persona("nothing in this lane, read in full")
 CRITIC_REPLY = critic("proceed")
 EXPLORER_REPLY = block("Found the files.", {"sections": {"Files involved": ["a.py"], "Tests": ["test_a.py"]}})
 PROBE_REPLY = block("Ran it.", {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "confirmed"}], "tree": "clean"})
-LAYERS_REPLY = block("Here is the map.", {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "reviewFocus": "f", "hunks": ["h1"]}]})
+LAYERS_REPLY = block("Here is the map.", {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "f", "hunks": ["h1"]}]})
 POINTER = "The findings are listed above.\n"
 REPORT = ("## Implementation Report\n\n**Tasks:** 1/1 passed\n**Harness:** cursor\n\n### Quality gates\ntest exit=0\n"
           "- `test` — pass\n\n```crew-reply\n"
@@ -620,7 +620,7 @@ VALID = {
     "reviewer-adversarial": {"assessment": {"word": "comment", "clause": "cannot judge the spec from here"}, "findings": [FINDING]},
     "reviewer-explorer": {"sections": {"Similar patterns": ["a.py:3 retries the same way"]}},
     "specwriter-scope": {"verdict": "revisit", "findings": [{"severity": "important", "reference": "T2", "summary": "s", "explanation": "e", "fix": "f"}]},
-    "reviewer-layers": {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "reviewFocus": "f", "hunks": ["h1"]}]},
+    "reviewer-layers": {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "f", "hunks": ["h1"]}]},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
     "crew-builder": {"schema_version": 1, "tasks": {"passed": 1, "total": 1}, "gates": [{"name": "test", "exit": 0}], "unverified_claims": []},
     "crew-pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "run": "resolve o/r#1@x", "threads": [

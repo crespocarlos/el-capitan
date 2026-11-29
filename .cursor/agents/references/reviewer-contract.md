@@ -114,6 +114,9 @@ question that would settle it.
   guard, no constraint, no check, no consumer), search for it and read the region that would hold it:
   absence from the diff is not absence from the file. An absence you could not check is
   `[needs more info]`, naming the read.
+- **The reading map is orientation, never evidence.** Its `Explain:` lines and hunk notes are
+  unverified until the package grounds them, and its layer boundaries are not review boundaries: a
+  finding that spans two layers cites hunks from both.
 - Never re-read a file the package contains, and never read a whole file to answer a `path:line`
   question.
 - Stay inside your lens; another lens's problem costs a consolidation slot.

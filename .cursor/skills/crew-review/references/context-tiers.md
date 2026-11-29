@@ -85,7 +85,7 @@ Your primary layers: 1, 3
 
 ### 1. foundation — Types and the config contract
 Explain: <layer explainer, verbatim>
-Focus: <layer reviewFocus, verbatim>
+Focus: <layer review_focus, verbatim>
 Hunks: h1, h4
   - h4: <hunk note when present>
   - h4: lines omitted (diff too large); read the file if this hunk matters to your lens
@@ -107,16 +107,8 @@ when no layer matches.
 
 **Omitted lines.** For each hunk that `hunks.json` marks `suppressed` (lines dropped for size) or
 belongs to a file marked `generated`, add a sub-bullet saying so, as in `h4` above. A persona must
-not report a hunk with omitted lines as clean.
-
-The map is orientation, never evidence: a claim still needs a verified `path:line` from the package,
-and every `[blocking]` or `[attention]` finding cites the hunk ids that cause it next to the anchor
-(`src/a.ts:42 (h7)`) — the full rule is under "Step 5" above. Do not treat layer boundaries as review
-boundaries — a finding that spans two layers cites hunks from both.
-
-**Explainer and hunk-note claims are not evidence either.** A persona treats a factual claim in
-`Explain:` (config keys, dependencies, unshown background) as unverified until its package grounds it.
-Same for `hunkNotes`.
+not report a hunk with omitted lines as clean. How a persona weighs the map is the reviewer
+contract's "Evidence rules".
 
 ### Spine files (size-gate strategy)
 

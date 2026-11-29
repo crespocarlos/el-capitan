@@ -1,4 +1,4 @@
-"""The finding gates and the `normalize`/`validate` work over a findings file.
+"""The finding gates and `normalize_findings`, the gated deduplication `review-finish` runs over the candidates.
 
 `check_findings` is per finding; `check_strict` adds the output caps. A finding anchored outside the reviewed files is
 kept as `outside_diff`, never refused (in PR mode capped at `needs more info`).
@@ -6,21 +6,18 @@ kept as `outside_diff`, never refused (in PR mode capped at `needs more info`).
 
 from __future__ import annotations
 
-import argparse
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.review.review_models import Finding, check_confidence_floor, check_confidence_raise, check_probe_move, to_finding
 from crew.core.review.review_vocabulary import ABSENT, EVIDENCE_LOCATION, KINDS, MAX_FINDINGS, MAX_NITS, confidence_scale
-from crew.lib.output import bounded_json
 
 
 def require_kind(finding: Finding) -> None:
     """Reject a finding with no `kind`, naming every value the vocabulary allows.
 
-    Required at persist, because `kind` is the one defect axis independent of severity. A recorded
-    review is re-read through `--lenient`, which is where legacy data stays readable.
+    Required at persist, because `kind` is the one defect axis independent of severity.
     """
     if finding.kind is ABSENT:
         raise ValueError(f"finding {finding.title!r} has no kind; state what sort of defect it is, one of: {', '.join(sorted(KINDS))}")
@@ -29,8 +26,7 @@ def require_kind(finding: Finding) -> None:
 def require_confidence(finding: Finding) -> None:
     """Reject a finding with no `confidence`, naming every band and its anchor.
 
-    Enforced at persist, like `require_kind`, and `--lenient` is how a review written before the
-    field existed stays readable. The score is the reviewer's own belief, not a severity: it is
+    Enforced at persist, like `require_kind`. The score is the reviewer's own belief, not a severity: it is
     never summed into a review-level number, because a value no outcome can be joined to cannot be
     checked.
     """
@@ -160,15 +156,15 @@ class Normalized:
         return {"findings": [finding.to_json() for finding in self.findings], "duplicates": self.duplicates}
 
 
-def normalize_findings(findings: list[Finding], files: list[str], hunks: Path | None = None, lenient: bool = False, pr: bool = False) -> Normalized:
-    """The findings deduplicated by fingerprint; unless `lenient`, each outside the diff marked and each hunk id and
-    evidence gate checked first."""
+def normalize_findings(findings: list[Finding], files: list[str], hunks: Path | None = None, pr: bool = False) -> Normalized:
+    """The findings deduplicated by fingerprint, each outside the diff marked and each hunk id and evidence gate
+    checked first."""
     from crew.core.review.review_layers import check_hunk_refs, hunk_ids
 
     strip_markers(findings)
-    if not lenient and files:
+    if files:
         mark_outside(findings, files, pr)
-    if not lenient and hunks:
+    if hunks:
         check_hunk_refs(findings, hunk_ids(hunks))  # before deduplication, so a duplicate's bad attribution is not lost
     kept: dict[str, Finding] = {}
     duplicates = []
@@ -179,16 +175,5 @@ def normalize_findings(findings: list[Finding], files: list[str], hunks: Path | 
             duplicates.append({"fingerprint": finding.fingerprint, "duplicate_of": existing.title, "title": finding.title})
         else:
             kept[finding.fingerprint] = finding
-    if not lenient:
-        check_strict(list(kept.values()))
+    check_strict(list(kept.values()))
     return Normalized(list(kept.values()), duplicates)
-
-
-def normalize(args: argparse.Namespace) -> int:
-    """`normalize`: the CLI adapter over `normalize_findings`; writes `--output`, else prints the bounded JSON."""
-    result = normalize_findings(read_findings(args.input), args.files, args.hunks, args.lenient, args.pr).to_json()
-    if args.output:
-        args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    else:
-        print(bounded_json(result, args.max_chars, what="findings"), end="\n")
-    return 0
