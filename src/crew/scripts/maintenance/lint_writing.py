@@ -259,7 +259,7 @@ def lint_tools_not_scripts(root: Path) -> Findings:
     known = {f"crew_{verb.replace('-', '_')}" for verb in VERB_ENTRY.findall(verbs.read_text(encoding="utf-8"))} if verbs.is_file() else set()
     catalog = root / "src/crew/tools.json"
     entries = json.loads(catalog.read_text(encoding="utf-8"))["tools"] if catalog.is_file() else []
-    shell = [(f"{SKILLS}/{entry['owner']}/", entry["name"]) for entry in entries if entry.get("agent_shell")]  # the guard's open launchers
+    shell = [(f"{SKILLS}/{entry['agent_shell']}/", entry["name"]) for entry in entries if entry.get("agent_shell")]  # the guard's open launchers
     found: Findings = []
     for path in sorted({path for pattern in PROMPTS for path in root.glob(pattern)}):
         name, text = rel(root, path), path.read_text(encoding="utf-8")
