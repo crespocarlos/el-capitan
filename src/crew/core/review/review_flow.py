@@ -28,6 +28,7 @@ from crew.core.review.review_vocabulary import (
     MAX_FINDINGS,
     MAX_NITS,
     METRIC_MODES,
+    PROBE,
     QUESTIONS_MAX,
     QUESTIONS_MIN,
     Lens,
@@ -284,7 +285,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         if personas and len(unanswered) == len(personas):
             raise ToolError("review", f"no persona answered with a valid crew-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
         unsettled = [f for f in found if f["confidence"] < ACTED_CONFIDENCE and f["label"] not in UNPROBED]
-        reply, probe = review_dir / "probe.out.md", None
+        reply, probe = review_dir / f"{PROBE}.out.md", None
         if unsettled and mode in ("self", "changes") and not probe_skipped:
             if not reply.is_file():
                 follow = f"send prompt verbatim to reviewer-probe; once it has returned, {finish_call(review_dir)}"

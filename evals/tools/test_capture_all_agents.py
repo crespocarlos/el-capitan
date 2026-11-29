@@ -55,6 +55,7 @@ PERSONA_REPLY = persona("nothing in this lane, read in full")
 CRITIC_REPLY = critic("proceed")
 EXPLORER_REPLY = block("Found the files.", {"sections": {"Files involved": ["a.py"], "Tests": ["test_a.py"]}})
 PROBE_REPLY = block("Ran it.", {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "confirmed"}], "tree": "clean"})
+LAYERS_REPLY = block("Here is the map.", {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "reviewFocus": "f", "hunks": ["h1"]}]})
 POINTER = "The findings are listed above.\n"
 REPORT = ("## Implementation Report\n\n**Tasks:** 1/1 passed\n**Harness:** cursor\n\n### Quality gates\ntest exit=0\n"
           "- `test` — pass\n\n```crew-reply\n"
@@ -142,6 +143,7 @@ KINDS = [
     ("reviewer-adversarial", "review/1", "adversarial", PERSONA_REPLY, "adversarial.out.md"),
     ("reviewer-explorer", "review/1/claims/1", "explorer", EXPLORER_REPLY, "explorer.out.md"),
     ("reviewer-probe", "review/1", "probe", PROBE_REPLY, "probe.out.md"),
+    ("reviewer-layers", "review/1", "layers", LAYERS_REPLY, "layers.out.md"),
     ("specwriter-scope", "spec-agents/1", "specwriter-scope", CRITIC_REPLY, "specwriter-scope.out.md"),
     ("specwriter-adversarial", "spec-agents/1", "specwriter-adversarial", CRITIC_REPLY,
      "specwriter-adversarial.out.md"),
