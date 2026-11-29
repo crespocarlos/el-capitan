@@ -24,7 +24,7 @@ from crew.core.task.task_state import LABEL, head, spec_branch, unresolved
 from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
 from crew.lib.errors import StepFailed
-from crew.lib.git import GitError, base_ref, fetch_remote, output, run_git
+from crew.lib.git import SLOW_TIMEOUT, GitError, base_ref, fetch_remote, output, run_git
 from crew.lib.markdown import Section, sections
 from crew.lib.markdown import render as render_document
 from crew.lib.templates import fill
@@ -159,7 +159,7 @@ def place(root: Path, where: str, branch: str, explicit: bool, task_dir: Path) -
     if "/" in base:
         fetch_remote(root, base.split("/", 1)[0], base.split("/", 1)[1])
     exists = run_git(root, ["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], check=False).returncode == 0
-    output(root, ["switch", branch] if exists else ["switch", "-c", branch, base])
+    output(root, ["switch", branch] if exists else ["switch", "-c", branch, base], timeout=SLOW_TIMEOUT)
     return root, branch
 
 
