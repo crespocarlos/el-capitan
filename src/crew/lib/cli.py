@@ -1,5 +1,5 @@
 """`fail` exits a command with a message; `ran` runs a print-based command function as an agent verb, its output captured;
-`in_checkout` gives a verb that reads the cwd the agent's checkout, never the MCP server's.
+`checkout_root` is a verb's `root` as a checkout's top level, so git runs there and never in the MCP server's cwd.
 
 crew-lint `no-systemexit-str` bans `raise SystemExit("message")` (exit 1); other codes are listed in `src/crew/AGENTS.md`.
 """
@@ -20,10 +20,12 @@ from crew.lib.git import GitError, toplevel
 EXIT_INVALID = 2
 
 
-def in_checkout(root: str) -> contextlib.chdir:
-    """The checkout `root` as the working directory, for the length of a verb; refuses a path that is not one."""
+def checkout_root(root: str) -> Path:
+    """The top level of the checkout `root`; refuses an empty root or a path that is not one."""
+    if not root:
+        raise ToolError("usage", "no root given", "root", "pass root (the checkout the work is in)", 2)
     try:
-        return contextlib.chdir(toplevel(Path(root).expanduser()))
+        return toplevel(Path(root).expanduser())
     except (GitError, OSError) as error:
         raise ToolError("not_a_repo", f"{root} is not a git checkout: {error}", "root", "pass root (the checkout the work is in)", 2) from error
 

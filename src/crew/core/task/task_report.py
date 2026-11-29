@@ -22,7 +22,7 @@ from crew.core.task.ls_data import STALE_DAYS, landed_lines, landed_rows, snapsh
 from crew.core.task.task_live import config_dirs, ended_at, running_agents, running_stage
 from crew.core.task.task_lock import Lock, read_locks, worktree_paths
 from crew.core.task.task_progress import Entry, append_pr, blocked_reason, count_text, read_entries, task_usage_totals
-from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, set_status, tampered
+from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, recorded_worktree, set_status, tampered
 from crew.core.task.task_status import STATUS, StatusError, token
 from crew.lib.output import json_envelope, print_lines, rows_limit
 
@@ -214,7 +214,7 @@ def print_listing(rows: list[TaskState], args, landed=None, scope: str = "") -> 
     repository line printed under the table (never in `--json`).
     """
     if getattr(args, "json", False):
-        locks, now = read_locks(worktree_paths()), time.time()
+        locks, now = read_locks(worktree_paths(tree for r in rows if (tree := recorded_worktree(r)))), time.time()
         entries = {r.task: read_entries(r.task) for r in rows}
         running = [r.task for r in rows if head(r) != "DONE"]
         live = running_agents(running, config_dirs(), {agent: at for task in running for agent, at in ended_at(entries[task]).items()}, now)
@@ -314,7 +314,8 @@ def reconcile(rows: list[TaskState], apply: bool, find: PrFinder | None = None) 
     of_kind = lambda kind: [r for r, rule in decisions if rule["kind"] == kind]
     print("ready to mark done (a PR is open, every criterion checked; crew-task.py mark-done closes it):")
     for r in of_kind("done"):
-        print(f"  {name(r)}\tpr={r.prs[-1]}\tdir={r.task}")
+        tree = recorded_worktree(r)
+        print(f"  {name(r)}\tpr={r.prs[-1]}\tdir={r.task}" + (f"\troot={tree}" if tree else ""))
     print("PR open, not closable (fix the reason, then crew-task.py mark-done):")
     for r in of_kind("pr-open"):
         print(f"  {name(r)}\tpr={r.prs[-1]}\t{'; '.join(done_blockers(r))}")

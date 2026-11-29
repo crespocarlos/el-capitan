@@ -189,6 +189,28 @@ def test_add_cite_and_journal_round_trip(tmp: Path) -> None:
           and "warning: memory unavailable" in warned.stderr, (plain.returncode, warned.stdout, warned.stderr))
 
 
+def test_cite_resolves_a_repo_scoped_unit_in_root_not_the_process_cwd(tmp: Path) -> None:
+    """The MCP server runs wherever the session started: a cite from another repository's directory finds the unit
+    in the scope of `root`, and the same cite with that other repository as root does not."""
+    from cli_runner import run as cli
+
+    env = {"CREW_MEMORY_DIR": str(tmp / "memory"), "HOME": str(tmp), "GIT_CONFIG_GLOBAL": os.devnull}
+    for name in ("widgets", "other"):
+        subprocess.run(["git", "init", "-q", str(tmp / name)], check=True)
+        subprocess.run(["git", "-C", str(tmp / name), "remote", "add", "origin", f"https://github.com/acme/{name}.git"], check=True)
+    tool = MEM.with_name("crew_tool.py")
+    cli(MEM, "init", env=env, cwd=tmp)
+    added = cli(tool, "mem-write", "--type", "procedure", "--scope", "widgets", "--title", "Widgets rule", "--body", "A widgets rule.\n", "--evidence", "x",
+                "--json", env=env, cwd=tmp)
+    check("the unit is written in the widgets scope", added.returncode == 0, (added.stdout, added.stderr))
+    ident = json.loads(added.stdout)["data"]["id"]
+    elsewhere = cli(tool, "mem-cite", "--root", str(tmp / "other"), "--ids", ident, "--outcome", "helped", env=env, cwd=tmp / "widgets")
+    check("root names another repository: the repo-scoped id is unknown there", elsewhere.returncode != 0, elsewhere.stdout)
+    cited = cli(tool, "mem-cite", "--root", str(tmp / "widgets"), "--ids", ident, "--outcome", "helped", env=env, cwd=tmp / "other")
+    check("root names the unit's repository: cited, whatever the cwd", cited.returncode == 0
+          and "helped: 1" in next((tmp / "memory" / "repos" / "widgets").glob("*.md")).read_text(), (cited.stdout, cited.stderr))
+
+
 def unit_text(ident: str, scope: str = "global", unit_type: str = "procedure", status: str = "active") -> str:
     return (f"---\nid: {ident}\ntype: {unit_type}\nscope: {scope}\ntitle: Title {ident}\nstatus: {status}\n"
             f"created: 2026-01-01\nmodified: 2026-01-01\nevidence: [x]\n---\nBody of {ident}.\n")
@@ -283,9 +305,9 @@ def test_repo_key(case: str, url: str | None, expected: str, tmp: Path, monkeypa
     if url:
         subprocess.run(["git", "-C", str(checkout), "remote", "add", "origin", url], check=True)
     monkeypatch.chdir(checkout)
-    check(f"{case}: key is {expected}", memory_paths.repo_key() == expected, memory_paths.repo_key())
+    check(f"{case}: key is {expected}", memory_paths.repo_key(checkout) == expected, memory_paths.repo_key(checkout))
     if url:
-        named = task_repo_facts.Facts().repo_name
+        named = task_repo_facts.Facts(checkout).repo_name
         check(f"{case}: repo-facts' repo_name is the same {expected}", named == expected, named)
 
 

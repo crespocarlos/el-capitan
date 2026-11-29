@@ -53,10 +53,14 @@ shows the line until the next stage writes its own transition.
 
 ## The worker prompt
 
-`crew_task_prepare` returns it in `prompts`: the unchecked tasks with their verify lines, `TASK_DIR`,
-`WORK_DIR`, `RECALLED_PATTERNS`, `TASK_RANGE`, and the guidance for the files they name, ranked for a
-builder. The `crew-builder` agent definition owns the rules, the report shape and the verification
-commands, so the prompt carries none of them. Its first line is `crew-task: <TASK_DIR>`: the
+`crew_task_prepare` writes it to `$TASK_DIR/artifacts/builder-<range>.prompt.md` and returns in
+`prompts` the dispatch to send: its header lines and the file's path, which the builder reads. The
+file holds the unchecked tasks with their verify lines, `TASK_DIR`, `WORK_DIR`, `RECALLED_PATTERNS`,
+`TASK_RANGE`, and the guidance for the files they name, ranked for a builder. With `tasks` (ids such
+as `T4.6`, the tasks of one PR) it holds only those and a `SCOPE:` line naming them, as the run's one
+batch, and no `TASK_RANGE`; a scope holding part of an atomic group is refused. The `crew-builder` agent
+definition owns the rules, the report shape and the verification commands, so the prompt carries
+none of them. Its first line is `crew-task: <TASK_DIR>`: the
 subagent-stop hook appends the worker's `agent_end` METRIC to that task and saves the builder's reply
 as that task's `REPORT.md`. A `TASK_RANGE: <first>-<last>` line right under it makes the reply a part
 report, and `TASK_RANGE: <first>-<last> final` both the part report and `REPORT.md`.

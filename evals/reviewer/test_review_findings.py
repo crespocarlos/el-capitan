@@ -332,7 +332,8 @@ def test_persist_pr_mode_accepts_head_absent_from_local_repo(tmp: Path) -> None:
     persist(review_dir, report, mode="pr", head=absent, personas=["adversarial"])
     assert f"Reviewed at: {absent}" in (task / "REVIEW.md").read_text()
     # Non-PR modes still reject a SHA the local repository cannot resolve.
-    assert "is not a commit" in refused(review_dir, report, no_findings(tmp), mode="self", head=absent, personas=["adversarial"])
+    checkout = str(Path(__file__).resolve().parents[2])
+    assert "is not a commit" in refused(review_dir, report, no_findings(tmp), mode="self", head=absent, personas=["adversarial"], root=checkout)
 
 
 def test_persist_pr_mode_requires_a_head_sha(tmp: Path) -> None:

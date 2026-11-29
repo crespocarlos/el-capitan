@@ -9,6 +9,7 @@ verbs `crew-tool.py mem-write` and `mem-recall`; `context --mode session` stays 
 import argparse
 import sqlite3
 import sys
+from pathlib import Path
 
 from crew.core.memory.memory_add import cite, listing, show, supersede
 from crew.core.memory.memory_claude import import_claude
@@ -105,6 +106,7 @@ def add_journal_parsers(commands) -> None:
 
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Typed, repo-scoped memory: units, search, journal.")
+    parser.add_argument("--root", type=Path, default=Path.cwd(), help="the checkout whose repository is the default scope (default: the cwd)")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="create the store and index")
     add_read_parsers(commands)

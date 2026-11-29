@@ -9,12 +9,11 @@ from __future__ import annotations
 
 import json
 import os
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from crew.lib.cli import in_checkout
+from crew.lib.cli import checkout_root
 from crew.lib.errors import ToolError
 
 
@@ -83,8 +82,8 @@ def task_context(root: str, task_dir: str = "", branch: str = "", remote: str = 
         found = identity(Path(directory).expanduser())
     else:
         try:
-            with nullcontext() if remote and branch else in_checkout(root):
-                remote, branch = resolve_context(remote, branch)
+            if not (remote and branch):
+                remote, branch = resolve_context(checkout_root(root), remote, branch)
         except ResolverUnavailable as error:
             raise ToolError("unresolved", str(error), "resolve", "check out a branch with an origin remote, or pass --task-dir", 2) from error
         matches = matching_tasks(remote, branch)
@@ -145,8 +144,7 @@ def task_list(root: str, repo: str = "", status: list[str] | None = None, all: b
     if not tasks_dir.is_dir():  # "no tasks" must not be read from a store that is not there
         raise ToolError("unavailable", f"no tasks directory {tasks_dir}", "tasks", "run install.sh", 2)
     try:
-        with in_checkout(root):
-            repos = repo_filter(repo or None)
+        repos = repo_filter(repo or None, checkout_root(root))
         rows = select(load_rows(tasks_dir), repos, status)
     except ConfigError as error:
         raise ToolError("config", str(error), "scope", "fix ls.repo in ~/.agent/config.json or pass --repo", 2) from error
@@ -199,8 +197,7 @@ def repo_facts(root: str, field: str = "", remote: str = "", network: bool = Fal
     if field and field not in FIELDS:
         raise ToolError("usage", f"no field {field}", "arguments", f"choose from {', '.join(FIELDS)}", 2)
     try:
-        with in_checkout(root):
-            return RepoFacts(**Facts(Path.cwd(), remote, network, files).record((field,) if field else DEFAULT))
+        return RepoFacts(**Facts(checkout_root(root), remote, network, files).record((field,) if field else DEFAULT))
     except NothingToReview as error:
         raise ToolError("nothing_to_review", str(error), "diff", "review an open PR (crew review PR #N) or a spec (crew review spec)") from error
     except GitError as error:
@@ -229,12 +226,11 @@ def guidance(root: str, paths: list[str], kind: str = "builder", full: bool = Fa
 
     if kind not in kinds():
         raise ToolError("usage", f"unknown kind {kind}", "arguments", f"choose from {', '.join(kinds())}", 2)
-    with in_checkout(root):
-        checkout = Path.cwd()
-        record = collect(checkout, [Path(path) for path in paths])
-        if all("error" in target for target in record["targets"]):
-            raise ToolError("unresolved", "no target resolved", "paths", "pass paths inside the checkout")
-        relative = [os.path.relpath(Path(path).resolve(), checkout) for path in paths]
+    checkout = checkout_root(root)
+    record = collect(checkout, [Path(path) for path in paths])
+    if all("error" in target for target in record["targets"]):
+        raise ToolError("unresolved", "no target resolved", "paths", "pass paths inside the checkout")
+    relative = [os.path.relpath((checkout / path).resolve(), checkout) for path in paths]
     if full:
         return Guidance(record["files"])
     files, note = narrow(kind, record["files"], relative)
@@ -256,20 +252,19 @@ def task_transition(
     Args:
         move: approve, implement, done or block
         branch: implement: the branch being implemented
-        root: implement and done: the implementation checkout (default: the current one)
+        root: implement (required) and done: the implementation checkout (done's default: the task's recorded worktree)
         pr_url: done: the PR
         reason: block: what the task waits on
     """
     from crew.core.task.task_gates import mark_approved, mark_done, mark_implementing
     from crew.core.task.task_lock import blocked
 
-    checkout = Path(root) if root else None
     if move == "approve":
         return Done(mark_approved(task_dir))
     if move == "implement":
-        return Done(mark_implementing(task_dir, branch, checkout))
+        return Done(mark_implementing(task_dir, branch, checkout_root(root)))
     if move == "done":
-        return Done(mark_done(task_dir, pr_url, root=checkout))
+        return Done(mark_done(task_dir, pr_url, root=checkout_root(root) if root else None))
     return Done(blocked(task_dir, reason))
 
 
@@ -320,8 +315,9 @@ def task_prepare(
     slug: str = "",
     bug: bool = False,
     paths: list[str] | None = None,
+    tasks: list[str] | None = None,
 ) -> Prepared:
-    """A stage's setup in one call: the worker's checkout and prompts (implement), or a new task and its explorer prompt (spec).
+    """A stage's setup in one call: the worker's checkout and dispatches (implement), or a new task and its explorer prompt (spec).
 
     Args:
         stage: implement or spec
@@ -332,6 +328,7 @@ def task_prepare(
         slug: spec: lowercase, hyphens
         bug: spec: the bug template
         paths: spec: files the request names
+        tasks: implement: only these open task ids (`T4.6`), as one batch whose report is final (default: every open task)
     """
     from crew.core.task.task_prepare import prepare_implement
     from crew.core.task.task_prepare_spec import prepare_spec
@@ -340,8 +337,8 @@ def task_prepare(
         raise ToolError("usage", "spec needs --slug", "arguments", exit=2)
     if stage == "implement" and not task_dir:
         raise ToolError("usage", "implement needs TASK_DIR", "arguments", exit=2)
-    with in_checkout(root):
-        return prepare_spec(slug, bug, paths) if stage == "spec" else prepare_implement(Path(task_dir), where, branch)
+    top = checkout_root(root)
+    return prepare_spec(top, slug, bug, paths) if stage == "spec" else prepare_implement(top, Path(task_dir), where, branch, tasks)
 
 
 @dataclass
@@ -370,7 +367,7 @@ def task_lock(action: Literal["write", "remove"], tree: Path, task: str) -> Lock
     return Locked(str(tree / LOCK_NAME), False)
 
 
-def task_ship(title: str, body_file: Path, base: str, repo: str, task_dir: str = "", phase: bool = False, attribution: str = "") -> Shipped:
+def task_ship(title: str, body_file: Path, base: str, repo: str, task_dir: str = "", phase: bool = False, attribution: str = "", root: str = "") -> Shipped:
     """After the owner's go: commit (after the credential scan), merge the base, re-test, push, open a draft PR, mark done.
 
     Args:
@@ -378,12 +375,13 @@ def task_ship(title: str, body_file: Path, base: str, repo: str, task_dir: str =
         body_file: the PR description
         base: the base branch approved at Gate 2
         repo: the owner/repo the PR targets, approved at Gate 2
-        task_dir: the task (default: none: ship the current checkout's branch, no mark-done)
+        task_dir: the task, shipped from its recorded worktree (default: none: ship the branch of `root`, no mark-done)
         phase: one PR of a program: record the PR, keep IMPLEMENTING
         attribution: the commit's trailer line
+        root: with no task_dir: the checkout to ship
     """
     from crew.core.task.task_ship import ship_task
 
     if phase and not task_dir:
         raise ToolError("usage", "--phase needs TASK_DIR", "arguments", exit=2)
-    return ship_task(Path(task_dir) if task_dir else None, title, body_file, base, repo, attribution, phase)
+    return ship_task(Path(task_dir) if task_dir else None, title, body_file, base, repo, attribution, phase, checkout_root(root) if root else None)

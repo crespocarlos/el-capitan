@@ -49,8 +49,8 @@ def tokens(value: str) -> list[str]:
     return re.findall(r"[a-z0-9]{2,}", value.lower())
 
 
-def repo_key(directory: Path | None = None) -> str:
-    """The repository scope of `directory` (default: the cwd): the upstream (or origin) repository's bare name.
+def repo_key(directory: Path) -> str:
+    """The repository scope of the checkout `directory`: the upstream (or origin) repository's bare name.
 
     A fork's `upstream` wins over `origin`; a local-path or file:// remote gives its last path
     segment (`lib.git.repo_name_from_url`), so existing scopes keep their key. Git failing is not an
@@ -59,7 +59,7 @@ def repo_key(directory: Path | None = None) -> str:
     try:
         top = toplevel(directory)
     except GitError:
-        return (directory or Path.cwd()).name
+        return directory.resolve().name
     for remote_name in ["upstream", "origin", *remotes(top)]:
         url = remote_url(top, remote_name)
         if not url:
@@ -97,7 +97,7 @@ def scope_from_path(path: Path) -> str:
         return "global"
     if len(relative.parts) >= 2 and relative.parts[0] in {"repos", "observations"}:
         return relative.parts[1]
-    return repo_key()
+    raise ValueError(f"{path} names no scope: it is under neither global/, repos/ nor observations/")
 
 
 def source_files() -> Iterator[Path]:
