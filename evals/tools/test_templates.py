@@ -36,8 +36,8 @@ def test_every_template_takes_exactly_its_callers_fields() -> None:
 
 
 def test_an_undefined_field_raises_key_error() -> None:
-    with pytest.raises(KeyError, match="heading"):
-        fill("crew.core.review.assemble_inputs", "prior-round.md", round="r1", findings="- f")
+    with pytest.raises(KeyError, match="findings"):
+        fill("crew.core.review.assemble_inputs", "prior-round.md", round="r1")
 
 
 def test_a_literal_dollar_renders_verbatim() -> None:

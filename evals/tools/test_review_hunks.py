@@ -16,6 +16,8 @@ import pytest
 
 from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
 
+RENDERED = Path(__file__).resolve().parent / "fixtures" / "render"  # outputs pinned byte for byte
+
 SIMPLE = """diff --git a/src/a.ts b/src/a.ts
 index 1111111..2222222 100644
 --- a/src/a.ts
@@ -98,17 +100,10 @@ def test_hunk_bodies_carry_line_numbers_and_order(tmp: Path) -> None:
     assert first["lines"][1]["o"] == 11 and first["lines"][3]["n"] == 12
 
 
-def test_markdown_indexes_every_hunk(tmp: Path) -> None:
-    text = parse(MIXED, tmp)["md"]
-    assert "# Hunk index (5 hunks in 4 files)" in text
-    assert "- `src/a.ts`: h1 @10(+2/-1), h2 @41(+1/-1)" in text
-    # A binary file is called out by status, not mislabeled as generated.
-    assert "- `img/logo.png` [binary]: h4 @0(+0/-0)" in text
-    assert "### h4 — (binary file)" in text
-    assert "### h5 — (renamed, no content change)" in text
-    assert "## FILE new/name.ts (renamed from old/name.ts)" in text
-    for hunk_id in ("h1", "h2", "h3", "h4", "h5"):
-        assert f"### {hunk_id} —" in text, hunk_id
+def test_markdown_indexes_every_hunk_byte_for_byte(tmp: Path) -> None:
+    """`hunks.md` as committed: every hunk indexed and headed, a binary file called out by status, and the gaps the
+    layer-mapping pass reads (one blank line between a file's hunks, two before each file)."""
+    assert parse(MIXED + GENERATED, tmp)["md"] == (RENDERED / "hunks.md").read_text()
 
 
 def test_generated_file_is_flagged(tmp: Path) -> None:

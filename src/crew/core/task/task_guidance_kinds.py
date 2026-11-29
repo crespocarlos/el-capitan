@@ -11,8 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from crew.lib.markdown import Section, heading_words, sections
-from crew.lib.markdown import render as render_document
+from crew.lib.markdown import Section, headed, render_joined, render_round_trip, sections
 
 # A topic is a set of heading words, matched at a word start and case-insensitively.
 TOPICS = {
@@ -56,9 +55,8 @@ def topics_for(kind: str, paths: list[str] | None = None) -> tuple[str, ...]:
 
 def split(content: str, level: int = 2) -> tuple[str, list[tuple[str, str]]]:
     """`(text before the first heading of `level`, [(heading words, section text)])`."""
-    parts = sections(content, level)
-    head = parts.pop(0).body if parts and not parts[0].heading else ""
-    return head, [(heading_words(part.heading), render_document([part], separator=None)) for part in parts]
+    head = "".join(part.body for part in sections(content, level) if not part.heading)
+    return head, [(heading, render_round_trip([part])) for heading, part in headed(content, level)]
 
 
 def rank(heading: str, topics: tuple[str, ...]) -> int:
@@ -124,7 +122,10 @@ def narrow(kind: str, files: dict[str, str], paths: list[str] | None = None, sai
     repository-relative paths (changed or task files). Raises KeyError for an unknown kind. `said` are lines the
     caller adds to the note; the note is "" when it has nothing to say."""
     topics, cap = topics_for(kind, paths), KINDS[kind][1]
-    heads = {path: head if found else content for path, content in files.items() for head, found in [split(content)]}
+    heads = {}
+    for path, content in files.items():
+        head, found = split(content)
+        heads[path] = head if found else content
     ranked = sorted(
         (named[0], level, named[1], nearness, path, position, parent, heading, text)
         for nearness, (path, content) in enumerate(reversed(list(files.items())))
@@ -182,10 +183,5 @@ def render(kind: str, files: dict[str, str], paths: list[str] | None = None, sai
     if not files:
         return "", ""
     narrowed, told = narrow(kind, files, paths, said)
-    parts = [
-        Section("", f'<guidance kind="{kind}" cap="{KINDS[kind][1]}">\n'),
-        Section("", f"{told}\n\n" if told else ""),
-        *(Section(from_heading(path), f"{text}\n\n") for path, text in narrowed.items() if text),
-        Section("", "</guidance>\n"),
-    ]
-    return render_document(parts, separator=""), told
+    body = render_joined([Section(from_heading(path), f"{text}\n\n") for path, text in narrowed.items() if text], "")
+    return f'<guidance kind="{kind}" cap="{KINDS[kind][1]}">\n' + (f"{told}\n\n" if told else "") + body + "</guidance>\n", told

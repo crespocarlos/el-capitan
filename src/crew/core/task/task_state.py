@@ -12,6 +12,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cached_property
 from pathlib import Path
 
 from crew.core.task.task_progress import PROGRESS_FILE, Entry, append_transition, issue_url, latest, pr_urls, read_entries
@@ -45,7 +46,6 @@ class TaskState:
     open: int
     done: int
     activity: int = 0  # days since `last_activity`: the AGE `crew ls` shows
-    issue: str = ""  # the GitHub issue URL the spec names (`issue_url`), or ""
     prs: list[str] = field(default_factory=list)  # the PR list, oldest first (`task_progress.pr_urls`)
     recorded: str = ""  # the status crew-task last recorded in PROGRESS.md (`recorded_status`), "" for none
     legacy: bool = True  # no gate-stamped transition yet (`recorded_status`)
@@ -74,6 +74,12 @@ class TaskState:
         """`owner/repo` of the recorded remote, or "" when `.task-id` records none."""
         url = self.meta.get("repo_remote_url")
         return (slug_from_url(url) or "") if isinstance(url, str) else ""
+
+    @cached_property
+    def issue(self) -> str:
+        """The GitHub issue URL the spec names (`issue_url`), or "": read on first use, so a hook that never shows it
+        never parses the spec."""
+        return issue_url(self.text, self.repo)
 
     def to_json(self) -> dict:
         """The record as JSON, in the key order the loader has always produced."""
@@ -178,7 +184,8 @@ ACTIVITY_FILES = ("SPEC.md", PROGRESS_FILE, REVIEW_FILE, "REPORT.md")
 
 
 def unresolved(spec_text: str) -> bool:
-    return bool(UNRESOLVED.search(blank_fences(spec_text)))
+    """A `[NEEDS CLARIFICATION` outside fences; a spec without the marker is never parsed."""
+    return bool(UNRESOLVED.search(spec_text) and UNRESOLVED.search(blank_fences(spec_text)))
 
 
 def spec_branch(spec_text: str) -> str:
@@ -263,7 +270,6 @@ def load(task: Path) -> TaskState:
     record.recorded, record.legacy = recorded_status(entries)
     # A `.task-id` with a missing or empty PROGRESS.md is strict: deleting the record never makes a task lenient.
     record.legacy = record.legacy and not (metadata.exists() and not entries)
-    record.issue = issue_url(text, record.repo)
     return record
 
 

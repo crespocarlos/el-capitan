@@ -25,8 +25,7 @@ from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
 from crew.lib.errors import StepFailed
 from crew.lib.git import GitError, base_ref, fetch_remote, output, run_git
-from crew.lib.markdown import Section, sections
-from crew.lib.markdown import render as render_document
+from crew.lib.markdown import Section, render_joined, sections
 from crew.lib.templates import fill
 
 BATCH, BATCH_OVER = 6, 8
@@ -213,7 +212,7 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], sp
         Section(TASKS_HEADING, "\n".join(block for _, _, block in chosen) + "\n"),
         Section(OWNED_HEADING, "\n".join(owned or ["none"]) + "\n" if scope else ""),
     ]
-    return render_document(parts, separator="\n", lead=False)
+    return render_joined(parts, "\n")
 
 
 def scoped(every: list[Task], notes: list[str], scope: list[str]) -> tuple[list[Task], list[set[str]]]:

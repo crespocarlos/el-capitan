@@ -245,6 +245,41 @@ def test_the_hook_path_loads_no_mcp_stack() -> None:
     assert done.stdout.strip() == "[]", done.stdout
 
 
+def test_a_hook_run_parses_no_markdown_but_the_reply_capture(tmp: Path) -> None:
+    """Run, not just start-up: the session-start reconcile, the stop's usage and record-pr, over a task whose SPEC.md has
+    fences and headings, end with `markdown_it` not in `sys.modules`. The one exception (docs/dependencies.md) is the
+    subagent-stop capture, which validates the reply's `crew-reply` block while the run can still be asked for it."""
+    from cli_runner import launcher
+    from harness_hook import run as hook
+    from test_capture_all_agents import REPORT, claude_transcript
+
+    tracer, log, home = tmp / "tracer", tmp / "loaded.log", tmp / "home"
+    tracer.mkdir()
+    (tracer / "sitecustomize.py").write_text(
+        "import atexit, os, sys\n"
+        "atexit.register(lambda: 'markdown_it' in sys.modules and open(os.environ['MDIT_LOG'], 'a').write(sys.argv[1] + '\\n'))\n")
+    (home / ".agent" / "bin").mkdir(parents=True)
+    for name in ("crew-review-findings.py", "crew-task.py"):
+        (home / ".agent" / "bin" / name).symlink_to(launcher(name))
+    task = home / ".agent" / "tasks" / "T"
+    task.mkdir(parents=True)
+    (task / "SPEC.md").write_text("# Spec: t\n\nIssue: #1\n\n## Status\nIMPLEMENTING\n\n## Tasks\n\n- [ ] a\n  ```bash\n  ls\n  ```\n\n"
+                                  "```\n## not a heading\n```\n\n## Tests\n\n- [ ] b\n", encoding="utf-8")
+    (task / "gates.json").write_text(json.dumps({"schema_version": 1, "gates": [{"name": "test", "exit": 0}]}), encoding="utf-8")
+    transcript = claude_transcript(tmp / "agent.jsonl", f"crew-task: {task}\n\nImplement.", REPORT)
+    payloads = [
+        {"hook_event_name": "SessionStart", "session_id": "s"},
+        {"hook_event_name": "Stop", "session_id": "s", "transcript_path": str(transcript)},
+        {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "gh pr create --fill"},
+         "tool_response": {"stdout": "https://github.com/o/r/pull/9", "stderr": ""}},
+        {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": "crew-builder", "agent_transcript_path": str(transcript)},
+    ]
+    for payload in payloads:
+        assert hook(home, payload, env={"PYTHONPATH": str(tracer), "MDIT_LOG": str(log)}, cwd=tmp).returncode == 0
+    assert (task / "REPORT.md").is_file()
+    assert log.read_text(encoding="utf-8").split() == ["capture"]
+
+
 def test_no_verb_offers_an_owner_only_move() -> None:
     from crew.core.task.api import task_transition
 
