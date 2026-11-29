@@ -1,9 +1,9 @@
 """The repo-specific writing standard for prompt files: rules, agents, skills, references, guides.
 
 Vale (`.vale.ini`) owns the generic prose rules. Here, with frontmatter and fenced code masked: history
-narration, a 12-word passage shared by two files, the one glossary, Elastic-only identifiers outside
-an opt-in section, an undefined `$PLACEHOLDER`, and a journal write or draft import instructed
-anywhere but the closing confirmation, the resolver and the memory commands' own files.
+narration, a 12-word passage shared by two files, a contract phrase outside its owner, the one glossary,
+Elastic-only identifiers outside an opt-in section, an undefined `$PLACEHOLDER`, and a journal write or
+draft import instructed anywhere but the closing confirmation, the resolver and the memory commands.
 """
 
 from __future__ import annotations
@@ -46,6 +46,22 @@ MEMORY_WRITERS = (
     "rules/memory-capture.mdc",
     "src/crew/AGENTS.md",
     ".claude/hooks/spec-status-reconcile.sh",
+)
+REVIEWER_CONTRACT = ".cursor/agents/references/reviewer-contract.md"
+CRITIC_CONTRACT = ".cursor/agents/references/critic-contract.md"
+# (contract, owned phrase, the files that may state it): any other prompt file links the owner instead.
+OWNED_PHRASES = (
+    ("the no-reply retry", re.compile(r"(?i)\bdeliver\s+now\b|\bresumed\s+once\b"), (f"{SKILLS}/crew-dispatch/SKILL.md",)),
+    ("zero findings", re.compile(r"(?i)\bis\s+a\s+valid\s+outcome\b|\bzero\s+findings\b"), (REVIEWER_CONTRACT, CRITIC_CONTRACT)),
+    ("the failure scenario", re.compile(r"(?i)\binputs\s+→\s+wrong\s+outcome\b"), (REVIEWER_CONTRACT, CRITIC_CONTRACT)),
+    ("the confidence scale", re.compile(r"(?i)\bconfidence\b[^.]{0,60}\b1-5\s+scale\b"), (REVIEWER_CONTRACT,)),
+    ("the critic shape", re.compile(r"(?i)\bat\s+most\s+5\s+findings\b|`proceed`\s+\(nothing\s+critical"), (CRITIC_CONTRACT,)),
+    ("the memory import", re.compile(r"(?i)\bnever\s+the\s+whole\s+inbox\b"), ("rules/memory-capture.mdc",)),
+)
+PROMPT_AUTHORING_LOAD = "load the `prompt-authoring` skill before writing or editing a prompt file"
+# An instruction to load the skill; it passes only when its full phrase is `PROMPT_AUTHORING_LOAD`.
+PROMPT_AUTHORING_INSTRUCTION = re.compile(
+    r"(?i)\b(?:load|use|invoke|read)\s+the\s+`prompt-authoring`\s+skill\b|`prompt-authoring`\s+skill(?=\s+(?:for|first|when|before)\b)"
 )
 
 FENCE = re.compile(r"[ \t]*(`{3,}|~{3,})(.*)")
@@ -90,7 +106,7 @@ def lint_style(root: Path) -> Findings:
     texts = {rel(root, path): path.read_text(encoding="utf-8", errors="replace") for path in prompt_files(root)}
     for name, text in texts.items():
         found += narration(name, mask(text)) + vendor_terms(name, text)
-        found += placeholders(name, text) + memory_writes(name, text)
+        found += placeholders(name, text) + memory_writes(name, text) + contract_owners(name, text)
     for hook in sorted((root / ".claude/hooks").glob("*.sh")):
         found += memory_writes(rel(root, hook), hook.read_text(encoding="utf-8", errors="replace"))
     return found + duplicate_passages(texts) + glossary_defined(root, texts)
@@ -176,6 +192,23 @@ def memory_writes(name: str, text: str) -> Findings:
             f"`{m.group(0)}` writes memory; only {CLOSING_OWNER} (build) or the resolver (respond) asks and writes",
         )
         for m in MEMORY_WRITE.finditer(text)
+    ]
+
+
+def contract_owners(name: str, text: str) -> Findings:
+    """An owned contract phrase only in its owner file; the `prompt-authoring` load in one wording."""
+    prose = mask(text, inline=False)
+    found = [
+        (name, line_no(text, m.start()), "single-contract-owner", f"`{m.group(0)}` states {contract}; it lives in {' or '.join(owners)}, link it")
+        for contract, phrase, owners in OWNED_PHRASES
+        if name not in owners
+        for m in phrase.finditer(prose)
+    ]
+    return found + [
+        (name, line_no(text, m.start()), "single-contract-owner", f"say `{PROMPT_AUTHORING_LOAD}`, the one wording")
+        for m in PROMPT_AUTHORING_INSTRUCTION.finditer(prose)
+        # A line wrap or a capital letter is not a second wording.
+        if not " ".join(prose[m.start() : m.start() + 2 * len(PROMPT_AUTHORING_LOAD)].split()).lower().startswith(PROMPT_AUTHORING_LOAD)
     ]
 
 

@@ -126,6 +126,7 @@ RULES: dict[str, tuple[str, str]] = {
     "release-files": ("docs", "release, security, contributing and template files exist; VERSION = manifest"),
     # lint_style: the repo-specific writing standard for prompt files (Vale, .vale.ini, owns the generic prose rules)
     "duplicate-passages": ("style", "no 12-word passage shared by two prompt files outside the allow-list"),
+    "single-contract-owner": ("style", "an owned contract phrase only in its owner file; the prompt-authoring load in one wording"),
     "glossary-terms": ("style", "one glossary in src/crew/AGENTS.md defining the core terms"),
     "vendor-tools-scoped": ("style", "Elastic-only ids only in Kibana prompts, personal rules or an (opt-in) section"),
     "undefined-placeholder": ("style", "a $PLACEHOLDER in an agent or skill is defined before use"),
