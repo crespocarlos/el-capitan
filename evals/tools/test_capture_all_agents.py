@@ -621,7 +621,7 @@ VALID = {
     "reviewer-layers": {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "reviewFocus": "f", "hunks": ["h1"]}]},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
     "crew-builder": {"schema_version": 1, "tasks": {"passed": 1, "total": 1}, "gates": [{"name": "test", "exit": 0}], "unverified_claims": []},
-    "crew-pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "threads": [
+    "crew-pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "run": "resolve o/r#1@x", "threads": [
         {"thread_id": "T1", "comment_id": 11, "file": "a.py:2", "reviewer": "@r", "verdict": "reject", "confidence": 4, "reply": "No."}]},
 }
 INVALID = {
@@ -653,3 +653,11 @@ def test_one_validator_per_kind_parses_a_valid_block_and_names_a_broken_one(agen
         parse(cases["invalid"], agent)
     with pytest.raises(ReplyError, match="has no field 'score'"):
         parse(block("Prose.", {**VALID[agent], "score": 1}), agent)
+
+
+def test_a_resolve_plan_without_its_run_is_refused() -> None:
+    """The plan's `run` is the run each thread call ends; a block that drops it fails rather than ending another run."""
+    assert parse(block("Prose.", VALID["crew-pr-resolver"]), "crew-pr-resolver").run == "resolve o/r#1@x"  # type: ignore[attr-defined]
+    without = {key: value for key, value in VALID["crew-pr-resolver"].items() if key != "run"}
+    with pytest.raises(ReplyError, match=r"\.run is missing"):
+        parse(block("Prose.", without), "crew-pr-resolver")

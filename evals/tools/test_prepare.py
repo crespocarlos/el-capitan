@@ -22,6 +22,7 @@ from task_fixture import record_status
 from crew.core.review.review_flow import cap, head_excerpts
 from crew.core.review.review_vocabulary import DISPOSITION, MAX_FINDINGS, Label
 from crew.lib.errors import ToolError
+from crew.lib.runs import read_runs
 
 ROOT = Path(__file__).resolve().parents[2]
 FINDINGS = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
@@ -245,6 +246,8 @@ def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Pat
     assert done["ok"] and done["data"]["status"] == "done" and done["data"]["verdict"] == "PASS", done
     ledger = [json.loads(line) for line in runs_ledger.read_text().splitlines()]
     assert (ledger[0]["target"], ledger[-1]["report"]) == ("widgets", str(review.resolve() / "REVIEW.md")), ledger
+    run = read_runs()[0]
+    assert set(run.steps) == set(run.completed) == set(lenses), "dispatch ledgers the lenses it sent, finish the answered ones"
 
 
 def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_directory(tmp: Path) -> None:
@@ -373,6 +376,7 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
 
     assert report_names(task_range_of(only)) == ["REPORT.md"] and "\nSCOPE: T2 T9\n" in scoped, "a scoped run's report is final"
     assert "T2: step 2" in scoped and "T9: step 9" in scoped and "T3: step 3" not in scoped, scoped
+    assert '"event":"implement_start","tasks":"T2,T9"' in (task / "PROGRESS.md").read_text(), "the stage records the tasks it covers"
     unknown = implement(task, "--tasks", "T0", "T42")
     assert unknown.returncode == 2 and "no open task T0, T42" in unknown.stderr, unknown.stderr
     split = implement(task, "--tasks", "T7")

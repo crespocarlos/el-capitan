@@ -321,7 +321,8 @@ def prepare_implement(root: Path, task_dir: Path, where: Literal["", "worktree",
         work_dir, branch = place(root, chosen, branch or spec_branch(spec), bool(branch), task_dir)
         step = "mark-implementing"
         mark_implementing(task_dir, branch, work_dir)
-        append_metric(task_dir, "implement_start")
+        dispatched = ",".join(ident for _, chosen_tasks in plan for ident, _, _ in chosen_tasks)
+        append_metric(task_dir, f"implement_start tasks={dispatched}" if dispatched else "implement_start")  # the TUI's `tasks k/n`
         append_metric(task_dir, "stage_start stage=implement")
         step = "baseline"
         baseline = task_dir / "BASELINE.diff"
