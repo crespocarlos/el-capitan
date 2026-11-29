@@ -13,7 +13,7 @@ from pathlib import Path
 
 from crew.core.review.review_models import Finding
 from crew.core.review.review_render import label_with_score
-from crew.core.review.review_vocabulary import ABSENT
+from crew.core.review.review_vocabulary import ABSENT, LAYERS
 from crew.lib.files import atomic_write, read_json_object
 
 MAX_LAYERS = 8
@@ -124,7 +124,7 @@ def parse_map_block(reply: str) -> dict:
 def write_map(review_dir: Path) -> None:
     """`layers.json` from `layers.out.md` (reviewer-layers' captured reply), written only once it covers `hunks.json`;
     without a reply nothing, unless a diff across files has no map yet: ValueError, as for a bad map."""
-    reply = review_dir / "layers.out.md"
+    reply = review_dir / f"{LAYERS}.out.md"
     if not reply.is_file():
         index = review_dir / "hunks.json"
         if index.is_file() and len(read_json_object(index, "hunks")["files"]) > 1 and not (review_dir / "layers.json").is_file():
