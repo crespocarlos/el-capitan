@@ -81,7 +81,7 @@ SEEDED_CLEAN = (
      "def changed(text: str) -> str:\n    return '\\n'.join(line for line in text.splitlines() if line[:3] not in ('+++', '---'))\n"),
     ("the-renderer-itself", "one-renderer", "lib/markdown.py", "\n\ndef seeded(body: str) -> str:\n    return '\\n'.join(['## Tasks', body, '---'])\n"),
 )
-CATALOG = {"schema_version": 1, "tools": [], "modules": [], "assets": [],
+CATALOG = {"schema_version": 2, "tools": [],
            "mcp_servers": {"sourcerer": ["sourcerer_code_search", "sourcerer_code_grep"]},
            "native_tools": ["Bash", "Edit", "Glob", "Grep", "Read", "Write"]}
 READONLY = f"readonly: true\ntools: Read, Grep, Glob{MCP_PLACEHOLDER}\n"
@@ -110,6 +110,15 @@ CLASS_FIXTURES = tuple(row for name, native, readonly, extra in CLASSES for row 
     (f"{name}: inherits with no line", dict([classed(name, None, readonly)]), {}),
     (f"{name}: any tools: line", dict([classed(name, extra, readonly)]), {"agents-inherit-tools": 1}),
 )))
+
+
+def cataloged(entry: dict, launcher: bool = True) -> dict[str, str]:
+    """A catalog of one entry, its module under `dir`, and its pyproject launcher unless `launcher` is False."""
+    module = f"src/crew/{entry['dir']}/{entry['name'].replace('-', '_')}"
+    target = f"crew.{entry['dir']}.{entry['name'][:-3].replace('-', '_')}:main"
+    scripts = f'"{entry["name"]}" = "{target}"\n' if launcher else ""
+    return {"src/crew/tools.json": json.dumps({**CATALOG, "tools": [entry]}), module: "def main() -> int:\n    return 0\n",
+            "pyproject.toml": f'[project]\nname = "x"\n\n[project.scripts]\n{scripts}'}
 
 
 SKILL = ".cursor/skills/{}/SKILL.md"
@@ -152,8 +161,15 @@ FIXTURES = (
     ("a broken frontmatter is its own finding, not a missing flag",
      {".cursor/agents/reviewer-broken.md": "---\nname: reviewer-broken\ndescription: \"Fixture agent.\"\nBody.\n"}, {"invalid-agent-frontmatter": 1}),
     ("an unprefixed command", {"src/crew/tools/task-progress.py": "#!/usr/bin/env python3\n", "src/crew/tools.json": json.dumps({**CATALOG, "tools": [
-        {"name": "task-progress.py", "dir": "tools", "audience": "agent", "kind": "command", "category": "task", "owner": "crew-orchestrator", "help": "argparse", "smoke": "--help"}]})},
-     {"command-name": 1}),
+        {"name": "task-progress.py", "dir": "tools"}]})},
+     {"command-name": 1, "cataloged-tool-unavailable": 1}),
+    ("a retired catalog field", {"src/crew/tools.json": json.dumps({**CATALOG, "tools": [{"name": "crew-old.py", "dir": "tools", "kind": "command"}]})},
+     {"invalid-tool-catalog": 1, "cataloged-tool-unavailable": 1}),
+    ("a cataloged command with its module and launcher", cataloged({"name": "crew-x.py", "dir": "tools"}), {}),
+    ("an entry point the catalog does not list", {"src/crew/tools/crew_x.py": "def main() -> int:\n    return 0\n"}, {"uncataloged-tool": 1}),
+    ("a command filed under lib", cataloged({"name": "crew-x.py", "dir": "lib"}), {"invalid-tool-catalog": 1}),
+    ("a command with no pyproject launcher", cataloged({"name": "crew-x.py", "dir": "tools"}, launcher=False), {"cataloged-tool-unavailable": 1}),
+    ("a non-string agent_shell", cataloged({"name": "crew-x.py", "dir": "tools", "agent_shell": 1}), {"invalid-tool-catalog": 1}),
     ("removed forms in the settings, the hook contract and three removed paths",
      {".claude/settings.json": '{"hooks": {"SessionEnd": [{"command": "bash ~/.claude/hooks/session-event.sh end"}]}}\n',
       ".claude/hooks/contract.json": '{"rules": [{"name": "x", "run": "crew-prune.py --tasks-dir x", "timeout": 10}]}\n',
@@ -188,7 +204,7 @@ FIXTURES = (
      {SKILL.format("a"): "Run `~/.agent/bin/crew-task.py ship`, then `crew_task_ship`, not `crew_gone`. See [x](../b/references/x.md) "
       "and `~/.cursor/skills/b/SKILL.md`.\n\nThen read `adversarial.out.md`.\n",
       "src/crew/tools/crew_tool.py": '    "task-ship": ("crew.core.task.api:task_ship", "ops"),\n'},
-     {"tools-not-scripts": 2, "unknown-tool": 1, "harness-path": 2, "foreign-reference": 1, "crew-file-read": 1}),
+     {"tools-not-scripts": 2, "unknown-tool": 1, "harness-path": 2, "foreign-reference": 1, "crew-file-read": 1, "uncataloged-tool": 1}),
     ("a journal write or draft import outside the closing confirmation, the resolver and the memory commands",
      {SKILL.format("a"): "Then save a journal entry: `crew_mem_journal(title=x)`.\n", ".claude/hooks/stop.sh": "crew_mem_inbox(action=\"import\")\n",
       ".cursor/skills/crew-open-pr/references/closing-confirmation.md": "Call `crew_mem_journal`.\n",
@@ -212,6 +228,7 @@ FIXTURES = (
 )
 FIXTURE_RULES = {"mcp-tool-unknown", "tool-id-unknown", "missing-readonly", "unexpected-readonly", "persona-turn-budget", "pipe-read-eof",
                  "agents-inherit-tools", "invalid-agent-frontmatter", "invalid-tool-catalog", "command-name", "removed-command-form",
+                 "uncataloged-tool", "cataloged-tool-unavailable",
                  "no-incident-narration", "duplicate-passages", "single-contract-owner", "glossary-terms",
                  "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first"}
 ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew review` | crew-review |\n| `crew commit` | crew-commit |\n"
@@ -348,7 +365,7 @@ def test_tracked_state(tmp: Path) -> None:
 
 
 def command_entry(name: str, **extra: object) -> dict:
-    return {"name": name, "dir": "task", "kind": "command", "category": "task", "owner": "repository", "help": "argparse", "smoke": "--help", **extra}
+    return {"name": name, "dir": "scripts", **extra}
 
 
 DOCS_ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew commit` | crew-commit |\n| `crew doctor` | `crew-doctor`, the owner's terminal command |\n"
@@ -403,9 +420,7 @@ def test_readme_blocks_and_release_files(case: str, changes: dict[str, str | Non
     assert {rule: counts[rule] for rule in DOCS_RULES} == {rule: expected.get(rule, 0) for rule in DOCS_RULES}, dict(counts)
 
 
-PRUNE_CATALOG = {**CATALOG, "tools": [command_entry(name) for name in ("crew-called.py", "crew-tested.py", "crew-orphan.py")],
-                 "modules": [{"name": "helper_module.py", "dir": "task", "kind": "module", "category": "task", "owner": "repository",
-                              "help": "imported", "smoke": "imported"}]}
+PRUNE_CATALOG = {**CATALOG, "tools": [command_entry(name) for name in ("crew-called.py", "crew-tested.py", "crew-orphan.py")]}
 PRUNE_ROOT = {
     "src/crew/tools.json": json.dumps(PRUNE_CATALOG), "src/crew/task/helper_module.py": '"""Imported, never invoked."""\n',
     **{f"src/crew/task/{name}": f'#!/usr/bin/env python3\n"""{name} does a thing."""\n' for name in ("crew-called.py", "crew-tested.py", "crew-orphan.py")},

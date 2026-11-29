@@ -107,7 +107,7 @@ def instruction_files(home: Path) -> list[Path]:
     """The files the blocks go into: `TARGETS` only.
 
     Another config dir gets no block: Claude Code reads the user CLAUDE.md from ~/.claude even with
-    `CLAUDE_CONFIG_DIR` set (TOOLS.md "Claude config dirs"), so a second copy could load every rule twice.
+    `CLAUDE_CONFIG_DIR` set, whatever its docs say, so a second copy could load every rule twice.
     """
     return [home / target for target in TARGETS]
 
