@@ -49,7 +49,7 @@ each entry records the `dir` it lives in and what it is. `crew-lint.py` validate
 | `core/memory/` | — | `memory_paths.py`, `memory_frontmatter.py`, `memory_store.py`, `memory_add.py`, `memory_search.py`, `memory_journal.py`, `memory_inbox.py`, `memory_maintenance.py`, `memory_transfer.py`, `memory_claude.py` | — | Durable units and immutable observations, and the import of Claude Code auto-memory |
 | `harness/` | `crew-hook.py` | `adapters.py`, `claude_code.py`, `cursor.py`, `cursor_cli.py`, `codex.py`, `harness_install.py` | `claude-code.json`, `cursor.json`, `cursor-cli.json`, `codex.json` | The one hook entry point, a manifest and an adapter (`render`, `normalize`, `encode`) per harness, and the writer install and doctor share |
 | `lib/` | — | `errors.py`, `files.py`, `git.py`, `git_config.py`, `gh_reads.py`, `reply_marker.py`, `claude_plugins.py`, `cli.py`, `clock.py`, `output.py`, `next_steps.py`, `markdown.py`, `runs.py` | — | Shared helpers: one atomic write, JSON and setting read, one git/gh runner and owner/repo parser, one UTC stamp, the CLI and output contracts, the runs ledger |
-| `tui/` | — | `crew_tui.py`, `tui_app.py`, `tui_model.py`, `tui_views.py`, `tui_moves.py`, `tui_github.py`, `tui_widgets.py` | — | The dashboard (`uv run --group tui python -m crew.tui.crew_tui`), not installed |
+| `tui/` | — | `crew_tui.py`, `tui_app.py`, `tui_model.py`, `tui_views.py`, `tui_runs.py`, `tui_moves.py`, `tui_github.py`, `tui_widgets.py` | — | The dashboard (`uv run --group tui python -m crew.tui.crew_tui`), not installed |
 | root | — | — | `tools.json`, `TOOLS.md` | The catalog |
 
 The table is grouped by `kind`, which is what the manifest declares: a row's Commands column is
