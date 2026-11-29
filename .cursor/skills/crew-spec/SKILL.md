@@ -51,6 +51,8 @@ It creates `TASK_DIR` (`work_dir`) under a fresh UUID, recalls memory, and retur
 explorer prompt in `prompts`. A `usage` error on `questions` made no task: call again with the
 questions fixed. A `refused` error is no `origin` remote or no branch; a `failed` one names its step.
 
+Load the `crew-dispatch` skill before dispatching the explorer or critics (Steps 2 and 4).
+
 ### Step 2: Explore the codebase
 
 Delegate exploration to the `specwriter-explorer` subagent to preserve context; do not read codebase
@@ -107,8 +109,7 @@ granularity, split lines, builder compatibility, path clarity, verify lines, AC 
    verbatim, in parallel, as a background subagent of that agent type.
 2. **Collect findings** with `crew_spec_agents(task_dir=TASK_DIR, action="replies")` once both stop:
    the latest reply to each marker is the critic's, and its `crew-reply` block's `verdict` is its
-   outcome. A critic in `pending` follows the no-reply rule (one `deliver now` resume); if it still
-   returns nothing, proceed anyway. **A reply without a valid `crew-reply` block is incomplete, not a
+   outcome. A critic in `pending` follows the `crew-dispatch` no-reply rule. **A reply without a valid `crew-reply` block is incomplete, not a
    clean pass:** name the lens and what it could not check; silence and "no findings" differ. A
    criterion about existing code whose behaviour you cannot confirm by reading goes to one
    `reviewer-probe` run, as the `crew-probing` skill says.
