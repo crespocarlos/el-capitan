@@ -143,7 +143,7 @@ def task_list(root: str, repo: str = "", status: list[str] | None = None, all: b
 
     Args:
         root: the checkout `here` means
-        repo: OWNER/NAME, here, or all (default: ls.repo of ~/.agent/config.json, else here)
+        repo: OWNER/NAME, a comma list of names, here, or all (default: ls.repo of ~/.agent/config.json, else here)
         status: only tasks in these states
         all: DONE tasks too
     """
