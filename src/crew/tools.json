@@ -32,7 +32,7 @@
       "audience": "owner",
       "kind": "command",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "argparse",
       "smoke": "--help",
       "output": "json",
@@ -46,7 +46,7 @@
       "audience": "agent",
       "kind": "command",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "argparse",
       "smoke": "--help"
     },
@@ -100,7 +100,7 @@
       "audience": "owner",
       "kind": "command",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "argparse",
       "smoke": "--help",
       "output": "human",
@@ -403,7 +403,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-tool.py guidance, task_verify_sources.py and the prepare modules: repository guidance per path, and `crew-mem.py context` in process",
       "smoke": "imported by crew-tool.py"
     },
@@ -412,7 +412,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-tool.py guidance, assemble_inputs.py and the prepare modules: guidance ranked per agent kind under one cap per kind, with a note naming each section the cap dropped",
       "smoke": "imported by crew-tool.py"
     },
@@ -430,7 +430,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-specwriter",
+      "owner": "crew-spec",
       "help": "imported by crew-tool.py: `task-prepare spec`, crew spec's setup before the explorer in one call",
       "smoke": "imported by crew-tool.py"
     },
@@ -439,7 +439,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py: `prepare`, a review's setup in one call for every mode",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -448,7 +448,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by review_prepare.py and review_pr_reads.py: every changed file of a PR at its head SHA, one GraphQL call per 100 paths",
       "smoke": "imported by crew-tool.py"
     },
@@ -457,7 +457,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by review_prepare.py: the hunk artifacts (hunks.json, hunks.md, hunks.index.md, package.diff)",
       "smoke": "imported by crew-tool.py"
     },
@@ -484,7 +484,7 @@
       "dir": "lib",
       "kind": "module",
       "category": "library",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by review_render.py (the next-step table)",
       "smoke": "imported by review_render.py (the next-step table)"
     },
@@ -511,7 +511,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-tool.py task-context and crew-ls.py: the `## Status` contract, the review location, the typed `## Tests` rule",
       "smoke": "imported by crew-tool.py"
     },
@@ -520,7 +520,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-ls.py and the task-log verb: the status PROGRESS.md records, the [gate] stamp, the transitions task-log refuses",
       "smoke": "imported by crew-tool.py"
     },
@@ -529,7 +529,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-ls.py and crew-task.py: the SPEC record, the status write, reconcile rules, the status migration",
       "smoke": "imported by crew-ls.py and crew-task.py"
     },
@@ -538,7 +538,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-tool.py task-context: task resolution: repo and branch to `.task-id`",
       "smoke": "imported by crew-tool.py"
     },
@@ -547,7 +547,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-ls.py and crew-task.py: rendering task state, the task cells and reconcile",
       "smoke": "imported by crew-ls.py and crew-task.py"
     },
@@ -556,7 +556,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-ls.py and crew-task.py: what `crew ls` and `--report` read: rows, the repo and state filters, stale, BLOCKED and `landed` lines, landing bases, `--watch`",
       "smoke": "imported by crew-ls.py and crew-task.py"
     },
@@ -565,7 +565,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-ls.py: `--report`: tasks opened and closed, verdicts, findings and fixed rate, stage costs and durations, tool failures, the review in numbers per repository (the README's review-numbers block)",
       "smoke": "imported by crew-ls.py"
     },
@@ -574,7 +574,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-task.py and crew-doctor.py: the retention policy of ~/.agent/config.json, `crew-task.py gc`, state sizes",
       "smoke": "imported by crew-task.py"
     },
@@ -583,7 +583,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-task.py: the transition gates: approve, implement, close out",
       "smoke": "imported by crew-task.py"
     },
@@ -592,7 +592,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by review_capture.py and crew-task.py: a subagent run's usage as an `agent_end` METRIC on the task its `crew-task:` line names (Claude Code: the last call's context, per-field sums beside it; Cursor: tokens unknown, its counts), and `usage stop`: a Cursor `stop` payload's raw counts as a `cursor_stop` METRIC",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -601,7 +601,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-ls.py, ls_report.py and the TUI: usage per agent kind and harness, Cursor session tokens read from raw `cursor_stop` lines without counting any twice, and the `crew ls --cost` lines",
       "smoke": "imported by crew-ls.py"
     },
@@ -619,7 +619,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by src/crew/tui/tui_model.py: the new tokens and cache reads of agents still running, read from their transcripts with bounded discovery (fresh transcripts in recently changed subagents dirs, the `crew-task:` first user line) and a per-file cache the caller keeps",
       "smoke": "imported by src/crew/tui/tui_model.py"
     },
@@ -628,7 +628,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-task.py: `record-pr`, the PR hook: the task of a `gh pr create` PR, marked done or given the PR",
       "smoke": "imported by crew-task.py"
     },
@@ -637,7 +637,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-task.py: `ship`: stage, commit, merge the base, re-run ## Tests, push, open a draft PR, mark done (`--phase`: record the PR, keep IMPLEMENTING); resumable from its per-branch SHIP entries",
       "smoke": "imported by crew-task.py"
     },
@@ -646,7 +646,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by task_ship.py: files named like a secret or over 1 MB, and added lines matching the credential hook's pattern",
       "smoke": "imported by crew-task.py"
     },
@@ -682,7 +682,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-task.py: the branch PRs reconcile reads from GitHub, cached 24 h, in parallel within a budget",
       "smoke": "imported by crew-task.py"
     },
@@ -700,7 +700,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by crew-tool.py task-context: bounded task artifacts: read one, render the resolved task",
       "smoke": "imported by crew-tool.py"
     },
@@ -709,7 +709,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by task_artifacts.py and tui_phases.py: the spec's phase grammar, each phase's branches, tasks and criteria",
       "smoke": "imported by crew-tool.py"
     },
@@ -862,7 +862,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py: the finding gates, anchors outside the diff, `normalize` and `validate`",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -871,7 +871,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py: the closed finding vocabularies and the persona-reply classifier",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -880,7 +880,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py: the `Finding` record and the probe score rules",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -889,7 +889,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by review_report.py: deferred and dropped records, the cost METRIC, the outcome journal",
       "smoke": "imported by review_report.py"
     },
@@ -898,7 +898,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by review_hunks.py: unified-diff parsing and the generated/oversized size policy",
       "smoke": "imported by crew-tool.py"
     },
@@ -907,7 +907,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py: persona selection and coverage, package rules, the persist gates",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -916,7 +916,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-tool.py: `review-dispatch`, building and writing the reviewer packages and their manifest record",
       "smoke": "imported by crew-tool.py"
     },
@@ -925,7 +925,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-tool.py: what each reviewer package reads: config, personas, header, prior round",
       "smoke": "imported by crew-tool.py"
     },
@@ -997,7 +997,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py: the layer map: validation, hunk references, per-layer reports",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -1006,7 +1006,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py and review_prepare.py: where a review writes, and the content manifest of what it read",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -1015,7 +1015,7 @@
   "dir": "core/review",
   "kind": "module",
   "category": "review",
-  "owner": "crew-reviewer",
+  "owner": "crew-review",
   "help": "imported by crew-review-findings.py: `persist`: writing the report and gating it against the findings JSON",
   "smoke": "imported by crew-review-findings.py"
  },
@@ -1024,7 +1024,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by review_flow.py: grouping, `candidates.json` and the rendered `report.md`",
       "smoke": "imported by crew-tool.py"
     },
@@ -1033,7 +1033,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by the review-dispatch and review-finish verbs: prompts, replies, probe re-entry, persist",
       "smoke": "imported by crew-tool.py"
     },
@@ -1051,7 +1051,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py: the `crew-review-findings.py` subcommand definitions",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -1060,7 +1060,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py: rendered findings, generated sections, the degraded mark, the stored reply and provenance",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -1069,7 +1069,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by crew-review-findings.py: `expect` (the dispatch nonce and marker), `capture` (the SubagentStop reply hook)",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -1078,7 +1078,7 @@
       "dir": "core/review",
       "kind": "module",
       "category": "review",
-      "owner": "crew-reviewer",
+      "owner": "crew-review",
       "help": "imported by review_capture.py: which file holds a stopped subagent's transcript (the event's candidates in order, then a nonce scan of its folders), polled up to 3 s, and a content-free diagnostic line",
       "smoke": "imported by crew-review-findings.py"
     },
@@ -1235,14 +1235,14 @@
       "dir": "core/task",
       "kind": "asset",
       "category": "task",
-      "owner": "crew-orchestrator"
+      "owner": "crew"
     },
     {
       "name": "next-steps.json",
       "dir": "core/task",
       "kind": "asset",
       "category": "task",
-      "owner": "crew-orchestrator"
+      "owner": "crew"
     }
   ],
   "mcp_servers": {

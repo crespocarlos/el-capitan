@@ -13,11 +13,13 @@ from pathlib import Path
 
 from crew.harness.adapters import ACCESS
 from crew.lib.markdown import frontmatter, frontmatter_text
-from crew.scripts.maintenance.lint_files import line_no, rel
+from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
 from crew.scripts.maintenance.lint_writing import VERB_ENTRY
 
 # The always-on total plus 300 tokens of headroom; raise it only with a new measurement.
-MAX_ALWAYS_RULE_TOKENS = 5672
+MAX_ALWAYS_RULE_TOKENS = 3254
+# The always-on rules el-capitan installs (`rules/`, without the repository's own AGENTS.md and CLAUDE.md), in bytes.
+MAX_ALWAYS_RULE_BYTES = 10_000
 # An agent or skill file is read whole, so its ceiling is bytes rather than a token estimate: prose
 # above it belongs in a references file. 11,500 keeps every file 500 bytes clear of the 12 KB mark.
 MAX_PROMPT_FILE_BYTES = 11_500
@@ -27,7 +29,7 @@ MAX_PROMPT_FILE_LINES = 500
 PROMPT_HEADROOM = 0.90
 ALWAYS_HEADROOM = 0.95
 ALWAYS_LOADED_PROJECT_FILES = ("AGENTS.md", ".claude/CLAUDE.md")
-PROMPT_ROOTS = (".cursor/agents", ".cursor/skills")
+PROMPT_ROOTS = (".cursor/agents", SKILLS)
 # The default ref whose merge base with HEAD the `--budget` report measures prompt growth from (`--delta-base`
 # overrides it); information only, never a finding.
 DELTA_BASE = "origin/main"
@@ -136,6 +138,9 @@ def lint_budget(root: Path, all_files: list[Path], rules: set[str]) -> Findings:
                 f"(largest: {largest})",
             )
         )
+    rule_bytes = sum((root / name).stat().st_size for name, _ in sizes if name.startswith("rules/"))
+    if rule_bytes > MAX_ALWAYS_RULE_BYTES:
+        findings.append(("rules", 1, "budget", f"always-on rules are {rule_bytes} bytes (>{MAX_ALWAYS_RULE_BYTES}); cut text or move it to a skill"))
     for path in all_files:
         name = rel(root, path)
         lines = path.read_text(errors="replace").count("\n") + 1
@@ -178,16 +183,10 @@ READONLY_AGENT_TOOLS = ("Read", "Grep", "Glob")
 # reviewer-probe writes one throwaway artifact and runs it; with Bash, "no edit outlives the run" is likewise
 # an instruction, not a deny.
 PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
-# The agents outside the read-only class: (readonly: true expected, native tools, or None to inherit). The
-# probe and the builder write, so `readonly` would block them; the orchestrators run inline (the router
-# refuses to dispatch them), so `readonly`, a subagent-only field, never applies (None). Every other agent
-# is (True, READONLY_AGENT_TOOLS).
-AGENT_CLASSES: dict[str, tuple[bool | None, tuple[str, ...] | None]] = {
-    "reviewer-probe": (False, PROBE_AGENT_TOOLS),
-    "crew-builder": (False, None),
-    "crew-reviewer": (None, None),
-    "crew-specwriter": (None, None),
-}
+# The agents outside the read-only class: (readonly: true expected; native tools, None when it inherits). The
+# probe and the builder write, so `readonly` would block them; the orchestrators are skills, not agents. Every
+# other agent is (True, READONLY_AGENT_TOOLS).
+AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {"reviewer-probe": (False, PROBE_AGENT_TOOLS), "crew-builder": (False, None)}
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)
 # Every `reviewer-*` and `specwriter-*` agent (the review lenses and spec critics) declares its tool-call budget once
 # (`tool_budget:`), says it in its text, and gets two turns past it, so the reply never competes with a tool call for
@@ -209,9 +208,7 @@ def lint_rule_setup(root: Path) -> Findings:
     """Every rule is `.mdc` with the required frontmatter, and an always-on rule reaches both harnesses."""
     findings: Findings = []
     rule_dir = root / "rules"
-    if not rule_dir.is_dir():
-        rule_dir = root / ".cursor/rules"
-    for path in sorted(rule_dir.iterdir()):
+    for path in sorted(rule_dir.iterdir()) if rule_dir.is_dir() else []:
         if not path.is_file():
             continue
         name = rel(root, path)
@@ -239,7 +236,7 @@ def lint_rule_setup(root: Path) -> Findings:
 def lint_skill_setup(root: Path) -> Findings:
     """Every skill declares its identity and stays invocable by the Skill tool: its description is its trigger."""
     findings: Findings = []
-    for path in sorted((root / ".cursor/skills").glob("*/SKILL.md")):
+    for path in sorted((root / SKILLS).glob("*/SKILL.md")):
         text = path.read_text(errors="replace")
         name = rel(root, path)
         fields, error = frontmatter(text)
@@ -280,7 +277,7 @@ def lint_agent_readonly(root: Path) -> Findings:
         if fields.get("access") not in ACCESS:
             findings.append((name, 1, "agent-access", f"set access: to one of {', '.join(ACCESS)} (the class every harness adapter maps)"))
         readonly, native = AGENT_CLASSES.get(path.stem, (True, READONLY_AGENT_TOOLS))
-        if readonly is False and fields.get("readonly") is True:
+        if not readonly and fields.get("readonly") is True:
             findings.append((name, 1, "unexpected-readonly", f"{path.stem} writes, so readonly: true would block every edit"))
         elif readonly and fields.get("readonly") is not True:
             findings.append(
@@ -289,7 +286,7 @@ def lint_agent_readonly(root: Path) -> Findings:
                     1,
                     "missing-readonly",
                     "set readonly: true, or give the agent a class in AGENT_CLASSES in lint_prompts.py "
-                    "(READONLY_AGENT_TOOLS, PROBE_AGENT_TOOLS, or None to inherit) with a reason",
+                    "(its readonly value, and its native tools or None when it inherits them) with a reason",
                 )
             )
         tools_line = TOOLS_LINE.search(block)  # read as text: its `# {{mcp_servers}}` comment is part of the contract

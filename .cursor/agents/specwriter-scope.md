@@ -1,6 +1,6 @@
 ---
 name: specwriter-scope
-description: "Spec scope and implementer critic for PR boundaries, task granularity, and builder compatibility. Dispatched by crew-specwriter — do not invoke directly."
+description: "Spec scope and implementer critic for PR boundaries, task granularity, and builder compatibility. Dispatched by crew-spec — do not invoke directly."
 access: readonly
 skills:
   - crew-lookups

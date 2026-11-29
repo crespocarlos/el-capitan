@@ -1,57 +1,14 @@
 ---
-description: "el-capitan router — routes crew triggers to the right skill, agent or tool."
+description: "el-capitan trigger — a message starting with `crew` loads the `crew` skill."
 alwaysApply: true
 ---
 
 # el-capitan
 
-A message that starts with `crew` is a command; anything else gets an ordinary answer, with one
-exception: a plain request for a code change that implements an open task of the checkout's active
-task in `IMPLEMENTING` runs as `crew implement`, scoped to that task alone, so the builder
-verifies and reports it. For a change no spec task covers, ask whether to add a task
-line (`personal.mdc` "When to ask"); never append one unasked. Each workflow
-is a skill: invoke it by name with the Skill tool (its description names its trigger), never by
-reading its file. A skill or agent outside this table is an add-on: route to it by its description.
-
-**Tools only.** Crew steps are the `crew_*` tools of the `crew` (read) and `crew-ops` (write) MCP
-servers, called with named arguments, `root` the workspace checkout (a worker: its `WORK_DIR`); no
-agent runs a crew script. When the crew tools are missing
-or refuse as stale, stop and name the cause: restart the crew servers, or run `crew doctor` from a
-terminal. Offer no script or manual fallback.
-
-## Routing table
-
-| Trigger | Crew member |
-|---|---|
-| `crew spec` issue/URL/description | crew-specwriter |
-| `crew implement` | crew-implement → crew-builder |
-| `crew commit` | crew-commit (respond workflow) |
-| `crew open pr` | crew-open-pr |
-| `crew review address` | crew-address-review skill — not crew-reviewer |
-| `crew review` [PR #X \| spec \| idea \| changes \| (self)] | crew-reviewer — `changes`: staged; `idea`: proposal |
-| `crew pr` view\|diff\|repo\|issue | `crew_pr_read`; writes stay `gh` |
-| `crew resolve PR` #X or URL | crew-resolve → crew-pr-resolver |
-| `crew log` | crew-log |
-| `crew memory` add text\|seed\|consolidate | crew-memory skill |
-| `crew create issue` description | crew-create-issue |
-| `crew evals` | crew-evals skill |
-| `crew e2e` [PR\|status\|setup] | crew-e2e skill |
-| `crew handoff` [resume] | crew-handoff skill |
-| `crew ls` [all] [repo R] [status S] | `crew_task_list`, shown as a table |
-| `crew report` [since 30d] [repo R] | `crew_task_stats` |
-| `crew doctor` | owner's terminal only: `crew-doctor`; it checks the crew servers themselves |
-| `crew gc` [--apply] | owner's terminal only: `crew-task` gc [--apply]; retention deletes task state |
-| `crew help` | print this routing table (`crew-lint` generates it) |
-| `crew idp` | crew-idp skill (quarterly, not a stage) |
-
-**This table is authoritative**: no judgment-call overrides. A terminal command is never run by an
-agent: name it, and the README's command it maps to, for the owner.
-
-## Invariants
-
-- `crew review` is pre-commit in `build`, advisory after the push in `respond`. Mid-iteration, ask
-  an inline question or run one adversarial check.
-- Every skill step that hands off names the next step and says "proceed immediately".
-- Pipeline state, task resolution, and gate logic live in `crew-orchestrator.mdc`; the router only
-  dispatches. Its one route that reads the active task's state (`crew_task_context`) is the
-  plain-request exception above.
+A message that starts with `crew` is a command: load the `crew` skill and follow its routing table.
+Anything else gets an ordinary answer, except a plain request for a code change implementing an open
+task of the checkout's `IMPLEMENTING` active task (`crew_task_context`): it runs as `crew implement`,
+scoped to that task alone. For a change no spec task covers, ask whether to add a task
+line (`personal.mdc` "When to ask"); never append one unasked.
+A missing or stale `crew_*` tool stops the run and names the cause; no script fallback.
+At session start, repeat the hook's `Active task:`, `Handoff saved` and `active task unknown` lines.

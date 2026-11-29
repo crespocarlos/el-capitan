@@ -30,6 +30,7 @@ from pathlib import Path
 
 import pytest
 from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, SECRET, SILENT, STATUS_SPEC
+from task_fixture import record_status
 
 from crew.harness import adapters, claude_code, codex, cursor, harness_install
 
@@ -570,6 +571,95 @@ def test_each_always_on_rule_is_delivered(tmp: Path) -> None:
     assert adapters.manifest("codex")["always_on"].get("fallback")
 
 
+@pytest.fixture(scope="module")
+def active_task() -> Iterator[tuple[Path, Path, Path]]:
+    """(home, checkout, task): a task with a saved handoff for the checkout's repo and branch, and the installed
+    commands the session-start rules call. Each case writes the task's status; its branch is never asked GitHub for a PR."""
+    home = fixture_home()
+    (home / ".agent" / "bin").mkdir(parents=True)
+    for name in ("crew-task.py", "crew-tool.py", "crew-ls.py"):
+        (home / ".agent" / "bin" / name).symlink_to(Path(sys.executable).with_name(name))
+    (home / ".agent" / "hooks").symlink_to(HOOKS)
+    task = home / ".agent" / "tasks" / "EEE-active"
+    task.mkdir(parents=True)
+    (task / "HANDOFF.md").write_text("# Handoff\n", encoding="utf-8")
+    remote = "https://github.com/acme/widgets.git"
+    (task / ".task-id").write_text(json.dumps({"slug": "active-work", "branch": "feat/x", "repo_remote_url": remote}), encoding="utf-8")
+    (home / ".agent" / ".pr-lookup.json").write_text(json.dumps({"tasks": {task.name: time.time()}}), encoding="utf-8")
+    checkout = repository(home / "checkout", {})
+    git(checkout, "remote", "add", "origin", remote)
+    git(checkout, "switch", "-q", "-c", "feat/x")
+    try:
+        yield home, checkout, task
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def session_line(state: str, step: str) -> str:
+    return f"Active task: **active-work** ({state}).{f' Next: {step}.' if step else ''}"
+
+
+# (status, task box, review verdict, setup: "" | "detached" | "pr" | "reconcile fails", a line the answer holds, a text
+# it never holds)
+SESSION_CASES = {
+    "drafting": ("DRAFTING", " ", "", "", session_line("DRAFTING", "approve the spec (Gate 1), or `crew review spec`"), "unknown"),
+    "approved": ("APPROVED", " ", "", "", session_line("APPROVED", "`crew implement`"), "unknown"),
+    "implementing": ("IMPLEMENTING", " ", "", "", session_line("IMPLEMENTING", "`crew implement`"), "unknown"),
+    "unreviewed": ("IMPLEMENTING", "x", "", "", session_line("IMPLEMENTING", "`crew review`"), "unknown"),
+    "blocked": ("IMPLEMENTING", " ", "BLOCK", "", session_line("IMPLEMENTING", "`crew review address`"), "unknown"),
+    "ready": ("IMPLEMENTING", "x", "PASS", "", session_line("IMPLEMENTING", "`crew open pr`"), "unknown"),
+    "pr open": ("IMPLEMENTING", "x", "PASS", "pr", session_line("IMPLEMENTING", "`crew resolve PR`"), "unknown"),
+    "done": ("DONE", "x", "PASS", "pr", session_line("DONE", "`crew resolve PR`"), "unknown"),
+    "on-hold": ("ON-HOLD (auto-hold: no activity 20d; was APPROVED)", " ", "", "",
+                session_line("ON-HOLD (was APPROVED)", "set `## Status` back to its `was` value"), "unknown"),
+    "reconcile fails": ("APPROVED", " ", "", "reconcile fails", session_line("APPROVED", "") + "\n", "Next:"),
+    "no status": ("", " ", "", "", "", "Active task:"),
+    "task-context error": ("APPROVED", " ", "", "detached", "spec-status: active task unknown (unresolved [resolve]: ", "Active task:"),
+}
+
+
+@pytest.mark.parametrize("case", SESSION_CASES)
+@pytest.mark.parametrize("harness", adapters.IDS)
+def test_session_start_names_the_active_task(harness: str, case: str, active_task: tuple[Path, Path, Path]) -> None:
+    """Every adapter's session-start answer carries the active task, its state and next step from `next-steps.json`,
+    and the saved handoff; an empty status prints no task line, a failed reconcile prints no next step, and a failed
+    task resolution is named with its remedy, not silent."""
+    home, checkout, task = active_task
+    status, box, verdict, setup, holds, never = SESSION_CASES[case]
+    (task / "SPEC.md").write_text(f"# Spec: Active\n\n{'## Status' if status else ''}\n{status}\n\n## Tasks\n- [{box}] T1: a\n", encoding="utf-8")
+    (task / "PROGRESS.md").unlink(missing_ok=True)
+    record_status(task, status)
+    if setup == "pr":
+        with (task / "PROGRESS.md").open("a", encoding="utf-8") as progress:
+            progress.write("PR: https://github.com/acme/widgets/pull/7\n")
+    (task / "REVIEW.md").unlink(missing_ok=True)
+    if verdict:
+        (task / "REVIEW.md").write_text(f"Verdict: {verdict}\n", encoding="utf-8")
+    git(checkout, "checkout", "-q", "--detach" if setup == "detached" else "feat/x")
+    tool = home / ".agent" / "bin" / "crew-task.py"
+    real = Path(sys.executable).with_name("crew-task.py")
+    if setup == "reconcile fails":
+        tool.unlink()
+        tool.write_text(f'#!/bin/sh\n[ "$1" = reconcile ] && {{ echo "error: boom" >&2; exit 1; }}\nexec "{real}" "$@"\n', encoding="utf-8")
+        tool.chmod(0o755)
+    env = {**os.environ, **GIT_ID, "HOME": str(home)}
+    for key in [k for k in env if k.startswith(("CREW_", "EL_CAPITAN_", "CURSOR_"))]:
+        env.pop(key)
+    native, payload = fixture_for(harness, "session_start")
+    try:
+        done = hook(harness, native, fill(payload, {"session": "s1", "cwd": str(checkout)}), env, checkout)
+    finally:
+        if setup == "reconcile fails":
+            tool.unlink()
+            tool.symlink_to(real)
+    context = json.loads(done.stdout).get("additional_context", "") if harness.startswith("cursor") else done.stdout
+    assert holds in context and never not in context, done
+    if holds.startswith("Active task:"):
+        assert "Handoff saved — run `crew handoff resume`." in context, done
+    if "active task unknown" in holds:
+        assert "; run `crew doctor` from a terminal" in context, done
+
+
 def test_access_classes_are_mapped(tmp: Path) -> None:
     """Every agent has an access class and is an agent in every harness (Codex with its class's sandbox); the
     orchestrators are skills, so no Task offers them."""
@@ -581,7 +671,7 @@ def test_access_classes_are_mapped(tmp: Path) -> None:
         toml = rendered.get(f".codex/agents/{name}.toml")
         assert f".claude/agents/{name}.md" in claude and f"{cursor.AGENTS}/{name}.md" in cursors and toml, (name, kind)
         assert f'sandbox_mode = "{sandbox[kind]}"' in toml[1], (name, kind)
-    assert ".claude/skills/crew-reviewer" in claude and ".agents/skills/crew-specwriter" in rendered
+    assert ".claude/skills/crew-review" in claude and ".agents/skills/crew-spec" in rendered
     assert 'prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden")' in rendered[".codex/rules/el-capitan.rules"][1]
 
 

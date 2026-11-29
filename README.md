@@ -73,7 +73,7 @@ Not a pipeline stage; run it when you need it.
 <!-- /generated:standalone -->
 
 <!-- generated:counts (crew-lint.py --write-readme) -->
-2 crew agents (orchestrators and workers), 11 personas, 24 skills, 20 `crew` commands and 13 installed commands.
+2 crew agents (orchestrators and workers), 11 personas, 26 skills, 20 `crew` commands and 13 installed commands.
 <!-- /generated:counts -->
 
 ### Dashboard (optional)

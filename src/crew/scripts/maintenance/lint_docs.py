@@ -15,6 +15,7 @@ from pathlib import Path
 from crew.lib.files import atomic_write
 from crew.lib.markdown import frontmatter
 from crew.scripts.maintenance.lint_catalog import installed_tool_names
+from crew.scripts.maintenance.lint_files import ROUTER, SKILLS
 
 Finding = tuple[str, int, str, str]
 README = "README.md"
@@ -48,9 +49,7 @@ RELEASE_FILES = (
 
 def router_rows(root: Path) -> list[tuple[str, str, str]]:
     """`(trigger cell, crew verb, handler cell)` for each routing-table row, in table order."""
-    router = root / "rules/crew-router.mdc"
-    if not router.is_file():
-        router = root / ".cursor/rules/crew-router.mdc"
+    router = root / ROUTER
     if not router.is_file():
         return []
     rows = []
@@ -75,7 +74,7 @@ def tool_routes(root: Path) -> dict[str, tuple[str, str]]:
 def member_description(root: Path, handler: str) -> str | None:
     """The first sentence of the routed skill's or agent's `description`, without its routing tail."""
     for name in MEMBER.findall(handler):
-        for path in (root / ".cursor/skills" / name / "SKILL.md", root / ".cursor/agents" / f"{name}.md"):
+        for path in (root / SKILLS / name / "SKILL.md", root / ".cursor/agents" / f"{name}.md"):
             if path.is_file():
                 found = str((frontmatter(path.read_text(encoding="utf-8"))[0] or {}).get("description") or "")
                 text = USE_WHEN.sub("", ROUTING_TAIL.sub("", found).strip())
@@ -125,7 +124,7 @@ def counts_line(root: Path) -> str:
     """The crew's size, counted from the tree."""
     agents = sorted((root / ".cursor/agents").glob("*.md"))
     crew = [path for path in agents if path.name.startswith("crew-")]
-    skills = sorted((root / ".cursor/skills").glob("*/SKILL.md"))
+    skills = sorted((root / SKILLS).glob("*/SKILL.md"))
     commands, installed = len(router_rows(root)), len(installed_tool_names(root))
     return f"{len(crew)} crew agents (orchestrators and workers), {len(agents) - len(crew)} personas, {len(skills)} skills, {commands} `crew` commands and {installed} installed commands."
 
