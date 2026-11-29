@@ -1,8 +1,9 @@
 """Install what each adapter's `render()` returns: `python -m crew.harness.harness_install apply|diff <home> <checkout>`,
 `refresh <home>` or `show <harness> <path> <home> <checkout>`. `apply` retires the layout before the adapters
 (registrations first), writes each link and file, records them (`rendered`), removes a recorded one no adapter renders
-and keeps a user's own with one line; a `deny` entry adds tokens to an existing config, a `merge` entry is install.sh's
-(`show`). `refresh` re-renders the recorded agent files; `diff` (crew doctor) names each mismatch.
+and keeps a user's own with one line; a `deny` entry adds tokens to an existing config, a `servers` or `hooks` entry
+registers el-capitan's beside the user's own, a `merge` entry is install.sh's (`show`). `refresh` re-renders the
+recorded agent files and the always-on copy; `diff` (crew doctor) names each mismatch.
 """
 
 from __future__ import annotations
@@ -11,15 +12,17 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
-from crew.harness import adapters
+from crew.harness import adapters, cursor
 from crew.lib.files import atomic_write
 
 MANIFEST = Path(".agent") / "install-manifest.json"
-# Where the layout before the adapters linked rule, agent and hook files (each a directory under HOME).
-LEGACY_LINKS = (".cursor/rules", ".cursor/agents", ".claude/hooks")
+# Where the layout before the adapters linked rule and hook files (each a directory under HOME); the cursor adapter
+# renders ~/.cursor/agents now, and retires only the links into its old plugin there.
+LEGACY_LINKS = (".cursor/rules", ".claude/hooks")
 
 
 def entries(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
@@ -143,18 +146,29 @@ def write(rel: str, kind: str, value: str, home: Path, ours: bool, roots: set[st
     return None
 
 
-def retire_legacy(checkout: Path, home: Path, roots: set[str], manifest: dict) -> list[str]:
-    """Remove what the layout before the adapters registered, so no harness loads a rule, agent or hook twice: the
-    registrations before the scripts they run."""
+def retire_legacy(checkout: Path, home: Path, roots: set[str], manifest: dict, keep: frozenset[str] = frozenset()) -> list[str]:
+    """Remove what earlier layouts registered, so no harness loads a rule, agent or hook twice: the registrations before
+    the scripts they run. A path in `keep` (relative to HOME) is rendered now and stays."""
     lines, gone = retire_cursor_hooks(checkout, home, manifest), 0
     for name in LEGACY_LINKS:
         directory = home / name
         links = [directory] if directory.is_symlink() else sorted(directory.iterdir()) if directory.is_dir() else []
         for link in links:
-            agent_dir = name == ".cursor/agents" and link.name in adapters.AGENT_DIRS
-            if link.is_symlink() and not agent_dir and into(link, roots):
+            if link.is_symlink() and into(link, roots):
                 link.unlink()
                 gone += 1
+    # ~/.cursor/agents: a link of the whole folder into a checkout, each link into the retired plugin, and each link into
+    # a checkout that no adapter renders now (an agent that became a skill).
+    agents, plugin = home / cursor.AGENTS, str(home / cursor.RETIRED_PLUGIN) + os.sep
+    if agents.is_symlink() and into(agents, roots):
+        agents.unlink()
+        gone += 1
+    for link in sorted(agents.iterdir()) if agents.is_dir() and not agents.is_symlink() else []:
+        stale = into(link, roots) and f"{cursor.AGENTS}/{link.name}" not in keep
+        if link.is_symlink() and (stale or os.path.normpath(link.parent / link.readlink()).startswith(plugin)):
+            link.unlink()
+            gone += 1
+    gone += retire_plugin(home)
     # A skill or reference deleted from the checkout leaves a dangling link (and the folders it alone filled).
     for top, _, names in os.walk(home / ".cursor" / "skills"):
         for link in (Path(top) / name for name in names):
@@ -173,40 +187,53 @@ def retire_legacy(checkout: Path, home: Path, roots: set[str], manifest: dict) -
             link.unlink()
             gone += 1
     if gone:
-        lines.append(f"  retired {gone} link(s) and copies of the layout before the adapters (~/.cursor/rules, ~/.cursor/agents, ~/.claude/hooks)")
+        lines.append(f"  retired {gone} link(s) and copies of earlier layouts (~/.cursor/rules, ~/.cursor/agents, ~/.claude/hooks, the Cursor plugin)")
     return lines
+
+
+def retire_plugin(home: Path) -> int:
+    """Remove the retired plugin by its own plugin.json name, whatever the install manifest records, and the folders it
+    alone filled; 1 when it was there. A plugin of another name stays."""
+    retired = home / cursor.RETIRED_PLUGIN
+    try:
+        name = json.loads((retired / ".cursor-plugin" / "plugin.json").read_text(encoding="utf-8")).get("name")
+    except (OSError, ValueError):
+        return 0
+    if name != "el-capitan" or retired.is_symlink():
+        return 0
+    shutil.rmtree(retired)
+    for parent in (retired.parent, retired.parent.parent):  # ~/.cursor/plugins/local, then ~/.cursor/plugins
+        if any(parent.iterdir()):
+            break
+        parent.rmdir()
+    return 1
 
 
 def retire_cursor_hooks(checkout: Path, home: Path, manifest: dict) -> list[str]:
     """el-capitan's entries in ~/.cursor/hooks.json, by the settings merger's own match (`hooks_retirement.retired`); the
-    file goes when install created it and nothing else is left. A file that is not JSON is left as it is, with a line."""
+    file goes when install created it and nothing else is left. A file that is not JSON is left as it is: the merge of
+    the cursor adapter's `hooks` entry warns about it once."""
     hooks = home / ".cursor" / "hooks.json"
     spec = importlib.util.spec_from_file_location("hooks_retirement", checkout / ".claude" / "hooks_retirement.py")
     if not hooks.is_file() or spec is None or spec.loader is None:
         return []
     try:
         data = json.loads(hooks.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        return [f"  WARNING: ~/.cursor/hooks.json is not readable JSON ({error}); its el-capitan entries are left: remove them by hand"]
+    except (OSError, ValueError):
+        return []
     retirement = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(retirement)
     lines: list[str] = []
     recorded = manifest.pop("cursor_hooks", None) or {}
     if isinstance(data, dict) and isinstance(data.get("hooks"), dict):
         before = json.dumps(data)
-        for event, items in list(data["hooks"].items()):
-            ours = [item for item in items if isinstance(item, dict) and retirement.retired(item.get("command"))] if isinstance(items, list) else []
-            kept = [item for item in items if item not in ours] if isinstance(items, list) else items
-            if kept:
-                data["hooks"][event] = kept
-            else:
-                del data["hooks"][event]
+        cursor.drop(data["hooks"], retirement.retired)
         if json.dumps(data) != before:
             if not data["hooks"] and recorded.get("created"):
                 hooks.unlink()
             else:
                 atomic_write(hooks, json.dumps(data, indent=2) + "\n")
-            lines.append("  removed el-capitan's registrations from ~/.cursor/hooks.json (the plugin registers them)")
+            lines.append("  removed the earlier layout's registrations from ~/.cursor/hooks.json (crew-hook.py's entries replace them)")
     return lines
 
 
@@ -216,7 +243,7 @@ def apply(checkout: Path, home: Path, dry_run: bool = False) -> list[str]:
     wanted = entries(checkout, home)
     if dry_run:
         return [f"  [dry-run] install {len(wanted)} rendered entries for {', '.join(adapters.IDS)}"]
-    lines = retire_legacy(checkout, home, roots, manifest)
+    lines = retire_legacy(checkout, home, roots, manifest, frozenset(wanted))
     for rel in sorted(recorded - set(wanted)):
         path = home / rel
         if path.is_symlink() or path.is_file():
@@ -228,6 +255,11 @@ def apply(checkout: Path, home: Path, dry_run: bool = False) -> list[str]:
             add_tokens(home / rel, json.loads(value))
         elif kind == "servers":
             set_servers(home / rel, json.loads(value))
+        elif kind == "hooks":
+            try:
+                cursor.merge_hooks(home / rel, json.loads(value))
+            except (OSError, ValueError) as error:
+                lines.append(f"  WARNING: ~/{rel} is left as it is ({error}): el-capitan's hooks are not registered there; fix it and re-run install.sh")
         elif kind in ("link", "file"):
             line = write(rel, kind, value, home, rel in recorded, roots, created)
             if line:
@@ -242,14 +274,14 @@ def apply(checkout: Path, home: Path, dry_run: bool = False) -> list[str]:
 
 
 def refresh(home: Path) -> int:
-    """Rewrite each recorded agent file that differs from its render from the installed checkout (a pull, a persona edit,
-    a config change). The hook rules and registrations change only at install."""
+    """Rewrite each recorded agent file, and the always-on rules' copy, that differs from its render from the installed
+    checkout (a pull, a persona edit, a config change). The hook rules and registrations change only at install."""
     manifest = load(home)
     recorded, changed = set(manifest.get("rendered", [])), 0
     for rel, (kind, value) in entries(Path(manifest["venv"]["checkout"]), home).items():
         path = home / rel
-        agent = "/agents/" in f"/{rel}" and rel.endswith(".md")
-        if agent and kind == "file" and rel in recorded and path.is_file() and not path.is_symlink() and path.read_text(encoding="utf-8") != value:
+        prose = ("/agents/" in f"/{rel}" and rel.endswith(".md")) or rel == adapters.ALWAYS_ON
+        if prose and kind == "file" and rel in recorded and path.is_file() and not path.is_symlink() and path.read_text(encoding="utf-8") != value:
             atomic_write(path, value)
             changed += 1
     return changed
@@ -268,6 +300,8 @@ def diff(checkout: Path, home: Path) -> list[str]:
             problems.append(f"~/{rel} differs from its render")
         elif kind == "servers" and any(registered(path).get(name) != server for name, server in json.loads(value).items()):
             problems.append(f"~/{rel} does not register el-capitan's MCP servers (crew, crew-ops) as rendered")
+        elif kind == "hooks" and cursor.our_hooks(path) != json.loads(value)["hooks"]:
+            problems.append(f"~/{rel} does not register el-capitan's hooks as rendered")
     stale = sorted(set(load(home).get("rendered", [])) - set(wanted))
     return problems + [f"~/{rel} is installed but no adapter renders it" for rel in stale]
 
@@ -282,7 +316,7 @@ def main(argv: list[str]) -> int:
             return 0
         if argv[:1] == ["refresh"] and len(argv) == 2:
             changed = refresh(Path(argv[1]))
-            print(f"agents: re-rendered {changed} stale agent file(s)" if changed else "", end="\n" if changed else "")
+            print(f"agents: re-rendered {changed} stale agent or always-on file(s)" if changed else "", end="\n" if changed else "")
             return 0
         if argv[:1] in (["apply"], ["diff"]) and len(argv) in (3, 4):
             home, checkout = Path(argv[1]), Path(argv[2])

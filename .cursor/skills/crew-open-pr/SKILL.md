@@ -11,7 +11,7 @@ description: "Only when the message starts with 'crew open pr': write the PR des
 
 ### Step 1: Gather context
 
-**Check for an existing PR first:** `crew_pr_read(kind="view", fields="number,state,url")`. An error
+**Check for an existing PR first:** `crew_pr_read(kind="view", root, fields="number,state,url")`. An error
 is the ordinary case (no PR for this branch yet); any other failure looks the same, which is why the
 ship step below still reports what GitHub says. When it returns a PR, the PR was opened another way
 (by hand, or by an earlier run that stopped): run [Session Capture](#session-capture) with its URL, so
@@ -72,15 +72,19 @@ Show the title, description, `BASE`, and `TARGET_REPO`, and wait for approval (G
 committed or pushed before it. A `BASE` that is neither the default branch nor a landing base passes
 the Step 1 stack gate first. With a task that has a report, show the builder's unverified claims in
 the confirmation: `crew_task_report(task_dir=TASK_DIR, action="claims", limit=5)` (the full list stays
-in REPORT.md).
+in REPORT.md). A scoped run (`tasks`) leaves criteria for you: the unchecked ones under the `###`
+heading naming this branch, and, with no `###` headings, those citing no task id. Before showing the
+confirmation, check each against the evidence it states (its command, `rg`/`pytest` line or file
+inspection) and mark `[x]` only those the evidence satisfies; list the rest in the confirmation, since
+the done move refuses while any stays unchecked.
 
 Title format: a conventional commit line (`type(scope): description`, 72 characters at most); it is
 both the commit message and the PR title. If the repo uses a PR template, fill in its sections
 rather than the default format. After approval, write the approved description to a file `BODY`
 (`$TASK_DIR/artifacts/pr-body.md`; with no task, a temporary file) and call
-`crew_task_ship(title, body_file=BODY, base=BASE, repo=TARGET_REPO, task_dir=TASK_DIR, attribution)`,
+`crew_task_ship(title, body_file=BODY, base=BASE, repo=TARGET_REPO, task_dir=TASK_DIR, root, attribution)`,
 with `attribution` the commit attribution line your harness gives (omitted when it gives none) and no
-`task_dir` with no task (it ships the checkout's branch, no `mark-done`). If `crew_task_context`
+`task_dir` with no task (it ships the branch of `root`, no `mark-done`). If `crew_task_context`
 failed, stop and report instead.
 
 `ship` is the one way a task is committed and its PR opened. It runs in the task's recorded worktree
@@ -112,7 +116,8 @@ Show the PR URL and a one-line summary.
 ## Session Capture
 
 For a PR that already existed (Step 1), record it and mark the task `DONE`: a task is done once a PR
-for it is open. With a task, `crew_task_transition(move="done", task_dir=TASK_DIR, pr_url=<the URL>)`
+for it is open. With a task, `crew_task_transition(move="done", task_dir=TASK_DIR, pr_url=<the URL>, root=<the
+implementation checkout, when the task records no worktree>)`
 adds the URL to the task's PR list and refuses unless the spec is `IMPLEMENTING`, every criterion is
 checked, and a review's `Reviewed at:` commit is an ancestor of HEAD. Show a refusal's error with its
 reason and the PR URL, and say the task is not marked done.

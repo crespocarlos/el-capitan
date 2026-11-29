@@ -19,17 +19,23 @@ mkdir "$scratch/bin" && printf '#!/bin/sh\nexit 0\n' > "$scratch/bin/gitleaks" &
 export PATH="$scratch/bin:$PATH"
 
 # Legacy layout: real ~/.claude/agents|skills directories holding the user's own agent and skill, and the older
-# ~/.cursor/rules symlink form pointing at $root/rules.
-mkdir -p "$home/.claude/agents" "$home/.claude/skills/my-skill" "$home/.cursor"
+# ~/.cursor/rules symlink form pointing at $root/rules, and the retired Cursor plugin, which no manifest records, with an
+# agent link into it.
+plugin="$home/.cursor/plugins/local/el-capitan"
+mkdir -p "$home/.claude/agents" "$home/.claude/skills/my-skill" "$home/.cursor/agents" "$plugin/.cursor-plugin" "$plugin/hooks"
+printf '{"name": "el-capitan"}\n' > "$plugin/.cursor-plugin/plugin.json"
+printf '{"version": 1, "hooks": {}}\n' > "$plugin/hooks/hooks.json"
 printf -- '---\nname: my-custom-agent\n---\n' > "$home/.claude/agents/my-custom-agent.md"
 printf -- '---\nname: my-skill\n---\n' > "$home/.claude/skills/my-skill/SKILL.md"
 ln -s "$root/rules" "$home/.cursor/rules"
+ln -s "$home/.cursor/plugins/local/el-capitan/agents/crew-builder.md" "$home/.cursor/agents/crew-builder.md"
 printf '# Mine\n\n@AGENTS.md\n' > "$home/.claude/CLAUDE.md"
 chmod 644 "$home/.claude/CLAUDE.md"
 
 HOME="$home" bash "$root/install.sh" >/dev/null
 test -f "$home/.claude/agents/my-custom-agent.md"          # user agent stays loadable
-test -L "$home/.claude/agents/crew-builder.md" && test -f "$home/.cursor/plugins/local/el-capitan/agents/crew-builder.md"
+test -L "$home/.claude/agents/crew-builder.md" && test -f "$home/.cursor/agents/crew-builder.md" && test ! -L "$home/.cursor/agents/crew-builder.md"
+test ! -e "$home/.cursor/plugins/local"                    # the unrecorded plugin and the folders it alone filled
 # Every relative link of every installed skill and reference resolves in each harness; every skill an agent preloads is
 # installed for Claude Code, and its body is in the Cursor and Codex agent files (neither preloads); an orchestrator is
 # a skill, never an agent.
@@ -37,8 +43,8 @@ python3 - "$home" <<'PY'
 import re, sys
 from pathlib import Path
 home = Path(sys.argv[1])
-plugin = home / ".cursor" / "plugins" / "local" / "el-capitan" / "agents"
-assert not (home / ".claude/agents/crew-reviewer.md").exists() and not (plugin / "crew-reviewer.md").exists()
+cursor_agents = home / ".cursor" / "agents"
+assert not (home / ".claude/agents/crew-reviewer.md").exists() and not (cursor_agents / "crew-reviewer.md").exists()
 for base in (".claude/skills", ".cursor/skills", ".agents/skills"):
     files = [*(home / base).glob("crew-*/SKILL.md"), *(home / base).glob("crew-*/references/*.md")]
     assert files, base
@@ -50,7 +56,7 @@ for agent in (home / ".claude/agents").glob("crew-*.md"):
     listed = re.findall(r"^  - ([\w-]+)$", agent.read_text(encoding="utf-8").split("\n---\n", 1)[0], re.M)
     assert all((home / ".claude/skills" / name / "SKILL.md").is_file() for name in listed), (agent, listed)
     heads = [(home / ".claude/skills" / name / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)[1].strip().splitlines()[0] for name in listed]
-    for rendered in (plugin / agent.name, home / ".codex/agents" / f"{agent.stem}.toml"):
+    for rendered in (cursor_agents / agent.name, home / ".codex/agents" / f"{agent.stem}.toml"):
         assert all(head in rendered.read_text(encoding="utf-8") for head in heads), (rendered, heads)
 PY
 test -f "$home/.claude/skills/my-skill/SKILL.md"           # user skill stays loadable
@@ -219,13 +225,12 @@ if grep -q '"Bash(ls \*)"' "$round/.claude/settings.json"; then exit 1; fi
 python3 - "$round" <<'PY'
 import json, sys
 home = sys.argv[1]
-plugin = f"{home}/.cursor/plugins/local/el-capitan/hooks/hooks.json"
-claude, cursor = json.load(open(f"{home}/.claude/settings.json"))["hooks"], json.load(open(plugin))["hooks"]
+claude, cursor = json.load(open(f"{home}/.claude/settings.json"))["hooks"], json.load(open(f"{home}/.cursor/hooks.json"))["hooks"]
 def has(entries, command, matcher=None):
     return any(command in hook.get("command", "") and (matcher is None or entry.get("matcher") == matcher)
                for entry in entries for hook in entry.get("hooks", [entry]))
 assert has(claude["PostToolUse"], "crew-hook.py\" claude-code PostToolUse", "Bash|Write|Edit") and has(claude["SubagentStop"], "crew-hook.py\" claude-code SubagentStop")
-assert has(cursor["afterShellExecution"], "crew-hook.py\" cursor afterShellExecution")
+assert has(cursor["afterShellExecution"], "crew-hook.py\" cursor afterShellExecution") and has(cursor["stop"], "bash mine.sh")
 PY
 installed=$(tree_state "$round")
 HOME="$round" bash "$root/install.sh" --uninstall --dry-run >/dev/null
@@ -459,7 +464,7 @@ HOME="$bare/h8" bash "$bare/b/install.sh" >/dev/null
 rm "$bare/h8/.agent/install-manifest.json"
 if HOME="$bare/h8" bash "$root/install.sh" --uninstall > "$bare/out" 2>&1; then exit 1; fi
 grep -qF "installed from $(cd "$bare/b" && pwd -P); run $(cd "$bare/b" && pwd -P)/install.sh --uninstall" "$bare/out"
-test -L "$bare/h8/.agent/bin/crew-ls.py" && grep -q 'crew-hook.py' "$bare/h8/.cursor/plugins/local/el-capitan/hooks/hooks.json"
+test -L "$bare/h8/.agent/bin/crew-ls.py" && grep -q 'crew-hook.py' "$bare/h8/.cursor/hooks.json"
 
 # The summary prints only after every step: a failing step ends the run without it.
 if [ "$(id -u)" = 0 ]; then

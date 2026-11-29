@@ -53,21 +53,27 @@ shows the line until the next stage writes its own transition.
 
 ## The worker prompt
 
-`crew_task_prepare` returns it in `prompts`: the unchecked tasks with their verify lines, `TASK_DIR`,
-`WORK_DIR`, `RECALLED_PATTERNS`, `TASK_RANGE`, and the guidance for the files they name, ranked for a
-builder. The `crew-builder` agent definition owns the rules, the report shape and the verification
-commands, so the prompt carries none of them. Its first line is `crew-task: <TASK_DIR>`: the
+`crew_task_prepare` writes it to `$TASK_DIR/artifacts/builder-<range>.prompt.md` and returns in
+`prompts` the dispatch to send: its header lines and the file's path, which the builder reads. The
+file holds the unchecked tasks with their verify lines, `TASK_DIR`, `WORK_DIR`, `RECALLED_PATTERNS`,
+`TASK_RANGE`, and the guidance for the files they name, ranked for a builder. With `tasks` (ids such
+as `T4.6`, the tasks of one PR) it holds only those and a `SCOPE:` line naming them, as the run's one
+batch, and no `TASK_RANGE`; a scope holding part of an atomic group is refused. The `crew-builder` agent
+definition owns the rules, the report shape and the verification commands, so the prompt carries
+none of them. Its first line is `crew-task: <TASK_DIR>`: the
 subagent-stop hook appends the worker's `agent_end` METRIC to that task and saves the builder's reply
-as that task's `REPORT.md`. A `TASK_RANGE: <first>-<last>` line right under it makes the reply a part
-report, and `TASK_RANGE: <first>-<last> final` both the part report and `REPORT.md`.
+as that task's `REPORT.md`. A `TASK_RANGE: <first>-<last>` line (task ids, `T4.1-T4.6`) right under
+it makes the reply a part report, and `TASK_RANGE: <first>-<last> final` both the part report and
+`REPORT.md`.
 
 ## Batching for large specs
 
-When the spec has more than 8 unchecked tasks, `crew_task_prepare` splits them into consecutive
-batches of at most 6, never ending one inside a declared atomic group (`> Tasks 4 and 5 are atomic`,
-`Tasks 4-6`, `3, 4 and 5`; numbers are `T<n>` labels when every task has one), one prompt and one
-fresh worker per batch, in order. An atomic line it cannot read is refused naming the line: rewrite it
-in one of those forms. Launch the next batch only after the previous batch's part report is saved and
+When the spec has more than 8 unchecked tasks, `crew_task_prepare` splits them by task id, in spec
+order, into consecutive batches of at most 6, never ending one inside a declared atomic group. To
+declare one, write a `>` note that lists the task ids (`> T4.6, T4.7 and T4.8 are atomic`). Prepare
+refuses a note it cannot read and warns in its summary on one that is not a group: show either to the
+user, fix the note with their approval, and call prepare again. One prompt and one fresh
+worker per batch, in order. Launch the next batch only after the previous batch's part report is saved and
 reports no failed task (`crew_task_context(root, artifacts="report")`); on a failure, stop and go to Step 6
 with that part report. The final batch runs the Completion Protocol and returns the merged report,
 which is saved as its part report and as `REPORT.md`.

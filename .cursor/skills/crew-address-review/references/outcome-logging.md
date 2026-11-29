@@ -43,5 +43,5 @@ For each rejected finding, draft a repo-scoped `feedback` candidate titled `revi
 directory, and `evidence` `["<review-dir> finding <fingerprint>: <rejection reason>"]` (with no
 review directory, the `## Review:` heading and the finding title). Keep the rejection reason to one
 clause. The body is a retrieval-ready claim and a `**Don't apply when:**` condition. These candidates
-count toward Step 4's limit. For cited memory ids, `crew_mem_cite(ids=[...], outcome="misled")`; a
+count toward Step 4's limit. For cited memory ids, `crew_mem_cite(root, ids=[...], outcome="misled")`; a
 `memory` error prints `warning: memory unavailable`.

@@ -47,8 +47,8 @@ def parse(text: str) -> list[str]:
     return valid
 
 
-def load_bases(root: Path | None = None) -> list[str]:
-    """The patterns in the `AGENTS.md` at the root of the repository around `root` (cwd by default)."""
+def load_bases(root: Path) -> list[str]:
+    """The patterns in the `AGENTS.md` at the root of the repository around `root`."""
     try:
         top = toplevel(root)
         return parse((top / "AGENTS.md").read_text(encoding="utf-8", errors="replace"))
@@ -80,7 +80,7 @@ def read_pr_actions(arguments: list[str]) -> tuple[int, str]:
         add_read_parser(commands, command)
     try:
         args = parser.parse_args(arguments)
-        done = gh(*read_argv(args.command, args.repo, getattr(args, "pr", None), fields=args.field), timeout=45)
+        done = gh(*read_argv(args.command, args.repo, getattr(args, "pr", None), fields=args.field), cwd=None, timeout=45)
     except (OSError, subprocess.SubprocessError, SystemExit):
         return 1, ""
     return done.returncode, done.stdout
@@ -98,7 +98,7 @@ def record_of(arguments: list[str], read: Reader) -> dict | None:
     return record if isinstance(record, dict) else None
 
 
-def reachable_from(sha: str, ref: str, root: Path | None = None) -> bool | None:
+def reachable_from(sha: str, ref: str, root: Path) -> bool | None:
     """True when the merge commit is already in the local `ref` (`<remote>/<default>`); None otherwise.
 
     The listing never fetches (a fetch per task made `--all` slow and a watch loop unbearable), so a
@@ -116,9 +116,8 @@ def repo_slug(url: str | None) -> str | None:
     return slug.lower() if slug else None
 
 
-def local_remotes(root: Path | None = None) -> dict[str, str]:
-    """`{owner/repo: remote}` for the `upstream` and `origin` of the repository at `root` (cwd by default; origin wins a
-    tie)."""
+def local_remotes(root: Path) -> dict[str, str]:
+    """`{owner/repo: remote}` for the `upstream` and `origin` of the repository at `root` (origin wins a tie)."""
     found: dict[str, str] = {}
     for remote in ("upstream", "origin"):
         try:
@@ -170,7 +169,7 @@ def is_normal_base(found: dict, patterns: list[str]) -> bool:
     return found["base"] == found["default"] or matches(found["base"], patterns)
 
 
-def verdict(found: dict | None, reach: Reach = reachable_from, patterns: list[str] | None = None, remote: str | None = "origin") -> str:
+def verdict(found: dict | None, reach: Reach, patterns: list[str] | None = None, remote: str | None = "origin") -> str:
     """`yes`, `no`, or `unknown` for one task's PR facts; `remote` is None for a PR of another repository."""
     if found is None:
         return "unknown"
@@ -201,13 +200,12 @@ def closed_without_pr(task: Path) -> bool:
     return any(entry.kind == "TRANSITION" and "→ DONE (closed:" in entry.body for entry in read_entries(task))
 
 
-def landed_row(
-    task: Path, read: Reader = read_pr_actions, reach: Reach = reachable_from, patterns: list[str] | None = None, local: Local = local_remotes
-) -> dict:
+def landed_row(task: Path, read: Reader = read_pr_actions, reach: Reach | None = None, patterns: list[str] | None = None, *, local: Local, root: Path) -> dict:
     """`{landed, flag}` for one DONE task, plus `note: backport to <base>` for a merge into a landing base.
 
-    `patterns` are the repo's `landing_bases`; None reads them from the AGENTS.md of the current repository.
-    They and reachability belong to this checkout, so a PR of a repository that is neither `origin` nor
+    `patterns` are the repo's `landing_bases`; None reads them from the AGENTS.md of the checkout `root`, which also
+    answers `reach` when it is not given; `local` reads that checkout's remotes. They and reachability belong to this
+    checkout, so a PR of a repository that is neither `origin` nor
     `upstream` is `unknown` when its base is not the default branch, and gets no backport note. A task with
     no PR closed by `mark-done --force` (its DONE transition says `closed:`) is `closed`, never asked.
     """
@@ -216,28 +214,34 @@ def landed_row(
         return {"landed": "closed", "flag": ""}
     remote = (local() or {}).get(ref[1].lower()) if ref is not None else None
     found = facts(task, read)
-    bases = (load_bases() if patterns is None else patterns) if remote else []
-    row = {"landed": verdict(found, reach, bases, remote), "flag": flag(found, bases)}
+    bases = (load_bases(root) if patterns is None else patterns) if remote else []
+    row = {"landed": verdict(found, reach or (lambda sha, ref: reachable_from(sha, ref, root)), bases, remote), "flag": flag(found, bases)}
     if found and found["state"] == "MERGED" and found["base"] != found["default"] and matches(found["base"], bases):
         row["note"] = f"backport to {found['base']}"
     return row
 
 
 def landed_rows(
-    tasks: list[Path], read: Reader = read_pr_actions, reach: Reach = reachable_from, patterns: list[str] | None = None, local: Local = local_remotes
+    tasks: list[Path], read: Reader = read_pr_actions, reach: Reach | None = None, patterns: list[str] | None = None, local: Local | None = None, *, root: Path
 ) -> list[dict]:
     """`landed_row` for each task, asking `repo view` once per repository and reading the remotes once."""
-    cached, here = memoized(read), local()
-    bases = load_bases() if patterns is None else patterns
-    return [landed_row(task, cached, reach, bases, lambda: here) for task in tasks]
+    cached, here = memoized(read), (local or (lambda: local_remotes(root)))()
+    bases = load_bases(root) if patterns is None else patterns
+    return [landed_row(task, cached, reach, bases, local=lambda: here, root=root) for task in tasks]
 
 
 def landed_lines(
-    rows: list[tuple[str, Path]], read: Reader = read_pr_actions, reach: Reach = reachable_from, patterns: list[str] | None = None, local: Local = local_remotes
+    rows: list[tuple[str, Path]],
+    read: Reader = read_pr_actions,
+    reach: Reach | None = None,
+    patterns: list[str] | None = None,
+    local: Local | None = None,
+    *,
+    root: Path,
 ) -> list[str]:
     """One `landed:` line per DONE task, with the backport note or the non-default base flag."""
     lines = []
-    for (slug, _task), row in zip(rows, landed_rows([task for _, task in rows], read, reach, patterns, local)):
+    for (slug, _task), row in zip(rows, landed_rows([task for _, task in rows], read, reach, patterns, local, root=root)):
         note = f" ({row['note']})" if "note" in row else (f"  ({row['flag']})" if row["flag"] else "")
         lines.append(f"  {slug}  landed: {row['landed']}{note}")
     return lines
@@ -278,16 +282,16 @@ def configured_scope() -> str:
     return load_config(Places.here().agent)["ls"]["repo"]
 
 
-def repo_filter(given: str | None, here: Local = local_remotes) -> set[str] | None:
+def repo_filter(given: str | None, root: Path, here: Local | None = None) -> set[str] | None:
     """The `owner/repo` names `--repo` keeps (lower case), or None for every repository.
 
-    No flag means `configured_scope()`. `here` means the repository around the cwd (its `origin` and
-    `upstream`), or every repository outside one; `all` means every repository; a bare name matches
-    any owner.
+    No flag means `configured_scope()`. `here` means the repository of the checkout `root` (its `origin` and
+    `upstream`; `here` replaces that read), or every repository outside one; `all` means every repository; a bare
+    name matches any owner.
     """
     scope = (configured_scope() if given is None else given).lower()
     if scope == "here":
-        return set(here()) or None
+        return set(here() if here is not None else local_remotes(root)) or None
     return None if scope == "all" else {scope}
 
 
@@ -312,7 +316,7 @@ def shown_done(rows: list[TaskState], limit: int | None) -> list[TaskState]:
     return done if limit is None else done[: max(0, limit - sum(1 for r in rows if head(r) != "DONE"))]
 
 
-def snapshot(rows: list[TaskState], show_done: bool, landed: LandedReader = landed_lines, limit: int | None = None) -> Snapshot:
+def snapshot(rows: list[TaskState], show_done: bool, landed: LandedReader, limit: int | None = None) -> Snapshot:
     """The BLOCKED and `landed` lines for already-loaded rows; `landed` reads GitHub, so only when asked.
 
     `limit` (`--limit`) is applied first: only the DONE rows the table shows are read.
@@ -321,7 +325,7 @@ def snapshot(rows: list[TaskState], show_done: bool, landed: LandedReader = land
     return Snapshot(rows=rows, blocked=blocked_lines([(name(r), r.task) for r in rows if head(r) != "DONE"]), landed=landed(done) if show_done and done else [])
 
 
-def gather(tasks_dir: Path, show_done: bool = False, landed: LandedReader = landed_lines, limit: int | None = None) -> Snapshot:
+def gather(tasks_dir: Path, show_done: bool, landed: LandedReader, limit: int | None = None) -> Snapshot:
     """Load the rows under `tasks_dir` and everything the listing derives from them."""
     return snapshot(load_rows(tasks_dir), show_done, landed, limit)
 
@@ -329,7 +333,7 @@ def gather(tasks_dir: Path, show_done: bool = False, landed: LandedReader = land
 class LandedCache:
     """`landed` lines kept per task for `ttl` seconds, so a `--watch --all` loop reads GitHub once a minute."""
 
-    def __init__(self, ttl: float = 60.0, clock: Callable[[], float] = time.monotonic, landed: LandedReader = landed_lines) -> None:
+    def __init__(self, landed: LandedReader, ttl: float = 60.0, clock: Callable[[], float] = time.monotonic) -> None:
         self.ttl, self.clock, self.landed = ttl, clock, landed
         self.kept: dict[str, tuple[float, str]] = {}
 

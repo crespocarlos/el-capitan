@@ -32,6 +32,12 @@ LINT_PATH = TOOLS / "scripts" / "crew_lint.py"
 SEEDED = (
     ("git-argv", "direct-git", "core/task/task_seeded_git.py", "ARGV = [\"git\", \"status\"]\n"),
     ("long-module", "module-size", "core/task/task_seeded_long.py", "X = 1\n" * 401),
+    ("cwd-read", "no-cwd-git", "core/task/task_seeded_cwd.py", "from pathlib import Path\n\nHERE = Path.cwd()\n"),
+    ("getcwd", "no-cwd-git", "core/memory/memory_seeded_getcwd.py", "import os\n\nHERE = os.getcwd()\n"),
+    ("getcwd-by-name", "no-cwd-git", "core/task/task_seeded_getcwd.py", "from os import getcwd\n\nHERE = getcwd()\n"),
+    ("pathlib-path-cwd", "no-cwd-git", "core/task/task_seeded_pathlib.py", "import pathlib\n\nHERE = pathlib.Path.cwd()\n"),
+    ("field-default-cwd", "no-cwd-git", "core/task/task_seeded_field.py", "from dataclasses import field\nfrom pathlib import Path\n\nHERE = field(default=Path.cwd())\n"),
+    ("cwd-in-a-cli-module", "no-cwd-git", "core/task/task_worktrees.py", "\n\ndef seeded() -> object:\n    return Path.cwd()\n"),
 
     ("second-atomic-write", "single-owner", "core/task/task_seeded_atomic.py", "def atomic_write() -> None:\n    pass\n"),
     ("systemexit-message", "no-systemexit-str", "core/task/task_seeded_exit.py", "raise SystemExit(f'bad: {1}')\n"),

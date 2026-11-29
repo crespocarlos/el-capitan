@@ -201,10 +201,21 @@ def test_failing_tests_stop_and_a_rerun_resumes_reusing_the_open_pr(tmp: Path) -
     assert git(tree, "rev-list", "--count", "origin/main..HEAD", env=env) == "1", "one commit, never amended"
 
 
-def test_no_task_ships_the_current_checkout(tmp: Path) -> None:
+def test_no_task_ships_the_checkout_named_by_root(tmp: Path) -> None:
     _, tree, env = world(tmp, "true")
-    result = ship(tmp, env, cwd=tree)
+    refused = ship(tmp, env, cwd=tree)
+    assert refused.returncode == 2 and "pass root" in refused.stderr, "the cwd is never the checkout"
+    result = ship(tmp, env, f"--root={tree}", cwd=ROOT)
     assert result.returncode == 0 and "pr create" in calls(tmp) and PR in result.stdout, result
+
+
+def test_the_review_gate_reads_the_task_worktree_not_the_cwd(tmp: Path) -> None:
+    """A review of the worktree's HEAD covers it even when ship runs from another repository, where that commit is
+    unknown."""
+    task, tree, env = world(tmp, "true")
+    (task / "REVIEW.md").write_text(f"Verdict: PASS\n\nReviewed at: {git(tree, 'rev-parse', 'HEAD', env=env)}\n", encoding="utf-8")
+    result = ship(tmp, env, str(task), cwd=ROOT)
+    assert result.returncode == 0 and status(task) == "DONE", result
 
 
 def test_phases_keep_the_task_implementing_and_start_fresh_on_a_new_branch(tmp: Path) -> None:

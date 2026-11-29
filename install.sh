@@ -290,7 +290,7 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
 done
 
 # What every harness reads, rendered by its adapter (crew.harness, harness_install apply): Claude Code's rules, agents
-# and skills under ~/.claude, the Cursor plugin at ~/.cursor/plugins/local/el-capitan, the Cursor CLI's deny tokens,
+# and skills under ~/.claude, Cursor's hooks (~/.cursor/hooks.json) and agents, the Cursor CLI's deny tokens,
 # Codex's files, the reference store every prompt reads by path, and the hook rules copied into ~/.agent/hooks, so the
 # rules, their contract and the registrations change together, only here. It runs after the settings merge, so the
 # layout before the adapters loses its registrations before its scripts.

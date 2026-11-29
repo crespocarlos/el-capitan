@@ -1,6 +1,6 @@
 ---
 name: crew-implement
-description: "Only when the message starts with 'crew implement': orchestrate implementation of an approved SPEC.md."
+description: "Only when the message starts with 'crew implement', or crew-router's plain-request exception routes a request here: orchestrate implementation of an approved SPEC.md."
 ---
 
 **Workflow**: build | **Stage**: implement
@@ -40,7 +40,8 @@ done and which remain.
 
 One call, from the checkout the spec was drafted in, does the setup:
 `crew_task_prepare(root, stage="implement", task_dir=TASK_DIR, where=<"worktree"|"here", when known>,
-branch=<name, when not the spec's>)`. In order it settles where the worker runs, cuts or keeps the
+branch=<name, when not the spec's>, tasks=<this PR's task ids for a program spec, or the one task a
+routed plain request implements>)`. In order it settles where the worker runs, cuts or keeps the
 branch (default: the spec's `## Branch:`) or creates the worktree, marks the task `IMPLEMENTING`, logs
 `implement_start` and `stage_start`, writes `BASELINE.diff` once (`crew commit` reads it for
 out-of-scope edits), recalls memory, and returns `work_dir` (`WORK_DIR`), a `summary`, and the builder
@@ -89,7 +90,12 @@ implement` to resume."
    > "All tasks done. Status stays `IMPLEMENTING` until the PR is opened."
    > "Working directory: `<WORK_DIR>` — run tests from there."
 
-   The handoff itself is the trailer at the end of this file; do not repeat it here.
+   After a `tasks` run, replace "All tasks done" with the tasks this run finished and the open tasks
+   left in `## Tasks`. The PR is ready only when none is left, or the spec is a program and this scope
+   was the rest of this PR's tasks; otherwise end with `crew implement` and the next task ids in place
+   of the trailer, since opening the PR now would ship part of it.
+
+   When the PR is ready, the handoff is the trailer at the end of this file; do not repeat it here.
 
 **Some tasks failed:**
 
