@@ -11,13 +11,13 @@ import re
 import stat
 from pathlib import Path
 
+from crew.core.task.task_phases import criteria_sections, phase_key, phases
 from crew.core.task.task_progress import PROGRESS_FILE
-from crew.core.task.task_state import PHASE, TASK_ID
+from crew.core.task.task_state import TASK_ID
 from crew.core.task.task_status import REVIEW_FILE
-from crew.lib.markdown import sections
 
 CITED = re.compile(rf"(?<![\w.])({TASK_ID})(?!\w)")  # a task id a criterion cites
-Criterion = tuple[str, str, set[str]]  # an unchecked item, the branch its `### Phase` heading names ("" for none), the ids it cites
+Criterion = tuple[str, list[str], set[str]]  # an unchecked item, the branches its phase names (none outside one), the ids it cites
 
 # Third field is the truncation edge for an over-budget artifact: `tail` keeps the newest content
 # for append-only logs and for reports whose identity fields are appended last. `REVIEW.md` is the one
@@ -66,22 +66,20 @@ def newest_report(task_dir: Path) -> Path:
 
 
 def criteria(spec_text: str) -> tuple[list[Criterion], set[str]]:
-    """The unchecked items under `## Acceptance criteria`, read outside code fences, and the branches its `### Phase`
-    headings name."""
-    body = next((part.body for part in sections(spec_text) if part.heading.strip() == "## Acceptance criteria"), "")
-    found, branches = [], set()
-    for part in sections(body, 3):
-        phase = PHASE.match(part.heading)
-        under = phase.group(2) if phase else ""
-        branches |= {under} - {""}
+    """The unchecked items under `## Acceptance criteria`, read outside code fences, and every branch a phase names: a
+    `### Phase` section's items belong to each branch its phase names, in its heading or its `**Phase**` task group."""
+    owners = {phase_key(phase.name): phase.branches for phase in phases(spec_text)}
+    found: list[Criterion] = []
+    for heading, body in criteria_sections(spec_text):
+        under = owners.get(phase_key(heading), [])
         items: list[str] = []
-        for line in part.body.splitlines():
+        for line in body.splitlines():
             if line.startswith("- ["):
                 items.append(line)
             elif items and line.startswith((" ", "\t")):
                 items[-1] += "\n" + line
         found += [(item, under, set(CITED.findall(item))) for item in items if item.startswith("- [ ]")]
-    return found, branches
+    return found, {branch for branches in owners.values() for branch in branches}
 
 
 def owned_criteria(spec_text: str, scope: list[str]) -> list[str]:
@@ -91,11 +89,11 @@ def owned_criteria(spec_text: str, scope: list[str]) -> list[str]:
 
 def leftover_criteria(spec_text: str, open_ids: set[str], branch: str) -> tuple[list[str], bool]:
     """The unchecked criteria citing no still-open task id (none, a finished one, or one that is not a task), which crew
-    open pr walks: those under `branch`'s `### Phase` heading, else those under no phase heading, never another
-    phase's; and whether the spec has phase headings and none names `branch`."""
+    open pr walks: those of a phase naming `branch`, else those of no phase naming a branch, never another phase's;
+    and whether the spec's phases name branches and none names `branch`."""
     found, branches = criteria(spec_text)
-    under_wanted = branch if branch in branches else ""
-    return [item for item, under, ids in found if not ids & open_ids and under == under_wanted], bool(branches) and not under_wanted
+    named = branch in branches
+    return [item for item, under, ids in found if not ids & open_ids and (branch in under if named else not under)], bool(branches) and not named
 
 
 def criteria_text(task_dir: Path, branch: str) -> str:
