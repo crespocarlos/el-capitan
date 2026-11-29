@@ -463,11 +463,25 @@ def written(dispatch: str) -> str:
     return Path(dispatch.rsplit("Your prompt is the file ", 1)[1].split(": read it", 1)[0]).read_text(encoding="utf-8")
 
 
-def test_only_the_spec_flow_leaves_a_todo_prepare_entry() -> None:
-    """The review takes its questions at the dispatch call: no review prompt or code names a hand-filled entry."""
+def test_no_prepared_prompt_leaves_a_hand_filled_entry() -> None:
+    """Review and spec take their questions at the call: no prompt or code names a hand-filled entry."""
     grep = ["git", "grep", "--untracked", "-lF", "TODO(prepare)", "--", ".cursor", "rules", "src"]
     found = subprocess.run(grep, cwd=ROOT, capture_output=True, text=True, check=False)
-    assert set(found.stdout.split()) <= {".cursor/skills/crew-spec/SKILL.md", "src/crew/core/task/task_prepare_spec.py"}, found.stdout
+    assert found.stdout == "", found.stdout
+
+
+QUESTIONS = ["Where does retry live?", "How are timeouts set today?", "Which tests cover the client?"]
+
+
+@pytest.mark.parametrize("questions", [QUESTIONS[:2], QUESTIONS * 2 + ["Who calls it?"], [*QUESTIONS[:2], "  "]], ids=["two", "seven", "two-and-blank"])
+def test_prepare_spec_refuses_questions_outside_the_range(tmp: Path, questions: list[str]) -> None:
+    repo = repository(tmp)
+    agent = tmp / "home" / ".agent"
+    agent.mkdir(parents=True)
+    (agent / "_SPEC_TEMPLATE.md").write_text("# Spec: [title]\n")
+    refused = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "x", "--questions", *questions, env=environment(tmp), cwd=tmp)
+    assert refused.returncode == 2 and "3 to 6 research questions" in refused.stdout + refused.stderr
+    assert not (agent / "tasks").exists(), "a refused call makes no task"
 
 
 def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path) -> None:
@@ -476,7 +490,8 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path) -> Non
     agent = tmp / "home" / ".agent"
     agent.mkdir(parents=True)
     (agent / "_SPEC_TEMPLATE.md").write_text("# Spec: [title]\n")
-    done = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "add-retry", "--paths", "src/a.py", "--json", env=env, cwd=tmp)
+    spec = ["task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "add-retry", "--paths", "src/a.py", "--json"]
+    done = cli(TOOL, *spec, "--questions", *QUESTIONS, "--modules", "src/client", env=env, cwd=tmp)
     assert done.returncode == 0, done.stderr
     data = json.loads(done.stdout)["data"]
     task = Path(data["work_dir"])
@@ -486,12 +501,12 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path) -> Non
     (text,) = data["prompts"]
     (expect,) = task.glob("spec-agents/*/specwriter-explorer.expect")
     assert text.splitlines()[0].endswith(f" specwriter-explorer {expect.read_text().strip()}") and f"crew-task: {task}" in text
-    assert "Keep it small." in text and "TODO(prepare)" in text
+    assert "Keep it small." in text and "3. Which tests cover the client?" in text and "Likely modules: src/client" in text
     (task / "SPEC.md").write_text("# Spec: add retry\n", encoding="utf-8")
     critics = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "dispatch", "--json", env=env).stdout)["data"]["agents"]
     assert sorted(critics) == ["specwriter-adversarial", "specwriter-scope"]
     assert all("# Spec: add retry" in prompt and "## Critic contract" in prompt for prompt in critics.values())
     pending = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]["pending"]
     assert len(pending) == 3 and all(line.endswith("no reply yet") for line in pending), pending
-    missing = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "x", "--bug", env=env, cwd=repo)
+    missing = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "x", "--bug", "--questions", *QUESTIONS, env=env, cwd=repo)
     assert missing.returncode == 2 and "error failed [template]" in missing.stderr
