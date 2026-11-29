@@ -156,7 +156,7 @@
       "json_smoke": ["repo-facts", "--json"],
       "routes": {
         "crew ls": "Task table for the current repo, or the `ls.repo` scope of `~/.agent/config.json` (`repo` all for every one, here for the current one), newest activity first; DONE tasks with `all`.",
-        "crew report": "Tasks opened and closed, review verdicts, findings by label and fixed rate, stage costs and durations, tool failures.",
+        "crew report": "Tasks opened and closed, review verdicts, findings by label and fixed rate, stage costs and durations, tool failures, and the review in numbers per repository.",
         "crew pr": "Read a PR, its diff, the repository or an issue through one read-only tool; writes stay `gh`."
       }
     },
@@ -566,7 +566,7 @@
       "kind": "module",
       "category": "task",
       "owner": "crew",
-      "help": "imported by crew-ls.py: `--report`: tasks opened and closed, verdicts, findings and fixed rate, stage costs and durations, tool failures",
+      "help": "imported by crew-ls.py: `--report`: tasks opened and closed, verdicts, findings and fixed rate, stage costs and durations, tool failures, the review in numbers per repository (the README's review-numbers block)",
       "smoke": "imported by crew-ls.py"
     },
     {
@@ -709,7 +709,7 @@
       "dir": "core/task",
       "kind": "module",
       "category": "task",
-      "owner": "crew-orchestrator",
+      "owner": "crew",
       "help": "imported by task_artifacts.py and tui_phases.py: the spec's phase grammar, each phase's branches, tasks and criteria",
       "smoke": "imported by crew-tool.py"
     },

@@ -417,8 +417,8 @@ def seeded(tasks: Path, slug: str, state: str, repo: str | None, days: float, li
     if review:
         (task / "REVIEW.md").write_text(f"Verdict: {review}\n", encoding="utf-8")
     (task / "review" / "outcomes.jsonl").write_text("".join(
-        json.dumps({"fingerprint": f"f{i}", "label": label, "outcome": outcome, "ts": ago(days)}) + "\n"
-        for i, (label, outcome) in enumerate(outcomes)), encoding="utf-8")
+        json.dumps({"fingerprint": f"f{i}", "label": label, "outcome": outcome, "ts": ago(days), **(extra[0] if extra else {})}) + "\n"
+        for i, (label, outcome, *extra) in enumerate(outcomes)), encoding="utf-8")
     for path in task.iterdir():
         os.utime(path, (time.time() - mtime_days * 86400,) * 2)
 
@@ -440,6 +440,7 @@ def listing_home(tmp: Path) -> tuple[Path, Path]:
     ((), {"active", "local"}, True, "scope: repo acme/widgets"),
     (("--repo", "all"), {"active", "local", "other"}, True, "scope: every repo"),
     (("--repo", "gadgets"), {"local", "other"}, False, "scope: repo gadgets"),
+    (("--repo", "gadgets, widgets"), {"active", "local", "other"}, True, "scope: repo gadgets, widgets"),
     (("--status", "implementing"), {"active", "quiet"}, False, "scope: repo acme/widgets"),
 ])
 def test_crew_ls_repo_and_status_filters(tmp: Path, arguments: tuple, shown: set, folded: bool, scope: str) -> None:
@@ -502,14 +503,17 @@ def test_task_usage_totals(lines: tuple, usage: dict, text: str) -> None:
     check("the totals and their text", (found, task_progress.usage_text(found)) == (usage, text), found)
 
 
-def test_crew_ls_report(tmp: Path) -> None:
+def test_crew_ls_report(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`--report`: opened, closed, verdicts, findings with the fixed rate, stage cost and time, tool failures."""
     tasks, memory = tmp / "tasks", tmp / "memory"
     seeded(tasks, "built", "IMPLEMENTING", "acme/widgets", 1, review="pass",
            lines=((2.5, "METRIC: stage_start stage=implement"), (1.5, "METRIC: stage_end stage=implement workers=2 tokens_reported=4000")),
-           outcomes=(("blocking", "fixed"), ("nit", "deferred"), ("blocking", "fixed")))
-    seeded(tasks, "shipped", "DONE", "acme/gadgets", 5, review="warn", outcomes=(("blocking", "rejected"),),
-           lines=((5.5, "METRIC: agent_end agent_id=s tokens=9 input=1 output=2 cache_read=3 cache_write=4"), (5, "TRANSITION: IMPLEMENTING → DONE")))
+           outcomes=(("blocking", "fixed"), ("nit", "deferred", {"probe": "confirmed", "validation": "probe: `x` printed y"}),
+                     ("blocking", "fixed", {"validation": "score move"})))
+    seeded(tasks, "shipped", "DONE", "acme/gadgets", 5, review="warn", outcomes=(("blocking", "rejected", {"reason": "the guard already covers it"}),),
+           lines=((5.7, "METRIC: review run=r1 in_bytes=1 out_bytes=1"), (5.6, "METRIC: review run=r2 in_bytes=1 out_bytes=1"),
+                  (5.5, "METRIC: agent_end agent_id=s tokens=9 input=1 output=2 cache_read=3 cache_write=4"),
+                  (5, "TRANSITION: IMPLEMENTING → DONE (PR opened: https://github.com/acme/gadgets/pull/7)")))
     seeded(tasks, "ancient", "DONE", "acme/widgets", 60, outcomes=(("nit", "fixed"),),
            lines=((60.5, "METRIC: agent_end agent_id=a tokens=9 input=100 output=0 cache_read=0 cache_write=0"), (60, "TRANSITION: IMPLEMENTING → DONE")))
     (memory / ".sessions").mkdir(parents=True)
@@ -539,3 +543,38 @@ def test_crew_ls_report(tmp: Path) -> None:
     check("a window past the retention policy says what it cannot count",
           json.loads(report("--json", "--since", "200d").stdout)["retention_note"] and not data["retention_note"])
     check("a bad --since is refused with exit 2", report("--since", "a month").returncode == 2)
+    for bad in (",", "here,acme/widgets"):
+        check(f"--repo {bad!r} is refused with exit 2", report("--repo", bad).returncode == 2)
+    check("the JSON is null below MIN_N, its n kept",
+          all(field["value"] is None for fields in data["numbers"].values() for field in fields.values())
+          and (data["numbers"]["acme/widgets"]["fixed_rate"]["n"], data["numbers"]["acme/gadgets"]["review_rounds_per_pr"]["n"]) == (3, 1),
+          data["numbers"])
+    marker = "<!-- generated:review-numbers (crew-ls.py --report --write-readme) -->"
+    (tmp / "README.md").write_text(f"# x\n\n{marker}\nold\n<!-- /generated:review-numbers -->\n", encoding="utf-8")
+    written = report("--write-readme", str(tmp))
+    block = (tmp / "README.md").read_text(encoding="utf-8").split(marker)[1].split("<!--")[0]
+    check("the README section is the report's own numbers table, rewritten in place",
+          written.returncode == 0 and "old" not in block and block.strip() in text.stdout and "wrote review-numbers in" in written.stderr
+          and "| acme/gadgets | rejected with a reason | — | share of decided review findings rejected with a recorded reason | 1 |" in block,
+          (written, block))
+    (tmp / "README.md").write_text("# x\n", encoding="utf-8")
+    check("a README with no review-numbers block exits 1", report("--write-readme", str(tmp)).returncode == 1)
+    alone = cli(TASK_TOOLS / "crew_ls.py", "--tasks-dir", str(tasks), "--write-readme", str(tmp), env={"HOME": str(tmp)}, cwd=tmp)
+    check("--write-readme without --report exits 2", alone.returncode == 2, alone)
+    # A DONE task with a PR and no review run METRIC line is outside the instrumented window: it adds no PR.
+    seeded(tasks, "unreviewed", "DONE", "acme/gadgets", 5,
+           lines=((5, "TRANSITION: IMPLEMENTING → DONE (PR opened: https://github.com/acme/gadgets/pull/8)"),))
+    from crew.core.task import ls_report
+    monkeypatch.setattr(ls_report, "MIN_N", 1)
+    sized = json.loads(report("--json").stdout)["numbers"]
+    numbers = {repo: {name: field["value"] for name, field in fields.items()} for repo, fields in sized.items()}
+    check("from MIN_N cases on, labelled fields per repository, never pooled; rounds and tokens count instrumented tasks only; "
+          "a reason counts apart, and probe-backed needs a probe outcome, not a validation",
+          numbers == {"acme/gadgets": {"fixed_rate": 0.0, "rejected_with_reason_rate": 1.0, "probe_backed_rate": 0.0,
+                                       "review_rounds_per_pr": 2.0, "tokens_per_done_task": 7},
+                      "acme/widgets": {"fixed_rate": 0.667, "rejected_with_reason_rate": 0.0, "probe_backed_rate": 0.333,
+                                       "review_rounds_per_pr": None, "tokens_per_done_task": None}}
+          and sized["acme/gadgets"]["review_rounds_per_pr"]["source"] == "review run METRIC lines in PROGRESS"
+          and sized["acme/gadgets"]["tokens_per_done_task"]["source"] == "usage METRIC lines in PROGRESS"
+          and sized["acme/widgets"]["fixed_rate"]["source"] == "outcomes recorded by the coordinator agent"
+          and "| acme/widgets | fixed rate | 67% |" in "\n".join(ls_report.numbers_table(sized)), sized)

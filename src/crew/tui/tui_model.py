@@ -14,6 +14,7 @@ from pathlib import Path
 from crew.core.task.ls_data import load_rows, local_remotes, repo_filter, select
 from crew.core.task.ls_report import gather as gather_report
 from crew.core.task.ls_report import stage_pairs
+from crew.core.task.task_gc import parse_scope
 from crew.core.task.task_live import Live, Seen, config_dirs, ended_at, running_agents, session_agents
 from crew.core.task.task_lock import read_locks, worktree_paths
 from crew.core.task.task_progress import read_entries
@@ -50,6 +51,7 @@ def parse_filter(text: str, base: Filters | None = None) -> Filters:
     for word in text.split():
         key, colon, value = word.partition(":")
         if key == "repo" and value:
+            parse_scope(value)  # a bad scope is the ValueError the filter box shows
             repo = value
         elif key == "status" and value:
             try:

@@ -19,6 +19,7 @@ from crew.scripts.maintenance.lint_files import ROUTER, SKILLS
 
 Finding = tuple[str, int, str, str]
 README = "README.md"
+LINT_WRITER = "crew-lint.py --write-readme"
 ROUTER_ROW = re.compile(r"^\|\s*`crew [^`]+`")
 CELL = re.compile(r"(?<!\\)\|")
 VERB = re.compile(r"`(crew [^`]+)`")
@@ -136,28 +137,28 @@ def blocks(root: Path) -> dict[str, str]:
 BLOCK_RULES = {"commands": "readme-commands-current", "standalone": "readme-commands-current", "counts": "readme-counts-current"}
 
 
-def markers(name: str) -> tuple[str, str]:
-    return f"<!-- generated:{name} (crew-lint.py --write-readme) -->", f"<!-- /generated:{name} -->"
+def markers(name: str, writer: str = LINT_WRITER) -> tuple[str, str]:
+    return f"<!-- generated:{name} ({writer}) -->", f"<!-- /generated:{name} -->"
 
 
-def block_span(text: str, name: str) -> tuple[int, int] | None:
+def block_span(text: str, name: str, writer: str = LINT_WRITER) -> tuple[int, int] | None:
     """The offsets of the text between a block's markers, or None when either marker is missing."""
-    start, end = markers(name)
+    start, end = markers(name, writer)
     begin = text.find(start)
     finish = text.find(end, begin + len(start)) if begin >= 0 else -1
     return (begin + len(start), finish) if finish >= 0 else None
 
 
-def write_readme(root: Path) -> list[str]:
-    """Rewrite every generated block, atomically and only when one changed; returns the blocks with no markers."""
+def write_readme(root: Path, generated: dict[str, str] | None = None, writer: str = LINT_WRITER) -> list[str]:
+    """Rewrite `writer`'s generated blocks (default `blocks`) atomically when one changed; returns those with no markers."""
     path = root / README
-    generated = blocks(root)
+    generated = blocks(root) if generated is None else generated
     if not path.is_file():
         return list(generated)
     original = text = path.read_text(encoding="utf-8")
     missing = []
     for name, body in generated.items():
-        span = block_span(text, name)
+        span = block_span(text, name, writer)
         if span is None:
             missing.append(name)
             continue

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""List crew task state (read only) without failing on malformed task metadata.
+"""List crew task state (read only, but for `--write-readme`) without failing on malformed task metadata.
 
-Modes: the table, `--md`, `--json`, `--watch [--interval N]`, `--report [--since Nd]`; `--repo` (else
-`ls.repo` of `~/.agent/config.json`) and `--status` filter; `--all` adds done specs with `landed: yes | no | unknown`; `--limit`/`--max-chars`
-bound it; `--status-file SPEC.md` prints one status; `--reconcile` reports ready, stalled and idle
-specs (`transitions.json`). Writes: `crew-task.py`.
+Modes: the table, `--md`, `--json`, `--watch [--interval N]`, `--report [--since Nd] [--write-readme DIR]` (the
+README's review-numbers block); `--repo` (else `ls.repo` of `~/.agent/config.json`) and `--status` filter; `--all`
+adds done specs with `landed: yes | no | unknown`; `--limit`/`--max-chars` bound it; `--status-file SPEC.md` prints
+one status; `--reconcile` reports ready, stalled and idle specs (`transitions.json`). Writes: `crew-task.py`.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from crew.core.task.task_status import StatusError, token
 from crew.lib.output import DEFAULT_MAX_CHARS
 
 SUMMARY = "List task state: table, --md, --json or --report; --reconcile reports. Writes: crew-task.py."
+NUMBERS_BLOCK, NUMBERS_WRITER = "review-numbers", "crew-ls.py --report --write-readme"
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -36,11 +37,12 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--repo",
         metavar="OWNER/NAME|here|all",
-        help="one repository's tasks (default: ls.repo of ~/.agent/config.json, else here: the current repo inside one; all: every repo)",
+        help="one repository's tasks, or a comma list (default: ls.repo of ~/.agent/config.json, else here: the current repo inside one; all: every repo)",
     )
     parser.add_argument("--status", action="append", metavar="STATE", help="only tasks in STATE (repeatable); shows stale IMPLEMENTING tasks unfolded")
     parser.add_argument("--report", action="store_true", help="tasks opened and closed, verdicts, findings, stage costs, tool failures")
     parser.add_argument("--since", default="30d", metavar="Nd", help="the --report window (30d)")
+    parser.add_argument("--write-readme", type=Path, metavar="DIR", help="with --report: rewrite the review-numbers block of DIR/README.md from the report")
     parser.add_argument("--cost", action="store_true", help="print each task's recorded stage cost lines")
     parser.add_argument("--watch", action="store_true", help="redraw the table until Ctrl-C")
     parser.add_argument("--interval", type=float, default=None, metavar="N", help="seconds between redraws (3)")
@@ -53,7 +55,7 @@ def make_parser() -> argparse.ArgumentParser:
 
 def report(args: argparse.Namespace, repos: set[str] | None) -> int:
     """`--report`: one screen, or `--json`, over the filtered rows."""
-    from crew.core.task.ls_report import gather, render, since_days
+    from crew.core.task.ls_report import gather, numbers_table, render, since_days
 
     try:
         days = since_days(args.since)
@@ -62,8 +64,29 @@ def report(args: argparse.Namespace, repos: set[str] | None) -> int:
         return 2
     data = gather(select(load_rows(args.tasks_dir), repos, args.status), days)
     scope = "repo " + ", ".join(sorted(repos)) if repos else "every repo"
+    if args.write_readme:
+        from crew.scripts.maintenance.lint_docs import README, write_readme
+
+        path = args.write_readme / README
+        if not path.is_file():
+            print(f"error: {path} is missing", file=sys.stderr)
+            return 1
+        if write_readme(args.write_readme, {NUMBERS_BLOCK: "\n".join(numbers_table(data["numbers"]))}, NUMBERS_WRITER):
+            print(f"error: {path} has no generated:{NUMBERS_BLOCK} ({NUMBERS_WRITER}) block", file=sys.stderr)
+            return 1
+        print(f"wrote {NUMBERS_BLOCK} in {path}", file=sys.stderr)
+        return 0
     print(json.dumps(data) if args.json else "\n".join(render(data, scope)))
     return 0
+
+
+def usage_error(args: argparse.Namespace) -> str | None:
+    """The first flag value or combination the parser refuses before any mode runs, or None."""
+    if args.limit is not None and args.limit < 1:
+        return "--limit must be at least 1"
+    if args.max_chars < 1:
+        return "--max-chars must be at least 1"
+    return "--write-readme requires --report" if args.write_readme and not args.report else None
 
 
 def main() -> int:
@@ -71,10 +94,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.status_file:
         return print_status_file(args.status_file)
-    if args.limit is not None and args.limit < 1:
-        parser.error("--limit must be at least 1")
-    if args.max_chars < 1:
-        parser.error("--max-chars must be at least 1")
+    if problem := usage_error(args):
+        parser.error(problem)
     if args.cost:
         from crew.core.task.task_cost import print_cost
 
