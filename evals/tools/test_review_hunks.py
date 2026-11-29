@@ -142,6 +142,12 @@ def test_prepare_summarizes_only_files_generated_by_name(path: str, summarized: 
     assert is_prompt_path(".cursor/skills/crew-e2e/SKILL.md"), "a skill is still a prompt"
 
 
+def test_a_diff_touching_only_templates_selects_prompt_quality() -> None:
+    from crew.core.review.review_vocabulary import selected
+
+    assert "prompt-quality" in selected("self", ["src/crew/core/task/prompts/builder.md"], False, False)
+
+
 def test_package_diff_keeps_source_files_the_content_heuristic_flags(tmp: Path) -> None:
     """Long-lined prompts and TS constants trip the content heuristic; a review must still read them."""
     long_line = "x" * 3000

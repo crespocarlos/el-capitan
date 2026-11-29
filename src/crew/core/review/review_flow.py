@@ -43,6 +43,7 @@ from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
 from crew.lib.reply_marker import write_expect
 from crew.lib.runs import append_run
+from crew.lib.templates import fill
 
 PROBE_STRENGTH = 4  # a confirmed probe is a measurement: `strong`
 UNPROBED = ("nit", "concern")  # a polish or a judgement call: no command settles either
@@ -77,13 +78,12 @@ def opening(review_dir: Path, name: str) -> str:
 
 
 def dispatch_prompt(review_dir: Path, persona: str) -> str:
-    package = review_dir / f"{persona}.in.md"
-    return f"{opening(review_dir, persona)}\nYour package is the file {package}: read it in full, follow it, and end your reply with its `crew-reply` block."
+    return fill(__name__, "persona-dispatch.md", opening=opening(review_dir, persona), package=review_dir / f"{persona}.in.md")
 
 
 def layers_prompt(review_dir: Path) -> str:
     """The marker, then the hunk file reviewer-layers maps; its captured reply (`layers.out.md`) is what dispatch reads."""
-    return f"{opening(review_dir, 'layers')}\nThe hunks are the file {review_dir / 'hunks.md'}: read it in full and reply as reviewer-layers.md says."
+    return fill(__name__, "layers-dispatch.md", opening=opening(review_dir, "layers"), hunks=review_dir / "hunks.md")
 
 
 def finish_call(review_dir: Path) -> str:
@@ -223,7 +223,7 @@ def probe_prompt(review_dir: Path, unsettled: list[dict]) -> str:
     """The marker, then each claim a read could not settle, numbered from 1, for reviewer-probe."""
     fields = ("title", "file", "line", "comment", "validation")
     claims = json.dumps([{"claim": number, **{key: f.get(key) for key in fields}} for number, f in enumerate(unsettled, 1)], indent=2)
-    return f"{opening(review_dir, 'probe')}\n\nProbe each claim below and reply as reviewer-probe.md says.\n\n```json\n{claims}\n```\n"
+    return fill(__name__, "probe-dispatch.md", opening=opening(review_dir, "probe")) + f"\n\n```json\n{claims}\n```\n"
 
 
 def settle(unsettled: list[dict], probe: Probe | None, skipped: str) -> None:

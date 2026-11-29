@@ -3,7 +3,7 @@
 
 `module-size`, `package-direction` (the edges in TOOLS.md `package-edges`), `direct-git` (git argv only
 in `lib/git.py`), `no-cwd-git` (no tool reads git from the process cwd), `single-owner`, `no-sibling-subprocess` and `no-systemexit-str` (exit messages through
-`lib.cli.fail`), `pipe-read-eof` (`evals/` too).
+`lib.cli.fail`), `prose-in-code` (model-facing prose lives in templates), `pipe-read-eof` (`evals/` too).
 """
 
 from __future__ import annotations
@@ -34,6 +34,13 @@ SIBLING_PROCESS_ALLOWED = {
     "tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules",
 }
 NO_CWD_PACKAGES = ("core", "tools")
+# A literal this long with two sentences is prose a model reads: it belongs in a `prompts/*.md` template beside its
+# module (`lib.templates.fill`).
+PROSE_CHARS = 200
+PROSE_SENTENCES = 2
+# A phrase that addresses the model marks a prompt line at any length.
+PROSE_PHRASES = re.compile(r"(?i)\bread\s+it\s+in\s+full\b|\byour\s+reply\b|\breply\s+as\b|\bdeliver\s+now\b")
+SENTENCE_END = re.compile(r"[\w)`'\"][.!?](?:\s|$)")
 Finding = tuple[str, int, str, str]
 Parsed = dict[Path, tuple[str, ast.Module]]
 
@@ -162,6 +169,25 @@ def check_owned_text(name: str, relative: Path, tree: ast.AST) -> list[Finding]:
         for node in strings
         if marker.search(node.value)
     ]
+
+
+def check_prose_in_code(name: str, tree: ast.AST) -> list[Finding]:
+    """A string literal (an f-string's literal parts counted together) over `PROSE_CHARS` with two sentences, or one
+    with a `PROSE_PHRASES` phrase, outside a docstring: model-facing prose belongs in a template."""
+    docstrings, inner = docstring_ids(tree), set()
+    found: list[Finding] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            parts = [value for value in node.values if isinstance(value, ast.Constant)]
+            inner.update(id(part) for part in parts)
+            text = "".join(str(part.value) for part in parts)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings | inner:
+            text = node.value
+        else:
+            continue
+        if (len(text) > PROSE_CHARS and len(SENTENCE_END.findall(text)) >= PROSE_SENTENCES) or PROSE_PHRASES.search(text):
+            found.append((name, node.lineno, "prose-in-code", f"{len(text)}-character prose literal; move it to a prompts/*.md template (lib.templates.fill)"))
+    return found
 
 
 def check_single_owner(root: Path, parsed: Parsed) -> list[Finding]:
@@ -311,6 +337,7 @@ def lint_python(root: Path) -> list[Finding]:
         found.extend(check_no_cwd_git(name, relative, tree))
         found.extend(check_sibling_subprocess(name, relative, tree))
         found.extend(check_owned_text(name, relative, tree))
+        found.extend(check_prose_in_code(name, tree))
         found.extend(check_cli(name, tree))
     found.extend(check_single_owner(root, parsed))
     found.extend(check_package_direction(root, parsed))
