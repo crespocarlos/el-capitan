@@ -2,8 +2,8 @@
 returns the critics' prompts and every spec agent's saved reply.
 
 A new task directory under a fresh UUID with `.task-id` (remote, branch, slug, creation time), recalled memory, the
-spec run directory, and the explorer prompt with its dispatch marker, guidance and memory filled in and
-`TODO(prepare)` where the research questions go.
+spec run directory, and the complete explorer prompt: its dispatch marker, the research questions and module hints the
+call carries (refused outside 3 to 6 questions, before any task is made), guidance and memory.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from crew.lib.errors import StepFailed, ToolError
 from crew.lib.git import GitError, current_branch, remote_url
 from crew.lib.reply_marker import write_expect
 
-PLACEHOLDER = "TODO(prepare)"
+QUESTIONS_MIN, QUESTIONS_MAX = 3, 6  # the explorer's research questions, the range spec-writing Step 1 asks for
 EXPLORER = "specwriter-explorer"
 CRITICS = ("specwriter-scope", "specwriter-adversarial")
 CRITIC_CONTRACT = "critic-contract.md"  # beside the reviewer contract
@@ -52,17 +52,26 @@ def guidance_text(record: dict, paths: list[str]) -> str:
     return render("explorer", record["files"], paths)[0].rstrip() or "none"
 
 
-def explorer_prompt(marker: str, task_dir: Path, repo: str, paths: list[str], guidance: str, recalled: str) -> str:
+def research_questions(questions: list[str]) -> list[str]:
+    """The non-blank questions; `ToolError` (exit 2) outside the range, so no task is made for an incomplete call."""
+    kept = [question.strip() for question in questions if question.strip()]
+    if not QUESTIONS_MIN <= len(kept) <= QUESTIONS_MAX:
+        message = f"spec needs {QUESTIONS_MIN} to {QUESTIONS_MAX} research questions, got {len(kept)}"
+        raise ToolError("usage", message, "questions", "call prepare for spec again with 3 to 6 questions written from the request", 2)
+    return kept
+
+
+def explorer_prompt(marker: str, task_dir: Path, repo: str, questions: list[str], modules: list[str], paths: list[str], guidance: str, recalled: str) -> str:
     return "\n".join(
         [
             marker,
             f"crew-task: {task_dir}",
             "## Research questions",
-            f"{PLACEHOLDER}: 3-6 questions about existing code: where X lives, how Y is done today, which tests cover Z",
+            *(f"{number}. {question}" for number, question in enumerate(questions, 1)),
             "",
             "## Repo context",
             f"Repo: {repo}",
-            f"Likely modules: {PLACEHOLDER}: hints from the request",
+            f"Likely modules: {', '.join(modules) or 'none'}",
             f"Specific files mentioned: {', '.join(paths) or 'none'}",
             "",
             "## Project guidance",
@@ -96,10 +105,10 @@ def new_task(tasks_dir: Path, root: Path, slug: str) -> Path:
     return task_dir
 
 
-def prepare_spec(root: Path, slug: str, bug: bool = False, paths: list[str] | None = None) -> Prepared:
+def prepare_spec(root: Path, slug: str, questions: list[str], bug: bool = False, paths: list[str] | None = None, modules: list[str] | None = None) -> Prepared:
     """crew spec's setup in one call from the checkout `root`: a new task directory, the template, memory and the
     explorer prompt."""
-    paths = paths or []
+    paths, questions = paths or [], research_questions(questions)
     step = "template"
     try:
         template = Path.home() / ".agent" / ("_BUG_SPEC_TEMPLATE.md" if bug else "_SPEC_TEMPLATE.md")
@@ -113,10 +122,11 @@ def prepare_spec(root: Path, slug: str, bug: bool = False, paths: list[str] | No
         spec_run = task_dir / "spec-agents" / utc_now().strftime("%Y%m%dT%H%M%SZ")
         spec_run.mkdir(parents=True)
         guidance = guidance_text(collect(root, [root / p for p in paths] or [root]), paths)
-        text = explorer_prompt(write_expect(spec_run, EXPLORER), task_dir, root.name, paths, guidance, recalled or "none")
+        marker = write_expect(spec_run, EXPLORER)
+        text = explorer_prompt(marker, task_dir, root.name, questions, modules or [], paths, guidance, recalled or "none")
     except (GitError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
-    summary = f"prepare-spec: {'bug' if bug else 'feature'} template; the explorer prompt below: write its {PLACEHOLDER} lines, then dispatch it"
+    summary = f"prepare-spec: {'bug' if bug else 'feature'} template; the explorer prompt below: dispatch it verbatim"
     return Prepared(str(task_dir), summary, [text])
 
 
