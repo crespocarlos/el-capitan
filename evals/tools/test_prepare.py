@@ -222,13 +222,14 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
 
 
 @pytest.mark.parametrize("mode", ["spec", "idea"])
-def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Path, mode: str) -> None:
-    """No diff and no hunks: prepare records the source and returns it, dispatch packages it with the questions, and
-    finish persists the verdict, with stubbed personas."""
+def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Path, mode: str, runs_ledger: Path) -> None:
+    """A spec or idea review from outside the checkout needs `--root`, then runs prepare to finish with stub personas."""
     repo, env = repository(tmp), environment(tmp)
     (tmp / "SPEC.md").write_text("# Spec: retry\n\n## Summary\nRetry each failed call twice.\n\n## Tasks\n- [ ] T1: add the retry.\n")
     given = ["--spec", str(tmp / "SPEC.md")] if mode == "spec" else ["--idea", "Retry each failed call twice."]
-    prepared = json.loads(cli(TOOL, "review-prepare", "--mode", mode, "--root", str(repo), *given, "--json", env=env, cwd=repo).stdout)["data"]
+    rootless = cli(TOOL, "review-prepare", "--mode", mode, *given, env=env, cwd=tmp)
+    assert rootless.returncode == 2 and "pass root (the checkout the work is in)" in rootless.stderr, rootless.stderr
+    prepared = json.loads(cli(TOOL, "review-prepare", "--mode", mode, *given, "--root", str(repo), "--json", env=env, cwd=tmp).stdout)["data"]
     review, lenses = Path(prepared["review_dir"]), ["adversarial", "architecture", "product-flow"]
     assert prepared["recommended"] == lenses and ("## Summary" if mode == "spec" else "Retry each") in prepared["source"], prepared
     asked = json.dumps(dict.fromkeys(lenses, ["What happens on a third failure?", "Who retries a non-idempotent call?"]))
@@ -239,6 +240,8 @@ def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Pat
         (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "the plan holds"}, "findings": []}))
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert done["ok"] and done["data"]["status"] == "done" and done["data"]["verdict"] == "PASS", done
+    ledger = [json.loads(line) for line in runs_ledger.read_text().splitlines()]
+    assert (ledger[0]["target"], ledger[-1]["report"]) == ("widgets", str(review.resolve() / "REVIEW.md")), ledger
 
 
 def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_directory(tmp: Path) -> None:

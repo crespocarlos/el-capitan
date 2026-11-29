@@ -22,7 +22,7 @@ from crew.core.review.review_workspace import claim, manifest, prior_review_dir,
 from crew.core.task.task_guidance import collect, memory_context
 from crew.lib.cli import in_checkout
 from crew.lib.errors import StepFailed, ToolError
-from crew.lib.git import GitError, base_ref, fork_point, gh, merge_base, output, repo_slug, run_git, toplevel
+from crew.lib.git import GitError, base_ref, fork_point, gh, merge_base, output, repo_slug, run_git
 from crew.lib.runs import append_run
 
 SPINE_FILES, SPINE_LINES = 30, 1500
@@ -47,13 +47,6 @@ class Request:
     compat: bool
     spec: str = ""
     idea: str = ""
-
-
-def local_root(explicit: Path | None) -> Path | None:
-    try:
-        return toplevel(explicit)
-    except GitError:
-        return None
 
 
 def held_back(root: Path, path: str) -> bool:
@@ -190,13 +183,13 @@ def next_call(chosen: Path, spine: bool, pr: bool) -> str:
     return f'crew_review_dispatch(review_dir="{chosen}", questions={asked}{gate}): one key per lens you dispatch, every recommended one included'
 
 
-def run_steps(args: Request, mode: str) -> Prepared:
-    root = local_root(args.root)
+def run_steps(args: Request, root: Path | None) -> Prepared:
+    mode = args.mode
     pr = mode == "pr"
     if pr and not (args.pr and "/" in args.repo):
         raise StepFailed("arguments", "PR mode needs --pr N and --repo OWNER/REPO")
     task_dir = None if pr else (args.task_dir or None)
-    name = args.repo.split("/")[-1] if pr else (root.name if root else "review")
+    name = args.repo.split("/")[-1] if pr or root is None else root.name
     step = "review-dir"
     try:
         chosen = review_dir(task_dir, name, mode)
@@ -324,11 +317,12 @@ def review_prepare(
         idea: idea mode: the idea text under review
     """
     chosen = mode_arg(mode)
-    with contextlib.nullcontext() if chosen == "pr" else in_checkout(root):
-        args = Request(chosen, task_dir, base, None if chosen == "pr" else Path.cwd(), pr, repo, paths or [], query, contract, compat, spec, idea)
-        if args.mode not in CODE_MODES | {"spec", "idea"}:
-            raise StepFailed("arguments", f"unknown mode {mode!r}")
-        prepared = run_steps(args, args.mode)
-    target = f"{repo}#{pr}" if args.mode == "pr" else repo or (args.root or Path(root)).name
+    if chosen not in CODE_MODES | {"spec", "idea"}:
+        raise StepFailed("arguments", f"unknown mode {mode!r}")
+    with contextlib.nullcontext() if chosen == "pr" else in_checkout(root):  # the one refusal without a checkout
+        checkout = None if chosen == "pr" else Path.cwd()
+        args = Request(chosen, task_dir, base, checkout, pr, repo, paths or [], query, contract, compat, spec, idea)
+        prepared = run_steps(args, checkout)
+    target = checkout.name if checkout else f"{repo}#{pr}"
     append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == "pr" else task_dir)
     return prepared

@@ -87,6 +87,7 @@ class CrewApp(App):
         self.views: dict[str, View] = {}
         self.shown_view: View | None = None  # the view as drawn: children in
         self.watched: Watch | None = None
+        self.asked: set[str] | None = None  # the URLs of the last GitHub read
         self.live_total = "-"
         self.caches = Caches()  # each transcript's offset and sums, kept between reads
         self.reading = threading.Lock()  # the full read and the live tick share `caches`
@@ -117,13 +118,13 @@ class CrewApp(App):
             self.call_from_thread(self.loaded, views, watch, settled)
 
     def loaded(self, views: dict[str, View], watch: Watch, settled: set[str] | None = None) -> None:
-        first = self.watched is None
         self.views, self.watched = views, watch
         self.pending -= settled or set()
         for name, label in TABS.items():
             self.query_one(f"#{name}", Tab).label = f"{label} ({views[name].count})"
         self.draw()
-        if first:
+        if self.asked is None or not set(watch.urls) <= self.asked:  # the first read, or a PR or issue new on disk
+            self.asked = set(watch.urls)
             self.action_github()
 
     @work(thread=True, exclusive=True, group="github")
@@ -131,7 +132,7 @@ class CrewApp(App):
         """One `gh api graphql` read of every PR and issue, cached on disk; offline keeps the last good facts."""
         if self.watched is None:
             return
-        facts = fetch(self.watched.urls, self.facts, self.gh, clones=self.watched.clones)
+        facts = fetch(self.watched.urls, self.facts, self.gh, now=self.clock(), clones=self.watched.clones)
         save_facts(facts)
         if not get_current_worker().is_cancelled:  # the app is closing
             self.call_from_thread(self.github_read, facts)
@@ -146,7 +147,7 @@ class CrewApp(App):
         if self.watched is None or not self.reading.acquire(blocking=False):
             return
         try:
-            found, total = live_tick(self.watched, self.caches)
+            found, total = live_tick(self.watched, self.caches, now=self.clock())
         finally:
             self.reading.release()
         if not get_current_worker().is_cancelled:  # the app is closing
@@ -249,7 +250,9 @@ class CrewApp(App):
         has_children = bool(self.views.get(self.view_name) and self.views[self.view_name].children.get(key))
         if action == "fold":
             return (has_children and key not in self.opened) if parameters[0] else (key in self.opened or "::" in key)
-        if action in ("open", "copy") and parameters[0] != "path":
+        if action == "open":
+            return bool(self.opened_url(str(parameters[0])))
+        if action == "copy" and parameters[0] != "path":
             return bool(self.link(str(parameters[0])))
         if action == "copy":
             return key.startswith("/")
@@ -282,9 +285,13 @@ class CrewApp(App):
             self.opened.discard(key)
         self.draw()
 
+    def opened_url(self, key: str) -> str:
+        """The selected row's `key` URL; for `PR`, a run's report when the row has no PR."""
+        return self.link(key) or (self.link("REPORT") if key == "PR" else "")
+
     def action_open(self, key: str) -> None:
-        """Open the selected row's PR (a child's own, else the task's newest) or the task's issue in the browser."""
-        if url := self.link(key):
+        """Open the selected row's PR (a child's own, else the task's newest; a run's report without one) or issue."""
+        if url := self.opened_url(key):
             self.opener(url)
 
     def action_copy(self, key: str) -> None:

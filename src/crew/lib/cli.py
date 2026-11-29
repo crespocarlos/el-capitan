@@ -25,7 +25,7 @@ def in_checkout(root: str) -> contextlib.chdir:
     try:
         return contextlib.chdir(toplevel(Path(root).expanduser()))
     except (GitError, OSError) as error:
-        raise ToolError("not_a_repo", f"{root} is not a git checkout: {error}", "root", "pass the checkout the work is in", 2) from error
+        raise ToolError("not_a_repo", f"{root} is not a git checkout: {error}", "root", "pass root (the checkout the work is in)", 2) from error
 
 
 @dataclass

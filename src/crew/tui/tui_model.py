@@ -5,8 +5,6 @@ model or reads GitHub (`tui_github` does, for the app)."""
 
 from __future__ import annotations
 
-import json
-import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -16,7 +14,7 @@ from pathlib import Path
 from crew.core.task.ls_data import load_rows, local_remotes, repo_filter, select
 from crew.core.task.ls_report import gather as gather_report
 from crew.core.task.ls_report import stage_pairs
-from crew.core.task.task_live import Live, Seen, ended_at, running_agents, session_agents
+from crew.core.task.task_live import Live, Seen, config_dirs, ended_at, running_agents, session_agents
 from crew.core.task.task_lock import read_locks, worktree_paths
 from crew.core.task.task_progress import read_entries
 from crew.core.task.task_report import aligned, fitted
@@ -68,24 +66,6 @@ def freshness(facts: Facts, now: float) -> str:
     if facts.fetched_at is None:
         return f"GitHub offline ({facts.error}), no data" if facts.error else "GitHub reading…"
     return f"GitHub {ago(now - facts.fetched_at)} ago" + (f" ({facts.error})" if facts.error else "")
-
-
-def config_dirs(home: Path | None = None) -> list[Path]:
-    """The Claude config dirs whose transcripts hold running agents: `~/.claude`, `$CLAUDE_CONFIG_DIR`, and the
-    `config_dirs` of `~/.agent/install-manifest.json` (read as JSON; an unreadable manifest adds none). Each real
-    directory once, as `memory_claude.default_config_dirs` counts them."""
-    home = Path.home() if home is None else home
-    named = os.environ.get("CLAUDE_CONFIG_DIR", "")
-    try:
-        manifest = json.loads((home / ".agent" / "install-manifest.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        manifest = {}
-    recorded = manifest.get("config_dirs", []) if isinstance(manifest, dict) else []
-    found: dict[str, Path] = {}
-    for directory in [home / ".claude", *([named] if named else []), *(i for i in recorded if isinstance(i, str))]:
-        path = Path(directory).expanduser()
-        found.setdefault(os.path.realpath(path), path)
-    return list(found.values())
 
 
 @dataclass(frozen=True)

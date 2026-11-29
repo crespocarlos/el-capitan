@@ -11,6 +11,7 @@ import stat
 from pathlib import Path
 
 from crew.core.task.task_progress import PROGRESS_FILE
+from crew.core.task.task_status import REVIEW_FILE
 
 # Third field is the truncation edge for an over-budget artifact: `tail` keeps the newest content
 # for append-only logs and for reports whose identity fields are appended last. `REVIEW.md` is the one
@@ -21,7 +22,7 @@ ARTIFACTS = (
     ("SPEC.md", "spec", "head"),
     (PROGRESS_FILE, "progress", "tail"),
     ("REPORT.md", "report", "head"),
-    ("REVIEW.md", "review", "tail"),
+    (REVIEW_FILE, "review", "tail"),
     ("DEFERRED.md", "deferred", "head"),
     ("HANDOFF.md", "handoff", "head"),
 )
