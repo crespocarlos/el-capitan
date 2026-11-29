@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from crew.core.review.review_records import ship_hold
 from crew.core.task.api import Shipped
 from crew.core.task.task_gates import ancestry_problem, done_problems, mark_done, task_checkout
 from crew.core.task.task_lock import worker_tree
@@ -24,7 +25,7 @@ from crew.core.task.task_progress import GITHUB_PR_URL, append_entry, append_pr,
 from crew.core.task.task_prs import branch_urls, gh_read
 from crew.core.task.task_ship_checks import index_refusals, leaks, untracked, untracked_refusals
 from crew.core.task.task_state import TaskState, head, load, name, recorded_worktree, tampered
-from crew.core.task.task_status import review_file, reviewed_at, spec_field, typed_test_commands
+from crew.core.task.task_status import named_review_dir, review_file, reviewed_at, spec_field, typed_test_commands
 from crew.lib.errors import ToolError
 from crew.lib.git import (
     GitError,
@@ -289,8 +290,14 @@ def recorded_steps(task: Path, branch: str) -> dict[str, str]:
 
 
 def refusal(task: TaskState, tree: Path, phase: bool) -> str:
-    """Why the close-out would refuse: with `phase`, only a review that does not cover HEAD (later phases' boxes stay
-    open), else every `done_problems` reason; "" when nothing would."""
+    """Why the close-out would refuse: the `ship_hold` of the latest review `run.json` names; then with `phase`, only a
+    review that does not cover HEAD (later phases' boxes stay open), else every `done_problems` reason; "" when none."""
+    review = named_review_dir(task.task)
+    try:
+        if review and (held := ship_hold(review)):
+            return f"{name(task)}: {held}"
+    except (OSError, ValueError) as error:
+        raise ToolError("refused", f"{name(task)}: cannot read the latest review's findings: {error}", "start", "finish that review again", exit=2) from error
     if phase:
         commit = reviewed_at(review_file(task.task))
         problems = [problem for problem in [ancestry_problem(commit, tree) if commit else None] if problem]

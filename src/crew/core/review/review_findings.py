@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.review.review_models import Finding, check_confidence_floor, check_confidence_raise, check_probe_move, to_finding
-from crew.core.review.review_vocabulary import ABSENT, EVIDENCE_LOCATION, KINDS, MAX_FINDINGS, MAX_NITS, confidence_scale
+from crew.core.review.review_vocabulary import ABSENT, KINDS, MAX_FINDINGS, MAX_NITS, confidence_scale, evidence_location
 
 
 def require_kind(finding: Finding) -> None:
@@ -43,9 +43,9 @@ def check_findings(findings: list[Finding]) -> None:
         check_probe_move(f)
         check_confidence_floor(f)
         evidence = None if f.evidence is ABSENT else f.evidence
-        if f.label in {"blocking", "attention"} and not (f.verified is True and isinstance(evidence, str) and EVIDENCE_LOCATION.fullmatch(evidence)):
+        if f.label in {"blocking", "attention"} and not (f.verified is True and evidence_location(evidence)):
             raise ValueError(
-                f"unverified {f.label} finding {f.title!r}: set verified=true with evidence as path:line (or path:line@headSHA), or downgrade to 'needs more info'"
+                f"unverified {f.label} finding {f.title!r}: set verified=true with evidence starting with path:line (or path:line@headSHA), or downgrade to 'needs more info'"
             )
         if evidence is not None and not isinstance(evidence, str):
             # A type error is a caller bug, not an absent location: fail loudly rather than let the
@@ -94,17 +94,15 @@ def is_path_prefix(name: str, location: str) -> bool:
 
 
 def check_strict(findings: list[Finding]) -> None:
-    """The per-finding rules plus the two caps."""
+    """The per-finding rules plus the two caps; findings stamped `uncapped` may fill the severity budget alone."""
     emitted = [f for f in findings if f.is_emitted()]
     check_findings(emitted)
     nits = [f for f in emitted if f.label == "nit"]
     severity = len(emitted) - len(nits)
     # Counted separately: a nit must never consume a severity slot, so the two budgets do not
     # trade against each other.
-    if severity > MAX_FINDINGS:
-        raise ValueError(
-            f"{severity} emitted non-nit findings exceed the cap of {MAX_FINDINGS}; drop the lowest severity or route pre-existing findings to 'defer'"
-        )
+    if severity > (limit := max(MAX_FINDINGS, sum(f.uncapped for f in emitted))):
+        raise ValueError(f"{severity} emitted non-nit findings exceed the cap of {limit}; drop the lowest severity or route pre-existing findings to 'defer'")
     if len(nits) > MAX_NITS:
         raise ValueError(
             f"{len(nits)} emitted nits exceed the cap of {MAX_NITS}; keep the ones with a stated cost and drop the rest, so polish cannot occupy a severity slot"
@@ -118,8 +116,10 @@ def strip_markers(findings: list[Finding]) -> None:
 
 
 def evidence_path(finding: Finding) -> str:
+    """The path evidence cites: its first `path:line[@sha]`'s, else the whole line-less evidence."""
     evidence = finding.text("evidence")
-    return evidence.split("@", 1)[0].rsplit(":", 1)[0] if evidence else ""
+    location = evidence_location(evidence)
+    return location.split("@", 1)[0].rsplit(":", 1)[0] if location else evidence
 
 
 def mark_outside(findings: list[Finding], files: list[str], pr: bool) -> None:

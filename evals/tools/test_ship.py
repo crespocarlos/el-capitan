@@ -218,6 +218,36 @@ def test_the_review_gate_reads_the_task_worktree_not_the_cwd(tmp: Path) -> None:
     assert result.returncode == 0 and status(task) == "DONE", result
 
 
+def test_refuses_while_an_adversarial_finding_is_neither_emitted_nor_given_an_outcome(tmp: Path) -> None:
+    task, _, env = world(tmp, "true")
+    review = task / "review" / "r1"
+    (task / "run.json").write_text(json.dumps({"review_dir": str(review)}), encoding="utf-8")
+    gone = ship(tmp, env, str(task))
+    assert gone.returncode == 2 and f"{review} has no consolidation.json" in gone.stderr and not steps(task), "fails closed"
+    review.mkdir(parents=True)
+    (review / "consolidation.json").write_text("{", encoding="utf-8")
+    corrupt = ship(tmp, env, str(task))
+    assert corrupt.returncode == 2 and "cannot read the latest review's findings" in corrupt.stderr and "Traceback" not in corrupt.stderr, corrupt
+    cut = {"title": "Gate fails open", "label": "attention", "persona": ["adversarial"], "disposition": "dropped",
+           "reason": "past the review's cap", "fingerprint": "f1"}
+    other = {**cut, "title": "Polish", "persona": ["code-quality"], "fingerprint": "f2"}
+    old = {**cut, "title": "Pre-existing race", "disposition": "defer", "reason": "pre-existing", "fingerprint": "f3"}
+    relabelled = {**cut, "title": "Relabelled", "label": "needs more info", "uncapped": True, "reason": "refused: …", "fingerprint": "f4"}
+    merged = {**relabelled, "title": "Merged", "disposition": "merged", "fingerprint": "f5"}
+    refuted = {**relabelled, "title": "Refuted", "probe": "refuted", "reason": "refuted by the probe", "fingerprint": "f6"}
+    (review / "consolidation.json").write_text(json.dumps({"findings": [cut, other, old, relabelled, merged, refuted]}), encoding="utf-8")
+    refused = ship(tmp, env, str(task))
+    assert refused.returncode == 2 and f"{review} neither emitted" in refused.stderr and "\n- Gate fails open [f1]\n" in refused.stderr, refused
+    assert "\n- Relabelled [f4]" in refused.stderr, "the stamp, not the label it ends with, holds ship"
+    assert "Polish" not in refused.stderr and not steps(task), "another lens's cut finding does not hold ship"
+    assert "Pre-existing race" not in refused.stderr, "a deferred pre-existing finding never holds ship"
+    assert "Merged" not in refused.stderr and "Refuted" not in refused.stderr, "a merged or refuted finding never holds ship"
+    assert all(outcome in refused.stderr for outcome in ("fixed", "deferred", "rejected")), "the refusal names the outcome to record"
+    records = [{"review_dir": str(review), "fingerprint": fingerprint, "outcome": "deferred"} for fingerprint in ("f1", "f4")]
+    (task / "review" / "outcomes.jsonl").write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+    assert ship(tmp, env, str(task)).returncode == 0 and status(task) == "DONE"
+
+
 def test_phases_keep_the_task_implementing_and_start_fresh_on_a_new_branch(tmp: Path) -> None:
     task, tree, env = world(tmp, "true", boxes="- [x] phase one\n- [ ] phase two")
     refused = ship(tmp, env, str(task))

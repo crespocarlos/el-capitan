@@ -51,11 +51,24 @@ MAX_FINDINGS = 12
 MAX_NITS = 4
 EMITTED = {"patch", "decide"}
 DISPOSITIONS = set(get_args(Disposition))
-EVIDENCE_LOCATION = re.compile(r"^[^:\s][^:]*:\d+(?:@[0-9a-f]{7,40})?$")
+# The `path:line[@sha]` evidence starts with: alone, or before a range, a parenthetical or a `;`-separated list.
+EVIDENCE_LOCATION = re.compile(r"^([^:\s;]+?:\d+(?:@[0-9a-f]{7,40})?)(?=$|[\s;,(-])")  # a path may hold `(`: `app/(auth)/page.tsx:12`
+OVER_CAP = "past the review's cap"  # the reason a cut finding carries: listed in the report, never hidden
 SELECT_RULES = {
     "prompt-quality": re.compile(r"(^|/)(agents|skills|evals)/|\.mdc$|(^|/)prompts/[^/]+\.md$"),  # prompts/: code templates
     "architecture": re.compile(r"router|orchestrator|install|dispatch|tools\.json|(^|/)\.claude/"),
 }
+
+
+def evidence_location(evidence: object) -> str:
+    """The first `path:line[@sha]` of an evidence string, else ""."""
+    found = EVIDENCE_LOCATION.match(evidence) if isinstance(evidence, str) else None
+    return found.group(1) if found else ""
+
+
+def uncapped(label: str, persona: str | list[str]) -> bool:
+    """A finding the caps never cut nor count: a blocking one, or an adversarial attention one."""
+    return label == "blocking" or (label == "attention" and "adversarial" in persona)
 
 
 def is_prompt_path(path: str) -> bool:

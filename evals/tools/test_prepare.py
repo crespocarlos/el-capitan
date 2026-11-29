@@ -8,6 +8,7 @@ and the review directories of the real owner are never touched.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,14 +20,17 @@ import pytest
 from cli_runner import run as cli
 from task_fixture import record_status
 
-from crew.core.review.review_flow import cap, head_excerpts
-from crew.core.review.review_vocabulary import DISPOSITION, MAX_FINDINGS, Label
+from crew.core.review.review_consolidate import draft, render_report
+from crew.core.review.review_findings import normalize_findings, read_findings
+from crew.core.review.review_flow import candidates, cap, coverage, head_excerpts, settle
+from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label
 from crew.lib.errors import ToolError
 from crew.lib.runs import read_runs
 
 ROOT = Path(__file__).resolve().parents[2]
 FINDINGS = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
 TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
+REPLAYS = Path(__file__).resolve().parent / "fixtures" / "review-replay"  # raw-candidates.json of three real reviews
 
 
 def lines(done: subprocess.CompletedProcess) -> list[str]:
@@ -122,17 +126,23 @@ def finding(title: str, confidence: int, kind: str) -> dict:
 
 
 def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
-    """The end of a review with stubbed personas: one answers, one replies without a block (unanswered), one scores
-    a finding too low to act on, so finish first returns the probe's prompt; the probe confirms it, and finish
-    persists a report holding both findings, the unanswered lens named."""
+    """The end of a review with stubbed personas: one answers with five findings, one of them a record the gate refuses
+    (mended, never the whole reply lost), one replies without a block (unanswered), one scores a finding too low to act
+    on, so finish first returns the probe's prompt; the probe confirms it, and finish persists a report holding every
+    finding, the unanswered lens named."""
     none = cli(TOOL, "review-finish", "--review-dir", str(review), env=env, cwd=repo)
     assert none.returncode != 0 and "no persona has replied yet" in none.stderr and not (review / "REVIEW.md").exists(), none.stderr
     assert not list(review.glob("*.unanswered")), "an early finish marks no lens unanswered"
     assessment = {"word": "approve", "clause": "the change does what its title says"}
     caller = {**finding("A caller outside the diff breaks", 4, "correctness"), "file": "src/caller.py", "line": 1, "evidence": "src/caller.py:1"}
-    (review / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B is upper case", 4, "correctness"), caller]}))
+    bare = {**finding("Verified with no sentence", 4, "testing"), "validation": ""}  # one kind each: an anchor and kind merge
+    unhunked = {**finding("Nothing changed here", 4, "security"), "line": 9, "evidence": "src/a.py:9", "hunks": []}  # no hunk covers line 9
+    six = [finding("B is upper case", 4, "correctness"), caller, finding("C is never closed", 4, "documentation"), finding("D is unused", 4, "other")]
+    six += [bare, unhunked]
+    (review / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": six}))
     (review / "code-quality.out.md").write_text(reply(None))
-    (review / "prompt-quality.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B may be read twice", 2, "reliability")]}))
+    unknown = {**finding("Cites a hunk nobody wrote", 4, "security"), "line": 1, "evidence": "src/a.py:1", "hunks": ["h99"]}
+    (review / "prompt-quality.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B may be read twice", 2, "reliability"), unknown]}))
     first = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert first["ok"] and first["data"]["status"] == "probe" and "B may be read twice" in first["data"]["prompt"], first
     assert (review / "code-quality.unanswered").is_file() and first["data"]["unanswered"] == ["code-quality"]
@@ -142,7 +152,13 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert done["ok"] and done["data"]["status"] == "done", done
     assert done["data"]["completed"] == ["adversarial", "prompt-quality"], "only `done` names the finished lens steps"
+    counts = {"cut": 0, "deferred": 0, "refuted": 0, "refused": 0}
+    assert done["data"]["coverage"] == {"adversarial": {"raised": 6, "emitted": 6, **counts}, "prompt-quality": {"raised": 2, "emitted": 2, **counts}}, done
     report = done["data"]["report"]
+    assert all(f"— {title}" in report for title in ("C is never closed", "D is unused")), report
+    assert "[attention · 4] — Cites a hunk nobody wrote" in report, "an unknown hunk id is dropped, the finding kept"
+    assert "[needs more info · 4] — Nothing changed here" in report and "Relabelled: refused: attention finding 'Nothing changed here' cites no hunk" in report
+    assert "[needs more info · 4] — Verified with no sentence" in report, "the bad record is mended and kept, its lens answered"
     assert "[attention · 4] — B is upper case" in report and "[attention · 4] — B may be read twice" in report, report
     assert "A caller outside the diff breaks" in report and "Outside the diff" in report, "kept, never a refusal"
     assert "code-quality (unanswered)" in report and "Verdict: INCOMPLETE" in report and done["data"]["verdict"] == "INCOMPLETE", report
@@ -158,12 +174,116 @@ def test_prepare_carries_each_hunks_text_within_its_caps() -> None:
     assert cut and sizes[0] == HUNK_LINES and sum(sizes) == HUNKS_LINES and records[0]["file"] == "a.py", sizes
 
 
-def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_finding() -> None:
+def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_or_adversarial_attention_finding(tmp: Path) -> None:
     assert set(DISPOSITION) == set(get_args(Label))
     labels = ["blocking"] * (MAX_FINDINGS + 2) + ["attention"]
-    found = [{**finding(f"t{n}", 4, "correctness"), "label": label, "disposition": "patch"} for n, label in enumerate(labels)]
+    found = [{**finding(f"t{n}", 4, "correctness"), "label": label, "disposition": "patch", "uncapped": label == "blocking"} for n, label in enumerate(labels)]
     cap(found)
     assert [f["disposition"] for f in found] == ["patch"] * (MAX_FINDINGS + 2) + ["dropped"]
+    def lens_findings(lenses: list[str]) -> list[dict]:  # stamped as `candidates` stamps them
+        return [
+            {**finding(f"t{n}", 4, "correctness"), "line": 10 * n, "evidence": f"src/a.py:{10 * n}", "persona": lens, "disposition": "patch",
+             "uncapped": lens == "adversarial"}
+            for n, lens in enumerate(lenses, 1)
+        ]
+
+    def emitted_after_normalize(found: list[dict], pr: bool = False) -> list[str]:
+        (tmp / "raw-candidates.json").write_text(json.dumps(found))
+        draft(tmp)
+        return [f.title for f in normalize_findings(read_findings(tmp / "candidates.json"), ["src/a.py"], pr=pr).findings if f.is_emitted()]
+
+    found = lens_findings(["adversarial"] * (MAX_FINDINGS + 2) + ["code-quality"])
+    found[0].update(file="src/b.py", evidence="src/b.py:10")  # PR mode relabels it `needs more info` after the cap
+    cap(found)
+    assert [f["disposition"] for f in found] == ["patch"] * (MAX_FINDINGS + 2) + ["dropped"]
+    assert len(emitted_after_normalize(found, pr=True)) == MAX_FINDINGS + 2, "the strict cap emits every adversarial one"
+    found = lens_findings(["code-quality"] * (MAX_FINDINGS + 1) + ["adversarial"])
+    found[-1]["evidence"] = "src/a.py"  # refused, so relabelled `needs more info` before the cut
+    cap(found)
+    assert found[-1]["label"] == "needs more info" and found[-1]["disposition"] == "decide", found[-1]
+    assert found[-1]["title"] in emitted_after_normalize(found), "a refused adversarial attention finding is never cut"
+
+
+def test_the_cap_cuts_by_label_then_score() -> None:
+    found = [{**finding(f"t{n}", 3, "correctness"), "line": n, "disposition": "patch"} for n in range(MAX_FINDINGS)]
+    found.append({**finding("Unsure", 4, "correctness"), "label": "needs more info", "disposition": "decide"})
+    cap(found)
+    assert [f["title"] for f in found if f["disposition"] == "dropped"] == ["Unsure"], "the lowest label goes first, whatever its score"
+
+
+@pytest.mark.parametrize(
+    ("change", "label", "kept", "refusal"),
+    [
+        ({"evidence": "src/a.py"}, "needs more info", "decide", "refused: unverified attention finding"),
+        ({"evidence": "src/a.py", "disposition": "defer"}, "needs more info", "defer", "refused: unverified attention finding"),
+        ({"label": "nit", "validation": None}, "nit", "patch", "refused: finding 'Refused' is verified but records no validation"),
+        ({"label": "nit", "validation": None, "confidence_from": 2}, "nit", "patch", "refused: finding 'Refused' moves its confidence from 2"),
+        ({"kind": "bogus"}, "attention", "dropped", "refused: finding 1 has invalid kind"),  # no field or label clears it
+        ({"kind": "bogus", "confidence_from": 2}, "attention", "dropped", "refused: finding 1 has invalid kind"),  # mend's re-read raises
+    ],
+)
+def test_a_record_the_gate_refuses_is_mended_and_kept(tmp: Path, change: dict, label: str, kept: str, refusal: str) -> None:
+    found = [{**finding("Refused", 4, "correctness"), "disposition": "patch", "persona": "adversarial", **change}]
+    found[0] = {key: value for key, value in found[0].items() if value is not None}
+    cap(found)
+    assert found[0]["label"] == label and found[0]["disposition"] == kept and found[0]["reason"].startswith(refusal), found
+    if kept == "dropped":
+        return
+    assert found[0]["confidence"] == change.get("confidence_from", 4) and "confidence_from" not in found[0], "a refused score move is undone"
+    (tmp / "raw-candidates.json").write_text(json.dumps(found))
+    draft(tmp)
+    normalized = normalize_findings(read_findings(tmp / "candidates.json"), [])  # refused the whole finish before the record was mended
+    (tmp / "consolidation.json").write_text(json.dumps(normalized.to_json()))
+    shown = "Relabelled: " if kept in EMITTED else ""  # a deferral is listed under `### Not emitted`, its reason after the title
+    assert f"{shown}{refusal}" in Path(render_report(tmp, "self").path).read_text(), "the report shows why the record was changed"
+
+
+def test_the_stamp_is_read_before_the_probe_relabels(tmp: Path) -> None:
+    """An adversarial attention finding the probe leaves unsettled becomes `needs more info`, yet stays `uncapped`: never
+    cut, and named by `ship_hold` were it ever left unemitted."""
+    assessment = {"word": "approve", "clause": "the change does what its title says"}
+    low = {**finding("Unsure race", 2, "reliability"), "line": 99, "evidence": "src/a.py:99"}
+    others = [{**finding(f"t{n}", 4, "correctness"), "line": n, "evidence": f"src/a.py:{n}"} for n in range(1, MAX_FINDINGS + 1)]
+    (tmp / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": [low]}))
+    (tmp / "code-quality.out.md").write_text(reply({"assessment": assessment, "findings": others}))
+    found, _ = candidates(tmp, ["adversarial", "code-quality"])
+    settle([found[0]], None, "no-runtime: the probe cannot run here")
+    cap(found)
+    assert found[0]["label"] == "needs more info" and found[0]["uncapped"] is True and found[0]["disposition"] in EMITTED, found[0]
+    assert sum(f["reason"] == OVER_CAP for f in found if "reason" in f) == 1, "a code-quality finding is cut in its place"
+
+
+@pytest.mark.parametrize("name", sorted(path.name for path in REPLAYS.iterdir()))
+def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> None:
+    """Three real reviews' candidates, the old cap's cuts reset to each lens's own label: every attention finding not
+    dropped as recorded is emitted or listed under the cap, and `### Not emitted` names each finding neither emitted
+    nor merged. An old `unverified …` refusal replays through the new gate and is kept; a refutation replays as
+    recorded. `coverage` adds up per lens, its `cut` the lens's lines under the cap."""
+    found = json.loads((REPLAYS / name).read_text())
+    refusals = [item for item in found if item.get("reason", "").startswith("unverified")]
+    for item in found:
+        if item["disposition"] == "dropped" and (item.get("reason") == OVER_CAP or item in refusals):
+            item.update(disposition=DISPOSITION[item["label"]])
+            item.pop("reason")
+    attention = [item["title"] for item in found if item["label"] == "attention" and item["disposition"] != "dropped"]
+    cap(found)
+    assert all(item["disposition"] in EMITTED for item in refusals), "a refused record is kept, never dropped"
+    (tmp / "raw-candidates.json").write_text(json.dumps(found))
+    draft(tmp)
+    normalized = normalize_findings(read_findings(tmp / "candidates.json"), [])
+    (tmp / "consolidation.json").write_text(json.dumps(normalized.to_json()))
+    report = Path(render_report(tmp, "self").path).read_text()
+    over = report.split("### Over the cap", 1)[1].split("###", 1)[0] if "### Over the cap" in report else ""
+    emitted = [item["title"] for item in found if item["disposition"] in ("patch", "decide")]
+    assert all(title in emitted or title in over for title in attention), report
+    assert all(re.search(r"— `[^`]+:\d+` \[[0-9a-f]+\]$", line) for line in over.strip().splitlines()), "each cut line names its anchor and fingerprint"
+    not_emitted = report.split("### Not emitted", 1)[1].strip().splitlines() if "### Not emitted" in report else []
+    merged = sum(f.disposition == "merged" for f in normalized.findings) + len(normalized.duplicates)
+    listed_once = len(over.strip().splitlines())
+    assert len(not_emitted) == len(found) - sum(f.is_emitted() for f in normalized.findings) - merged - listed_once, report
+    for lens, count in coverage(found, []).items():
+        assert count["raised"] == sum(count.values()) - count["raised"], (lens, count)
+        assert count["cut"] == sum(line.startswith(f"- {lens}:") for line in over.strip().splitlines()), (lens, report)
 
 
 def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Path, monkeypatch) -> None:
