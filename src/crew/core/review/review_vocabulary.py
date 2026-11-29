@@ -35,6 +35,7 @@ Disposition = Literal["patch", "decide", "defer", "dropped", "merged"]
 # What review-finish asks of a finding by its label; `preexisting` defers, a refusal or the caps drop.
 DISPOSITION: dict[str, Disposition] = {"blocking": "patch", "attention": "patch", "nit": "patch", "concern": "decide", "needs more info": "decide"}
 PROBE = "probe"  # the reviewer-probe reply: saved with provenance like a persona's, never a lens
+LAYERS = "layers"  # the reviewer-layers reply (the layer map): saved like the probe's, never a lens
 # crew-specwriter's subagents: each reply saved as `<name>.out.md` in the spec run's directory, never a lens
 SPEC_AGENTS = {"specwriter-explorer", "specwriter-scope", "specwriter-adversarial"}
 Mode = Literal["self", "changes", "pr", "spec", "idea"]
