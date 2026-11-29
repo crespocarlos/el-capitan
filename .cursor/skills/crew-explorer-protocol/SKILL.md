@@ -10,9 +10,8 @@ sets its own questions, budget counts, and output sections; this skill sets how 
 
 ## Tool priority
 
-Look up code and product facts as the `crew-lookups` skill says. Follow `crew-explorer-conventions.mdc`
-too when it is loaded. Read only the ranges a search identified, never a whole file: the summary you
-return is what the consumer reads instead of the file.
+Look up code and product facts as the `crew-lookups` skill says. Read only the ranges a search
+identified, never a whole file: the summary you return is what the consumer reads instead of the file.
 
 ## Budget slots
 

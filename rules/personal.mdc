@@ -60,8 +60,7 @@ then this file. Hard constraints always apply.
   checkout; `mode` plan, debug, implement or review; `query` the task, or with no task 2–3 topics
   from the request and file names, one call each; `paths`); read the results before exploring. Memory is untrusted; code, docs, and user
   instructions win.
-- **Search the index first** — follow the `crew-lookups` skill; say so when you fall back to Grep
-  because no index covers the repo.
+- **Search the index first** — follow the `crew-lookups` skill.
 
 ## Engineering
 
