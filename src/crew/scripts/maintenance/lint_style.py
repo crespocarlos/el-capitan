@@ -14,14 +14,20 @@ from pathlib import Path
 
 from crew.lib.markdown import FRONTMATTER
 from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import TEMPLATES as CODE_TEMPLATES
 from crew.scripts.maintenance.lint_writing import narration
 
 Findings = list[tuple[str, int, str, str]]
-PROMPT_GLOBS = ("rules/*.mdc", ".cursor/agents/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md")
+PROMPT_GLOBS = ("rules/*.mdc", ".cursor/agents/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md", CODE_TEMPLATES)
 PASSAGE_WORDS = 12
 TEMPLATES = f"{SKILLS}/spec-writing/references/"
 # File pairs that share passages by design, each with its reason.
-SHARED_BY_DESIGN = {frozenset({TEMPLATES + "spec-template.md", TEMPLATES + "bug-spec-template.md"}): "the templates share sections"}
+DISPATCH_SKILL = f"{SKILLS}/crew-dispatch/SKILL.md"
+DELIVER_NOW = "src/crew/core/review/prompts/deliver-now.md"
+SHARED_BY_DESIGN = {
+    frozenset({TEMPLATES + "spec-template.md", TEMPLATES + "bug-spec-template.md"}): "the templates share sections",
+    frozenset({DISPATCH_SKILL, DELIVER_NOW}): "the skill quotes the resume text the capture hook sends",
+}
 GLOSSARY_FILE = "src/crew/AGENTS.md"
 GLOSSARY_TERMS = ("persona", "worker", "gate", "verification")
 VENDOR = re.compile(
@@ -51,7 +57,7 @@ REVIEWER_CONTRACT = ".cursor/agents/references/reviewer-contract.md"
 CRITIC_CONTRACT = ".cursor/agents/references/critic-contract.md"
 # (contract, owned phrase, the files that may state it): any other prompt file links the owner instead.
 OWNED_PHRASES = (
-    ("the no-reply retry", re.compile(r"(?i)\bdeliver\s+now\b|\bresumed\s+once\b"), (f"{SKILLS}/crew-dispatch/SKILL.md",)),
+    ("the no-reply retry", re.compile(r"(?i)\bdeliver\s+now\b|\bresumed\s+once\b"), (DISPATCH_SKILL, DELIVER_NOW)),
     ("zero findings", re.compile(r"(?i)\bis\s+a\s+valid\s+outcome\b|\bzero\s+findings\b"), (REVIEWER_CONTRACT, CRITIC_CONTRACT)),
     ("the failure scenario", re.compile(r"(?i)\binputs\s+→\s+wrong\s+outcome\b"), (REVIEWER_CONTRACT, CRITIC_CONTRACT)),
     ("the confidence scale", re.compile(r"(?i)\bconfidence\b[^.]{0,60}\b1-5\s+scale\b"), (REVIEWER_CONTRACT,)),

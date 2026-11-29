@@ -22,6 +22,8 @@ from pathlib import Path
 
 from score import HERE, PATH_ANCHOR, PERSONAS, Case, load_cases, render, tally
 
+from crew.core.task.task_prepare_spec import critic_prompt
+
 ROOT = HERE.parents[1]
 AGENTS_DIR = ROOT / ".cursor" / "agents"
 REFERENCES = AGENTS_DIR / "references"
@@ -44,11 +46,6 @@ MODE = """# Mode
 
 Self review of a code diff. Reply as the contract above says: your review in prose, closed by its `crew-reply`
 block. Do not write files.
-"""
-CRITIC_HEAD = """## Critique context
-
-You are reviewing a draft SPEC.md before it is presented to the user.
-Find problems — do not suggest rewrites. The specwriter will apply fixes.
 """
 PATH_KEYS = ("file_path", "path", "notebook_path")
 
@@ -79,9 +76,7 @@ def contract(*names: str) -> str:
 def package(case: Case) -> str:
     """The dispatch prompt: what a real review or critique sends this persona, with no lookup servers to use."""
     if case.kind == "spec":
-        return (f"{CRITIC_HEAD}\n## Draft spec\n\n{case.text()}\n## Critic contract\n\n"
-                f"{contract('critic-contract.md')}\n---\n\n"
-                "Produce your critique now, in the shape the contract and your persona define.\n")
+        return critic_prompt([], case.text(), contract("critic-contract.md"))
     unchanged = ", ".join(f"`{path}`" for path in case.context) or "none"
     return "".join([
         contract("reviewer-contract.md", "reviewer-reads.md"), "\n---\n\n", MODE,

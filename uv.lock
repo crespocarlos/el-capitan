@@ -220,6 +220,7 @@ name = "el-capitan"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "jinja2" },
     { name = "mcp" },
     { name = "pyyaml" },
     { name = "shfmt-py" },
@@ -241,6 +242,7 @@ tui = [
 
 [package.metadata]
 requires-dist = [
+    { name = "jinja2", specifier = "==3.1.6" },
     { name = "mcp", specifier = "==2.3.0" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "shfmt-py", specifier = "==4.2.0" },
