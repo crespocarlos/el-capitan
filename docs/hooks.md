@@ -242,7 +242,16 @@ objection is exit `0` and no output, context is plain text, a stop's request to 
 rule that cannot read its input reports one line and exits `0`. Within a guard, a rule that fails is skipped with one
 stderr line; the credentials rule denies the commands it scans instead. Each contract rule names its fail mode and
 timeout (`.claude/hooks/contract.json`); the adapter turns them into the harness's registration. The shared preamble
-is `.claude/hooks/lib/hook.sh`.
+is `.claude/hooks/lib/hook.sh`. The adapter encodes each answer:
+
+| Outcome | A rule prints | Claude Code and Codex get | Cursor gets |
+| --- | --- | --- | --- |
+| Deny | `{"deny": MESSAGE}` | exit `2`, the message on stderr | `permission: deny` JSON, exit `0` |
+| No objection | nothing | exit `0`, nothing | `{}` (a `failClosed` registration reads silence as a crash) |
+| Context | text | stdout, or `additionalContext` after a tool call | `additional_context` at session start |
+| Go on | `{"followup": TEXT}` | `decision: block` | `followup_message` |
+
+A Claude allow is never a `permissionDecision: "allow"` payload, which would skip interactive approval.
 
 ## How a guard reads a command
 

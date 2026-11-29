@@ -15,7 +15,7 @@
     },
     {
       "id": "t4",
-      "description": "Add a `crew-lint.py` rule that enforces the naming and layout convention for tools: every executable in the `src/crew/` tree must be kebab-case with `--help` or a documented exception, every module another tool imports must be snake_case and declared under `modules` in `tools.json`, and the name suffix must match its kind. Report a finding naming the file and its expected location."
+      "description": "Add a `crew-lint.py` rule that enforces the naming and layout convention for tools: every command in `tools.json` must be a kebab-case `crew-` basename with a snake_case `crew_` module in its audience directory, every other file in the `src/crew/` tree is a snake_case module or a data file found on disk, never listed, and an entry point the catalog does not list is reported. Report a finding naming the file and its expected location."
     },
     {
       "id": "t5",

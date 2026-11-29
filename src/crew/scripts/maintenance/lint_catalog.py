@@ -1,8 +1,8 @@
-"""The tool manifest and basename naming: `kind`, entry fields, resolution, and the installed surface.
+"""The command catalog and basename naming: entry fields, resolution, launchers, and the installed surface.
 
-What `~/.agent/bin` links is a command (`crew-` prefix; a Python one is the module `crew_<name>.py` and its
-pyproject launcher), everything importable a module (snake_case, declared under `modules`, never linked),
-anything else an asset; an entry's section fixes its kind. A tree-wide check catches an uncatalogued file.
+Every `tools` entry is a command `~/.agent/bin` links (`crew-` prefix; its module is `crew_<snake_case>.py` in the directory
+its audience fixes, with a pyproject launcher). Everything else in the tree is a snake_case module or a data file,
+found on disk, never listed. A tree-wide check catches an entry point or a hyphenated file the catalog does not list.
 """
 
 from __future__ import annotations
@@ -15,11 +15,12 @@ from pathlib import Path
 from crew.scripts.maintenance.lint_files import rel
 
 MANIFEST = "src/crew/tools.json"
-# The naming standard in TOOLS.md. A hyphen cannot appear in a Python import, so the two shapes are
-# disjoint by construction rather than by convention an author has to remember.
-COMMAND_NAME = re.compile(r"^crew-[a-z0-9-]+\.(py|sh)$")
+# A hyphen cannot appear in a Python import, so a command basename and a module name never collide.
+COMMAND_NAME = re.compile(r"^crew-[a-z0-9-]+\.py$")
 MODULE_NAME = re.compile(r"^[a-z0-9_]+\.py$")
-CATALOG_SECTIONS = (("tools", "command"), ("modules", "module"), ("assets", "asset"))
+# A command's directory fixes its audience; install links every entry.
+AUDIENCES = {"tools": "agent", "scripts": "owner", "harness": "hook"}
+FIELDS = {"name", "dir", "agent_shell", "json_smoke", "flag_help", "help_flags", "routes"}
 Findings = list[tuple[str, int, str, str]]
 
 
@@ -31,105 +32,33 @@ def tool_tree_files(root: Path) -> list[Path]:
     return sorted(path for path in directory.rglob("*") if path.is_file() and "__pycache__" not in path.parts and path.name != "__init__.py")
 
 
-def installed_tool_names(root: Path) -> set[str]:
-    """Basenames the installer links into `~/.agent/bin`: every `kind: command` catalog entry.
-
-    Read from the manifest rather than the tree, because that is what `install.sh` links. A module
-    is deliberately absent: it is imported, never installed, so a `~/.agent/bin/<module>` reference
-    is a broken invocation and reports as one.
-    """
+def read_catalog(root: Path) -> list[dict]:
+    """The `tools` entries of the catalog; a missing or unparsable catalog raises ValueError naming the file."""
+    path = root / MANIFEST
     try:
-        data = json.loads((root / MANIFEST).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return set()
-    return {
-        entry.get("name")
-        for section, _ in CATALOG_SECTIONS
-        for entry in data.get(section, [])
-        if isinstance(entry, dict) and entry.get("kind") == "command" and isinstance(entry.get("name"), str)
-    }
+        entries = json.loads(path.read_text(encoding="utf-8"))["tools"]
+        if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+            raise TypeError("tools must be a list of objects")
+    except (OSError, KeyError, TypeError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read {path}: {error}") from error
+    return entries
 
 
-def installable_naming(data: dict) -> Findings:
-    """Every command basename matches `^crew-[a-z0-9-]+\\.(py|sh)$`."""
-    findings: Findings = []
-    for section, _ in CATALOG_SECTIONS:
-        for entry in data.get(section, []):
-            if not isinstance(entry, dict) or entry.get("kind") != "command":
-                continue
-            name = entry.get("name")
-            if not COMMAND_NAME.match(str(name)):
-                findings.append((MANIFEST, 1, "command-name", f"{name}: a command matches ^crew-[a-z0-9-]+\\.(py|sh)$"))
-    return findings
-
-
-def lint_tool_modules(root: Path, modules: list, listed: set[str]) -> Findings:
-    """A declared importable module exists, is snake_case, and is not also cataloged as a command.
-
-    `listed` is the command/script/asset set only: a module is expected to be absent from it, so an
-    overlap means one file was declared under two kinds.
-    """
-    findings: Findings = []
-    for entry in modules:
-        name = entry.get("name") if isinstance(entry, dict) else None
-        if not isinstance(name, str):
-            findings.append((MANIFEST, 1, "invalid-tool-catalog", "modules entries must be objects with a name"))
-            continue
-        if not MODULE_NAME.match(name):
-            findings.append((MANIFEST, 1, "tool-name", f"{name}: an imported module is snake_case (^[a-z0-9_]+\\.py$)"))
-        if name in listed:
-            findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: declared both as a module and as a command"))
-        if not (root / "src/crew" / str(entry.get("dir", ".")) / name).is_file():
-            findings.append((MANIFEST, 1, "cataloged-module-unavailable", f"{name} does not exist under its declared dir"))
-    return findings
-
-
-def lint_tool_naming(root: Path, modules: set[str], cataloged: set[str]) -> Findings:
-    """An undeclared executable is `crew-`-prefixed; a module another tool imports is snake_case.
-
-    Checked over the tree, so a file added without a catalog entry is still judged by the rule it
-    violates. Cataloged names are skipped because the catalog judges them.
-    """
-    findings: Findings = []
-    for path in tool_tree_files(root):
-        if path.suffix not in {".py", ".sh"} or path.name in modules | cataloged:
-            continue
-        if not COMMAND_NAME.match(path.name) and not MODULE_NAME.match(path.name):
-            findings.append(
-                (
-                    rel(root, path),
-                    1,
-                    "tool-name",
-                    f"{path.name} is neither ^crew-[a-z0-9-]+\\.(py|sh)$ nor a snake_case module; rename it like crew-ls.py, or declare it under `modules` when another tool imports it",
-                )
-            )
-    return findings
-
-
-def tree_naming(root: Path, modules: list, listed: list) -> Findings:
-    """The module declarations, the tree-wide naming rule, and any uncatalogued executable."""
-    findings: Findings = []
-    module_names = {entry.get("name") for entry in modules if isinstance(entry, dict)}
-    listed_names = {entry.get("name") for entry in listed}
-    cataloged = {catalog_path(root, entry).name for entry in listed} | module_names
-    findings.extend(lint_tool_modules(root, modules, listed_names))
-    findings.extend(lint_tool_naming(root, module_names, cataloged))
-    for path in tool_tree_files(root):
-        if path.suffix in {".py", ".sh"} and path.name not in cataloged:
-            findings.append((rel(root, path), 1, "uncataloged-tool", f"{path.name} is executable but absent from tools.json"))
-    return findings
-
-
-CATALOG_KINDS = ("command", "module", "asset")
-REQUIRED_FIELDS = {"name", "dir", "kind", "category", "owner", "help", "smoke"}
-# Who runs a command; install links every audience but `dev`. An agent command lives in `tools/`, an owner one in `scripts/`.
-AUDIENCE_DIRS = {"agent": "tools", "hook": "harness", "owner": "scripts", "dev": "scripts"}
+def installed_tool_names(root: Path, *, strict: bool = False) -> set[str]:
+    """Basenames the installer links into `~/.agent/bin`: every catalog entry. Unreadable is empty unless `strict`."""
+    try:
+        entries = read_catalog(root)
+    except ValueError:
+        if strict:
+            raise
+        entries = []
+    return {entry["name"] for entry in entries if isinstance(entry.get("name"), str)}
 
 
 def catalog_path(root: Path, entry: dict) -> Path:
-    """The file a catalog entry names: its declared `dir` under `src/crew`; a Python command's module is snake_case."""
+    """The file a catalog entry names under its `dir`; a Python command's module is snake_case."""
     name = str(entry.get("name"))
-    if entry.get("kind") == "command" and name.endswith(".py"):
+    if name.endswith(".py"):
         name = name.replace("-", "_")
     return root / "src/crew" / str(entry.get("dir", ".")) / name
 
@@ -139,92 +68,59 @@ def launcher_target(entry: dict) -> str:
     return f"crew.{str(entry['dir']).replace('/', '.')}.{catalog_path(Path(), entry).stem}:main"
 
 
-def lint_catalog_kinds(data: dict) -> Findings:
-    """`kind` is declared on every entry; a module never carries a command's basename."""
+def lint_entry(root: Path, entry: dict, scripts: dict) -> Findings:
+    """One entry: known fields, a command basename, an audience directory, its module and its launcher."""
+    name = entry.get("name")
+    if not isinstance(name, str) or not isinstance(entry.get("dir"), str):
+        return [(MANIFEST, 1, "invalid-tool-catalog", "every catalog entry needs a string name and dir")]
     findings: Findings = []
-    for section, expected in CATALOG_SECTIONS:
-        for entry in data.get(section, []):
-            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
-                continue
-            name, kind = entry["name"], entry.get("kind")
-            if kind is None:
-                findings.append((MANIFEST, 1, "catalog-kind-missing", f"{name}: add kind: {' or '.join(CATALOG_KINDS)}"))
-            elif kind not in CATALOG_KINDS:
-                findings.append((MANIFEST, 1, "catalog-kind-invalid", f"{name}: kind {kind!r} is not one of {', '.join(CATALOG_KINDS)}"))
-            elif kind != expected:
-                findings.append((MANIFEST, 1, "catalog-kind-invalid", f"{name}: listed under {section} so its kind is {expected}, not {kind}"))
-            elif kind == "module" and COMMAND_NAME.match(name):
-                findings.append((MANIFEST, 1, "installable-module", f"{name}: a module is imported, never installed, so it must not carry a command basename"))
+    if unknown := sorted(entry.keys() - FIELDS):
+        findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: unknown field {', '.join(unknown)}; the fields are {', '.join(sorted(FIELDS))}"))
+    if "agent_shell" in entry and not isinstance(entry["agent_shell"], str):
+        findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: agent_shell names the owning skill, a string"))
+    if not COMMAND_NAME.match(name):
+        findings.append((MANIFEST, 1, "command-name", f"{name}: a command matches ^crew-[a-z0-9-]+\\.py$"))
+    if entry["dir"] not in AUDIENCES:
+        findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: dir is one of {', '.join(AUDIENCES)}, which fixes its audience"))
+    path = catalog_path(root, entry)
+    if not (name.endswith(".py") and path.is_file()):
+        findings.append((MANIFEST, 1, "cataloged-tool-unavailable", f"{name} is not a Python command at {rel(root, path)}"))
+    elif scripts.get(name) != launcher_target(entry):
+        needed = f'"{name}" = "{launcher_target(entry)}"'
+        findings.append((MANIFEST, 1, "cataloged-tool-unavailable", f"{name}: tools.json catalogs it, so pyproject.toml [project.scripts] needs {needed}"))
     return findings
 
 
-def lint_entry_fields(root: Path, entries: list, modules: list) -> Findings:
-    """Each entry carries the required fields and resolves to a file; a command has its audience's directory and its
-    pyproject launcher. A module is imported, so existence is enough."""
+def tree_naming(root: Path, cataloged: set[Path]) -> Findings:
+    """Every tree file is a snake_case module or a data file; an entry point the catalog does not list is reported."""
     findings: Findings = []
-    pyproject = root / "pyproject.toml"
-    scripts = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["scripts"] if pyproject.is_file() else {}
-    for listed, require_exec in ((entries, True), (modules, False)):
-        for entry in listed:
-            name = entry.get("name")
-            missing = REQUIRED_FIELDS - entry.keys()
-            if not isinstance(name, str):
-                findings.append((MANIFEST, 1, "invalid-tool-catalog", "every catalog entry needs a string name"))
-            elif missing:
-                findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: missing {', '.join(sorted(missing))}"))
-            else:
-                path = catalog_path(root, entry)
-                python = require_exec and name.endswith(".py")
-                if require_exec and AUDIENCE_DIRS.get(entry.get("audience", "")) != entry["dir"]:
-                    findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: audience {'|'.join(AUDIENCE_DIRS)} lives in its directory {AUDIENCE_DIRS}"))
-                if python and scripts.get(name) != launcher_target(entry):
-                    findings.append(
-                        (
-                            MANIFEST,
-                            1,
-                            "cataloged-tool-unavailable",
-                            f'{name}: tools.json catalogs it, so pyproject.toml [project.scripts] needs "{name}" = "{launcher_target(entry)}"',
-                        )
-                    )
-                if require_exec and not (python and path.is_file()):
-                    findings.append((MANIFEST, 1, "cataloged-tool-unavailable", f"{name} is not a Python command at {rel(root, path)}"))
-                elif not require_exec and not path.is_file():
-                    findings.append((MANIFEST, 1, "cataloged-module-unavailable", f"{name} does not exist at {rel(root, path)}"))
-    return findings
-
-
-def lint_asset_entries(root: Path, assets: list) -> Findings:
-    """Each declared asset exists at the path its `dir` gives."""
-    findings: Findings = []
-    for asset in assets:
-        path = catalog_path(root, asset)
-        if not path.is_file():
-            findings.append((MANIFEST, 1, "cataloged-asset-unavailable", f"{asset.get('name')} does not exist at {rel(root, path)}"))
+    for path in tool_tree_files(root):
+        if path in cataloged or path.suffix not in {".py", ".sh"}:
+            continue
+        entry_point = path.name.startswith("crew_") and rel(root, path.parent).removeprefix("src/crew/") in AUDIENCES
+        if COMMAND_NAME.match(path.name) or entry_point:
+            findings.append((rel(root, path), 1, "uncataloged-tool", f"{path.name} is a command but absent from tools.json"))
+        elif not MODULE_NAME.match(path.name):
+            findings.append((rel(root, path), 1, "tool-name", f"{path.name} is neither a crew- command nor a snake_case module; rename it like task_status.py"))
     return findings
 
 
 def lint_tool_catalog(root: Path) -> Findings:
-    """Validate the installed command surface without executing it.
-
-    Entries resolve through their declared `dir`, never by basename in one flat directory: the tree
-    is grouped by responsibility, so a lookup that ignored `dir` would report every entry missing.
-    """
-    manifest = root / "src/crew/tools.json"
+    """Validate the installed command surface without executing it."""
+    manifest = root / MANIFEST
     if not manifest.exists():
         return [("src/crew", 1, "missing-tool-catalog", "add tools.json")]
     try:
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-        entries, assets, modules = data["tools"], data.get("assets", []), data.get("modules", [])
-    except (OSError, KeyError, TypeError, json.JSONDecodeError) as error:
+        entries = read_catalog(root)
+    except ValueError as error:
         return [(MANIFEST, 1, "invalid-tool-catalog", str(error))]
+    names = [entry.get("name") for entry in entries]
     findings: Findings = []
-    names = [entry.get("name") for entry in entries + assets]
-    if len(names) != len(set(names)) or any(not isinstance(name, str) for name in names):
-        findings.append((MANIFEST, 1, "invalid-tool-catalog", "tool and asset names must be unique strings"))
-    kind_findings = lint_catalog_kinds(data)
-    findings.extend(kind_findings)
-    findings.extend(installable_naming(data))
-    findings.extend(tree_naming(root, modules, entries + assets))
-    findings.extend(lint_entry_fields(root, entries, modules))
-    findings.extend(lint_asset_entries(root, assets))
+    if len(names) != len(set(map(str, names))):
+        findings.append((MANIFEST, 1, "invalid-tool-catalog", "command names must be unique"))
+    pyproject = root / "pyproject.toml"
+    scripts = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["scripts"] if pyproject.is_file() else {}
+    for entry in entries:
+        findings.extend(lint_entry(root, entry, scripts))
+    findings.extend(tree_naming(root, {catalog_path(root, entry) for entry in entries}))
     return findings

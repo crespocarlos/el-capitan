@@ -53,18 +53,13 @@ def line_no(text: str, offset: int) -> int:
 
 
 RULES: dict[str, tuple[str, str]] = {
-    # lint_catalog: the tool manifest and basenames
+    # lint_catalog: the command catalog and basenames
     "missing-tool-catalog": ("catalog", "tools.json exists"),
-    "invalid-tool-catalog": ("catalog", "tools.json parses and every entry has the required fields"),
-    "catalog-kind-missing": ("catalog", "every entry declares kind"),
-    "catalog-kind-invalid": ("catalog", "kind is command, module or asset and matches its section"),
-    "installable-module": ("catalog", "a module never carries a command basename"),
-    "cataloged-tool-unavailable": ("catalog", "a command exists and is executable"),
-    "cataloged-module-unavailable": ("catalog", "a module exists under its declared dir"),
-    "cataloged-asset-unavailable": ("catalog", "an asset exists under its declared dir"),
-    "command-name": ("catalog", "a command matches ^crew-[a-z0-9-]+.(py|sh)$"),
-    "tool-name": ("catalog", "a module is snake_case; a tree file is a command or a module"),
-    "uncataloged-tool": ("catalog", "every .py and .sh under src/crew is in tools.json"),
+    "invalid-tool-catalog": ("catalog", "tools.json parses; every entry has a name, an audience dir and known, well-typed fields"),
+    "cataloged-tool-unavailable": ("catalog", "a command's module and pyproject launcher exist"),
+    "command-name": ("catalog", "a command matches ^crew-[a-z0-9-]+.py$"),
+    "tool-name": ("catalog", "a tree file is a snake_case module or a cataloged command"),
+    "uncataloged-tool": ("catalog", "every entry point and crew- file under src/crew is in tools.json"),
     # lint_prompts: rules, skills, agents and tool grants
     "missing-rule-frontmatter": ("prompts", "a rule file opens with YAML frontmatter"),
     "invalid-rule-frontmatter": ("prompts", "a rule's frontmatter closes, with description and alwaysApply"),
