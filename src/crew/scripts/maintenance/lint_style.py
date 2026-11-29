@@ -14,10 +14,11 @@ from pathlib import Path
 
 from crew.lib.markdown import FRONTMATTER
 from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import TEMPLATES as CODE_TEMPLATES
 from crew.scripts.maintenance.lint_writing import narration
 
 Findings = list[tuple[str, int, str, str]]
-PROMPT_GLOBS = ("rules/*.mdc", ".cursor/agents/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md")
+PROMPT_GLOBS = ("rules/*.mdc", ".cursor/agents/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md", CODE_TEMPLATES)
 PASSAGE_WORDS = 12
 TEMPLATES = f"{SKILLS}/spec-writing/references/"
 # File pairs that share passages by design, each with its reason.

@@ -25,9 +25,14 @@ from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
 from crew.lib.errors import StepFailed
 from crew.lib.git import GitError, base_ref, fetch_remote, output, run_git
-from crew.lib.markdown import sections
+from crew.lib.markdown import Section, sections
+from crew.lib.markdown import render as render_document
+from crew.lib.templates import fill
 
 BATCH, BATCH_OVER = 6, 8
+# The builder prompt's headings, which crew-builder reads by name; OWNED_HEADING holds a scoped run's criteria.
+GUIDANCE_HEADING, TASKS_HEADING = "## Project guidance", "## Tasks"
+OWNED_HEADING = "## Acceptance criteria this run owns"
 TASK_LINE = re.compile(r"^- \[([ xX])\] ")
 Task = tuple[str, bool, str]  # id, done, the task's block
 Batch = tuple[str, list[Task]]  # its TASK_RANGE value ("" for a run's only batch), its tasks
@@ -184,7 +189,7 @@ def guidance_for(work_dir: Path, chosen: list[Task]) -> tuple[str, str]:
     folders = sorted({os.path.relpath(Path(t["path"]).parent, work_dir) for t in record["targets"] if "error" not in t})
     if not folders:
         record, folders = collect(work_dir, [work_dir]), ["."]
-    said = [f"Guidance collected for: {', '.join(folders)}. For a file outside these, run `~/.agent/bin/crew-tool.py guidance --paths <file>`."]
+    said = [f"Guidance collected for: {', '.join(folders)}. For a file outside these, call `crew_guidance(paths=[<file>], root=WORK_DIR)`."]
     if ambiguous:
         said.append("Ambiguous, not collected: " + ", ".join(f"{name} ({count} files)" for name, count in sorted(ambiguous.items())) + ".")
     return render("builder", record["files"], paths, said)
@@ -192,32 +197,24 @@ def guidance_for(work_dir: Path, chosen: list[Task]) -> tuple[str, str]:
 
 def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], span: str, scope: list[str], owned: list[str]) -> str:
     """One builder prompt; a scoped run's (`scope`) names its tasks on a SCOPE line and lists `owned`, the criteria they cite."""
-    header = [f"crew-task: {task_dir}"] + ([f"TASK_RANGE: {span}"] if span else [])
-    criteria = ["## Acceptance criteria this run owns", "", *(owned or ["none"]), ""] if scope else []
-    guidance = guidance_for(work_dir, chosen)[0]
-    return "\n".join(
-        [
-            *header,
-            "",
-            "Implement the tasks below as crew-builder: your agent definition owns the rules and the report.",
-            "",
-            f"TASK_DIR: {task_dir}",
-            f"WORK_DIR: {work_dir}",
-            f"SPEC: {task_dir / 'SPEC.md'}",
-            *([f"SCOPE: {' '.join(ident for ident, _, _ in chosen)}"] if scope else []),
-            f"RECALLED_PATTERNS: {recalled.strip() or 'none'}",
-            "",
-            "## Project guidance",
-            "",
-            guidance.rstrip() or "none",
-            "",
-            "## Tasks",
-            "",
-            *(block for _, _, block in chosen),
-            "",
-            *criteria,
-        ]
-    )
+    head = [
+        f"crew-task: {task_dir}",
+        *([f"TASK_RANGE: {span}"] if span else []),
+        "",
+        fill(__name__, "builder.md"),
+        "",
+        f"TASK_DIR: {task_dir}",
+        f"WORK_DIR: {work_dir}",
+        f"SPEC: {task_dir / 'SPEC.md'}",
+        *([f"SCOPE: {' '.join(ident for ident, _, _ in chosen)}"] if scope else []),
+        f"RECALLED_PATTERNS: {recalled.strip() or 'none'}",
+    ]
+    parts = [
+        Section(GUIDANCE_HEADING, (guidance_for(work_dir, chosen)[0].rstrip() or "none") + "\n"),
+        Section(TASKS_HEADING, "\n".join(block for _, _, block in chosen) + "\n"),
+        Section(OWNED_HEADING, "\n".join(owned or ["none"]) + "\n" if scope else ""),
+    ]
+    return "\n".join(head) + "\n" + render_document(parts, separator="\n")
 
 
 def scoped(every: list[Task], notes: list[str], scope: list[str]) -> tuple[list[Task], list[set[str]]]:

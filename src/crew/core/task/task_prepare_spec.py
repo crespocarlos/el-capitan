@@ -20,31 +20,15 @@ from crew.core.task.task_guidance_kinds import render
 from crew.lib.clock import utc_now, utc_stamp
 from crew.lib.errors import StepFailed, ToolError
 from crew.lib.git import GitError, current_branch, remote_url
+from crew.lib.markdown import Section
+from crew.lib.markdown import render as render_document
 from crew.lib.reply_marker import write_expect
+from crew.lib.templates import fill
 
 QUESTIONS_MIN, QUESTIONS_MAX = 3, 6  # the explorer's research questions, the range spec-writing Step 1 asks for
 EXPLORER = "specwriter-explorer"
 CRITICS = ("specwriter-scope", "specwriter-adversarial")
 CRITIC_CONTRACT = "critic-contract.md"  # beside the reviewer contract
-CRITIC_PROMPT = """{marker}
-crew-task: {task_dir}
-## Critique context
-
-You are reviewing a draft SPEC.md before it is presented to the user.
-Find problems; do not suggest rewrites. The specwriter will apply fixes.
-
-## Draft spec
-
-{draft}
-
-## Critic contract
-
-{contract}
-
----
-
-Produce your critique now, in the shape the contract and your persona define.
-"""
 
 
 def guidance_text(record: dict, paths: list[str]) -> str:
@@ -62,30 +46,28 @@ def research_questions(questions: list[str]) -> list[str]:
 
 
 def explorer_prompt(marker: str, task_dir: Path, repo: str, questions: list[str], modules: list[str], paths: list[str], guidance: str, recalled: str) -> str:
-    return "\n".join(
-        [
-            marker,
-            f"crew-task: {task_dir}",
-            "## Research questions",
-            *(f"{number}. {question}" for number, question in enumerate(questions, 1)),
-            "",
-            "## Repo context",
-            f"Repo: {repo}",
-            f"Likely modules: {', '.join(modules) or 'none'}",
-            f"Specific files mentioned: {', '.join(paths) or 'none'}",
-            "",
-            "## Project guidance",
-            guidance,
-            "",
-            "## Recalled patterns",
-            recalled.strip() or "none",
-            "",
-            "---",
-            "",
-            "Explore now. Follow the output format in your persona definition.",
-            "",
-        ]
-    )
+    context = [f"Repo: {repo}", f"Likely modules: {', '.join(modules) or 'none'}", f"Specific files mentioned: {', '.join(paths) or 'none'}"]
+    parts = [
+        Section("", f"{marker}\ncrew-task: {task_dir}\n"),
+        Section("## Research questions", "".join(f"{number}. {question}\n" for number, question in enumerate(questions, 1)) + "\n"),
+        Section("## Repo context", "".join(f"{line}\n" for line in context) + "\n"),
+        Section("## Project guidance", f"{guidance}\n\n"),
+        Section("## Recalled patterns", f"{recalled.strip() or 'none'}\n"),
+    ]
+    # Headings here sit on their body's first line, as `sections` reads them; the closing line follows a rule.
+    return render_document(parts, separator=None) + render_document([Section("", fill(__name__, "spec-explorer.md") + "\n")])
+
+
+def critic_prompt(head: list[str], draft: str, contract: str) -> str:
+    """A spec critic's dispatch prompt: the `head` lines (its reply marker and task, none in the live eval), then the
+    template's two paragraphs around the draft and the critic contract."""
+    intro, closing = fill(__name__, "spec-critic.md").split("\n\n")
+    parts = [
+        Section("## Critique context", f"{intro}\n"),
+        Section("## Draft spec", f"{draft.rstrip()}\n"),
+        Section("## Critic contract", f"{contract.rstrip()}\n"),
+    ]
+    return "\n".join([*head, render_document(parts, separator="\n").lstrip("\n")]) + render_document([Section("", f"{closing}\n")])
 
 
 def new_task(tasks_dir: Path, root: Path, slug: str) -> Path:
@@ -154,10 +136,7 @@ def spec_agents(task_dir: Path, action: Literal["dispatch", "replies"]) -> SpecA
         from crew.core.review.assemble_inputs import contract_path
 
         draft, contract = (task_dir / "SPEC.md").read_text(encoding="utf-8"), contract_path().with_name(CRITIC_CONTRACT).read_text(encoding="utf-8")
-        prompts = {
-            critic: CRITIC_PROMPT.format(marker=write_expect(run, critic), task_dir=task_dir, draft=draft.rstrip(), contract=contract.rstrip())
-            for critic in CRITICS
-        }
+        prompts = {critic: critic_prompt([write_expect(run, critic), f"crew-task: {task_dir}"], draft, contract) for critic in CRITICS}
         return SpecAgents(str(run), prompts, [])
     replies = {name: (run / f"{name}.out.md").read_text(encoding="utf-8") for name in (EXPLORER, *CRITICS) if (run / f"{name}.out.md").is_file()}
     pending = [
