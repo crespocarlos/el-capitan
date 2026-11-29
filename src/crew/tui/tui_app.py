@@ -1,7 +1,7 @@
 """The Textual front end over `tui_model`: three tabs over one table, rows keyed by task and updated in place. Keys:
-`1` `2` `3` tabs, `enter`/`→` expand (`←` folds), `PgUp`/`PgDn` scroll, `/` filter, `o` `O` `y` `Y` open and
-copy, `s` a status move, `p` detail, `c` cost, `h` run history (Runs), `L` log, `r` `R` refresh, `?` Textual's key panel; the footer shows the keys the
-selected row takes. Reads, the GitHub read and moves run in thread workers; a move runs only once its dialog confirms."""
+`1` `2` `3` tabs (`]` `[` cycle), `enter`/`→` expand (`←` folds), `PgUp`/`PgDn` scroll, `/` filter, `o` `O` `y` `Y` open and
+copy (a click on a PR, issue, branch or path cell too), `s` a status move, `p` detail, `c` cost, `h` run history, `L` log,
+`r` `R` refresh, `?` keys and mouse. Reads, the GitHub read and moves run in thread workers; a move runs once confirmed."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from textual.worker import get_current_worker
 from crew.tui.tui_github import REFRESH, Facts, Run, fetch, load_facts, run_gh, save_facts
 from crew.tui.tui_model import Caches, Filters, Watch, collect, freshness, live_tick, parse_filter, render
 from crew.tui.tui_views import TABS, View, expanded
-from crew.tui.tui_widgets import Lines, Runner, Status, cells, run_command, shown
+from crew.tui.tui_widgets import Lines, Runner, Status, Table, cells, run_command, shown, targets
 
 LIVE_TICK = 1.5  # seconds between transcript reads for the LIVE cells
 PANE_MIN = 100  # columns below which the detail pane stays hidden
@@ -43,6 +43,8 @@ class CrewApp(App):
         Binding("1", "show('ongoing')", "Ongoing", show=False),
         Binding("2", "show('summary')", "Summary", show=False),
         Binding("3", "show('runs')", "Runs", show=False),
+        Binding("right_square_bracket", "cycle(1)", "Next tab", show=False),
+        Binding("left_square_bracket", "cycle(-1)", "Previous tab", show=False),
         Binding("right", "fold(True)", "Expand", priority=True),
         Binding("left", "fold(False)", "Fold", priority=True),
         Binding("o", "open('PR')", "Open PR"),
@@ -98,7 +100,7 @@ class CrewApp(App):
         yield Tabs(*(Tab(label, id=name) for name, label in TABS.items()), id="tabs")
         yield Input(placeholder="repo:OWNER/NAME status:STATE word   (Enter applies, esc clears)", id="filter")
         with Horizontal(id="body"):
-            yield DataTable(id="table", zebra_stripes=True, cursor_type="row")
+            yield Table(id="table", zebra_stripes=True, cursor_type="row")
             yield Static(id="detail")
         yield Static(id="notes")
         yield Footer()
@@ -189,7 +191,7 @@ class CrewApp(App):
         if self.view_name not in self.views or not self.screen.query("#table"):  # no data yet, or the app is closing
             return
         view = expanded(self.views[self.view_name], self.opened)
-        table = self.query_one("#table", DataTable)
+        table = self.query_one("#table", Table)
         self.shown_view = view
         if table.row_count:
             self.cursors[self.drawn] = table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
@@ -201,6 +203,7 @@ class CrewApp(App):
                 table.add_column(column, key=column)
         palette = self.get_css_variables()
         rows = {key: cells(view, i, key in self.pending, palette) for i, key in enumerate(view.keys)}
+        table.clicks = targets(view)
         for gone in [key for key in table.rows if key.value not in rows]:
             table.remove_row(gone)
         for key, values in rows.items():
@@ -276,6 +279,18 @@ class CrewApp(App):
         self.view_name = name
         self.query_one(Tabs).active = name
         self.draw()
+
+    def action_cycle(self, step: int) -> None:
+        names = list(TABS)
+        self.action_show(names[(names.index(self.view_name) + step) % len(names)])
+
+    def on_table_clicked(self, event: Table.Clicked) -> None:
+        """A click on a PR or issue cell opens it, on a branch or path cell copies it."""
+        if event.action == "open":
+            self.opener(event.text)
+        else:
+            self.copy_to_clipboard(event.text)
+            self.notify(f"copied {event.text}")
 
     def action_fold(self, opening: bool) -> None:
         """Expand the selected task (`→`, `enter`), or fold it or its child's parent (`←`, `enter`)."""

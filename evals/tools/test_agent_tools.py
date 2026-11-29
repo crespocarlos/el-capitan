@@ -153,17 +153,20 @@ def test_task_context_report_is_the_newest_report_named_by_its_file(tmp: Path) -
 
 def test_task_context_criteria_are_the_leftovers_crew_open_pr_walks(tmp: Path) -> None:
     """Unchecked criteria citing no open task id (none, a finished one, or one that is not a task), read outside code
-    fences; only those under a `### Phase` heading naming the task's branch, else only those under no phase heading,
-    said so; cut under the marker."""
+    fences; only those of a phase naming the task's branch (each of its branches, in its heading or its `**Phase**`
+    task group), else only those under no phase heading, said so; cut under the marker."""
     task = tmp / "task"
     task.mkdir()
     (task / "SPEC.md").write_text("# Spec: demo\n\n## Status\nIMPLEMENTING\n\n## Acceptance criteria\n- [ ] the follow-ups hold\n"
                                   "### Phase 1: core (`feat/core`)\n- [ ] T1 cites a finished task\n- [ ] T2 cites an open task\n"
                                   "- [ ] T9 cites no task\n- [ ] a fenced heading:\n```\n## Tasks\n```\n- [ ] after the fence\n  continued\n- [x] done\n"
-                                  "### Phase 2: views (`feat/views`)\n- [ ] the views render\n\n## Tasks\n- [x] T1: one.\n- [ ] T2: two.\n")
+                                  "### Phase 2: views (`feat/views`)\n- [ ] the views render\n"
+                                  "### Phase 3b: live checks (owner note)\n- [ ] everything works live\n\n"
+                                  "## Tasks\n- [x] T1: one.\n- [ ] T2: two.\n\n**Phase 3b** (PRs `fix/live`, then `feat/everywhere`)\n")
     under_core = ["- [ ] T1 cites a finished task", "- [ ] T9 cites no task", "- [ ] a fenced heading:", "- [ ] after the fence\n  continued"]
     unnamed = ["(no `### Phase` heading names fix/followups: only the criteria under no phase heading)", "- [ ] the follow-ups hold"]
-    for branch, expected in (("feat/core", under_core), ("fix/followups", unnamed)):
+    live = ["- [ ] everything works live"]
+    for branch, expected in (("fix/live", live), ("feat/everywhere", live), ("feat/core", under_core), ("fix/followups", unnamed)):
         (task / ".task-id").write_text(json.dumps({"branch": branch, "slug": "demo"}))
         read = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "criteria", env={"CREW_TASK_DIR": str(task)}).stdout)["data"]["artifacts"]
         assert read["criteria"] == "\n".join(expected), read

@@ -79,8 +79,12 @@ Not a pipeline stage; run it when you need it.
 ### Dashboard (optional)
 
 A terminal dashboard in three tabs. `1 Ongoing` lists every open task, BLOCKED and TAMPERED ones first (`! `);
-`enter` or `→` expands a task into one row per phase of its spec (a `### Phase …` heading naming its branch in
-backticks, with that branch's PR and the phase's criteria) or per PR, and `o` opens the selected row's PR.
+`enter` or `→` expands a task into one row per phase of its spec or per PR, and `o` opens the selected row's PR. A
+phase is a `### Phase N` heading under `## Acceptance criteria` and its `**Phase N**` task group under `## Tasks`;
+either names the phase's branches in backticks, one or several (``(PRs `fix/a`, then `feat/b`)``). Its row shows
+those branches, their PRs and a bar over the phase's tasks plus criteria (`███░░ 3/5`); an `other` row holds the
+items outside every phase, so the rows sum to the task row's bar (`████░░░░░░ 40%  4/10`), and the task row's PR
+cell reads `phase 2/4`, the first phase not yet merged or checked.
 `2 Tasks · PRs · Issues` is a read-only summary (`PgUp`/`PgDn` scroll a screen at a time) of every task, DONE included, with its
 issue and one cell per PR (`#52 ✓merged landed`, `#56 ●open CI✗`). `3 Runs` shows open stages, worker locks,
 live agents and the present standalone `crew review PR` and `crew resolve PR` runs of `~/.agent/state/runs.jsonl`:
@@ -91,7 +95,7 @@ of the tasks it covers (`spec tasks` when no start recorded them); `h` lists eve
 shows the cost report. GitHub is read in one `gh api graphql` call every 6 minutes and on `R`, cached in
 `~/.agent/state/tui-github.json`; LANDED is computed for every merged PR in that repository's own clone (a task's worktree or the current
 directory; `landed? (repo not local)` without one), and the header says how fresh the facts are and the last read's
-error (offline or a partial read keeps the last ones). Each task shows its progress (checked over total criteria) and its activity
+error (offline or a partial read keeps the last ones). Each task shows its progress (checked over total checkboxes, as the bar above for a spec with phases) and its activity
 (`running <stage>` while an agent, a worker lock or a start within 15 minutes shows it, `quiet <stage>` up to 6 hours,
 then days idle such as `idle 3d`); a standalone run is `running` while one of its agents runs or its directory moved within 15 minutes,
 then `stopped (no finish)` at once when the TUI has seen its agents (a Claude Code review), else (a resolve, a review in Cursor)
@@ -101,8 +105,10 @@ or `~259k` when only the orchestrator's reported figure exists; a line under the
 reads over the tasks shown. While agents run, LIVE shows what they have used so far (`92k`, `2 · 180k`), and the
 header the total of the tasks' agents as `tasks live` (a standalone review's personas show in Runs only), read every 1.5 s from the new lines of their transcripts under `~/.claude` or
 `$CLAUDE_CONFIG_DIR`; the orchestrator's own session counts too, from the `stage_start` that recorded it. A task is DONE once a PR
-for it is open: `crew open pr` records the PR and marks it, and the merge comes later. `1` `2` `3` switch tabs,
-`r` refreshes, `/` filters (`esc` clears), `o` `O` open the PR and issue, `y` `Y` copy the PR URL and task path,
+for it is open: `crew open pr` records the PR and marks it, and the merge comes later. `1` `2` `3` switch tabs
+and `]` `[` cycle them, `r` refreshes, `/` filters (`esc` clears), `o` `O` open the PR and issue, `y` `Y` copy the PR
+URL and task path; a click on an underlined cell opens its PR or issue (the newest of several PRs) or copies its
+branches (all of them) or lock path,
 `p` toggles the detail pane (100 columns and wider), `?` shows the key panel and `ctrl+p` opens the palette; the footer
 shows the keys the selected row takes, and the cursor stays on its row across refreshes. On an Ongoing task row, `s` lists the `crew-task.py`
 moves the selected task's state allows (`DRAFTING → APPROVED [a] Approve`), and why an unavailable one is:
