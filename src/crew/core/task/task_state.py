@@ -20,7 +20,7 @@ from crew.core.task.task_status import REVIEW_FILE, STATUS, StatusError, canonic
 from crew.core.task.task_status import head as state_head
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, is_ancestor, slug_from_url
-from crew.lib.markdown import FENCED
+from crew.lib.markdown import blank_fences
 
 BORN = "DRAFTING"  # the recorded status of a spec no transition has moved
 TASK_ID = r"T\d+(?:\.\d+)*[a-z]?"  # `T4`, `T4.6`, `T5.6c`: the ids `tasks` scopes to and TASK_RANGE names
@@ -178,7 +178,7 @@ ACTIVITY_FILES = ("SPEC.md", PROGRESS_FILE, REVIEW_FILE, "REPORT.md")
 
 
 def unresolved(spec_text: str) -> bool:
-    return bool(UNRESOLVED.search(FENCED.sub("", spec_text)))
+    return bool(UNRESOLVED.search(blank_fences(spec_text)))
 
 
 def spec_branch(spec_text: str) -> str:

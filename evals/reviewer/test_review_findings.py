@@ -622,6 +622,33 @@ def test_markdown_sections_round_trip_and_skip_a_fenced_heading(text: str) -> No
     assert "## inside a fence" not in [part.heading for part in found]
 
 
+def test_markdown_fences_include_list_nested_and_tilde_blocks() -> None:
+    from crew.lib.markdown import blank_fences, fenced_blocks
+
+    text = "- step\n  ```gates\n  a: b\n  ```\n~~~\nx\n~~~\nIssue: #1\n"
+    assert fenced_blocks(text) == ["a: b\n", "x\n"] and fenced_blocks(text, "gates") == ["a: b\n"]
+    blanked = blank_fences(text)
+    assert "a: b" not in blanked and blanked.splitlines()[-1] == "Issue: #1"
+    assert len(blanked) == len(text) and blanked.count("\n") == text.count("\n")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "```\nstray opener\n[NEEDS CLARIFICATION: which API?]\n",
+        "```markdown\nt\n```bash\nc\n```\nmore\n```\n[NEEDS CLARIFICATION: which API?]\n",
+        "- step\n  ```bash\n  a\n```\n[NEEDS CLARIFICATION: which API?]",
+    ],
+    ids=["unclosed", "nested-markdown-bash", "list-opened-closed-at-column-0"],
+)
+def test_markdown_a_fence_run_to_the_end_hides_nothing(text: str) -> None:
+    from crew.lib.markdown import blank_fences, fence_lines, fenced_blocks, lines_of
+
+    marker = next(number for number, line in enumerate(lines_of(text)) if "NEEDS" in line)
+    assert "[NEEDS CLARIFICATION" in blank_fences(text) and marker not in fence_lines(text)
+    assert not any("NEEDS" in body for body in fenced_blocks(text))
+
+
 CONTRACT_READS = "## Finding things in the codebase\n\nStop calling tools at your budget.\n\n"
 
 

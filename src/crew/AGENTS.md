@@ -170,9 +170,11 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 - No prompt, doc, hook or tool names a removed command form (`removed-command-form`).
 - Prose a model reads is a `prompts/*.md` template beside its module, filled by `lib.templates.fill`
   (`prose-in-code`; `lint_files.TEMPLATES` selects the templates). A template holds prose paragraphs
-  only: the caller builds the document as a `lib.markdown` `Section` list with `render`, so headings
-  and markers stay constants and the logic stays in Python. Fields are `{{ name }}`; a literal `{{`, `{%`
+  only; the document around it is built in Python. Fields are `{{ name }}`; a literal `{{`, `{%`
   or `{#` is written as a string expression, such as `{{ '{{' }}`. Text meant for people, such as error and help messages, stays in code.
+- Any Markdown document, whether a model or a person reads it, is a `lib.markdown` `Section` list written by
+  `render` (`one-renderer`): a heading is a `Section`'s heading, never a literal joined into lines or
+  concatenated, and only `lib/markdown.py` writes the `---` separator.
 - An import crosses packages only along an edge the `package-edges` block in TOOLS.md declares
   (`package-direction`).
 - `atomic_write`, `gh`, `read_json_object`, `slug_from_url` and the UTC stamp are each defined once in the tree, and

@@ -10,21 +10,16 @@ import json
 from pathlib import Path
 
 from crew.core.review.review_parse import HUNK_HEADER, parse
+from crew.lib.markdown import Section, fence, render
 
 GENERATED_TASTE = 60
+GENERATED_NOTE = "# {path}: likely generated, +{added}/-{removed} lines omitted ({ids}); read it only if it matters"  # a diff line, not a heading
 
 
 def index_markdown(parsed: dict) -> str:
-    """The hunk index alone: ids, files, changed-line ranges, and size flags.
-
-    This is the compact reference a persona package carries alongside the diff. It orientates
-    without re-quoting lines the package already holds, so it costs tens of lines instead of a
-    second copy of the patch. Each id carries its new-file start line and span, because a persona
-    citing an id in a multi-hunk file otherwise has no way to confirm which hunk a finding belongs
-    to, and the coverage gate accepts any real id.
-    """
+    """The hunk index alone: each file's hunk ids with their new-file start line and size, and its flags."""
     by_id = {hunk["id"]: hunk for hunk in parsed["hunks"]}
-    out = [f"# Hunk index ({len(parsed['hunks'])} hunks in {len(parsed['files'])} files)\n"]
+    out = []
     for entry in parsed["files"]:
         flags = [
             entry["status"] if entry["status"] != "modified" else "",
@@ -36,47 +31,44 @@ def index_markdown(parsed: dict) -> str:
         )
         label = f" [{', '.join(f for f in flags if f)}]" if any(flags) else ""
         out.append(f"- `{entry['path']}`{label}: {ids}")
-    return "\n".join(out)
+    title = f"# Hunk index ({len(parsed['hunks'])} hunks in {len(parsed['files'])} files)"
+    return render([Section(title, "\n".join(out))], separator="")
+
+
+def hunk_lines(entry: dict, hunk: dict) -> list[str]:
+    """One hunk's body lines: its diff (a generated file's first `GENERATED_TASTE`), or why it is left out."""
+    if hunk.get("suppressed"):
+        note = ", almost certainly generated" if entry["generated"] else ""
+        return [f"(+{hunk['additions']}/-{hunk['deletions']}: diff too large to include{note}. Read it only if it matters.)"]
+    if not hunk["lines"]:
+        return []
+    shown = hunk["lines"][:GENERATED_TASTE] if entry["generated"] else hunk["lines"]
+    body = [f"{line['t']}{line['s']}" + (f" …({line['cut'] - len(line['s'])} more chars)" if line.get("cut") else "") for line in shown]
+    omitted = [f"({len(hunk['lines']) - len(shown)} more lines of a likely generated file omitted)"] if len(shown) < len(hunk["lines"]) else []
+    return [*fence("\n".join(body), "diff").split("\n"), *omitted]
 
 
 def markdown(parsed: dict) -> str:
     """Hunk index plus bodies, in the shape the layer-mapping pass reads."""
     by_id = {hunk["id"]: hunk for hunk in parsed["hunks"]}
-    out = [index_markdown(parsed), "\n# Hunks\n"]
+    files = []
     for entry in parsed["files"]:
         suffix = f" (renamed from {entry['oldPath']})" if entry["status"] == "renamed" else ""
         if entry["status"] not in {"modified", "renamed"}:
             suffix = f" ({entry['status']})"
-        out.append(f"\n## FILE {entry['path']}{suffix}\n")
+        hunks = []
         for hunk_id in entry["hunkIds"]:
             hunk = by_id[hunk_id]
             context = f" {hunk['context']}" if hunk["context"] else ""
-            out.append(f"### {hunk_id} — {hunk['header']}{context}")
-            if hunk.get("suppressed"):
-                note = ", almost certainly generated" if entry["generated"] else ""
-                out.append(f"(+{hunk['additions']}/-{hunk['deletions']}: diff too large to include{note}. Read it only if it matters.)")
-            elif hunk["lines"]:
-                shown = hunk["lines"][:GENERATED_TASTE] if entry["generated"] else hunk["lines"]
-                out.append("```diff")
-                for line in shown:
-                    more = f" …({line['cut'] - len(line['s'])} more chars)" if line.get("cut") else ""
-                    out.append(f"{line['t']}{line['s']}{more}")
-                out.append("```")
-                if len(shown) < len(hunk["lines"]):
-                    out.append(f"({len(hunk['lines']) - len(shown)} more lines of a likely generated file omitted)")
-            out.append("")
-    return "\n".join(out)
+            hunks.append(Section(f"### {hunk_id} — {hunk['header']}{context}", "".join(f"{line}\n" for line in hunk_lines(entry, hunk))))
+        body = "\n".join(render([part], separator=None) for part in hunks)
+        files.append(Section(f"## FILE {entry['path']}{suffix}", body))
+    hunks_part = Section("# Hunks", "\n" + render(files, separator="\n\n", lead=False))
+    return render([Section("", index_markdown(parsed)), hunks_part], separator="\n\n", lead=False)
 
 
 def package_diff(diff: str, parsed: dict) -> str:
-    """The diff a persona package embeds: generated files keep their headers, not their bodies.
-
-    A lockfile or snapshot hunk costs every persona its full size and carries no reviewable
-    intent. Each generated file's hunks collapse to one note naming its ids, so the file stays
-    citable and the Reading map's "lines omitted" bullet still matches what the persona sees.
-    Only a filename match (`byName`) collapses: the content heuristic that also sets `generated`
-    fires on any long-lined prompt or JSON file, which is exactly what a review must read.
-    """
+    """The diff a persona package embeds: each generated-by-name file's hunks collapse to one note naming its ids."""
     by_id = {hunk["id"]: hunk for hunk in parsed["hunks"]}
     out: list[str] = []
     file_index = -1
@@ -89,7 +81,7 @@ def package_diff(diff: str, parsed: dict) -> str:
             entry = parsed["files"][file_index]
             added = sum(by_id[i]["additions"] for i in entry["hunkIds"])
             removed = sum(by_id[i]["deletions"] for i in entry["hunkIds"])
-            out.append(f"# {entry['path']}: likely generated, +{added}/-{removed} lines omitted ({', '.join(entry['hunkIds'])}); read it only if it matters")
+            out.append(GENERATED_NOTE.format(path=entry["path"], added=added, removed=removed, ids=", ".join(entry["hunkIds"])))
             skipping = True
         if not skipping:
             out.append(line)

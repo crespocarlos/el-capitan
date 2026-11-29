@@ -174,10 +174,8 @@ def crew_servers(home: Path) -> str:
 
 def placeholder_line(text: str) -> re.Match | None:
     """The frontmatter `tools:` line when it ends with the placeholder comment; the placeholder in prose is not one."""
-    if not text.startswith("---\n"):
-        return None
-    end = text.find("\n---\n", 4)
-    found = TOOLS_LINE.search(text, 4, end) if end > 0 else None
+    block = FRONTMATTER.match(text)
+    found = TOOLS_LINE.search(text, block.start(1), block.end(1)) if block and block.group(1) else None
     return found if found and PLACEHOLDER_COMMENT.search(found.group(0)) else None
 
 

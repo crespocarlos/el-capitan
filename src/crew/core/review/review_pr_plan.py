@@ -19,6 +19,8 @@ from crew.core.review.review_vocabulary import ABSENT
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write, read_json_object
 from crew.lib.git import gh
+from crew.lib.markdown import RULE, Section, fence, fences, lines_of
+from crew.lib.markdown import render as render_document
 from crew.lib.runs import append_run, open_run, read_runs
 
 INSTALLED_QUERY = ".agent/bin/pr-review-threads.graphql"  # under HOME, read at call time
@@ -104,11 +106,13 @@ def pr_thread(
     return ThreadAction(action, command, True, result.stdout.strip(), [thread_id])
 
 
-# A PR comment is how a finding reaches the author, so every emitted label needs one — a nit
-# included. Excluding nits produced a PR review with three findings, no `comments.md`, and no
-# warning: the file is what the user pastes, and the nits were the whole review.
-COMMENTED_LABELS = frozenset({"blocking", "attention", "needs more info", "nit"})
-FENCE = "```"
+COMMENTED_LABELS = frozenset({"blocking", "attention", "needs more info", "nit"})  # every emitted label, nits too
+COMMENTS_HEADING = "# Review comments"
+COMMENTS_INTRO = (
+    "One body per anchor, in the order of `report.md`. Paste each under its own line; nothing "
+    "here was posted. A body ending in a GitHub suggestion block is a one-click commit of the "
+    "anchored range."
+)
 
 
 def anchor(finding: Finding) -> str:
@@ -126,79 +130,49 @@ def comment_body(finding: Finding) -> str:
 
 
 def suggestion_block(finding: Finding) -> str:
-    """The replacement code as a GitHub ```` ```suggestion ```` block, or "" when there is none.
-
-    The fence carries no info string: GitHub turns a bare ```` ```suggestion ```` block into a
-    one-click commit of the anchored range, so any other token silently demotes it to a plain code
-    block. A writer that supplied its own fence — the common mistake, since the prose asks for one —
-    is unwrapped here rather than rendered inside a second fence.
-    """
+    """The replacement code as a bare `suggestion` block (any other info string demotes it), a writer's own fence
+    unwrapped; "" when there is none."""
     body = "" if finding.suggestion is ABSENT else str(finding.suggestion or "")
     body = body.strip("\n")
-    if body.lstrip().startswith(FENCE) and body.rstrip().endswith(FENCE):
-        inner = body.lstrip()[len(FENCE) :]
-        body = inner[: inner.rindex(FENCE)]
-        body = body.split("\n", 1)[1] if "\n" in body else ""
-        body = body.strip("\n")
+    found = fences(body)
+    if len(found) == 1 and found[0].start == 0 and found[0].end == len(lines_of(body)):
+        body = found[0].body.strip("\n")
     if not body.strip():
         return ""
-    return f"{FENCE}suggestion\n{body}\n{FENCE}"
+    return fence(body, "suggestion")
 
 
 def missing_comments(findings: list[Finding], mode: str) -> list[str]:
-    """Titles of emitted findings that still need a comment body, in report order.
-
-    Only PR mode is gated: a self-review's findings are read by the person who ran it, so demanding
-    a second wording there would be a copy of the same text with no reader.
-    """
+    """Titles of a PR review's emitted findings that still need a comment body, in report order."""
     if mode != "pr":
         return []
     return [f.title for f in findings if f.is_emitted() and f.label in COMMENTED_LABELS and not comment_body(f)]
 
 
 def render(findings: list[Finding], head: str = "") -> str:
-    """`comments.md`: one section per comment, in report order, each ready to paste.
-
-    Order is the report's, so a reviewer pastes in the order they wrote the review. Nothing is
-    repeated from the report's prose: the body is the whole comment, because the author of the PR
-    reads one comment at a time and never sees this file.
-    """
-    lines = [
-        "# Review comments",
-        "",
-        "One body per anchor, in the order of `report.md`. Paste each under its own line; nothing "
-        "here was posted. A body ending in a GitHub suggestion block is a one-click commit of the "
-        "anchored range.",
-        "",
-    ]
-    if head:
-        lines += [f"Reviewed at: {head}", ""]
+    """`comments.md`: one section per drafted comment, in report order, each ready to paste."""
     drafted = [f for f in findings if f.is_emitted() and comment_body(f)]
-    if not drafted:
-        return "\n".join(lines + ["No comments were drafted for this review.", ""])
+    top = [
+        Section(COMMENTS_HEADING, f"{COMMENTS_INTRO}\n"),
+        Section("", f"Reviewed at: {head}\n" if head else ""),
+        Section("", "" if drafted else "No comments were drafted for this review.\n"),
+    ]
+    comments = []
     for index, finding in enumerate(drafted, 1):
-        lines += [f"## {index}. {anchor(finding) or 'no anchor'}", "", f"_{label_with_score(finding)} {finding.title}_", "", comment_body(finding), ""]
-        replacement = suggestion_block(finding)
-        if replacement:
-            # The block goes inside the body, last: a suggestion is the actionable half of the
-            # comment, and GitHub reads it from the comment text rather than from this file.
-            lines += [replacement, ""]
         excerpt = finding.text("excerpt").strip()
-        if excerpt:
-            lines += ["Verified lines:", "", FENCE, excerpt, FENCE, ""]
-        lines += ["---", ""]
-    return "\n".join(lines)
+        parts = [
+            f"_{label_with_score(finding)} {finding.title}_",
+            comment_body(finding),
+            suggestion_block(finding),  # ends the pasted comment: GitHub reads the suggestion from its text
+            f"Verified lines:\n\n{fence(excerpt)}" if excerpt else "",
+        ]
+        comments.append(Section(f"## {index}. {anchor(finding) or 'no anchor'}", "\n\n".join(filter(None, parts)) + "\n"))
+    body = [Section("", render_document(top, separator="\n", lead=False)), Section("", render_document(comments, separator=RULE, lead=False))]
+    return render_document(body, separator="\n", lead=False)
 
 
 def write_for_mode(review_dir: Path, findings: list[Finding], mode: str, head: str = "") -> Path | None:
-    """Write `comments.md` for a PR review; None when a PR review exists but worded nothing.
-
-    Three cases, and the file matters in two of them. A clean review — no emitted finding at all —
-    still gets the file, saying so, because Step 8 reports its path and must never link a file that
-    was not written. Emitted findings with bodies get the
-    file. Emitted findings with no bodies get a warning and no file: a file saying "no comments were
-    drafted" would misreport findings that exist but were never worded.
-    """
+    """Write `comments.md` for a PR review, a clean one included; None when an emitted finding has no body."""
     if mode != "pr":
         return None
     pending = missing_comments(findings, mode)

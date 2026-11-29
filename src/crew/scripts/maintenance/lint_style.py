@@ -12,7 +12,7 @@ import collections
 import re
 from pathlib import Path
 
-from crew.lib.markdown import FRONTMATTER
+from crew.lib.markdown import FRONTMATTER, blank_fences, heading_lines, headings, sections
 from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
 from crew.scripts.maintenance.lint_files import TEMPLATES as CODE_TEMPLATES
 from crew.scripts.maintenance.lint_writing import narration
@@ -70,7 +70,7 @@ PROMPT_AUTHORING_INSTRUCTION = re.compile(
     r"(?i)\b(?:load|use|invoke|read)\s+the\s+`prompt-authoring`\s+skill\b|`prompt-authoring`\s+skill(?=\s+(?:for|first|when|before)\b)"
 )
 
-FENCE = re.compile(r"[ \t]*(`{3,}|~{3,})(.*)")
+GLOSSARY_HEADING = re.compile(r"(?i)#+ glossary\b")
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)")
 
 
@@ -83,26 +83,9 @@ def blank(match: re.Match) -> str:
     return re.sub(r"[^\n]", " ", match.group(0))
 
 
-def fenced(text: str) -> str:
-    """Fenced code blocks as spaces, by CommonMark's rule: a closer repeats the opener's character at
-    least as many times with nothing after it, and a backtick opener's info string holds no backtick."""
-    lines, fence = text.splitlines(keepends=True), ""
-    for index, line in enumerate(lines):
-        run = FENCE.match(line)
-        if fence:
-            if run and run.group(1)[0] == fence[0] and len(run.group(1)) >= len(fence) and not run.group(2).strip():
-                fence = ""
-        elif run and not (run.group(1)[0] == "`" and "`" in run.group(2)):
-            fence = run.group(1)
-        else:
-            continue
-        lines[index] = re.sub(r"[^\n]", " ", line)
-    return "".join(lines)
-
-
 def mask(text: str, inline: bool = True) -> str:
     """Frontmatter and fenced code (and code spans when `inline`) as spaces; offsets and lines stay put."""
-    text = fenced(FRONTMATTER.sub(blank, text))
+    text = blank_fences(FRONTMATTER.sub(blank, text))
     return CODE_SPAN.sub(blank, text) if inline else text
 
 
@@ -121,14 +104,14 @@ def lint_style(root: Path) -> Findings:
 def glossary_defined(root: Path, texts: dict[str, str]) -> Findings:
     """One glossary, in `GLOSSARY_FILE`, defining each of `GLOSSARY_TERMS`."""
     found = [
-        (name, line_no(text, m.start()), "glossary-terms", f"a second glossary; it lives in {GLOSSARY_FILE}")
+        (name, number + 1, "glossary-terms", f"a second glossary; it lives in {GLOSSARY_FILE}")
         for name, text in texts.items()
         if name != GLOSSARY_FILE
-        for m in re.finditer(r"(?im)^#+ glossary\b", text)
+        for number, heading in zip(heading_lines(text), headings(text), strict=True)
+        if GLOSSARY_HEADING.match(heading)
     ]
     if (root / GLOSSARY_FILE).is_file():
-        section = re.search(r"(?ims)^## Glossary\b(.*?)(?=^## |\Z)", texts.get(GLOSSARY_FILE, ""))
-        body = section.group(1) if section else ""
+        body = next((part.body for part in sections(texts.get(GLOSSARY_FILE, "")) if GLOSSARY_HEADING.match(part.heading)), "")
         found += [
             (GLOSSARY_FILE, 1, "glossary-terms", f"the glossary does not define `{term}`")
             for term in GLOSSARY_TERMS

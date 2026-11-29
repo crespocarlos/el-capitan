@@ -13,6 +13,7 @@ from pathlib import Path
 
 from crew.core.memory.memory_paths import canonical_scope, memory_root, scope_from_path, today
 from crew.lib.files import atomic_write
+from crew.lib.markdown import with_frontmatter
 
 
 def split_inline_list(inner: str) -> list[str]:
@@ -222,8 +223,7 @@ def render_unit(unit: dict) -> str:
 
     extras = unit.get("extra_frontmatter") or []
     extra_block = ("\n" + "\n".join(extras)) if extras else ""
-    return f"""---
-id: {unit["id"]}
+    block = f"""id: {unit["id"]}
 type: {unit["type"]}
 scope: {"global" if unit["scope"] == "global" else "repo:" + unit["scope"]}
 title: {json.dumps(unit["title"])}
@@ -240,8 +240,8 @@ uses: {unit["uses"]}
 last_used: {unit.get("last_used") or "null"}
 helped: {unit["helped"]}
 misled: {unit["misled"]}{extra_block}
----
-{unit["body"]}"""
+"""
+    return with_frontmatter(block, unit["body"])
 
 
 def update_frontmatter(path: Path, changes: dict) -> tuple[Path, str]:

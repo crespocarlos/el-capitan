@@ -37,7 +37,7 @@ from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.core.task.task_builder_report import capped
 from crew.lib.errors import ToolError
 from crew.lib.git import GitError, blob_at, rev_parse
-from crew.lib.markdown import Section, render
+from crew.lib.markdown import Section, fence, render
 from crew.lib.templates import fill
 
 SLICED = ("product-flow", "code-quality")
@@ -102,7 +102,7 @@ def build(persona: str, review_dir: Path, config: RunConfig, shared: str, hunks_
         scope = f"sliced to {sliced['files']} of {sliced['of']} files for this lens; the rest are with the lenses that read the whole diff"
     shown, narrowed = diff if sliced is None else sliced["text"], Narrowed({})
     after = sections(persona, review_dir, config, diff, hunks_json, narrowed)
-    return shared + render([Section(f"# Diff (package.diff — {scope})", f"```diff\n{shown}\n```\n"), *after]), narrowed
+    return shared + render([Section(f"# Diff (package.diff — {scope})", fence(shown, "diff") + "\n"), *after]), narrowed
 
 
 def write_packages(review_dir: Path, assembled: list[tuple]) -> list[str]:
@@ -143,12 +143,17 @@ def is_staged(repo: Path, path: str) -> bool:
     return True
 
 
+def subsection(heading: str, fenced: str) -> str:
+    """One quoted file or excerpt: its heading, then its fence and a blank line."""
+    return render([Section(heading, fenced + "\n\n")], separator="")
+
+
 def excerpt(repo: Path, path: str, start: int, end: int, label: str) -> str:
     """A numbered slice of a file, for the consumer excerpts a code lens receives."""
     lines = staged_text(repo, path).splitlines()[start - 1 : end]
     body = "\n".join(f"{start + index}: {line}" for index, line in enumerate(lines))
     language = Path(path).suffix.lstrip(".") or "text"
-    return f"### `{path}:{start}-{end}` ({label})\n\n```{language}\n{body}\n```\n\n"
+    return subsection(f"### `{path}:{start}-{end}` ({label})", fence(body, language))
 
 
 def covered_lines(diff: str, hunks_json: dict | None, path: str) -> tuple[set[int], bool]:
@@ -183,7 +188,7 @@ def full_file(repo: Path, path: str, diff: str, hunks_json: dict | None) -> tupl
     source = "staged content" if is_staged(repo, path) else "working tree, not staged"
     covered, safe = covered_lines(diff, hunks_json, path)
     if not safe or not covered:
-        return (f"### `{path}` (complete file, {source}; sent whole, so no line lives only in the diff)\n\n```text\n{text}\n```\n\n"), False
+        return subsection(f"### `{path}` (complete file, {source}; sent whole, so no line lives only in the diff)", fence(text, "text")), False
     out: list[str] = []
     run_start = 0
     index = 0
@@ -201,7 +206,7 @@ def full_file(repo: Path, path: str, diff: str, hunks_json: dict | None) -> tupl
     if run_start:
         out.append(f"… (lines {run_start}-{index} are in the diff above)")
     body = "\n".join(out)
-    return (f"### `{path}` (complete file, {source}; changed lines elided — they are in the diff above)\n\n```text\n{body}\n```\n\n"), True
+    return subsection(f"### `{path}` (complete file, {source}; changed lines elided — they are in the diff above)", fence(body, "text")), True
 
 
 def split_diff(diff: str) -> dict[str, str]:

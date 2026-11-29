@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from crew.lib.markdown import FENCED
+from crew.lib.markdown import blank_fences
 
 
 class Writes:
@@ -79,16 +79,12 @@ REAL = Writes()  # makes every change; it keeps no state
 
 
 def agents_setting(root: Path, name: str) -> str:
-    """The value of the first `<name>: <value>` line outside a fenced code block in the `AGENTS.md` at
-    `root`, or '' when absent.
-
-    The reader of the plain-line settings a repository declares (`src/crew/AGENTS.md`).
-    """
+    """The value of the first `<name>: <value>` line outside fences in `root`'s `AGENTS.md`, or ''."""
     try:
         text = (root / "AGENTS.md").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
-    found = re.search(rf"^{re.escape(name)}:[ \t]*(\S.*?)[ \t]*$", FENCED.sub("", text), re.M | re.I)
+    found = re.search(rf"^{re.escape(name)}:[ \t]*(\S.*?)[ \t]*$", blank_fences(text), re.M | re.I)
     return found.group(1) if found else ""
 
 

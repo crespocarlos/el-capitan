@@ -3,7 +3,8 @@
 
 `module-size`, `package-direction` (the edges in TOOLS.md `package-edges`), `direct-git` (git argv only
 in `lib/git.py`), `no-cwd-git` (no tool reads git from the process cwd), `single-owner`, `no-sibling-subprocess` and `no-systemexit-str` (exit messages through
-`lib.cli.fail`), `prose-in-code` (model-facing prose lives in templates), `pipe-read-eof` (`evals/` too).
+`lib.cli.fail`), `prose-in-code` (model-facing prose lives in templates), `one-renderer` (documents are
+`lib.markdown` Sections), `pipe-read-eof` (`evals/` too).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import ast
 import re
 from pathlib import Path
 
-from crew.lib.markdown import fenced_blocks
+from crew.lib.markdown import RULE, fenced_blocks
 from crew.scripts.maintenance.lint_files import rel
 
 MAX_MODULE_LINES = 400
@@ -41,6 +42,11 @@ PROSE_SENTENCES = 2
 # A phrase that addresses the model marks a prompt line at any length.
 PROSE_PHRASES = re.compile(r"(?i)\bread\s+it\s+in\s+full\b|\byour\s+reply\b|\breply\s+as\b|\bdeliver\s+now\b")
 SENTENCE_END = re.compile(r"[\w)`'\"][.!?](?:\s|$)")
+RENDERER = Path("lib") / "markdown.py"
+SEPARATOR = RULE.removesuffix("\n")  # the `---` line between sections
+HEADING_WITH_TEXT = re.compile(r"(?:\A|\n)#{1,6} [^\n]*\n")  # a heading line and what follows it, in one literal
+HEADING_START = re.compile(r"\A#{1,6} ")
+MARKER_ONLY = re.compile(r"\A(?:#{1,6} [^\n]*|---)\Z")  # a heading line, or the separator, alone in a literal
 Finding = tuple[str, int, str, str]
 Parsed = dict[Path, tuple[str, ast.Module]]
 
@@ -188,6 +194,55 @@ def check_prose_in_code(name: str, tree: ast.AST) -> list[Finding]:
         if (len(text) > PROSE_CHARS and len(SENTENCE_END.findall(text)) >= PROSE_SENTENCES) or PROSE_PHRASES.search(text):
             found.append((name, node.lineno, "prose-in-code", f"{len(text)}-character prose literal; move it to a prompts/*.md template (lib.templates.fill)"))
     return found
+
+
+def literal_text(node: ast.AST) -> str | None:
+    """A string literal's text, an f-string's fields as `{}`; None for any other node."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(str(value.value) if isinstance(value, ast.Constant) else "{}" for value in node.values)
+    return None
+
+
+def added_items(node: ast.AST, names: set[str]) -> list[ast.expr]:
+    """What `node` puts in a list named in `names` (a method call's arguments, or an assignment's list literals)."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id in names:
+        return [item for arg in node.args for item in (arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg])]
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AugAssign) else []
+    if not isinstance(node, (ast.Assign, ast.AugAssign)) or not any(isinstance(target, ast.Name) and target.id in names for target in targets):
+        return []
+    return [item for part in ast.walk(node.value) if isinstance(part, ast.List) for item in part.elts]
+
+
+def listed_markers(tree: ast.Module) -> list[ast.expr]:
+    """Heading-only and `---` literals listed in, or added to, a list that a function's `"\\n".join` writes."""
+    found: dict[int, ast.expr] = {}
+    for nodes in (list(ast.walk(node)) for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))):
+        joined = [n.args[0] for n in nodes if isinstance(n, ast.Call) and n.args and ast.unparse(n.func) == "'\\n'.join"]
+        items = [item for argument in joined if isinstance(argument, (ast.List, ast.Tuple)) for item in argument.elts]
+        items += [item for node in nodes for item in added_items(node, {argument.id for argument in joined if isinstance(argument, ast.Name)})]
+        found.update((id(item), item) for item in items if MARKER_ONLY.match(literal_text(item) or ""))
+    return list(found.values())
+
+
+def check_one_renderer(name: str, relative: Path, tree: ast.Module) -> list[Finding]:
+    """Outside `lib/markdown.py`: no `---` separator literal, heading-with-text literal, concatenated heading, or
+    heading-only or `---` line in a list a `"\\n".join` writes."""
+    if relative == RENDERER:
+        return []
+    skipped = docstring_ids(tree) | {id(value) for node in ast.walk(tree) if isinstance(node, ast.JoinedStr) for value in node.values}
+    flagged = listed_markers(tree)
+    for node in (node for node in ast.walk(tree) if isinstance(node, ast.expr)):
+        text = None if id(node) in skipped else literal_text(node)
+        joined = (
+            isinstance(node, ast.BinOp)
+            and isinstance(node.op, ast.Add)
+            and any(HEADING_START.match(literal_text(side) or "") for side in (node.left, node.right))
+        )
+        if joined or (text is not None and (SEPARATOR in text or HEADING_WITH_TEXT.search(text))):
+            flagged.append(node)
+    return [(name, node.lineno, "one-renderer", "build the document as lib.markdown Sections and render it") for node in flagged]
 
 
 def check_single_owner(root: Path, parsed: Parsed) -> list[Finding]:
@@ -338,6 +393,7 @@ def lint_python(root: Path) -> list[Finding]:
         found.extend(check_sibling_subprocess(name, relative, tree))
         found.extend(check_owned_text(name, relative, tree))
         found.extend(check_prose_in_code(name, tree))
+        found.extend(check_one_renderer(name, relative, tree))
         found.extend(check_cli(name, tree))
     found.extend(check_single_owner(root, parsed))
     found.extend(check_package_direction(root, parsed))

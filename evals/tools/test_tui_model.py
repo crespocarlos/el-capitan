@@ -741,10 +741,18 @@ def test_parse_filter(text: str, base: Filters | None, expected: object) -> None
 
 @pytest.mark.timeout(300)  # a nested run allowed 60 s
 def test_once_prints_every_view_without_textual(home: Path) -> None:
-    """`-S` leaves site-packages off the path, so Textual cannot be imported even where it is installed."""
+    """`-S` leaves site-packages off the path, so Textual cannot be imported even where it is installed; the runtime
+    markdown parser (markdown-it-py and mdurl) is linked in on its own."""
+    import markdown_it
+    import mdurl
+
+    runtime = home / "runtime"
+    runtime.mkdir()
+    for module in (markdown_it, mdurl):
+        (runtime / module.__name__).symlink_to(Path(module.__file__).parent)
     argv = [sys.executable, "-S", "-m", "crew.tui.crew_tui", "--once", "--repo", "all", "--tasks-dir", str(home / ".agent" / "tasks")]
-    done = subprocess.run(argv, capture_output=True, text=True, env={**os.environ, "TERM": "dumb", "PYTHONPATH": str(SRC)}, cwd=home,
-                          timeout=60)
+    done = subprocess.run(argv, capture_output=True, text=True, env={**os.environ, "TERM": "dumb", "PYTHONPATH": f"{SRC}{os.pathsep}{runtime}"},
+                          cwd=home, timeout=60)
     assert done.returncode == 0, done.stderr
     titles = ("1 Ongoing", "2 Tasks · PRs · Issues", "3 Runs", "cost")
     assert all(f"== {name} ==" in done.stdout for name in titles) and "running" in done.stdout

@@ -18,7 +18,7 @@ from crew.core.review.review_findings import is_path_prefix, read_findings
 from crew.core.review.review_models import Finding
 from crew.core.review.review_render import CLAUSE_DISPLAY_MAX, label_with_score
 from crew.lib.files import atomic_write
-from crew.lib.markdown import plural
+from crew.lib.markdown import Section, blank_fences, fence, plural, render
 
 SCHEMA_VERSION = 1
 SEVERITY_ORDER = ("blocking", "attention", "concern", "needs more info", "nit")
@@ -152,8 +152,8 @@ def originals(findings: list[Finding], representative: Finding) -> list[Finding]
 def body_text(finding: Finding) -> str:
     """The first paragraph of the finding's `comment`, else its `validation`, outside a fence and capped."""
     for name in ("comment", "validation"):
-        for paragraph in re.split(r"\n\s*\n", finding.text(name).strip()):
-            if paragraph.strip() and not paragraph.lstrip().startswith(("```", "~~~")):
+        for paragraph in re.split(r"\n\s*\n", blank_fences(finding.text(name)).strip()):
+            if paragraph.strip():
                 text = " ".join(paragraph.split())
                 return text if len(text) <= CLAUSE_DISPLAY_MAX else text[: CLAUSE_DISPLAY_MAX - 1].rstrip() + "…"
     return ""
@@ -164,8 +164,7 @@ def excerpt_block(finding: Finding) -> list[str]:
     excerpt = finding.text("excerpt").strip("\n")
     if finding.label != "blocking" or not excerpt.strip():
         return []
-    fence = "````" if "```" in excerpt else "```"
-    return [f"   {fence}", *(f"   {line}" for line in excerpt.splitlines()), f"   {fence}"]
+    return [f"   {line}" for line in fence(excerpt, ticks=4 if "```" in excerpt else 3).splitlines()]
 
 
 def entry(number: int, finding: Finding, absorbed: list[Finding]) -> list[str]:
@@ -192,5 +191,5 @@ def render_report(review_dir: Path, mode: str) -> Consolidated:
     counts = f"Consolidated {len(findings)} candidates: {len(emitted)} emitted, " + (f"merged {len(merged)} duplicates." if merged else "no duplicates merged.")
     items = ["\n".join(entry(number, finding, originals(findings, finding))) for number, finding in enumerate(emitted, 1)]
     target = review_dir / "report.md"
-    atomic_write(target, "\n\n".join([f"## Review: {mode}", counts, *(items or ["No emitted findings."])]) + "\n")
+    atomic_write(target, render([Section(f"## Review: {mode}", "\n\n".join([counts, *(items or ["No emitted findings."])]) + "\n")], separator=""))
     return Consolidated(str(target), len(findings), len(merged), emitted=len(emitted))

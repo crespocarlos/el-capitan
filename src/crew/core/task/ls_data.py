@@ -27,14 +27,14 @@ from crew.core.task.task_state import TaskState, head, load, name
 from crew.lib.files import read_json_object
 from crew.lib.gh_reads import add_read_parser, read_argv
 from crew.lib.git import GitError, gh, is_ancestor, output, remote_url, slug_from_url, toplevel
-from crew.lib.markdown import FENCED, fenced_blocks
+from crew.lib.markdown import blank_fences, fenced_blocks
 
 LINE = re.compile(r"^landing_bases:[ \t]*(.*)$", re.M)
 
 
 def parse(text: str) -> list[str]:
     """The valid patterns `text` declares, in order."""
-    raw = [token.strip("`") for found in LINE.findall(FENCED.sub("", text)) for token in found.split()]
+    raw = [token.strip("`") for found in LINE.findall(blank_fences(text)) for token in found.split()]
     for block in fenced_blocks(text, "landing_bases"):
         raw += [line.strip().strip("`") for line in block.splitlines() if line.strip() and not line.lstrip().startswith("#")]
     valid: list[str] = []
