@@ -120,7 +120,7 @@ RULES: dict[str, tuple[str, str]] = {
     "no-systemexit-str": ("python", 'no raise SystemExit("message") (exit 1); lib.cli.fail exits 2'),
     "no-sibling-subprocess": ("python", "no module runs a sibling crew-*.py as a process to reach its logic"),
     "pipe-read-eof": ("python", "a while loop reading a subprocess pipe leaves on its read variable's end of file"),
-    "prose-in-code": ("python", "no string literal over 200 characters with two sentences in src/crew; prose goes in a prompts/*.md template"),
+    "prose-in-code": ("python", "no src/crew literal over 200 characters with two sentences, or addressing the model; prose goes in a prompts/*.md template"),
     # lint_writing: what prompts, docs and tool sources say
     "removed-command-form": ("writing", "no prompt, doc, hook or tool names a removed command form"),
     "tools-not-scripts": ("writing", "a prompt calls the crew tools, never an ~/.agent/bin or crew-*.py script"),

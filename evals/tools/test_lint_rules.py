@@ -59,6 +59,8 @@ SEEDED = (
     ("measured-docstring", "no-incident-narration", "core/review/review_seeded_story.py", '"""A reader: measured over 9 runs, 3 of 9 failed."""\n'),
     ("prose-literal", "prose-in-code", "core/review/review_seeded_prose.py", f"INTRO = '{'Read the diff first. ' * 11}'\n"),
     ("prose-f-string", "prose-in-code", "core/task/task_seeded_prose.py", f"def intro(n: int) -> str:\n    return f'{'Answer {n} questions. ' * 12}'\n"),
+    ("prose-dispatch-line", "prose-in-code", "core/review/review_seeded_dispatch.py",
+     "def ask(path: str) -> str:\n    return f'Your package is {path}: read it in full.'\n"),
 
     ("sibling-run", "no-sibling-subprocess", "core/task/task_seeded_sibling.py", "import subprocess\n\nsubprocess.run(['python3', 'crew-ls.py'])\n"),
     ("sibling-path", "no-sibling-subprocess", "core/review/review_seeded_sibling.py",

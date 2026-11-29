@@ -270,7 +270,7 @@ def builder_prompts(task_dir: Path, work_dir: Path, recalled: str, plan: list[Ba
         path = task_dir / "artifacts" / f"builder-{label}.prompt.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-        found.append(f"{text.split(chr(10) * 2, 1)[0]}\n\nYour prompt is the file {path}: read it in full and follow it.\n")
+        found.append(fill(__name__, "builder-dispatch.md", header=text.split("\n\n", 1)[0], path=path) + "\n")
     return found
 
 
