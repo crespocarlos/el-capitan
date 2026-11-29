@@ -19,8 +19,7 @@ from crew.core.review.review_vocabulary import ABSENT
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write, read_json_object
 from crew.lib.git import gh
-from crew.lib.markdown import RULE, Section, fence, fences, lines_of
-from crew.lib.markdown import render as render_document
+from crew.lib.markdown import Section, fence, fences, lines_of, render_joined, render_section, render_spaced
 from crew.lib.runs import append_run, open_run, read_runs
 
 INSTALLED_QUERY = ".agent/bin/pr-review-threads.graphql"  # under HOME, read at call time
@@ -150,13 +149,11 @@ def missing_comments(findings: list[Finding], mode: str) -> list[str]:
 
 
 def render(findings: list[Finding], head: str = "") -> str:
-    """`comments.md`: one section per drafted comment, in report order, each ready to paste."""
+    """`comments.md`: one section per drafted comment, in report order, each ready to paste; a blank line below the
+    intro, and a `---` rule between comments."""
     drafted = [f for f in findings if f.is_emitted() and comment_body(f)]
-    top = [
-        Section(COMMENTS_HEADING, f"{COMMENTS_INTRO}\n"),
-        Section("", f"Reviewed at: {head}\n" if head else ""),
-        Section("", "" if drafted else "No comments were drafted for this review.\n"),
-    ]
+    lead = [COMMENTS_INTRO, f"Reviewed at: {head}" if head else "", "" if drafted else "No comments were drafted for this review."]
+    top = Section(COMMENTS_HEADING, render_spaced([Section("", line) for line in lead]))
     comments = []
     for index, finding in enumerate(drafted, 1):
         excerpt = finding.text("excerpt").strip()
@@ -166,9 +163,8 @@ def render(findings: list[Finding], head: str = "") -> str:
             suggestion_block(finding),  # ends the pasted comment: GitHub reads the suggestion from its text
             f"Verified lines:\n\n{fence(excerpt)}" if excerpt else "",
         ]
-        comments.append(Section(f"## {index}. {anchor(finding) or 'no anchor'}", "\n\n".join(filter(None, parts)) + "\n"))
-    body = [Section("", render_document(top, separator="\n", lead=False)), Section("", render_document(comments, separator=RULE, lead=False))]
-    return render_document(body, separator="\n", lead=False)
+        comments.append(Section(f"## {index}. {anchor(finding) or 'no anchor'}", render_spaced([Section("", part) for part in parts])))
+    return render_spaced([Section("", render_section(top)), Section("", render_joined(comments))])
 
 
 def write_for_mode(review_dir: Path, findings: list[Finding], mode: str, head: str = "") -> Path | None:

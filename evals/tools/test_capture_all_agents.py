@@ -644,6 +644,7 @@ def test_one_validator_per_kind_parses_a_valid_block_and_names_a_broken_one(agen
     assert {kind_of(name) for name in VALID} == set(REPLY_KINDS.values())
     assert isinstance(parse(block("Prose.", VALID[agent]), agent), kind_of(agent))
     assert isinstance(parse(block("Prose.", VALID[agent]) + "\nA summary after the block.\n", agent), kind_of(agent))
+    assert isinstance(parse(block("Prose with a stray\n~~~\nopener.", VALID[agent]), agent), kind_of(agent))
     field, value, says = INVALID[agent]
     cases = {"missing": "Prose only.\n",
              "malformed": '```crew-reply\n{"findings": [,]}\n```\n', "invalid": block("Prose.", {**VALID[agent], field: value})}

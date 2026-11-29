@@ -13,7 +13,7 @@ import ast
 import re
 from pathlib import Path
 
-from crew.lib.markdown import RULE, fenced_blocks
+from crew.lib.markdown import fenced_blocks
 from crew.scripts.maintenance.lint_files import rel
 
 MAX_MODULE_LINES = 400
@@ -35,16 +35,15 @@ SIBLING_PROCESS_ALLOWED = {
     "tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules",
 }
 NO_CWD_PACKAGES = ("core", "tools")
-# A literal this long with two sentences is prose a model reads: it belongs in a `prompts/*.md` template beside its
-# module (`lib.templates.fill`).
+# A literal this long with two sentences is prose a model reads: it belongs in a `prompts/*.md` template (`lib.templates.fill`).
 PROSE_CHARS = 200
 PROSE_SENTENCES = 2
 # A phrase that addresses the model marks a prompt line at any length.
 PROSE_PHRASES = re.compile(r"(?i)\bread\s+it\s+in\s+full\b|\byour\s+reply\b|\breply\s+as\b|\bdeliver\s+now\b")
 SENTENCE_END = re.compile(r"[\w)`'\"][.!?](?:\s|$)")
 RENDERER = Path("lib") / "markdown.py"
-SEPARATOR = RULE.removesuffix("\n")  # the `---` line between sections
-HEADING_WITH_TEXT = re.compile(r"(?:\A|\n)#{1,6} [^\n]*\n")  # a heading line and what follows it, in one literal
+SEPARATOR = "\n" + "-" * 3 + "\n"  # a `---` line; spelled in parts so this file passes its own check
+HEADING_WITH_TEXT = re.compile(r"(?:\A|\n)#{1,6} [^\n]*\n")  # a heading line ended by its newline, bare or with text after it
 HEADING_START = re.compile(r"\A#{1,6} ")
 MARKER_ONLY = re.compile(r"\A(?:#{1,6} [^\n]*|---)\Z")  # a heading line, or the separator, alone in a literal
 Finding = tuple[str, int, str, str]
@@ -216,10 +215,10 @@ def added_items(node: ast.AST, names: set[str]) -> list[ast.expr]:
 
 
 def listed_markers(tree: ast.Module) -> list[ast.expr]:
-    """Heading-only and `---` literals listed in, or added to, a list that a function's `"\\n".join` writes."""
+    """Heading-only and `---` literals listed in, or added to, a list that a function joins on newlines (`"\\n\\n".join`)."""
     found: dict[int, ast.expr] = {}
     for nodes in (list(ast.walk(node)) for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))):
-        joined = [n.args[0] for n in nodes if isinstance(n, ast.Call) and n.args and ast.unparse(n.func) == "'\\n'.join"]
+        joined = [n.args[0] for n in nodes if isinstance(n, ast.Call) and n.args and re.fullmatch(r"'(\\n)+'\.join", ast.unparse(n.func))]
         items = [item for argument in joined if isinstance(argument, (ast.List, ast.Tuple)) for item in argument.elts]
         items += [item for node in nodes for item in added_items(node, {argument.id for argument in joined if isinstance(argument, ast.Name)})]
         found.update((id(item), item) for item in items if MARKER_ONLY.match(literal_text(item) or ""))
@@ -227,22 +226,23 @@ def listed_markers(tree: ast.Module) -> list[ast.expr]:
 
 
 def check_one_renderer(name: str, relative: Path, tree: ast.Module) -> list[Finding]:
-    """Outside `lib/markdown.py`: no `---` separator literal, heading-with-text literal, concatenated heading, or
-    heading-only or `---` line in a list a `"\\n".join` writes."""
+    """Outside `lib/markdown.py`: no `\\n---\\n` literal, heading-line literal, concatenated heading, imported `RULE`, or
+    heading-only or `---` line in a list a newline-only string's `.join` writes."""
     if relative == RENDERER:
         return []
     skipped = docstring_ids(tree) | {id(value) for node in ast.walk(tree) if isinstance(node, ast.JoinedStr) for value in node.values}
-    flagged = listed_markers(tree)
+    imports = [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "crew.lib.markdown"]
+    flagged = [(node, "heading or `---` line in a newline join: make it a Section") for node in listed_markers(tree)]
+    imported = [node for node in imports if any(alias.name == "RULE" for alias in node.names)]
+    flagged += [(node, "imported RULE: join Sections with render_joined or render_document") for node in imported]
     for node in (node for node in ast.walk(tree) if isinstance(node, ast.expr)):
         text = None if id(node) in skipped else literal_text(node)
-        joined = (
-            isinstance(node, ast.BinOp)
-            and isinstance(node.op, ast.Add)
-            and any(HEADING_START.match(literal_text(side) or "") for side in (node.left, node.right))
-        )
-        if joined or (text is not None and (SEPARATOR in text or HEADING_WITH_TEXT.search(text))):
-            flagged.append(node)
-    return [(name, node.lineno, "one-renderer", "build the document as lib.markdown Sections and render it") for node in flagged]
+        sides = (node.left, node.right) if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) else ()
+        if any(HEADING_START.match(literal_text(side) or "") for side in sides):
+            flagged.append((node, "concatenated heading: make it a Section heading"))
+        elif text is not None and (SEPARATOR in text or HEADING_WITH_TEXT.search(text)):
+            flagged.append((node, "`---` literal: join Sections with render_joined" if SEPARATOR in text else "heading literal: make it a Section heading"))
+    return [(name, node.lineno, "one-renderer", message) for node, message in flagged]
 
 
 def check_single_owner(root: Path, parsed: Parsed) -> list[Finding]:

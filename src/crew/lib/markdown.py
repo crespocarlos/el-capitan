@@ -20,6 +20,7 @@ FRONTMATTER_FENCE = "---\n"
 RULE = "\n---\n\n"  # what separates a package's sections
 FENCE_MARKS = ("```", "~~~")
 LINE_END = re.compile(r"(?<=\n)")
+LONE_CR = re.compile(r"\r(?!\n)")
 
 
 @dataclass
@@ -49,12 +50,36 @@ class Fence:
     end: int
 
 
-def render(parts: list[Section], separator: str | None = RULE, lead: bool = True) -> str:
-    """The non-empty parts after (or, without `lead`, between) `separator`s; `None` writes them as `sections` read them."""
-    if separator is None:
-        return "".join(f"{part.heading}\n{part.body}" if part.heading else part.body for part in parts)
-    written = [f"{part.heading}\n\n{part.body}" if part.heading else part.body for part in parts if part.body]
-    return "".join(separator + text for text in written) if lead else separator.join(written)
+def written(parts: list[Section]) -> list[str]:
+    """Each part with a body: its heading, a blank line and the body; the body alone when it has no heading."""
+    return [f"{part.heading}\n\n{part.body}" if part.heading else part.body for part in parts if part.body]
+
+
+def render_document(parts: list[Section], separator: str = RULE) -> str:
+    """The parts with a body, each after a `separator`: a package's sections, each after a `---` rule."""
+    return "".join(separator + text for text in written(parts))
+
+
+def render_joined(parts: list[Section], separator: str = RULE) -> str:
+    """The parts with a body, with `separator` (a `---` rule by default) between them and nothing before the first."""
+    return separator.join(written(parts))
+
+
+def render_section(part: Section) -> str:
+    """One part as `written` writes it; empty when it has no body."""
+    return "".join(written([part]))
+
+
+def render_spaced(parts: list[Section], blank_lines: int = 1) -> str:
+    """Each part's heading directly on its body, the parts `blank_lines` empty lines apart, newline-ended; this layout
+    owns every gap, so a body's trailing newlines are dropped and a part with neither heading nor body writes nothing."""
+    texts = [text for part in parts if (text := "\n".join(filter(None, (part.heading, part.body.rstrip("\n")))))]
+    return ("\n" * (blank_lines + 1)).join(texts) + "\n" if texts else ""
+
+
+def render_round_trip(parts: list[Section]) -> str:
+    """Every part as `sections` reads it: the heading line, then the body as is; a part with no body keeps its heading."""
+    return "".join(f"{part.heading}\n{part.body}" if part.heading else part.body for part in parts)
 
 
 @cache
@@ -67,20 +92,20 @@ def parser() -> MarkdownIt:
 
 @lru_cache(maxsize=64)
 def blocks(text: str) -> tuple[Token, ...]:
-    """The block tokens of `text`, parsed once per text."""
-    return tuple(parser().parse(text))
+    """The block tokens of `text`, parsed once per text; a lone `\\r` parses as a space, so token lines are `lines_of`'s."""
+    return tuple(parser().parse(LONE_CR.sub(" ", text)))
 
 
 def lines_of(text: str) -> list[str]:
-    """The lines as markdown-it numbers them, each with its newline."""
+    """The lines as markdown-it numbers them, each with its newline; a newline-ended text ends with an extra `""`."""
     return LINE_END.split(text)
 
 
 def atx_headings(text: str) -> list[Heading]:
-    """The top-level ATX headings, in order."""
+    """The top-level ATX headings, in order; a heading under the opener of a fence run to the end still counts (fails closed)."""
     if "#" not in text:
         return []
-    tokens = blocks(text)
+    tokens = blocks(without_stray_openers(text))
     return [
         Heading(token.map[0], len(token.markup), tokens[index + 1].content)
         for index, token in enumerate(tokens)
@@ -88,26 +113,21 @@ def atx_headings(text: str) -> list[Heading]:
     ]
 
 
-def heading_words(line: str) -> str:
-    """The words of one ATX heading line, without its indent and `#` marks; "" when it is not a heading."""
-    found = atx_headings(line)
-    return found[0].words if found else ""
-
-
-def heading_lines(text: str, level: int | None = None) -> list[int]:
-    """The 0-based numbers of the top-level ATX heading lines, of `level` alone when given."""
-    return [found.line for found in atx_headings(text) if level in (None, found.level)]
+def headed(text: str, level: int = 2) -> list[tuple[str, Section]]:
+    """Each section of `sections(text, level)` that has a heading, after its heading's words, from the one parse."""
+    words = [found.words for found in atx_headings(text) if found.level == level]
+    return list(zip(words, [part for part in sections(text, level) if part.heading], strict=True))
 
 
 def headings(text: str) -> list[str]:
     """The top-level ATX heading lines, in order."""
     lines = lines_of(text)
-    return [lines[number].rstrip("\n") for number in heading_lines(text)]
+    return [lines[found.line].rstrip("\n") for found in atx_headings(text)]
 
 
 def sections(text: str, level: int = 2) -> list[Section]:
     """The text split at its top-level ATX headings of `level`; the text before the first is a section with no heading."""
-    starts = heading_lines(text, level)
+    starts = [found.line for found in atx_headings(text) if found.level == level]
     lines = lines_of(text)
     ends = [*starts, len(lines)]
     found = [Section("", "".join(lines[: ends[0]]))]
@@ -121,18 +141,37 @@ def runs_off_the_end(found: Fence, line_count: int) -> bool:
     return found.end == line_count and body_lines == found.end - found.start - 1
 
 
-def fences(text: str) -> list[Fence]:
-    """Every closed fenced code block, nested ones included, in order; an unclosed one hides nothing (fails closed)."""
+def split_fences(text: str) -> tuple[list[Fence], list[Fence]]:
+    """`(closed, unclosed)`: every fenced code block, nested ones included, in order."""
     if not any(mark in text for mark in FENCE_MARKS):
-        return []
+        return [], []
     line_count = text.count("\n") + (not text.endswith("\n"))
     found = [Fence(token.info.strip(), token.content, *token.map) for token in blocks(text) if token.type == "fence" and token.map]
-    return [block for block in found if not runs_off_the_end(block, line_count)]
+    unclosed = [block for block in found if runs_off_the_end(block, line_count)]
+    return [block for block in found if block not in unclosed], unclosed
 
 
-def fence(body: str, info: str = "", ticks: int = 3) -> str:
-    """`body` in a fence of `ticks` backticks, the info string on the opener."""
-    marker = "`" * ticks
+def fences(text: str) -> list[Fence]:
+    """Every closed fenced code block, nested ones included, in order; a fence run to the end hides nothing (fails closed)."""
+    return split_fences(without_stray_openers(text))[0]
+
+
+def without_stray_openers(text: str) -> str:
+    """The text with the opener of each fence run to the end as spaces, until none is left: the lines under it parse
+    as markdown. A stray bare opener above other bare fences pairs with the next one, as CommonMark pairs it."""
+    while openers := {block.start for block in split_fences(text)[1]}:
+        text = "".join(blank(line) if number in openers else line for number, line in enumerate(lines_of(text)))
+    return text
+
+
+def blank(line: str) -> str:
+    """The line with every character but its newline as a space."""
+    return re.sub(r"[^\n]", " ", line)
+
+
+def fence(body: str, info: str = "") -> str:
+    """`body` in a fence one backtick longer than its longest backtick run (at least 3), the info string on the opener."""
+    marker = "`" * max([3, *(len(run) + 1 for run in re.findall(r"`+", body))])
     return f"{marker}{info}\n{body}\n{marker}"
 
 
@@ -151,7 +190,7 @@ def blank_fences(text: str) -> str:
     inside = fence_lines(text)
     if not inside:
         return text
-    return "".join(re.sub(r"[^\n]", " ", line) if number in inside else line for number, line in enumerate(lines_of(text)))
+    return "".join(blank(line) if number in inside else line for number, line in enumerate(lines_of(text)))
 
 
 def plural(count: int, noun: str) -> str:

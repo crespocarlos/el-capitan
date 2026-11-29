@@ -17,7 +17,7 @@ from crew.core.review.review_models import Finding
 from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, LAYERS, PROBE, SPEC_AGENTS, Verdict, canonical_personas, persona_outcome
 from crew.lib.clock import utc_stamp
 from crew.lib.files import atomic_write
-from crew.lib.markdown import Section, heading_lines, render
+from crew.lib.markdown import Section, atx_headings, render_joined, render_round_trip
 from crew.lib.next_steps import next_sentence
 
 CAP_NOTE = "The lenses were not independent agents, so the verdict is capped at WARN."
@@ -81,11 +81,13 @@ def assessment_section(rows: dict) -> str:
     if unavailable:
         named = ", ".join(f"{name} ({outcome})" for name, outcome in sorted(unavailable.items()))
         tally.append(f"- no assessment — {named}")
+    if assessed:
+        tally.append("")
     parts = [Section(ASSESSMENT_HEADING, "".join(f"{line}\n" for line in tally))]
     if assessed:
         reasons = [f"- **{persona}** — {assessed[persona][0]}: {clause_text(persona, assessed[persona][1])}" for persona in sorted(assessed)]
-        parts += [Section("", "\n"), Section(LENS_HEADING, "".join(f"{line}\n" for line in reasons))]
-    return render(parts, separator=None)
+        parts.append(Section(LENS_HEADING, "".join(f"{line}\n" for line in reasons)))
+    return render_round_trip(parts)
 
 
 def clause_text(persona: str, clause: str, limit: int = CLAUSE_DISPLAY_MAX) -> str:
@@ -167,10 +169,10 @@ def with_reviewers(body: str, lines: tuple) -> str:
     if not lines:
         return body
     text = body.rstrip("\n").split("\n")
-    starts = heading_lines(body)
+    starts = [found.line for found in atx_headings(body)]
     start = next((number for number in starts if text[number].rstrip() == REVIEWERS_HEADING), None)
     if start is None:
-        return render([Section("", body.rstrip("\n") + "\n"), Section(REVIEWERS_HEADING, "\n".join(lines) + "\n")], separator="\n", lead=False)
+        return render_joined([Section("", body.rstrip("\n") + "\n"), Section(REVIEWERS_HEADING, "\n".join(lines) + "\n")], "\n")
     end = next((number for number in starts if number > start), len(text))
     while end > start + 1 and not text[end - 1].strip():
         end -= 1

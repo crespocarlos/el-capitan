@@ -118,8 +118,9 @@ RULES: dict[str, tuple[str, str]] = {
     "prose-in-code": ("python", "no src/crew literal over 200 characters with two sentences, or addressing the model; prose goes in a prompts/*.md template"),
     "one-renderer": (
         "python",
-        "outside lib/markdown.py: no literal holding a `\\n---\\n` separator or a heading line with text after it, no `+` with a "
-        'heading literal, and no heading-only or `---` literal listed in or added to a list a function `"\\n".join`s',
+        "outside lib/markdown.py: no literal holding a `\\n---\\n` line or a newline-ended heading line (bare or with text after "
+        "it), no `+` with a heading literal, no imported `RULE`, and no heading-only or `---` literal listed in or added to a list "
+        "a function joins on a newline-only string",
     ),
     # lint_writing: what prompts, docs and tool sources say
     "removed-command-form": ("writing", "no prompt, doc, hook or tool names a removed command form"),

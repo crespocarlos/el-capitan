@@ -66,7 +66,13 @@ SEEDED = (
     ("heading-concatenated", "one-renderer", "tools/seeded_heading.py", "def tasks(body: str) -> str:\n    return '## ' + body\n"),
     ("heading-appended-to-joined-lines", "one-renderer", "core/review/review_seeded_lines.py",
      "def report(rows: list[str]) -> str:\n    lines = [*rows]\n    lines.append(f'#### Each lens, and {len(rows)}')\n    return '\\n'.join(lines)\n"),
+    ("heading-added-to-joined-lines", "one-renderer", "core/task/task_seeded_lines.py",
+     "def report(rows: list[str]) -> str:\n    lines = [*rows]\n    lines += ['## Tasks']\n    return '\\n'.join(lines)\n"),
     ("separator-listed-in-a-join", "one-renderer", "core/task/task_seeded_rule.py", "def joined(a: str, b: str) -> str:\n    return '\\n'.join([a, '---', b])\n"),
+    ("heading-in-a-paragraph-join", "one-renderer", "core/review/review_seeded_paragraphs.py",
+     "def report(body: str) -> str:\n    return '\\n\\n'.join(['## Tasks', body])\n"),
+    ("separator-imported", "one-renderer", "core/review/review_seeded_import.py",
+     "from crew.lib.markdown import RULE\n\n\ndef joined(a: str, b: str) -> str:\n    return a + RULE + b\n"),
 
     ("sibling-run", "no-sibling-subprocess", "core/task/task_seeded_sibling.py", "import subprocess\n\nsubprocess.run(['python3', 'crew-ls.py'])\n"),
     ("sibling-path", "no-sibling-subprocess", "core/review/review_seeded_sibling.py",

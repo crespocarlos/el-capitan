@@ -12,7 +12,7 @@ import json
 import sys
 
 from crew.lib.errors import ToolError
-from crew.lib.markdown import Section, render
+from crew.lib.markdown import Section, render_joined
 
 V = 1
 
@@ -51,7 +51,7 @@ def text(envelope: dict) -> str:
             lines += [line(item) for item in value]
         else:
             lines.append(f"{key}: {line(value)}")
-    return render([Section("", "\n".join(lines)), *parts], separator="\n\n", lead=False)
+    return render_joined([Section("", "\n".join(lines)), *parts], "\n\n")
 
 
 def line(value: object) -> str:

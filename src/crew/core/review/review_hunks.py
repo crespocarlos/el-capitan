@@ -10,14 +10,20 @@ import json
 from pathlib import Path
 
 from crew.core.review.review_parse import HUNK_HEADER, parse
-from crew.lib.markdown import Section, fence, render
+from crew.lib.markdown import Section, fence, render_section, render_spaced
 
+HUNKS_HEADING = "# Hunks"
 GENERATED_TASTE = 60
 GENERATED_NOTE = "# {path}: likely generated, +{added}/-{removed} lines omitted ({ids}); read it only if it matters"  # a diff line, not a heading
 
 
 def index_markdown(parsed: dict) -> str:
     """The hunk index alone: each file's hunk ids with their new-file start line and size, and its flags."""
+    return render_section(index_section(parsed))
+
+
+def index_section(parsed: dict) -> Section:
+    """The hunk index's heading and its lines, one per file."""
     by_id = {hunk["id"]: hunk for hunk in parsed["hunks"]}
     out = []
     for entry in parsed["files"]:
@@ -32,7 +38,7 @@ def index_markdown(parsed: dict) -> str:
         label = f" [{', '.join(f for f in flags if f)}]" if any(flags) else ""
         out.append(f"- `{entry['path']}`{label}: {ids}")
     title = f"# Hunk index ({len(parsed['hunks'])} hunks in {len(parsed['files'])} files)"
-    return render([Section(title, "\n".join(out))], separator="")
+    return Section(title, "\n".join(out))
 
 
 def hunk_lines(entry: dict, hunk: dict) -> list[str]:
@@ -49,22 +55,22 @@ def hunk_lines(entry: dict, hunk: dict) -> list[str]:
 
 
 def markdown(parsed: dict) -> str:
-    """Hunk index plus bodies, in the shape the layer-mapping pass reads."""
+    """Hunk index plus bodies, in the shape the layer-mapping pass reads: one section per heading, each body running
+    to the next heading: the index, a blank line, then `# Hunks` and each file two blank lines apart, a file's heading
+    and its hunks one apart."""
     by_id = {hunk["id"]: hunk for hunk in parsed["hunks"]}
-    files = []
-    for entry in parsed["files"]:
+    files = [Section(HUNKS_HEADING, "")]
+    for entry in (entry for entry in parsed["files"] if entry["hunkIds"]):
         suffix = f" (renamed from {entry['oldPath']})" if entry["status"] == "renamed" else ""
         if entry["status"] not in {"modified", "renamed"}:
             suffix = f" ({entry['status']})"
-        hunks = []
+        hunks = [Section(f"## FILE {entry['path']}{suffix}", "")]
         for hunk_id in entry["hunkIds"]:
             hunk = by_id[hunk_id]
             context = f" {hunk['context']}" if hunk["context"] else ""
-            hunks.append(Section(f"### {hunk_id} — {hunk['header']}{context}", "".join(f"{line}\n" for line in hunk_lines(entry, hunk))))
-        body = "\n".join(render([part], separator=None) for part in hunks)
-        files.append(Section(f"## FILE {entry['path']}{suffix}", body))
-    hunks_part = Section("# Hunks", "\n" + render(files, separator="\n\n", lead=False))
-    return render([Section("", index_markdown(parsed)), hunks_part], separator="\n\n", lead=False)
+            hunks.append(Section(f"### {hunk_id} — {hunk['header']}{context}", "\n".join(hunk_lines(entry, hunk))))
+        files.append(Section("", render_spaced(hunks)))
+    return render_spaced([Section("", index_markdown(parsed)), Section("", render_spaced(files, blank_lines=2))])
 
 
 def package_diff(diff: str, parsed: dict) -> str:

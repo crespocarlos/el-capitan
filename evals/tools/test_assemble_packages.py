@@ -254,6 +254,9 @@ def test_missing_inputs_are_reported(tmp: Path) -> None:
     run = tmp / "review" / "20260101000001"
     run.mkdir(parents=True)
     result = dispatch(run)
+    assert result.returncode == 2 and "assemble.json is missing" in result.stderr, "a missing config is named as missing"
+    (run / "assemble.json").write_text(json.dumps({}))
+    result = dispatch(run)
     assert result.returncode == 2 and "has no 'mode'" in result.stderr, "a config without its mode is refused by name"
     (run / "assemble.json").write_text(json.dumps({"mode": MODE}))
     result = dispatch(run)
@@ -402,6 +405,20 @@ def fixture_diff() -> str:
     return (FIXTURES / "package.diff").read_text(encoding="utf-8")
 
 
+def test_the_reading_map_keeps_its_bytes() -> None:
+    """The reading map's layout after its template paragraph, with and without a primary-layers line: one blank line
+    between its blocks. The golden pins layout, not the template's wording."""
+    from crew.core.review.assemble_inputs import reading_map
+    from crew.core.review.review_layers import read_layers
+    from crew.lib.templates import fill
+
+    prose = fill("crew.core.review.assemble_inputs", "reading-map.md")
+    layers = read_layers(FIXTURES / "layers.json")
+    for persona in ("adversarial", "product-flow"):
+        golden = (FIXTURES.parent / "render" / f"reading-map-{persona}.md").read_text()
+        assert reading_map(persona, layers)[0].body == f"{prose}\n\n{golden}", persona
+
+
 def test_the_layout_shares_a_byte_identical_head_and_the_whole_diff(tmp: Path) -> None:
     """Contract, hunk reference and memory, then the diff byte for byte; personas first differ after it."""
     review, report = layout(tmp)
@@ -476,14 +493,14 @@ def test_the_prior_block_lists_findings_with_the_authors_decision_only_when_reco
     from crew.core.review.assemble_inputs import prior_section
 
     directory = prior_dir(tmp, [PRIOR, dict(PRIOR, fingerprint="bbb", title="word " * 200)])
-    block = prior_section(directory)
+    block = prior_section(directory).body
     lines = [line for line in block.splitlines() if line.startswith("- [nit]")]
     assert PRIOR["title"] in block and "prompt/discovery.md.text:11" in block and "new evidence" in block.lower(), block
     assert not any(word in lines[0] for word in ("fixed", "rejected", "deferred", "skipped")), "an unrecorded decision was invented"
     assert all(len(line) < 220 for line in lines), "a long title is cut to keep the block small"
     (tmp / "review" / "outcomes.jsonl").write_text(json.dumps({"fingerprint": "aaa", "outcome": "rejected"}) + "\n")
-    assert "rejected" in prior_section(directory)
-    assert prior_section(prior_dir(tmp / "empty", [])) == "" and prior_section(prior_dir(tmp / "none", None)) == ""
+    assert "rejected" in prior_section(directory).body
+    assert prior_section(prior_dir(tmp / "empty", [])).body == "" and prior_section(prior_dir(tmp / "none", None)).body == ""
 
 
 def test_content_identity_is_gits_blob_id_and_unchanged_needs_it_on_both_sides(tmp: Path) -> None:

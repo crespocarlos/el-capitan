@@ -22,7 +22,7 @@ from crew.core.task.task_usage import TASK_LINE, is_task, task_of
 from crew.lib.clock import utc_stamp
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
-from crew.lib.markdown import render, sections
+from crew.lib.markdown import render_round_trip, sections
 
 REPORT_HEADING = "## Implementation Report"
 SPAN = re.compile(rf"({TASK_ID})-({TASK_ID})")
@@ -89,7 +89,7 @@ def save_report(task_dir: Path, reply: str, harness: str, task_range: TaskRange 
     if not is_task(task_dir):
         return UNSAVED + f"{task_dir} is not a task directory under ~/.agent/tasks"
     names = report_names(task_range)
-    text = render(parts[start:], separator=None).rstrip() + "\n"
+    text = render_round_trip(parts[start:]).rstrip() + "\n"
     wrong = problem(text, BUILDER)
     if wrong:
         return UNSAVED + f"the reply has no valid crew-reply block ({wrong})"

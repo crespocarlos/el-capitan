@@ -16,7 +16,7 @@ from crew.core.review.review_models import Finding
 from crew.core.review.review_render import COVERAGE_HEADING, label_with_score
 from crew.core.review.review_vocabulary import ABSENT, LAYERS
 from crew.lib.files import atomic_write, read_json_object
-from crew.lib.markdown import Section, render
+from crew.lib.markdown import Section, render_round_trip
 
 MAX_LAYERS = 8
 STALE_FIELDS = ("reviewFocus", "hunkNotes")  # keys only an outdated reviewer-layers agent writes
@@ -159,4 +159,4 @@ def layer_coverage(layers: list[Layer], findings: list[Finding]) -> str:
     unmapped = [f for f in emitted if not (f.hunks is not ABSENT and f.hunks)]
     if unmapped:
         rows.append("- outside the map: " + "; ".join(f"{label_with_score(f)} {f.title}" for f in unmapped))
-    return render([Section(COVERAGE_HEADING, "".join(f"{row}\n" for row in rows))], separator=None)
+    return render_round_trip([Section(COVERAGE_HEADING, "".join(f"{row}\n" for row in rows))])
