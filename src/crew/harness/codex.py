@@ -24,11 +24,11 @@ def encode(native: str, result: dict) -> tuple[str, str, int]:
 def agent_toml(agent: Path, sandbox: str) -> str:
     """One agent as Codex TOML: its name, description and body with its skills' (Codex preloads none); JSON strings are
     valid TOML basic strings."""
-    from crew.lib.markdown import frontmatter
+    from crew.lib.markdown import after_frontmatter, frontmatter
 
     text = adapters.with_skills(agent.read_text(encoding="utf-8"), agent.parents[2])
     meta, _ = frontmatter(text)
-    body = text.split("\n---\n", 1)[1].lstrip("\n") if text.startswith("---\n") else text
+    body = after_frontmatter(text).lstrip("\n")
     fields = {"name": agent.stem, "description": str((meta or {}).get("description") or ""), "sandbox_mode": sandbox, "developer_instructions": body}
     return "".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n" for key, value in fields.items())
 

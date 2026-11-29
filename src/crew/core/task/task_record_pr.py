@@ -23,6 +23,7 @@ from crew.lib.clock import utc_stamp
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError
+from crew.lib.markdown import Section, render
 
 PR_CREATE = re.compile(r"(?:^|[\s;&|(])gh\s+(?:\S+\s+)*?pr\s+create\b")  # the shell hook checks the real segment
 PR_URL = re.compile(GITHUB_PR_URL.pattern + r"(?![\d#/])")  # a whole PR URL: never the PR of a comment or a file link
@@ -136,7 +137,12 @@ def minimal_task(tasks_dir: Path, found: Pull, scoped: list[TaskState]) -> str:
     }
     atomic_write(directory / ".task-id", json.dumps(meta, indent=2) + "\n")
     title = found.title or found.url
-    atomic_write(directory / "SPEC.md", f"# {title}\n\n## Status\nDONE\n\n## Summary\nRecorded by the PR hook: {found.url} was opened with no spec.\n")
+    spec = [
+        Section(f"# {title}", "\n"),
+        Section("## Status", "DONE\n\n"),
+        Section("## Summary", f"Recorded by the PR hook: {found.url} was opened with no spec.\n"),
+    ]
+    atomic_write(directory / "SPEC.md", render(spec, separator=None))
     append_pr(directory, found.url)
     return f"record-pr: no task for {found.branch}; recorded {found.url} as DONE task {directory} (no spec)"
 

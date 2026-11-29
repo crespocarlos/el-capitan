@@ -61,10 +61,25 @@ SEEDED = (
     ("prose-f-string", "prose-in-code", "core/task/task_seeded_prose.py", f"def intro(n: int) -> str:\n    return f'{'Answer {n} questions. ' * 12}'\n"),
     ("prose-dispatch-line", "prose-in-code", "core/review/review_seeded_dispatch.py",
      "def ask(path: str) -> str:\n    return f'Your package is {path}: read it in full.'\n"),
+    ("section-separator", "one-renderer", "core/review/review_seeded_rule.py", "def joined(a: str, b: str) -> str:\n    return a + '\\n---\\n' + b\n"),
+    ("heading-with-body", "one-renderer", "core/task/task_seeded_heading.py", "def tasks(body: str) -> str:\n    return f'## Tasks\\n\\n{body}'\n"),
+    ("heading-concatenated", "one-renderer", "tools/seeded_heading.py", "def tasks(body: str) -> str:\n    return '## ' + body\n"),
+    ("heading-appended-to-joined-lines", "one-renderer", "core/review/review_seeded_lines.py",
+     "def report(rows: list[str]) -> str:\n    lines = [*rows]\n    lines.append(f'#### Each lens, and {len(rows)}')\n    return '\\n'.join(lines)\n"),
+    ("separator-listed-in-a-join", "one-renderer", "core/task/task_seeded_rule.py", "def joined(a: str, b: str) -> str:\n    return '\\n'.join([a, '---', b])\n"),
 
     ("sibling-run", "no-sibling-subprocess", "core/task/task_seeded_sibling.py", "import subprocess\n\nsubprocess.run(['python3', 'crew-ls.py'])\n"),
     ("sibling-path", "no-sibling-subprocess", "core/review/review_seeded_sibling.py",
      "import subprocess\nfrom pathlib import Path\n\nTOOL = Path(__file__).with_name('crew-pr-actions.py')\nsubprocess.run([TOOL, 'pr'])\n"),
+)
+# (case, rule, file under src/crew, text appended to it): seeded beside SEEDED, and the rule must stay quiet there.
+SEEDED_CLEAN = (
+    ("heading-only-section", "one-renderer", "core/review/review_seeded_section.py",
+     "from crew.lib.markdown import Section\n\nHEADING = '## Tasks'\n\n\ndef parts(body: str) -> list[Section]:\n"
+     "    return [Section(HEADING, body), Section('### Coverage by layer', body)]\n"),
+    ("diff-prefix-tuple", "one-renderer", "core/review/review_seeded_prefix.py",
+     "def changed(text: str) -> str:\n    return '\\n'.join(line for line in text.splitlines() if line[:3] not in ('+++', '---'))\n"),
+    ("the-renderer-itself", "one-renderer", "lib/markdown.py", "\n\ndef seeded(body: str) -> str:\n    return '\\n'.join(['## Tasks', body, '---'])\n"),
 )
 CATALOG = {"schema_version": 1, "tools": [], "modules": [], "assets": [],
            "mcp_servers": {"sourcerer": ["sourcerer_code_search", "sourcerer_code_grep"]},
@@ -255,12 +270,15 @@ def test_seeded_violations_are_reported_at_their_files(tmp: Path, registered: se
     shutil.copy(TOOLS.parents[1] / "pyproject.toml", root)
     (root / "rules").mkdir()
     expected = collections.Counter()
-    for _, rule, target, text in SEEDED:
+    for _, rule, target, text in SEEDED + SEEDED_CLEAN:
         path = (root / "src" / "crew" / target).resolve()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((path.read_text() if path.exists() else "") + text)
         expected[(rule, path.relative_to(root.resolve()).as_posix())] += 1
     found = LINT.lint(root.resolve(), False)
+    for case, rule, target, _ in SEEDED_CLEAN:
+        rel = (root / "src" / "crew" / target).resolve().relative_to(root.resolve()).as_posix()
+        check(f"seeded {case} stays quiet for {rule}", not [item for item in found if item[2] == rule and item[0] == rel])
     for case, rule, target, _ in SEEDED:
         rel = (root / "src" / "crew" / target).resolve().relative_to(root.resolve()).as_posix()
         at = [item for item in found if item[2] == rule and (item[0] == rel or rel in item[3])]

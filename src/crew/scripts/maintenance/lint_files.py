@@ -121,6 +121,11 @@ RULES: dict[str, tuple[str, str]] = {
     "no-sibling-subprocess": ("python", "no module runs a sibling crew-*.py as a process to reach its logic"),
     "pipe-read-eof": ("python", "a while loop reading a subprocess pipe leaves on its read variable's end of file"),
     "prose-in-code": ("python", "no src/crew literal over 200 characters with two sentences, or addressing the model; prose goes in a prompts/*.md template"),
+    "one-renderer": (
+        "python",
+        "outside lib/markdown.py: no literal holding a `\\n---\\n` separator or a heading line with text after it, no `+` with a "
+        'heading literal, and no heading-only or `---` literal listed in or added to a list a function `"\\n".join`s',
+    ),
     # lint_writing: what prompts, docs and tool sources say
     "removed-command-form": ("writing", "no prompt, doc, hook or tool names a removed command form"),
     "tools-not-scripts": ("writing", "a prompt calls the crew tools, never an ~/.agent/bin or crew-*.py script"),

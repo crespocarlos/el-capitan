@@ -13,7 +13,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from crew.core.review.assemble_inputs import DEFAULT_MODE, SOURCE_FILE, RunConfig
+from crew.core.review.assemble_inputs import SOURCE_FILE, RunConfig, mode_text
 from crew.core.review.review_flow import layers_prompt
 from crew.core.review.review_head import MAX_FILE_BYTES, fetch_head, pr_head, summary
 from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
@@ -24,6 +24,7 @@ from crew.core.task.task_guidance import collect, memory_context
 from crew.lib.cli import checkout_root
 from crew.lib.errors import StepFailed, ToolError
 from crew.lib.git import GitError, base_ref, fork_point, gh, merge_base, output, repo_slug, run_git
+from crew.lib.markdown import headings
 from crew.lib.runs import append_run
 
 SPINE_FILES, SPINE_LINES = 30, 1500
@@ -151,7 +152,7 @@ def mode_block(mode: str, root: Path | None, args: Request, head: str) -> str:
         "changes": f"Changes review of {root}: the staged diff.",
         "pr": f"PR review of #{args.pr} in {args.repo} at head {head[:7]}, read only at that SHA.",
     }[mode]
-    return DEFAULT_MODE.replace("# Mode\n\n", f"# Mode\n\n{source}\n\n", 1)
+    return mode_text(f"{source}\n\n")
 
 
 def skeleton(mode: str, root: Path | None, parsed: dict, extra: dict) -> RunConfig:
@@ -239,7 +240,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
             spine, follow = not config.size_gate, next_call(chosen, not config.size_gate, pr, bool(layers_prompt))
         else:
             mode_line, source = source_step(chosen, mode, args)
-            config = RunConfig(mode=DEFAULT_MODE + mode_line + "\n", mode_kind=mode, repo=str(root or ""))
+            config = RunConfig(mode=mode_text(f"{mode_line}\n"), mode_kind=mode, repo=str(root or ""))
             (chosen / "assemble.json").write_text(json.dumps(config.to_json(), indent=2) + "\n", encoding="utf-8")
             follow = next_call(chosen, False, False)
     except (GitError, RuntimeError, ValueError, OSError) as error:
@@ -267,7 +268,7 @@ def source_step(chosen: Path, mode: str, args: Request) -> tuple[str, str]:
             raise StepFailed("arguments", "spec mode needs spec=<the spec's path>, or a task_dir holding SPEC.md")
         text, mode_line = path.read_text(encoding="utf-8"), f"Spec review of {path}: the whole spec is below."
     (chosen / SOURCE_FILE).write_text(text, encoding="utf-8")
-    return mode_line, text.strip() if mode == "idea" else "\n".join(line for line in text.splitlines() if line.startswith("#"))
+    return mode_line, text.strip() if mode == "idea" else "\n".join(headings(text))
 
 
 def hunk_records(parsed: dict) -> tuple[list[dict], bool]:

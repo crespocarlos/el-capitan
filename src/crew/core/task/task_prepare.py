@@ -197,12 +197,8 @@ def guidance_for(work_dir: Path, chosen: list[Task]) -> tuple[str, str]:
 
 def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], span: str, scope: list[str], owned: list[str]) -> str:
     """One builder prompt; a scoped run's (`scope`) names its tasks on a SCOPE line and lists `owned`, the criteria they cite."""
-    head = [
-        f"crew-task: {task_dir}",
-        *([f"TASK_RANGE: {span}"] if span else []),
-        "",
-        fill(__name__, "builder.md"),
-        "",
+    header = [f"crew-task: {task_dir}", *([f"TASK_RANGE: {span}"] if span else [])]
+    fields = [
         f"TASK_DIR: {task_dir}",
         f"WORK_DIR: {work_dir}",
         f"SPEC: {task_dir / 'SPEC.md'}",
@@ -210,11 +206,14 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], sp
         f"RECALLED_PATTERNS: {recalled.strip() or 'none'}",
     ]
     parts = [
+        Section("", "\n".join(header) + "\n"),
+        Section("", fill(__name__, "builder.md") + "\n"),
+        Section("", "\n".join(fields) + "\n"),
         Section(GUIDANCE_HEADING, (guidance_for(work_dir, chosen)[0].rstrip() or "none") + "\n"),
         Section(TASKS_HEADING, "\n".join(block for _, _, block in chosen) + "\n"),
         Section(OWNED_HEADING, "\n".join(owned or ["none"]) + "\n" if scope else ""),
     ]
-    return "\n".join(head) + "\n" + render_document(parts, separator="\n")
+    return render_document(parts, separator="\n", lead=False)
 
 
 def scoped(every: list[Task], notes: list[str], scope: list[str]) -> tuple[list[Task], list[set[str]]]:
