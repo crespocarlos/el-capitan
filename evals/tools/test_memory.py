@@ -203,12 +203,13 @@ def test_cite_resolves_a_repo_scoped_unit_in_root_not_the_process_cwd(tmp: Path)
     added = cli(tool, "mem-write", "--type", "procedure", "--scope", "widgets", "--title", "Widgets rule", "--body", "A widgets rule.\n", "--evidence", "x",
                 "--json", env=env, cwd=tmp)
     check("the unit is written in the widgets scope", added.returncode == 0, (added.stdout, added.stderr))
-    ident = json.loads(added.stdout)["data"]["id"]
+    written = json.loads(added.stdout)["data"]
+    ident, unit_file = written["id"], Path(written["path"])
     elsewhere = cli(tool, "mem-cite", "--root", str(tmp / "other"), "--ids", ident, "--outcome", "helped", env=env, cwd=tmp / "widgets")
     check("root names another repository: the repo-scoped id is unknown there", elsewhere.returncode != 0, elsewhere.stdout)
     cited = cli(tool, "mem-cite", "--root", str(tmp / "widgets"), "--ids", ident, "--outcome", "helped", env=env, cwd=tmp / "other")
     check("root names the unit's repository: cited, whatever the cwd", cited.returncode == 0
-          and "helped: 1" in next((tmp / "memory" / "repos" / "widgets").glob("*.md")).read_text(), (cited.stdout, cited.stderr))
+          and "helped: 1" in unit_file.read_text(), (cited.stdout, cited.stderr))
 
 
 def unit_text(ident: str, scope: str = "global", unit_type: str = "procedure", status: str = "active") -> str:
