@@ -26,6 +26,7 @@ from crew.core.review.review_report import Persist, Persisted, persist_review
 from crew.lib.errors import ToolError
 
 HEAD = "0123456789abcdef0123456789abcdef01234567"
+RENDERED = Path(__file__).resolve().parent / "fixtures" / "render"  # outputs pinned byte for byte
 
 
 def pr_persist(directory: Path, report: Path) -> Persisted:
@@ -60,22 +61,20 @@ def review_dir(tmp: Path, findings: list[dict]) -> Path:
     return directory
 
 
-def test_comments_are_drafted_per_anchor_and_never_posted(tmp: Path) -> None:
-    """Each emitted comment becomes one section; the draft says nothing was posted."""
-    body = "Does this publish twice when the status is already set?"
-    directory = review_dir(tmp, [
-        finding(comment=body),
-        finding(title="Silent skip", file="b.ts", line=4, label="blocking",
-                evidence="b.ts:4@0ec93ba", comment="This drops the event when the rule is gone."),
-    ])
-    assert review_comments(directory, head="0ec93baa").drafted == 2
-    text = (directory / "comments.md").read_text()
-    assert body in text
-    assert "## 1. a.ts:12" in text and "## 2. b.ts:4" in text, text
-    assert "nothing here was posted" in text
-    assert "Reviewed at: 0ec93baa" in text
-    # The verified lines travel with the comment, so the paste needs no second lookup.
-    assert "publish(event);" in text
+DRAFTED = [
+    finding(comment="Does this publish twice when the status is already set?"),
+    finding(title="Silent skip", file="b.ts", line=4, label="blocking", evidence="b.ts:4@0ec93ba", excerpt=None,
+            comment="This drops the event when the rule is gone.", suggestion="```ts\nsend(event);\n```"),
+]
+
+
+@pytest.mark.parametrize(("findings", "head", "golden"), [(DRAFTED, "0ec93baa", "comments.md"), ([], "", "comments-none.md")])
+def test_comments_are_drafted_per_anchor_and_never_posted(findings: list[dict], head: str, golden: str, tmp: Path) -> None:
+    """`comments.md` as committed: one section per emitted comment with its verified lines, a `---` rule between two,
+    and an intro saying nothing was posted; a clean review says none was drafted."""
+    directory = review_dir(tmp, findings)
+    assert review_comments(directory, head=head).drafted == len(findings)
+    assert (directory / "comments.md").read_text() == (RENDERED / golden).read_text()
 
 
 @pytest.mark.parametrize("label", ["attention", "nit"])

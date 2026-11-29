@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Literal, get_args
 
 from crew.core.review.review_vocabulary import AssessmentWord, Kind, Label, Lens, ProbeOutcome
-from crew.lib.markdown import FENCED
+from crew.lib.markdown import fences
 
 Score = Literal[1, 2, 3, 4, 5]
 BLOCK_INFO = "crew-reply"
@@ -248,12 +248,11 @@ def build(kind: object, value: object, where: str) -> object:
 
 def parse(text: str, agent: str) -> typing.Any:
     """The agent's record from the last `crew-reply` block in `text`, or ReplyError."""
-    # fences open at a line start only: a JSON string may quote the opener
-    last = next((block for block in reversed(list(FENCED.finditer(text))) if block.group(1).strip() == BLOCK_INFO), None)
+    last = next((fence for fence in reversed(fences(text)) if fence.info == BLOCK_INFO), None)
     if last is None:
         raise ReplyError("missing", f"the reply has no ```{BLOCK_INFO} block")
     try:
-        value = json.loads(last.group(2))
+        value = json.loads(last.body)
     except ValueError as error:
         raise ReplyError("malformed", f"the crew-reply block is not JSON ({error})") from None
     kind = kind_of(agent)

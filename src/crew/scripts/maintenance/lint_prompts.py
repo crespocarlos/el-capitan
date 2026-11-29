@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from crew.harness.adapters import ACCESS
-from crew.lib.markdown import frontmatter, frontmatter_text
+from crew.lib.markdown import after_frontmatter, frontmatter, frontmatter_text
 from crew.scripts.maintenance.lint_files import SKILLS, TEMPLATES, is_template, line_no, rel
 from crew.scripts.maintenance.lint_writing import VERB_ENTRY
 
@@ -318,7 +318,7 @@ def lint_turn_budget(root: Path) -> Findings:
         fields, _ = frontmatter(text)
         if fields is None:
             continue
-        name, body = rel(root, path), text.split("\n---\n", 1)[1]
+        name, body = rel(root, path), after_frontmatter(text)
         calls, turns = fields.get("tool_budget"), fields.get("maxTurns")
         if not isinstance(calls, int):
             if path.stem.startswith(BUDGETED_PREFIXES) and path.stem not in BUDGET_EXEMPT:

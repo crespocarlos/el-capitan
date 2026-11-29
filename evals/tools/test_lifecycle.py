@@ -250,10 +250,11 @@ def test_gates(tmp: Path) -> None:
     task("mark-approved", str(gate1))
     check("DRAFTING → APPROVED, then already approved", status_of(gate1) == "APPROVED" and "already approved" in task("mark-approved", str(gate1)).stdout)
     check("mark-approved refuses another state", refuses(task("mark-approved", str(branch)), "not DRAFTING"))
-    for words, extra in (("NEEDS CLARIFICATION", "## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n"),
-                         ("spec-typed-tests", "## Tests\n### Unit\n- **Command**: none\n\n")):
-        directory = spec(tasks / words, "DRAFTING", "- [ ] a", extra=extra)
-        check(f"mark-approved refuses: {words}", refuses(task("mark-approved", str(directory)), words) and status_of(directory) == "DRAFTING")
+    for name, words, extra in (("clarification", "NEEDS CLARIFICATION", "## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n"),
+                               ("unclosed-fence", "NEEDS CLARIFICATION", "```\nstray opener\n\n## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n"),
+                               ("typed-tests", "spec-typed-tests", "## Tests\n### Unit\n- **Command**: none\n\n")):
+        directory = spec(tasks / name, "DRAFTING", "- [ ] a", extra=extra)
+        check(f"mark-approved refuses: {name}", refuses(task("mark-approved", str(directory)), words) and status_of(directory) == "DRAFTING")
     typed = spec(tasks / "typed", "DRAFTING", "- [ ] a", extra="## Tests\n### Unit\n- **Command**: `pytest`\n\n")
     task("mark-approved", str(typed))
     check("a typed Tests block with a command is approvable", status_of(typed) == "APPROVED")
