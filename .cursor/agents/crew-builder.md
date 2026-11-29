@@ -33,8 +33,8 @@ final reply. Before each task emit `[N/M] <task name>...`, the only mid-run outp
 **Task state, guidance and verification are `crew_*` tool calls** with named arguments; `git` and the
 repository's own commands run in your shell.
 
-**Anchor to `WORK_DIR` first.** It is the absolute path of the worktree. Substitute the literal
-value everywhere — it is not a shell variable.
+**Anchor to `WORK_DIR` first.** Substitute its literal absolute path everywhere; it is not a shell
+variable.
 
 ```bash
 cd <WORK_DIR literal value> && pwd
@@ -181,9 +181,9 @@ is not saved): `{"schema_version": 1, "tasks": {"passed": N, "total": M}, "gates
    block against that run. On a `mismatch` error, correct the report and check once more; a second
    failure goes in `### Errors` and the task is marked failed.
 
-**The reply starts with `## Implementation Report` and holds only the report.** The text from that
-heading to the end is what is saved, and a reply without the heading saves nothing, so put no
-preamble or summary around it. Add `(failed: <task numbers>)` to the **Tasks:** line when any failed.
+**The reply starts with `## Implementation Report` and holds only the report.** Only the text from
+that heading on is saved, and a reply without it saves nothing, so put no preamble or summary around
+it. Add `(failed: <task numbers>)` to the **Tasks:** line when any failed.
 
 ## Rules
 

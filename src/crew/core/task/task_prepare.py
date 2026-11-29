@@ -14,7 +14,7 @@ from itertools import count
 from pathlib import Path
 from typing import Literal
 
-from crew.core.task.api import Prepared
+from crew.core.task.api import Prepared, Step
 from crew.core.task.task_gates import load_task, mark_implementing
 from crew.core.task.task_guidance import collect, memory_context
 from crew.core.task.task_guidance_kinds import render
@@ -29,6 +29,9 @@ BATCH, BATCH_OVER = 6, 8
 TASK_LINE = re.compile(r"^- \[([ xX])\] ")
 Task = tuple[str, bool, str]  # id, done, the task's block
 Batch = tuple[str, list[Task]]  # its TASK_RANGE value ("" for a run's only batch), its tasks
+LABEL_TAIL = re.compile(r"^\**[:.]?\s*")  # what follows LABEL's id, stripped with it from a step title
+STEP_MARKER = re.compile(r"^(?:\d+[).]|[-*])\s+")  # a template's `1)` or a nested list marker before the title
+STEP_TITLE = 80  # the characters of a task's first line a progress step shows
 ATOMIC_WORD = re.compile(r"\batomic\b", re.I)
 RANGE = re.compile(r"(?<![\w.])(T?)(\d+(?:\.\d+)*[a-z]?)\s*(?:[-–—]|to)\s*(T?)(\d+(?:\.\d+)*[a-z]?)(?![\w.])")
 MEMBER = re.compile(r"\b(T?\d+(?:\.\d+)*[a-z]?)\b")
@@ -268,6 +271,19 @@ def builder_prompts(task_dir: Path, work_dir: Path, recalled: str, plan: list[Ba
     return found
 
 
+def task_steps(plan: list[Batch]) -> list[Step]:
+    """One step per dispatched task, in spec order, keyed by its id and titled by its first line without label or markup."""
+    found = []
+    for _, chosen in plan:
+        for ident, _, block in chosen:
+            first = block.splitlines()[0]
+            label = LABEL.match(first)
+            text = LABEL_TAIL.sub("", first[label.end() :]) if label else TASK_LINE.sub("", first)
+            title = STEP_MARKER.sub("", text).replace("**", "").strip()
+            found.append(Step(ident, title[:STEP_TITLE].rstrip() or ident, f"Implementing {ident}"))
+    return found
+
+
 def spec_gate(task_dir: Path) -> tuple[str, str]:
     """`(spec text, title)`; StepFailed unless the spec is APPROVED or IMPLEMENTING."""
     state = load_task(task_dir)
@@ -309,4 +325,5 @@ def prepare_implement(root: Path, task_dir: Path, where: Literal["", "worktree",
         raise StepFailed(step, str(error)) from error
     workers = f"{len(prompts)} builder prompt{'s' if len(prompts) != 1 else ''}, dispatched in order" if prompts else "no open task"
     warned = "".join(f"; warning: {line}" for line in warnings)
-    return Prepared(str(work_dir), f"prepare-implement: {branch} ({chosen}); {workers}; write the lock at dispatch{warned}", prompts)
+    summary = f"prepare-implement: {branch} ({chosen}); {workers}; write the lock at dispatch{warned}"
+    return Prepared(str(work_dir), summary, prompts, task_steps(plan))

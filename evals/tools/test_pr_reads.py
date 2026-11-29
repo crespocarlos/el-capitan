@@ -211,6 +211,14 @@ def test_threads_merge_every_page(box):
     check("the second request carries the end cursor", "cursor=PAGE2" in box.calls()[1], box.calls())
 
 
+def test_every_threads_read_starts_its_own_resolve_run(box, runs_ledger):
+    box.stub(envelope([THREAD]))
+    threads(box)
+    threads(box)
+    starts = [line for line in runs_ledger.read_text().splitlines() if '"event":"start"' in line]
+    check("every threads read starts its own resolve run", len(starts) == 2, starts)
+
+
 def test_threads_failure_and_empty(box):
     """A GraphQL error, a missing pullRequest or a gh failure is an error carrying its text; no threads is a real []."""
     for body, code, stderr, says in ((json.dumps({"errors": [{"message": "Could not resolve to a PullRequest"}]}), 0, "", "Could not resolve"),
@@ -233,10 +241,13 @@ def test_writes(box):
     planned = json.loads(box.run(*ON_THREAD, "--action", "reply", "--comment-id", "123", "--body", "Fixed.").stdout)["data"]
     check("a reply without execute plans the exact gh call and makes none",
           not box.calls() and planned["executed"] is False and planned["command"][:2] == ["gh", "api"]
-          and planned["command"][2].endswith("/comments/123/replies") and "body=Fixed." in planned["command"], planned)
+          and planned["command"][2].endswith("/comments/123/replies") and "body=Fixed." in planned["command"] and planned["completed"] == [], planned)
     result = box.run(*ON_THREAD, "--action", "resolve", "--execute")
     check("execute calls gh once, resolving the thread, and answers its output",
           result.returncode == 0 and len(box.calls()) == 1 and "resolveReviewThread" in box.calls()[0]
           and "threadId=T_1" in box.calls()[0] and "stub" in result.stdout, (box.calls(), result.stdout))
+    check("a resolve completes its thread's progress step", json.loads(result.stdout)["data"]["completed"] == ["T_1"], result.stdout)
+    replied = box.run(*ON_THREAD, "--action", "reply", "--comment-id", "123", "--body", "Fixed.", "--execute")
+    check("a reply completes nothing: the resolve is the thread's last action", json.loads(replied.stdout)["data"]["completed"] == [], replied.stdout)
     refused = box.run("pr-thread", "--action", "resolve", "--repo", "nope", "--pr", "7", "--thread-id", "T_1", "--execute")
-    check("a repo without a slash is refused before any call", refused.returncode == 2 and len(box.calls()) == 1)
+    check("a repo without a slash is refused before any call", refused.returncode == 2 and len(box.calls()) == 2)

@@ -85,14 +85,14 @@ each step.
 
 1. `crew_review_dispatch(review_dir, questions, size_gate, excerpts)`: `questions` is `{lens: [2 to 5
    questions]}`, `size_gate` the spine line only when `spine` is true. It assembles and checks the
-   packages and returns `prompts`, one per agent: send each verbatim to its agent, all in parallel, per
-   `crew-dispatch`. A refusal names the lens, count or package rule; fix it and dispatch again.
+   packages and returns `prompts`, one per agent, and `steps`, one per lens: send each prompt
+   verbatim to its agent, all in parallel, per `crew-dispatch`. A refusal names the lens, count or package rule; fix it and dispatch again.
 2. Wait for each agent's completion notice, then call `crew_review_finish(review_dir)` once; never
    poll, sleep or list the review directory (finish names any lens still unanswered). It reads each saved reply's block,
    names the lenses without one, and either returns `status: probe` with a `prompt` for
    `reviewer-probe` and its `next` call (a probe that cannot run here: the `crew-probing` skill,
    "Saving the reply") or persists the review and
-   returns its `report`. A review that never reaches finish has no verdict and no report: it is not
+   returns its `report` and `completed`, the lens steps done. A review that never reaches finish has no verdict and no report: it is not
    done, even with one reviewer.
 3. Reply with that `report` verbatim, never a rewrite from your own notes. In PR mode also report the
    `comments` path and say that nothing was posted. End with a `### Reviewers` section naming any lens
@@ -104,7 +104,7 @@ autonomous pause or stop of a review in a task (never a PR review): first
 `crew_task_transition(move="block", task_dir, reason)`. Log no METRIC yourself: finish records the
 review's.
 
-## Step 9: extensibility
+## Extensibility
 
 A new persona or layer-map field touches code too: follow [persona
 authoring](references/persona-authoring.md) first.

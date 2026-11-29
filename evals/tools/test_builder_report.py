@@ -38,7 +38,7 @@ def world(tmp: Path) -> tuple[Path, Path]:
     (home / ".agent" / "bin" / "crew-review-findings.py").symlink_to(launcher("crew-review-findings.py"))
     task_dir = home / ".agent" / "tasks" / "built"
     task_dir.mkdir(parents=True)
-    (task_dir / "SPEC.md").write_text("# Built\n\n## Status\nIMPLEMENTING\n", encoding="utf-8")
+    (task_dir / "SPEC.md").write_text("# Built\n\n## Status\nIMPLEMENTING\n\n## Tasks\n- [x] T6.13: a\n- [ ] b\n- [x] T6.13b: c\n", encoding="utf-8")
     (task_dir / "gates.json").write_text(json.dumps(GATES), encoding="utf-8")
     return home, task_dir
 
@@ -120,4 +120,5 @@ def test_the_report_verb_saves_a_reply_and_checks_it(tmp: Path) -> None:
     answer = json.loads(child.stdout)
     assert not answer["ok"] and answer["error"]["code"] == "mismatch" and "differ from the verify result" in answer["error"]["message"], answer
     checked = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "check", "--reply", REPORT, "--json", env=env)
-    assert json.loads(checked.stdout)["data"]["matches"] is True, checked
+    completed = json.loads(checked.stdout)["data"]["completed"]
+    assert completed == ["T6.13", "T6.13b"], f"`completed` is the ids SPEC.md ticks, never the report's word: {checked}"

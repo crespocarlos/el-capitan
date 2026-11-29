@@ -35,6 +35,7 @@ from crew.core.review.review_vocabulary import (
     Verdict,
     selected,
 )
+from crew.core.task.api import Step
 from crew.core.task.task_progress import append_metric
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
@@ -47,11 +48,12 @@ UNPROBED = ("nit", "concern")  # a polish or a judgement call: no command settle
 
 @dataclass
 class Dispatched:
-    """The prompt to send each agent, verbatim, the size, skip and slice lines, and the next call."""
+    """The prompt to send each agent, verbatim, the size, skip and slice lines, the next call, and each lens's step."""
 
     prompts: dict[str, str]
     sizes: list[str]
     next: str
+    steps: list[Step] = field(default_factory=list)
 
 
 def run_mode(review_dir: Path) -> Mode:
@@ -157,9 +159,10 @@ def review_dispatch(review_dir: Path, questions: dict[Lens, list[str]], size_gat
     problems = package_problems(review_dir, config.selected, run_mode(review_dir))
     if problems:
         raise ToolError("review", "; ".join(problems), "check-packages", "fix the named package input and dispatch again")
-    prompts = {f"reviewer-{persona}": dispatch_prompt(review_dir, persona) for persona, _, _ in assembled if persona in config.selected}
+    sent = [persona for persona, _, _ in assembled if persona in config.selected]
+    prompts = {f"reviewer-{persona}": dispatch_prompt(review_dir, persona) for persona in sent}
     follow = f"send each prompt verbatim to its agent, all in parallel; once every one has returned, {finish_call(review_dir)}"
-    return Dispatched(prompts, lines, follow)
+    return Dispatched(prompts, lines, follow, [Step(lens, f"{lens} review", f"Reviewing {lens}") for lens in sent])
 
 
 @dataclass
@@ -174,6 +177,7 @@ class Finished:
     verdict: Verdict | Literal[""] = ""
     comments: str = ""
     unanswered: list[str] = field(default_factory=list)
+    completed: list[str] = field(default_factory=list)  # `done`: the lens steps finished (answered lenses)
 
 
 def candidates(review_dir: Path, personas: list[str]) -> tuple[list[dict], list[str]]:
@@ -296,4 +300,12 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
     if mode in METRIC_MODES and (owner / "SPEC.md").is_file():  # the pipeline's record; a PR or an idea attaches to no task
         append_metric(owner, f"review verdict={written.verdict.lower()}")
     report = review.read_text(encoding="utf-8")
-    return Finished("done", report=report, review=str(review), verdict=written.verdict, comments=written.comments, unanswered=unanswered)
+    return Finished(
+        "done",
+        report=report,
+        review=str(review),
+        verdict=written.verdict,
+        comments=written.comments,
+        unanswered=unanswered,
+        completed=[persona for persona in personas if persona not in unanswered],
+    )

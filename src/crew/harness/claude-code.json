@@ -27,6 +27,7 @@
     "probe": "frontmatter tools: with Write and Bash",
     "worker": "every tool (no tools: line)"
   },
+  "progress": {"value": "TaskCreate per step (subject the title, activeForm the active_form), TaskUpdate to in_progress then completed; the main session only, never a subagent (unverified: no recorded trace yet; the T5.13 live matrix records one)"},
   "skills_preload": {"value": "frontmatter skills: injects each listed skill's full content at the subagent's start (https://code.claude.com/docs/en/sub-agents)"},
   "model": {"value": "frontmatter model: (alias, full id or inherit; omitted: the subagent model order); a reviewer persona, critic or the probe sets inherit"},
   "max_turns": {"value": "frontmatter maxTurns"},
