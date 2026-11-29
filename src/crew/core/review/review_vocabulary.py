@@ -117,8 +117,7 @@ def confidence_scale() -> str:
 def confidence_value(raw: object) -> int:
     """The score a caller wrote, or ValueError naming the 1-5 scale it violated.
 
-    Absence is not a value: `require_confidence` refuses it at persist, because `normalize` has to
-    keep reading the reviews recorded before the field existed.
+    Absence is not a value: `require_confidence` refuses it in `review-finish` (`normalize_findings`).
     """
     if isinstance(raw, bool) or not isinstance(raw, int) or raw not in CONFIDENCE:
         raise ValueError(f"invalid confidence: {raw!r} (expected an integer 1-5: {confidence_scale()})")

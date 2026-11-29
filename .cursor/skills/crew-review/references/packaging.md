@@ -28,7 +28,7 @@ PR mode the diff comes only from `gh pr diff`, never the local checkout.
 **A map assertion must be grounded in its own hunks.** `reviewer-layers` sees hunk bodies and no
 repository, so an explainer about anything outside them is a guess that three personas then restate
 as a `[needs more info]`. When reading the map, drop any
-explainer or `hunkNotes` claim its hunks do not show, and when reviewing a map that reached a real
+explainer or `hunk_notes` claim its hunks do not show, and when reviewing a map that reached a real
 run, verify such a claim against the diff before quoting it.
 
 Without a map, personas get their normal size-gated package with no `## Reading map` section, and

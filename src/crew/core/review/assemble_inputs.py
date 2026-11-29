@@ -13,6 +13,7 @@ import re
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+from crew.core.replies import Layer
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
 from crew.core.review.review_vocabulary import QUESTIONS_HEADING, is_prompt_path
@@ -201,30 +202,20 @@ PRIMARY_KINDS = {
 CONSUMER_LENSES = frozenset({"adversarial", "architecture", "product-flow"})
 
 
-def reading_map(persona: str, layers: list[dict]) -> str:
-    """The per-persona reading order, with the layers this lens should spend its budget on first."""
-    kinds = PRIMARY_KINDS[persona]
-    lines = ["## Reading map", "", "Hunks are ids (`h1`, `h2`, …) from the hunk index. Read layers in this order; earlier layers explain later ones.", ""]
-    primary = [str(index) for index, layer in enumerate(layers, 1) if layer.get("kind") in kinds]
+def reading_map(persona: str, layers: list[Layer] | None) -> list[Section]:
+    """The per-persona reading order, with the layers this lens should spend its budget on first; none without a map."""
+    if layers is None:
+        return []
+    lines = ["Hunks are ids (`h1`, `h2`, …) from the hunk index. Read layers in this order; earlier layers explain later ones.", ""]
+    primary = [str(index) for index, layer in enumerate(layers, 1) if layer.kind in PRIMARY_KINDS[persona]]
     if primary:
         lines += ["Your primary layers: " + ", ".join(primary), ""]
     for index, layer in enumerate(layers, 1):
-        kind = layer.get("kind") or "layer"
-        title = layer.get("title") or layer.get("id") or f"layer {index}"
-        lines.append(f"### {index}. {kind} — {title}")
-        lines.append("Explain: " + (layer.get("explainer") or ""))
-        lines.append("Focus: " + (layer.get("reviewFocus") or ""))
-        lines.append("Hunks: " + ", ".join(layer.get("hunks") or []))
-        for hunk, note in layer.get("hunkNotes", {}).items():
-            lines.append(f"  - {hunk}: {note}")
+        lines += [f"### {index}. {layer.kind} — {layer.title}", f"Explain: {layer.explainer}", f"Focus: {layer.review_focus}"]
+        lines.append("Hunks: " + ", ".join(layer.hunks))
+        lines += [f"  - {hunk}: {note}" for hunk, note in layer.hunk_notes.items()]
         lines.append("")
-    lines += [
-        "The map is orientation, never evidence: a claim still needs a verified `path:line` from the "
-        "package. Do not treat layer boundaries as review boundaries — a finding that spans two "
-        "layers cites hunks from both.",
-        "",
-    ]
-    return "\n".join(lines)
+    return [Section("## Reading map", "\n".join(lines))]
 
 
 PRIOR_HEADING = "## Already reported in an earlier round"

@@ -91,7 +91,7 @@ command (a command costs always-on router budget). What the hardening work added
   (`task_progress.py`).
 - `crew-doctor.py` (`doctor_checks.py`) is a command of its own because install health fits no
   existing command.
-- `crew-review-findings.py capture`, `crew-tool.py review-finish` and `normalize` (`review_render.py`,
+- `crew-review-findings.py capture` and `crew-tool.py review-finish` with its `normalize_findings` (`review_render.py`,
   `review_consolidate.py`,
   `review_findings.py`); `crew-tool.py review-dispatch` records skips and optional slices
   (`assemble_inputs.py` decides, `assemble_build.py` slices and writes).
