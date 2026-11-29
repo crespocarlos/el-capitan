@@ -82,10 +82,11 @@ command (a command costs always-on router budget). What the hardening work added
   `.crew-worker.lock` the worker-tree rule reads; the builder is exempt through `CREW_WORKER_TASK`),
   `worktree pref|record` (`task_worktrees.py`) and `worktree check <tree>`
   (`task_worktrees.py`: `ok`, `on-feature-branch` exit 4, `dirty` exit 5), and `gc [--only telemetry]
-  [--apply]` (`task_gc.py`: the retention policy of `~/.agent/config.json`). `crew-ls.py` only reads.
+  [--apply]` (`task_gc.py`: the retention policy of `~/.agent/config.json`). `crew-ls.py` only reads, but for
+  `--report --write-readme DIR`, which rewrites the README's review-numbers block.
 - `crew-ls.py` shows the REPO column, AGE from the last PROGRESS entry, `landed: yes|no|unknown|closed`, the
   `BLOCKED:` line and one `stale:` line; `--repo`, `--status`, `--cost`, `--watch [--interval N]`
-  and `--report [--since 30d]` (`ls_report.py`), all over `ls_data.py`, the gathering a future TUI
+  and `--report [--since 30d] [--write-readme DIR]` (`ls_report.py`), all over `ls_data.py`, the gathering a future TUI
   imports too; `crew-tool.py task-log --metric` validates `stage_start`, `stage_end` and `tokens_reported`
   (`task_progress.py`).
 - `crew-doctor.py` (`doctor_checks.py`) is a command of its own because install health fits no
