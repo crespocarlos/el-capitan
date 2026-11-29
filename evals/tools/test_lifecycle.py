@@ -511,13 +511,19 @@ def test_reconcile_hook(tmp: Path) -> None:
     for name in ("covered", "behind"):
         shutil.rmtree(tasks / name)
     subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", "git@github.com:acme/widgets.git"], check=True, env=env)
-    for remote, said in (("https://github.com/acme/widgets", f'pr_url="{PR_ONE[:-1]}1", root="{repo.resolve()}")'),
-                         ("https://github.com/acme/other", "close one from a checkout of acme/other: "),
-                         ("", "the task records no repository; root is a checkout of its branch")):
+    for remote, branch, said in (("https://github.com/acme/widgets", "main", "close one from a checkout of feat/x: "),
+                                 ("https://github.com/acme/widgets", "feat/x", f'pr_url="{PR_ONE[:-1]}1", root="{repo.resolve()}")'),
+                                 ("https://github.com/acme/other", "feat/x", "close one from a checkout of acme/other: "),
+                                 ("", "feat/x", "the task records no repository; root is a checkout of its branch"),
+                                 ("https://github.com/acme/widgets", "--detach", "close one from a checkout of acme/widgets: ")):
         recorded = {"repo_remote_url": remote} if remote else {}
         (tasks / "opened" / ".task-id").write_text(json.dumps({"slug": "opened", "branch": "feat/x", **recorded}), encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "switch", "-q", branch], check=True, env=env)
         here = subprocess.run(["bash", str(hook)], capture_output=True, text=True, env={**os.environ, "HOME": str(home)}, cwd=repo).stdout
-        check("with no recorded worktree, root is the hook's checkout only when it is the task's repository", said in here, here)
+        check("with no recorded worktree, root is the hook's checkout only when it is the task's repository on its branch", said in here, here)
+        listed = subprocess.run([str(home / ".agent" / "bin" / "crew-ls.py"), "--reconcile"], capture_output=True, text=True, env={**os.environ, "HOME": str(home)}, cwd=repo).stdout
+        check("crew ls --reconcile reads the checkout as reconcile does", ("root=" in listed) == ("root=" in said), listed)
+        check("a git error reading the checkout's branch is on reconcile's line", ("git error: HEAD is detached" in listed) == (branch == "--detach"), listed)
     missing = subprocess.run(["bash", str(hook)], capture_output=True, text=True, env={**os.environ, "HOME": str(tmp / "no-tool")}).stdout
     check("a missing tool is reported with the fix", "crew-task.py missing; re-run install.sh" in missing, missing)
 

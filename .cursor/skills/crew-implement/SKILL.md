@@ -46,7 +46,7 @@ branch (default: the spec's `## Branch:`) or creates the worktree, marks the tas
 `implement_start` and `stage_start`, writes `BASELINE.diff` once (`crew commit` reads it for
 out-of-scope edits), recalls memory, and returns `work_dir` (`WORK_DIR`), a `summary`, the builder
 `prompts`, and `steps`, one per open task the prompts cover, keyed by its id; it writes no lock. A `refused` error is a decision for the user (the worktree question, a
-dirty tree, another branch than the checked-out one, an unreadable atomic line, an unapproved spec):
+dirty tree, another branch than the checked-out one, an atomic note it cannot read, an unapproved spec):
 ask it the way [worker dispatch](references/worker-dispatch.md) says, then call again. A `failed`
 error is a failed step: report it and stop.
 
@@ -94,8 +94,9 @@ implement` to resume."
 
    After a `tasks` run, replace "All tasks done" with the tasks this run finished and the open tasks
    left in `## Tasks`. The PR is ready only when none is left, or the spec is a program and this scope
-   was the rest of this PR's tasks; otherwise end with `crew implement` and the next task ids in place
-   of the trailer, since opening the PR now would ship part of it.
+   was the rest of this PR's tasks. Otherwise opening the PR now would ship part of it: end with a
+   `next:` line naming the scoped command (`crew implement` with `tasks=` the open ids this PR still
+   needs), then the trailer `> Next: run \`crew implement\``.
 
    When the PR is ready, the handoff is the trailer at the end of this file; do not repeat it here.
 

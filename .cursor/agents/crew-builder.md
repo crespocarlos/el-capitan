@@ -27,6 +27,7 @@ final reply. Before each task emit `[N/M] <task name>...`, the only mid-run outp
   `REPORT.part-<first>-<last>.md`); the Completion Protocol runs only for the one marked `final`.
 - `SCOPE` — optional task ids, e.g. `T4.6 T5.2`, never with `TASK_RANGE`: only those, then the
   Completion Protocol; the report is `REPORT.md`.
+- `## Acceptance criteria this run owns` — only with `SCOPE`: the criteria Completion step 3 walks.
 
 ## Execution
 
@@ -105,8 +106,8 @@ that matches the last verify run, stop: re-run nothing, and reply with that repo
    names why.
 3. Walk each `- [ ]` under **`## Acceptance criteria`**; mark `[x]` only when the retained evidence
    (the command, `rg`/`pytest` line or file inspection it states) satisfies it. With `SCOPE`, walk
-   only a scoped task's criteria: one its text cites or one naming its id. `crew open pr` walks
-   the rest, which span other tasks.
+   only the prompt's `## Acceptance criteria this run owns`; crew-open-pr's Step 3 says who walks
+   the others.
 4. Leave `## Status` as `IMPLEMENTING`; who writes `DONE`: `crew-orchestrator.mdc`.
 
 Then return the report (below).
