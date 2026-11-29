@@ -23,7 +23,7 @@ from crew.core.task.task_status import StatusError, token
 from crew.lib.clock import ago
 from crew.lib.runs import Run, read_runs
 from crew.tui.tui_github import Facts
-from crew.tui.tui_runs import RUN_KEPT
+from crew.tui.tui_runs import RUN_WATCHED
 from crew.tui.tui_views import TABS, Snapshot, View, build, expanded, live_text
 
 
@@ -86,19 +86,17 @@ class Watch:
 
 @dataclass
 class Caches:
-    """The front end's transcript reads kept between ticks: subagent files (`running_agents`), main sessions, and the
-    real paths of the review dirs any persona transcript named (`linked`), kept after the transcript goes quiet."""
+    """The front end's transcript reads kept between ticks: subagent files (`running_agents`) and main sessions."""
 
     agents: dict[str, Seen] = field(default_factory=dict)
     sessions: dict[str, Seen] = field(default_factory=dict)
-    linked: set[str] = field(default_factory=set)
 
 
 def watch_of(rows: list[TaskState], entries: dict[Path, list], runs: list[Run], now: float) -> Watch:
-    """The `Watch` of the open tasks and of each unfinished standalone review (no task) that moved within `RUN_KEPT`,
-    by its directory: the key its personas' transcripts name."""
+    """The `Watch` of the open tasks and of each unfinished standalone review (no task) that moved within
+    `RUN_WATCHED`, by its directory: the key its personas' transcripts name."""
     running = [r.task for r in rows if head(r) != "DONE"]
-    reviews = [Path(run.id) for run in runs if not (run.task or run.outcome) and Path(run.id).is_absolute() and now - run.last_moved < RUN_KEPT]
+    reviews = [Path(run.id) for run in runs if not (run.task or run.outcome) and Path(run.id).is_absolute() and now - run.last_moved < RUN_WATCHED]
     ended = {agent: at for task in running for agent, at in ended_at(entries[task]).items()}
     opened = sorted(
         (at.timestamp(), given["session"], task) for task in running for at, given in stage_pairs(entries[task])[1].values() if given.get("session")
@@ -117,10 +115,9 @@ def clones_of(rows: list[TaskState]) -> dict[str, Path]:
 
 def read_live(watch: Watch, caches: Caches, claude_dirs: list[Path] | None = None, now: float | None = None) -> dict[Path, list[Live]]:
     """The running agents of the watched tasks and reviews, subagents and main sessions, each file read on from the
-    cache's offset; adds the review dirs persona transcripts name to `caches.linked`."""
+    cache's offset."""
     dirs, moment = config_dirs() if claude_dirs is None else claude_dirs, time.time() if now is None else now
     live = running_agents(watch.tasks + watch.reviews, dirs, watch.ended, moment, caches.agents)
-    caches.linked.update(seen.task for seen in caches.agents.values() if seen.name and seen.task)
     for task, agents in session_agents(watch.sessions, dirs, moment, caches.sessions).items():
         live.setdefault(task, []).extend(agents)
     return live
@@ -172,7 +169,7 @@ def collect(
     caches = caches or Caches()
     live = read_live(watch, caches, claude_dirs, moment)
     locks = read_locks(worktree_paths(task_trees(rows)) if trees is None else trees)
-    views = build(rows, filters.text, scope, report, Snapshot(entries, locks, moment, live, facts or Facts(), runs, caches.linked))
+    views = build(rows, filters.text, scope, report, Snapshot(entries, locks, moment, live, facts or Facts(), runs))
     return views, watch
 
 

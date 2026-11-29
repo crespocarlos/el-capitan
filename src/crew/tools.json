@@ -359,7 +359,7 @@
       "kind": "module",
       "category": "library",
       "owner": "repository",
-      "help": "imported by review_prepare.py, review_report.py, review_pr_plan.py and tui_model.py: the runs ledger `~/.agent/state/runs.jsonl`, one line at each review's and resolve's start and end",
+      "help": "imported by review_prepare.py, review_flow.py, review_report.py, review_pr_reads.py, review_pr_plan.py, tui_model.py, tui_views.py and tui_runs.py: the runs ledger `~/.agent/state/runs.jsonl`, a `start`, `steps` and `end` line per review and resolve",
       "smoke": "imported by crew-review-findings.py"
     },
     {

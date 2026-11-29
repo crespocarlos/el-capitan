@@ -9,6 +9,7 @@ raises with gh's stderr, so empty never means failed.
 from __future__ import annotations
 
 import json
+import secrets
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -122,13 +123,15 @@ def one_page(command: list[str], cursor: str | None) -> dict:
 
 def review_threads(repo: str, pr: int) -> dict:
     """Every page of the PR's review threads, merged and flat, with the counts over the whole set (at most `MAX_PAGES`;
-    `pageInfo.hasNextPage` says more were left). The resolver's first read, so its run starts here (`runs.jsonl`)."""
+    `pageInfo.hasNextPage` says more were left). The resolver's first read, so its run starts here (`runs.jsonl`); `run`
+    is its id, which `pr_thread` ends."""
     from crew.core.review.review_pr_plan import default_query, query_command, repository
     from crew.lib.runs import append_run
 
     owner, name = repository(repo)
     command, cursor = query_command(default_query(), owner, name, pr, None)[1:], None
-    append_run(f"resolve {repo}#{pr}@{utc_stamp()}", "start", kind="resolve", target=f"{repo}#{pr}")
+    run = f"resolve {repo}#{pr}@{utc_stamp()}-{secrets.token_hex(3)}"  # two reads in one second stay two runs
+    append_run(run, "start", kind="resolve", target=f"{repo}#{pr}")
     merged: list[dict] = []
     more, pages = True, 0
     while more and pages < MAX_PAGES:
@@ -140,7 +143,8 @@ def review_threads(repo: str, pr: int) -> dict:
         info = page.get("pageInfo") or {}
         more, pages = bool(info.get("hasNextPage")), pages + 1
         cursor = info.get("endCursor") or cursor
-    return {"pageInfo": {"hasNextPage": more, "endCursor": cursor}, "threads": merged, **tally(merged)}
+    append_run(run, "steps", steps=[t["id"] for t in merged if not (t.get("isResolved") or t.get("isOutdated")) and t.get("id")])
+    return {"run": run, "pageInfo": {"hasNextPage": more, "endCursor": cursor}, "threads": merged, **tally(merged)}
 
 
 def head_files(repo: str, pr: int, out: Path) -> dict:

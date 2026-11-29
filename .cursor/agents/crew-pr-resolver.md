@@ -130,6 +130,6 @@ Name the expected value a flagged row moves.
 
 **Every unresolved thread appears in that table or the outdated table**, and once more in the
 `crew-reply` block that ends the message (`crew.core.replies.ResolvePlan`: `repo`, `pr`, `worktree`,
-and per thread `thread_id`, `comment_id`, `file`, `reviewer`, `verdict` in lower case, `confidence`,
+`run` copied from the threads read, and per thread `thread_id`, `comment_id`, `file`, `reviewer`, `verdict` in lower case, `confidence`,
 `reply`, `edit`); the main session acts on the block. Publish the plan even when nothing can be
 applied, counts reading zero, with the outdated table, the summary line and the journal draft.
