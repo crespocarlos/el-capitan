@@ -23,7 +23,7 @@ from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
-from crew.lib.markdown import Section, render
+from crew.lib.markdown import Section, render_document
 from crew.lib.runs import append_run
 
 
@@ -112,7 +112,7 @@ def persist_review(request: Persist) -> Persisted:
     ]
     body = with_banner(body, trail.degraded) if trail.degraded else body
     tidy = [Section(part.heading, part.body.strip("\n") + "\n" if part.body.strip() else "") for part in generated]
-    report = body.rstrip("\n") + "\n" + render(tidy, separator="\n")
+    report = body.rstrip("\n") + "\n" + render_document(tidy, "\n")
     rows = [f for f in findings if f.disposition in records.RECORDED_DISPOSITIONS]
     run_report = request.review_dir / REVIEW_FILE
     atomic_write(run_report, report)

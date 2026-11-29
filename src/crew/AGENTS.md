@@ -151,9 +151,14 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 - No prompt, doc, hook or tool names a removed command form (`removed-command-form`).
 - Prose a model reads is a `prompts/*.md` template beside its module, filled by `lib.templates.fill`
   (`prose-in-code`; `lint_files.TEMPLATES` selects the templates). A template holds prose paragraphs
-  only: the caller builds the document as a `lib.markdown` `Section` list with `render`, so headings
-  and markers stay constants and the logic stays in Python. Fields are `{{ name }}`; a literal `{{`, `{%`
+  only; the document around it is built in Python. Fields are `{{ name }}`; a literal `{{`, `{%`
   or `{#` is written as a string expression, such as `{{ '{{' }}`. Text meant for people, such as error and help messages, stays in code.
+- Any Markdown document, whether a model or a person reads it, is built from `lib.markdown` `Section`s and
+  rendered by `render_section`, `render_document`, `render_joined`, `render_spaced` or `render_round_trip`
+  (`one-renderer`); line outputs (doctor lines, table rows) are not documents. A rendered block may be another `Section`'s body, and the renderer writes the blank lines between parts.
+  A heading is a `Section`'s heading, never a literal joined into lines, concatenated, or written with its
+  text in one literal (`f"## Tasks\n\n{body}"`), so each heading exists once, as a constant that parsers and
+  lenses look up; only `lib/markdown.py` writes or imports the `---` separator (`RULE`).
 - An import crosses packages only along an edge the `package-edges` block in TOOLS.md declares
   (`package-direction`).
 - `atomic_write`, `gh`, `read_json_object`, `slug_from_url` and the UTC stamp are each defined once in the tree, and

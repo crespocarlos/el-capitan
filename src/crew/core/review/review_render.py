@@ -17,7 +17,7 @@ from crew.core.review.review_models import Finding
 from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, LAYERS, PROBE, SPEC_AGENTS, Verdict, canonical_personas, persona_outcome
 from crew.lib.clock import utc_stamp
 from crew.lib.files import atomic_write
-from crew.lib.markdown import sections
+from crew.lib.markdown import Section, atx_headings, render_joined, render_round_trip
 from crew.lib.next_steps import next_sentence
 
 CAP_NOTE = "The lenses were not independent agents, so the verdict is capped at WARN."
@@ -39,6 +39,7 @@ def with_banner(body: str, line: str) -> str:
 
 
 ASSESSMENT_HEADING = "### Assessment of the change"
+LENS_HEADING = "#### Each lens, and why"
 COVERAGE_HEADING = "### Coverage by layer"
 FILES_HEADING = "### Files reviewed"
 PROVENANCE_HEADING = "### Provenance"
@@ -70,23 +71,23 @@ def assessment_section(rows: dict) -> str:
     by_word: dict[str, list[str]] = {}
     for persona, (word, _clause) in assessed.items():
         by_word.setdefault(word, []).append(persona)
-    lines = [ASSESSMENT_HEADING, ""]
+    tally = [""]
     for word in ASSESSMENT_ORDER:
         names = by_word.pop(word, [])
         if names:
-            lines.append(f"- **{word}** — {', '.join(sorted(names))}")
+            tally.append(f"- **{word}** — {', '.join(sorted(names))}")
     for word in sorted(by_word):
-        lines.append(f"- **{word}** — {', '.join(sorted(by_word[word]))}")
+        tally.append(f"- **{word}** — {', '.join(sorted(by_word[word]))}")
     if unavailable:
         named = ", ".join(f"{name} ({outcome})" for name, outcome in sorted(unavailable.items()))
-        lines.append(f"- no assessment — {named}")
+        tally.append(f"- no assessment — {named}")
     if assessed:
-        lines.append("")
-        lines.append("#### Each lens, and why")
-        for persona in sorted(assessed):
-            word, clause = assessed[persona]
-            lines.append(f"- **{persona}** — {word}: {clause_text(persona, clause)}")
-    return "\n".join(lines) + "\n"
+        tally.append("")
+    parts = [Section(ASSESSMENT_HEADING, "".join(f"{line}\n" for line in tally))]
+    if assessed:
+        reasons = [f"- **{persona}** — {assessed[persona][0]}: {clause_text(persona, assessed[persona][1])}" for persona in sorted(assessed)]
+        parts.append(Section(LENS_HEADING, "".join(f"{line}\n" for line in reasons)))
+    return render_round_trip(parts)
 
 
 def clause_text(persona: str, clause: str, limit: int = CLAUSE_DISPLAY_MAX) -> str:
@@ -168,10 +169,11 @@ def with_reviewers(body: str, lines: tuple) -> str:
     if not lines:
         return body
     text = body.rstrip("\n").split("\n")
-    if REVIEWERS_HEADING not in {part.heading.rstrip() for part in sections(body, level=3)}:
-        return "\n".join([*text, "", REVIEWERS_HEADING, "", *lines]) + "\n"
-    start = text.index(REVIEWERS_HEADING)
-    end = next((index for index in range(start + 1, len(text)) if text[index].startswith("#")), len(text))
+    starts = [found.line for found in atx_headings(body)]
+    start = next((number for number in starts if text[number].rstrip() == REVIEWERS_HEADING), None)
+    if start is None:
+        return render_joined([Section("", body.rstrip("\n") + "\n"), Section(REVIEWERS_HEADING, "\n".join(lines) + "\n")], "\n")
+    end = next((number for number in starts if number > start), len(text))
     while end > start + 1 and not text[end - 1].strip():
         end -= 1
     return "\n".join([*text[:end], *lines, *text[end:]]) + "\n"
