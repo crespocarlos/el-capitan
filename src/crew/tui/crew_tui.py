@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from crew.core.task.ls_data import configured_scope
-from crew.core.task.task_gc import ConfigError
+from crew.core.task.task_gc import ConfigError, parse_scope
 from crew.tui.tui_github import fetch, load_facts, save_facts
 from crew.tui.tui_model import Filters, collect, parse_filter, render
 from crew.tui.tui_views import VIEWS
@@ -52,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"--status: {error}")
     try:
         repo = args.repo or configured_scope()  # read once, so a refresh never meets a broken config.json
+        parse_scope(repo)
     except ConfigError as error:
         print(f"crew_tui: {error}", file=sys.stderr)
         return 2

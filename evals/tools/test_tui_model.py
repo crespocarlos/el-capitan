@@ -140,6 +140,7 @@ def facts_of(items: dict[str, dict]) -> Facts:
     (None, Filters(), ["blocked", "running", "idle"]),  # BLOCKED needs you: pinned first
     (None, Filters(repo="widgets"), ["running", "idle"]),
     ("acme/gadgets", Filters(), ["blocked"]),  # ls.repo is the scope when no repo is given
+    ("acme/gadgets,acme/widgets", Filters(), ["blocked", "running", "idle"]),  # ls.repo takes a comma list too
     ("acme/gadgets", Filters(repo="all"), ["blocked", "running", "idle"]),  # --repo wins
     ("acme/gadgets", Filters(repo="here"), ["blocked", "running", "idle"]),  # here: the cwd's, none outside a repo
     (None, Filters(text=("idle",)), ["idle"]),  # a filter word

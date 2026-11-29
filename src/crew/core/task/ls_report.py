@@ -2,8 +2,8 @@
 
 Tasks opened (`created_at`, else the first PROGRESS entry) and closed (a `→ DONE` transition), verdicts of the tasks
 active in the window, findings by label with the fixed rate (`<task>/review/outcomes.jsonl`, the last record per
-fingerprint), the window's tokens over every task shown, DONE included (`task_usage_totals`), stage runs, agents per
-kind and harness and Cursor sessions (`task_cost`), review run sizes, and tool failures (`.sessions` telemetry).
+fingerprint), the window's tokens over every task, DONE included, stage runs, agents and Cursor sessions (`task_cost`),
+review run sizes, tool failures (`.sessions` telemetry), and `numbers`, whose one table the README and the TUI show.
 """
 
 from __future__ import annotations
@@ -14,10 +14,12 @@ import statistics
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 
+from crew.core.review.review_vocabulary import PROBE_OUTCOMES
 from crew.core.task.task_cost import agent_kinds, cursor_session_usage, kind_text, session_text
 from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
-from crew.core.task.task_progress import count_text, metric, read_entries, stage_usage, sum_usage, usage_text
+from crew.core.task.task_progress import count_text, metric, read_entries, stage_usage, sum_usage, task_usage_totals, usage_text
 from crew.core.task.task_state import TaskState, head
 from crew.lib.cli import checkout_root
 from crew.lib.clock import parse_stamp
@@ -25,6 +27,29 @@ from crew.lib.errors import ToolError
 
 SINCE = re.compile(r"^(\d+)d$")
 QUEUE = "review-queue.jsonl"
+# Beside every number, where it comes from: the outcome rates are what the coordinating agent recorded, not reviewed
+# by the owner one by one; rounds and tokens are PROGRESS METRIC lines.
+SOURCE = "outcomes recorded by the coordinator agent"
+ROUNDS_SOURCE = "review run METRIC lines in PROGRESS"
+USAGE_SOURCE = "usage METRIC lines in PROGRESS"
+MIN_N = 10  # a figure over fewer cases is null in the JSON and `—` in the table, with its n still listed
+NO_REPO = "no repository"
+LABELS = {
+    "fixed_rate": "fixed rate",
+    "rejected_with_reason_rate": "rejected with a reason",
+    "probe_backed_rate": "probe-backed",
+    "review_rounds_per_pr": "review rounds per PR",
+    "tokens_per_done_task": "tokens per DONE task",
+}
+
+
+class Decision(NamedTuple):
+    """One finding's last recorded outcome; `probed` when its `probe` is one of `PROBE_OUTCOMES`."""
+
+    label: str
+    outcome: str
+    reason: str
+    probed: bool
 
 
 def since_days(text: str) -> int:
@@ -145,9 +170,9 @@ def review_runs(entries: list, start: datetime) -> list[dict]:
     return [{key: int(value) for key, value in given.items() if value.isdigit()} for given in runs]
 
 
-def findings(rows: list[TaskState], start: datetime) -> dict[str, Counter]:
-    """`{label: Counter(outcome)}` over the decisions recorded in the window, the last record per fingerprint."""
-    decided: dict[tuple[str, str], tuple[str, str]] = {}
+def decisions(rows: list[TaskState], start: datetime) -> dict[tuple[str, str], Decision]:
+    """`(task uuid, fingerprint) -> Decision` over the window's records, the last one per fingerprint."""
+    decided: dict[tuple[str, str], Decision] = {}
     for r in rows:
         path = r.task / "review" / "outcomes.jsonl"
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
@@ -159,11 +184,71 @@ def findings(rows: list[TaskState], start: datetime) -> dict[str, Counter]:
             at = moment(record.get("ts")) if isinstance(record, dict) else None
             if at and at >= start and isinstance(record.get("fingerprint"), str):
                 label, outcome = str(record.get("label") or "?"), str(record.get("outcome") or "?")
-                decided[(r.uuid, record["fingerprint"])] = (label, outcome)
+                probed = record.get("probe") in PROBE_OUTCOMES
+                decided[(r.uuid, record["fingerprint"])] = Decision(label, outcome, str(record.get("reason") or "").strip(), probed)
+    return decided
+
+
+def findings(decided: dict[tuple[str, str], Decision]) -> dict[str, Counter]:
+    """`{label: Counter(outcome)}` over `decisions`."""
     labels: dict[str, Counter] = {}
-    for label, outcome in decided.values():
-        labels.setdefault(label, Counter())[outcome] += 1
+    for decision in decided.values():
+        labels.setdefault(decision.label, Counter())[decision.outcome] += 1
     return labels
+
+
+def numbers(rows: list[TaskState], entries: dict, decided: dict, start: datetime, now: datetime) -> dict[str, dict[str, dict]]:
+    """Review in numbers per repository, never pooled: `{repo: {field: {value (None below MIN_N), definition, n, window, source}}}`."""
+    window = f"{start:%Y-%m-%d} to {now:%Y-%m-%d}"
+    ever = datetime.min.replace(tzinfo=UTC)
+    datasets: dict[str, dict[str, dict]] = {}
+    for repo in sorted({r.repo or NO_REPO for r in rows}):
+        mine = [r for r in rows if (r.repo or NO_REPO) == repo]
+        uuids = {r.uuid for r in mine}
+        outcomes = [decision for (uuid, _), decision in decided.items() if uuid in uuids]
+        done = [r for r in mine if in_window(closed_at(entries[r.task]), start)]
+        reviewed = [(r, runs) for r in done if r.prs and (runs := len(review_runs(entries[r.task], ever)))]
+        prs, rounds = sum(len(r.prs) for r, _ in reviewed), sum(runs for _, runs in reviewed)
+        tokens = [used for used in (task_usage_totals(entries[r.task])["new"] for r in done) if used is not None]
+        fixed = sum(1 for d in outcomes if d.outcome == "fixed")
+        rejected = sum(1 for d in outcomes if d.outcome == "rejected" and d.reason)
+        backed = sum(1 for d in outcomes if d.probed)
+
+        def field(part: float, n: int, digits: int, definition: str, source: str = SOURCE) -> dict:
+            value = round(part / n, digits) if n >= MIN_N else None
+            return {"value": value, "definition": definition, "n": n, "window": window, "source": source}
+
+        if outcomes or done:
+            datasets[repo] = {
+                "fixed_rate": field(fixed, len(outcomes), 3, "share of decided review findings recorded as fixed"),
+                "rejected_with_reason_rate": field(rejected, len(outcomes), 3, "share of decided review findings rejected with a recorded reason"),
+                "probe_backed_rate": field(backed, len(outcomes), 3, "share of decided review findings whose recorded outcome carries a probe outcome"),
+                "review_rounds_per_pr": field(
+                    rounds, prs, 1, "review runs per PR of the tasks with recorded review runs that reached DONE in the window", ROUNDS_SOURCE
+                ),
+                "tokens_per_done_task": field(
+                    sum(tokens), len(tokens), 0, "new tokens over the whole life of each task with recorded usage that reached DONE in the window", USAGE_SOURCE
+                ),
+            }
+    return datasets
+
+
+def number_text(name: str, value: float | None) -> str:
+    if value is None:
+        return "—"
+    if name.endswith("_rate"):
+        return f"{round(100 * value)}%"
+    return count_text(int(value)) if name == "tokens_per_done_task" else f"{value:g}"
+
+
+def numbers_table(datasets: dict[str, dict[str, dict]]) -> list[str]:
+    """The numbers as one Markdown table, the one rendering the README section and the TUI's cost view share."""
+    lines = ["| Dataset | Number | Value | Definition | n | Window | Source |", "|---|---|---|---|---|---|---|"]
+    for repo, fields in datasets.items():
+        for name, data in fields.items():
+            value = number_text(name, data["value"])
+            lines.append(f"| {repo} | {LABELS[name]} | {value} | {data['definition']} | {data['n']} | {data['window']} | {data['source']} |")
+    return lines
 
 
 def tool_failures(memory: Path, start: datetime) -> dict:
@@ -196,7 +281,8 @@ def gather(rows: list[TaskState], days: int, memory: Path | None = None, now: da
     kinds = [agent_kinds(entries[r.task], start) for r in rows]
     usages = {r.task: stage_usage(entries[r.task], start) for r in rows}
     stages = stage_totals([(stage_runs(entries[r.task], start), usages[r.task]) for r in rows])
-    labels = findings(rows, start)
+    decided = decisions(rows, start)
+    labels = findings(decided)
     reviews = [run for r in rows for run in review_runs(entries[r.task], start)]
     try:
         policy = load_config(places.agent)["gc"]
@@ -226,6 +312,7 @@ def gather(rows: list[TaskState], days: int, memory: Path | None = None, now: da
             "out_bytes": sum(run.get("out_bytes", 0) for run in reviews),
         },
         "tools": tool_failures(memory, start),
+        "numbers": numbers(rows, entries, decided, start, now),
     }
 
 
@@ -275,16 +362,20 @@ def render(report: dict, scope: str) -> list[str]:
     lines.append(f"tool failures (session telemetry, all repos): {tools['failures']} of {tools['calls']} calls" + (f" ({by_tool})" if by_tool else ""))
     if report.get("retention_note"):
         lines.append(f"note: the window is longer than the retention policy: {report['retention_note']}")
+    if report.get("numbers"):
+        lines += ["review in numbers:", *numbers_table(report["numbers"])]
     return lines
 
 
 def task_stats(root: str, since: str = "30d", repo: str = "") -> dict:
-    """What happened over a window: tasks opened and closed, verdicts, findings fixed, stage costs, tool failures.
+    """What happened over a window: tasks opened and closed, verdicts, findings fixed, stage costs, tool failures, and
+    the review in numbers per repository (`numbers`: labelled fields with their definition, n, window and source; a
+    figure over fewer than MIN_N cases is null and is not to be quoted).
 
     Args:
         root: the checkout `here` means
         since: the window, as Nd
-        repo: OWNER/NAME, here, or all (default: ls.repo of ~/.agent/config.json, else here)
+        repo: OWNER/NAME, a comma list of names, here, or all (default: ls.repo of ~/.agent/config.json, else here)
     """
     from crew.core.task.ls_data import load_rows, repo_filter, select
 
