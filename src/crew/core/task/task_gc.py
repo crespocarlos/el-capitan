@@ -34,7 +34,7 @@ DEFAULTS = {
 REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")  # install_blocks.SERVER_NAME: the characters a tool id keeps
 # A section's accepted values when not a number >= 0.
-RULES = {"ls": "all, here or an owner/name", "mcp": "a list of MCP server names (letters, digits, _ and -)"}
+RULES = {"ls": "all, here, an owner/name or a comma list of them", "mcp": "a list of MCP server names (letters, digits, _ and -)"}
 KEEP_SESSIONS = frozenset({"review-queue.jsonl"})  # the capture queue `mem-inbox drain` clears
 TELEMETRY_NOTICE = "legacy telemetry: it holds raw shell commands and nothing reads it"
 # Hook logs and the runs ledger under ~/.agent/state, each line opening with its UTC stamp: pruned line by line after `sessions_days`.
@@ -69,10 +69,25 @@ class Action:
     before: float = 0.0
 
 
+def parse_scope(text: str) -> str | frozenset[str]:
+    """`here`, `all`, or a comma list's lower-case names; a ConfigError for an empty list or `here`/`all` inside one."""
+    scope = text.strip().lower()
+    if scope in ("here", "all"):
+        return scope
+    names = frozenset(name.strip() for name in scope.split(",")) - {""}
+    if not names or names & {"here", "all"}:
+        raise ConfigError(f"a repository scope is here, all, an owner/name or a comma list of names, not {text!r}")
+    return names
+
+
 def valid(section: str, value: object) -> bool:
-    """`ls.repo` is `all`, `here` or an `owner/name`; an `mcp` key, a list of server names; any other, a number >= 0."""
+    """`ls.repo` is `all`, `here` or `owner/name`s (`parse_scope`); an `mcp` key, server names; else a number >= 0."""
     if section == "ls":
-        return isinstance(value, str) and (value.lower() in ("all", "here") or bool(REPO_NAME.match(value)))
+        try:
+            scope = parse_scope(value) if isinstance(value, str) else None
+        except ConfigError:
+            return False
+        return isinstance(scope, str) or (scope is not None and all(REPO_NAME.match(name) for name in scope))
     if section == "mcp":
         return isinstance(value, list) and all(isinstance(name, str) and SERVER_NAME.fullmatch(name) for name in value)
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0

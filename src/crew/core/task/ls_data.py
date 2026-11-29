@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from crew.core.task.task_gc import Places, load_config
+from crew.core.task.task_gc import Places, load_config, parse_scope
 from crew.core.task.task_lock import blocked_lines
 from crew.core.task.task_progress import GITHUB_PR_URL, pr_urls, read_entries
 from crew.core.task.task_state import TaskState, head, load, name
@@ -307,12 +307,12 @@ def repo_filter(given: str | None, root: Path, here: Local | None = None) -> set
 
     No flag means `configured_scope()`. `here` means the repository of the checkout `root` (its `origin` and
     `upstream`; `here` replaces that read), or every repository outside one; `all` means every repository; a bare
-    name matches any owner.
+    name matches any owner, and a comma list (`parse_scope`) keeps each name it holds.
     """
-    scope = (configured_scope() if given is None else given).lower()
+    scope = parse_scope(configured_scope() if given is None else given)
     if scope == "here":
         return set(here() if here is not None else local_remotes(root)) or None
-    return None if scope == "all" else {scope}
+    return None if scope == "all" else set(scope)
 
 
 def select(rows: list[TaskState], repos: set[str] | None, states: list[str] | None = None) -> list[TaskState]:
