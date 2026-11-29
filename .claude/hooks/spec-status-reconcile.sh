@@ -48,14 +48,14 @@ if [ -n "$closable" ]; then
   printf 'spec-status: %s ready to mark done: %s\n' "$(tr ',' '\n' <<<"$closable" | wc -l | tr -d ' ')" "$closable"
   url=$(awk -F'\t' '{sub(/^pr=/,"",$2); print $2}' <<<"$first")
   dir=$(awk -F'\t' '{sub(/^dir=/,"",$3); print $3}' <<<"$first")
-  # reconcile names root= only for this checkout's repository (or a recorded worktree), else the task's repo=.
+  # reconcile names root= only for a recorded worktree or this checkout on the task's branch, else branch= or repo=.
   where=$(awk -F'\t' '{print $4}' <<<"$first")
   if [ "${where#root=}" != "$where" ]; then
     printf 'spec-status: close one with: crew_task_transition(move="done", task_dir="%s", pr_url="%s", root="%s")\n' "$dir" "$url" "${where#root=}"
   elif [ "$where" = "repo=unrecorded" ]; then
     printf 'spec-status: close one (the task records no repository; root is a checkout of its branch): crew_task_transition(move="done", task_dir="%s", pr_url="%s", root="<checkout of its branch>")\n' "$dir" "$url"
   else
-    printf 'spec-status: close one from a checkout of %s: crew_task_transition(move="done", task_dir="%s", pr_url="%s", root="<that checkout>")\n' "${where#repo=}" "$dir" "$url"
+    printf 'spec-status: close one from a checkout of %s: crew_task_transition(move="done", task_dir="%s", pr_url="%s", root="<that checkout>")\n' "${where#*=}" "$dir" "$url"
   fi
 fi
 [ -n "$blocked_pr" ] && printf 'spec-status: %s PR open, not closable: %s\n' "$(tr ',' '\n' <<<"$blocked_pr" | wc -l | tr -d ' ')" "$blocked_pr"

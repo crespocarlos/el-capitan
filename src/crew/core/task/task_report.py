@@ -25,6 +25,7 @@ from crew.core.task.task_lock import Lock, read_locks, worktree_paths
 from crew.core.task.task_progress import Entry, append_pr, blocked_reason, count_text, read_entries, task_usage_totals
 from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, recorded_worktree, set_status, tampered
 from crew.core.task.task_status import STATUS, StatusError, token
+from crew.lib.git import GitError, current_branch
 from crew.lib.output import json_envelope, print_lines, rows_limit
 
 OPEN_ORDER = ["IMPLEMENTING", "APPROVED", "DRAFTING", "ON-HOLD"]
@@ -302,10 +303,26 @@ def record_branch_prs(rows: list[TaskState], find: PrFinder, apply: bool) -> int
     return failed
 
 
+def close_from(r: TaskState, here: Path | None) -> str:
+    """Where to close a task: `root=` its recorded worktree, or `here` when it is a checkout of the task's repository
+    on its branch; `branch=` for such a checkout on another branch; else `repo=` the repository to check out, followed by
+    the git error when reading the checkout's branch failed."""
+    tree, branch = recorded_worktree(r), r.meta.get("branch")
+    top = task_checkout(r, here)[0] if here and not tree else None
+    if tree or (top and not branch):
+        return f"root={tree or top}"
+    if not top:
+        return f"repo={r.repo or 'unrecorded'}"
+    try:
+        on_branch = current_branch(top) == branch
+    except GitError as error:
+        return f"repo={r.repo or 'unrecorded'}\tgit error: {' '.join(str(error).split())}"
+    return f"root={top}" if on_branch else f"branch={branch}"
+
+
 def reconcile(rows: list[TaskState], apply: bool, find: PrFinder | None = None, here: Path | None = None) -> int:
     """Report the five reconcile sections (and the TAMPERED tasks, which no rule moves), and with `apply` write the
-    idle holds and the branch PRs `find` reads. A task ready to mark done names the `root` to close it from: its
-    recorded worktree, else `here` when that is a checkout of the task's repository; otherwise its `repo`.
+    idle holds and the branch PRs `find` reads. A task ready to mark done says where to close it from (`close_from`).
 
     It never writes a status other than ON-HOLD: a task with an open PR is reported ready to mark done,
     and `crew-task.py mark-done` closes it.
@@ -316,8 +333,7 @@ def reconcile(rows: list[TaskState], apply: bool, find: PrFinder | None = None, 
     of_kind = lambda kind: [r for r, rule in decisions if rule["kind"] == kind]
     print("ready to mark done (a PR is open, every criterion checked; crew-task.py mark-done closes it):")
     for r in of_kind("done"):
-        tree = recorded_worktree(r) or (task_checkout(r, here)[0] if here else None)
-        print(f"  {name(r)}\tpr={r.prs[-1]}\tdir={r.task}\t" + (f"root={tree}" if tree else f"repo={r.repo or 'unrecorded'}"))
+        print(f"  {name(r)}\tpr={r.prs[-1]}\tdir={r.task}\t{close_from(r, here)}")
     print("PR open, not closable (fix the reason, then crew-task.py mark-done):")
     for r in of_kind("pr-open"):
         print(f"  {name(r)}\tpr={r.prs[-1]}\t{'; '.join(done_blockers(r))}")

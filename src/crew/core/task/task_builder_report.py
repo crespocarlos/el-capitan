@@ -129,8 +129,7 @@ def header(prompt: str) -> list[str]:
 
 
 def task_range_of(prompt: str) -> TaskRange | None:
-    """The `TASK_RANGE: <a>-<b>[ final]` line of the header; ValueError when it holds more than one, or one that does
-    not parse (a batch reply saved as REPORT.md would hide the part report crew-implement waits on)."""
+    """The header's `TASK_RANGE: <a>-<b>[ final]` as `(a, b, final)`, None without one; ValueError for several or an unreadable one."""
     lines = [line for line in header(prompt) if line.startswith("TASK_RANGE:")]
     if len(lines) > 1:
         raise ValueError(f"{len(lines)} TASK_RANGE lines in the prompt's header; write one")
