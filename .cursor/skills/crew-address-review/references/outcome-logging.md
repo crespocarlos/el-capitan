@@ -22,7 +22,7 @@ most 2; no gate enforces it.
 For each finding the user did not approve (a Needs Input row left unanswered counts as `deferred`):
 `crew_review_record_outcome(review_dir, fingerprint, persona, label, outcome=<"rejected"|"deferred"|"skipped">,
 reason, memory_id=[...])`. It appends an immutable record to the review's outcomes. Record `fixed`
-only in Step 4, after the edit lands.
+only in Step 4, after the edit lands (on the task route, in Step 4b, from the ticked tasks).
 
 ## Before the summary
 

@@ -122,11 +122,33 @@ def parse_map_block(reply: str) -> dict:
 
 
 def write_map(review_dir: Path) -> None:
-    """`layers.json` from `layers.reply.md`, checked against `hunks.json`; nothing without a reply, ValueError else."""
-    reply = review_dir / "layers.reply.md"
-    if reply.is_file():
-        atomic_write(review_dir / "layers.json", json.dumps(parse_map_block(reply.read_text(encoding="utf-8")), indent=2) + "\n")
-        check_coverage(review_dir / "hunks.json", review_dir / "layers.json")
+    """`layers.json` from `layers.out.md` (reviewer-layers' captured reply), written only once it covers `hunks.json`;
+    without a reply nothing, unless a diff across files has no map yet: ValueError, as for a bad map."""
+    reply = review_dir / "layers.out.md"
+    if not reply.is_file():
+        index = review_dir / "hunks.json"
+        if index.is_file() and len(read_json_object(index, "hunks")["files"]) > 1 and not (review_dir / "layers.json").is_file():
+            raise ValueError("a diff across files has no layer map: reviewer-layers has not replied (no layers.out.md)")
+    else:
+        layer_map = parse_map_block(reply.read_text(encoding="utf-8"))
+        errors, _ = check_layers(hunk_ids(review_dir / "hunks.json"), layer_map["layers"])
+        if errors:
+            raise ValueError("; ".join(errors))
+        atomic_write(review_dir / "layers.json", json.dumps(layer_map, indent=2) + "\n")
+
+
+def write_one_layer(review_dir: Path, file: str) -> None:
+    """`layers.json` for a one-file diff: one layer holding every hunk, so coverage stays enforced without a map pass."""
+    layer = {
+        "id": "change",
+        "kind": "core",
+        "title": file,
+        "explainer": f"The whole change, in {file}.",
+        "reviewFocus": "- the change as a whole",
+        "hunks": hunk_ids(review_dir / "hunks.json"),
+        "hunkNotes": {},
+    }
+    atomic_write(review_dir / "layers.json", json.dumps({"layers": [layer]}, indent=2) + "\n")
 
 
 def check_hunk_refs(findings: list[Finding], known: list[str]) -> None:

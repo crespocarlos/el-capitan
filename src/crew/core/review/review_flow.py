@@ -1,4 +1,4 @@
-"""The review's sequence in code: `review-dispatch` writes the layer map from `layers.reply.md`, then writes, checks and
+"""The review's sequence in code: `review-dispatch` writes the layer map from `layers.out.md`, then writes, checks and
 returns each persona's prompt; `review-finish` keeps each valid `crew-reply` block's findings (no block: `.unanswered`,
 named in the report; none at all: refused), probes once what a read could not settle (self and changes, never a nit or
 a concern: confirmed raises, refuted drops, else `[needs more info]`), sets dispositions from the label and the caps
@@ -80,6 +80,11 @@ def dispatch_prompt(review_dir: Path, persona: str) -> str:
     return f"{opening(review_dir, persona)}\nYour package is the file {package}: read it in full, follow it, and end your reply with its `crew-reply` block."
 
 
+def layers_prompt(review_dir: Path) -> str:
+    """The marker, then the hunk file reviewer-layers maps; its captured reply (`layers.out.md`) is what dispatch reads."""
+    return f"{opening(review_dir, 'layers')}\nThe hunks are the file {review_dir / 'hunks.md'}: read it in full and reply as reviewer-layers.md says."
+
+
 def finish_call(review_dir: Path) -> str:
     return f'crew_review_finish(review_dir="{review_dir}")'
 
@@ -133,7 +138,9 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, li
     atomic_write(review_dir / "assemble.json", json.dumps(config.to_json(), indent=2) + "\n")
 
 
-def review_dispatch(review_dir: Path, questions: dict[Lens, list[str]], size_gate: str = "", excerpts: list[Excerpt] | None = None) -> Dispatched:
+def review_dispatch(
+    review_dir: Path, questions: dict[Lens, list[str]], size_gate: str = "", excerpts: list[Excerpt] | None = None, no_map: bool = False
+) -> Dispatched:
     """Assemble one reviewer package per lens asked, check them, and return the prompt to send each.
 
     Args:
@@ -141,6 +148,7 @@ def review_dispatch(review_dir: Path, questions: dict[Lens, list[str]], size_gat
         questions: the lenses to dispatch, each with 2 to 5 questions written from the diff and the spec's risks
         size_gate: the spine size-gate line, only when prepare found the diff spine-sized
         excerpts: PR mode: spans of head files (path, start, end, reason) every package carries
+        no_map: skip the layer map, once reviewer-layers has failed twice
     """
     from crew.core.review.review_coverage import package_problems
 
@@ -153,9 +161,11 @@ def review_dispatch(review_dir: Path, questions: dict[Lens, list[str]], size_gat
     extra = head_excerpts(review_dir, excerpts or [])
     take_questions(review_dir, config, questions, size_gate)
     try:
-        write_map(review_dir)
+        if not no_map:
+            write_map(review_dir)
     except ValueError as error:
-        raise ToolError("review", str(error), "layers", "re-dispatch layers once with this error; if it fails again, delete layers.reply.md") from error
+        hint = "send layers_prompt to reviewer-layers (once more, with this error); if it fails twice, dispatch with no_map=true (CLI: --no-map)"
+        raise ToolError("review", str(error), "layers", hint) from error
     assembled, lines = assemble(review_dir, config, extra)
     problems = package_problems(review_dir, config.selected, run_mode(review_dir))
     if problems:

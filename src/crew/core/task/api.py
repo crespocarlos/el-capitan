@@ -77,7 +77,8 @@ def task_context(root: str, task_dir: str = "", branch: str = "", remote: str = 
         task_dir: this task directory
         branch: resolve for this branch instead of the checkout's
         remote: resolve for this remote URL instead of origin's
-        artifacts: comma-separated: task_id, spec, progress, report (the newest, after `(from <file>)`), review, deferred, handoff, criteria (crew open pr's)
+        artifacts: comma-separated: task_id, spec, progress, report (the newest, after `(from <file>)`), review, deferred, handoff, criteria (crew open pr's),
+            ticked (the task ids SPEC.md ticks)
         max_chars: per artifact; a cut keeps the newest end of a log
     """
     from crew.core.task.task_artifacts import ARTIFACT_KEYS, artifact_texts
