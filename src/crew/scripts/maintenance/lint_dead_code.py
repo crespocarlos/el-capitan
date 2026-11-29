@@ -13,11 +13,13 @@ import json
 import tokenize
 from pathlib import Path
 
+from crew.scripts.maintenance.lint_files import SKILLS
+
 PROMPT_PATTERNS = (
     "rules/*.mdc",
     ".cursor/rules/*.mdc",
     ".cursor/agents/**/*.md",
-    ".cursor/skills/**/*.md",
+    f"{SKILLS}/**/*.md",
     ".agent/_*TEMPLATE.md",
     "AGENTS.md",
     "CLAUDE.md",

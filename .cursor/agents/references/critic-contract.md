@@ -1,6 +1,6 @@
 # Spec critic contract
 
-`crew-specwriter` appends this file to the dispatch prompt of each spec critic (`specwriter-scope`,
+`crew-spec` appends this file to the dispatch prompt of each spec critic (`specwriter-scope`,
 `specwriter-adversarial`). The critic's own file sets its lens, severity definitions and finding
 reference; this file sets evidence, budget and output, and wins where the two disagree about them.
 

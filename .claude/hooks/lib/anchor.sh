@@ -11,10 +11,11 @@
 ANCHOR_CACHE="$HOME/.agent/.anchor"
 
 # Print the anchor line for the active task, or nothing when there is none. A user-turn hook must
-# never block a turn, so every failure here is a silent no-op by design (crew-lint: allow-swallow).
+# never block a turn, so every failure here is a silent no-op by design (crew-lint: allow-swallow);
+# task-context's stderr goes to the file ANCHOR_ERRORS names, for the session start to report.
 anchor_line() {
   local task title status branch
-  task=$(~/.agent/bin/crew-tool.py task-context --field task_dir 2>/dev/null) || return 0   # crew-lint: allow-swallow
+  task=$(~/.agent/bin/crew-tool.py task-context --field task_dir 2>"${ANCHOR_ERRORS:-/dev/null}") || return 0   # crew-lint: allow-swallow
   [ -n "$task" ] || return 0
   [ -f "$task/SPEC.md" ] || return 0
   title=$(head -1 "$task/SPEC.md" | sed 's/^#* *//' | tr -d '"\]\n[:cntrl:]')
@@ -32,7 +33,7 @@ anchor_line() {
 anchor_refresh() {
   local line spec
   line=$(anchor_line)
-  spec=$(sed -n 's/.*task_dir="\([^"]*\)"\].*/\1/p' <<<"$line")
+  spec=$(anchor_field task_dir "$line")
   mkdir -p "$(dirname "$ANCHOR_CACHE")" 2>/dev/null || return 0
   if [ -n "$line" ]; then
     printf '%s\n%s\n' "$line" "$spec" > "$ANCHOR_CACHE"
@@ -40,6 +41,42 @@ anchor_refresh() {
     rm -f "$ANCHOR_CACHE"
   fi
   printf '%s\n' "$line"
+}
+
+# The value of one quoted field (`task_dir`, `branch`, `task`) of an anchor line, or "".
+anchor_field() {
+  sed -n "s/.* $1=\"\([^\"]*\)\".*/\1/p" <<<"$2"
+}
+
+# The line for a task that could not be resolved ($1 the reason), with its remedy.
+unknown_task() {
+  printf 'spec-status: active task unknown (%s); run `crew doctor` from a terminal\n' "$1"
+}
+
+# Session-start awareness from an anchor line ($1): the active task's slug, state and next step as
+# `crew-task.py next-step` resolves them, and a saved handoff. With no task, a task-context error in the file
+# $2 names is reported, unless the session is outside a checkout. $3 `bare` leaves out the next step.
+active_task() {
+  local task found slug status next failure
+  task=$(anchor_field task_dir "$1")
+  if [ -z "$task" ]; then
+    failure=$(grep -m1 '^error ' "$2" 2>/dev/null) || return 0
+    case "$failure" in "error not_a_repo"*) ;; *) unknown_task "${failure#error }" ;; esac
+    return 0
+  fi
+  if ! found=$(~/.agent/bin/crew-task.py next-step "$task" 2>"$2"); then
+    # A traceback has no `error:` line; its last line names the exception.
+    failure=$(sed -n 's/^error: //p' "$2" | head -n 1)
+    unknown_task "${failure:-$(tail -n 1 "$2")}"
+    return 0
+  fi
+  # A non-whitespace separator, so an empty field is kept rather than merged with the next.
+  IFS=$'\x1f' read -r slug status next <<<"$(jq -r '[.slug, .status, .next] | join("\u001f")' <<<"$found")"
+  [ -n "$status" ] || return 0
+  [ "${3:-}" = bare ] && next=""
+  printf 'Active task: **%s** (%s).%s\n' "$slug" "$status" "${next:+ Next: $next.}"
+  [ -f "$task/HANDOFF.md" ] && printf 'Handoff saved — run `crew handoff resume`.\n'
+  return 0
 }
 
 # The cached anchor while its spec is unchanged, otherwise a fresh one.

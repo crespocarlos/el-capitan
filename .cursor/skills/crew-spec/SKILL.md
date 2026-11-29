@@ -1,5 +1,5 @@
 ---
-name: crew-specwriter
+name: crew-spec
 description: "Only when the message starts with 'crew spec <issue URL or #X>' (a plain request for a spec is spec-writing's): draft a SPEC.md, then stop at Gate 1 for approval."
 ---
 **Workflow**: build | **Stage**: spec

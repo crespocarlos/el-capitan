@@ -116,7 +116,7 @@ FIXTURES = (
     ("the resolver analysis must declare readonly",
      dict([classed("crew-pr-resolver", ", ".join(READONLY_AGENT_TOOLS) + MCP_PLACEHOLDER, False)]), {"missing-readonly": 1}),
     ("a worker that declares readonly", dict([agent("crew-builder", "readonly: true\n")]), {"unexpected-readonly": 1}),
-    ("the builder and the orchestrators inherit", dict([agent("crew-builder", ""), agent("crew-reviewer", ""), agent("crew-specwriter", "")]), {}),
+    ("the builder inherits", dict([agent("crew-builder", "")]), {}),
     ("a read-only agent with no tools: line inherits everything", dict([agent("lens-open", "readonly: true\n")]), {"agents-inherit-tools": 1}),
     *CLASS_FIXTURES,
     # A persona's turn limit leaves two turns past its tool budget, which its text states once.
@@ -195,7 +195,7 @@ FIXTURE_RULES = {"mcp-tool-unknown", "tool-id-unknown", "missing-readonly", "une
                  "agents-inherit-tools", "invalid-agent-frontmatter", "invalid-tool-catalog", "command-name", "removed-command-form",
                  "no-incident-narration", "duplicate-passages", "glossary-terms",
                  "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first"}
-ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew review` | crew-reviewer |\n| `crew commit` | crew-commit |\n"
+ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew review` | crew-review |\n| `crew commit` | crew-commit |\n"
           "| `crew implement` | crew-builder |\n| `crew check` | crew-check |\n| `crew review address` | crew-address-review skill |\n")
 NEXT = "Prose.\n\n> Next: run `crew {}` to continue.\n"
 # (case, files, the handoff rule that must fire, or None for none at all)
@@ -277,14 +277,14 @@ def test_fixture(case: str, files: dict[str, str], expected: dict[str, int], tmp
 
 @pytest.mark.parametrize("case,files,rule", HANDOFFS, ids=[case for case, _, _ in HANDOFFS])
 def test_handoff(case: str, files: dict[str, str], rule: str | None, tmp: Path) -> None:
-    root = write(tmp, {"rules/crew-router.mdc": ROUTER, **files})
-    rules = [found[2] for found in lint_handoff(root, root / "rules" / "crew-router.mdc")]
+    root = write(tmp, {SKILL.format("crew"): ROUTER, **files})
+    rules = [found[2] for found in lint_handoff(root, root / SKILL.format("crew"))]
     assert rule in rules if rule else rules == [], rules
 
 
 def test_findings_are_located(tmp: Path) -> None:
-    located = lint_handoff(write(tmp / "located", {"rules/crew-router.mdc": ROUTER, SKILL.format("crew-commit"): NEXT.format("frobnicate")}),
-                           tmp / "located" / "rules" / "crew-router.mdc")
+    located = lint_handoff(write(tmp / "located", {SKILL.format("crew"): ROUTER, SKILL.format("crew-commit"): NEXT.format("frobnicate")}),
+                           tmp / "located" / SKILL.format("crew"))
     write(tmp / "fixture-0", {"src/crew/tools.json": json.dumps(CATALOG), **dict([agent("lens-a", "tools: Read\n")])})
     (tmp / "fixture-0" / "rules").mkdir()
     printed = cli(LINT_PATH, "--root", str(tmp / "fixture-0"))
@@ -317,7 +317,7 @@ DOCS_ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew commit
                "| `crew idp` | crew-idp skill (quarterly, not a stage) |\n")
 DOCS_README = "".join(f"<!-- generated:{name} (crew-lint.py --write-readme) -->\n<!-- /generated:{name} -->\n" for name in ("commands", "standalone", "counts"))
 DOCS_ROOT = {
-    "rules/crew-router.mdc": DOCS_ROUTER, "README.md": DOCS_README, "VERSION": "0.1.0\n", ".release-please-manifest.json": '{".": "0.1.0"}\n',
+    SKILL.format("crew"): DOCS_ROUTER, "README.md": DOCS_README, "VERSION": "0.1.0\n", ".release-please-manifest.json": '{".": "0.1.0"}\n',
     "src/crew/tools.json": json.dumps({**CATALOG, "tools": [command_entry("crew-doctor.py", routes={"crew doctor": "Install health."})]}),
     SKILL.format("crew-commit"): "---\nname: crew-commit\ndescription: \"Commit the staged work. Trigger: 'crew commit'.\"\n---\n",
     SKILL.format("crew-idp"): "---\nname: crew-idp\ndescription: \"Use when review season comes round: draft the review answers. Trigger: 'crew idp'.\"\n---\n",
@@ -330,7 +330,7 @@ DOCS_RULES = ("readme-commands-current", "readme-counts-current", "release-files
 DOCS = (
     ("fresh blocks and every release file", {}, {}),
     ("a routed row added after the table was written",
-     {"rules/crew-router.mdc": DOCS_ROUTER + "| `crew log` | crew-log |\n", SKILL.format("crew-log"): "---\nname: crew-log\ndescription: \"Log it.\"\n---\n"},
+     {SKILL.format("crew"): DOCS_ROUTER + "| `crew log` | crew-log |\n", SKILL.format("crew-log"): "---\nname: crew-log\ndescription: \"Log it.\"\n---\n"},
      {"readme-commands-current": 1, "readme-counts-current": 1}),
     ("an unrouted skill changes only the counts", {SKILL.format("extra"): "---\nname: extra\ndescription: \"x\"\n---\n"}, {"readme-counts-current": 1}),
     ("a tool row with no routes summary", {"src/crew/tools.json": json.dumps({**CATALOG, "tools": [command_entry("crew-doctor.py")]})},
@@ -403,15 +403,20 @@ def test_dead_code_table_and_unreadable_catalog(tmp: Path) -> None:
 
 
 # (case, files, the budget rules lint_budget reports): a prompt file fails above 90% of 11,500 bytes and the always-on set
-# (here AGENTS.md alone, tokens = bytes // 4) above 95% of 5,672 tokens, each before its hard ceiling does.
+# (here AGENTS.md alone, tokens = bytes // 4) above 95% of its token ceiling, each before its hard ceiling does; the
+# always-on rules fail above 10,000 bytes.
+ALWAYS_AT_95 = int(LINT_PROMPTS.MAX_ALWAYS_RULE_TOKENS * 0.95)
+ALWAYS_RULE = "---\ndescription: \"r\"\nalwaysApply: true\n---\n"
 HEADROOM = (
     ("a prompt file at 90%", {SKILL.format("crew-x"): "x" * 10_350}, []),
     ("a prompt file one byte above 90%", {SKILL.format("crew-x"): "x" * 10_351}, ["prompt-headroom"]),
     ("a prompt file at its ceiling", {".cursor/agents/references/r.md": "x" * 11_500}, ["prompt-headroom"]),
     ("a prompt file above its ceiling", {SKILL.format("crew-x"): "x" * 11_501}, ["prompt-budget"]),
-    ("the always-on set at 95%", {"AGENTS.md": "x" * 4 * 5_388}, []),
-    ("the always-on set above 95%", {"AGENTS.md": "x" * 4 * 5_389}, ["prompt-headroom"]),
-    ("the always-on set above its ceiling", {"AGENTS.md": "x" * 4 * 5_673}, ["budget"]),
+    ("the always-on set at 95%", {"AGENTS.md": "x" * 4 * ALWAYS_AT_95}, []),
+    ("the always-on set above 95%", {"AGENTS.md": "x" * 4 * (ALWAYS_AT_95 + 1)}, ["prompt-headroom"]),
+    ("the always-on set above its ceiling", {"AGENTS.md": "x" * 4 * (LINT_PROMPTS.MAX_ALWAYS_RULE_TOKENS + 1)}, ["budget"]),
+    ("the always-on rules at 10,000 bytes", {"rules/r.mdc": ALWAYS_RULE + "x" * (10_000 - len(ALWAYS_RULE))}, []),
+    ("the always-on rules above 10,000 bytes", {"rules/r.mdc": ALWAYS_RULE + "x" * (10_001 - len(ALWAYS_RULE))}, ["budget"]),
 )
 
 

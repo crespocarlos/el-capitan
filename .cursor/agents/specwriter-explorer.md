@@ -1,6 +1,6 @@
 ---
 name: specwriter-explorer
-description: "Codebase explorer for spec writing. Dispatched by crew-specwriter — do not invoke directly."
+description: "Codebase explorer for spec writing. Dispatched by crew-spec — do not invoke directly."
 access: readonly
 skills:
   - crew-explorer-protocol

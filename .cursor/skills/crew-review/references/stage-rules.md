@@ -1,6 +1,6 @@
 # Review stage rules: e2e and skipped personas
 
-`crew-reviewer` links here for e2e and the skipped personas. Its METRICs are `crew_review_finish`'s:
+`crew-review` links here for e2e and the skipped personas. Its METRICs are `crew_review_finish`'s:
 the orchestrator logs none.
 
 ## e2e for a frontend diff

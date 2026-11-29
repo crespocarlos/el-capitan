@@ -9,12 +9,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+SKILLS = ".cursor/skills"  # the canonical skill sources
+# The one routing table: the on-demand `crew` skill.
+ROUTER = f"{SKILLS}/crew/SKILL.md"
 PATTERNS = (
     "rules/*.mdc",
     ".cursor/rules/*.mdc",
     ".cursor/agents/**/*.md",
-    ".cursor/skills/**/SKILL.md",
-    ".cursor/skills/**/references/*.md",
+    f"{SKILLS}/**/SKILL.md",
+    f"{SKILLS}/**/references/*.md",
     "src/crew/*.md",
     ".claude/CLAUDE.md",
     ".claude/settings.json",
@@ -78,7 +81,7 @@ RULES: dict[str, tuple[str, str]] = {
     "missing-script": ("references", "an ~/.agent/bin name is in the src/crew tree"),
     "stale-path": ("references", "a repository path named in a document exists"),
     "stale-task-path": ("references", "a task path comes from crew_task_context"),
-    "routing-drift": ("references", "routing tables live only in crew-router.mdc"),
+    "routing-drift": ("references", "routing tables live only in the crew skill"),
     "unrouted-command": ("references", "a crew verb named in a prompt has a routing row"),
     "swallowed-call": ("references", "a command's failure is not hidden by 2>/dev/null or || true"),
     "git-fact-in-prompt": ("references", "a prompt asks a command, not git, for a fact"),

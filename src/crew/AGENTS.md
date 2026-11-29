@@ -267,7 +267,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
 | Term | Meaning |
 | --- | --- |
 | persona | A dispatched reviewer or critic: one lens over one artifact, read-only (`reviewer-*`, `specwriter-scope`, `specwriter-adversarial`); the explorers are personas too |
-| orchestrator | `crew-reviewer` or `crew-specwriter`, run inline in the main session; it dispatches personas |
+| orchestrator | The `crew-review` or `crew-spec` skill, run inline in the main session; it dispatches personas |
 | worker | A dispatched agent that produces the stage's work: `crew-builder` (writes) or `crew-pr-resolver` (read-only analysis) |
 | gate | A user approval only: Gate 1 approves SPEC.md, Gate 2 approves the PR in `crew open pr` |
 | verification | The checks a stage runs (tests, lint, `crew-verify.py`); never called a gate |
@@ -299,7 +299,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, explorer and critic): `Read, Grep, Glob`.
   - **`crew-pr-resolver`** (`RESOLVER_AGENT_TOOLS`): plus `Bash`, for `gh` reads and probes.
   - **`reviewer-probe`** (`PROBE_AGENT_TOOLS`): plus `Write` and `Bash`, for its throwaway artifact.
-  - **`crew-builder`** and the inline orchestrators: no `tools:` line; they inherit.
+  - **`crew-builder`**: no `tools:` line; it inherits.
 
   With Bash, "never edits, pushes or posts" (the resolver) and "no edit outlives the run" (the probe)
   are instructions, not denies. Every native id resolves against `native_tools` in `tools.json`
@@ -308,8 +308,8 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
 - **`readonly: true` is enforced, not copied.** `crew-lint`'s `missing-readonly` rule fails any agent
   under `.cursor/agents/` that omits it, except the classes `AGENT_CLASSES` in `lint_prompts.py`
   exempts. There are two workers: `crew-builder` writes the change it was dispatched to make, and
-  `reviewer-probe` writes one throwaway artifact, runs it, and deletes it; `crew-reviewer` and
-  `crew-specwriter` run inline, where `readonly` never applies. `crew-pr-resolver` is a read-only
+  `reviewer-probe` writes one throwaway artifact, runs it, and deletes it; the orchestrators are skills, where `readonly`
+  never applies. `crew-pr-resolver` is a read-only
   analysis subagent; the main session creates its worktree before dispatch and applies the plan it
   returns as its final message. It keeps Bash for `gh` reads and probes, so in Claude Code, which
   ignores `readonly`, its read-only promise holds by instruction only. Add a class there when an
@@ -326,7 +326,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   `crew-lint --budget` fails (exit 1, "headroom exceeded") one above 90% of that, and the always-on set
   above 95% of its token ceiling (`prompt-headroom`), so the next edit has room.
 - **A handoff trailer is one line.** A file that hands work on ends with `> Next: ` naming the
-  `crew <verb>` to run next — once, as the last non-empty line, resolvable in `crew-router.mdc`; the
+  `crew <verb>` to run next — once, as the last non-empty line, resolvable in the `crew` skill's routing table; the
   runtime wording rule is in `.cursor/skills/crew-dispatch/SKILL.md`. `crew-lint` fails a trailer
   missing from the end, duplicated, or naming a verb the router has no row for. A stage with several
   outcomes quotes one trailer per outcome in backticks instead (`crew-address-review` prints one per

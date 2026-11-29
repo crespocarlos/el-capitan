@@ -513,7 +513,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   map, guidance narrowed for that lens, prior-round block, consumer and prompt extras). The head and
   the whole diff are byte-identical across the run's packages, so a harness that caches a prompt
   prefix pays for them once instead of once per persona; the layout and its test are pinned in
-  `.cursor/skills/crew-reviewer/references/context-tiers.md`. Per-run judgement (mode text,
+  `.cursor/skills/crew-review/references/context-tiers.md`. Per-run judgement (mode text,
   consumer excerpts, prompt files, size-gate line) comes from `assemble.json` in the review directory,
   so the shared parts cannot drift between personas. Consumer excerpts and prompt files are read from
   the git index, not the working tree, and `mode_kind: "pr"` refuses both because a PR review may not
@@ -675,7 +675,7 @@ it scans when it cannot scan them.
 | `guard/shell.sh` | `pre_shell` | the shell guard: one process, its rules as functions (`docs/hooks.md`, Rules) |
 | `check-task-spec-owner.sh` | `pre_write` | the file guard: a `SPEC.md` written over another task's; without deny rules, Status moves; record deletes |
 | `mode-anchor.sh` | `prompt_submit` | the cached pipeline anchor line |
-| `memory-context.sh`, `agents-refresh.sh`, `spec-status-reconcile.sh` | `session_start` | memory context, the rendered files refreshed, the status policy and anchor |
+| `memory-context.sh`, `agents-refresh.sh`, `spec-status-reconcile.sh` | `session_start` | memory context, the rendered files refreshed, the status policy, the anchor and the active task's session-start line |
 | `log-tool-use.sh` | `post_tool` | local telemetry |
 | `notify-idle.sh` | `idle` | the idle notification |
 | `memory-capture-prompt.sh`, `usage.sh` | `stop` | one memory review queued; a stop's raw token counts as `cursor_stop` on its task |
@@ -758,7 +758,7 @@ harness that produces that failure.
 ## Handoff trailers
 
 A reply that hands work on ends with one line, `> Next: ` followed by the `crew <verb>` command to
-run next — the last non-empty line of the file, named once, and resolvable in `crew-router.mdc`.
+run next — the last non-empty line of the file, named once, and resolvable in the `crew` skill's routing table.
 `crew-lint` enforces it (`lint_references.py`), so a stage with several outcomes quotes one trailer per
 outcome in backticks instead of emitting an unquoted one.
 
@@ -768,7 +768,7 @@ rule prints ``run `crew <verb>` to continue``, a person's action for a PR review
 the next move belongs to the user. A skill's own trailer is written prose, not generated: editing the
 table changes the report, never a skill file. What `crew-lint` holds a trailer to is its
 shape and its router row, not agreement with the table.
-`evals/tools/test_next_steps.py` holds every command in the table to a `crew-router.mdc` row, so a
+`evals/tools/test_next_steps.py` holds every command in the table to a `crew` skill routing row, so a
 stage cannot hand off to something the router does not route.
 
 ## Compatibility policy

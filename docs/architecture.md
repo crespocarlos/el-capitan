@@ -48,14 +48,15 @@ review`, `crew commit`, `crew open pr`) or let the pipeline guide you.
 
 | Layer | File | Job |
 |---|---|---|
-| Router | `rules/crew-router.mdc` | Maps `crew <command>` to the right handler; the README command table is generated from it |
-| Orchestrator | `rules/crew-orchestrator.mdc` | Pipeline state machine, session awareness |
+| Trigger | `rules/crew-router.mdc` | Always-on: a `crew` message loads the `crew` skill; the plain-request route to `crew implement` |
+| Router and state machine | `.cursor/skills/crew/SKILL.md` | Maps `crew <command>` to its handler (the README command table is generated from it), the workflows, states and gates |
+| Session start | `spec-status-reconcile.sh` (`session_start` hook) | Names the active task, its state and its next command |
 | Crew agents | `.cursor/agents/crew-*.md` | Orchestrate multi-persona workflows (spec, review, build) |
 | Runtime | `.claude/hooks/`, `src/crew/` | Guards, telemetry, and the commands the prompts call |
 
 ### `build`: build anything
 
-Feature, bug fix, refactor, chore: the pipeline is the same. `crew-specwriter` picks the standard or
+Feature, bug fix, refactor, chore: the pipeline is the same. `crew-spec` picks the standard or
 bug template from the content of your request.
 
 ```
@@ -66,7 +67,7 @@ crew spec <plain description>                      # or from a description
 Stages: spec, implement, review, commit, open-pr. Terminal: a draft PR, and `crew open pr` moves the
 spec to `DONE`.
 
-Gate 1 is recorded on approval: `crew-specwriter` stops until you approve, then runs
+Gate 1 is recorded on approval: `crew-spec` stops until you approve, then runs
 `crew-tool.py task-transition --move approve --task-dir "$TASK_DIR"` to move the spec to `APPROVED`. Gate 2 is the push and PR
 creation in `crew-open-pr`, which shows the title, description, base, and target repository first.
 Autopilot chains between gates, never through them.
@@ -99,7 +100,7 @@ finished worktree is removed with `git worktree remove`.
 Orchestrators dispatch personas in parallel for multi-lens analysis; skills run inline for
 interactive pipeline steps. Every agent is a Markdown file you can read and edit.
 
-**crew-specwriter** drafts a `SPEC.md` from a GitHub issue or a description. It sends the explorer
+**crew-spec** drafts a `SPEC.md` from a GitHub issue or a description. It sends the explorer
 research questions instead of the ticket so the spec describes the code as it is, asks up to three
 multiple-choice questions, drafts `WHEN … THEN` acceptance criteria, then runs a silent critique
 (scope and adversarial personas). Unresolved assumptions stay as `[NEEDS CLARIFICATION]` markers, and
@@ -113,7 +114,7 @@ per-task acceptance and spec-compliance checks, runs the spec's `## Tests` comma
 type-check, and writes a `REPORT.md`. Specs with more than 8 tasks run in batches of up to 6, with a
 fresh worker per batch.
 
-**crew-reviewer** reviews a branch diff, a PR, a `SPEC.md`, staged changes, or an idea. It dispatches
+**crew-review** reviews a branch diff, a PR, a `SPEC.md`, staged changes, or an idea. It dispatches
 reviewer personas in parallel and consolidates their findings into one numbered list, each labeled
 `[blocking]`, `[attention]`, `[needs more info]`, or `[nit]`; idea and spec reviews give a verdict
 (`proceed / revisit / blocked`) with `[blocking]` and `[concern]` findings. Every `[blocking]` and
@@ -175,8 +176,9 @@ removes only it.
 
 ## Context budget
 
-The always-loaded set (`personal.mdc`, the router, the orchestrator, `agent-output.mdc`,
-`memory-capture.mdc`, `AGENTS.md`, `.claude/CLAUDE.md`) is kept small on purpose.
+The always-loaded set (`personal.mdc`'s constraints and working style, the one-paragraph `crew`
+trigger, `agent-output.mdc`, `memory-capture.mdc`'s criteria, `AGENTS.md`, `.claude/CLAUDE.md`) is
+kept small on purpose; routing, the state machine and the engineering practices are skills.
 `uv run crew-lint.py --budget` prints its estimated tokens (chars / 4) per
 file and fails when the total exceeds `MAX_ALWAYS_RULE_TOKENS` in `lint_prompts.py`. For Claude Code,
 `typescript.mdc` and the `prompt-authoring` skill each get a one-line `Read ... before ...` pointer in
@@ -218,7 +220,7 @@ snapshots of refs, so a review of a branch should pass `git_ref` and confirm tha
 ## Extending el-capitan
 
 **A custom skill**: create `~/.cursor/skills/<name>/SKILL.md` with a `## Protocol` section and add a
-routing row to `rules/crew-router.mdc`. **A custom agent**: create `~/.cursor/agents/<name>.md` with
+routing row to the `crew` skill (`.cursor/skills/crew/SKILL.md`). **A custom agent**: create `~/.cursor/agents/<name>.md` with
 YAML frontmatter (`name`, and a `description` that names the trigger), then add a routing row.
 Regular files (not symlinks) under `~/.cursor/` are add-ons: `install.sh` never overwrites them, and
 the router matches a trigger to an add-on's `description`. To list your add-ons:
@@ -227,6 +229,6 @@ the router matches a trigger to an add-on's `description`. To list your add-ons:
 find ~/.cursor/agents ~/.cursor/skills -maxdepth 2 -name '*.md' ! -type l
 ```
 
-`crew-router.mdc` is the one routing table; `.claude/CLAUDE.md` delegates to it. After changing a
+The `crew` skill holds the one routing table. After changing a
 routing row, run `uv run crew-lint.py --write-readme` so the README command
 table follows; `crew-lint` fails while it is stale.

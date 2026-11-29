@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Applies the spec status policy at session start, prints changes, failures, the PRs it recorded,
-# the tasks ready to mark done, and refreshes the cached pipeline anchor that `mode-anchor.sh` prints each turn.
+# the tasks ready to mark done and the active task with its next command, and refreshes the cached pipeline
+# anchor that `mode-anchor.sh` prints each turn.
 set -uo pipefail
 HOOK_NAME=spec-status
 # shellcheck source=lib/hook.sh
@@ -15,14 +16,16 @@ if [ ! -x "$tool" ]; then
   exit 0
 fi
 err=$(mktemp)
-trap 'rm -f "$err"' EXIT
+context=$(mktemp)
+trap 'rm -f "$err" "$context"' EXIT
 # The branch-PR lookups share one 3-second budget so a session never waits on GitHub; the rest wait
 # for the next session (a cached answer is kept 24 hours).
 out=$("$tool" reconcile --apply --pr-budget 3 2>"$err")
 rc=$?
 if [ "$rc" -ne 0 ]; then
   printf 'spec-status: reconcile failed (exit %s: %s)\n' "$rc" "$(head -n 1 "$err")"
-  anchor_refresh >/dev/null
+  # Without reconcile's statuses the next step may be stale, so the line names none.
+  active_task "$(ANCHOR_ERRORS=$context anchor_refresh)" "$context" bare
   exit 0
 fi
 failure=$(grep -m1 '^error:' "$err") || true
@@ -62,7 +65,7 @@ fi
 [ -n "$ready" ] && printf 'spec-status: %s ready to open PR: %s\n' "$(tr ',' '\n' <<<"$ready" | wc -l | tr -d ' ')" "$ready"
 [ -n "$stalled" ] && printf 'spec-status: %s stalled IMPLEMENTING: %s\n' "$(tr ',' '\n' <<<"$stalled" | wc -l | tr -d ' ')" "$stalled"
 # The anchor is refreshed after reconcile, so it reflects the statuses this session just applied.
-anchor_refresh >/dev/null
+active_task "$(ANCHOR_ERRORS=$context anchor_refresh)" "$context"
 
 # Pending decisions are surfaced here because nothing else can: a subagent that produced them could
 # not ask, and a turn already asked once is never asked again. One line, no import — importing stays

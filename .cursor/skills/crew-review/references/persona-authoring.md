@@ -27,7 +27,7 @@ no package, or never dispatched at all.
    deletes it, and a read-only worker could not run the probe at all — deletion, not `readonly`, is
    what keeps that write honest.
 2. **Selection** — add the name to `PERSONAS` and a path pattern to `SELECT_RULES` in
-   `review_vocabulary.py`. `select` is what dispatch reads, so `crew-reviewer` Step 4's prose
+   `review_vocabulary.py`. `select` is what dispatch reads, so `crew-review` Step 4's prose
    alone dispatches nothing. `select` never returns `explorer`, so that persona stays manually
    dispatched.
 3. **Context tier** — assign the persona to a tier in [context tiers](context-tiers.md).

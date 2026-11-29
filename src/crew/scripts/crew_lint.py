@@ -19,7 +19,7 @@ from crew.lib.git import GitError, merge_base, tree_sizes
 from crew.scripts.maintenance.lint_catalog import installed_tool_names, lint_tool_catalog
 from crew.scripts.maintenance.lint_dead_code import dead_code_rows, dead_code_table
 from crew.scripts.maintenance.lint_docs import help_text, lint_readme, lint_release_files, write_readme
-from crew.scripts.maintenance.lint_files import files, rule_table
+from crew.scripts.maintenance.lint_files import ROUTER, files, rule_table
 from crew.scripts.maintenance.lint_prompts import (
     DELTA_BASE,
     DELTA_ROOTS,
@@ -53,17 +53,9 @@ DOC_ROOTS = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "docs/*
 
 
 def rule_names(root: Path) -> set[str]:
-    """The `.mdc` filenames that count as rules, preferring `rules/` when it exists."""
+    """The `.mdc` filenames under `rules/`."""
     rule_dir = root / "rules"
-    if rule_dir.is_dir():
-        return {path.name for path in rule_dir.glob("*.mdc")}
-    return {path.name for path in (root / ".cursor/rules").glob("*.mdc")}
-
-
-def router_path(root: Path) -> Path:
-    """The routing table this repo reads, under either rules layout."""
-    router = root / "rules/crew-router.mdc"
-    return router if router.exists() else root / ".cursor/rules/crew-router.mdc"
+    return {path.name for path in rule_dir.glob("*.mdc")} if rule_dir.is_dir() else set()
 
 
 def budget_report(root: Path, delta_base: str = DELTA_BASE) -> None:
@@ -108,8 +100,8 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     docs = sorted(path for pattern in DOC_ROOTS for path in root.glob(pattern) if path.is_file())
     findings.extend(lint_repo_paths(root, all_files + docs))
     rules = rule_names(root)
-    findings.extend(lint_documents(root, all_files, installed_names, rules, router_path(root)))
-    findings.extend(lint_handoff(root, router_path(root)))
+    findings.extend(lint_documents(root, all_files, installed_names, rules, root / ROUTER))
+    findings.extend(lint_handoff(root, root / ROUTER))
     findings.extend(lint_hook_registration(root))
     findings.extend(lint_harness_knowledge(root))
     findings.extend(lint_local_state_tracked(root))
