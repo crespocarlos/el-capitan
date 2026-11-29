@@ -91,7 +91,7 @@ DECISIONS = [
 @pytest.mark.parametrize("case,state,base,sha,fail,reach,patterns,landed,flag,note", DECISIONS, ids=[row[0] for row in DECISIONS])
 def test_landed_decision(case: str, state: str, base: str, sha: str | None, fail: bool, reach: str, patterns: list[str], landed: str,
                          flag: object, note: object, tmp: Path) -> None:
-    row = ls_data.landed_row(task_with_pr(tmp), reader(state, base, sha=sha, fail=fail), REACH[reach], patterns, local=HERE)
+    row = ls_data.landed_row(task_with_pr(tmp), reader(state, base, sha=sha, fail=fail), REACH[reach], patterns, local=HERE, root=tmp)
     assert row["landed"] == landed, row
     assert flag is ANY or (flag in row["flag"] if flag else row["flag"] == ""), row
     assert note is ANY or row.get("note") == note, row
@@ -99,48 +99,47 @@ def test_landed_decision(case: str, state: str, base: str, sha: str | None, fail
 
 def test_a_task_with_no_recorded_pr_is_unknown_or_closed(tmp: Path) -> None:
     """No PR is `unknown`, unless the DONE transition is a forced close with a note: then `closed`."""
-    assert ls_data.landed_row(task_with_pr(tmp / "a", None), reader("MERGED", "main"))["landed"] == "unknown"
+    assert ls_data.landed_row(task_with_pr(tmp / "a", None), reader("MERGED", "main"), local=HERE, root=tmp)["landed"] == "unknown"
     closed = task_with_pr(tmp / "b", None)
     (closed / "PROGRESS.md").write_text("[2026-01-01 00:00:00] TRANSITION: DRAFTING → DONE (closed: stale)\n", encoding="utf-8")
-    assert ls_data.landed_row(closed, reader("MERGED", "main", fail=True)) == {"landed": "closed", "flag": ""}
+    assert ls_data.landed_row(closed, reader("MERGED", "main", fail=True), local=HERE, root=tmp) == {"landed": "closed", "flag": ""}
 
 
 def test_another_repositorys_pr(tmp: Path) -> None:
     """Reachability and `landing_bases` belong to the cwd repository: another repo's PR is unknown, never a wrong no."""
     elsewhere = lambda: {"someone/else": "origin", "someone/upstream": "upstream"}
-    other = ls_data.landed_row(task_with_pr(tmp / "a"), reader("MERGED", "feat/parent"), never, BACKPORT, local=elsewhere)
+    other = ls_data.landed_row(task_with_pr(tmp / "a"), reader("MERGED", "feat/parent"), never, BACKPORT, local=elsewhere, root=tmp)
     check("a merge into a non-default base of another repo is unknown", other["landed"] == "unknown", other)
-    backport = ls_data.landed_row(task_with_pr(tmp / "b"), reader("MERGED", "9.x"), never, BACKPORT, local=elsewhere)
+    backport = ls_data.landed_row(task_with_pr(tmp / "b"), reader("MERGED", "9.x"), never, BACKPORT, local=elsewhere, root=tmp)
     check("another repo's landing_bases are not borrowed from the cwd repo", backport["landed"] == "unknown" and "note" not in backport, backport)
-    plain = ls_data.landed_row(task_with_pr(tmp / "c"), reader("MERGED", "main"), never, BACKPORT, local=elsewhere)
+    plain = ls_data.landed_row(task_with_pr(tmp / "c"), reader("MERGED", "main"), never, BACKPORT, local=elsewhere, root=tmp)
     check("a merge into the default branch is still yes (the PR record is the answer)", plain["landed"] == "yes", plain)
     check("no origin at all counts as another repo", ls_data.landed_row(task_with_pr(tmp / "d"), reader("MERGED", "feat/parent"), never,
-                                                                          [], local=lambda: {})["landed"] == "unknown")
+                                                                          [], local=lambda: {}, root=tmp)["landed"] == "unknown")
     check("a matching origin keeps the old answer", ls_data.landed_row(task_with_pr(tmp / "e"), reader("MERGED", "feat/parent"),
-                                                                         lambda s, d: False, [], local=HERE)["landed"] == "no")
+                                                                         lambda s, d: False, [], local=HERE, root=tmp)["landed"] == "no")
     slugs = [ls_data.repo_slug(u) for u in ("https://github.com/Acme/Widgets.git", "git@github.com:acme/widgets.git", "ssh://git@github.com/acme/widgets")]
     check("origin URLs normalise to owner/repo", slugs == ["acme/widgets"] * 3, slugs)
 
 
-def test_the_fork_workflow(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_fork_workflow(tmp: Path) -> None:
     """A PR into upstream counts as local, and reachability reads `upstream/<default>`."""
     asked: list[str] = []
     reach = lambda sha, ref: asked.append(ref) or True
-    stacked = ls_data.landed_row(task_with_pr(tmp / "a"), reader("MERGED", "feat/parent"), reach, [], local=FORK)
+    stacked = ls_data.landed_row(task_with_pr(tmp / "a"), reader("MERGED", "feat/parent"), reach, [], local=FORK, root=tmp)
     check("a stacked PR into upstream merged on afterwards is yes", stacked["landed"] == "yes", stacked)
     check("reachability is asked of upstream/main, not origin/main", asked == ["upstream/main"], asked)
-    backport = ls_data.landed_row(task_with_pr(tmp / "b"), reader("MERGED", "9.x"), reach, BACKPORT, local=FORK)
+    backport = ls_data.landed_row(task_with_pr(tmp / "b"), reader("MERGED", "9.x"), reach, BACKPORT, local=FORK, root=tmp)
     check("a backport into upstream's landing base is yes with its note, not flagged",
           backport == {"landed": "yes", "flag": "", "note": "backport to 9.x"}, backport)
-    rows = ls_data.landed_rows([task_with_pr(tmp / "c")], reader("MERGED", "feat/parent"), lambda s, r: None, [], FORK)
+    rows = ls_data.landed_rows([task_with_pr(tmp / "c")], reader("MERGED", "feat/parent"), lambda s, r: None, [], FORK, root=tmp)
     check("not reachable in local refs stays unknown, never no", rows[0]["landed"] == "unknown", rows)
     repo = tmp / "repo"
     repo.mkdir(parents=True)
     git(repo, "init", "-q", "-b", "main")
     git(repo, "remote", "add", "origin", "git@github.com:me/widgets.git")
     git(repo, "remote", "add", "upstream", "https://github.com/acme/widgets.git")
-    monkeypatch.chdir(repo)
-    found = ls_data.local_remotes()
+    found = ls_data.local_remotes(repo)
     check("local_remotes maps origin and upstream to their owner/repo", found == {"me/widgets": "origin", "acme/widgets": "upstream"}, found)
 
 
@@ -181,13 +180,12 @@ def test_a_stale_origin_is_unknown_and_never_fetched(tmp: Path, monkeypatch: pyt
     merged = git(other, "rev-parse", "HEAD")
     git(other, "push", "origin", "HEAD:main")
     monkeypatch.setenv("PATH", f"{fake_gh(tmp / 'bin')}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.chdir(clone)
     check("the listing never fetches: a stale origin/main is unknown, not no",
-          ls_data.reachable_from(merged, "origin/main") is None)
+          ls_data.reachable_from(merged, "origin/main", clone) is None)
     check("the listing left the stale clone as it was (no fetch)",
-          subprocess.run(["git", "cat-file", "-e", merged], capture_output=True).returncode != 0)
+          subprocess.run(["git", "cat-file", "-e", merged], capture_output=True, cwd=clone).returncode != 0)
     git(clone, "fetch", "-q", "origin")
-    check("a commit already in origin/main is reachable", ls_data.reachable_from(merged, "origin/main") is True)
+    check("a commit already in origin/main is reachable", ls_data.reachable_from(merged, "origin/main", clone) is True)
 
 
 def copy_task(source: Path, task: Path, slug: str, branch: str) -> None:
@@ -227,7 +225,7 @@ def test_landing_bases_are_read_from_the_repository(tmp: Path) -> None:
     check("no setting means no patterns", ls_data.parse("# Repo\nnothing\n") == [])
     check("a broken regex is dropped, not fatal", ls_data.parse("landing_bases: ( ^ok$\n") == ["^ok$"])
     check("matching is a full match", ls_data.matches("9.x", BACKPORT) and not ls_data.matches("v9.x", BACKPORT))
-    line_out = ls_data.landed_lines([("fix-it", task_with_pr(tmp / "h"))], reader("MERGED", "9.x"), lambda s, d: False, BACKPORT, HERE)
+    line_out = ls_data.landed_lines([("fix-it", task_with_pr(tmp / "h"))], reader("MERGED", "9.x"), lambda s, d: False, BACKPORT, HERE, root=tmp)
     check("the listing line reads `landed: yes (backport to 9.x)`", line_out == ["  fix-it  landed: yes (backport to 9.x)"], line_out)
     root = tmp / "repo"
     root.mkdir(parents=True)
@@ -279,14 +277,14 @@ def digest(tasks: Path) -> str:
 def test_gather(tmp: Path) -> None:
     """`ls_data.gather`, shared with a TUI: every row, the BLOCKED lines, landed reads only for shown DONE tasks."""
     tasks = make_tasks(tmp)
-    snapshot = ls_data.gather(tasks, show_done=False)
+    snapshot = ls_data.gather(tasks, show_done=False, landed=lambda rows: ["never read"])
     check("gather returns every task row and the open tasks' BLOCKED lines, and reads no landed state",
           sorted(r.task.name[:8] for r in snapshot.rows) == ["11111111", "22222222"]
           and any("BLOCKED: waiting" in line for line in snapshot.blocked) and snapshot.landed == [], snapshot)
     seen: list[list[str]] = []
     shown = ls_data.gather(tasks, show_done=True, landed=lambda rows: seen.append([n for n, _ in rows]) or ["  shipped  landed: unknown"])
     check("with done tasks shown, only DONE tasks are read for landed", seen == [["shipped"]] and shown.landed == ["  shipped  landed: unknown"], seen)
-    check("a directory with no tasks gathers nothing", ls_data.gather(tmp / "empty", False).rows == [])
+    check("a directory with no tasks gathers nothing", ls_data.gather(tmp / "empty", False, lambda rows: []).rows == [])
 
 
 def test_limit_and_cache(tmp: Path) -> None:
@@ -317,7 +315,7 @@ def test_limit_and_cache(tmp: Path) -> None:
         return 0, json.dumps({"defaultBranchRef": {"name": "main"}})
 
     pairs = [(f"d{i}", t) for i, t in enumerate(sorted(tasks.iterdir()))]
-    ls_data.landed_lines(pairs, read, lambda s, d: None, [], lambda: {"acme/w": "origin"})
+    ls_data.landed_lines(pairs, read, lambda s, d: None, [], lambda: {"acme/w": "origin"}, root=tmp)
     check("`repo view` is asked once per repository in one snapshot", [c[0] for c in calls].count("repo") == 1 and [c[0] for c in calls].count("view") == 4, calls)
     now, reads = [0.0], []
     cache = ls_data.LandedCache(ttl=60.0, clock=lambda: now[0], landed=lambda rows: reads.append([n for n, _ in rows]) or [f"  {n}  landed: no" for n, _ in rows])

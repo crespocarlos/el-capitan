@@ -288,10 +288,11 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   and gh run in the call's `root`, else the task's recorded worktree, else the review directory's recorded
   checkout (`assemble.json` `repo`); a verb with none refuses naming the argument to pass. Nothing
   changes directory: `gh` requires `cwd` (a checkout, or `None` when the call names its repository), and
-  the memory verbs (`mem-cite` included) and `repo_filter` take the checkout. crew-lint `no-cwd-git`
-  flags `Path.cwd()`, `pathlib.Path.cwd()`, `os.getcwd()`, `getcwd()` imported by name, and a
-  `crew.lib.git` call with a literal `None` root (positional or `root=`) under `core/` and `tools/`; only
-  an argparse option's `default=` may take the cwd.
+  the memory verbs (`mem-cite` included) and `repo_filter` take the checkout. Every `crew.lib.git` helper
+  takes `root: Path`, so basedpyright refuses a missing root; `run_unrooted` alone runs git outside a
+  checkout (doctor's `git --version`). crew-lint `no-cwd-git` flags `Path.cwd()`, `pathlib.Path.cwd()`,
+  `os.getcwd()` and `getcwd()` imported by name under `core/` and `tools/`; only an argparse option's
+  `default=` may take the cwd.
 - `task-context` resolves `--task-dir`, else `CREW_TASK_DIR`, else this repo and branch: `state: ok`, or
   `state: none` with an empty `task_dir` (exit 0); git it cannot read is exit 2. `--artifacts` selects
   artifacts (`task_artifacts.py`), each bounded by `--max-chars`, keeping the tail for append-only logs and

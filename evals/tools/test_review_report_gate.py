@@ -62,6 +62,8 @@ def test_finish_defaults_to_the_head_of_the_recorded_checkout(tmp: Path, monkeyp
     assert reviewed_head(tmp, "self", "", str(ROOT)) == full
     with pytest.raises(ValueError, match="records no checkout"):
         reviewed_head(tmp, "self", "", "")
+    with pytest.raises(ValueError, match="cannot read HEAD in the recorded checkout .*gone: "):
+        reviewed_head(tmp, "self", "", str(tmp / "gone"))
 
 
 def test_a_run_without_head_omits_the_reviewed_line_and_next_overrides_the_default(tmp: Path) -> None:
