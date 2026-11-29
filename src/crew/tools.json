@@ -705,6 +705,15 @@
       "smoke": "imported by crew-tool.py"
     },
     {
+      "name": "task_phases.py",
+      "dir": "core/task",
+      "kind": "module",
+      "category": "task",
+      "owner": "crew-orchestrator",
+      "help": "imported by task_artifacts.py and tui_phases.py: the spec's phase grammar, each phase's branches, tasks and criteria",
+      "smoke": "imported by crew-tool.py"
+    },
+    {
       "name": "task_repo_facts.py",
       "dir": "core/task",
       "kind": "module",
@@ -1173,6 +1182,15 @@
       "smoke": "evals/tools/test_tui_model.py"
     },
     {
+      "name": "tui_phases.py",
+      "dir": "tui",
+      "kind": "module",
+      "category": "task",
+      "owner": "repository",
+      "help": "imported by tui_views.py: the rest of a spec's phases as `other`, the progress bars, each phase's PRs and the one in progress",
+      "smoke": "evals/tools/test_tui_model.py"
+    },
+    {
       "name": "tui_runs.py",
       "dir": "tui",
       "kind": "module",
@@ -1196,7 +1214,7 @@
       "kind": "module",
       "category": "task",
       "owner": "repository",
-      "help": "imported by tui_app.py: row markup, the dialogs and the move runner",
+      "help": "imported by tui_app.py: row markup, the clickable table, the dialogs and the move runner",
       "smoke": "evals/tools/test_tui_model.py"
     }
   ],

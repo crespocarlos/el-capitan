@@ -188,6 +188,9 @@ PROGRAM = """# program
 IMPLEMENTING
 
 ## Acceptance criteria
+### Closing
+- [ ] z
+
 ### Phase 1: hotfixes (`fix/one`)
 - [x] a
 - [x] b
@@ -199,29 +202,78 @@ IMPLEMENTING
 ### Phase 3: later `x` work (`feat/three`)
 - [ ] e
 
+### Phase 3b: live checks (owner, 2026-11-28: "everything must work")
+- [ ] f
+
 ## Tasks
-- [ ] T1
+- [ ] T0
+
+**Phase 1** (PR `fix/one`)
+- [x] T1
+
+**Phase 3b** (PRs `fix/live`, then `feat/everywhere`; gates later merges)
+- [ ] T2
 """
 
+PROGRAM_PRS = {PR.format(20): pr_item(20, "MERGED", "fix/one"), PR.format(21): pr_item(21, "OPEN", "feat/two", "PENDING"),
+               PR.format(22): pr_item(22, "OPEN", "feat/everywhere", "PENDING")}
 
-def test_phases_map_to_prs_by_branch(home: Path) -> None:
-    """A spec's `### Phase …` headings with a branch in backticks: each phase's PR is the task's PR whose head is that
-    branch, its criteria counted in its section; the task row shows the phase in progress."""
+
+def program(home: Path) -> Path:
+    """A task whose spec has phases, with a PR for phases 1, 2 and 3b's second branch."""
     task = home / ".agent" / "tasks" / "T6"
     task.mkdir()
     (task / "SPEC.md").write_text(PROGRAM)
     (task / ".task-id").write_text(json.dumps({"slug": "program", "repo_remote_url": "git@github.com:acme/widgets.git"}))
-    (task / "PROGRESS.md").write_text(f"[{stamp(1)}] PR: {PR.format(20)}\n[{stamp(1)}] PR: {PR.format(21)}\n")
+    (task / "PROGRESS.md").write_text("".join(f"[{stamp(1)}] PR: {PR.format(n)}\n" for n in (20, 21, 22)))
     record_status(task, "IMPLEMENTING")
-    items = {**SEEDED, PR.format(20): pr_item(20, "MERGED", "fix/one"), PR.format(21): pr_item(21, "OPEN", "feat/two", "PENDING")}
-    view = views(home, Filters(), facts_of(items))["ongoing"]
-    row = [r[1] for r in view.rows].index("program")
-    assert view.rows[row][4] == "phase 2/3"
-    assert [(c.cells[1], c.cells[2], c.cells[4], c.cells[5], c.url) for c in view.children[view.keys[row]]] == [
-        ("  └ Phase 1: hotfixes", "fix/one", "#20 ✓merged landed", "2/2", PR.format(20)),
-        ("  └ Phase 2: views", "feat/two", "#21 ●open CI…", "1/2", PR.format(21)),
-        ("  └ Phase 3: later `x` work", "feat/three", "-", "0/1", "")]
-    assert "  └ Phase 3: later `x` work" in "\n".join(tui_model.render(view)), "the branch is the last backtick span"
+    return task
+
+
+def test_phases_count_tasks_and_criteria_in_one_unit(home: Path) -> None:
+    """Each phase row counts its `### Phase` criteria plus its `**Phase**` task group, and maps to the task's PRs by
+    branch; a heading with no branch and a group naming several gets a row; `other` holds the rest, so the task row's
+    bar is the sum of the rows; a task appended under a phase moves that phase's count on the next read."""
+    task = program(home)
+    items = {**SEEDED, **PROGRAM_PRS}
+
+    def read() -> tuple[tuple[str, ...], list[tuple]]:
+        view = views(home, Filters(), facts_of(items))["ongoing"]
+        row = [r[1] for r in view.rows].index("program")
+        return view.rows[row], [(c.cells[1], c.cells[2], c.cells[4], c.cells[5], c.newest_pr) for c in view.children[view.keys[row]]]
+
+    parent, children = read()
+    assert (parent[4], parent[5]) == ("phase 2/4", "████░░░░░░ 40%  4/10")
+    assert children == [
+        ("  └ Phase 1: hotfixes", "fix/one", "#20 ✓merged landed", "█████ 3/3", PR.format(20)),
+        ("  └ Phase 2: views", "feat/two", "#21 ●open CI…", "██░░░ 1/2", PR.format(21)),
+        ("  └ Phase 3: later `x` work", "feat/three", "-", "░░░░░ 0/1", ""),
+        ("  └ Phase 3b: live checks", "fix/live, feat/everywhere", "#22 ●open CI…", "░░░░░ 0/2", PR.format(22)),
+        ("  └ other", "-", "-", "░░░░░ 0/2", "")]
+    counts = [tuple(map(int, child[3].split()[-1].split("/"))) for child in children]
+    assert [sum(column) for column in zip(*counts, strict=True)] == [4, 10], "the parent is the sum of its rows"
+    spec = task / "SPEC.md"
+    spec.write_text(spec.read_text().replace("- [x] T1\n", "- [x] T1\n- [ ] T1.1\n"))
+    parent, children = read()
+    assert (parent[5], children[0][3]) == ("████░░░░░░ 36%  4/11", "████░ 3/4")
+
+
+@pytest.mark.parametrize(("tasks", "progress", "rows"), [
+    ("", "-", [("  └ Phase 1: core", "-")]),  # phases but no checkbox yet: no division by zero
+    ("### Phase 1: notes\n**Phase 1**\n- [ ] T1\n", "░░░░░░░░░░ 0%  0/1", [("  └ Phase 1: core", "░░░░░ 0/1")]),  # counted once
+])
+def test_phase_rows_on_edge_specs(home: Path, tasks: str, progress: str, rows: list[tuple[str, str]]) -> None:
+    """A `### Phase` section counts as criteria only under `## Acceptance criteria`, so a task group under a `### Phase`
+    heading in `## Tasks` counts once and `other` stays empty; a phased spec with no checkbox reads `-`."""
+    task = home / ".agent" / "tasks" / "T6"
+    task.mkdir()
+    (task / "SPEC.md").write_text(f"# edge\n\n## Status\nIMPLEMENTING\n\n## Acceptance criteria\n### Phase 1: core (`feat/core`)\n\n## Tasks\n{tasks}")
+    (task / ".task-id").write_text(json.dumps({"slug": "edge", "repo_remote_url": "git@github.com:acme/widgets.git"}))
+    record_status(task, "IMPLEMENTING")
+    view = views(home, Filters())["ongoing"]
+    row = [r[1] for r in view.rows].index("edge")
+    assert view.rows[row][5] == progress
+    assert [(c.cells[1], c.cells[5]) for c in view.children[view.keys[row]]] == rows
 
 
 def test_github_facts_one_batched_call_partial_and_offline(home: Path) -> None:
@@ -767,7 +819,7 @@ def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:
         async with app.run_test(size=(160, 48)) as pilot:
             await settle(app, pilot)
             table = app.query_one("#table")
-            assert str(table.get_cell_at((1, 3))) == f"[link={ISSUE}]#12 [#FEA62B]●open[/][/link]", "the issue cell is a terminal link"
+            assert str(table.get_cell_at((1, 3))) == f"[underline][link={ISSUE}]#12 [#FEA62B]●open[/][/link][/underline]", "a link, underlined"
             await pilot.press("down", "down")  # T3, the third row
             view = app.views["ongoing"]
             flipped = replace(view, rows=view.rows[::-1], links=view.links[::-1], moves=view.moves[::-1], keys=view.keys[::-1])
@@ -825,6 +877,45 @@ def test_h_shows_the_run_history_on_runs_only(home: Path, runs_ledger: Path) -> 
     elsewhere, lines = asyncio.run(drive())
     assert not elsewhere, "h does nothing on Ongoing"
     assert lines[0].split() == ["KIND", "TARGET", "WHAT", "AGE", "NOTE"] and "acme/widgets#6" in lines[1]
+
+
+def test_brackets_cycle_tabs_and_a_click_on_a_pr_or_branch_cell_acts(home: Path) -> None:
+    """`]` and `[` cycle the tabs, wrapping; a click on a task's PR cell calls the opener with that PR, as `o` does; a
+    click on an expanded phase's REPO cell copies every branch it lists."""
+    from textual.coordinate import Coordinate
+
+    from crew.tui.tui_app import CrewApp
+    from crew.tui.tui_widgets import Table
+
+    opened: list[str] = []
+    copied: list[str] = []
+    phased = str(program(home))
+
+    async def click(app: CrewApp, pilot: Pilot, key: str, column: str) -> None:
+        cell = app.query_one(Table)._get_cell_region(Coordinate(app.shown_view.keys.index(key), app.shown_view.header.index(column)))
+        await pilot.click(Table, offset=(cell.x + 1, cell.y))  # the region counts the header row
+        await pilot.pause()
+
+    async def drive() -> list[str]:
+        gh = github({**SEEDED, **PROGRAM_PRS}, [])
+        app = CrewApp(home / ".agent" / "tasks", Filters(repo="all"), interval=600, gh=gh, opener=opened.append, clock=lambda: NOW)
+        app.copy_to_clipboard = copied.append  # type: ignore[method-assign]
+        async with app.run_test(size=(160, 48)) as pilot:
+            await settle(app, pilot)
+            names = []
+            for key in ("right_square_bracket", "right_square_bracket", "right_square_bracket", "left_square_bracket"):
+                await pilot.press(key)
+                names.append(app.view_name)
+            await pilot.press("1")
+            await settle(app, pilot)
+            await click(app, pilot, str(home / ".agent" / "tasks" / "T1"), "PR")
+            app.query_one(Table).move_cursor(row=app.shown_view.keys.index(phased))
+            await pilot.press("right")
+            await click(app, pilot, f"{phased}::3", "REPO")  # Phase 3b
+            return names
+
+    assert asyncio.run(drive()) == ["summary", "runs", "ongoing", "runs"]
+    assert (opened, copied) == ([PR.format(9)], ["fix/live, feat/everywhere"])
 
 
 def test_a_reload_shows_a_task_changed_on_disk(home: Path) -> None:
@@ -917,16 +1008,21 @@ def test_a_move_runs_in_a_worker_while_input_still_works(home: Path) -> None:
 @pytest.mark.parametrize("size", [(80, 24), (160, 48)])
 @pytest.mark.parametrize("tab", ["1", "2", "3"])
 def test_snapshot_per_tab(home: Path, runs_ledger: Path, snap_compare: Callable[..., bool], tab: str, size: tuple[int, int]) -> None:
-    """Each tab at 80×24 and 160×48, GitHub from the stub, every time from the app's clock."""
+    """Each tab at 80×24 and 160×48, GitHub from the stub, every time from the app's clock; Ongoing with the phased
+    task expanded, its bar and its phases' bars."""
     from crew.tui.tui_app import CrewApp
 
     async def ready(pilot: Pilot) -> None:
         await settle(pilot.app, pilot)
         await pilot.press(tab)
+        if tab == "1":
+            pilot.app.query_one("#table").move_cursor(row=pilot.app.shown_view.keys.index(str(task)))
+            await pilot.press("right")
         await settle(pilot.app, pilot)
 
+    task = program(home)
     append_run("resolve acme/widgets#6", "start", kind="resolve", target="acme/widgets#6")
     append_run("resolve acme/widgets#6", "steps", steps=["T_1", "T_2", "T_3"], completed=["T_1"])  # a step-progress row
     restamp(runs_ledger, {"resolve acme/widgets#6": stamp(0.5)})
-    app = CrewApp(home / ".agent" / "tasks", Filters(repo="all"), interval=600, gh=github(SEEDED, []), clock=lambda: NOW)
+    app = CrewApp(home / ".agent" / "tasks", Filters(repo="all"), interval=600, gh=github({**SEEDED, **PROGRAM_PRS}, []), clock=lambda: NOW)
     assert snap_compare(app, terminal_size=size, run_before=ready)

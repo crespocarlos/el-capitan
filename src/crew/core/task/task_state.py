@@ -171,8 +171,6 @@ KINDS = ("done", "pr-open", "ready", "stalled", "hold")
 SAMPLE_FIELDS = dict(idle_days=0, prior="X", from_state="X")
 OPEN_ITEM = re.compile(r"^\s*[-*]\s\[ \]", re.M)
 DONE_ITEM = re.compile(r"^\s*[-*]\s\[[xX]\]", re.M)
-# A `### Phase …` heading whose last backtick span is its branch: `### Phase 7b: TUI views (`feat/tui-views`)`.
-PHASE = re.compile(r"^###[ \t]+(Phase\b[^\n]*?)[ \t(]*`([^`\n]+)`[^`\n]*$", re.M)
 # An unresolved clarification blocks implementation; one shown inside a fenced example does not.
 UNRESOLVED = re.compile(r"\[NEEDS CLARIFICATION", re.M)
 
