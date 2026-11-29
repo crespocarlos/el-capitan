@@ -813,6 +813,7 @@ def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:
     before = {path: path.stat().st_mtime for path in tasks.rglob("*")}
     opened: list[str] = []
     calls: list[str] = []
+    linked: list[str] = []
 
     async def drive() -> list:
         app = CrewApp(tasks, Filters(repo="all"), interval=60, gh=github(SEEDED, calls), opener=opened.append, clock=lambda: NOW)
@@ -838,6 +839,9 @@ def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:
             await pilot.press("2", "down", "down", "enter")
             await settle(app, pilot)
             rows = table.row_count
+            header = app.shown_view.header
+            linked.extend(str(table.get_row(key)[header.index(column)]) for key, column in
+                          ((str(tasks / "T1"), "ISSUE"), (str(tasks / "T1"), "PRS"), (f"{tasks / 'T4'}::0", "PRS")))
             await pilot.press("down", "o", "s")
             await pilot.pause()
             child = (app.screen is app.default_screen, app.selected_key())
@@ -852,6 +856,9 @@ def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:
     assert seen[1:5] == [("summary", 4, False), ("runs", 1, False), ("runs", 1, True), ("ongoing", 1, False)]
     assert seen[5] == ["1 Ongoing (3)", "2 Tasks · PRs · Issues (4)", "3 Runs (1)"]
     assert seen[6:] == [6, (True, f"{tasks / 'T4'}::0"), str(tasks / "T4"), 4], "enter expands, s on a child is nothing, ← folds"
+    assert linked == [f"[underline][link={ISSUE}]#12 [#FEA62B]●open[/][/link][/underline]",
+                      f"[underline][link={PR.format(9)}]#9 [#FEA62B]●open[/] [#B93C5B]CI✗[/] approved[/link][/underline]",
+                      f"[underline][link={PR.format(8)}]#8 [#4EBF71]✓merged[/] landed[/link][/underline]"], "tab 2 links ISSUE and PRS"
     assert len(calls) == 1, "one GitHub read for every PR and issue"
     assert {path: path.stat().st_mtime for path in tasks.rglob("*")} == before
 
@@ -916,6 +923,41 @@ def test_brackets_cycle_tabs_and_a_click_on_a_pr_or_branch_cell_acts(home: Path)
 
     assert asyncio.run(drive()) == ["summary", "runs", "ongoing", "runs"]
     assert (opened, copied) == ([PR.format(9)], ["fix/live, feat/everywhere"])
+
+
+def test_a_hovered_child_row_keeps_the_column_widths(home: Path) -> None:
+    """On tab 2, a refresh that widens TASK (a longer child title) and is painted before the table re-measures leaves
+    every row at the new widths: hovering the child then redraws no cell elsewhere (Textual 8.2 kept the old ones)."""
+    from textual.coordinate import Coordinate
+
+    from crew.tui.tui_app import CrewApp
+    from crew.tui.tui_widgets import Table
+
+    tasks = home / ".agent" / "tasks"
+    parent = str(tasks / "T4")
+
+    async def drive() -> tuple[list[str], list[str]]:
+        app = CrewApp(tasks, Filters(repo="all"), interval=600, gh=github(SEEDED, []), clock=lambda: NOW)
+        async with app.run_test(size=(160, 48)) as pilot:
+            await settle(app, pilot)
+            await pilot.press("2")
+            table = app.query_one(Table)
+            table.move_cursor(row=app.shown_view.keys.index(parent))
+            await pilot.press("right")
+            await settle(app, pilot)
+            kids = app.views["summary"].children[parent]
+            kids[0] = replace(kids[0], cells=("  └ fix(review): dispatch takes the lens questions as arguments", *kids[0].cells[1:]))
+            app.loaded(dict(app.views), app.watched)
+            [table.render_line(y) for y in range(table.row_count + 1)]  # a terminal paint before the idle re-measure
+            await pilot.pause(0.2)
+            before = [table.render_line(y).text for y in range(table.row_count + 1)]
+            cell = table._get_cell_region(Coordinate(app.shown_view.keys.index(f"{parent}::0"), 0))
+            await pilot.hover(Table, offset=(cell.x + 1, cell.y))
+            await pilot.pause()
+            return before, [table.render_line(y).text for y in range(table.row_count + 1)]
+
+    before, hovered = asyncio.run(drive())
+    assert hovered == before and "arguments  fix/b" in before[4], before
 
 
 def test_a_reload_shows_a_task_changed_on_disk(home: Path) -> None:
