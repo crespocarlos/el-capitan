@@ -25,11 +25,10 @@ from crew.core.task.task_builder_report import capture_builder
 from crew.core.task.task_usage import record_usage, text_of
 from crew.lib.files import atomic_write
 from crew.lib.reply_marker import MARKER
+from crew.lib.templates import fill
 
 HANDBACK = "SubagentHandback"
 TASK_LINE = re.compile(r"^crew-task: \S.*$", re.M)
-# The one resume text, shared with dispatch.md's no-reply rule: the hook's continue sends it once per nonce.
-DELIVER_NOW = "deliver now: write your findings (a critic: your critique) from what you have read, and name what you did not check"
 ALREADY = "already saved"
 SEEN_KEEP = 500
 LOCK_WAIT = 10.0  # seconds: a stuck hook never stalls later stops longer than this; past it they run unlocked
@@ -180,8 +179,9 @@ def recorded_usage(payload: dict, found: list[dict], prompt: str, match: re.Matc
 
 
 def continue_text(payload: dict, found: list[dict], match: re.Match | None) -> str:
-    """`DELIVER_NOW` when the reply just handled left `<name>.unanswered`, this nonce was never continued and the
-    harness can resume the run now (`resumable`), recorded in `<name>.continued`; else ""."""
+    """The resume text (`prompts/deliver-now.md`, shared with dispatch.md's no-reply rule) when the reply just handled
+    left `<name>.unanswered`, this nonce was never continued and the harness can resume the run now (`resumable`),
+    recorded in `<name>.continued`; else ""."""
     if not match:
         return ""
     review_dir, persona, nonce = Path(match.group(1)), saved_persona(match.group(2)), match.group(3)
@@ -193,7 +193,7 @@ def continue_text(payload: dict, found: list[dict], match: re.Match | None) -> s
     if payload.get("resumable") is not True:
         return ""
     atomic_write(marker, nonce + "\n")
-    return DELIVER_NOW
+    return fill(__name__, "deliver-now.md")
 
 
 class Seen:

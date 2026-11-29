@@ -7,12 +7,16 @@ its family and summary; `--list-rules` prints it and `test_lint_rules.py` fails 
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 SKILLS = ".cursor/skills"  # the canonical skill sources
 # The one routing table: the on-demand `crew` skill.
 ROUTER = f"{SKILLS}/crew/SKILL.md"
+# The model-facing prose `lib.templates.fill` reads, shipped as package data: the one selector lint, budget and CI use.
+TEMPLATES = "src/crew/**/prompts/*.md"
 PATTERNS = (
+    TEMPLATES,
     "rules/*.mdc",
     ".cursor/rules/*.mdc",
     ".cursor/agents/**/*.md",
@@ -37,6 +41,11 @@ def files(root: Path) -> list[Path]:
 
 def rel(root: Path, path: Path) -> str:
     return str(path.relative_to(root))
+
+
+def is_template(name: str) -> bool:
+    """A repository-relative path `TEMPLATES` selects."""
+    return fnmatchcase(name, TEMPLATES)
 
 
 def line_no(text: str, offset: int) -> int:
@@ -106,6 +115,7 @@ RULES: dict[str, tuple[str, str]] = {
     "no-systemexit-str": ("python", 'no raise SystemExit("message") (exit 1); lib.cli.fail exits 2'),
     "no-sibling-subprocess": ("python", "no module runs a sibling crew-*.py as a process to reach its logic"),
     "pipe-read-eof": ("python", "a while loop reading a subprocess pipe leaves on its read variable's end of file"),
+    "prose-in-code": ("python", "no src/crew literal over 200 characters with two sentences, or addressing the model; prose goes in a prompts/*.md template"),
     # lint_writing: what prompts, docs and tool sources say
     "removed-command-form": ("writing", "no prompt, doc, hook or tool names a removed command form"),
     "tools-not-scripts": ("writing", "a prompt calls the crew tools, never an ~/.agent/bin or crew-*.py script"),

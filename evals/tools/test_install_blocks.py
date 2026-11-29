@@ -790,3 +790,14 @@ def test_installed_hook_python_runs_under_the_system_python_without_crew(install
     payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": str(tmp / "x.md"), "content": "x"}})
     done = subprocess.run([python, "-I", str(hooks / "lib" / "spec_guard.py"), str(tmp / "tasks")], input=payload, capture_output=True, text=True)
     check("spec_guard runs from the installed copy", done.returncode == 0 and done.stdout.strip() and "Traceback" not in done.stderr, done)
+
+
+def test_installed_venv_carries_the_prompt_templates(installed: Path) -> None:
+    """The venv's non-editable `crew` package holds every `prompts/*.md` template the checkout has, as package data, and
+    the Jinja2 that renders them."""
+    source = PROJECT / "src" / "crew"
+    wanted = sorted(path.relative_to(source).as_posix() for path in source.glob("**/prompts/*.md"))
+    listing = ("import crew, jinja2, pathlib; root = pathlib.Path(crew.__file__).parent; "
+               "print(*sorted(p.relative_to(root).as_posix() for p in root.glob('**/prompts/*.md')))")
+    done = subprocess.run([str(installed / ".agent" / "venv" / "bin" / "python"), "-I", "-c", listing], capture_output=True, text=True)
+    check("the installed package lists the checkout's templates", bool(wanted) and done.stdout.split() == wanted, (wanted, done))
