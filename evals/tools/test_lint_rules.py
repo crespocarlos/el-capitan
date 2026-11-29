@@ -195,7 +195,7 @@ FIXTURES = (
 )
 FIXTURE_RULES = {"mcp-tool-unknown", "tool-id-unknown", "missing-readonly", "unexpected-readonly", "persona-turn-budget", "pipe-read-eof",
                  "agents-inherit-tools", "invalid-agent-frontmatter", "invalid-tool-catalog", "command-name", "removed-command-form",
-                 "no-incident-narration", "duplicate-passages", "glossary-terms",
+                 "no-incident-narration", "duplicate-passages", "single-contract-owner", "glossary-terms",
                  "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first"}
 ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew review` | crew-review |\n| `crew commit` | crew-commit |\n"
           "| `crew implement` | crew-builder |\n| `crew check` | crew-check |\n| `crew review address` | crew-address-review skill |\n")
@@ -275,6 +275,22 @@ def test_fixture(case: str, files: dict[str, str], expected: dict[str, int], tmp
     counts = collections.Counter(rule for _, _, rule, _ in LINT.lint(root, False))
     assert {rule: counts[rule] for rule in FIXTURE_RULES} == {rule: expected.get(rule, 0) for rule in FIXTURE_RULES}, dict(counts)
 
+
+
+def test_contract_phrases_are_flagged_outside_their_owners(tmp: Path) -> None:
+    """One non-owner line per owned phrase and per off-canonical prompt-authoring load; the narrow and canonical forms pass."""
+    lines = ("Resume it with `deliver now`.", "It is resumed once.", "An empty list is a valid outcome.", "Zero findings is fine.",
+             "Each finding names inputs → wrong outcome.", "Rate confidence on a 1-5 scale.", "Return at most 5 findings.",
+             "Import by name, never the whole inbox.", "Use the `prompt-authoring` skill for prompts.",
+             "Read the `prompt-authoring` skill before editing one.", "Any valid outcome works; read the whole inbox.",
+             "Load the", "`prompt-authoring` skill before writing or editing a prompt file.")
+    root = write(tmp, {"src/crew/tools.json": json.dumps(CATALOG), SKILL.format("a"): "\n".join(lines) + "\n",
+                       SKILL.format("crew-dispatch"): "Continue it with `deliver now`.\n",
+                       ".cursor/agents/references/critic-contract.md": "Zero findings is a valid outcome.\n"})
+    (root / "rules").mkdir(exist_ok=True)
+    found = [item for item in LINT.lint(root, False) if item[2] == "single-contract-owner"]
+    assert sorted((path, line) for path, line, _, _ in found) == [(SKILL.format("a"), line) for line in range(1, 11)], found
+    assert any("reviewer-contract.md or .cursor/agents/references/critic-contract.md" in message for _, line, _, message in found if line == 4), found
 
 
 @pytest.mark.parametrize("case,files,rule", HANDOFFS, ids=[case for case, _, _ in HANDOFFS])

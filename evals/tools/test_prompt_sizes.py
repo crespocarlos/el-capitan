@@ -19,6 +19,7 @@ TOOLS = ROOT / "src" / "crew"
 from crew.core.task.task_guidance import collect  # noqa: E402
 from crew.core.task.task_guidance_kinds import KINDS, RECOVERY, narrow  # noqa: E402
 from crew.core.task.task_prepare import guidance_for  # noqa: E402
+from crew.scripts.maintenance.lint_style import PROMPT_AUTHORING_LOAD  # noqa: E402
 
 STATS = ROOT / "scripts" / "dev" / "dispatch_stats.py"
 CONTEXT = TOOLS / "tools" / "crew_tool.py"
@@ -36,7 +37,7 @@ def test_each_kind_keeps_its_must_hold_rules_here_and_stays_under_its_cap() -> N
     tools = ["src/crew/core/task/task_prepare.py"]
     prompts = kept("reviewer-prompt-quality", tools)
     assert "## Authoring agent and skill files" in prompts
-    assert "load the `prompt-authoring` skill first" in prompts
+    assert PROMPT_AUTHORING_LOAD in prompts
     builder = kept("builder", tools)
     assert all(rule in builder for rule in ("## Run it, do not guess", "## Editing and tests", "## Tests", "## Hooks"))
     assert "## Editing\n" in builder
