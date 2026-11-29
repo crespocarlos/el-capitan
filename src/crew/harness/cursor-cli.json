@@ -2,7 +2,6 @@
   "id": "cursor-cli",
   "name": "Cursor CLI",
   "live": "unverified: built from the documented field lists and the 2026-11-27 probe log; the CLI is not installed on the owner's machine",
-  "plugin": ".cursor/plugins/local/el-capitan",
   "paths": [".cursor/cli-config.json"],
   "events": {
     "session_start": {"native": "sessionStart"},
@@ -34,9 +33,9 @@
     "Shell(unlink:*.agent/tasks*)",
     "Shell(find:*.agent/tasks* -delete*)"
   ],
-  "always_on": {"value": "the local plugin's rules (local plugins load in the editor, the CLI and self-hosted workers)"},
-  "rules": {"value": "the cursor adapter's plugin"},
-  "agents": {"fallback": "the plugin's agents; the CLI reads no home-folder subagents, so ~/.cursor/agents never was one"},
+  "always_on": {"value": "as the cursor manifest: sessionStart additional_context (cursor.encode)"},
+  "rules": {"fallback": "as the cursor manifest"},
+  "agents": {"fallback": "the cursor adapter's ~/.cursor/agents, which the CLI is not documented to read; unprobed"},
   "skills": {"value": "~/.cursor/skills/<skill>"},
   "access": {
     "readonly": "frontmatter readonly: true",
@@ -44,7 +43,7 @@
     "worker": "every tool"
   },
   "skills_preload": {"fallback": "none: Cursor subagents have no skills field, and the CLI reads no home-folder subagents (https://cursor.com/docs/agent/subagents)"},
-  "model": {"value": "the plugin's agents: frontmatter model: as in the cursor manifest"},
+  "model": {"value": "the cursor adapter's agents: frontmatter model: as in the cursor manifest"},
   "max_turns": {"fallback": "none: no turn cap"},
   "mcp": {"fallback": "subagents inherit every MCP tool"}
 }

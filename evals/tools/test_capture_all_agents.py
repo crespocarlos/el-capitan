@@ -29,6 +29,7 @@ from crew.core.replies import KINDS as REPLY_KINDS
 from crew.core.replies import ReplyError, kind_of, parse
 from crew.core.review.review_render import saved_persona
 from crew.core.task.task_progress import metric, read_entries
+from crew.harness import cursor
 from crew.lib.reply_marker import write_expect
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -471,11 +472,12 @@ def test_a_malformed_transcript_is_skipped_and_logged(tmp: Path, body: str) -> N
 
 def test_the_claude_format_copy_in_cursor_never_processes(tmp: Path) -> None:
     """Cursor also runs the Claude-format registration: that copy (`cursor_version` in the payload) does nothing while
-    the plugin's hooks are installed, as the plugin's own registration answers the event. Only the native event saves."""
+    ~/.cursor/hooks.json registers el-capitan's hooks, as Cursor's own registration answers the event. Only the native
+    event saves."""
     home, task = world(tmp)
-    plugin = home / ".cursor" / "plugins" / "local" / "el-capitan" / "hooks" / "hooks.json"
-    plugin.parent.mkdir(parents=True)
-    plugin.write_text("{}", encoding="utf-8")
+    hooks = home / cursor.HOOKS
+    hooks.parent.mkdir(parents=True, exist_ok=True)
+    hooks.write_text(json.dumps(cursor.hooks(ROOT)), encoding="utf-8")
     directory = task / "review" / "1"
     transcript = cursor_transcript(tmp / "c.jsonl", marker(directory, "adversarial", home), [PERSONA_REPLY])
     copy = {"hook_event_name": "SubagentStop", "cursor_version": "2.1.0", "agent_transcript_path": str(transcript)}

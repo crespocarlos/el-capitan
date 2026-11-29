@@ -1,35 +1,30 @@
-"""The Cursor app: one local plugin at ~/.cursor/plugins/local/el-capitan carrying the rules, the agents and
-`hooks/hooks.json` (local plugins load in the editor, the CLI and self-hosted workers). Payloads carry the shell
-command at the top level and `conversation_id`; every answer is one JSON object, `{}` at least (a `failClosed`
-registration reads silence as a crash): `permission: deny`, `additional_context`, `followup_message`.
+"""The Cursor app: the hooks in ~/.cursor/hooks.json, the agents in ~/.cursor/agents and the skills in ~/.cursor/skills,
+the user-level files the app and the CLI read; no local plugin, which an Enterprise admin can turn off. Payloads carry
+the shell command at the top level and `conversation_id`; every answer is one JSON object, `{}` at least (a
+`failClosed` registration reads silence as a crash): `permission: deny`, `additional_context`, `followup_message`.
 """
 
 from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from crew.harness import adapters
+from crew.lib.files import atomic_write
 
 ID = "cursor"
-PLUGIN = adapters.manifest(ID)["plugin"]
+HOOKS = ".cursor/hooks.json"
+AGENTS = ".cursor/agents"
+# Where an earlier install put the plugin; install removes it (named el-capitan in its plugin.json) and each link into it.
+RETIRED_PLUGIN = ".cursor/plugins/local/el-capitan"
 STOPPED = ("error", "aborted")
 # A tool's fields Cursor may send at the top level instead of under `tool_input` (the Delete path key is undocumented).
 FIELDS = ("command", "file_path", "path", "target_file", "content", "old_string", "new_string", "replace_all", "edits")
 USAGE = {"input": "input_tokens", "output": "output_tokens", "cache_read": "cache_read_tokens", "cache_write": "cache_write_tokens"}
 STATS = {"duration_ms": "duration_ms", "tool_calls": "tool_call_count", "messages": "message_count"}
 FOLLOWS_UP = ("stop", "subagentStop")
-# The app's plugin loader logs `userLocal=false` when local plugins are off (an Enterprise admin setting).
-PLUGIN_LOGS = ("Library/Application Support/Cursor/logs", ".config/Cursor/logs")
-LOCAL_OFF = "userLocal=false"
-
-
-def local_plugins_off(home: Path) -> bool:
-    """Whether the newest Cursor session log says the app is not loading local plugins."""
-    logs = [log for base in PLUGIN_LOGS for log in (home / base).glob("*/window*/exthost/*/Cursor Structured Logs.log")]
-    newest = max(logs, key=lambda log: log.stat().st_mtime, default=None)
-    return bool(newest) and LOCAL_OFF in newest.read_text(encoding="utf-8", errors="replace")
 
 
 def tool_of(native: str, payload: dict) -> str:
@@ -97,21 +92,82 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
     return {**event, **stop_fields(payload)} if native == "stop" else event
 
 
+def always_on() -> str:
+    """The always-on rules install copied (adapters.ALWAYS_ON); Cursor reads no user-level rules file."""
+    try:
+        return (Path.home() / adapters.ALWAYS_ON).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 def encode(native: str, result: dict) -> tuple[str, str, int]:
-    """(stdout, stderr, exit code): always one JSON object, never silence."""
+    """(stdout, stderr, exit code): always one JSON object, never silence. A session starts with the always-on rules
+    ahead of the rules' context."""
+    context = "\n\n".join(part for part in (always_on(), result.get("context", "")) if part) if native == "sessionStart" else ""
     if result.get("deny"):
         reply: dict = {"permission": "deny", "user_message": result["deny"], "agent_message": result["deny"]}
     elif result.get("followup") and native in FOLLOWS_UP:
         reply = {"followup_message": result["followup"]}
-    elif result.get("context") and native == "sessionStart":
-        reply = {"additional_context": result["context"]}
     else:
-        reply = {}
+        reply = {"additional_context": context} if context else {}
     return json.dumps(reply) + "\n", "", 0
 
 
+def ours(command: object) -> bool:
+    """A command running el-capitan's launcher, however its path is quoted or spelled (`$HOME`, `${HOME}`, absolute)."""
+    words = command.split() if isinstance(command, str) else []
+    return bool(words) and words[0].strip("\"'").endswith(f"/.agent/bin/{adapters.LAUNCHER}")
+
+
+def drop(table: dict, unwanted: Callable[[object], bool]) -> None:
+    """Remove each entry of a Cursor `hooks` table whose command `unwanted` matches, and each event left empty; a value
+    that is not a list is the user's, kept as it is."""
+    for event, items in list(table.items()):
+        if isinstance(items, list):
+            kept = [item for item in items if not (isinstance(item, dict) and unwanted(item.get("command")))]
+            if kept:
+                table[event] = kept
+            else:
+                del table[event]
+
+
+def our_hooks(path: Path) -> dict[str, list]:
+    """el-capitan's entries in a Cursor hooks file, by event; none when it is unreadable."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8")).get("hooks")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    items = found.items() if isinstance(found, dict) else []
+    mine = {event: [hook for hook in hooks if isinstance(hook, dict) and ours(hook.get("command"))] for event, hooks in items if isinstance(hooks, list)}
+    return {event: hooks for event, hooks in mine.items() if hooks}
+
+
+def merge_hooks(path: Path, rendered: dict, remove: bool = False) -> bool:
+    """Register (with `remove`, unregister) el-capitan's hooks in a Cursor hooks file beside the user's entries; True
+    when the file changed. ValueError, the file untouched, when it is not a JSON object with a `hooks` object or holds a
+    value that is not a list for an event el-capitan registers."""
+    wanted = {} if remove else rendered["hooks"]
+    if our_hooks(path) == wanted and (remove or path.is_file()):
+        return False
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"version": rendered["version"]}
+    table = data.setdefault("hooks", {}) if isinstance(data, dict) else None
+    if not isinstance(table, dict):
+        raise ValueError("not a JSON object with a `hooks` object")
+    if blocked := [event for event in wanted if not isinstance(table.get(event, []), list)]:
+        raise ValueError(f"`hooks.{blocked[0]}` is not a list")
+    drop(table, ours)
+    for event, hooks in wanted.items():
+        table.setdefault(event, []).extend(hooks)
+    if data == {"version": rendered["version"], "hooks": {}}:  # nothing but el-capitan's hooks was there
+        path.unlink(missing_ok=True)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(path, json.dumps(data, indent=2) + "\n")
+    return True
+
+
 def hooks(checkout: Path, harness: str = ID) -> dict:
-    """`hooks/hooks.json`: one entry per native event, fail-closed for a guard, once per stop for a follow-up."""
+    """The hooks file: one entry per native event, fail-closed for a guard, once per stop for a follow-up."""
     found: dict[str, list] = {}
     for entry in adapters.registrations(harness, adapters.hooks_dir(checkout)):
         hook = {"command": entry["command"], "timeout": entry["timeout"]}
@@ -123,14 +179,8 @@ def hooks(checkout: Path, harness: str = ID) -> dict:
 
 
 def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
-    """The plugin: its manifest, the rules, the agents and the hooks; the MCP servers in ~/.cursor/mcp.json, which the
-    app and the CLI both read."""
-    plugin = {"name": "el-capitan", "description": "el-capitan: spec-driven agentic engineering pipeline", "version": "0.0.0"}
-    found = {
-        f"{PLUGIN}/.cursor-plugin/plugin.json": ("file", json.dumps(plugin, indent=2) + "\n"),
-        f"{PLUGIN}/hooks/hooks.json": ("file", json.dumps(hooks(checkout), indent=2) + "\n"),
-        ".cursor/mcp.json": ("servers", adapters.crew_servers(home)),
-    }
-    found.update({f"{PLUGIN}/rules/{rule.name}": ("link", str(rule)) for rule in adapters.rules(checkout)})
-    found.update(adapters.agent_entries(checkout, home, f"{PLUGIN}/agents", preloads=False))
+    """The hooks merged into ~/.cursor/hooks.json beside the user's own (`hooks`), the agents, and the MCP servers in
+    ~/.cursor/mcp.json; the app reads all three, the CLI the hooks and the MCP servers."""
+    found = {HOOKS: ("hooks", json.dumps(hooks(checkout))), ".cursor/mcp.json": ("servers", adapters.crew_servers(home))}
+    found.update(adapters.agent_entries(checkout, home, AGENTS, preloads=False))
     return found

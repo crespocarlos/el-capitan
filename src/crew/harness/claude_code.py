@@ -2,7 +2,7 @@
 ~/.claude/el-capitan, ~/.claude/agents and ~/.claude/skills. Payloads carry `tool_input` and `tool_response`;
 a deny is exit 2 with the reason on stderr, context is stdout (`additionalContext` after a tool call), a stop goes on
 with `decision: block`. Cursor also runs the Claude-format hooks it finds (`cursor_version` in the payload): while
-its plugin's hooks are installed, that copy does nothing here.
+~/.cursor/hooks.json registers el-capitan's hooks, that copy does nothing here.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from crew.harness import adapters
+from crew.harness import adapters, cursor
 
 ID = "claude-code"
 AGENTS = ".claude/agents"
@@ -40,10 +40,10 @@ def output_of(response: object) -> str:
 
 
 def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
-    """The normalised event, or None for Cursor's copy of a Claude-format registration while the plugin's hooks are
-    installed (they answer it); without them the copy is judged, with Cursor's lack of deny rules."""
+    """The normalised event, or None for Cursor's copy of a Claude-format registration while ~/.cursor/hooks.json
+    registers el-capitan's hooks (they answer it); without them the copy is judged, with Cursor's lack of deny rules."""
     copy = "cursor_version" in payload
-    if copy and (Path.home() / adapters.manifest("cursor")["plugin"] / "hooks" / "hooks.json").is_file():
+    if copy and cursor.our_hooks(Path.home() / cursor.HOOKS):
         return None
     spec = adapters.manifest(harness)
     tool = adapters.text(payload.get("tool_name") or payload.get("notification_type"))
