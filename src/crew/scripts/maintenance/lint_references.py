@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from crew.lib.markdown import frontmatter
+from crew.lib.markdown import fence_lines, frontmatter, lines_of
 from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
@@ -155,7 +155,6 @@ def lint_git_facts(name: str, text: str) -> Findings:
 TRAILER = re.compile(r"^\s*> Next: (?P<body>.*)$")
 ANY_NEXT = re.compile(r"Next:")
 CREW_COMMAND = re.compile(r"`(crew [^`]+)`")
-FENCE = re.compile(r"^\s*(```|~~~)")
 # `output-formats.md:12`: a PR review's findings are pasted by a person, not handed to a command.
 HUMAN_HANDOFF = "paste the bodies from"
 
@@ -177,36 +176,17 @@ def handoff_files(root: Path) -> list[Path]:
     return [path for path in paths if path.is_file()]
 
 
-def fenced_lines(text: str) -> list[tuple[int, str]]:
-    """Each line with its number, from outside fenced blocks: a fence holds examples, not a handoff."""
-    kept: list[tuple[int, str]] = []
-    in_fence = False
-    for number, line in enumerate(text.splitlines(), 1):
-        if FENCE.match(line):
-            in_fence = not in_fence
-            continue
-        if not in_fence:
-            kept.append((number, line))
-    return kept
+def unfenced_lines(text: str) -> list[tuple[int, str]]:
+    """Each line outside fenced blocks, with its 1-based number."""
+    fenced = fence_lines(text)
+    return [(number, line.rstrip("\r\n")) for number, line in enumerate(lines_of(text), 1) if number - 1 not in fenced and line]
 
 
 def prose_lines(text: str) -> list[tuple[int, str]]:
-    """The same lines with every `code span` blanked out, so a quoted token is not a handoff.
-
-    A span may wrap across lines — a skill that prints one of three next steps quotes each one — so
-    the span is tracked across the whole file rather than matched per line. A span delimited by a run
-    of backticks closes only on a run of the same length, which is how a quoted handoff is written
-    inside a file that also uses single-backtick spans.
-    """
+    """`unfenced_lines` with every code span blanked, a span tracked across lines and closed by a run of its length."""
     kept: list[tuple[int, str]] = []
-    in_fence = False
     span = 0
-    for number, line in enumerate(text.splitlines(), 1):
-        if not span and FENCE.match(line):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
+    for number, line in unfenced_lines(text):
         visible: list[str] = []
         index = 0
         while index < len(line):
@@ -228,7 +208,7 @@ def prose_lines(text: str) -> list[tuple[int, str]]:
 
 def trailer_problems(name: str, text: str, verbs: set[str]) -> Findings:
     """The rules for a file that emits a trailer: exactly one, last, and every verb resolvable."""
-    lines = fenced_lines(text)
+    lines = unfenced_lines(text)
     trailers = [(number, line) for number, line in lines if TRAILER.match(line)]
     if not trailers:
         return []
@@ -278,7 +258,7 @@ def lint_handoff(root: Path, router: Path) -> Findings:
     for path in handoff_files(root):
         name = rel(root, path)
         text = path.read_text(encoding="utf-8", errors="replace")
-        trailers = [number for number, line in fenced_lines(text) if TRAILER.match(line)]
+        trailers = [number for number, line in unfenced_lines(text) if TRAILER.match(line)]
         if trailers:
             findings.extend(trailer_problems(name, text, verbs))
         findings.extend(stray_next_problems(name, text, set(trailers)))

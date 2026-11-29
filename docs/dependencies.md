@@ -1,13 +1,15 @@
 # Dependencies
 
 Every dependency is pinned in `pyproject.toml` and `uv.lock`, replaces code el-capitan would otherwise
-maintain or does the job measurably better, and never loads on a hook or hot command path. One line each.
+maintain or does the job measurably better, and never loads on a hook or hot command path unless its row names
+the exception and its measured cost. One line each.
 
 | Dependency | Group | Why |
 |---|---|---|
 | PyYAML | runtime | Replaces the hand-written workflow reader (`lib/workflow_yaml.py`) and the frontmatter regexes; loaded only by crew-lint, crew-doctor and crew-verify |
 | shfmt-py | runtime | Bundles shfmt v3.14.1, the guards' bash parser, into `~/.agent/venv`; replaces the 290-line awk parser in `.claude/hooks/lib/hook.sh` and its separate binary install. A binary, never imported |
 | Jinja2 3.1.6 (with MarkupSafe) | runtime | Renders the `prompts/*.md` templates (`lib/templates.py`) in place of hand-rolled `$` substitution and its `$$` escaping rule, with undefined fields failing (`StrictUndefined`); imported only when a prepare, dispatch or spec tool fills a template |
+| markdown-it-py 4.3.0 (with mdurl) | runtime | The CommonMark block parser behind `lib/markdown.py` (`sections`, `fences`, `headings`), replacing five hand-written fence and heading scanners that disagreed on list-nested fences and fenced headings; loads on the first parse (about 30 ms), never at hook start-up (`test_the_hook_path_loads_no_mcp_stack`); measured over 105 task specs, `ls_data.load_rows` costs +45 ms and the TUI's phases +95 ms. No hook run but `capture` imports it (`test_a_hook_run_parses_no_markdown_but_the_reply_capture`): `TaskState.issue` parses on first use and `unresolved` only with the marker present. Each hook command on a fenced SPEC.md, median of 21, before → after: `crew-task.py reconcile --apply` 112 → 101 ms, `usage stop` 52 → 53 ms, `record-pr` 73 → 80 ms (neither parsed before). The exception is `crew-review-findings.py capture` (132 → 125 ms): it validates the reply's `crew-reply` block while the run can still be asked for it, so it loads the parser |
 | mcp 2.3.0 (with pydantic) | runtime | The official MCP SDK's `MCPServer` (FastMCP, renamed in 2.x): the protocol loop and each tool's schema from the verb's typed signature, for `crew-mcp.py`'s two servers; imported by that command only (`test_the_hook_path_loads_no_mcp_stack`) |
 | Textual | `tui` | The dashboard's terminal UI; never installed into `~/.agent/venv` |
 | pytest-textual-snapshot | `tui` | SVG snapshots of each dashboard tab at 80×24 and 160×48, in place of hand-written screen assertions |

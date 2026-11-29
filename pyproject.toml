@@ -4,7 +4,7 @@
 name = "el-capitan"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["jinja2==3.1.6", "mcp==2.3.0", "pyyaml==6.0.3", "shfmt-py==4.2.0"]
+dependencies = ["jinja2==3.1.6", "markdown-it-py==4.3.0", "mcp==2.3.0", "pyyaml==6.0.3", "shfmt-py==4.2.0"]
 
 [project.scripts]
 "crew-lint.py" = "crew.scripts.crew_lint:main"

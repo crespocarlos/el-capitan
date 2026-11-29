@@ -44,6 +44,7 @@ from crew.core.task.task_progress import append_metric
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
+from crew.lib.markdown import Section, fence, render_joined
 from crew.lib.reply_marker import write_expect
 from crew.lib.runs import append_run
 from crew.lib.templates import fill
@@ -119,10 +120,10 @@ def head_excerpts(review_dir: Path, excerpts: list[Excerpt]) -> str:
             wrong.append(f"{item['path']}:{start}-{end} is " + ("not a PR-head file" if lines is None else f"outside its {len(lines)} lines"))
             continue
         body = "\n".join(f"{number}: {line}" for number, line in enumerate(lines[start - 1 : end], start))
-        parts.append(f"### `{item['path']}:{start}@{sha}` ({item['reason']})\n\n```\n{body}\n```\n")
+        parts.append(Section(f"### `{item['path']}:{start}@{sha}` ({item['reason']})", fence(body) + "\n"))
     if wrong:
         raise ToolError("review", "; ".join(wrong), "excerpts", "pick spans from prepare's head_files and dispatch again")
-    return "\n".join(parts)
+    return render_joined(parts, "\n")
 
 
 def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, list[str]], size_gate: str) -> None:
@@ -228,7 +229,7 @@ def probe_prompt(review_dir: Path, unsettled: list[dict]) -> str:
     """The marker, then each claim a read could not settle, numbered from 1, for reviewer-probe."""
     fields = ("title", "file", "line", "comment", "validation")
     claims = json.dumps([{"claim": number, **{key: f.get(key) for key in fields}} for number, f in enumerate(unsettled, 1)], indent=2)
-    return fill(__name__, "probe-dispatch.md", opening=opening(review_dir, "probe")) + f"\n\n```json\n{claims}\n```\n"
+    return fill(__name__, "probe-dispatch.md", opening=opening(review_dir, "probe")) + f"\n\n{fence(claims, 'json')}\n"
 
 
 def settle(unsettled: list[dict], probe: Probe | None, skipped: str) -> None:

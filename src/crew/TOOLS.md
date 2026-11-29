@@ -155,7 +155,8 @@ each as `title [fingerprint]` on its own line with the review directory.
 
 ### Review directory
 
-- **`assemble.json`** (`schema_version` 1; every key optional, a missing key means no such section): `repo`, `mode`,
+- **`assemble.json`** (`schema_version` 1; a missing file is refused as missing; `mode` is required, any other missing key means no such
+  section): `repo`, `mode`,
   `mode_kind` (`pr` refuses `consumers` and `prompt_files`, which read the local index), `size_gate`, `consumers`
   (`[path, start, end, label]`), `prompt_files`, `guidance_keep` (`{persona: [level-2 heading prefix]}`), `report`
   (its Unverified claims go to every persona), `slice` (needs `layers.json`), `skip_personas` (`{persona: why}`),

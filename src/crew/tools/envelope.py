@@ -12,6 +12,7 @@ import json
 import sys
 
 from crew.lib.errors import ToolError
+from crew.lib.markdown import Section, render_joined
 
 V = 1
 
@@ -26,8 +27,7 @@ def failed(error: ToolError, warnings: list[str]) -> dict:
 
 
 def text(envelope: dict) -> str:
-    """Concise text: `error <code> [<step>]: message (hint)`; a collection one item per line; a record `key: value`
-    lines, a multi-line value or a mapping of texts as `## heading` sections. Empty values are left out."""
+    """Concise text: an error line, a collection's items, or a record's `key: value` lines then its texts as sections."""
     if not envelope["ok"]:
         error = envelope["error"]
         step = f" [{error['step']}]" if error["step"] else ""
@@ -37,21 +37,21 @@ def text(envelope: dict) -> str:
         return "\n".join([line(item) for item in data["items"]] + ([f"... {data['hint']}"] if data.get("hint") else []))
     if not isinstance(data, dict):
         return line(data)
-    lines, sections = [], []
+    lines, parts = [], []
     for key, value in data.items():
         if value in (None, "", [], {}):
             continue
         if isinstance(value, dict) and all(isinstance(part, str) for part in value.values()):
-            sections += [f"## {name}\n\n{part.rstrip()}" for name, part in value.items() if part]
+            parts += [Section(f"## {name}", part.rstrip()) for name, part in value.items()]
         elif isinstance(value, str) and "\n" in value:
-            sections.append(f"## {key}\n\n{value.rstrip()}")
+            parts.append(Section(f"## {key}", value.rstrip()))
         elif isinstance(value, list) and all(isinstance(item, str) for item in value) and any(" " in item for item in value):
-            sections.append(f"## {key}\n\n" + "\n".join(value))  # sentences, one per line
+            parts.append(Section(f"## {key}", "\n".join(value)))  # sentences, one per line
         elif isinstance(value, list) and isinstance(value[0], dict):
             lines += [line(item) for item in value]
         else:
             lines.append(f"{key}: {line(value)}")
-    return "\n\n".join(filter(None, ["\n".join(lines), *sections]))
+    return render_joined([Section("", "\n".join(lines)), *parts], "\n\n")
 
 
 def line(value: object) -> str:

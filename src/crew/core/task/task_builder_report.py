@@ -22,8 +22,9 @@ from crew.core.task.task_usage import TASK_LINE, is_task, task_of
 from crew.lib.clock import utc_stamp
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
+from crew.lib.markdown import render_round_trip, sections
 
-HEADING = re.compile(r"^## Implementation Report[ \t]*$", re.M)
+REPORT_HEADING = "## Implementation Report"
 SPAN = re.compile(rf"({TASK_ID})-({TASK_ID})")
 RANGE_LINE = re.compile(rf"^TASK_RANGE:[ \t]*{SPAN.pattern}([ \t]+final)?[ \t]*$")
 BUILDER = "crew-builder"
@@ -81,13 +82,14 @@ def report_names(task_range: TaskRange | None) -> list[str]:
 
 def save_report(task_dir: Path, reply: str, harness: str, task_range: TaskRange | None = None, agent_id: str | None = None, model: str | None = None) -> str:
     """Save the report part of `reply`; the one line saying what happened."""
-    heading = HEADING.search(reply)
-    if not heading:
-        return UNSAVED + "the reply has no `## Implementation Report` heading"
+    parts = sections(reply)
+    start = next((index for index, part in enumerate(parts) if part.heading.rstrip() == REPORT_HEADING), None)
+    if start is None:
+        return UNSAVED + f"the reply has no `{REPORT_HEADING}` heading"
     if not is_task(task_dir):
         return UNSAVED + f"{task_dir} is not a task directory under ~/.agent/tasks"
     names = report_names(task_range)
-    text = reply[heading.start() :].rstrip() + "\n"
+    text = render_round_trip(parts[start:]).rstrip() + "\n"
     wrong = problem(text, BUILDER)
     if wrong:
         return UNSAVED + f"the reply has no valid crew-reply block ({wrong})"
