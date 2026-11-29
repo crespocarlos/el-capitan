@@ -25,7 +25,8 @@ VERSION = 1
 LAUNCHER = "crew-hook.py"
 ENTRY = f'"$HOME/.agent/bin/{LAUNCHER}"'
 # The always-on rules' bodies, one file under HOME, for a harness that reads no user-level rules file (Cursor).
-ALWAYS_ON = ".agent/hooks/always-on.md"
+# Outside ~/.agent/hooks (install-only): the session-start refresh rewrites this file after a pull.
+ALWAYS_ON = ".agent/always-on.md"
 # A read-only agent's frontmatter `tools:` line ends with this YAML comment, so the source line is a valid list by
 # itself; rendering replaces it with one `, mcp__<server>__*` for el-capitan's read server (`crew`, never `crew-ops`)
 # and per server in `mcp` of ~/.agent/config.json.
@@ -203,7 +204,7 @@ def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = T
 
 def shared(checkout: Path) -> dict[str, tuple[str, str]]:
     """What every harness reads: the hook rules and their contract, copied into ~/.agent/hooks so they change only at
-    install, with the registrations, and beside them the always-on rules' bodies (ALWAYS_ON); the review contracts and
+    install, with the registrations, and the always-on rules' bodies (ALWAYS_ON); the review contracts and
     the skills under ~/.cursor, which Cursor loads natively and the other adapters link."""
     hooks, source = hooks_dir(checkout), checkout / ".cursor" / "agents"
     found = {

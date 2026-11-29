@@ -142,13 +142,11 @@ def our_hooks(path: Path) -> dict[str, list]:
     return {event: hooks for event, hooks in mine.items() if hooks}
 
 
-def merge_hooks(path: Path, rendered: dict, remove: bool = False) -> bool:
-    """Register (with `remove`, unregister) el-capitan's hooks in a Cursor hooks file beside the user's entries; True
-    when the file changed. ValueError, the file untouched, when it is not a JSON object with a `hooks` object or holds a
-    value that is not a list for an event el-capitan registers."""
+def merged(path: Path, rendered: dict, remove: bool = False) -> dict:
+    """A Cursor hooks file's content with el-capitan's hooks registered (with `remove`, unregistered) beside the user's
+    entries. ValueError when it is not a JSON object with a `hooks` object or holds a value that is not a list for an
+    event el-capitan registers."""
     wanted = {} if remove else rendered["hooks"]
-    if our_hooks(path) == wanted and (remove or path.is_file()):
-        return False
     data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"version": rendered["version"]}
     table = data.setdefault("hooks", {}) if isinstance(data, dict) else None
     if not isinstance(table, dict):
@@ -158,11 +156,19 @@ def merge_hooks(path: Path, rendered: dict, remove: bool = False) -> bool:
     drop(table, ours)
     for event, hooks in wanted.items():
         table.setdefault(event, []).extend(hooks)
-    if data == {"version": rendered["version"], "hooks": {}}:  # nothing but el-capitan's hooks was there
-        path.unlink(missing_ok=True)
+    return data
+
+
+def merge_hooks(path: Path, rendered: dict, remove: bool = False, created: bool = False) -> bool:
+    """Write `merged`, through the link when the file is a symlink (dotfiles); True when the file changed. A file left
+    with an empty `hooks` goes only when install `created` it and it is no link."""
+    if our_hooks(path) == ({} if remove else rendered["hooks"]) and (remove or path.is_file()):
+        return False
+    data = merged(path, rendered, remove)
+    if data == {"version": rendered["version"], "hooks": {}} and created and not path.is_symlink():
+        path.unlink()
     else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write(path, json.dumps(data, indent=2) + "\n")
+        atomic_write(path.resolve(), json.dumps(data, indent=2) + "\n")
     return True
 
 

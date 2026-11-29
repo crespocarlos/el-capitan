@@ -168,17 +168,18 @@ def remove_rendered(checkout: Path, home: Path, manifest: dict, roots: set[str],
         return
     for line in harness_install.retire_legacy(checkout, home, roots, manifest):
         print(line)
-    for path in dict.fromkeys([*removing, *rendered]):
-        if os.path.lexists(path):
-            path.unlink()
-    # The MCP and hook registrations name launchers that are gone now: a harness would fail to start them.
+    # The MCP and hook registrations go before the launchers they name: a harness would fail to start them.
+    created = bool((manifest.get("cursor_hooks") or {}).get("created"))
     for rel, (kind, value) in harness_install.entries(checkout, home).items():
         targets = [home / rel, *(d / ".claude.json" for d in install_blocks.config_dirs(home)[1:])] if rel == ".claude.json" else [home / rel]
         for target in targets:
             if kind == "servers" and harness_install.set_servers(target, json.loads(value), remove=True):
                 print(f"  removed the el-capitan MCP servers from {tilde(target, home)}")
-            if kind == "hooks" and cursor.merge_hooks(target, json.loads(value), remove=True):
+            if kind == "hooks" and cursor.merge_hooks(target, json.loads(value), remove=True, created=created):
                 print(f"  removed el-capitan's hooks from {tilde(target, home)}")
+    for path in dict.fromkeys([*removing, *rendered]):
+        if os.path.lexists(path):
+            path.unlink()
     # `dirs` are relative to HOME; `created_config_dirs` are absolute, wherever the config dir lives.
     relative = sorted(manifest.get("dirs", []), key=lambda d: d.count("/"), reverse=True)
     absolute = [Path(name) for name in manifest.get("created_config_dirs", []) if os.path.isabs(name)]
