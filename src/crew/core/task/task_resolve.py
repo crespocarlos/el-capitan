@@ -8,7 +8,7 @@ import json
 import sys
 from pathlib import Path
 
-from crew.core.task.task_status import read_status
+from crew.core.task.task_status import REVIEW_FILE, read_status
 from crew.lib.git import GitError, current_branch, remote_url, toplevel
 
 
@@ -84,7 +84,7 @@ def resolved_record(best: str, current_remote: str, current_branch: str) -> dict
         "created_at": metadata.get("created_at"),
         "has_spec": (task / "SPEC.md").is_file(),
         "has_report": (task / "REPORT.md").is_file(),
-        "has_review": (task / "REVIEW.md").is_file(),
+        "has_review": (task / REVIEW_FILE).is_file(),
     }
 
 
