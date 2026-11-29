@@ -72,7 +72,11 @@ Show the title, description, `BASE`, and `TARGET_REPO`, and wait for approval (G
 committed or pushed before it. A `BASE` that is neither the default branch nor a landing base passes
 the Step 1 stack gate first. With a task that has a report, show the builder's unverified claims in
 the confirmation: `crew_task_report(task_dir=TASK_DIR, action="claims", limit=5)` (the full list stays
-in REPORT.md).
+in REPORT.md). A scoped run (`tasks`) leaves criteria for you: the unchecked ones under the `###`
+heading naming this branch, and, with no `###` headings, those citing no task id. Before showing the
+confirmation, check each against the evidence it states (its command, `rg`/`pytest` line or file
+inspection) and mark `[x]` only those the evidence satisfies; list the rest in the confirmation, since
+the done move refuses while any stays unchecked.
 
 Title format: a conventional commit line (`type(scope): description`, 72 characters at most); it is
 both the commit message and the PR title. If the repo uses a PR template, fill in its sections

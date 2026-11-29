@@ -80,10 +80,10 @@ def test_builder_paths_skip_an_ambiguous_basename_and_fall_back_to_the_root(tmp:
     (tmp / "AGENTS.md").write_text("# Root\n\nroot rule\n")
     for command in (["init", "-q"], ["add", "-A"]):
         subprocess.run(["git", *command], cwd=tmp, check=True, capture_output=True)
-    block, said = guidance_for(tmp, [(1, False, "- [ ] T1: edit `index.ts`.")])
+    block, said = guidance_for(tmp, [("T1", False, "- [ ] T1: edit `index.ts`.")])
     assert "Ambiguous, not collected: index.ts (2 files)." in said and "a rules" not in block
     assert "Guidance collected for: ." in said and "root rule" in block, "nothing resolved: the root's guidance"
-    block, said = guidance_for(tmp, [(1, False, "- [ ] T1: edit `a/index.ts`.")])
+    block, said = guidance_for(tmp, [("T1", False, "- [ ] T1: edit `a/index.ts`.")])
     assert "Guidance collected for: a." in said and "a rules" in block
     shown = cli(CONTEXT, "guidance", "--json", "--kind", "resolver", "--root", str(tmp), "--paths", str(tmp / "a" / "index.ts"))
     assert shown.returncode == 0 and "AGENTS.md" in " ".join(json.loads(shown.stdout)["data"]["files"]), shown

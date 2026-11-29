@@ -195,9 +195,11 @@ def test_a_secret_in_the_diff_refuses_ship(tmp: Path) -> None:
 
 def test_the_hook_path_loads_no_mcp_stack() -> None:
     """The hook entry point and the commands hooks run (crew-task.py, crew-review-findings.py, crew-tool.py) import no
-    `pydantic`, `mcp` or `githubkit`: those load on the MCP path only, so a hook's start-up never pays for them."""
+    `pydantic`, `mcp` or `githubkit`: those load on the MCP path only, so a hook's start-up never pays for them; nor
+    `task_prepare`, whose graph (guidance, memory, worktrees) the capture hook does not need."""
     modules = ("crew.harness.crew_hook", "crew.scripts.crew_task", "crew.tools.crew_review_findings", "crew.tools.crew_tool")
-    code = f"import sys\nfor m in {modules!r}: __import__(m)\nprint(sorted({{n.split('.')[0] for n in sys.modules}} & {{'pydantic', 'mcp', 'githubkit'}}))"
+    heavy = {"pydantic", "mcp", "githubkit", "crew.core.task.task_prepare"}
+    code = f"import sys\nfor m in {modules!r}: __import__(m)\nprint(sorted(({{n.split('.')[0] for n in sys.modules}} | set(sys.modules)) & {heavy!r}))"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]", done.stdout
 

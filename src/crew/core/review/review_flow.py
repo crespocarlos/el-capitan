@@ -246,8 +246,8 @@ def reviewed_head(review_dir: Path, mode: str, head: str, root: str) -> str:
         raise ValueError("the review directory records no checkout; pass head (the reviewed commit)")
     try:
         return rev_parse(Path(root), "HEAD")
-    except GitError:
-        return ""
+    except GitError as error:
+        raise ValueError(f"cannot read HEAD in the recorded checkout {root}: {error}; pass head (the reviewed commit)") from error
 
 
 def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> Finished:
