@@ -18,8 +18,8 @@
     "modes": {"*": false},
     "why": "the app documents an allowlist, not a deny list, and auto-run is treated as having none: the demoted rules stay dispatcher rules"
   },
-  "always_on": {"value": "sessionStart additional_context: the always-on rules' bodies install copies to ~/.agent/hooks/always-on.md (cursor.encode); Cursor reads no user-level rules file, and a plugin does not load where local plugins are off"},
-  "rules": {"fallback": "the always-on rules arrive at session start; crew-explorer-conventions, applied on request, has no Cursor path"},
+  "always_on": {"value": "sessionStart additional_context: the always-on rules' bodies install copies to ~/.agent/always-on.md (cursor.encode); Cursor reads no user-level rules file, and a plugin does not load where local plugins are off"},
+  "rules": {"value": "every rule is always-on, so each arrives at session start (always_on)"},
   "agents": {"value": "~/.cursor/agents/<agent>.md"},
   "skills": {"value": "~/.cursor/skills/<skill>, which Cursor loads natively and every prompt reads by path"},
   "access": {
