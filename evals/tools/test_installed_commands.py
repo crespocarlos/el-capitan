@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every cataloged command runs the way an installed one does: through a symlink, from elsewhere.
 
-`install.sh` links each `kind: command` entry of `src/crew/tools.json` into `~/.agent/bin`, and
+`install.sh` links each command of `src/crew/tools.json` into `~/.agent/bin`, and
 callers run the link from whatever repository they are in. Each command therefore runs here through
 a symlink in a temporary bin directory, from a cwd outside this repository, with a throwaway HOME,
 with a read-only invocation from `READS` (`--help` is checked by `test_command_names.py`). A command
@@ -52,7 +52,7 @@ SAMPLE_DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n
 
 def catalog() -> list[dict]:
     data = json.loads((TOOLS / "tools.json").read_text(encoding="utf-8"))
-    return [entry for entry in data["tools"] if entry.get("kind") == "command"]
+    return data["tools"]
 
 
 def git(*args: str, cwd: Path) -> None:

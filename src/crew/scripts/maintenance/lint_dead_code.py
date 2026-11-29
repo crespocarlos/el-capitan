@@ -36,12 +36,12 @@ WIDTHS = {"name": 30, "verdict": 12, "other": 9}
 
 
 def tool_names(root: Path) -> list[str]:
-    """Every `kind: command` basename in the catalog, sorted."""
+    """Every command basename in the catalog, sorted."""
     try:
         data = json.loads((root / "src/crew/tools.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise ValueError(f"cannot read the catalog: {error}") from error
-    return sorted(str(entry["name"]) for entry in data.get("tools", []) if isinstance(entry, dict) and entry.get("kind") == "command" and entry.get("name"))
+    return sorted(str(entry["name"]) for entry in data.get("tools", []) if isinstance(entry, dict) and entry.get("name"))
 
 
 def sources(root: Path, patterns: tuple[str, ...]) -> list[Path]:

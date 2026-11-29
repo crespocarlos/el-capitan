@@ -655,6 +655,21 @@ def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tm
     check("a named ops tool and a recorded revision pass", check_crew_servers(tmp, {}) == [], check_crew_servers(tmp, {}))
 
 
+@pytest.mark.parametrize("catalog", [None, "{not json", '{"tools": "crew-ls.py"}'], ids=["missing", "unparsable", "tools not a list"])
+def test_doctor_fails_on_an_unreadable_catalog(tmp: Path, catalog: str | None) -> None:
+    """A checkout whose tools.json is missing or unparsable is a FAIL row naming the file, never zero commands."""
+    from crew.scripts.maintenance.doctor_checks import check_links
+
+    root = tmp / "checkout"
+    (root / "src" / "crew").mkdir(parents=True)
+    for name in (".claude", ".cursor"):
+        (root / name).symlink_to(PROJECT / name)
+    if catalog is not None:
+        (root / "src" / "crew" / "tools.json").write_text(catalog, encoding="utf-8")
+    fails = [line.text for line in check_links(tmp / "home", root) if line.level == "FAIL"]
+    check("the catalog failure names tools.json", any("src/crew/tools.json" in text for text in fails), fails)
+
+
 def test_doctor_shows_each_harness_installed_beside_tested_version(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """One row per harness; a WARN naming its fix only when a dotted installed version differs from the one tested live;
     an installed but never-tested harness is ok, and a CLI that fails reads `broken`, never `not found`."""

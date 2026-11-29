@@ -18,6 +18,7 @@ from crew.core.memory.memory_claude import remaining
 from crew.core.task.task_gc import shown as tilde
 from crew.harness import adapters, claude_code, harness_install
 from crew.lib.files import checkout
+from crew.scripts.maintenance.lint_catalog import installed_tool_names
 
 ROOT = checkout()
 SHOWN = 3
@@ -50,9 +51,12 @@ def links_under(directory: Path, depth: int) -> list[Path]:
 
 
 def check_links(home: Path, root: Path = ROOT) -> list[Line]:
-    """Every installed catalog command (all but `dev`) is linked into ~/.agent/bin to its venv launcher, no managed link broken."""
-    data = json.loads((root / "src" / "crew" / "tools.json").read_text(encoding="utf-8"))
-    commands = {e["name"]: home / ".agent" / "venv" / "bin" / e["name"] for e in data["tools"] if e.get("kind") == "command" and e.get("audience") != "dev"}
+    """Every catalog command is linked into ~/.agent/bin to its venv launcher, no managed link broken; an unreadable catalog fails."""
+    try:
+        names = installed_tool_names(root, strict=True)
+    except ValueError as error:
+        return [Line("FAIL", "links", str(error)), *check_config_links(home, root)]
+    commands = {name: home / ".agent" / "venv" / "bin" / name for name in sorted(names)}
     bin_dir = home / ".agent" / "bin"
     unlinked = [name for name in commands if not (bin_dir / name).is_symlink()]
     layout = install_blocks(root).LINKS
