@@ -5,20 +5,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crew.lib.output import DEFAULT_MAX_CHARS
-
-
-def add_normalize_parsers(commands) -> None:
-    """`normalize`: the candidate pipeline's gated write."""
-    normalize_parser = commands.add_parser("normalize")
-    normalize_parser.add_argument("input", type=Path)
-    normalize_parser.add_argument("--output", type=Path)
-    normalize_parser.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS, help="bound the printed JSON; --output is never truncated")
-    normalize_parser.add_argument("--lenient", action="store_true", help="skip the evidence gates")
-    normalize_parser.add_argument("--hunks", type=Path, help="hunks.json; emitted findings must cite real hunk ids")
-    normalize_parser.add_argument("--files", nargs="*", default=[], help="reviewed paths; evidence must point inside this set")
-    normalize_parser.add_argument("--pr", action="store_true", help="a PR review: a finding outside --files is capped at needs more info")
-
 
 def add_context_parsers(commands) -> None:
     """`spec-context`: the part of SPEC.md one persona's package carries."""

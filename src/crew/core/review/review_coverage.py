@@ -151,8 +151,7 @@ def strict_gates(review_dir: Path, mode: str, personas: list[str], owner: Path, 
     if layers_path.is_file():
         if not hunks_path.is_file():
             raise ValueError(f"{layers_path} has no sibling {HUNKS_FILE}; a layer map without a hunk index cannot be checked")
-        check_coverage(hunks_path, layers_path)
-        coverage_section = layer_coverage(read_json_object(layers_path, "layers")["layers"], findings)
+        coverage_section = layer_coverage(check_coverage(hunks_path, layers_path), findings)
     elif hunks_path.is_file():
         coverage_gap = f"{HUNKS_FILE} has no {LAYERS_FILE}: hunk coverage was not enforced, so no layer of this diff is proven to have been read"
     if hunks_path.is_file():

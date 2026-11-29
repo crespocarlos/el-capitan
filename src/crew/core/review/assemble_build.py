@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from crew.core.replies import Layer
 from crew.core.review.assemble_inputs import (
     CONSUMER_LENSES,
     PERSONAS,
@@ -30,6 +31,7 @@ from crew.core.review.assemble_inputs import (
     reading_map,
 )
 from crew.core.review.review_coverage import spec_for
+from crew.core.review.review_layers import read_layers
 from crew.core.review.review_parse import HUNK_HEADER
 from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.core.task.task_builder_report import capped
@@ -79,7 +81,6 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
     repo, prior = Path(config.repo or ".").resolve(), config.prior_review_dir
     spec = review_dir.parent.parent / "SPEC.md"  # the task's spec, when the review belongs to one
     claims = capped(text_of(Path(config.report)), CLAIMS_SHOWN) if config.report else []
-    layers = read_artifact(review_dir / "layers.json", "the layer map").get("layers") or [] if (review_dir / "layers.json").is_file() else None
     consumers = [excerpt(repo, *consumer) for consumer in config.consumers] if persona in CONSUMER_LENSES else []
     prompts = config.prompt_files if persona == "prompt-quality" else []
     guidance, narrowed.guidance = guidance_block(review_dir, persona, config)
@@ -87,7 +88,7 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
         Section("# Size gate", config.size_gate.rstrip() + "\n" if config.size_gate else ""),
         Section("## Builder's unverified claims (from REPORT.md)", "\n".join(claims) + "\n" if claims else ""),
         Section("## Spec", spec_for(persona, spec.read_text(encoding="utf-8")) + "\n" if spec.is_file() else ""),
-        Section("", reading_map(persona, layers) + "\n" if layers is not None else ""),
+        *reading_map(persona, layers_of(review_dir)),
         Section("# Repository guidance", guidance),
         Section("", prior_section(Path(prior)) if prior else ""),
         Section("# Consumers of the changed contracts (unchanged files)", "".join(consumers)),
@@ -246,12 +247,12 @@ def closure(seed: set[str], files: dict[str, str]) -> set[str]:
     return chosen
 
 
-def seed_files(persona: str, layers: list[dict], hunk_file: dict[str, str]) -> set[str]:
+def seed_files(persona: str, layers: list[Layer], hunk_file: dict[str, str]) -> set[str]:
     kinds = PRIMARY_KINDS[persona]
-    return {hunk_file[h] for layer in layers if layer.get("kind") in kinds for h in layer.get("hunks") or [] if h in hunk_file}
+    return {hunk_file[h] for layer in layers if layer.kind in kinds for h in layer.hunks if h in hunk_file}
 
 
-def plan(layers: list[dict], hunks_json: dict | None, diff: str, packaged: list[str]) -> tuple[dict[str, dict], str]:
+def plan(layers: list[Layer], hunks_json: dict | None, diff: str, packaged: list[str]) -> tuple[dict[str, dict], str]:
     """`({persona: {files, of, closure, paths}}, note)`; empty plan with a note when nothing is sliced."""
     files = split_diff(diff)
     hunks = (hunks_json or {}).get("hunks") or []
@@ -280,9 +281,10 @@ def slice_text(diff: str, paths: list[str]) -> str:
     return "".join(files[p] for p in files if p in set(paths))
 
 
-def layers_of(review_dir: Path) -> list[dict]:
+def layers_of(review_dir: Path) -> list[Layer] | None:
+    """The run's layer map, or None when it has none."""
     path = review_dir / "layers.json"
-    return (read_artifact(path, "the layer map").get("layers") or []) if path.is_file() else []
+    return read_layers(path) if path.is_file() else None
 
 
 def source_package(persona: str, review_dir: Path, config: RunConfig, shared: str) -> tuple[str, Narrowed]:
@@ -302,7 +304,7 @@ def assemble_run(review_dir: Path, config: RunConfig, hunks_json: dict | None) -
     packaged, skipped = decide(PERSONAS, diff, config)
     sliced, note = ({}, "")
     if config.slice:
-        sliced, note = plan(layers_of(review_dir), hunks_json, diff, packaged)
+        sliced, note = plan(layers_of(review_dir) or [], hunks_json, diff, packaged)
     head = common(review_dir, config)
     assembled = []
     for persona in packaged:

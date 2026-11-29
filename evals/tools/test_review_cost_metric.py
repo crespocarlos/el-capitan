@@ -77,8 +77,10 @@ def test_the_recorded_numbers_are_the_files_they_come_from(tmp: Path) -> None:
 def test_a_run_with_a_layer_map_records_mapped_one(tmp: Path) -> None:
     """The flag reports whether a map existed, which is the fact a later comparison needs."""
     directory = task(tmp, {"adversarial": "COMMON HEAD\nA\n", "architecture": "COMMON HEAD\nB\n"})
-    (directory / "layers.json").write_text(json.dumps({"layers": []}), encoding="utf-8")
-    persist(directory, lenient=True)
+    (directory / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}]}), encoding="utf-8")
+    layer = {"id": "L1", "kind": "core", "title": "L1", "explainer": "why", "review_focus": "- verify", "hunks": ["h1"]}
+    (directory / "layers.json").write_text(json.dumps({"layers": [layer]}), encoding="utf-8")
+    persist(directory)
     line = metric_lines(tmp / "task")[0]
     assert line["mapped"] == "1", line
     # A package set that really does share a head records its length, not more and not less.

@@ -14,25 +14,18 @@ Three gaps this suite pins, all from one measured PR review:
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
-from cli_runner import run as cli
 from task_fixture import ANSWERED
 
-from crew.core.review.review_findings import read_findings
+from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
 from crew.core.review.review_pr_plan import review_comments
 from crew.core.review.review_report import Persist, Persisted, persist_review
 from crew.lib.errors import ToolError
 
-TOOL =Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_findings.py"
 HEAD = "0123456789abcdef0123456789abcdef01234567"
-
-
-def run(*args: str) -> subprocess.CompletedProcess:
-    return cli(TOOL, *args)
 
 
 def pr_persist(directory: Path, report: Path) -> Persisted:
@@ -135,10 +128,7 @@ def test_a_carried_suggestion_survives_a_merge(tmp: Path) -> None:
     }
     directory = review_dir(tmp, [])
     (directory / "consolidation.json").write_text(json.dumps(body))
-    result = run("normalize", str(directory / "consolidation.json"),
-                 "--output", str(directory / "merged.json"), "--lenient")
-    assert result.returncode == 0, result.stderr
-    merged = json.loads((directory / "merged.json").read_text())
+    merged = normalize_findings(read_findings(directory / "consolidation.json"), []).to_json()
     kept = [f for f in merged["findings"] if f.get("suggestion")]
     assert kept and kept[0]["suggestion"] == "const first = rows[0] ?? null;", merged
 
@@ -208,14 +198,14 @@ def test_dropped_findings_are_recorded_not_lost(tmp: Path) -> None:
 def test_dispatch_writes_the_layer_map_and_refuses_a_hunk_left_out(tmp: Path) -> None:
     """The layer map is the reply's crew-reply block (`test_capture_all_agents.py` covers a missing or malformed one)."""
     (tmp / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}, {"id": "h2"}]}))
-    layer = {"id": "a", "kind": "core", "title": "t", "explainer": "e", "reviewFocus": "- f", "hunks": ["h1", "h2"], "hunkNotes": {"h2": "the fix"}}
+    layer = {"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "- f", "hunks": ["h1", "h2"], "hunk_notes": {"h2": "the fix"}}
     (tmp / "layers.out.md").write_text(f"Here is the map.\n\n```crew-reply\n{json.dumps({'layers': [layer]})}\n```\n")
     write_map(tmp)
-    assert json.loads((tmp / "layers.json").read_text())["layers"][0]["hunkNotes"] == {"h2": "the fix"}
-    (tmp / "layers.out.md").write_text(f"```crew-reply\n{json.dumps({'layers': [{**layer, 'hunks': ['h1'], 'hunkNotes': {}}]})}\n```\n")
+    assert json.loads((tmp / "layers.json").read_text())["layers"][0]["hunk_notes"] == {"h2": "the fix"}
+    (tmp / "layers.out.md").write_text(f"```crew-reply\n{json.dumps({'layers': [{**layer, 'hunks': ['h1'], 'hunk_notes': {}}]})}\n```\n")
     with pytest.raises(ValueError, match="h2"):
         write_map(tmp)
-    assert json.loads((tmp / "layers.json").read_text())["layers"][0]["hunkNotes"] == {"h2": "the fix"}, "a refused map leaves the earlier one"
+    assert json.loads((tmp / "layers.json").read_text())["layers"][0]["hunk_notes"] == {"h2": "the fix"}, "a refused map leaves the earlier one"
     (tmp / "layers.out.md").unlink()
     write_map(tmp)  # no reply, a map already written: nothing to do
     (tmp / "layers.json").unlink()

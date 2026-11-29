@@ -16,7 +16,7 @@ from cli_runner import launcher
 from cli_runner import run as cli
 from harness_hook import run as hook
 
-from crew.core.review.review_findings import read_findings
+from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_layers import check_coverage
 from crew.core.review.review_render import Saver, saved_persona, store_reply
 from crew.core.review.review_report import Persist, Persisted, persist_review
@@ -41,6 +41,23 @@ def refused(review_dir: Path, report: Path, findings: Path | str | None = None, 
     return str(error.value)
 
 
+def normalized(source: Path, files: list[str] | None = None, hunks: Path | None = None, pr: bool = False) -> dict:
+    """`normalize_findings` over a candidates file, as the JSON `review-finish` writes to `consolidation.json`."""
+    return normalize_findings(read_findings(source), files or [], hunks, pr).to_json()
+
+
+def normalize_refused(source: Path, **flags: object) -> str:
+    """The reason `normalize_findings` refuses."""
+    with pytest.raises(ValueError) as error:
+        normalized(source, **flags)  # type: ignore[arg-type]
+    return str(error.value)
+
+
+def consolidate_to(source: Path, output: Path, hunks: Path | None = None) -> None:
+    """`consolidation.json` from a candidates file, the step `review-finish` takes before rendering."""
+    output.write_text(json.dumps(normalized(source, hunks=hunks), indent=2, sort_keys=True) + "\n")
+
+
 def verb(*args: str) -> subprocess.CompletedProcess:
     """One `crew-tool.py` verb: `review-finish`, `review-record-outcome`."""
     return cli(TOOL.with_name("crew_tool.py"), *args)
@@ -62,13 +79,16 @@ def no_findings(tmp: Path) -> str:
     return str(path)
 
 
+LAYER = {"id": "L1", "kind": "core", "title": "L1", "explainer": "why", "review_focus": "- verify"}
+
+
 def write_map(tmp: Path, known: list[str], mapping: list) -> tuple[Path, Path]:
     """Write a hunk index and a layer map, so coverage can be exercised without a real diff."""
     hunks = tmp / "hunks.json"
     hunks.write_text(json.dumps({"files": [], "hunks": [{"id": hunk_id} for hunk_id in known]}))
     layers = tmp / "layers.json"
     layers.write_text(json.dumps({"layers": [
-        {"id": f"L{index}", "explainer": "why", "reviewFocus": "- verify", "hunks": assigned}
+        {**LAYER, "id": f"L{index}", "title": f"L{index}", "hunks": assigned}
         for index, assigned in enumerate(mapping, 1)
     ]}))
     return hunks, layers
@@ -80,9 +100,7 @@ def test_normalize_canonicalizes_and_merges_duplicate_personas(tmp: Path) -> Non
         {"title": "Missing null guard", "label": "Blocking", "file": "a.ts", "persona": "Reviewer-Adversarial"},
         {"title": "  missing NULL   guard ", "label": "blocking", "file": "a.ts", "persona": "Code Quality"},
     ]))
-    result = run("normalize", str(source))
-    assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
+    payload = normalized(source)
     assert len(payload["findings"]) == 1
     assert payload["findings"][0]["persona"] == ["adversarial", "code-quality"]
     assert len(payload["duplicates"]) == 1
@@ -103,9 +121,7 @@ def test_normalize_keeps_the_excerpt_and_comment_a_second_lens_supplied(tmp: Pat
          "validation": "read the same call site",
          "comment": "Could this read hit a row with no data?"},
     ]))
-    result = run("normalize", str(source))
-    assert result.returncode == 0, result.stderr
-    merged = json.loads(result.stdout)["findings"][0]
+    merged = normalized(source)["findings"][0]
     assert merged["excerpt"].startswith("const value"), merged
     assert merged["comment"] == "Could this read hit a row with no data?", merged
     assert merged["persona"] == ["adversarial", "code-quality"], merged
@@ -114,9 +130,7 @@ def test_normalize_keeps_the_excerpt_and_comment_a_second_lens_supplied(tmp: Pat
 def test_normalize_rejects_unknown_persona(tmp: Path) -> None:
     source = tmp / "bad.json"
     source.write_text(json.dumps([{"title": "x", "label": "nit", "persona": "nobody"}]))
-    result = run("normalize", str(source))
-    assert result.returncode == 2
-    assert "unknown persona" in result.stderr
+    assert "unknown persona" in normalize_refused(source)
 
 
 def test_normalize_rejects_an_empty_persona_list(tmp: Path) -> None:
@@ -130,11 +144,10 @@ def test_normalize_rejects_an_empty_persona_list(tmp: Path) -> None:
     source.write_text(json.dumps([
         {"title": "x", "label": "nit", "persona": [], "kind": "other", "confidence": 3,
          "disposition": "patch"}]))
-    result = run("normalize", str(source))
-    assert result.returncode == 2 and "names no persona" in result.stderr, result.stderr
+    assert "names no persona" in normalize_refused(source)
     source.write_text(json.dumps([
         {"title": "x", "label": "nit", "kind": "other", "confidence": 3, "disposition": "patch"}]))
-    assert run("normalize", str(source)).returncode == 0, "an absent key is still readable"
+    assert normalized(source)["findings"], "an absent key is still readable"
 
 
 def test_persist_writes_both_reports_and_appends_deferred(tmp: Path) -> None:
@@ -176,45 +189,39 @@ def test_persist_rejects_unexpected_review_dir(tmp: Path) -> None:
 
 
 def test_normalize_requires_verified_evidence_by_default(tmp: Path) -> None:
-    """The gates are the default; `--lenient` is the documented escape."""
+    """The evidence gates hold on every call."""
     source = tmp / "c.json"
     base = {"title": "t", "label": "attention", "file": "a.ts", "disposition": "patch",
             "kind": "correctness", "confidence": 3}
     source.write_text(json.dumps([base]))
-    assert run("normalize", str(source)).returncode == 2
-    assert run("normalize", str(source), "--lenient").returncode == 0
+    normalize_refused(source)
     source.write_text(json.dumps([{**base, "verified": True, "evidence": "a.ts:3",
                                    "validation": "read a.ts:1-9; the guard is absent"}]))
-    assert run("normalize", str(source)).returncode == 0
+    normalized(source)
     # `verified: true` claims a second read; the gate requires its conclusion too, so a bare
     # boolean cannot pass as evidence of one.
     source.write_text(json.dumps([{**base, "verified": True, "evidence": "a.ts:3"}]))
-    gated = run("normalize", str(source))
-    assert gated.returncode == 2 and "validation sentence" in gated.stderr
-    # `--lenient` still normalizes, because older artifacts have no such field.
-    assert run("normalize", str(source), "--lenient").returncode == 0
+    assert "validation sentence" in normalize_refused(source)
     for evidence in (True, {}, "verified elsewhere", "a.ts"):
         source.write_text(json.dumps([{**base, "verified": True, "evidence": evidence,
                                        "validation": "read it"}]))
-        assert run("normalize", str(source)).returncode == 2
+        normalize_refused(source)
     source.write_text(json.dumps([{**base, "verified": True, "evidence": "a.ts:3@abc1234",
                                    "validation": "read it at the PR head"}]))
     # A PR-head finding cannot be re-read from the checkout, so the record must carry the lines it
     # verified: `path:line@sha` alone needs the network and a session that still has access.
-    head_gated = run("normalize", str(source))
-    assert head_gated.returncode == 2 and "records no excerpt" in head_gated.stderr, head_gated.stderr
+    assert "records no excerpt" in normalize_refused(source)
     source.write_text(json.dumps([{**base, "verified": True, "evidence": "a.ts:3@abc1234",
                                    "validation": "read it at the PR head",
                                    "excerpt": "const guard = false;"}]))
-    assert run("normalize", str(source)).returncode == 0
+    normalized(source)
     # A working-tree finding is re-readable from the checkout, so it needs no stored copy.
     source.write_text(json.dumps([{**base, "verified": True, "evidence": "a.ts:3",
                                    "validation": "read a.ts:1-9"}]))
-    assert run("normalize", str(source)).returncode == 0
+    normalized(source)
     many = [{**base, "title": f"t{i}", "label": "nit"} for i in range(8)]
     source.write_text(json.dumps(many))
-    result = run("normalize", str(source))
-    assert result.returncode == 2 and "cap" in result.stderr
+    assert "cap" in normalize_refused(source)
 
 
 def test_normalize_caps_nits_separately_from_total(tmp: Path) -> None:
@@ -222,31 +229,29 @@ def test_normalize_caps_nits_separately_from_total(tmp: Path) -> None:
     ok = {"verified": True, "evidence": "a.ts:3", "file": "a.ts", "disposition": "patch",
           "validation": "read a.ts:1-9", "kind": "correctness", "confidence": 3}
 
-    def write(items: list[dict]) -> subprocess.CompletedProcess:
+    def write(items: list[dict]) -> Path:
         source.write_text(json.dumps(items))
-        return run("normalize", str(source))
+        return source
 
     # Nits are capped on their own: even one nit over budget fails while the severity findings are
     # far under their cap. This is the regression the tiering exists to prevent, so polish cannot
     # evict severity.
-    result = write([{**ok, "title": "only", "label": "blocking"}]
-                   + [{**ok, "title": f"nit {i}", "label": "nit"} for i in range(5)])
-    assert result.returncode == 2 and "cap of 4" in result.stderr
+    assert "cap of 4" in normalize_refused(write([{**ok, "title": "only", "label": "blocking"}]
+                                                 + [{**ok, "title": f"nit {i}", "label": "nit"} for i in range(5)]))
 
     # The budgets are independent, so both maxima can be reached at once: 12 severity findings plus
     # the 4-nits allowance, which is also the largest nit count any recorded review emitted.
     full = [{**ok, "title": f"a {i}", "label": "attention"} for i in range(12)]
     full += [{**ok, "title": f"nit {i}", "label": "nit"} for i in range(4)]
-    assert write(full).returncode == 0
+    normalized(write(full))
 
     # One more severity finding exceeds the non-nit cap, and the message names the constant so the
     # cap and this test cannot drift apart silently.
-    result = write(full + [{**ok, "title": "a 12", "label": "attention"}])
-    assert result.returncode == 2 and "cap of 12" in result.stderr
+    assert "cap of 12" in normalize_refused(write(full + [{**ok, "title": "a 12", "label": "attention"}]))
 
     # Dropping a nit to make room for a severity finding is accepted: the nit budget bounds polish,
     # never severity.
-    assert write(full[:12] + full[13:]).returncode == 0
+    normalized(write(full[:12] + full[13:]))
 
 
 def test_persist_strict_allows_a_nit_with_no_evidence(tmp: Path) -> None:
@@ -269,10 +274,9 @@ def test_persist_strict_allows_a_nit_with_no_evidence(tmp: Path) -> None:
          "confidence": 5},
     ]))
     # `persist` prints no per-finding output and writes no findings file, so retention is proved at
-    # `normalize`, which is the stage that hands `persist` its list.
+    # `review-finish` (`normalize_findings`), which is the stage that hands `persist` its list.
     consolidated = tmp / "consolidation.json"
-    normalized = run("normalize", str(findings), "--output", str(consolidated))
-    assert normalized.returncode == 0, normalized.stderr
+    consolidate_to(findings, consolidated)
     assert [f["title"] for f in json.loads(consolidated.read_text())["findings"]] == ["An unanchored nit"]
     persist(review_dir, report, consolidated, mode="changes", files=["a.ts"], personas=["adversarial"])
     assert (review_dir / "REVIEW.md").is_file()
@@ -400,7 +404,7 @@ def test_persist_spec_mode_keeps_code_review(tmp: Path) -> None:
 
 
 def test_coverage_accepts_a_fully_mapped_diff(tmp: Path) -> None:
-    assert check_coverage(*write_map(tmp, ["h1", "h2", "h3"], [["h1", "h2"], ["h3"]])) == {"hunks": 3, "layers": 2}
+    assert [layer.hunks for layer in check_coverage(*write_map(tmp, ["h1", "h2", "h3"], [["h1", "h2"], ["h3"]]))] == [["h1", "h2"], ["h3"]]
 
 
 def test_coverage_rejects_missing_duplicated_and_unknown_hunks(tmp: Path) -> None:
@@ -416,7 +420,7 @@ def test_coverage_rejects_missing_duplicated_and_unknown_hunks(tmp: Path) -> Non
         "unknown": [[["h1", "h2", "h3", "h9"]], "unknown hunk"],
         "empty layer": [[["h1", "h2", "h3"], []], "non-empty"],
         "no layers": [[], "non-empty"],
-        "non-string id": [[["h1", ["h2"], "h3"]], "non-string id"],
+        "non-string id": [[["h1", ["h2"], "h3"]], r"hunks\[1\] must be a str"],
     }
     for mapping, needle in cases.values():
         with pytest.raises(ValueError, match=needle):
@@ -431,10 +435,8 @@ def test_coverage_rejects_non_object_hunk_entries_and_malformed_notes(tmp: Path)
     with pytest.raises(ValueError, match="every hunk must be an object"):
         check_coverage(hunks, layers)
     hunks.write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}]}))
-    layers.write_text(json.dumps({"layers": [{
-        "id": "L1", "explainer": "why", "reviewFocus": "- verify", "hunks": ["h1"], "hunkNotes": []
-    }]}))
-    with pytest.raises(ValueError, match="hunkNotes must be an object"):
+    layers.write_text(json.dumps({"layers": [{**LAYER, "hunks": ["h1"], "hunk_notes": []}]}))
+    with pytest.raises(ValueError, match="hunk_notes must be an object"):
         check_coverage(hunks, layers)
 
 
@@ -450,7 +452,7 @@ def test_persist_strict_runs_coverage_only_when_layers_exist(tmp: Path) -> None:
     persist(*args, personas=["adversarial"])
     (review_dir / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}]}))
     (review_dir / "layers.json").write_text(
-        json.dumps({"layers": [{"id": "L1", "explainer": "why", "reviewFocus": "- verify", "hunks": ["h1"]}]}))
+        json.dumps({"layers": [{**LAYER, "hunks": ["h1"]}]}))
     persist(*args, personas=["adversarial"])
     # An unmapped hunk must block persistence, not warn.
     (review_dir / "hunks.json").write_text(
@@ -459,8 +461,6 @@ def test_persist_strict_runs_coverage_only_when_layers_exist(tmp: Path) -> None:
     # A layer map without an index cannot be checked at all.
     (review_dir / "hunks.json").unlink()
     assert "hunk index" in refused(*args, personas=["adversarial"])
-    # A stray map is ignored when the caller opts out.
-    persist(*args, personas=["adversarial"], lenient=True)
     # A hunk index with no map means the pre-pass failed: persist, but say coverage was skipped.
     (review_dir / "layers.json").unlink()
     (review_dir / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}]}))
@@ -477,20 +477,22 @@ def test_normalize_strict_requires_real_hunk_ids_on_emitted_findings(tmp: Path) 
             "verified": True, "evidence": "a.ts:3", "validation": "read a.ts:1-9",
             "kind": "correctness", "confidence": 4}
     cases = [
-        ({**base, "hunks": ["h2"]}, 0, ""),
-        (base, 2, "cites no hunk"),
-        ({**base, "hunks": ["h9"]}, 2, "unknown hunk"),
-        ({**base, "hunks": "h1"}, 2, "list of hunk ids"),
-        ({**base, "label": "nit"}, 0, ""),
-        ({**base, "disposition": "defer"}, 0, ""),
+        ({**base, "hunks": ["h2"]}, None),
+        (base, "cites no hunk"),
+        ({**base, "hunks": ["h9"]}, "unknown hunk"),
+        ({**base, "hunks": "h1"}, "list of hunk ids"),
+        ({**base, "label": "nit"}, None),
+        ({**base, "disposition": "defer"}, None),
     ]
-    for finding, code, message in cases:
+    for finding, message in cases:
         source.write_text(json.dumps([finding]))
-        result = run("normalize", str(source), "--hunks", str(hunks))
-        assert result.returncode == code and message in result.stderr, (finding, result.stderr)
+        if message is None:
+            normalized(source, hunks=hunks)
+        else:
+            assert message in normalize_refused(source, hunks=hunks), finding
     # Without an index there is nothing to check against, so unanchored findings still pass.
     source.write_text(json.dumps([base]))
-    assert run("normalize", str(source)).returncode == 0
+    normalized(source)
 
 
 def test_normalize_strict_merges_duplicate_hunks_and_validates_each_candidate(tmp: Path) -> None:
@@ -503,16 +505,13 @@ def test_normalize_strict_merges_duplicate_hunks_and_validates_each_candidate(tm
         {**base, "hunks": ["h1"]},
         {**base, "persona": ["code-quality"], "hunks": ["h2", "h1"]},
     ]))
-    result = run("normalize", str(source), "--hunks", str(hunks))
-    assert result.returncode == 0, result.stderr
-    normalized = json.loads(result.stdout)
-    assert normalized["findings"][0]["hunks"] == ["h1", "h2"]
-    assert normalized["findings"][0]["persona"] == ["adversarial", "code-quality"]
+    merged = normalized(source, hunks=hunks)["findings"][0]
+    assert merged["hunks"] == ["h1", "h2"]
+    assert merged["persona"] == ["adversarial", "code-quality"]
 
     # Validation happens before deduplication, so a malformed duplicate cannot disappear.
     source.write_text(json.dumps([{**base, "hunks": ["h1"]}, {**base, "hunks": "h2"}]))
-    malformed = run("normalize", str(source), "--hunks", str(hunks))
-    assert malformed.returncode == 2 and "list of hunk ids" in malformed.stderr, malformed.stderr
+    assert "list of hunk ids" in normalize_refused(source, hunks=hunks)
 
 
 def test_persist_strict_appends_coverage_by_layer(tmp: Path) -> None:
@@ -523,8 +522,8 @@ def test_persist_strict_appends_coverage_by_layer(tmp: Path) -> None:
     (review_dir / "hunks.json").write_text(
         json.dumps({"files": [], "hunks": [{"id": "h1"}, {"id": "h2"}]}))
     (review_dir / "layers.json").write_text(json.dumps({"layers": [
-        {"id": "L1", "title": "Contract", "explainer": "why", "reviewFocus": "- verify", "hunks": ["h1"]},
-        {"id": "L2", "explainer": "why", "reviewFocus": "- verify", "hunks": ["h2"]},
+        {**LAYER, "title": "Contract", "hunks": ["h1"]},
+        {**LAYER, "id": "L2", "title": "L2", "hunks": ["h2"]},
     ]}))
     report = tmp / "report.md"
     report.write_text("## Review: changes\n\n1. [attention · 4] **`a.ts:3`** — Guard missing\n"
@@ -554,15 +553,18 @@ def test_persist_strict_appends_coverage_by_layer(tmp: Path) -> None:
 
 
 def test_coverage_checks_each_layer_shape(tmp: Path) -> None:
-    """At most eight layers, a reviewFocus on each, and a hunk note only for the layer's own hunk."""
+    """At most eight layers, a review_focus on each, unique ids, and a hunk note only for the layer's own hunk."""
     known = [f"h{index}" for index in range(1, 10)]
     hunks, _ = write_map(tmp, known, [known])
-    layer = {"id": "L1", "explainer": "why", "reviewFocus": "- verify", "hunks": known}
+    layer = {**LAYER, "hunks": known}
     cases = (
         ([{**layer, "id": f"L{i}", "hunks": [hunk]} for i, hunk in enumerate(known, 1)], "exceeds the maximum of 8"),
-        ([{key: value for key, value in layer.items() if key != "reviewFocus"}], "reviewFocus is missing"),
-        ([{**layer, "hunks": known[:1]}, {**layer, "id": "L2", "hunks": known[1:], "hunkNotes": {"h1": "note"}}], "not in its hunks"),
-        ([{**layer, "hunkNotes": {"h2": "note"}}], None),
+        ([{key: value for key, value in layer.items() if key != "review_focus"}], "review_focus is missing"),
+        ([{**layer, "hunks": known[:1]}, {**layer, "hunks": known[1:]}], "'L1' is duplicated"),
+        ([{**layer, "hunks": known[:1]}, {**layer, "id": "L2", "hunks": known[1:], "hunk_notes": {"h1": "note"}}], "not in its hunks"),
+        ([{**layer, "hunk_notes": {"h2": "note"}}], None),
+        # an outdated reviewer-layers agent's key: the refusal names the upgrade, not only the field
+        ([{**layer, "reviewFocus": "- verify"}], "no field 'reviewFocus'.*predates this version: run install.sh"),
     )
     layers = tmp / "shaped.json"
     for mapping, needle in cases:
@@ -715,34 +717,29 @@ def test_kind_is_required_at_normalize_validated_and_normalized(tmp: Path) -> No
     """The `kind` field's rules, and the requirement the 2026-11-22 measurement added.
 
     Absence was legal because every recorded review predates the field; measured, that exemption
-    cost the whole axis — 713 of 719 findings carried no `kind`. It is now required, `--lenient`
-    is how a legacy artifact is re-read, padding and case are normalized rather than rejected, a
+    cost the whole axis — 713 of 719 findings carried no `kind`. It is now required, padding and
+    case are normalized rather than rejected, a
     typo is refused with the vocabulary named, and `kind` stays out of the fingerprint so
     re-classifying a finding cannot create a second one.
     """
     source = tmp / "c.json"
     base = {"title": "t", "label": "nit", "file": "a.ts", "disposition": "patch", "confidence": 5}
 
-    def normalize(payload: list[dict], *flags: str) -> subprocess.CompletedProcess:
+    def write(payload: list[dict]) -> Path:
         source.write_text(json.dumps(payload))
-        return run("normalize", str(source), *flags)
+        return source
 
-    missing = normalize([base])
-    assert missing.returncode == 2, "an absent kind is no longer legal"
-    assert "has no kind" in missing.stderr
+    missing = normalize_refused(write([base]))
+    assert "has no kind" in missing, "an absent kind is no longer legal"
     from crew.core.review.review_vocabulary import KINDS
 
     for value in sorted(KINDS):
-        assert value in missing.stderr, f"the rejection must name {value}: {missing.stderr}"
-    assert normalize([base], "--lenient").returncode == 0, "a legacy artifact stays readable"
-    padded = normalize([{**base, "kind": "  Security "}])
-    assert padded.returncode == 0
-    assert json.loads(padded.stdout)["findings"][0]["kind"] == "security"
-    typo = normalize([{**base, "kind": "securty"}])
-    assert typo.returncode == 2 and "invalid kind" in typo.stderr
+        assert value in missing, f"the rejection must name {value}: {missing}"
+    assert normalized(write([{**base, "kind": "  Security "}]))["findings"][0]["kind"] == "security"
+    assert "invalid kind" in normalize_refused(write([{**base, "kind": "securty"}]))
     # Identity is the defect, not its classification: same file, label and title means one finding.
-    plain = json.loads(normalize([{**base, "kind": "other"}]).stdout)["findings"][0]["fingerprint"]
-    classified = json.loads(normalize([{**base, "kind": "security"}]).stdout)["findings"][0]["fingerprint"]
+    plain = normalized(write([{**base, "kind": "other"}]))["findings"][0]["fingerprint"]
+    classified = normalized(write([{**base, "kind": "security"}]))["findings"][0]["fingerprint"]
     assert plain == classified
 
 
@@ -998,9 +995,7 @@ def test_consolidate_groups_overlap_only_and_never_rewrites_a_label(tmp: Path) -
     apart, done = consolidate_raw(tmp / "apart", [candidate("One", 3), candidate("Two", 13)])
     assert done.returncode == 0 and json.loads((apart / "candidates.json").read_text())["groups"] == [], \
         "two distinct defects 10 lines apart stay two findings"
-    normalized = run("normalize", str(review_dir / "candidates.json"), "--hunks", str(review_dir / "hunks.json"),
-                     "--output", str(review_dir / "consolidation.json"))
-    assert normalized.returncode == 0, normalized.stderr
+    consolidate_to(review_dir / "candidates.json", review_dir / "consolidation.json", review_dir / "hunks.json")
 
 
 def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
@@ -1013,7 +1008,7 @@ def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
     review_dir, done = consolidate_raw(tmp / "review", rows)
     assert done.returncode == 0, done.stderr
     consolidation = review_dir / "consolidation.json"
-    assert run("normalize", str(review_dir / "candidates.json"), "--output", str(consolidation)).returncode == 0
+    consolidate_to(review_dir / "candidates.json", consolidation)
     render(review_dir)
     text = (review_dir / "report.md").read_text()
     assert "merged 1 duplicates" in text and "originals:" in text and "Guard absent on empty row" in text, text
@@ -1035,7 +1030,7 @@ def test_two_groups_with_one_title_keep_their_own_originals(tmp: Path) -> None:
     review_dir, done = consolidate_raw(tmp / "review", rows)
     assert done.returncode == 0, done.stderr
     assert len(json.loads((review_dir / "candidates.json").read_text())["groups"]) == 2
-    assert run("normalize", str(review_dir / "candidates.json"), "--output", str(review_dir / "consolidation.json")).returncode == 0
+    consolidate_to(review_dir / "candidates.json", review_dir / "consolidation.json")
     assert render(review_dir) == 0
     text = (review_dir / "report.md").read_text()
     first, second = text.split("\n2. ")
@@ -1079,20 +1074,18 @@ def test_a_finding_outside_the_diff_is_kept_never_refused(tmp: Path) -> None:
     mode (read locally, not at the head), is capped at needs more info; a hand-set marker inside the set is cleared."""
     source = tmp / "c.json"
 
-    def normalized(finding: dict, *flags: str) -> dict:
+    def one(finding: dict, pr: bool = False) -> dict:
         source.write_text(json.dumps([finding]))
-        done = run("normalize", str(source), "--files", "a.ts", *flags)
-        assert done.returncode == 0, done.stderr
-        return json.loads(done.stdout)["findings"][0]
+        return normalized(source, files=["a.ts"], pr=pr)["findings"][0]
 
     doc = {**candidate("Stale caller", 1, "attention"), "file": "caller.ts", "evidence": "caller.ts:1"}
-    kept = normalized(doc)
+    kept = one(doc)
     assert kept["outside_diff"] is True and kept["label"] == "attention", kept
-    assert normalized({**doc, "label": "blocking"})["label"] == "needs more info"
-    assert normalized({**doc, "label": "blocking", "line_read": True})["label"] == "blocking"
-    capped = normalized(doc, "--pr")
+    assert one({**doc, "label": "blocking"})["label"] == "needs more info"
+    assert one({**doc, "label": "blocking", "line_read": True})["label"] == "blocking"
+    capped = one(doc, pr=True)
     assert capped["label"] == "needs more info" and "not the PR head" in capped["reason"], capped
-    assert not normalized({**candidate("Inside", 1, "attention"), "outside_diff": True}).get("outside_diff")
+    assert not one({**candidate("Inside", 1, "attention"), "outside_diff": True}).get("outside_diff")
 
 
 def test_persist_needs_findings_outside_pr_mode(tmp: Path) -> None:
@@ -1126,15 +1119,12 @@ def gated_persist(tmp: Path, mode: str, files: tuple[str, ...] = (), **overrides
     return (review_dir, report, candidate_file(tmp, **overrides)), {"mode": mode, "personas": ["adversarial"], "files": list(files)}
 
 
-def test_persist_applies_the_gates_without_a_flag_and_lenient_is_the_escape(tmp: Path) -> None:
-    """The enforced call is the default, in every mode, and a gated run writes nothing."""
+def test_persist_applies_the_gates_in_every_mode(tmp: Path) -> None:
+    """The gates hold in every mode, and a gated run writes nothing."""
     for mode, files in (("changes", ("a.ts",)), ("spec", ())):
         args, given = gated_persist(tmp / mode, mode, files, validation=None)
         assert "records no validation sentence" in refused(*args, **given), mode
         assert not (args[0] / "REVIEW.md").exists() and not (tmp / mode / "task" / "REVIEW.spec.md").exists()
-    args, given = gated_persist(tmp / "lenient", "changes", ("a.ts",), validation=None)
-    persist(*args, **given, lenient=True)
-    assert (args[0] / "REVIEW.md").is_file()
 
 
 def test_kind_is_required_at_persist_and_names_every_value(tmp: Path) -> None:
@@ -1143,7 +1133,6 @@ def test_kind_is_required_at_persist_and_names_every_value(tmp: Path) -> None:
     for value in ("has no kind", "security", "correctness", "reliability", "documentation", "testing", "other"):
         assert value in reason, f"the rejection must name {value}: {reason}"
     assert not (args[0] / "REVIEW.md").exists()
-    persist(*args, **given, lenient=True)
 
 
 def outcome_dir(tmp: Path) -> Path:
@@ -1197,28 +1186,24 @@ def test_a_relative_review_dir_attributes_to_its_own_review(tmp: Path) -> None:
     assert payload["recorded"] == 1 and payload["fingerprints"] == ["aaa111"], payload
 
 
-def probe_normalize(tmp: Path, **overrides: object) -> subprocess.CompletedProcess:
-    return run("normalize", str(candidate_file(tmp, **overrides)))
-
-
 def test_a_probe_moves_a_score_only_with_its_evidence(tmp: Path) -> None:
     """A confirming probe may raise a score; only a refuting probe may lower one, and only off a request."""
-    raised = probe_normalize(tmp, confidence_from=2, probe="confirmed", validation="ran `node --test g.js`; it fails without the guard")
-    assert raised.returncode == 0 and json.loads(raised.stdout)["findings"][0]["probe"] == "confirmed", raised.stderr
+    raised = normalized(candidate_file(tmp, confidence_from=2, probe="confirmed", validation="ran `node --test g.js`; it fails without the guard"))
+    assert raised["findings"][0]["probe"] == "confirmed"
     asking = {"label": "needs more info", "disposition": "decide", "verified": None, "evidence": None}
-    lowered = probe_normalize(tmp, **asking, confidence=1, confidence_from=4, probe="refuted", validation="ran `pytest`; the guard fires first")
-    assert lowered.returncode == 0 and json.loads(lowered.stdout)["findings"][0]["confidence"] == 1, lowered.stderr
-    unmeasured = probe_normalize(tmp, **{**asking, "verified": True, "evidence": "a.ts:3"}, confidence=2, confidence_from=4,
-                                 validation="read a.ts:1-9 again; the guard is there")
-    assert unmeasured.returncode == 2 and "only ever moves up" in unmeasured.stderr and "refuted" in unmeasured.stderr, unmeasured.stderr
-    request = probe_normalize(tmp, confidence=2, confidence_from=3, probe="refuted", validation="ran `pytest`; the loop fires once")
-    assert request.returncode == 2 and "refuted request is not a request" in request.stderr and "needs more info" in request.stderr, request.stderr
+    lowered = normalized(candidate_file(tmp, **asking, confidence=1, confidence_from=4, probe="refuted", validation="ran `pytest`; the guard fires first"))
+    assert lowered["findings"][0]["confidence"] == 1
+    unmeasured = normalize_refused(candidate_file(tmp, **{**asking, "verified": True, "evidence": "a.ts:3"}, confidence=2, confidence_from=4,
+                                                  validation="read a.ts:1-9 again; the guard is there"))
+    assert "only ever moves up" in unmeasured and "refuted" in unmeasured, unmeasured
+    request = normalize_refused(candidate_file(tmp, confidence=2, confidence_from=3, probe="refuted", validation="ran `pytest`; the loop fires once"))
+    assert "refuted request is not a request" in request and "needs more info" in request, request
     for bad in ("refutes", "", 7):
-        result = probe_normalize(tmp, probe=bad)
-        assert result.returncode == 2 and "invalid probe" in result.stderr and "confirmed, inconclusive, refuted" in result.stderr, (bad, result.stderr)
+        reason = normalize_refused(candidate_file(tmp, probe=bad))
+        assert "invalid probe" in reason and "confirmed, inconclusive, refuted" in reason, (bad, reason)
     bare = {"label": "nit", "probe": "refuted", "verified": None, "evidence": None}
-    assert "no validation sentence" in probe_normalize(tmp, **bare, validation=None).stderr
-    assert probe_normalize(tmp, **bare, validation="ran the probe; the guard fires once").returncode == 0
+    assert "no validation sentence" in normalize_refused(candidate_file(tmp, **bare, validation=None))
+    normalized(candidate_file(tmp, **bare, validation="ran the probe; the guard fires once"))
 
 
 def test_a_score_move_recorded_as_an_outcome_needs_its_evidence(tmp: Path) -> None:
