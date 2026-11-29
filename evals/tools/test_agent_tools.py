@@ -136,6 +136,39 @@ def test_task_context_subsets_and_cuts_each_artifact_at_its_identity_edge(tmp: P
     assert (empty.returncode, empty.stdout) == (0, "\n"), empty
 
 
+def test_task_context_report_is_the_newest_report_named_by_its_file(tmp: Path) -> None:
+    """A batch gate reads the report just saved: the newer of `REPORT.md` and a part report, under the file it read."""
+    task = tmp / "task"
+    task.mkdir()
+    (task / ".task-id").write_text(json.dumps({"branch": "demo", "slug": "demo"}))
+    (task / "SPEC.md").write_text("# Spec: demo\n\n## Status\nIMPLEMENTING\n")
+    (task / "REPORT.md").write_text("merged\n")
+    (task / "REPORT.part-T1-T6.md").write_text("batch T1-T6\n")
+    for older, newer, text in (("REPORT.md", "REPORT.part-T1-T6.md", "batch T1-T6"), ("REPORT.part-T1-T6.md", "REPORT.md", "merged")):
+        os.utime(task / older, (1, 1))
+        os.utime(task / newer, (2, 2))
+        read = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "report", env={"CREW_TASK_DIR": str(task)}).stdout)["data"]["artifacts"]
+        assert read["report"] == f"(from {newer})\n{text}\n", read
+
+
+def test_task_context_criteria_are_the_leftovers_crew_open_pr_walks(tmp: Path) -> None:
+    """Unchecked criteria citing no open task id (none, a finished one, or one that is not a task), read outside code
+    fences; only those under a `### Phase` heading naming the task's branch when one does; cut under the marker."""
+    task = tmp / "task"
+    task.mkdir()
+    (task / "SPEC.md").write_text("# Spec: demo\n\n## Status\nIMPLEMENTING\n\n## Acceptance criteria\n"
+                                  "### Phase 1: core (`feat/core`)\n- [ ] T1 cites a finished task\n- [ ] T2 cites an open task\n"
+                                  "- [ ] T9 cites no task\n- [ ] a fenced heading:\n```\n## Tasks\n```\n- [ ] after the fence\n  continued\n- [x] done\n"
+                                  "### Phase 2: views (`feat/views`)\n- [ ] the views render\n\n## Tasks\n- [x] T1: one.\n- [ ] T2: two.\n")
+    under_core = ["- [ ] T1 cites a finished task", "- [ ] T9 cites no task", "- [ ] a fenced heading:", "- [ ] after the fence\n  continued"]
+    for branch, expected in (("feat/core", under_core), ("feat/other", [*under_core, "- [ ] the views render"])):
+        (task / ".task-id").write_text(json.dumps({"branch": branch, "slug": "demo"}))
+        read = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "criteria", env={"CREW_TASK_DIR": str(task)}).stdout)["data"]["artifacts"]
+        assert read["criteria"] == "\n".join(expected), read
+    cut = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "criteria", "--max-chars", "30", env={"CREW_TASK_DIR": str(task)}).stdout)
+    assert cut["data"]["artifacts"]["criteria"].startswith("(TRUNCATED: first 30 of "), cut
+
+
 def repo(tmp: Path) -> Path:
     tree = tmp / "repo"
     tree.mkdir()

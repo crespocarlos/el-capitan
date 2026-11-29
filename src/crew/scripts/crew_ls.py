@@ -110,7 +110,7 @@ def main() -> int:
                 print(f"no task recorded for {args.repo}; --repo all lists every one", file=sys.stderr)
             print_listing(select(rows, repos, args.status), args, here, scope=scope)
             return 0
-        return reconcile(rows, False)
+        return reconcile(rows, False, here=here)
     except RulesError as error:
         print(str(error), file=sys.stderr)
         return 2

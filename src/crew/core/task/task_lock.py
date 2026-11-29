@@ -56,8 +56,7 @@ def read_locks(trees: list[Path]) -> list[Lock]:
 
 
 def lock_owner(task: str) -> str:
-    """The name a lock records for a task: its task directory's UUID segment, unique because every task directory
-    sits directly under `~/.agent/tasks`; a path and that segment name the same owner."""
+    """The name a lock records for a task: its task directory's last segment, whether `task` is a path or that segment."""
     return Path(task).name if task else ""
 
 

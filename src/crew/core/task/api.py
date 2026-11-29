@@ -77,7 +77,7 @@ def task_context(root: str, task_dir: str = "", branch: str = "", remote: str = 
         task_dir: this task directory
         branch: resolve for this branch instead of the checkout's
         remote: resolve for this remote URL instead of origin's
-        artifacts: comma-separated: task_id, spec, progress, report, review, deferred, handoff
+        artifacts: comma-separated: task_id, spec, progress, report (the newest, after `(from <file>)`), review, deferred, handoff, criteria (crew open pr's)
         max_chars: per artifact; a cut keeps the newest end of a log
     """
     from crew.core.task.task_artifacts import ARTIFACT_KEYS, artifact_texts
@@ -104,7 +104,7 @@ def task_context(root: str, task_dir: str = "", branch: str = "", remote: str = 
         found.remote, found.branch = remote, branch
         found.note = f"{len(matches)} tasks match this repo and branch; using {best} (newest not DONE)" if len(matches) > 1 else ""
     if requested:
-        found.artifacts = artifact_texts(Path(found.task_dir), requested, max_chars)
+        found.artifacts = artifact_texts(Path(found.task_dir), requested, max_chars, found.branch or "")
     return found
 
 

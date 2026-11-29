@@ -69,13 +69,19 @@ it makes the reply a part report, and `TASK_RANGE: <first>-<last> final` both th
 ## Batching for large specs
 
 When the spec has more than 8 unchecked tasks, `crew_task_prepare` splits them by task id, in spec
-order, into consecutive batches of at most 6, never ending one inside a declared atomic group. To
-declare one, write a `>` note that lists the task ids (`> T4.6, T4.7 and T4.8 are atomic`). Prepare
-refuses a note it cannot read and warns in its summary on one that is not a group: show either to the
-user, fix the note with their approval, and call prepare again. One prompt and one fresh
-worker per batch, in order. Launch the next batch only after the previous batch's part report is saved and
-reports no failed task (`crew_task_context(root, artifacts="report")`); on a failure, stop and go to Step 6
-with that part report. The final batch runs the Completion Protocol and returns the merged report,
+order, into consecutive batches of at most 6, never ending one inside a declared atomic group. An
+unlabelled task's id is its position (`T1`, `T2`, the next free number when a label holds it), so
+such a spec batches as `T1-T6`, `T7-T10 final`. To declare a group, write a `>` note that lists the
+task ids (`> T4.6, T4.7 and T4.8 are atomic`). Prepare reads every id and bare number outside
+parentheses as a member (parenthesized text is prose), and its summary names each group it read
+(`atomic: T5-T8`). It refuses, before it writes anything, a note that says atomic and names an unknown
+task, a single task, or a range between dotted ids: show the refusal to the user, fix the note with
+their approval, and call prepare again. This is the one statement of the rule; other files point
+here. One prompt and one fresh worker per batch, in order. Launch the next batch only after the
+previous batch's part report is saved and reports no failed task: the first line of
+`crew_task_context(root, artifacts="report")` is `(from <file>)`, and it must name the part report of
+the batch just run (`REPORT.part-<first>-<last>.md`). A missing or older file means no saved report:
+stop, as for a failure. On a failure, stop and go to Step 6 with that part report. The final batch runs the Completion Protocol and returns the merged report,
 which is saved as its part report and as `REPORT.md`.
 
 ## Recording the branch

@@ -18,7 +18,7 @@ from crew.core.task.task_live import Live, running_stage
 from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
 from crew.core.task.task_progress import blocked_reason, count_text, sum_usage, task_usage_totals, usage_text
 from crew.core.task.task_report import CLOSED_OUTSIDE, held_from, number_cell, ordered_rows, task_cells
-from crew.core.task.task_state import DONE_ITEM, OPEN_ITEM, TaskState, closed_outside, head, name, spec_branch, tampered
+from crew.core.task.task_state import DONE_ITEM, OPEN_ITEM, PHASE, TaskState, closed_outside, head, name, spec_branch, tampered
 from crew.lib.clock import ago
 from crew.lib.runs import Run
 from crew.tui.tui_github import Facts, issue_cell, pr_cell
@@ -34,9 +34,6 @@ LINKED = ("ISSUE", "PR", "REPORT")  # the URLs a row carries: `o` opens the PR e
 NEEDS_YOU = "! "  # before the STATE of a BLOCKED or TAMPERED task, pinned first in Ongoing
 
 CLOSED_MARK, OPEN_MARK, CHILD = "▸ ", "▾ ", "  └ "  # a row with children, collapsed and expanded; a child's TASK
-
-# A `### Phase …` heading whose last backtick span is its branch: `### Phase 7b: TUI views (`feat/tui-views`)`.
-PHASE = re.compile(r"^###[ \t]+(Phase\b[^\n]*?)[ \t(]*`([^`\n]+)`[^`\n]*$", re.M)
 
 NEXT_HEADING = re.compile(r"^#{1,3} ", re.M)
 

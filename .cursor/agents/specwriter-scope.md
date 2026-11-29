@@ -60,7 +60,7 @@ Run the builder's loop against the spec; a finding is a step where it stalls, fa
 - **Edit the same place twice.** Two tasks editing one function or section; flag it with the order
   that keeps each edit valid.
 - **Stop half-way.** If the loop stops after task N, is the tree broken? Consecutive tasks that leave
-  a broken intermediate state need `> Tasks N and N+1 are atomic — commit together`; an unmarked group
+  a broken intermediate state need `> T4.6 and T4.7 are atomic — commit together`; an unmarked group
   must be safe to ship alone.
 - **Follow the paths literally.** Every path explicit from the repository root: no `./`, no mix of
   relative and absolute, no "the relevant config file", no "run the appropriate test". Patterns to
