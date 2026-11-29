@@ -83,17 +83,20 @@ A terminal dashboard in three tabs. `1 Ongoing` lists every open task, BLOCKED a
 backticks, with that branch's PR and the phase's criteria) or per PR, and `o` opens the selected row's PR.
 `2 Tasks · PRs · Issues` is a read-only summary (`PgUp`/`PgDn` scroll a screen at a time) of every task, DONE included, with its
 issue and one cell per PR (`#52 ✓merged landed`, `#56 ●open CI✗`). `3 Runs` shows open stages, worker locks,
-live agents and the standalone `crew review PR` and `crew resolve PR` runs of `~/.agent/state/runs.jsonl`; `c`
+live agents and the present standalone `crew review PR` and `crew resolve PR` runs of `~/.agent/state/runs.jsonl`:
+every unfinished one, and per kind and target only the newest that ended or stopped within a day; `h` lists every run, and `c`
 shows the cost report. GitHub is read in one `gh api graphql` call every 6 minutes and on `R`, cached in
 `~/.agent/state/tui-github.json`; LANDED is computed for every merged PR in that repository's own clone (a task's worktree or the current
 directory; `landed? (repo not local)` without one), and the header says how fresh the facts are and the last read's
 error (offline or a partial read keeps the last ones). Each task shows its progress (checked over total criteria) and its activity
 (`running <stage>` while an agent, a worker lock or a start within 15 minutes shows it, `quiet <stage>` up to 6 hours,
-then days idle such as `idle 3d`); a standalone run is `running`, `quiet 20m` or `interrupted (no finish)` the same way. TOKENS is
+then days idle such as `idle 3d`); a standalone run is `running` while one of its agents runs or its directory moved within 15 minutes,
+then `stopped (no finish)` at once when the TUI has seen its agents (a Claude Code review), else (a resolve, a review in Cursor)
+`quiet 20m` up to 6 hours first; its end line makes it `done`. TOKENS is
 what the task's agents used: **new** tokens (input, output and cache writes, summed over every call), such as `259k`,
 or `~259k` when only the orchestrator's reported figure exists; a line under the table totals new tokens and cache
 reads over the tasks shown. While agents run, LIVE shows what they have used so far (`92k`, `2 · 180k`), and the
-header their total, read every 1.5 s from the new lines of their transcripts under `~/.claude` or
+header the total of the tasks' agents as `tasks live` (a standalone review's personas show in Runs only), read every 1.5 s from the new lines of their transcripts under `~/.claude` or
 `$CLAUDE_CONFIG_DIR`; the orchestrator's own session counts too, from the `stage_start` that recorded it. A task is DONE once a PR
 for it is open: `crew open pr` records the PR and marks it, and the merge comes later. `1` `2` `3` switch tabs,
 `r` refreshes, `/` filters (`esc` clears), `o` `O` open the PR and issue, `y` `Y` copy the PR URL and task path,

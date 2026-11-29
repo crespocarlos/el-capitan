@@ -350,7 +350,7 @@
       "kind": "module",
       "category": "library",
       "owner": "repository",
-      "help": "imported by task and review modules: the UTC stamp and the legacy-stamp parser",
+      "help": "imported by task, review and TUI modules: the UTC stamp, the legacy-stamp parser and a duration as `5m`, `3h` or `2d`",
       "smoke": "imported by task_progress.py"
     },
     {
@@ -1170,6 +1170,15 @@
       "category": "task",
       "owner": "repository",
       "help": "imported by tui_views.py and tui_widgets.py: the `crew-task.py` moves a task's state allows",
+      "smoke": "evals/tools/test_tui_model.py"
+    },
+    {
+      "name": "tui_runs.py",
+      "dir": "tui",
+      "kind": "module",
+      "category": "task",
+      "owner": "repository",
+      "help": "imported by tui_views.py and tui_model.py: the standalone runs' state, target and rows, and which Runs lists",
       "smoke": "evals/tools/test_tui_model.py"
     },
     {

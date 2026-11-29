@@ -1,7 +1,7 @@
 """The TUI's tabs as plain rows, from data already read (`Snapshot`); pure. `ongoing`: every open task, the "needs
 you" ones first, each expandable (`expanded`) into its spec's phases or its PRs; `summary`: every task with its issue
-and PRs, newest first; `runs`: stages, locks, live agents and standalone runs; `cost`: `crew
-report`. Rows are keyed by task, child rows by `<task>::<n>`; `details` fills the detail pane."""
+and PRs, newest first; `runs`: stages, locks, live agents and the present standalone runs; `history`: every
+standalone run; `cost`: `crew report`. Rows are keyed by task, child rows by `<task>::<n>`; `details` fills the detail pane."""
 
 from __future__ import annotations
 
@@ -14,28 +14,26 @@ from crew.core.task.ls_data import stale
 from crew.core.task.ls_report import cursor_sessions
 from crew.core.task.ls_report import render as render_report
 from crew.core.task.task_cost import session_text
-from crew.core.task.task_live import Live, Liveness, liveness, running_stage
+from crew.core.task.task_live import Live, running_stage
 from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
 from crew.core.task.task_progress import blocked_reason, count_text, sum_usage, task_usage_totals, usage_text
 from crew.core.task.task_report import CLOSED_OUTSIDE, held_from, number_cell, ordered_rows, task_cells
 from crew.core.task.task_state import DONE_ITEM, OPEN_ITEM, TaskState, closed_outside, head, name, spec_branch, tampered
+from crew.lib.clock import ago
 from crew.lib.runs import Run
 from crew.tui.tui_github import Facts, issue_cell, pr_cell
 from crew.tui.tui_moves import Move, moves, restore_moves
+from crew.tui.tui_runs import present, run_target, standalone_rows
 
-VIEWS = ("ongoing", "summary", "runs", "cost")
+VIEWS = ("ongoing", "summary", "runs", "history", "cost")  # the views `--once` prints, in order
 
 TABS = {"ongoing": "1 Ongoing", "summary": "2 Tasks · PRs · Issues", "runs": "3 Runs"}
 
 LINKED = ("ISSUE", "PR", "REPORT")  # the URLs a row carries: `o` opens the PR else the report, `O` the issue, `y` the PR
 
-RUN_DONE = "done"  # WHAT of a ledger run that wrote its end line
-
 NEEDS_YOU = "! "  # before the STATE of a BLOCKED or TAMPERED task, pinned first in Ongoing
 
 CLOSED_MARK, OPEN_MARK, CHILD = "▸ ", "▾ ", "  └ "  # a row with children, collapsed and expanded; a child's TASK
-
-RUNS_SHOWN = 20  # the newest standalone runs the Runs tab lists
 
 # A `### Phase …` heading whose last backtick span is its branch: `### Phase 7b: TUI views (`feat/tui-views`)`.
 PHASE = re.compile(r"^###[ \t]+(Phase\b[^\n]*?)[ \t(]*`([^`\n]+)`[^`\n]*$", re.M)
@@ -107,14 +105,6 @@ def phase_at(found: list[Phase], prs: list[str], facts: Facts) -> int:
     return len(found)
 
 
-def ago(seconds: float) -> str:
-    """A duration as `5m`, `3h` or `2d`."""
-    minutes = max(0, int(seconds // 60))
-    if minutes < 60:
-        return f"{minutes}m"
-    return f"{minutes // 60}h" if minutes < 24 * 60 else f"{minutes // (24 * 60)}d"
-
-
 def live_text(agents: list[Live]) -> str:
     """The LIVE cell: the running agents' new tokens so far, `92k`, or `2 · 180k` for two; `-` for none."""
     total = count_text(sum(agent.new for agent in agents))
@@ -124,7 +114,8 @@ def live_text(agents: list[Live]) -> str:
 @dataclass(frozen=True)
 class Snapshot:
     """What every view reads: each task's PROGRESS entries, the worker locks, the moment, the running agents per task
-    (`task_live`), the GitHub facts, and the runs ledger (`lib/runs.read_runs`)."""
+    (`task_live`), the GitHub facts, the runs ledger (`lib/runs.read_runs`), and the real paths of the review dirs whose
+    agents were seen (`Caches.linked`)."""
 
     entries: dict[Path, list]
     locks: list[Lock]
@@ -132,6 +123,7 @@ class Snapshot:
     live: dict[Path, list[Live]] = field(default_factory=dict)
     facts: Facts = field(default_factory=Facts)
     runs: list[Run] = field(default_factory=list)
+    linked: set[str] = field(default_factory=set)
 
 
 def short_repo(rows: list[TaskState]) -> Callable[[TaskState], str]:
@@ -265,14 +257,20 @@ def summary_view(rows: list[TaskState], seen: Snapshot) -> View:
     return view
 
 
-def run_state(run: Run, now: float) -> str:
-    """WHAT of a ledger run: `done` once it ended, else `running`, `quiet 20m` or `interrupted (no finish)`."""
-    state = liveness(now - run.last_moved)
-    return RUN_DONE if run.outcome else f"{state} {ago(now - run.last_moved)}" if state is Liveness.QUIET else state.value
+def history_view(seen: Snapshot) -> View:
+    """Every standalone run of the ledger, newest first (`h`)."""
+    view = View("history", ("KIND", "TARGET", "WHAT", "AGE", "NOTE"))
+    for row in standalone_rows(seen.runs, seen.now, seen.live, seen.linked):
+        view.keys.append(row.key)
+        view.rows.append(row.cells)
+        view.links.append(row.links)
+    view.moves, view.count = [[] for _ in view.rows], len(view.rows)
+    view.notes = [] if view.rows else ["no standalone run in the ledger"]
+    return view
 
 
 def runs_view(rows: list[TaskState], seen: Snapshot) -> View:
-    """Running and quiet stages, worker locks, running agents, then the newest standalone runs of the ledger."""
+    """Running and quiet stages, worker locks, running agents, then the present standalone runs (`tui_runs.present`)."""
     view = View("runs", ("KIND", "TARGET", "WHAT", "AGE", "NOTE"))
     entries, locks, now, live = seen.entries, seen.locks, seen.now, seen.live
 
@@ -290,19 +288,12 @@ def runs_view(rows: list[TaskState], seen: Snapshot) -> View:
     for lock in sorted(locks, key=lambda lock: lock.started):
         state = "stale: the guard ignores it" if now - lock.started >= LOCK_STALE_SECONDS else "live"
         add(f"lock {lock.tree}", "lock", slugs.get(lock.task, lock.task), str(lock.tree).replace(home, "~"), ago(now - lock.started), state)
-    tasks = {r.task: name(r) for r in rows}
+    tasks = {**{Path(run.id): run_target(run) for run in seen.runs}, **{r.task: name(r) for r in rows}}  # a review dir: its run's
     for agent in sorted((agent for agents in live.values() for agent in agents), key=lambda a: a.modified):
         used = f"new {count_text(agent.new)}, cache reads {count_text(agent.cache_read)}"
         add(f"agent {agent.path}", "agent", tasks.get(agent.task, str(agent.task)), f"agent-{agent.agent_id}", ago(now - agent.modified), used)
-    for run in reversed([run for run in seen.runs if not run.task][-RUNS_SHOWN:]):
-        repo, _, number = run.target.partition("#")
-        pr = f"https://github.com/{repo}/pull/{number}" if number else ""
-        report = Path(run.report)
-        own = report if report.is_absolute() and report.parent == Path(run.id) else None  # an older end line named a shared copy
-        target = Path(run.id).parent.name if run.target == Path.home().name else run.target  # written from a cwd of HOME
-        note = " · ".join(filter(None, [run.outcome, (str(own) if own else pr).replace(home, "~")]))
-        links = {key: url for key, url in (("PR", pr), ("REPORT", own.as_uri() if own else "")) if url}
-        add(f"run {run.id}", f"{run.kind} {run.mode or 'pr'}", target, run_state(run, now), ago(now - run.started), note, links=links)
+    for run in present(standalone_rows(seen.runs, now, live, seen.linked), now):
+        add(run.key, *run.cells, links=run.links)
     view.notes = [] if view.rows else ["no stage, worker lock, agent or standalone run to show"]
     view.moves = [[] for _ in view.rows]
     view.count = len(view.rows)
@@ -323,6 +314,7 @@ def build(rows: list[TaskState], words: tuple[str, ...], scope: str, report: dic
         "ongoing": ongoing_view(shown, scope, seen),
         "summary": summary_view(shown, seen),
         "runs": runs_view(rows, seen),
+        "history": history_view(seen),
         "cost": report_view(report, scope),
     }
     views["ongoing"].details = views["summary"].details = {str(r.task): details(r, seen) for r in shown}

@@ -137,11 +137,12 @@ class Status(ModalScreen):
 
 
 class Lines(ModalScreen):
-    """Lines to read: the command log (`L`) or the cost report (`c`); `esc` or the same key closes it."""
+    """Lines to read: the command log (`L`), the cost report (`c`) or the run history (`h`); `esc` or the same key
+    closes it."""
 
     DEFAULT_CSS = f"Lines {{ {DIALOG} }}"
     AUTO_FOCUS = "#box"
-    BINDINGS = [Binding("escape,L,c", "dismiss", "Close")]
+    BINDINGS = [Binding("escape,L,c,h", "dismiss", "Close")]
 
     def __init__(self, title: str, lines: list[str], empty: str) -> None:
         super().__init__()

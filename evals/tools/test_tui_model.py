@@ -26,7 +26,7 @@ from crew.core.task.task_live import config_dirs
 from crew.core.task.task_progress import append_metric
 from crew.lib.runs import append_run, open_run, read_runs
 from crew.scripts import crew_task
-from crew.tui import tui_model, tui_views
+from crew.tui import tui_model, tui_runs, tui_views
 from crew.tui.tui_github import Facts, fetch, landed, pr_cell, query
 from crew.tui.tui_model import Caches, Filters, collect, live_tick, parse_filter
 from crew.tui.tui_moves import CREW_TASK, SHIPPED_NOTE, STALE_NOTE, moves
@@ -289,14 +289,19 @@ def test_runs_ledger_lists_standalone_runs_and_gc_prunes_it(runs_ledger: Path, t
     assert (len(dropped), len(kept)) == (2, 7)
 
 
-@pytest.mark.parametrize("quiet_minutes,ended,state", [
-    (5, False, "running"),
-    (60, False, "quiet 1h"),
-    (7 * 60, False, "interrupted (no finish)"),
-    (7 * 60, True, "done"),
+@pytest.mark.parametrize("quiet_minutes,ended,live,seen,state", [
+    (5, False, False, True, "running"),  # its directory moved within WINDOW
+    (90, False, True, True, "running"),  # a live agent of it
+    (20, False, False, True, "stopped (no finish)"),  # its agents were seen, none is live: stopped past WINDOW
+    (5 * 60, False, False, False, "quiet 5h"),  # no agent to see (a resolve, a Cursor review): quiet up to 6 h
+    (7 * 60, False, False, False, "stopped (no finish)"),  # then stopped
+    (7 * 60, True, False, False, "done"),
+    (7 * 60, True, True, True, "done"),
 ])
-def test_a_run_is_running_quiet_interrupted_or_done(runs_ledger: Path, tmp: Path, quiet_minutes: int, ended: bool, state: str) -> None:
-    """A run with no end reads by its review directory's newest entry: running, quiet, then interrupted."""
+def test_a_run_is_running_quiet_stopped_or_done(runs_ledger: Path, tmp: Path, quiet_minutes: int, ended: bool, live: bool, seen: bool,
+                                                state: str) -> None:
+    """A run with no end is running while an agent of it is live or its review directory moved within WINDOW; past that
+    it is stopped at once when its agents were seen, else quiet up to LOCK_STALE_SECONDS, then stopped."""
     review = tmp / "reviews" / "widgets" / "1"
     review.mkdir(parents=True)
     (review / "adversarial.out.md").write_text("reply\n")
@@ -305,7 +310,53 @@ def test_a_run_is_running_quiet_interrupted_or_done(runs_ledger: Path, tmp: Path
     if ended:
         append_run(str(review), "end", outcome="PASS", report=str(review / "REVIEW.md"))
     restamp(runs_ledger, {str(review): stamp(8)})
-    assert tui_views.run_state(read_runs()[0], NOW) == state
+    assert tui_runs.run_state(read_runs()[0], NOW, live, seen) == state
+
+
+def test_runs_lists_the_present_and_history_every_run(runs_ledger: Path, tmp: Path) -> None:
+    """Running runs stay; per kind and target only the newest ended or stopped run, and none quiet past a day, so a
+    resolve does not hide the review of its PR; `history` keeps all."""
+    reviews = tmp / "reviews"
+    for name, target, hours, end in (("a", "acme/x#1", 30, "PASS"), ("b", "acme/x#1", 3, "PASS"), ("c", "acme/x#1", 2, "WARN"),
+                                     ("d", "acme/y#2", 26, ""), ("e", "acme/y#2", 0, "")):
+        append_run(str(reviews / name), "start", kind="review", mode="pr", target=target, task="")
+        if end:
+            append_run(str(reviews / name), "end", outcome=end)
+        restamp(runs_ledger, {str(reviews / name): stamp(hours)})
+    append_run("resolve acme/x#1@1", "start", kind="resolve", target="acme/x#1")
+    append_run("resolve acme/x#1@1", "end", outcome="done")
+    restamp(runs_ledger, {"resolve acme/x#1@1": stamp(1)})
+    seen = tui_views.Snapshot({}, [], NOW, runs=read_runs())
+    assert [(row[0], row[1], row[2], row[4]) for row in tui_views.runs_view([], seen).rows] == [
+        ("resolve pr", "acme/x#1", "done", "done · https://github.com/acme/x/pull/1"),
+        ("review pr", "acme/y#2", "running", "https://github.com/acme/y/pull/2"),
+        ("review pr", "acme/x#1", "done", "WARN · https://github.com/acme/x/pull/1")]
+    assert [key[-1] for key in tui_views.history_view(seen).keys] == ["1", "e", "d", "c", "b", "a"]
+
+
+def test_a_standalone_reviews_persona_keeps_its_run_running(runs_ledger: Path, home: Path) -> None:
+    """A persona transcript whose prompt names the review directory by its marker is that run's live agent; the header's
+    live total counts the tasks' agents only. Once its `<persona>.out.md` is saved it is not live; past WINDOW the run,
+    whose agents were seen, is stopped at once."""
+    review = home / "reviews" / "widgets" / "1"
+    review.mkdir(parents=True)
+    append_run(str(review), "start", kind="review", mode="pr", target="acme/widgets#3", task="")
+    restamp(runs_ledger, {str(review): stamp(2)})
+    path = transcript(home, "p1", "", 2)
+    path.write_text(path.read_text().replace("crew-task: \\nGo.", f"crew-review-out: {review} adversarial {'0' * 32}\\nGo."))
+    os.utime(path, (NOW - 60,) * 2)
+    caches, tasks = Caches(), home / ".agent" / "tasks"
+    found, watch = collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW, caches=caches)
+    rows = found["runs"].rows
+    assert ("review pr", "acme/widgets#3", "running") in [row[:3] for row in rows]
+    assert ("agent", "acme/widgets#3", "agent-p1") in [row[:3] for row in rows]
+    assert live_tick(watch, Caches(), [home / ".claude"], NOW)[1] == "-"
+    (review / "adversarial.out.md").write_text("reply\n")
+    os.utime(review / "adversarial.out.md", (NOW,) * 2)
+    replied = [row[:3] for row in collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW, caches=caches)[0]["runs"].rows]
+    assert ("review pr", "acme/widgets#3", "running") in replied and not [row for row in replied if row[0] == "agent"]
+    later = collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW + 20 * 60, caches=caches)[0]["runs"].rows
+    assert ("review pr", "acme/widgets#3", "stopped (no finish)") in [row[:3] for row in later]
 
 
 CALL = {"input_tokens": 1000, "output_tokens": 1000, "cache_read_input_tokens": 50000, "cache_creation_input_tokens": 0}
@@ -713,6 +764,29 @@ def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:
     assert seen[6:] == [6, (True, f"{tasks / 'T4'}::0"), str(tasks / "T4"), 4], "enter expands, s on a child is nothing, ← folds"
     assert len(calls) == 1, "one GitHub read for every PR and issue"
     assert {path: path.stat().st_mtime for path in tasks.rglob("*")} == before
+
+
+def test_h_shows_the_run_history_on_runs_only(home: Path, runs_ledger: Path) -> None:
+    """`h` on Runs opens the history with its table header first; on another tab it does nothing."""
+    from crew.tui.tui_app import CrewApp
+    from crew.tui.tui_widgets import Lines
+
+    append_run("resolve acme/widgets#6", "start", kind="resolve", target="acme/widgets#6")
+
+    async def drive() -> tuple[bool, list[str]]:
+        app = CrewApp(home / ".agent" / "tasks", Filters(repo="all"), interval=600, gh=github(SEEDED, []), clock=lambda: NOW)
+        async with app.run_test(size=(160, 48)) as pilot:
+            await settle(app, pilot)
+            await pilot.press("h")
+            elsewhere = isinstance(app.screen, Lines)
+            await pilot.press("3", "h")
+            await pilot.pause()
+            screen = app.screen
+            return elsewhere, screen.lines if isinstance(screen, Lines) else []
+
+    elsewhere, lines = asyncio.run(drive())
+    assert not elsewhere, "h does nothing on Ongoing"
+    assert lines[0].split() == ["KIND", "TARGET", "WHAT", "AGE", "NOTE"] and "acme/widgets#6" in lines[1]
 
 
 def test_a_reload_shows_a_task_changed_on_disk(home: Path) -> None:

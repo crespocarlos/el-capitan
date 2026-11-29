@@ -1,6 +1,6 @@
 """The Textual front end over `tui_model`: three tabs over one table, rows keyed by task and updated in place. Keys:
 `1` `2` `3` tabs, `enter`/`→` expand (`←` folds), `PgUp`/`PgDn` scroll, `/` filter, `o` `O` `y` `Y` open and
-copy, `s` a status move, `p` detail, `c` cost, `L` log, `r` `R` refresh, `?` Textual's key panel; the footer shows the keys the
+copy, `s` a status move, `p` detail, `c` cost, `h` run history (Runs), `L` log, `r` `R` refresh, `?` Textual's key panel; the footer shows the keys the
 selected row takes. Reads, the GitHub read and moves run in thread workers; a move runs only once its dialog confirms."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from textual.widgets import DataTable, Footer, Header, Input, Static, Tab, Tabs
 from textual.worker import get_current_worker
 
 from crew.tui.tui_github import REFRESH, Facts, Run, fetch, load_facts, run_gh, save_facts
-from crew.tui.tui_model import Caches, Filters, Watch, collect, freshness, live_tick, parse_filter
+from crew.tui.tui_model import Caches, Filters, Watch, collect, freshness, live_tick, parse_filter, render
 from crew.tui.tui_views import TABS, View, expanded
 from crew.tui.tui_widgets import Lines, Runner, Status, cells, run_command, shown
 
@@ -54,6 +54,7 @@ class CrewApp(App):
         Binding("escape", "clear_filter", "Clear filter"),
         Binding("p", "pane", "Detail"),
         Binding("c", "cost", "Cost"),
+        Binding("h", "history", "Run history"),
         Binding("L", "command_log", "Log", show=False),
         Binding("r", "reload", "Refresh", show=False),
         Binding("R", "github", "GitHub", show=False),
@@ -214,7 +215,7 @@ class CrewApp(App):
             table.sort(key=lambda values: order.get(tuple(values), 0))
         if chosen in rows and table.get_row_index(chosen) != table.cursor_row:
             table.move_cursor(row=table.get_row_index(chosen))
-        self.sub_title = f"{freshness(self.facts, self.clock())} | live {self.live_total} | filter: {self.describe()}"
+        self.sub_title = f"{freshness(self.facts, self.clock())} | tasks live {self.live_total} | filter: {self.describe()}"
         self.query_one("#notes", Static).update(escape("\n".join(view.notes)))
         self.show_detail()
 
@@ -260,6 +261,8 @@ class CrewApp(App):
             return self.view_name == "ongoing" and bool(view and index >= 0 and view.moves[index])
         if action == "clear_filter":
             return bool(self.filters.states or self.filters.text)
+        if action == "history":
+            return self.view_name == "runs"
         if action == "pane":
             return self.size.width >= PANE_MIN and self.view_name != "runs"
         return True
@@ -306,6 +309,9 @@ class CrewApp(App):
 
     def action_cost(self) -> None:
         self.push_screen(Lines("cost", [row[0] for row in self.views["cost"].rows] if "cost" in self.views else [], "not read yet"))
+
+    def action_history(self) -> None:
+        self.push_screen(Lines("run history", render(self.views["history"])[1:] if "history" in self.views else [], "not read yet"))
 
     def action_move(self) -> None:
         """The status dialog for the selected task; the command it confirms runs in a worker, the row marked pending."""
