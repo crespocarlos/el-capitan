@@ -20,8 +20,8 @@ GONE = "[gone]"
 WORKTREE_TIMEOUT = 5.0  # seconds for the local listing; the PR hook runs it inline after `gh pr create`
 
 
-def worktrees(root: Path | None = None) -> list[tuple[Path, str | None]]:
-    """Every registered worktree of the repository at `root` (default the cwd) and its branch, from one listing."""
+def worktrees(root: Path) -> list[tuple[Path, str | None]]:
+    """Every registered worktree of the repository at `root` and its branch, from one listing."""
     entries, current_path, current_branch_name = [], None, None
     listing = output(root, ["worktree", "list", "--porcelain"], timeout=WORKTREE_TIMEOUT)
     for line in listing.splitlines() + [""]:
@@ -35,50 +35,50 @@ def worktrees(root: Path | None = None) -> list[tuple[Path, str | None]]:
     return entries
 
 
-def upstream_gone(branch: str) -> bool:
+def upstream_gone(root: Path, branch: str) -> bool:
     """True when the branch tracks a remote ref that no longer exists.
 
     `%(upstream:track)` answers `[gone]` for exactly that case and nothing else, so a branch that
     never had an upstream is not reported as gone — deleting it would be a decision nobody made.
     """
-    result = run_git(None, ["for-each-ref", "--format=%(upstream:track)", f"refs/heads/{branch}"], check=False)
+    result = run_git(root, ["for-each-ref", "--format=%(upstream:track)", f"refs/heads/{branch}"], check=False)
     return result.returncode == 0 and result.stdout.strip() == GONE
 
 
-def merged_into_default(branch: str) -> bool:
+def merged_into_default(root: Path, branch: str) -> bool:
     """True when `branch` is an ancestor of the default branch; an unknown default is not merged."""
     try:
-        base = default_branch(None)
+        base = default_branch(root)
     except GitError:
         return False
-    return is_ancestor(None, branch, f"origin/{base}")
+    return is_ancestor(root, branch, f"origin/{base}")
 
 
-def listing() -> list[dict]:
-    """Each worktree as data: path, branch, merged, gone, and whether it is the main checkout."""
-    main_worktree = toplevel(None)
+def listing(root: Path) -> list[dict]:
+    """Each worktree of `root`'s repository as data: path, branch, merged, gone, and whether it is the main checkout."""
+    main_worktree = toplevel(root)
     entries = []
-    for path, branch in worktrees():
+    for path, branch in worktrees(root):
         entries.append(
             {
                 "path": str(path),
                 "branch": branch,
                 "main": path.resolve() == main_worktree,
-                "merged": bool(branch) and merged_into_default(branch),
-                "gone": bool(branch) and upstream_gone(branch),
+                "merged": bool(branch) and merged_into_default(root, branch),
+                "gone": bool(branch) and upstream_gone(root, branch),
             }
         )
     return entries
 
 
-def remove(path: Path, delete_branch: str | None = None) -> tuple[int, str]:
-    """Remove a worktree, then its merged branch; `(exit code, message)` with the half that failed named."""
-    removed = run_git(None, ["worktree", "remove", str(path)], check=False)
+def remove(root: Path, path: Path, delete_branch: str | None = None) -> tuple[int, str]:
+    """Remove a worktree of `root`'s repository, then its merged branch; `(exit code, message)` with the half that failed named."""
+    removed = run_git(root, ["worktree", "remove", str(path)], check=False)
     if removed.returncode:
         return removed.returncode, (removed.stderr.strip() or f"cannot remove {path}")
     if not delete_branch:
         return 0, f"removed worktree {path}"
-    deleted = run_git(None, ["branch", "-d", delete_branch], check=False)
+    deleted = run_git(root, ["branch", "-d", delete_branch], check=False)
     if deleted.returncode:
         return deleted.returncode, (f"removed worktree {path}; kept branch {delete_branch}: " + (deleted.stderr.strip() or f"git exit {deleted.returncode}"))
     return 0, f"removed worktree {path} and branch {delete_branch}"

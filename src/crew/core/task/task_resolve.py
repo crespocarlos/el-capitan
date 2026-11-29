@@ -16,14 +16,14 @@ class ResolverUnavailable(RuntimeError):
     """Git state that cannot resolve a task: the caller exits 1 rather than reporting "no task"."""
 
 
-def resolve_context(remote: str = "", branch: str = "") -> tuple[str, str]:
-    """The remote (with no origin, the checkout's root path) and branch to match on, from the overrides or the current
-    git context; `ResolverUnavailable` outside a checkout or on a detached HEAD."""
+def resolve_context(root: Path, remote: str = "", branch: str = "") -> tuple[str, str]:
+    """The remote (with no origin, the checkout's root path) and branch to match on, from the overrides or the git
+    context of `root`; `ResolverUnavailable` outside a checkout or on a detached HEAD."""
     try:
-        current_remote = remote or remote_url(None, "origin") or str(toplevel(None))
+        current_remote = remote or remote_url(root, "origin") or str(toplevel(root))
         if branch:
             return current_remote, branch
-        return current_remote, current_branch(None)
+        return current_remote, current_branch(root)
     except GitError as error:
         raise ResolverUnavailable(f"Cannot resolve repo and branch from git: {error}") from error
 
@@ -88,13 +88,13 @@ def resolved_record(best: str, current_remote: str, current_branch: str) -> dict
     }
 
 
-def resolve_record(remote: str = "", branch: str = "") -> dict:
-    """The resolver's JSON record for one repo+branch, with its ambiguity warning on stderr.
+def resolve_record(root: Path, remote: str = "", branch: str = "") -> dict:
+    """The resolver's JSON record for the repo+branch of `root` (or the overrides), with its ambiguity warning on stderr.
 
     Empty `task_dir` means no task matches, which is exit 0 for the resolver; a warning naming the
     chosen directory means several matched and the newest non-DONE one won.
     """
-    current_remote, current_branch = resolve_context(remote, branch)
+    current_remote, current_branch = resolve_context(root, remote, branch)
     matches = matching_tasks(current_remote, current_branch)
     if not matches:
         return {"task_dir": None, "remote": current_remote, "branch": current_branch, "status": None, "matches": []}

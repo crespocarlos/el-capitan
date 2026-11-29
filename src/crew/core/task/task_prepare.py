@@ -22,14 +22,17 @@ from crew.core.task.task_state import head, spec_branch, unresolved
 from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
 from crew.lib.errors import StepFailed
-from crew.lib.git import GitError, base_ref, fetch_remote, output, run_git, toplevel
+from crew.lib.git import GitError, base_ref, fetch_remote, output, run_git
 
 BATCH, BATCH_OVER = 6, 8
 TASK_LINE = re.compile(r"^- \[([ xX])\] ")
 LABEL = re.compile(r"^- \[[ xX]\] \**T(\d+)\b")
+TASK_ID = re.compile(r"^- \[[ xX]\] \**(T\d+(?:\.\d+)*[a-z]?)\b")  # `T4`, `T4.6`, `T5.6c`: the ids `tasks` scopes to
+Task = tuple[int, bool, str]  # number, done, the task's block
+Batch = tuple[str, list[Task]]  # its TASK_RANGE value ("" for a run's only batch), its tasks
 ATOMIC_WORD = re.compile(r"\batomic\b", re.I)
-RANGE = re.compile(r"\bT?(\d+)\s*(?:[-–—]|to)\s*T?(\d+)\b")
-NUMBER = re.compile(r"\bT?(\d+)\b")
+RANGE = re.compile(r"(?<![\w.])T?(\d+)\s*(?:[-–—]|to)\s*T?(\d+)(?![\w.])")
+MEMBER = re.compile(r"\bT?(\d+(?:\.\d+)*[a-z]?)\b")
 SPEC_PATH = re.compile(r"`([\w./-]+/[\w.-]+|[\w-]+\.\w+)`")
 
 
@@ -57,8 +60,15 @@ def tasks(spec: str) -> tuple[list[tuple[int, bool, str]], list[str]]:
     return [(int(label.group(1)) if labelled else position, done, block.rstrip()) for position, (label, done, block) in enumerate(found, 1)], notes
 
 
-def atomic_groups(notes: list[str], numbers: set[int]) -> list[set[int]]:
-    """The task numbers each `atomic` note joins: pairs, ranges (`4-6`, `T4–T6`) and lists (`3, 4 and 5`).
+def task_id(item: Task) -> str:
+    """The task's id: its label (`T4`, `T4.6`, `T5.6c`), else `T<position>`."""
+    match = TASK_ID.match(item[2])
+    return match.group(1) if match else f"T{item[0]}"
+
+
+def atomic_groups(notes: list[str], ids: set[str]) -> list[set[str]]:
+    """The task ids each `atomic` note joins: pairs (`T4.6 and T4.6b`), ranges of whole ids (`4-6`, `T4–T6`) and
+    lists (`3, 4 and 5`).
 
     A note that says atomic in a form that names fewer than two known tasks stops the run (exit 1), since batching
     past it could split a group the author declared."""
@@ -66,9 +76,9 @@ def atomic_groups(notes: list[str], numbers: set[int]) -> list[set[int]]:
     for line in notes:
         if not ATOMIC_WORD.search(line):
             continue
-        members = {n for a, b in RANGE.findall(line) for n in range(int(a), int(b) + 1)}
-        members |= {int(n) for n in NUMBER.findall(RANGE.sub(" ", line))}
-        if len(members) < 2 or not members <= numbers:
+        members = {f"T{n}" for a, b in RANGE.findall(line) for n in range(int(a), int(b) + 1)}
+        members |= {f"T{n}" for n in MEMBER.findall(RANGE.sub(" ", line))}
+        if len(members) < 2 or not members <= ids:
             raise StepFailed(
                 "batches",
                 f"cannot read the atomic group in {line.strip()!r}; name its tasks, as in `> Tasks 4 and 5 are atomic` or `> Tasks 4-6 are atomic`",
@@ -78,11 +88,12 @@ def atomic_groups(notes: list[str], numbers: set[int]) -> list[set[int]]:
     return groups
 
 
-def batches(open_tasks: list[int], notes: list[str], numbers: set[int]) -> list[list[int]]:
+def batches(open_tasks: list[int], notes: list[str], every: list[Task]) -> list[list[int]]:
     """One batch, or consecutive batches of at most `BATCH`, never ending inside a declared atomic group."""
     if len(open_tasks) <= BATCH_OVER:
         return [open_tasks]
-    groups = atomic_groups(notes, numbers)
+    number = {task_id(item): item[0] for item in every}
+    groups = [{number[member] for member in group} for group in atomic_groups(notes, set(number))]
     out, current = [], []
     for index, number in enumerate(open_tasks):
         current.append(number)
@@ -164,7 +175,7 @@ def guidance_for(work_dir: Path, chosen: list[tuple[int, bool, str]]) -> tuple[s
     return render("builder", record["files"], paths, said)
 
 
-def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[tuple[int, bool, str]], span: str) -> str:
+def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], span: str, scope: list[str]) -> str:
     header = [f"crew-task: {task_dir}"] + ([f"TASK_RANGE: {span}"] if span else [])
     guidance = guidance_for(work_dir, chosen)[0]
     return "\n".join(
@@ -176,6 +187,7 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[tuple[int
             f"TASK_DIR: {task_dir}",
             f"WORK_DIR: {work_dir}",
             f"SPEC: {task_dir / 'SPEC.md'}",
+            *([f"SCOPE: {' '.join(scope)}"] if scope else []),
             f"RECALLED_PATTERNS: {recalled.strip() or 'none'}",
             "",
             "## Project guidance",
@@ -190,19 +202,49 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[tuple[int
     )
 
 
-def plan_batches(spec: str) -> tuple[list[tuple[int, bool, str]], list[list[int]]]:
-    """Every task and the batches of the open ones, decided before anything is written: a refusal changes nothing."""
+def scoped(every: list[Task], notes: list[str], scope: list[str]) -> list[Task]:
+    """The open tasks whose ids (`T4.6`) `scope` names, in spec order; StepFailed naming an id that is not one, or an
+    atomic group the scope holds only part of."""
+    open_ids = [task_id(item) for item in every if not item[1]]
+    missing = [wanted for wanted in scope if wanted not in open_ids]
+    if missing:
+        raise StepFailed("tasks", f"no open task {', '.join(missing)} under ## Tasks; open: {', '.join(open_ids) or 'none'}")
+    wanted = set(scope)
+    for group in atomic_groups(notes, {task_id(item) for item in every}):
+        split = [member for member in open_ids if member in group - wanted]
+        if group & wanted and split:
+            raise StepFailed("tasks", f"the scope splits an atomic group: add {', '.join(split)}", 1)
+    return [item for item in every if task_id(item) in wanted]
+
+
+def plan_batches(spec: str, scope: list[str]) -> list[Batch]:
+    """Each batch's TASK_RANGE value ("" for the run's only batch) and its tasks, decided before anything is written: a
+    refusal changes nothing. A scoped run is one batch of the tasks `scope` names (the `SCOPE` line), never part of an
+    atomic group, so its report is the final one."""
     every, notes = tasks(spec)
+    if scope:
+        return [("", scoped(every, notes, scope))]
     open_numbers = [number for number, done, _ in every if not done]
-    return every, batches(open_numbers, notes, {number for number, _, _ in every}) if open_numbers else []
+    plan = batches(open_numbers, notes, every) if open_numbers else []
+    last = len(plan) - 1
+    return [
+        ("" if len(plan) == 1 else f"{numbers[0]}-{numbers[-1]}" + (" final" if index == last else ""), [item for item in every if item[0] in numbers])
+        for index, numbers in enumerate(plan)
+    ]
 
 
-def builder_prompts(task_dir: Path, work_dir: Path, recalled: str, every: list, plan: list[list[int]]) -> list[str]:
-    """The builder prompt per batch, in dispatch order; empty when no task is open."""
+def builder_prompts(task_dir: Path, work_dir: Path, recalled: str, plan: list[Batch], scope: list[str]) -> list[str]:
+    """Each batch's prompt, written to `artifacts/builder-<range>.prompt.md`, and the dispatch that points at it (the
+    header lines the hooks read, then the file), in dispatch order; empty when no task is open. A prompt carries the
+    guidance and memory, too large for a tool result."""
     found = []
-    for index, numbers in enumerate(plan):
-        span = "" if len(plan) == 1 else f"{numbers[0]}-{numbers[-1]}" + (" final" if index == len(plan) - 1 else "")
-        found.append(prompt(task_dir, work_dir, recalled, [item for item in every if item[0] in numbers], span))
+    for span, chosen in plan:
+        text = prompt(task_dir, work_dir, recalled, chosen, span, scope)
+        label = span.split()[0] if span else "-".join(scope) or "all"
+        path = task_dir / "artifacts" / f"builder-{label}.prompt.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        found.append(f"{text.split(chr(10) * 2, 1)[0]}\n\nYour prompt is the file {path}: read it in full and follow it.\n")
     return found
 
 
@@ -215,15 +257,15 @@ def spec_gate(task_dir: Path) -> tuple[str, str]:
     return state.text, title
 
 
-def prepare_implement(task_dir: Path, where: Literal["", "worktree", "here"] = "", branch: str = "") -> Prepared:
-    """crew implement's setup in one call: the spec gate, the worker's checkout, mark-implementing, the builder prompts."""
-    task_dir = task_dir.resolve()
+def prepare_implement(root: Path, task_dir: Path, where: Literal["", "worktree", "here"] = "", branch: str = "", scope: list[str] | None = None) -> Prepared:
+    """crew implement's setup in one call from the checkout `root`: the spec gate, the worker's checkout,
+    mark-implementing, the builder prompts (only the tasks `scope` names, when given)."""
+    task_dir, scope = task_dir.resolve(), scope or []
     step = "spec"
     try:
         spec, title = spec_gate(task_dir)
-        every, plan = plan_batches(spec)
+        plan = plan_batches(spec, scope)
         step = "where"
-        root = toplevel(None)
         chosen = where or choose(root)[0]
         if chosen == "ask":
             raise StepFailed("where", 'ask once: "Use a worktree for this repo? Default: no", then pass --where', 1)
@@ -242,7 +284,7 @@ def prepare_implement(task_dir: Path, where: Literal["", "worktree", "here"] = "
         step = "memory"
         recalled, _ = memory_context("implement", title, spec_paths(spec, work_dir), root=work_dir)
         step = "dispatch"
-        prompts = builder_prompts(task_dir, work_dir, recalled or "none", every, plan)
+        prompts = builder_prompts(task_dir, work_dir, recalled or "none", plan, scope)
     except (GitError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
     workers = f"{len(prompts)} builder prompt{'s' if len(prompts) != 1 else ''}, dispatched in order" if prompts else "no open task"

@@ -86,7 +86,7 @@ def query(urls: list[str]) -> tuple[str, dict[tuple[str, str], str]]:
 def run_gh(text: str) -> tuple[int, str]:
     """`gh api graphql` with the query; stdout (the JSON, partial data included) or stderr on failure."""
     try:
-        done = gh("api", "graphql", "-f", f"query={text}", timeout=60)
+        done = gh("api", "graphql", "-f", f"query={text}", cwd=None, timeout=60)
     except (OSError, subprocess.SubprocessError) as error:
         return 1, str(error)
     return done.returncode, done.stdout or done.stderr

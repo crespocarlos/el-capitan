@@ -71,7 +71,7 @@ class GhStub:
         self.answers: dict[str, str] = {}
         self.calls: list[tuple[str, ...]] = []
 
-    def __call__(self, *arguments: str, timeout: float = 20) -> subprocess.CompletedProcess:
+    def __call__(self, *arguments: str, cwd: Path | None, timeout: float = 20) -> subprocess.CompletedProcess:
         self.calls.append(arguments)
         joined = " ".join(arguments)
         for fragment, answer in self.answers.items():

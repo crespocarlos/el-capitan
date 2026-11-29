@@ -23,7 +23,7 @@ from crew.core.task.task_lock import worker_tree
 from crew.core.task.task_progress import GITHUB_PR_URL, append_entry, append_pr, read_entries
 from crew.core.task.task_prs import branch_urls, gh_read
 from crew.core.task.task_ship_checks import index_refusals, leaks, untracked, untracked_refusals
-from crew.core.task.task_state import TaskState, head, load, name, tampered
+from crew.core.task.task_state import TaskState, head, load, name, recorded_worktree, tampered
 from crew.core.task.task_status import review_file, reviewed_at, spec_field, typed_test_commands
 from crew.lib.errors import ToolError
 from crew.lib.git import (
@@ -233,6 +233,7 @@ def open_pr(ship: Ship) -> str:
         ship.target,
         "--head",
         ship.head_ref,
+        cwd=None,
         timeout=PR_TIMEOUT,
     )
     found = GITHUB_PR_URL.search(created.stdout)
@@ -246,7 +247,7 @@ def pr_holds(_: Ship, value: str) -> bool:
     """True only while the recorded PR is open: a closed or merged one is opened again."""
     if not value:
         return False
-    viewed = gh("pr", "view", value, "--json", "state", "--jq", ".state", timeout=PR_TIMEOUT)
+    viewed = gh("pr", "view", value, "--json", "state", "--jq", ".state", cwd=None, timeout=PR_TIMEOUT)
     return viewed.returncode == 0 and viewed.stdout.strip() == "OPEN"
 
 
@@ -298,11 +299,12 @@ def refusal(task: TaskState, tree: Path, phase: bool) -> str:
     return f"{name(task)}: mark-done would refuse it: {'; '.join(problems)}" if problems else ""
 
 
-def checkout(task_dir: Path | None) -> tuple[TaskState | None, Path] | str:
-    """The task and the checkout ship runs in, or why it cannot start: no spec, a TAMPERED status, a state other than
-    IMPLEMENTING or DONE, a missing worktree, another branch, or another repository."""
+def checkout(task_dir: Path | None, root: Path | None) -> tuple[TaskState | None, Path] | str:
+    """The task and the checkout ship runs in (with no task, `root`), or why it cannot start: no root without a task,
+    no spec, a TAMPERED status, a state other than IMPLEMENTING or DONE, a missing worktree, another branch, or another
+    repository."""
     if task_dir is None:
-        return None, toplevel(Path.cwd())
+        return (None, toplevel(root)) if root is not None else "with no task_dir, pass root (the checkout to ship)"
     if not (task_dir / "SPEC.md").is_file():
         return f"no SPEC.md in {task_dir}"
     task = load(task_dir)
@@ -310,10 +312,9 @@ def checkout(task_dir: Path | None) -> tuple[TaskState | None, Path] | str:
         return f"{name(task)}: {tampered(task)} (crew-task.py restore-status {task.task} [--accept <note>] clears it)"
     if head(task) not in ("IMPLEMENTING", "DONE"):
         return f"{name(task)} is {head(task) or 'unset'}, not IMPLEMENTING"
-    branch, recorded = task.meta.get("branch") or "", task.meta.get("worktree") or ""
-    tree = Path(recorded) if recorded else None
-    if tree is None or not tree.is_dir():
-        return f"{name(task)}: the recorded worktree {recorded or '(none)'} is missing; run mark-implementing --root"
+    branch, tree = task.meta.get("branch") or "", recorded_worktree(task)
+    if tree is None:
+        return f"{name(task)}: the recorded worktree {task.meta.get('worktree') or '(none)'} is missing; run mark-implementing --root"
     actual = current_branch(tree)
     if not branch or actual != branch:
         return f"{name(task)}: {tree} is on {actual}, not the task's branch {branch or '(none recorded)'}"
@@ -336,10 +337,12 @@ def destination(task: TaskState | None, tree: Path, base: str, repo: str) -> tup
     return remote, (slugs["origin"] or repo).split("/")[0]
 
 
-def prepare(task_dir: Path | None, title: str, body_file: Path, base: str, repo: str, attribution: str, phase: bool = False) -> Ship | str:
+def prepare(
+    task_dir: Path | None, title: str, body_file: Path, base: str, repo: str, attribution: str, phase: bool = False, root: Path | None = None
+) -> Ship | str:
     """The ship context, or why it cannot start (exit 2)."""
     try:
-        found = checkout(task_dir)
+        found = checkout(task_dir, root)
         if isinstance(found, str):
             return found
         task, tree = found
@@ -363,9 +366,11 @@ def prepare(task_dir: Path | None, title: str, body_file: Path, base: str, repo:
     return Ship(task, tree, branch, where[0], base, repo, where[1], title.strip(), body_file.resolve(), attribution.strip() or ATTRIBUTION, phase, recorded)
 
 
-def ship_task(task_dir: Path | None, title: str, body_file: Path, base: str, repo: str, attribution: str = "", phase: bool = False) -> Shipped:
+def ship_task(
+    task_dir: Path | None, title: str, body_file: Path, base: str, repo: str, attribution: str = "", phase: bool = False, root: Path | None = None
+) -> Shipped:
     """Run the steps from the first that is missing or fails its re-check; refused (exit 2) when it cannot start, exit 1 at a stop."""
-    ship = prepare(task_dir, title, body_file, base, repo, attribution, phase)
+    ship = prepare(task_dir, title, body_file, base, repo, attribution, phase, root)
     if isinstance(ship, str):
         raise ToolError("refused", f"{ship}; nothing done", "start", exit=2)
     resumed, steps = False, []

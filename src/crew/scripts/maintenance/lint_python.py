@@ -2,7 +2,7 @@
 """Repository-specific rules for the Python under `src/crew/`; Ruff owns the generic ones.
 
 `module-size`, `package-direction` (the edges in TOOLS.md `package-edges`), `direct-git` (git argv only
-in `lib/git.py`), `single-owner`, `no-sibling-subprocess` and `no-systemexit-str` (exit messages through
+in `lib/git.py`), `no-cwd-git` (no tool reads git from the process cwd), `single-owner`, `no-sibling-subprocess` and `no-systemexit-str` (exit messages through
 `lib.cli.fail`), `pipe-read-eof` (`evals/` too).
 """
 
@@ -33,6 +33,7 @@ SIBLING_PROCESS_ALLOWED = {
     "core/task/task_verify.py": "detaches `verify --background`",
     "tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules",
 }
+NO_CWD_PACKAGES = ("core", "tools")
 Finding = tuple[str, int, str, str]
 Parsed = dict[Path, tuple[str, ast.Module]]
 
@@ -118,6 +119,43 @@ def check_direct_git(name: str, relative: Path, tree: ast.AST) -> list[Finding]:
     if relative == GIT_LIBRARY:
         return []
     return [(name, node.lineno, "direct-git", "build the argv in lib/git.py instead") for node in ast.walk(tree) if is_git_argv(node)]
+
+
+def git_helpers(tree: ast.AST) -> tuple[set[str], set[str], set[str]]:
+    """`(names imported from crew.lib.git, aliases of the crew.lib.git module, the spellings that call the cwd)`."""
+    names, modules, cwd = set(), set(), {"Path.cwd", "pathlib.Path.cwd", "os.getcwd"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "crew.lib.git":
+            names |= {alias.asname or alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module == "crew.lib":
+            modules |= {alias.asname or alias.name for alias in node.names if alias.name == "git"}
+        elif isinstance(node, ast.ImportFrom) and node.module == "os":
+            cwd |= {alias.asname or alias.name for alias in node.names if alias.name == "getcwd"}
+    return names, modules, cwd
+
+
+def reads_cwd(node: ast.Call, names: set[str], modules: set[str], cwd: set[str]) -> str:
+    """What makes the call read the process's working directory, or ""."""
+    function, called = node.func, ast.unparse(node.func)
+    if called in cwd:
+        return f"{called}()"
+    helper = isinstance(function, ast.Name) and function.id in names
+    helper |= isinstance(function, ast.Attribute) and isinstance(function.value, ast.Name) and function.value.id in modules
+    root = next((item.value for item in node.keywords if item.arg == "root"), node.args[0] if node.args else None)
+    return f"{called} with a None root" if helper and isinstance(root, ast.Constant) and root.value is None else ""
+
+
+def check_no_cwd_git(name: str, relative: Path, tree: ast.AST) -> list[Finding]:
+    """A tool's git and gh run in the call's root, never the process cwd: an MCP server starts wherever the session did.
+    The one exemption is an argparse option's `default=`, where the owner's cwd is the documented default."""
+    if relative.parts[0] not in NO_CWD_PACKAGES:
+        return []
+    names, modules, cwd = git_helpers(tree)
+    options = (node for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument")
+    defaults = {id(item.value) for option in options for item in option.keywords if item.arg == "default"}
+    calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call) and id(node) not in defaults)
+    found = ((node.lineno, reads_cwd(node, names, modules, cwd)) for node in calls)
+    return [(name, line, "no-cwd-git", f"{what} reads the process cwd; pass the call's root") for line, what in found if what]
 
 
 def docstring_ids(tree: ast.AST) -> set[int]:
@@ -288,6 +326,7 @@ def lint_python(root: Path) -> list[Finding]:
         name, relative = rel(root, path), path.relative_to(root / "src/crew")
         found.extend(check_module_size(name, source))
         found.extend(check_direct_git(name, relative, tree))
+        found.extend(check_no_cwd_git(name, relative, tree))
         found.extend(check_sibling_subprocess(name, relative, tree))
         found.extend(check_owned_text(name, relative, tree))
         found.extend(check_cli(name, tree))

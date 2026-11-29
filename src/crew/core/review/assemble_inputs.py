@@ -15,7 +15,7 @@ from pathlib import Path
 
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
-from crew.core.review.review_vocabulary import QUESTIONS_HEADING, SELECT_RULES
+from crew.core.review.review_vocabulary import QUESTIONS_HEADING, is_prompt_path
 from crew.core.task.task_guidance_kinds import kinds
 from crew.core.task.task_guidance_kinds import render as ranked
 from crew.lib.cli import fail
@@ -373,10 +373,8 @@ def applies(persona: str, paths: list[str], config: RunConfig) -> tuple[bool, st
         return False, str(explicit)
     if persona in config.selected:
         return True, ""
-    if persona == "prompt-quality" and not config.prompt_files:
-        pattern = SELECT_RULES["prompt-quality"]
-        if not any(pattern.search(p) or EMBEDDED_PROMPT.search(p) for p in paths):
-            return False, "no prompt, agent, skill, rule or embedded prompt path in the diff"
+    if persona == "prompt-quality" and not config.prompt_files and not any(is_prompt_path(p) or EMBEDDED_PROMPT.search(p) for p in paths):
+        return False, "no prompt, agent, skill, rule or embedded prompt path in the diff"
     return True, ""
 
 

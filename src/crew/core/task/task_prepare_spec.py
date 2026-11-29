@@ -19,7 +19,7 @@ from crew.core.task.task_guidance import collect, memory_context
 from crew.core.task.task_guidance_kinds import render
 from crew.lib.clock import utc_now, utc_stamp
 from crew.lib.errors import StepFailed, ToolError
-from crew.lib.git import GitError, current_branch, remote_url, toplevel
+from crew.lib.git import GitError, current_branch, remote_url
 from crew.lib.reply_marker import write_expect
 
 PLACEHOLDER = "TODO(prepare)"
@@ -96,13 +96,12 @@ def new_task(tasks_dir: Path, root: Path, slug: str) -> Path:
     return task_dir
 
 
-def prepare_spec(slug: str, bug: bool = False, paths: list[str] | None = None) -> Prepared:
-    """crew spec's setup in one call: a new task directory, the template, memory and the explorer prompt."""
+def prepare_spec(root: Path, slug: str, bug: bool = False, paths: list[str] | None = None) -> Prepared:
+    """crew spec's setup in one call from the checkout `root`: a new task directory, the template, memory and the
+    explorer prompt."""
     paths = paths or []
-    step = "repo"
+    step = "template"
     try:
-        root = toplevel(None)
-        step = "template"
         template = Path.home() / ".agent" / ("_BUG_SPEC_TEMPLATE.md" if bug else "_SPEC_TEMPLATE.md")
         if not template.is_file():
             raise StepFailed(step, f"{template} is missing; run install.sh")

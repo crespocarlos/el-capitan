@@ -91,7 +91,7 @@ def pr_thread(
     )
     if not execute:
         return ThreadAction(action, command, False)
-    result = gh(*command[1:])
+    result = gh(*command[1:], cwd=None)
     if result.returncode:
         raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", action)
     append_run(open_run(f"resolve {repo}#{pr}"), "end", outcome="done")  # each reply or resolve moves its end

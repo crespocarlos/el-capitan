@@ -80,7 +80,7 @@ def read_pr_actions(arguments: list[str]) -> tuple[int, str]:
         add_read_parser(commands, command)
     try:
         args = parser.parse_args(arguments)
-        done = gh(*read_argv(args.command, args.repo, getattr(args, "pr", None), fields=args.field), timeout=45)
+        done = gh(*read_argv(args.command, args.repo, getattr(args, "pr", None), fields=args.field), cwd=None, timeout=45)
     except (OSError, subprocess.SubprocessError, SystemExit):
         return 1, ""
     return done.returncode, done.stdout
@@ -278,16 +278,16 @@ def configured_scope() -> str:
     return load_config(Places.here().agent)["ls"]["repo"]
 
 
-def repo_filter(given: str | None, here: Local = local_remotes) -> set[str] | None:
+def repo_filter(given: str | None, root: Path, here: Local | None = None) -> set[str] | None:
     """The `owner/repo` names `--repo` keeps (lower case), or None for every repository.
 
-    No flag means `configured_scope()`. `here` means the repository around the cwd (its `origin` and
-    `upstream`), or every repository outside one; `all` means every repository; a bare name matches
-    any owner.
+    No flag means `configured_scope()`. `here` means the repository of the checkout `root` (its `origin` and
+    `upstream`; `here` replaces that read), or every repository outside one; `all` means every repository; a bare
+    name matches any owner.
     """
     scope = (configured_scope() if given is None else given).lower()
     if scope == "here":
-        return set(here()) or None
+        return set(here() if here is not None else local_remotes(root)) or None
     return None if scope == "all" else {scope}
 
 

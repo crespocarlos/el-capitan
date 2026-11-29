@@ -40,7 +40,7 @@ done and which remain.
 
 One call, from the checkout the spec was drafted in, does the setup:
 `crew_task_prepare(root, stage="implement", task_dir=TASK_DIR, where=<"worktree"|"here", when known>,
-branch=<name, when not the spec's>)`. In order it settles where the worker runs, cuts or keeps the
+branch=<name, when not the spec's>, tasks=<this PR's task ids, when a program spec spans several>)`. In order it settles where the worker runs, cuts or keeps the
 branch (default: the spec's `## Branch:`) or creates the worktree, marks the task `IMPLEMENTING`, logs
 `implement_start` and `stage_start`, writes `BASELINE.diff` once (`crew commit` reads it for
 out-of-scope edits), recalls memory, and returns `work_dir` (`WORK_DIR`), a `summary`, and the builder

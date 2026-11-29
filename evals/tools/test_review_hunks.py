@@ -128,6 +128,20 @@ def test_package_diff_collapses_generated_files_only(tmp: Path) -> None:
     assert '+{"lock": true}' not in package and "@@ -0,0 +1,2 @@" not in package
 
 
+@pytest.mark.parametrize(("path", "summarized"), [("evals/tools/__snapshots__/test_tui/test_snapshot_per_tab[plan].svg", True), ("docs/diagram.svg", False)],
+                         ids=["a snapshot is one summary line, never a prompt", "a hand-written svg stays visible"])
+def test_prepare_summarizes_only_files_generated_by_name(path: str, summarized: bool) -> None:
+    from crew.core.review.review_prepare import hunk_records
+    from crew.core.review.review_vocabulary import is_prompt_path, selected
+
+    lines = "".join(f"+<svg>{'x' * 3000}{n}</svg>\n" for n in range(3))
+    parsed = check_diff(f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -0,0 +1,3 @@\n{lines}", "x.diff")
+    (record,), _ = hunk_records(parsed)
+    assert (record["text"] == "(generated: 3 changed lines, not shown)") is summarized, record["text"][:80]
+    assert not is_prompt_path(path) and "prompt-quality" not in selected("self", [path], False, False)
+    assert is_prompt_path(".cursor/skills/crew-e2e/SKILL.md"), "a skill is still a prompt"
+
+
 def test_package_diff_keeps_source_files_the_content_heuristic_flags(tmp: Path) -> None:
     """Long-lined prompts and TS constants trip the content heuristic; a review must still read them."""
     long_line = "x" * 3000

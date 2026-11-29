@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from crew.lib.cli import checkout_root
 from crew.lib.clock import utc_stamp
 from crew.lib.errors import ToolError
 from crew.lib.gh_reads import ALIASES, DEFAULT_FIELDS, field_list, flag, read_argv
@@ -37,17 +38,24 @@ class PrRecord:
 
 
 def pr_read(
-    kind: Literal["view", "diff", "repo", "issue", "threads", "head"], repo: str = "", pr: int = 0, number: int = 0, fields: str = "", out: str = ""
+    kind: Literal["view", "diff", "repo", "issue", "threads", "head"],
+    repo: str = "",
+    pr: int = 0,
+    number: int = 0,
+    fields: str = "",
+    out: str = "",
+    root: str = "",
 ) -> PrRecord:
     """A PR, its diff, its review threads or its head files, a repository or an issue, read through gh.
 
     Args:
         kind: view (a PR), diff (its patch), threads (every review thread), head (the changed files at the head), repo or issue
-        repo: OWNER/REPO (default: the checkout's; threads and head need it)
-        pr: the PR number (default: the current branch's)
+        repo: OWNER/REPO (default: the repository of `root`; threads and head need it)
+        pr: the PR number (default: the PR of the branch checked out in `root`)
         number: the issue number (issue)
         fields: comma-separated gh JSON fields (view, repo, issue); a field gh did not return is absent
         out: head: the directory to write `files/` and `index.json` under (default: a new temporary one)
+        root: the checkout a read without `repo`, or a view or diff without `pr`, resolves against
     """
     if kind == "issue" and not number:
         raise ToolError("usage", "issue needs --number", "arguments", exit=2)
@@ -58,7 +66,10 @@ def pr_read(
     if kind == "head":
         return PrRecord(kind, head_files(repo, pr, Path(out) if out else Path(tempfile.mkdtemp(prefix="crew-pr-head-"))))
     names = field_list(fields or DEFAULT_FIELDS.get(kind, ""))
-    result = gh(*read_argv(kind, repo, pr or None, number, names))
+    local = not repo or (kind in ("view", "diff") and not pr)  # gh answers from the checkout it runs in
+    if local and not root:
+        raise ToolError("usage", f"{kind} without repo or pr reads a checkout", "arguments", "pass root (the checkout)", 2)
+    result = gh(*read_argv(kind, repo, pr or None, number, names), cwd=checkout_root(root) if local else None)
     if result.returncode:
         raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", f"pr {kind}", "check `gh auth status` and the repo", result.returncode)
     if kind == "diff":
@@ -97,7 +108,7 @@ def tally(merged: list[dict]) -> dict[str, int]:
 
 def one_page(command: list[str], cursor: str | None) -> dict:
     """One page of review threads; every way it can fail raises ReadError with gh's own text."""
-    result = gh(*command, *flag("-f", f"cursor={cursor}" if cursor else None))
+    result = gh(*command, *flag("-f", f"cursor={cursor}" if cursor else None), cwd=None)
     if result.returncode:
         raise ReadError(result.stderr.strip() or f"gh exit {result.returncode}")
     try:

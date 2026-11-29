@@ -41,7 +41,7 @@ class Lookup:
 def gh_read(arguments: list[str], timeout: float) -> tuple[int, str]:
     """One read-only `gh` call as `(exit code, stdout)`; a missing gh or a timeout is exit 1."""
     try:
-        done = gh(*arguments, timeout=timeout)
+        done = gh(*arguments, cwd=None, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return 1, ""
     return done.returncode, done.stdout

@@ -49,7 +49,7 @@ REFUSED = {
     "pr-thread": ["--action", "reply", "--repo", "nope", "--pr", "1", "--thread-id", "T"],
     "mem-journal": ["--title", "t", "--body", "b"],
     "mem-inbox": ["--action", "import", "--root", "{tmp}"],
-    "mem-cite": ["--ids", "x", "--outcome", "used"],
+    "mem-cite": ["--root", "{tmp}", "--ids", "x", "--outcome", "used"],
     "mem-consolidate": ["--root", "{tmp}"],
 }
 
@@ -165,6 +165,17 @@ def test_a_held_worker_lock_refuses_lock_and_its_removal(tmp: Path, monkeypatch:
     for action in ("write", "remove"):
         assert json.loads(tool(tmp, "task-lock", "--action", action, "--tree", str(tree), "--task", "mine", "--json").stdout)["error"]["code"] == "worker_tree"
     assert tool(tmp, "task-lock", "--action", "remove", "--tree", str(tree), "--task", "mine", env={"CREW_WORKER_TASK": "other"}).returncode == 0
+
+
+@pytest.mark.parametrize(("written", "removed"), [("/tasks/ABC", "ABC"), ("ABC", "/tasks/ABC/")], ids=["dir then id", "id then dir"])
+def test_a_lock_is_removed_by_its_task_as_id_or_directory(tmp: Path, monkeypatch: pytest.MonkeyPatch, written: str, removed: str) -> None:
+    """A task directory and its last segment name one task: the lock written with either is removed with the other."""
+    from crew.core.task.task_lock import remove_lock, write_lock
+
+    tree = repo(tmp)
+    monkeypatch.delenv("CREW_WORKER_TASK", raising=False)
+    write_lock(tree, written)
+    assert (tree / ".crew-worker.lock").read_text().startswith("task=ABC\n") and remove_lock(tree, removed)
 
 
 def test_a_secret_in_the_diff_refuses_ship(tmp: Path) -> None:

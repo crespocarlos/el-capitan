@@ -14,12 +14,13 @@ import fnmatch
 import json
 import re
 import sqlite3
+from pathlib import Path
 from typing import Literal
 
 from crew.core.memory.memory_paths import canonical_scope, repo_key, tokens
 from crew.core.memory.memory_store import ensure_store, refresh, store_errors
 from crew.core.task.api import Collection
-from crew.lib.cli import in_checkout
+from crew.lib.cli import checkout_root
 from crew.lib.output import json_payload, print_lines, rows_limit
 
 CONTEXT_MIN_SCORE = 0.35  # a ranked unit below this is noise for `context`
@@ -59,11 +60,11 @@ def fts_rows(
     return conn.execute("SELECT *, 0 AS rank FROM units WHERE " + " AND ".join(clauses), values).fetchall()
 
 
-def selected_scopes(repo: str | None) -> list[str]:
-    """The scopes a query covers: one named repository plus global, else this repository."""
+def selected_scopes(repo: str | None, root: Path) -> list[str]:
+    """The scopes a query covers: one named repository plus global, else the repository of the checkout `root`."""
     if repo and repo != "*":
         return ["global", canonical_scope(repo)]
-    return ["global", repo_key()]
+    return ["global", repo_key(root)]
 
 
 def search(args: argparse.Namespace) -> int:
@@ -71,7 +72,7 @@ def search(args: argparse.Namespace) -> int:
     conn = refresh()
     # Scope to this repository plus global by default: an unscoped search returns other
     # projects' units into this codebase's guidance. --repo '*' searches everything.
-    scopes = None if args.repo == "*" else selected_scopes(args.repo)
+    scopes = None if args.repo == "*" else selected_scopes(args.repo, args.root)
     rows = fts_rows(conn, args.query, scopes, [args.type] if args.type else None, include_observations=True)[: args.top]
     entries = [dict(row) for row in rows]
     if args.json:
@@ -189,7 +190,7 @@ def context(args: argparse.Namespace) -> int:
     """Ranked recall for a plan, review, or debug step; `--mode session` lists instead."""
     ensure_store()
     conn = refresh()
-    scopes = selected_scopes(args.repo)
+    scopes = selected_scopes(args.repo, args.root)
     if args.mode == "session":
         observation_clause = "" if args.include_observations else " AND type != 'observation'"
         rows = conn.execute(
@@ -241,8 +242,7 @@ def mem_recall(root: str, query: str = "", paths: list[str] | None = None, mode:
         mode: whose unit types rank first
         repo: the repository scope (default: root's)
     """
-    with in_checkout(root):
-        scopes = selected_scopes(repo or None)
+    scopes = selected_scopes(repo or None, checkout_root(root))
     with store_errors("recall"):
         ensure_store()
         found = ranked_units(refresh(), query, paths or [], mode, scopes)

@@ -238,11 +238,14 @@ def cap(found: list[dict]) -> None:
         finding.update(disposition="dropped", reason="past the review's cap")
 
 
-def reviewed_head(review_dir: Path, mode: str, head: str) -> str:
+def reviewed_head(review_dir: Path, mode: str, head: str, root: str) -> str:
+    """The given head, else the PR head prepare fetched, else the HEAD of the checkout prepare recorded (`root`)."""
     if head or mode == "pr":
         return head or json.loads((review_dir / "head" / "index.json").read_text(encoding="utf-8"))["head"]
+    if not root:
+        raise ValueError("the review directory records no checkout; pass head (the reviewed commit)")
     try:
-        return rev_parse(None, "HEAD")
+        return rev_parse(Path(root), "HEAD")
     except GitError:
         return ""
 
@@ -258,7 +261,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
     review_dir = review_dir.resolve()
     try:
         mode = run_mode(review_dir)
-        personas = read_config(review_dir).selected
+        personas = (config := read_config(review_dir)).selected
         if personas and not any((review_dir / f"{persona}.out.md").exists() for persona in personas):
             raise ToolError("review", "no persona has replied yet", "finish", "send each dispatch prompt, wait for every completion notice, then call finish")
         found, unanswered = candidates(review_dir, personas)
@@ -282,11 +285,11 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         paths = review_dir / "paths.txt"
         files = paths.read_text(encoding="utf-8").split() if paths.is_file() else []
         hunks = review_dir / "hunks.json"
-        sha = reviewed_head(review_dir, mode, head)
+        sha = reviewed_head(review_dir, mode, head, config.repo)
         normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == "pr")
         atomic_write(review_dir / "consolidation.json", json.dumps(normalized.to_json(), indent=2, sort_keys=True) + "\n")
         report = Path(render_report(review_dir, mode).path).read_text(encoding="utf-8")
-        written = persist_review(Persist(review_dir, report, normalized.findings, mode, files, personas, sha))
+        written = persist_review(Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo))
     except (OSError, ValueError, KeyError) as error:
         raise ToolError("review", str(error), "finish", "fix the named reply or artifact and finish again") from error
     review, owner = Path(written.review), review_dir.parent.parent
