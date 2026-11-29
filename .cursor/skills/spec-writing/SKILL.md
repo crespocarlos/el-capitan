@@ -59,7 +59,7 @@ questions`. A spec with open items is a draft, not a plan.
 - **Tasks** — ordered, one architectural unit each (a function, module, or file pair), touching 1–2
   files. Each task says what to change and where (paths from the repository root, never `./`), and
   ends with `Verify: <command>` or `Verify: inspect: <what>`. Split any "modify X to also do Y"
-  task. Declare tasks that must land together: `> Tasks N and N+1 are atomic — commit together.` Add
+  task. Declare tasks that must land together: `> T4.6 and T4.7 are atomic — commit together.` Add
   a final documentation task when the change alters a concept, stage, command, or constraint that
   existing docs describe.
 - **Hints** — optional; at most four short canonical excerpts where an implementer would otherwise

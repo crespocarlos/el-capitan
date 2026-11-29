@@ -296,7 +296,11 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `task-context` resolves `--task-dir`, else `CREW_TASK_DIR`, else this repo and branch: `state: ok`, or
   `state: none` with an empty `task_dir` (exit 0); git it cannot read is exit 2. `--artifacts` selects
   artifacts (`task_artifacts.py`), each bounded by `--max-chars`, keeping the tail for append-only logs and
-  for reports whose identity fields are appended last. `TASK_DIR=$(crew-tool.py task-context --field
+  for reports whose identity fields are appended last; `report` is the newest of `REPORT.md` and a batch's
+  part reports, opened by `(from <file>)`, and `criteria` the unchecked acceptance criteria citing no open
+  task id, read from SPEC.md outside code fences: only those under the task branch's `### Phase` heading
+  when one names it.
+  `TASK_DIR=$(crew-tool.py task-context --field
   task_dir)` is the shell form.
 - `repo-facts` reads each field only when asked (`task_repo_facts.py`): one `git status --porcelain=v2
   --branch` for the tree fields, one `git remote -v` for the remotes; `default_branch` is the local symref
@@ -468,7 +472,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   task directory, `.task-id`, the template, `SPEC_RUN` and the explorer prompt with its marker). Each
   prints its directory, then one summary line; a failure prints `<command>: <step>: <reason>` on
   stderr, exit 1 for a state the user decides (nothing to review, the worktree question, a dirty tree,
-  a `--branch` other than the checked-out feature branch, an unreadable atomic line, an unapproved
+  a `--branch` other than the checked-out feature branch, an atomic note it cannot read (crew-implement's `worker-dispatch.md`), an unapproved
   spec, no `origin`), exit 2 otherwise.
 - **PR-head files come from one GraphQL query, not the tarball.** `prepare --mode pr` and
   `crew-tool.py pr-read --kind head --pr N --repo O/R --out DIR` ask `repository.object(expression:

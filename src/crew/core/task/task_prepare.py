@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.task.api import Prepared, Step
+from crew.core.task.task_artifacts import owned_criteria
 from crew.core.task.task_gates import load_task, mark_implementing
 from crew.core.task.task_guidance import collect, memory_context
 from crew.core.task.task_guidance_kinds import render
@@ -33,8 +34,9 @@ LABEL_TAIL = re.compile(r"^\**[:.]?\s*")  # what follows LABEL's id, stripped wi
 STEP_MARKER = re.compile(r"^(?:\d+[).]|[-*])\s+")  # a template's `1)` or a nested list marker before the title
 STEP_TITLE = 80  # the characters of a task's first line a progress step shows
 ATOMIC_WORD = re.compile(r"\batomic\b", re.I)
-RANGE = re.compile(r"(?<![\w.])(T?)(\d+(?:\.\d+)*[a-z]?)\s*(?:[-–—]|to)\s*(T?)(\d+(?:\.\d+)*[a-z]?)(?![\w.])")
+RANGE = re.compile(r"(?<![\w.])(T?)(\d+(?:\.\d+)*[a-z]?)\s*(?:[-–—]|to)\s*(T?)(\d+(?:\.\d+)*[a-z]?)(?!\w|\.\d)")
 MEMBER = re.compile(r"\b(T?\d+(?:\.\d+)*[a-z]?)\b")
+ASIDE = re.compile(r"\([^()]*\)")  # parenthesized text in an atomic note is prose: `(see PR 8)`, `(Phase 4, 2 PRs)`
 SPEC_PATH = re.compile(r"`([\w./-]+/[\w.-]+|[\w-]+\.\w+)`")
 
 
@@ -78,37 +80,33 @@ def numbers(name: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", name))
 
 
-def atomic_groups(notes: list[str], ids: set[str], scope: set[str] | None = None) -> tuple[list[set[str]], list[str]]:
-    """`(groups, warnings)`: the known task ids each `atomic` note joins, as pairs (`T4.6 and T4.6b`), ranges of whole
-    ids (`4-6`, `T4–T6`) and lists (`3, 4 and 5`). A note naming an unknown task (`Tasks 4 and 5` in a dotted spec) or
-    one known task warns and is not a group; one naming none is prose, as is a version span (`3.11–3.12`). A range
-    between dotted `T` ids (`T4.6–T4.8`) stops the run (exit 1): its members cannot be read. With `scope`, a note
-    naming no scoped id is skipped first."""
-    groups, warnings = [], []
+def atomic_groups(notes: list[str], ids: set[str], scope: set[str] | None = None) -> list[set[str]]:
+    """The task ids each `atomic` note joins: every member of its pairs, lists and ranges of whole ids, a bare number
+    outside parentheses read as a `T` id (`T4.8, 4.9 and 4.10`, `Tasks 4-6 and 8`). Parenthesized text is prose, as are
+    a note naming no task id and a version span (`3.11–3.12`); one naming an unknown or a single task, or a range between
+    dotted ids (`T4.6–T4.8`), stops the run (exit 1) before anything is written. With `scope`, a note naming no scoped id
+    is skipped first."""
+    groups = []
     for line in notes:
         if not ATOMIC_WORD.search(line):
             continue
-        whole, dotted = [], []
-        for ta, a, tb, b in RANGE.findall(line):
+        text, whole, dotted = ASIDE.sub(" ", line), [], []
+        for ta, a, tb, b in RANGE.findall(text):
             if a.isdigit() and b.isdigit():
                 whole.append((int(a), int(b)))
             elif ta or tb:
                 dotted.append((numbers(a), numbers(b)))
-        named = MEMBER.findall(RANGE.sub(" ", line))
-        written = [name for name in named if name.startswith("T")]
-        bare = [] if written or whole or dotted else named  # beside written ids or a range, bare numbers are prose (`2 PRs`)
-        members = {f"T{n}" for a, b in whole for n in range(a, b + 1)} | set(written) | {f"T{name}" for name in bare}
+        named = MEMBER.findall(RANGE.sub(" ", text))
+        members = {f"T{n}" for a, b in whole for n in range(a, b + 1)} | {name if name.startswith("T") else f"T{name}" for name in named}
         if scope is not None and not (members & scope or any(low <= numbers(s) <= high for s in scope for low, high in dotted)):
             continue
-        if dotted:
-            raise StepFailed("batches", f"cannot read the range in {line.strip()!r}: list the members, as in `> T4.6, T4.7 and T4.8 are atomic`", 1)
         unknown, known = sorted(members - ids), members & ids
-        if unknown or len(known) == 1:
-            said = f"names unknown {', '.join(unknown)}" if unknown else f"names one task, {next(iter(known))}"
-            warnings.append(f"atomic note {line.strip()!r} {said}: not a group")
-        elif known:
+        if dotted or unknown or len(known) == 1:
+            said = "has a range between dotted ids" if dotted else f"names unknown {', '.join(unknown)}" if unknown else f"names one task, {next(iter(known))}"
+            raise StepFailed("batches", f"atomic note {line.strip()!r} {said}: list the task ids, as in `> T4.6, T4.7 and T4.8 are atomic`", 1)
+        if known:
             groups.append(known)
-    return groups, warnings
+    return groups
 
 
 def batches(open_ids: list[str], groups: list[set[str]]) -> list[list[str]]:
@@ -118,8 +116,8 @@ def batches(open_ids: list[str], groups: list[set[str]]) -> list[list[str]]:
     out, current = [], []
     for index, task in enumerate(open_ids):
         current.append(task)
-        later = set(open_ids[index + 1 :])
-        if len(current) >= BATCH and not any(task in group and group & later for group in groups):
+        before, later = set(open_ids[: index + 1]), set(open_ids[index + 1 :])
+        if len(current) >= BATCH and not any(group & before and group & later for group in groups):
             out.append(current)
             current = []
     return out + ([current] if current else [])
@@ -196,8 +194,10 @@ def guidance_for(work_dir: Path, chosen: list[Task]) -> tuple[str, str]:
     return render("builder", record["files"], paths, said)
 
 
-def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], span: str, scope: list[str]) -> str:
+def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], span: str, scope: list[str], owned: list[str]) -> str:
+    """One builder prompt; a scoped run's (`scope`) names its tasks on a SCOPE line and lists `owned`, the criteria they cite."""
     header = [f"crew-task: {task_dir}"] + ([f"TASK_RANGE: {span}"] if span else [])
+    criteria = ["## Acceptance criteria this run owns", "", *(owned or ["none"]), ""] if scope else []
     guidance = guidance_for(work_dir, chosen)[0]
     return "\n".join(
         [
@@ -208,7 +208,7 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], sp
             f"TASK_DIR: {task_dir}",
             f"WORK_DIR: {work_dir}",
             f"SPEC: {task_dir / 'SPEC.md'}",
-            *([f"SCOPE: {' '.join(scope)}"] if scope else []),
+            *([f"SCOPE: {' '.join(ident for ident, _, _ in chosen)}"] if scope else []),
             f"RECALLED_PATTERNS: {recalled.strip() or 'none'}",
             "",
             "## Project guidance",
@@ -219,51 +219,61 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], sp
             "",
             *(block for _, _, block in chosen),
             "",
+            *criteria,
         ]
     )
 
 
-def scoped(every: list[Task], notes: list[str], scope: list[str]) -> tuple[list[Task], list[str]]:
-    """The open tasks whose ids (`T4.6`) `scope` names, in spec order, and the atomic notes' warnings; StepFailed
-    naming an id that is not one, or an atomic group the scope holds only part of."""
+def scoped(every: list[Task], notes: list[str], scope: list[str]) -> tuple[list[Task], list[set[str]]]:
+    """The open tasks whose ids (`T4.6`) `scope` names, in spec order, and the atomic groups touching them; StepFailed
+    naming an id that is not one, an unreadable atomic note, or an atomic group the scope holds only part of."""
     open_ids = [task for task, done, _ in every if not done]
     missing = [wanted for wanted in scope if wanted not in open_ids]
     if missing:
         raise StepFailed("tasks", f"no open task {', '.join(missing)} under ## Tasks; open: {', '.join(open_ids) or 'none'}")
     wanted = set(scope)
-    groups, warnings = atomic_groups(notes, {task for task, _, _ in every}, wanted)
+    groups = atomic_groups(notes, {task for task, _, _ in every}, wanted)
     for group in groups:
         split = [member for member in open_ids if member in group - wanted]
         if split:
             raise StepFailed("tasks", f"the scope splits an atomic group: add {', '.join(split)}", 1)
-    return [item for item in every if item[0] in wanted], warnings
+    return [item for item in every if item[0] in wanted], groups
 
 
 def plan_batches(spec: str, scope: list[str]) -> tuple[list[Batch], list[str]]:
     """Each batch's TASK_RANGE value ("" for the run's only batch) and its tasks, decided before anything is written: a
-    refusal changes nothing; and the atomic notes' warnings. A scoped run is one batch of the tasks `scope` names (the
-    `SCOPE` line), never part of an atomic group, so its report is the final one."""
+    refusal changes nothing; and each atomic group read, as `T5-T8` (a run of tasks) or `T2, T7`. A scoped run is one
+    batch of the tasks `scope` names (the `SCOPE` line), never part of an atomic group, so its report is the final one.
+    Unlabelled tasks batch by their position ids (`T1-T6`)."""
     every, notes = tasks(spec)
+    order = [task for task, _, _ in every]
     if scope:
-        chosen, warnings = scoped(every, notes, scope)
-        return [("", chosen)], warnings
+        chosen, groups = scoped(every, notes, scope)
+        return [("", chosen)], [group_text(group, order) for group in groups]
     open_ids = [task for task, done, _ in every if not done]
     # groups matter only when the open tasks split into batches
-    groups, warnings = atomic_groups(notes, {task for task, _, _ in every}) if len(open_ids) > BATCH_OVER else ([], [])
+    groups = atomic_groups(notes, set(order)) if len(open_ids) > BATCH_OVER else []
     plan = batches(open_ids, groups) if open_ids else []
     last = len(plan) - 1
     spans = ("" if len(plan) == 1 else f"{ids[0]}-{ids[-1]}" + (" final" if index == last else "") for index, ids in enumerate(plan))
-    return [(span, [item for item in every if item[0] in ids]) for span, ids in zip(spans, plan, strict=True)], warnings
+    return [(span, [item for item in every if item[0] in ids]) for span, ids in zip(spans, plan, strict=True)], [group_text(group, order) for group in groups]
 
 
-def builder_prompts(task_dir: Path, work_dir: Path, recalled: str, plan: list[Batch], scope: list[str]) -> list[str]:
+def group_text(group: set[str], order: list[str]) -> str:
+    """An atomic group in spec order: `T5-T8` when its members are consecutive tasks, else `T2, T7`."""
+    members = [task for task in order if task in group]
+    first = order.index(members[0])
+    return f"{members[0]}-{members[-1]}" if order[first : first + len(members)] == members else ", ".join(members)
+
+
+def builder_prompts(task_dir: Path, work_dir: Path, recalled: str, plan: list[Batch], scope: list[str], owned: list[str]) -> list[str]:
     """Each batch's prompt, written to `artifacts/builder-<range>.prompt.md`, and the dispatch that points at it (the
     header lines the hooks read, then the file), in dispatch order; empty when no task is open. A prompt carries the
     guidance and memory, too large for a tool result."""
     found = []
     for span, chosen in plan:
-        text = prompt(task_dir, work_dir, recalled, chosen, span, scope)
-        label = span.split()[0] if span else "-".join(scope) or "all"
+        text = prompt(task_dir, work_dir, recalled, chosen, span, scope, owned)
+        label = span.split()[0] if span else "-".join(ident for ident, _, _ in chosen) if scope else "all"
         path = task_dir / "artifacts" / f"builder-{label}.prompt.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
@@ -300,7 +310,7 @@ def prepare_implement(root: Path, task_dir: Path, where: Literal["", "worktree",
     step = "spec"
     try:
         spec, title = spec_gate(task_dir)
-        plan, warnings = plan_batches(spec, scope)
+        plan, groups = plan_batches(spec, scope)
         step = "where"
         chosen = where or choose(root)[0]
         if chosen == "ask":
@@ -320,10 +330,10 @@ def prepare_implement(root: Path, task_dir: Path, where: Literal["", "worktree",
         step = "memory"
         recalled, _ = memory_context("implement", title, spec_paths(spec, work_dir), root=work_dir)
         step = "dispatch"
-        prompts = builder_prompts(task_dir, work_dir, recalled or "none", plan, scope)
+        prompts = builder_prompts(task_dir, work_dir, recalled or "none", plan, scope, owned_criteria(spec, scope) if scope else [])
     except (GitError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
     workers = f"{len(prompts)} builder prompt{'s' if len(prompts) != 1 else ''}, dispatched in order" if prompts else "no open task"
-    warned = "".join(f"; warning: {line}" for line in warnings)
-    summary = f"prepare-implement: {branch} ({chosen}); {workers}; write the lock at dispatch{warned}"
+    atomic = "".join(f"; atomic: {group}" for group in groups)
+    summary = f"prepare-implement: {branch} ({chosen}); {workers}{atomic}; write the lock at dispatch"
     return Prepared(str(work_dir), summary, prompts, task_steps(plan))
