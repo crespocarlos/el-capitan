@@ -15,7 +15,7 @@ from pathlib import Path
 from crew.core.task.task_worktrees import listing, remove, worktrees
 from crew.lib.cli import checkout_root
 from crew.lib.errors import ToolError
-from crew.lib.git import GitError, current_branch, fetch_remote, head_sha, is_ancestor, output, rev_parse, run_git
+from crew.lib.git import SLOW_TIMEOUT, GitError, current_branch, fetch_remote, head_sha, is_ancestor, output, rev_parse, run_git
 
 FETCH_EVERY = 3600  # seconds: a resolve within the hour of the last fetch skips the round trip
 
@@ -66,7 +66,10 @@ def follow(top: Path, branch: str, held_in: str | None) -> None:
         return
     if not is_ancestor(top, local, remote):
         raise ToolError("refused", f"local {branch} ({local[:12]}) and origin/{branch} ({remote[:12]}) have diverged", "worktree", "reconcile the branch first")
-    run_git(Path(held_in), ["merge", "--ff-only", "--quiet", f"origin/{branch}"]) if held_in else run_git(top, ["branch", "-f", branch, f"origin/{branch}"])
+    if held_in:
+        run_git(Path(held_in), ["merge", "--ff-only", "--quiet", f"origin/{branch}"], timeout=SLOW_TIMEOUT)
+    else:
+        run_git(top, ["branch", "-f", branch, f"origin/{branch}"])
 
 
 def create(branch: str, base: str | None, top: Path, fetched: bool = False) -> tuple[int, str]:
@@ -84,7 +87,7 @@ def create(branch: str, base: str | None, top: Path, fetched: bool = False) -> t
         except GitError as error:
             return 2, str(error)
     target.parent.mkdir(exist_ok=True, parents=True)
-    created = run_git(top, add_command(top, branch, base, target), check=False)
+    created = run_git(top, add_command(top, branch, base, target), check=False, timeout=SLOW_TIMEOUT)
     if created.returncode:
         return created.returncode, created.stderr.strip()
     return 0, str(target.resolve())
@@ -100,7 +103,7 @@ def prune_stale(top: Path) -> list[str]:
     entries = listing(top)
     fetch_head = git_dir / "FETCH_HEAD"
     if not fetch_head.exists() or time.time() - fetch_head.stat().st_mtime >= FETCH_EVERY:
-        run_git(top, ["fetch", "--prune", "--quiet"], check=False)
+        run_git(top, ["fetch", "--prune", "--quiet"], check=False, timeout=SLOW_TIMEOUT)
     lines = []
     for entry in (entry for entry in entries if entry["gone"] and not entry["main"]):
         code, message = remove(top, Path(entry["path"]), entry["branch"] if entry["merged"] else None)

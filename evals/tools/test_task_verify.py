@@ -126,6 +126,7 @@ def test_mirrors_the_runner(tmp: Path) -> None:
 
 
 def test_caching(tmp: Path) -> None:
+    """Five runs on one repository: the cache's wiring end to end, each input changed alone; the key at the unit below."""
     root, home = fixture(tmp / "cache"), tmp / "home2"
     home.mkdir(parents=True)
     fake_node(home, "22.1.0")
@@ -138,14 +139,14 @@ def test_caching(tmp: Path) -> None:
     _, _, data = verify(root, home)
     check("a changed tree misses the cache", data["gates"][1]["cached"] is False, data["gates"])
     (root / "new.txt").unlink()
-    verify(root, home)
     fake_node(home, "22.9.0")
     _, _, data = verify(root, home)
-    check("a changed Node version misses the cache", data["node"]["used"] == "v22.9.0" and data["gates"][1]["cached"] is False, data)
-    write(root, ".github/workflows/ci.yml", WORKFLOW.format(level="2"))
-    git(root, "commit", "-q", "-am", "change env")
+    check("a changed Node version misses the cache on the cached tree", data["node"]["used"] == "v22.9.0" and data["gates"][1]["cached"] is False, data)
+    write(root, ".github/workflows/ci.yml", WORKFLOW.format(level="1").replace("LEVEL: 1", "LEVEL: 2"))
+    git(root, "commit", "-q", "-am", "change only the env")
+    git(root, "checkout", "-q", "-b", "pr", "HEAD~1")  # the base declares the gates; the tree under test is the cached one
     _, _, data = verify(root, home)
-    check("a changed env misses the cache", data["gates"][1]["env"]["LEVEL"] == "2" and data["gates"][1]["cached"] is False, data["gates"])
+    check("a changed env alone misses the cache", data["gates"][1]["env"]["LEVEL"] == "2" and data["gates"][1]["cached"] is False, data["gates"])
     from crew.core.task import task_verify_env as keys
     base = keys.cache_key("t", "cmd", {"A": "1"}, "v22.0.0")
     check("the key covers tree, command, env and node version",
@@ -278,7 +279,7 @@ def test_early_exit_is_reported(tmp: Path) -> None:
     home.mkdir(parents=True)
     out = tmp / "gates.json"
     cli("--repo", str(tmp / "no-such-repo"), "--out", str(out), "--background", home=home)
-    waited = cli("--wait", str(out), "--timeout", "10", home=home)
+    waited = cli("--wait", str(out), "--wait-timeout", "10", home=home)
     state = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
     check("an early exit writes state failed with a reason", state.get("state") == "failed" and state.get("reason"), state)
     check("--wait reports it and points at the log", waited.returncode == 2 and "gates.log" in waited.stderr + waited.stdout, waited)
