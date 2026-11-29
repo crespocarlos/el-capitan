@@ -11,7 +11,7 @@ from pathlib import Path
 
 from crew.core.task.task_gc import TELEMETRY_NOTICE, Places, size_of
 from crew.lib.files import read_json_object
-from crew.lib.git import GitError, gh, run_git
+from crew.lib.git import GitError, gh, run_git, run_unrooted
 from crew.scripts.maintenance.doctor_checks import RERUN, ROOT, Line
 
 REQUIRED = ("gh", "git", "jq", "uv")  # what install.sh's preflight requires
@@ -23,7 +23,7 @@ def version(argv: list[str]) -> str | None:
         return None
     try:
         if argv[0] == "git":
-            done = run_git(None, argv[1:], check=False, timeout=10)
+            done = run_unrooted(argv[1:], check=False, timeout=10)
         elif argv[0] == "gh":
             done = gh(*argv[1:], cwd=None, timeout=10)
         else:

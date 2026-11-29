@@ -103,7 +103,8 @@ def watch_of(rows: list[TaskState], entries: dict[Path, list]) -> Watch:
 def clones_of(rows: list[TaskState]) -> dict[str, Path]:
     """`{owner/repo: local clone}`: the current directory's repository, then each task's recorded worktree that exists."""
     trees = {r.repo.lower(): tree for r in rows if r.repo and (tree := recorded_worktree(r)) is not None}
-    return {**dict.fromkeys(local_remotes(), Path.cwd()), **trees}
+    here = Path.cwd()
+    return {**dict.fromkeys(local_remotes(here), here), **trees}
 
 
 def read_live(watch: Watch, caches: Caches, claude_dirs: list[Path] | None = None, now: float | None = None) -> dict[Path, list[Live]]:

@@ -23,6 +23,8 @@ from crew.lib.git import GitError, is_ancestor, slug_from_url
 from crew.lib.markdown import FENCED
 
 BORN = "DRAFTING"  # the recorded status of a spec no transition has moved
+TASK_ID = r"T\d+(?:\.\d+)*[a-z]?"  # `T4`, `T4.6`, `T5.6c`: the ids `tasks` scopes to and TASK_RANGE names
+LABEL = re.compile(rf"^- \[[ xX]\] \**({TASK_ID})\b")  # a task line's label
 
 
 @dataclass

@@ -410,7 +410,7 @@ def test_ls_json_activity_counts_a_running_agent(home: Path, capsys: pytest.Capt
     tasks = home / ".agent" / "tasks"
     transcript(home, "a1", str(tasks / "T2"), 1)
     rows = tui_model.load(tasks, Filters(repo="all"), here=lambda: {})[0]
-    print_listing(rows, argparse.Namespace(json=True, all=False, limit=50, max_chars=100_000))
+    print_listing(rows, argparse.Namespace(json=True, all=False, limit=50, max_chars=100_000), home)
     assert {item["slug"]: item["activity"] for item in json.loads(capsys.readouterr().out)["items"]}["blocked"] == "running"
 
 

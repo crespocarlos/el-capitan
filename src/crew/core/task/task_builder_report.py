@@ -17,18 +17,20 @@ from typing import Literal
 
 from crew.core.replies import ReplyError, parse, problem
 from crew.core.task.task_progress import append_entry
+from crew.core.task.task_state import TASK_ID
 from crew.core.task.task_usage import TASK_LINE, is_task, task_of
 from crew.lib.clock import utc_stamp
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 
 HEADING = re.compile(r"^## Implementation Report[ \t]*$", re.M)
-RANGE_LINE = re.compile(r"^TASK_RANGE:[ \t]*(\d+)-(\d+)([ \t]+final)?[ \t]*$")
+SPAN = re.compile(rf"({TASK_ID})-({TASK_ID})")
+RANGE_LINE = re.compile(rf"^TASK_RANGE:[ \t]*{SPAN.pattern}([ \t]+final)?[ \t]*$")
 BUILDER = "crew-builder"
 SCHEMA_VERSION = 1
 UNSAVED = "no report saved: "
 
-TaskRange = tuple[int, int, bool]  # first task, last task, whether this batch is the final one
+TaskRange = tuple[str, str, bool]  # first task id, last task id, whether this batch is the final one
 
 
 def unverified_claims(text: str) -> list[tuple[str, str]]:
@@ -127,11 +129,15 @@ def header(prompt: str) -> list[str]:
 
 
 def task_range_of(prompt: str) -> TaskRange | None:
-    """The `TASK_RANGE: <a>-<b>[ final]` line of the header; ValueError when it holds more than one."""
-    found = [match for match in map(RANGE_LINE.match, header(prompt)) if match]
-    if len(found) > 1:
-        raise ValueError(f"{len(found)} TASK_RANGE lines in the prompt's header; write one")
-    return (int(found[0].group(1)), int(found[0].group(2)), bool(found[0].group(3))) if found else None
+    """The `TASK_RANGE: <a>-<b>[ final]` line of the header; ValueError when it holds more than one, or one that does
+    not parse (a batch reply saved as REPORT.md would hide the part report crew-implement waits on)."""
+    lines = [line for line in header(prompt) if line.startswith("TASK_RANGE:")]
+    if len(lines) > 1:
+        raise ValueError(f"{len(lines)} TASK_RANGE lines in the prompt's header; write one")
+    found = RANGE_LINE.match(lines[0]) if lines else None
+    if lines and not found:
+        raise ValueError(f"unreadable TASK_RANGE {lines[0]!r}; write TASK_RANGE: <id>-<id>[ final], as in T1-T6")
+    return (found.group(1), found.group(2), bool(found.group(3))) if found else None
 
 
 def capture_builder(payload: dict, prompt: str, reply: str, model: str | None, harness: str = "claude-code") -> str:
@@ -173,10 +179,10 @@ def task_report(
     if not is_task(task_dir):
         raise ToolError("not_a_task", f"{task_dir} is not a task directory", "task_dir", "pass the TASK_DIR from task-context", 2)
     if action == "save":
-        bounds = re.fullmatch(r"(\d+)-(\d+)", task_range) if task_range else None
+        bounds = SPAN.fullmatch(task_range) if task_range else None
         if (task_range and not bounds) or (final and not bounds):
-            raise ToolError("usage", "task_range is FIRST-LAST, and final needs it", "task_range", exit=2)
-        line = save_report(task_dir, reply, "main-session", (int(bounds[1]), int(bounds[2]), final) if bounds else None)
+            raise ToolError("usage", "task_range is FIRST-LAST, task ids such as T1-T6, and final needs it", "task_range", exit=2)
+        line = save_report(task_dir, reply, "main-session", (bounds[1], bounds[2], final) if bounds else None)
         if not line.startswith("saved "):
             raise ToolError("refused", line, "save")
         return ReportCheck(line, [], "report-check ok" in line)
