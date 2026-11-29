@@ -381,6 +381,15 @@
       "smoke": "imported by crew-lint.py and crew-verify.py"
     },
     {
+      "name": "templates.py",
+      "dir": "lib",
+      "kind": "module",
+      "category": "library",
+      "owner": "repository",
+      "help": "the one reader of a `<package>/prompts/*.md` template (package data, a Jinja2 `PackageLoader`) and its `{{ name }}` fill",
+      "smoke": "imported by assemble_build.py, assemble_inputs.py, task_prepare.py and task_prepare_spec.py"
+    },
+    {
       "name": "gh_reads.py",
       "dir": "lib",
       "kind": "module",

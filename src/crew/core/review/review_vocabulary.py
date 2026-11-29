@@ -53,13 +53,13 @@ EMITTED = {"patch", "decide"}
 DISPOSITIONS = set(get_args(Disposition))
 EVIDENCE_LOCATION = re.compile(r"^[^:\s][^:]*:\d+(?:@[0-9a-f]{7,40})?$")
 SELECT_RULES = {
-    "prompt-quality": re.compile(r"(^|/)(agents|skills|evals)/|\.mdc$"),
+    "prompt-quality": re.compile(r"(^|/)(agents|skills|evals)/|\.mdc$|(^|/)prompts/[^/]+\.md$"),  # prompts/: code templates
     "architecture": re.compile(r"router|orchestrator|install|dispatch|tools\.json|(^|/)\.claude/"),
 }
 
 
 def is_prompt_path(path: str) -> bool:
-    """A prompt file prompt-quality reads whole: an agent, skill, eval or rule path that is not generated output."""
+    """A prompt file prompt-quality reads whole: an agent, skill, eval, rule or template path that is not generated output."""
     return bool(SELECT_RULES["prompt-quality"].search(path)) and not GENERATED.search(path)
 
 
