@@ -25,6 +25,7 @@ from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
 from crew.lib.errors import StepFailed
 from crew.lib.git import GitError, base_ref, fetch_remote, output, run_git
+from crew.lib.markdown import sections
 
 BATCH, BATCH_OVER = 6, 8
 TASK_LINE = re.compile(r"^- \[([ xX])\] ")
@@ -52,13 +53,8 @@ def tasks(spec: str) -> tuple[list[Task], list[str]]:
     other lines, and every `>` line of the spec, where an atomic group is declared."""
     found: list[list] = []
     notes = [line for line in spec.splitlines() if line.startswith(">")]
-    inside = False
-    for line in spec.splitlines():
-        if line.startswith("## "):
-            inside = line.strip() == "## Tasks"
-            continue
-        if not inside:
-            continue
+    body = "".join(part.body for part in sections(spec) if part.heading.strip() == "## Tasks")
+    for line in body.splitlines():
         match = TASK_LINE.match(line)
         if match:
             found.append([label_of(line), match.group(1) != " ", line])

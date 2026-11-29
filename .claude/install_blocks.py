@@ -42,6 +42,7 @@ LINKS = (
     (".agents/skills", 1),
 )
 MANIFEST = Path(".agent") / "install-manifest.json"
+KEEP_BACKUPS = 3  # the `<file>.bak.<epoch>` install keeps per file: the oldest (the original) and the newest two
 # A hook command's script under the managed hooks directory: `$HOME/`, `${HOME}/`, `~/` or an absolute
 # prefix (which `hook_scripts` keeps only when it is this HOME), as `hooks_retirement.MANAGED_PATH` reads it.
 HOOK_SCRIPT = re.compile(r"""(\$HOME|\$\{HOME\}|~|/[^\s"';]*)/(\.claude/hooks/\S+?\.sh)""")
@@ -273,12 +274,26 @@ def record(home: Path, section: str, added: dict) -> None:
 
 
 def backup(path: Path, text: str) -> Path:
-    """Write `text` to a new `<path>.bak.<epoch>`, never over an earlier backup."""
-    stamp = int(time.time())
-    while Path(f"{path}.bak.{stamp}").exists():
-        stamp += 1
+    """`text` in a new `<path>.bak.<epoch>` (never over an earlier one), or the newest backup when it already holds
+    `text`; then keep the oldest (the pre-install original) and the newest `KEEP_BACKUPS - 1`, saying what went."""
+    prefix = f"{Path(path).name}.bak."
+
+    def stamped() -> list[Path]:
+        found = [old for old in Path(path).parent.iterdir() if old.name.startswith(prefix) and old.name[len(prefix) :].isdigit()]
+        return sorted(found, key=lambda old: int(old.name[len(prefix) :]))
+
+    existing = stamped()
+    if existing and existing[-1].read_text(encoding="utf-8") == text:
+        return existing[-1]
+    # above the newest stamp, so a clock behind an earlier backup's still sorts the new one last and keeps it
+    stamp = max(int(time.time()), int(existing[-1].name[len(prefix) :]) + 1 if existing else 0)
     target = Path(f"{path}.bak.{stamp}")
     target.write_text(text, encoding="utf-8")
+    removed = stamped()[1 : 1 - KEEP_BACKUPS]
+    for old in removed:
+        old.unlink()
+    if removed:
+        print(f"  removed {len(removed)} older backups of {path}")
     return target
 
 

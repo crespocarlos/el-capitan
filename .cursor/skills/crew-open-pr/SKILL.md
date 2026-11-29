@@ -73,8 +73,11 @@ committed or pushed before it. A `BASE` that is neither the default branch nor a
 the Step 1 stack gate first. With a task that has a report, show the builder's unverified claims in
 the confirmation: `crew_task_report(task_dir=TASK_DIR, action="claims", limit=5)` (the full list stays
 in REPORT.md). The unchecked criteria that cite no open task id are yours (a scoped builder walks
-those citing its tasks), only this branch's when a `### Phase` heading names it: read them with `crew_task_context(root, task_dir=TASK_DIR,
-artifacts="criteria")`, check each against the evidence it states (its command, `rg`/`pytest` line
+those citing its tasks), never another phase's: read them with `crew_task_context(root, task_dir=TASK_DIR,
+artifacts="criteria")`, which returns this branch's `### Phase` criteria, or, with no phase heading naming
+the branch, those under none and a first line saying so. On such an unnamed branch the confirmation
+repeats that line, says the phases' open criteria still block the done move, and asks whether to ship
+with `phase=true`, which records the PR and keeps the task `IMPLEMENTING`. Check each against the evidence it states (its command, `rg`/`pytest` line
 or file inspection), and mark `[x]` only those the evidence satisfies. The confirmation lists each
 criterion you marked, with the evidence that satisfied it, beside the ones left open, since the done
 move refuses while any stays unchecked.

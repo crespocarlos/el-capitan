@@ -209,9 +209,17 @@ def test_dispatch_writes_the_layer_map_and_refuses_a_hunk_left_out(tmp: Path) ->
     """The layer map is the reply's crew-reply block (`test_capture_all_agents.py` covers a missing or malformed one)."""
     (tmp / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}, {"id": "h2"}]}))
     layer = {"id": "a", "kind": "core", "title": "t", "explainer": "e", "reviewFocus": "- f", "hunks": ["h1", "h2"], "hunkNotes": {"h2": "the fix"}}
-    (tmp / "layers.reply.md").write_text(f"Here is the map.\n\n```crew-reply\n{json.dumps({'layers': [layer]})}\n```\n")
+    (tmp / "layers.out.md").write_text(f"Here is the map.\n\n```crew-reply\n{json.dumps({'layers': [layer]})}\n```\n")
     write_map(tmp)
     assert json.loads((tmp / "layers.json").read_text())["layers"][0]["hunkNotes"] == {"h2": "the fix"}
-    (tmp / "layers.reply.md").write_text(f"```crew-reply\n{json.dumps({'layers': [{**layer, 'hunks': ['h1'], 'hunkNotes': {}}]})}\n```\n")
+    (tmp / "layers.out.md").write_text(f"```crew-reply\n{json.dumps({'layers': [{**layer, 'hunks': ['h1'], 'hunkNotes': {}}]})}\n```\n")
     with pytest.raises(ValueError, match="h2"):
+        write_map(tmp)
+    assert json.loads((tmp / "layers.json").read_text())["layers"][0]["hunkNotes"] == {"h2": "the fix"}, "a refused map leaves the earlier one"
+    (tmp / "layers.out.md").unlink()
+    write_map(tmp)  # no reply, a map already written: nothing to do
+    (tmp / "layers.json").unlink()
+    write_map(tmp)  # no reply, one file: prepare's one-layer map case, nothing to refuse
+    (tmp / "hunks.json").write_text(json.dumps({"files": [{"path": "a"}, {"path": "b"}], "hunks": [{"id": "h1"}, {"id": "h2"}]}))
+    with pytest.raises(ValueError, match="no layer map"):
         write_map(tmp)

@@ -738,13 +738,14 @@ def test_once_fits_120_columns_keeping_the_task_readable(home: Path) -> None:
 
 
 async def settle(app: App, pilot: Pilot) -> None:
-    """Wait until the views are loaded and no read or move is in flight, those they start included (a GitHub read
-    starts a local one). It polls the condition rather than awaiting a worker: a newer read cancels an older one."""
+    """Poll until the views are loaded and no worker runs on two passes in a row; fail when that never holds."""
+    idle = 0
     for _ in range(400):
         await pilot.pause(0.05)
-        if getattr(app, "views", None) and all(worker.is_finished for worker in app.workers):
-            await pilot.pause()
+        idle = idle + 1 if getattr(app, "views", None) and all(worker.is_finished for worker in app.workers) else 0
+        if idle == 2:
             return
+    raise AssertionError(f"the app never settled: {[worker.name for worker in app.workers if not worker.is_finished]}")
 
 
 def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:

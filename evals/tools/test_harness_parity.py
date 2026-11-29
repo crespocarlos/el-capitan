@@ -685,6 +685,16 @@ def test_an_unusable_cursor_hooks_file_is_left_with_a_warning(text: str, tmp: Pa
     assert f"{cursor.AGENTS}/reviewer-adversarial.md" in json.loads((home / ".agent" / "install-manifest.json").read_text())["rendered"]
 
 
+@pytest.mark.parametrize(("settings", "guarded"), [
+    ({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": f"{adapters.ENTRY} stop"}]}]}}, True),
+    ({"permissions": {"allow": [f"Bash(~/.agent/bin/{adapters.LAUNCHER}:*)"]}, "hooks": {}}, False),
+], ids=["registered", "mentioned"])
+def test_cursor_is_still_guarded_only_by_a_registered_claude_hook(settings: dict, guarded: bool, tmp: Path) -> None:
+    (tmp / ".claude").mkdir()
+    (tmp / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+    assert ("Cursor runs only its copy" in harness_install.still_guarding(tmp)) is guarded
+
+
 @pytest.mark.parametrize(
     ("command", "expected"),
     [

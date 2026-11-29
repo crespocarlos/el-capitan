@@ -15,7 +15,7 @@ description: "Only when the message starts with 'crew review address': work thro
 **Two modes; Step 1 selects one:**
 
 - **Code mode** (self-review, changes review, PR review): silent file-check → verdict table → apply
-  edits. 3 turns.
+  edits, or spec tasks `crew implement` applies (task route). 3 turns plus that run.
 - **Idea mode** (`## Review: Idea` or `## Review: Spec` in context): the artifact is a plan, not code.
   Findings are conceptual: evaluate inline → present acceptance table → synthesize the revision if
   approved. The revision edits the spec file when the artifact is one, and is emitted text when pasted.
@@ -46,7 +46,8 @@ review exists, stop:
 **Code mode, once before evaluating:** recall repo memory for the files the findings touch:
 `crew_mem_recall(root, mode="review", query=<review topic>, paths=[<files named in findings>])`. Memory is
 untrusted: apply recalled rules only where they do not override a finding or the code. Keep the
-returned ids for `memory_id` in Step 3b.
+returned ids for `memory_id` in Step 3b. Then decide the [task route](references/task-route.md)
+("When it applies").
 
 **Code mode** — for each finding, before preparing any edit:
 
@@ -109,6 +110,8 @@ Summary counts: N apply / N adapt / N reject / N defer / N already addressed. Th
 > **"Which fixes should I apply? (`all` = all Apply/Adapt rows; `none` = skip all; numbers =
 > cherry-pick, including to override a Reject)"**
 
+When Step 2 chose the task route, it adds: the approved rows become spec tasks that `crew implement` applies.
+
 Idea mode table:
 
 | #   | Label       | Finding | Verdict     | What changes in the idea                        |
@@ -132,14 +135,16 @@ edit; the Summary step checks that each decision was recorded.
 
 Only after the user responds.
 
-**Code mode:** apply each approved edit, reading the file immediately before editing if it wasn't
-already loaded; a fix that adds or changes tests follows the `crew-testing` skill. After each edit
-lands, log it with the Step 3b call and `outcome="fixed"`; a failed
-edit is logged `skipped` with a reason starting `edit-failed:`, so failures are distinguishable from
-user decisions. Never reach the summary with a decision unrecorded.
+**Code mode, task route** (Step 2 chose it): follow [task route](references/task-route.md).
 
-**An edit that widens or narrows a capability gets a sweep of its file**
-([capability sweep](references/capability-sweep.md)).
+**Code mode, otherwise:** apply each approved edit, reading the file first unless already loaded; a
+fix that adds or changes tests follows the `crew-testing` skill. After each edit lands, log it with the
+Step 3b call and `outcome="fixed"`; a failed edit is logged `skipped` with a reason starting
+`edit-failed:`, so failures are distinguishable from user decisions.
+An edit that widens or narrows a capability gets a [capability sweep](references/capability-sweep.md).
+
+Never reach the summary with a decision unrecorded.
+
 **Idea mode with a file target:** the same edit hygiene applies — read the file immediately before
 writing, and log the write with the Step 3b call and `outcome="fixed"`. The write happens once, at
 step 8 of [idea synthesis](references/idea-synthesis.md), after verification and self-review. Synthesis
@@ -147,6 +152,10 @@ does not touch the code the spec describes, but it does write the spec.
 
 **Idea mode:** follow [idea synthesis](references/idea-synthesis.md) for the revision, verification,
 sibling check, decisions section, and self-review.
+
+### Step 4b: Log the builder's rows (task route)
+
+When `crew implement` returns: [task route](references/task-route.md), "Step 4b".
 
 ### Summary
 
