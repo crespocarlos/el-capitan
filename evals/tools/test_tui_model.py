@@ -790,12 +790,14 @@ def test_once_fits_120_columns_keeping_the_task_readable(home: Path) -> None:
     assert fitted([("TASK", "NOTE"), ("abcdefgh", "xxxxxxxx")], 12) == [("TASK", "NOTE"), ("abcde…", "xxx…")]
 
 
-async def settle(app: App, pilot: Pilot) -> None:
-    """Poll until the views are loaded and no worker runs on two passes in a row; fail when that never holds."""
+async def settle(app: App, pilot: Pilot, since: object = None) -> None:
+    """Poll until the views are loaded (newer than `since`, the views before a key that reads) and no worker runs on
+    two passes in a row; fail when that never holds. Without `since`, a pass before the key's read starts looks idle."""
     idle = 0
     for _ in range(400):
         await pilot.pause(0.05)
-        idle = idle + 1 if getattr(app, "views", None) and all(worker.is_finished for worker in app.workers) else 0
+        views = getattr(app, "views", None)
+        idle = idle + 1 if views and views is not since and all(worker.is_finished for worker in app.workers) else 0
         if idle == 2:
             return
     raise AssertionError(f"the app never settled: {[worker.name for worker in app.workers if not worker.is_finished]}")
@@ -981,8 +983,9 @@ def test_a_reload_shows_a_task_changed_on_disk(home: Path) -> None:
             seen = [cells(app)]
             with (tasks / "T2" / "PROGRESS.md").open("a") as progress:
                 progress.write(f"[{stamp(0)}] METRIC: stage_start stage=review\n[{stamp(0)}] PR: {PR.format(10)}\n")
+            stale = app.views
             await pilot.press("r")
-            await settle(app, pilot)
+            await settle(app, pilot, since=stale)
             seen.append(cells(app))
         return seen
 

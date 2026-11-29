@@ -28,6 +28,7 @@ from crew.core.task.task_state import TaskState, head, load, name, recorded_work
 from crew.core.task.task_status import named_review_dir, review_file, reviewed_at, spec_field, typed_test_commands
 from crew.lib.errors import ToolError
 from crew.lib.git import (
+    SLOW_TIMEOUT,
     GitError,
     conflicted_paths,
     current_branch,
@@ -117,7 +118,7 @@ def commit(ship: Ship) -> str:
             raise Stop(
                 f"staged changes in {', '.join(leaked)} contain a credential-like token or private key; remove it (rotate it if it was real), then re-run ship"
             )
-        result = run_git(ship.tree, ["commit", "--quiet", "-m", ship.title, "-m", ship.attribution], check=False)
+        result = run_git(ship.tree, ["commit", "--quiet", "-m", ship.title, "-m", ship.attribution], check=False, timeout=SLOW_TIMEOUT)
         if result.returncode:
             raise Stop(f"git commit failed: {(result.stderr or result.stdout).strip()}")
     return head_sha(ship.tree)
@@ -130,7 +131,7 @@ def commit_holds(ship: Ship, value: str) -> bool:
 def merge(ship: Ship) -> str:
     fetch_remote(ship.tree, ship.remote, ship.base)
     upstream = f"{ship.remote}/{ship.base}"
-    result = run_git(ship.tree, ["merge", "--no-edit", upstream], check=False)
+    result = run_git(ship.tree, ["merge", "--no-edit", upstream], check=False, timeout=SLOW_TIMEOUT)
     if result.returncode:
         conflicts = conflicted_paths(ship.tree)
         if conflicts:
