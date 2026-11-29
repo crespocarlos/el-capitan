@@ -1,6 +1,6 @@
 ---
 name: reviewer-adversarial
-description: "Paranoid reviewer for edge cases, regressions, and silent failures. Works on code diffs, plans, proposals, and session discussions. Dispatched by crew-reviewer — do not invoke directly."
+description: "Paranoid reviewer for edge cases, regressions, and silent failures. Works on code diffs, plans, proposals, and session discussions. Dispatched by crew-review — do not invoke directly."
 access: readonly
 model: inherit
 tools: Read, Grep, Glob  # {{mcp_servers}}

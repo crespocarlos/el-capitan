@@ -24,7 +24,7 @@ identify `path:line@headSHA7` and come from the PR head. A persona must not use 
 file reads, repository search, code-index search, or Explorer output, whatever the harness names those
 tools) to verify a PR claim. It may return `[needs more info]` only when it names the missing PR-head
 path or excerpt. The one exception, repository guidance the orchestrator collects, is in
-`crew-reviewer`'s PR review mode.
+`crew-review`'s PR review mode.
 
 **The hook saves the reply; you never do.** The hook saves the agent's last `crew-reply` block with its
 harness, agent id and model, read from the transcript when the final message has none; a resume's
@@ -37,7 +37,7 @@ persona and spec critic: a persona stopped by its turn limit still holds what it
 starts cold. The subagent-stop hook continues it once itself with `deliver now: write your findings (a
 critic: your critique) from what you have read, and name what you did not check`. When it is still
 pending after that, resume it yourself once with that line and the reason the tool names. If it stays
-unanswered, `crew_review_finish` names the lens (`crew-specwriter`: name the lens and what it could
+unanswered, `crew_review_finish` names the lens (`crew-spec`: name the lens and what it could
 not check). Only a harness that cannot resume re-dispatches once, the same prompt with those two lines
 after it.
 

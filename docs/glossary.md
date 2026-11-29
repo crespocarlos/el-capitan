@@ -11,7 +11,7 @@ person.
 | **Gate** | A point where the pipeline stops for your approval. Gate 1 approves the spec; Gate 2 approves the PR. A check a stage runs on its own is verification, not a gate. |
 | **Task directory** | `~/.agent/tasks/<uuid>/`, outside any repository. Holds the spec, progress log, review, and report. |
 | **Autopilot** | Working through the next pipeline step without re-prompting, between gates only. |
-| **Orchestrator** | An agent run inline in your session that owns a stage and dispatches personas: `crew-specwriter`, `crew-reviewer`. |
+| **Orchestrator** | A skill run inline in your session that owns a stage and dispatches personas: `crew-spec`, `crew-review`. |
 | **Worker** | An agent dispatched in the background to produce a stage's work: `crew-builder` writes the change, `crew-pr-resolver` analyses review threads read-only. |
 | **Persona** | One reviewer or critic lens (adversarial, architecture, code quality, product flow, prompt quality, scope) that reads a package and returns findings. |
 | **Hunk** | One contiguous changed block in a diff, numbered `h1`, `h2`, and so on, so a finding and a gate can cite the same change. |

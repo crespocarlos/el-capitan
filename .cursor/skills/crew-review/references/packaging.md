@@ -1,11 +1,11 @@
 # Package assembly and dispatch evidence
 
-Step 5–6 detail for `crew-reviewer`. The tool owns composition; this file says what to write, what
+Step 5–6 detail for `crew-review`. The tool owns composition; this file says what to write, what
 to check, and how the evidence reaches a persona. `REVIEW_ROOT` is the review directory.
 
 ## Layer map (diff modes only)
 
-`prepare` (crew-reviewer Step 2) writes `diff.patch`, `paths.txt` (the changed paths, one per line,
+`prepare` (crew-review Step 2) writes `diff.patch`, `paths.txt` (the changed paths, one per line,
 which the `--files` gates need; no other step writes it) and the hunk files below. In self and changes
 mode it also writes `manifest.json`, the per-file content id that tells two rounds at one `HEAD`
 apart, and sets `assemble.json` `prior_review_dir` to the earlier round, so every package gains its

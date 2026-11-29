@@ -13,13 +13,13 @@ import re
 from pathlib import Path
 
 from crew.lib.markdown import FRONTMATTER
-from crew.scripts.maintenance.lint_files import line_no, rel
+from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
 from crew.scripts.maintenance.lint_writing import narration
 
 Findings = list[tuple[str, int, str, str]]
-PROMPT_GLOBS = ("rules/*.mdc", ".cursor/agents/**/*.md", ".cursor/skills/**/*.md", ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md")
+PROMPT_GLOBS = ("rules/*.mdc", ".cursor/agents/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md")
 PASSAGE_WORDS = 12
-TEMPLATES = ".cursor/skills/spec-writing/references/"
+TEMPLATES = f"{SKILLS}/spec-writing/references/"
 # File pairs that share passages by design, each with its reason.
 SHARED_BY_DESIGN = {frozenset({TEMPLATES + "spec-template.md", TEMPLATES + "bug-spec-template.md"}): "the templates share sections"}
 GLOSSARY_FILE = "src/crew/AGENTS.md"
@@ -30,19 +30,19 @@ VENDOR = re.compile(
 )
 OPT_IN_HEADING = re.compile(r"(?i)^#+ (?=.*(?:kibana|elastic)).*\(opt-in")
 # Prompts that target Kibana by design, and the owner's personal rules.
-VENDOR_SCOPED = (".cursor/skills/crew-e2e/", ".cursor/skills/crew-evals/", "rules/personal.mdc", ".cursor/skills/voice/")
+VENDOR_SCOPED = (f"{SKILLS}/crew-e2e/", f"{SKILLS}/crew-evals/", "rules/personal.mdc", f"{SKILLS}/voice/")
 PLACEHOLDER = re.compile(r"\$\{?([A-Z][A-Z0-9_]+)")
 ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "CREW_TASK_DIR", "CREW_WORKER_TASK", "CREW_MEMORY_DIR", "CREW_JOURNAL_DIR"}
 MEMORY_WRITE = re.compile(r"\bcrew_mem_journal\b|\bcrew_mem_inbox\((?:root, )?action=\"import\"")
-CLOSING_OWNER = ".cursor/skills/crew-open-pr/references/closing-confirmation.md"
+CLOSING_OWNER = f"{SKILLS}/crew-open-pr/references/closing-confirmation.md"
 # Where a journal write or a draft import may be instructed: the build workflow's closing confirmation,
 # the respond workflow's resolver, and the memory commands the user invokes (their skills, the rule,
 # the exit-code table, the session-start inbox listing).
 MEMORY_WRITERS = (
     CLOSING_OWNER,
-    ".cursor/skills/crew-resolve/",
-    ".cursor/skills/crew-log/",
-    ".cursor/skills/crew-memory/",
+    f"{SKILLS}/crew-resolve/",
+    f"{SKILLS}/crew-log/",
+    f"{SKILLS}/crew-memory/",
     "rules/memory-capture.mdc",
     "src/crew/AGENTS.md",
     ".claude/hooks/spec-status-reconcile.sh",
@@ -141,7 +141,7 @@ def vendor_terms(name: str, text: str) -> Findings:
 
 def placeholders(name: str, text: str) -> Findings:
     """A `$NAME` in an agent or skill is assigned, read, sourced or named in backticks before first use."""
-    if not name.startswith((".cursor/agents/", ".cursor/skills/")):
+    if not name.startswith((".cursor/agents/", f"{SKILLS}/")):
         return []
     found, seen = [], set()
     for match in PLACEHOLDER.finditer(text):

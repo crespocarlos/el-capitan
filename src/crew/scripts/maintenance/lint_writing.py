@@ -15,7 +15,7 @@ import tokenize
 from pathlib import Path
 
 from crew.lib.git import run_git
-from crew.scripts.maintenance.lint_files import line_no, rel
+from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
 
 Finding = tuple[str, int, str, str]
 # Forms removed from the command surface, each with its replacement (None: removed outright).
@@ -44,7 +44,7 @@ REMOVED_FORMS = (
     (re.compile(r"\.claude/hooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`evals/tools/test_hook_cases.py`"),
 )
 # Every prompt calls the crew tools: no script command, no undefined tool, no harness path, no read of crew state.
-PROMPTS = ("rules/*.mdc", ".cursor/agents/**/*.md", ".cursor/skills/**/*.md", ".claude/CLAUDE.md")
+PROMPTS = ("rules/*.mdc", ".cursor/agents/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md")
 SCRIPT_COMMAND = re.compile(r"~/\.agent/bin/|\bcrew-[\w-]+\.(?:py|sh)\b")
 TOOL_NAME = re.compile(r"\bcrew_[a-z_]+\b")
 VERB_ENTRY = re.compile(r'^\s+"([a-z-]+)": \("crew\.', re.M)  # a `VERBS` row of src/crew/tools/crew_tool.py
@@ -259,7 +259,7 @@ def lint_tools_not_scripts(root: Path) -> Findings:
     known = {f"crew_{verb.replace('-', '_')}" for verb in VERB_ENTRY.findall(verbs.read_text(encoding="utf-8"))} if verbs.is_file() else set()
     catalog = root / "src/crew/tools.json"
     entries = json.loads(catalog.read_text(encoding="utf-8"))["tools"] if catalog.is_file() else []
-    shell = [(f".cursor/skills/{entry['owner']}/", entry["name"]) for entry in entries if entry.get("agent_shell")]  # the guard's open launchers
+    shell = [(f"{SKILLS}/{entry['owner']}/", entry["name"]) for entry in entries if entry.get("agent_shell")]  # the guard's open launchers
     found: Findings = []
     for path in sorted({path for pattern in PROMPTS for path in root.glob(pattern)}):
         name, text = rel(root, path), path.read_text(encoding="utf-8")

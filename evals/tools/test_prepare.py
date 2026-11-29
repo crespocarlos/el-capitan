@@ -467,7 +467,7 @@ def test_only_the_spec_flow_leaves_a_todo_prepare_entry() -> None:
     """The review takes its questions at the dispatch call: no review prompt or code names a hand-filled entry."""
     grep = ["git", "grep", "--untracked", "-lF", "TODO(prepare)", "--", ".cursor", "rules", "src"]
     found = subprocess.run(grep, cwd=ROOT, capture_output=True, text=True, check=False)
-    assert set(found.stdout.split()) <= {".cursor/skills/crew-specwriter/SKILL.md", "src/crew/core/task/task_prepare_spec.py"}, found.stdout
+    assert set(found.stdout.split()) <= {".cursor/skills/crew-spec/SKILL.md", "src/crew/core/task/task_prepare_spec.py"}, found.stdout
 
 
 def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path) -> None:

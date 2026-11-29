@@ -1,6 +1,6 @@
 # Evidence, comments, and records
 
-Step-level detail `crew-reviewer` needs only in PR mode or at persistence time. Each section names the
+Step-level detail `crew-review` needs only in PR mode or at persistence time. Each section names the
 gap it closes, so the rule that produced it stays visible instead of becoming an unexplained
 requirement. Input: `REVIEW_ROOT`, the review directory.
 

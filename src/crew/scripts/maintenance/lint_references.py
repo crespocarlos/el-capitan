@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 from crew.lib.markdown import frontmatter
-from crew.scripts.maintenance.lint_files import line_no, rel
+from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
 MEMORY_COMMANDS = ("crew-mem.py",)
@@ -95,7 +95,7 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
         agent = match.group(1)
         if agent.startswith("crew-") and agent not in agents:
             findings.append((name, line_no(text, match.start()), "missing-agent", f"{agent} is not in .cursor/agents"))
-    if name != "rules/crew-router.mdc":
+    if path != router:
         for line, value in enumerate(text.splitlines(), 1):
             for command in re.findall(r"\bcrew\s+([a-z-]+)", value):
                 if command in {"member", "command", "commands", "triggers", "protocol"}:
@@ -112,9 +112,9 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
         for match in re.finditer(r"\]\((references/[^)#]+)\)", text):
             if not (path.parent / match.group(1)).is_file():
                 findings.append((name, line_no(text, match.start()), "missing-reference", f"{match.group(1)} does not exist"))
-    if path != router and name != ".cursor/skills/crew-reviewer/SKILL.md":
+    if path != router and name != f"{SKILLS}/crew-review/SKILL.md":  # crew-review's mode table is not routing
         for match in ROUTING_ROW.finditer(text):
-            findings.append((name, line_no(text, match.start()), "routing-drift", "routing tables belong only in crew-router.mdc"))
+            findings.append((name, line_no(text, match.start()), "routing-drift", "routing tables belong only in the crew skill"))
     return findings
 
 
@@ -163,13 +163,13 @@ HUMAN_HANDOFF = "paste the bodies from"
 def handoff_files(root: Path) -> list[Path]:
     """Every file the grammar governs: skills, agents and their references, and rules."""
     paths: list[Path] = []
-    paths.extend(sorted((root / ".cursor/skills").glob("*/SKILL.md")))
+    paths.extend(sorted((root / SKILLS).glob("*/SKILL.md")))
     paths.extend(sorted((root / ".cursor/agents").glob("*.md")))
     paths.extend(sorted((root / ".cursor/agents").glob("*/references/*.md")))
     # The shared references load beside every agent, so the grammar governs them too: a trailer rule
     # stated in `dispatch.md` and a stray `Next:` beside it belong to the same contract.
     paths.extend(sorted((root / ".cursor/agents/references").glob("*.md")))
-    paths.extend(sorted((root / ".cursor/skills").glob("*/references/*.md")))
+    paths.extend(sorted((root / SKILLS).glob("*/references/*.md")))
     for rule_dir in (root / "rules", root / ".cursor/rules"):
         if rule_dir.is_dir():
             paths.extend(sorted(rule_dir.glob("*.mdc")))
@@ -248,7 +248,7 @@ def trailer_problems(name: str, text: str, verbs: set[str]) -> Findings:
     for command in named:
         verb = command.split()[1]
         if verb not in verbs:
-            problems.append((name, number, "handoff-unrouted-command", f"`{command}` has no row in crew-router.mdc"))
+            problems.append((name, number, "handoff-unrouted-command", f"`{command}` has no row in the crew skill's routing table"))
     if not named and HUMAN_HANDOFF not in body:
         problems.append(
             (name, number, "handoff-no-command", f"a trailer names a `crew <verb>` command, or the documented `{HUMAN_HANDOFF}` action for a PR review")

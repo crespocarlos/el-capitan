@@ -1,4 +1,4 @@
-"""crew-specwriter's agents: `task-prepare spec` sets the task up and returns the explorer prompt; `spec-agents`
+"""crew-spec's agents: `task-prepare spec` sets the task up and returns the explorer prompt; `spec-agents`
 returns the critics' prompts and every spec agent's saved reply.
 
 A new task directory under a fresh UUID with `.task-id` (remote, branch, slug, creation time), recalled memory, the

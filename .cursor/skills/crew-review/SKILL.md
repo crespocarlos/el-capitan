@@ -1,5 +1,5 @@
 ---
-name: crew-reviewer
+name: crew-review
 description: "Only when the message starts with 'crew review' (not 'crew review address'): multi-lens review of code, a PR, a spec or an idea. Forms: 'crew review' (self), 'crew review PR #X' or URL (PR), 'crew review spec' (spec), 'crew review idea' (idea/proposal/session)."
 ---
 

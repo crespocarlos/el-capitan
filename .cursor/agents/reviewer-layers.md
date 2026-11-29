@@ -1,6 +1,6 @@
 ---
 name: reviewer-layers
-description: "Layer-map pre-pass for crew-reviewer: orders a PR or diff into readable layers and writes layers.json. Dispatched by crew-reviewer before personas — do not invoke directly, and it reports no findings."
+description: "Layer-map pre-pass for crew-review: orders a PR or diff into readable layers and writes layers.json. Dispatched by crew-review before personas — do not invoke directly, and it reports no findings."
 access: readonly
 skills:
   - crew-lookups

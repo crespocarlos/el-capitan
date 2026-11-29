@@ -31,8 +31,16 @@ ln -s "$root/rules" "$home/.cursor/rules"
 ln -s "$home/.cursor/plugins/local/el-capitan/agents/crew-builder.md" "$home/.cursor/agents/crew-builder.md"
 printf '# Mine\n\n@AGENTS.md\n' > "$home/.claude/CLAUDE.md"
 chmod 644 "$home/.claude/CLAUDE.md"
+# The layout before the `crew` skill: the orchestrator rule, imported by the block, and the renamed orchestrator skills.
+mkdir -p "$home/.claude/el-capitan"
+ln -s "$root/rules/crew-orchestrator.mdc" "$home/.claude/el-capitan/crew-orchestrator.md"
+printf '\n<!-- el-capitan:imports -->\n@~/.claude/el-capitan/crew-orchestrator.md\n<!-- /el-capitan:imports -->\n' >> "$home/.claude/CLAUDE.md"
+ln -s "$root/.claude/skills/crew-reviewer" "$home/.claude/skills/crew-reviewer"
+ln -s "$root/.claude/skills/crew-specwriter" "$home/.claude/skills/crew-specwriter"
 
 HOME="$home" bash "$root/install.sh" >/dev/null
+if grep -q 'crew-orchestrator' "$home/.claude/CLAUDE.md"; then exit 1; fi
+test ! -L "$home/.claude/el-capitan/crew-orchestrator.md" && test ! -L "$home/.claude/skills/crew-reviewer" && test ! -L "$home/.claude/skills/crew-specwriter"
 test -f "$home/.claude/agents/my-custom-agent.md"          # user agent stays loadable
 test -L "$home/.claude/agents/crew-builder.md" && test -f "$home/.cursor/agents/crew-builder.md" && test ! -L "$home/.cursor/agents/crew-builder.md"
 test ! -e "$home/.cursor/plugins/local"                    # the unrecorded plugin and the folders it alone filled
@@ -44,7 +52,7 @@ import re, sys
 from pathlib import Path
 home = Path(sys.argv[1])
 cursor_agents = home / ".cursor" / "agents"
-assert not (home / ".claude/agents/crew-reviewer.md").exists() and not (cursor_agents / "crew-reviewer.md").exists()
+assert not (home / ".claude/agents/crew-review.md").exists() and not (cursor_agents / "crew-review.md").exists()
 for base in (".claude/skills", ".cursor/skills", ".agents/skills"):
     files = [*(home / base).glob("crew-*/SKILL.md"), *(home / base).glob("crew-*/references/*.md")]
     assert files, base
@@ -350,7 +358,7 @@ test "$(readlink "$cfg/agents/crew-pr-resolver.md")" = "$two/.claude/agents/crew
 test "$(readlink "$cfg/skills")" = "$cfg/dotfiles/skills" && test ! -e "$cfg/dotfiles/skills/crew-memory"
 test "$(readlink "$c2/skills/crew-memory")" = "$c2/mine" && test -f "$c2/skills/synced/SKILL.md"
 test "$(readlink "$c2/skills/crew-commit")" = "$two/.claude/skills/crew-commit" && test "$(readlink "$c2/agents")" = "$two/.claude/agents"
-test "$(readlink "$c2/skills/crew-log")" = "$two/.claude/skills/crew-log" && test "$(readlink "$c2/skills/crew-reviewer")" = "$two/.claude/skills/crew-reviewer"
+test "$(readlink "$c2/skills/crew-log")" = "$two/.claude/skills/crew-log" && test "$(readlink "$c2/skills/crew-review")" = "$two/.claude/skills/crew-review"
 if grep -q "kept $c2/skills/crew-log" "$two.out"; then exit 1; fi
 grep -q "kept $cfg/agents/crew-builder.md" "$two.out" && grep -q "kept $cfg/skills" "$two.out"
 grep -q "kept $c2/skills/crew-memory" "$two.out"
