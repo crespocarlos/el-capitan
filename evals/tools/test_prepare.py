@@ -336,7 +336,9 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     assert json.loads((task / ".task-id").read_text())["branch"] == "feat/widgets"
     assert "IMPLEMENTING" in (task / "SPEC.md").read_text() and (task / "BASELINE.diff").is_file()
     assert not (repo / ".crew-worker.lock").exists()
-    first, second = data["prompts"]
+    dispatches = data["prompts"]
+    assert all(len(sent) < 1000 and sent.startswith(f"crew-task: {task.resolve()}\nTASK_RANGE: ") for sent in dispatches), "a dispatch fits a tool result"
+    first, second = (written(sent) for sent in dispatches)
     assert first.startswith(f"crew-task: {task.resolve()}\nTASK_RANGE: 1-6\n")
     guidance = first[first.index("## Project guidance"):first.index("## Tasks")]
     assert "run pytest" in guidance and "recall" in guidance, "under the cap, nothing is dropped"
@@ -344,6 +346,21 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     assert "TASK_RANGE: 7-9 final" in second and "T7: step 7" in second and "T8: step 8" in second
     other = implement(task, "--branch", "feat/other")
     assert other.returncode == 1 and "feat/widgets" in other.stderr and "feat/other" in other.stderr
+    (only,) = json.loads(implement(task, "--tasks", "T2", "T9", "--json").stdout)["data"]["prompts"]
+    scoped = written(only)
+    from crew.core.task.task_builder_report import report_names, task_range_of
+
+    assert report_names(task_range_of(only)) == ["REPORT.md"] and "\nSCOPE: T2 T9\n" in scoped, "a scoped run's report is final"
+    assert "T2: step 2" in scoped and "T9: step 9" in scoped and "T3: step 3" not in scoped, scoped
+    unknown = implement(task, "--tasks", "T0", "T42")
+    assert unknown.returncode == 2 and "no open task T0, T42" in unknown.stderr, unknown.stderr
+    split = implement(task, "--tasks", "T7")
+    assert split.returncode == 1 and "splits an atomic group: add T8" in split.stderr, split.stderr
+    dotted = spec_with(tasks / "T4", "\n".join(f"- [ ] {label}: step {label}." for label in ("T4.1", "T4.2", "T4.6", "T5.6c")), "> T4.1 and T4.2 are atomic.")
+    (alone,) = json.loads(implement(dotted, "--tasks", "T4.6", "--json").stdout)["data"]["prompts"]
+    assert "T4.6: step" in written(alone) and "T4.1: step" not in written(alone), "a dotted id outside the pair: same integer part, not the group"
+    pair = implement(dotted, "--tasks", "T4.1", "T5.6c")
+    assert pair.returncode == 1 and "splits an atomic group: add T4.2" in pair.stderr, pair.stderr
     git(repo, "switch", "-q", "main")
     ranged = spec_with(tasks / "T2", labelled.replace("[x] T0", "[ ] T0"), "> Tasks 5-7 are atomic.")
     ranges = [prompt.splitlines()[1] for prompt in json.loads(implement(ranged, "--branch", "feat/ranged", "--json").stdout)["data"]["prompts"]]
@@ -352,6 +369,11 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     vague = spec_with(tasks / "T3", labelled, "> The schema tasks are atomic.")
     refused = implement(vague, "--branch", "feat/vague")
     assert refused.returncode == 1 and "The schema tasks are atomic" in refused.stderr
+
+
+def written(dispatch: str) -> str:
+    """The prompt file a builder dispatch points at."""
+    return Path(dispatch.rsplit("Your prompt is the file ", 1)[1].split(": read it", 1)[0]).read_text(encoding="utf-8")
 
 
 def test_only_the_spec_flow_leaves_a_todo_prepare_entry() -> None:

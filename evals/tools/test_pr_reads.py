@@ -50,6 +50,7 @@ def stub_pages(directory, pages):
     script.write_text(
         "#!/bin/sh\n"
         f'printf "%s\\n" "$*" >> "{log}"\n'
+        f'pwd -P >> "{directory / "gh.cwd"}"\n'
         f'{sys.executable} "{directory / "gh_stub.py"}" "$@"\n'
     )
     (directory / "gh_stub.py").write_text(
@@ -145,14 +146,14 @@ def test_fields(box):
 def test_absent_field(box):
     """A field gh did not return is null and the read still succeeds, so a caller can test it."""
     box.stub(json.dumps({"title": "only a title"}))
-    result = box.read("view", "--pr", "42", "--fields", "branch,title")
+    result = box.read("view", "--pr", "42", "--repo", "owner/repo", "--fields", "branch,title")
     check("a missing field is null", json.loads(result.stdout)["data"]["record"] == {"branch": None, "title": "only a title"}, result.stdout)
 
 
 def test_failing_gh(box):
     """A failed call is loud: the gh error code, nonzero exit and gh's own message, never an empty answer."""
     box.stub("{}", code=1, stderr="HTTP 404: Not Found (https://api.github.com)")
-    result = box.read("view", "--pr", "999", "--fields", "title")
+    result = box.read("view", "--pr", "999", "--repo", "owner/repo", "--fields", "title")
     error = json.loads(result.stdout)["error"]
     check("a failing gh exits nonzero with its own message", result.returncode != 0 and error["code"] == "gh" and "HTTP 404" in error["message"], error)
 
@@ -168,13 +169,27 @@ def test_diff(box):
 def test_other_reads(box):
     """`repo` and `issue` answer the two fields the prompts asked gh for directly."""
     box.stub(json.dumps({"nameWithOwner": "elastic/el-capitan"}))
-    result = box.read("repo", "--fields", "nameWithOwner")
+    result = box.read("repo", "--fields", "nameWithOwner", "--root", str(ROOT))
     check("repo nameWithOwner", json.loads(result.stdout)["data"]["record"] == {"nameWithOwner": "elastic/el-capitan"}, result.stdout)
     check("repo view asks for the field", "repo view" in box.calls()[0], box.calls())
     box.stub(json.dumps({"title": "A defect", "body": "Steps:\n1. run it"}))
     result = box.read("issue", "--number", "7", "--repo", "owner/repo", "--fields", "title,body")
     record = json.loads(result.stdout)["data"]["record"]
     check("issue answers the title and the body", record == {"title": "A defect", "body": "Steps:\n1. run it"}, result.stdout)
+
+
+def test_a_checkout_read_runs_in_root_never_the_process_cwd(box, tmp_path, monkeypatch):
+    """A view without repo and pr resolves the branch of `root`: gh runs there, not in the cwd the server started in;
+    with no root it refuses rather than read whatever repository the process sits in."""
+    box.stub(json.dumps(VIEW))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    refused = box.read("view", "--fields", "branch")
+    check("no root is refused, gh never called", refused.returncode == 2 and "pass root" in refused.stdout and not box.calls(), refused.stdout)
+    read = box.read("view", "--fields", "branch", "--root", str(ROOT))
+    ran_in = (box.bindir / "gh.cwd").read_text().split()
+    check("gh ran in the checkout named by root", read.returncode == 0 and ran_in == [str(ROOT.resolve())], (read.stdout, ran_in))
 
 
 def threads(box, pr="42"):

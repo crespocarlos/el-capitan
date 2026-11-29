@@ -29,7 +29,7 @@ from crew.core.memory.memory_store import (
     stored,
     write_indexes_for_scopes,
 )
-from crew.lib.cli import in_checkout
+from crew.lib.cli import checkout_root
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 
@@ -37,10 +37,11 @@ EXIT_DUPLICATE = 3  # every draft was a duplicate; nothing was imported
 REVIEW_QUEUE = "review-queue.jsonl"  # under `.sessions`: the stop hook's queued reviews, which `drain` clears
 
 
-def inbox_report(conn: sqlite3.Connection, source: Path) -> str:
-    """The verdict for one inbox draft: NOOP, UPDATE, SUPERSEDE, ADD, or an inbox error."""
+def inbox_report(conn: sqlite3.Connection, source: Path, root: Path) -> str:
+    """The verdict for one inbox draft (a draft with no scope takes the repository of `root`): NOOP, UPDATE,
+    SUPERSEDE, ADD, or an inbox error."""
     try:
-        candidate = parse_unit(source, inferred_scope=repo_key())
+        candidate = parse_unit(source, inferred_scope=repo_key(root))
     except (OSError, ValueError) as error:
         return f"inbox error: {source.name}: {error}"
     existing = conn.execute(
@@ -75,7 +76,7 @@ def imported_path(unit: dict) -> Path:
     return scope_directory(unit["scope"]) / f"{unit['type']}_{slug(unit['title'])}-{unit['id'][:8]}.md"
 
 
-def gather_inbox(conn: sqlite3.Connection, sources: list[Path]) -> tuple[list[tuple[Path, str]], list[Path], list[str], list[str], list[str]]:
+def gather_inbox(conn: sqlite3.Connection, sources: list[Path], root: Path) -> tuple[list[tuple[Path, str]], list[Path], list[str], list[str], list[str]]:
     """Parse the chosen drafts; returns writes, removals, errors, duplicates, and imported ids.
 
     The ids are captured here because the import removes each draft, so nothing later can read its
@@ -88,7 +89,7 @@ def gather_inbox(conn: sqlite3.Connection, sources: list[Path]) -> tuple[list[tu
             errors.append(f"inbox file not found: {source.name}")
             continue
         try:
-            unit = parse_unit(source, inferred_scope=repo_key())
+            unit = parse_unit(source, inferred_scope=repo_key(root))
         except (OSError, ValueError) as error:
             errors.append(f"parse error: {source.name}: {error}")
             continue
@@ -154,7 +155,7 @@ def import_inbox(args: argparse.Namespace) -> int:
         print(f"importing all {len(sources)} draft(s) from {inbox}", file=sys.stderr)
     with store_lock():
         conn = refresh(write_indexes=False)
-        writes, removals, errors, duplicates, ids = gather_inbox(conn, sources)
+        writes, removals, errors, duplicates, ids = gather_inbox(conn, sources, args.root)
         if writes:
             code = apply_inbox(writes, removals)
             if code:
@@ -209,8 +210,8 @@ def mem_inbox(root: str, action: Literal["list", "import", "discard", "drain"] =
         raise ToolError("usage", f"{action} needs the draft file names", "files", "list the inbox, then name the drafts", 2)
     done: list[str] = []
     if action == "import":
-        with in_checkout(root):
-            done = stored(lambda: import_inbox(argparse.Namespace(files=names, all=False)), "import").lines
+        top = checkout_root(root)
+        done = stored(lambda: import_inbox(argparse.Namespace(files=names, all=False, root=top)), "import").lines
     elif action == "discard":
         missing = [name for name in names if not (store / ".inbox" / name).is_file()]
         if missing:

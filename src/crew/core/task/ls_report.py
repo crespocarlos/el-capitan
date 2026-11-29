@@ -19,7 +19,7 @@ from crew.core.task.task_cost import agent_kinds, cursor_session_usage, kind_tex
 from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
 from crew.core.task.task_progress import count_text, metric, read_entries, stage_usage, sum_usage, usage_text
 from crew.core.task.task_state import TaskState, head
-from crew.lib.cli import in_checkout
+from crew.lib.cli import checkout_root
 from crew.lib.clock import parse_stamp
 from crew.lib.errors import ToolError
 
@@ -289,8 +289,7 @@ def task_stats(root: str, since: str = "30d", repo: str = "") -> dict:
     from crew.core.task.ls_data import load_rows, repo_filter, select
 
     try:
-        with in_checkout(root):
-            days, repos = since_days(since), repo_filter(repo or None)
+        days, repos = since_days(since), repo_filter(repo or None, checkout_root(root))
     except ConfigError as error:
         raise ToolError("config", str(error), "scope", "fix ls.repo in ~/.agent/config.json or pass repo", 2) from error
     except ValueError as error:

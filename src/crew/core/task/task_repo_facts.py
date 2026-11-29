@@ -33,7 +33,7 @@ def primary_remote(names: list[str]) -> str:
 class Facts:
     """The facts of the checkout at `at`, computed on first read; a git failure raises `GitError`."""
 
-    def __init__(self, at: Path | None = None, remote: str = "", network: bool = False, files: list[str] | None = None) -> None:
+    def __init__(self, at: Path, remote: str = "", network: bool = False, files: list[str] | None = None) -> None:
         self.at, self.asked_remote, self.network, self.files = at, remote, network, files or []
 
     def get(self, name: str) -> object:

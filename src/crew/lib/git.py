@@ -36,9 +36,10 @@ def run_git(root: Path | None, arguments: list[str], check: bool = True, timeout
     return subprocess.run(command, text=True, capture_output=True, check=check, env=_env(), timeout=timeout)
 
 
-def gh(*arguments: str, timeout: float = NETWORK_TIMEOUT) -> subprocess.CompletedProcess[str]:
-    """Run gh with both streams captured, so a caller surfaces its own error text."""
-    return subprocess.run(["gh", *arguments], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), timeout=timeout)
+def gh(*arguments: str, cwd: Path | None, timeout: float = NETWORK_TIMEOUT) -> subprocess.CompletedProcess[str]:
+    """Run gh with both streams captured, so a caller surfaces its own error text; `cwd` is required: the checkout
+    a read without `--repo` resolves against, or None when the call names its repository."""
+    return subprocess.run(["gh", *arguments], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), timeout=timeout, cwd=cwd)
 
 
 def output(root: Path | None, arguments: list[str], timeout: float | None = None) -> str:
@@ -253,7 +254,7 @@ def base_ref(root: Path | None) -> str:
 def gh_answer(arguments: list[str]) -> tuple[str, str]:
     """(stdout, error) for one gh call; error carries gh's own text so a caller can name both."""
     try:
-        result = gh(*arguments)
+        result = gh(*arguments, cwd=None)
     except (OSError, subprocess.SubprocessError) as error:
         return "", f"gh unavailable: {error}"
     if result.returncode:

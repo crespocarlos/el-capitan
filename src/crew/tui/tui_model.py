@@ -18,7 +18,7 @@ from crew.core.task.task_live import Live, Seen, config_dirs, ended_at, running_
 from crew.core.task.task_lock import read_locks, worktree_paths
 from crew.core.task.task_progress import read_entries
 from crew.core.task.task_report import aligned, fitted
-from crew.core.task.task_state import TaskState, head
+from crew.core.task.task_state import TaskState, head, recorded_worktree
 from crew.core.task.task_status import StatusError, token
 from crew.lib.runs import read_runs
 from crew.tui.tui_github import Facts
@@ -102,7 +102,7 @@ def watch_of(rows: list[TaskState], entries: dict[Path, list]) -> Watch:
 
 def clones_of(rows: list[TaskState]) -> dict[str, Path]:
     """`{owner/repo: local clone}`: the current directory's repository, then each task's recorded worktree that exists."""
-    trees = {r.repo.lower(): Path(tree) for r in rows if r.repo and isinstance(tree := r.meta.get("worktree"), str) and Path(tree).is_dir()}
+    trees = {r.repo.lower(): tree for r in rows if r.repo and (tree := recorded_worktree(r)) is not None}
     return {**dict.fromkeys(local_remotes(), Path.cwd()), **trees}
 
 
@@ -127,14 +127,14 @@ def scope_of(repos: set[str] | None) -> str:
 
 def load(tasks_dir: Path, filters: Filters, here: Callable[[], dict[str, str]] | None = None) -> tuple[list[TaskState], str]:
     """The filtered rows and their scope line, as `crew ls` selects them."""
-    repos = repo_filter(filters.repo) if here is None else repo_filter(filters.repo, here)
+    repos = repo_filter(filters.repo, Path.cwd(), here)
     return select(load_rows(tasks_dir), repos, list(filters.states)), scope_of(repos)
 
 
-def task_trees(rows: list[TaskState]) -> list[Path | None]:
+def task_trees(rows: list[TaskState]) -> list[Path]:
     """Where worker locks can be: the cwd's repository and each open task's recorded checkout (`.task-id` worktree)."""
-    recorded = {r.meta.get("worktree") for r in rows if head(r) != "DONE"}
-    return [None, *(Path(tree) for tree in sorted(item for item in recorded if isinstance(item, str) and item))]
+    recorded = {tree for r in rows if head(r) != "DONE" and (tree := recorded_worktree(r)) is not None}
+    return [Path.cwd(), *sorted(recorded)]
 
 
 def collect(

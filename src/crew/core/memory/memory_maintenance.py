@@ -18,7 +18,7 @@ from crew.core.memory.memory_inbox import inbox_report
 from crew.core.memory.memory_paths import memory_root, normalized, repo_key, tokens
 from crew.core.memory.memory_search import is_stale
 from crew.core.memory.memory_store import ensure_store, initialize_database, refresh, run_git, store_errors
-from crew.lib.cli import in_checkout
+from crew.lib.cli import checkout_root
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 
@@ -59,19 +59,20 @@ def duplicate_report(rows: list) -> list[str]:
     return report
 
 
-def proposals() -> tuple[list[str], list[str]]:
-    """What consolidation would do, one line each, and the ids it would archive."""
+def proposals(root: Path) -> tuple[list[str], list[str]]:
+    """What consolidation would do from the checkout `root`, one line each, and the ids it would archive."""
     ensure_store()
     conn = refresh()
     report, archives = [], []
+    scope = repo_key(root)
     rows = conn.execute("SELECT * FROM units WHERE status = 'active' AND type != 'observation'").fetchall()
     for row in rows:
         paths = json.loads(row["paths"] or "[]")
         # Paths are relative to the unit's own repository, so they can only be checked
-        # when this session is in that repository. Checking another repo's paths reports
+        # in a checkout of that repository. Checking another repo's paths reports
         # every one of them as missing.
-        if row["scope"] == repo_key():
-            missing = [p for p in paths if not any(token in p for token in "*?[") and not Path(p).exists()]
+        if row["scope"] == scope:
+            missing = [p for p in paths if not any(token in p for token in "*?[") and not (root / p).exists()]
             if missing:
                 report.append(f"missing path: {row['id']} ({', '.join(missing[:2])})")
         if is_stale(row["review_by"]) and row["uses"] == 0:
@@ -81,18 +82,18 @@ def proposals() -> tuple[list[str], list[str]]:
             report.append(f"promote: {row['id']}")
     report.extend(duplicate_report(rows))
     for source in sorted((memory_root() / ".inbox").glob("*.md")):
-        report.append(inbox_report(conn, source))
+        report.append(inbox_report(conn, source, root))
     return report, archives
 
 
 def consolidate(args: argparse.Namespace) -> int:
     """Report what consolidation would do, then archive the confirmed units."""
-    report, archives = proposals()
+    report, archives = proposals(args.root)
     print("\n".join(report) if report else "no proposals")
     if args.dry_run or not archives or input("Archive proposed units? [y/N] ").strip().lower() != "y":
         return 0
     for ident in archives:
-        result = archive_unit(ident)
+        result = archive_unit(ident, args.root)
         if result:
             return result
     print(run_git(["diff", "--stat"], check=False).stdout, end="")
@@ -114,9 +115,10 @@ def mem_consolidate(root: str, apply: bool = False) -> Consolidation:
         root: the checkout whose units' paths are checked
         apply: archive the units proposed for archiving, after the owner's go
     """
-    with in_checkout(root), store_errors("consolidate"):
-        report, archives = proposals()
+    top = checkout_root(root)
+    with store_errors("consolidate"):
+        report, archives = proposals(top)
         for ident in archives if apply else []:
-            if archive_unit(ident):
+            if archive_unit(ident, top):
                 raise ToolError("failed", f"could not archive {ident}", "consolidate")
     return Consolidation(report, archives if apply else [])
