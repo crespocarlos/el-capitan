@@ -38,6 +38,7 @@
     "probe": "sandbox_mode = \"workspace-write\"",
     "worker": "sandbox_mode = \"workspace-write\""
   },
+  "progress": {"fallback": "none: Codex reads no always-on rules, so crew-orchestrator's progress rule never reaches it; its update_plan tool (one item per step, pending, in_progress or completed) goes unused (unverified: built from the Codex docs only)"},
   "skills_preload": {"fallback": "unverified: a Codex agent file declares no skills; install appends each listed skill's body to developer_instructions (adapters.with_skills)"},
   "model": {"fallback": "not rendered: an agent's TOML carries no model, so it runs on the session's"},
   "sandbox": {"readonly": "read-only", "probe": "workspace-write", "worker": "workspace-write"},

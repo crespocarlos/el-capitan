@@ -31,6 +31,11 @@ nothing, and the handoff names the commit, push and replies as still owed. Under
 edits are pushed before any chosen reply posts, and a chosen thread tied to an unchosen edit gets no
 reply: there is no change to describe. Without `+ journal` the draft is not stored.
 
+Progress steps: one per approved plan row, keyed by its `thread_id` and titled by its `file:line`. A
+resolve's `completed` closes it; a thread left open (`Ask`, `Decide`, a reply only) closes when its
+reply posts. Under option 2 the steps stay pending, named in the handoff; an option-3 thread whose
+edit was not chosen owes no reply and is removed.
+
 ## Step 3: Act on the answer
 
 Only after the user responds: follow [acting on threads](references/acting-on-threads.md) for the

@@ -44,8 +44,8 @@ branch=<name, when not the spec's>, tasks=<this PR's task ids for a program spec
 routed plain request implements>)`. In order it settles where the worker runs, cuts or keeps the
 branch (default: the spec's `## Branch:`) or creates the worktree, marks the task `IMPLEMENTING`, logs
 `implement_start` and `stage_start`, writes `BASELINE.diff` once (`crew commit` reads it for
-out-of-scope edits), recalls memory, and returns `work_dir` (`WORK_DIR`), a `summary`, and the builder
-`prompts`; it writes no lock. A `refused` error is a decision for the user (the worktree question, a
+out-of-scope edits), recalls memory, and returns `work_dir` (`WORK_DIR`), a `summary`, the builder
+`prompts`, and `steps`, one per open task the prompts cover, keyed by its id; it writes no lock. A `refused` error is a decision for the user (the worktree question, a
 dirty tree, another branch than the checked-out one, an unreadable atomic line, an unapproved spec):
 ask it the way [worker dispatch](references/worker-dispatch.md) says, then call again. A `failed`
 error is a failed step: report it and stop.
@@ -64,7 +64,9 @@ order ("Batching for large specs").
 
 ### Step 6: Handle results
 
-Read the worker's report first: it is the contract and everything below is read from it. The worker's
+Read the worker's report first: it is the contract and everything below is read from it. Then
+`crew_task_report(task_dir=TASK_DIR, action="check", reply=<it>)`: mark done this run's open task
+steps in its `completed`; on a refusal mark none and name them. The worker's
 final reply is the report itself, from `## Implementation Report` on, and the subagent-stop hook saves
 it as `REPORT.md` (a batch: its part report). Only when `crew_task_context(root, artifacts="report")` has no
 report after the worker stops is the save yours: `crew_task_report(task_dir=TASK_DIR, action="save",

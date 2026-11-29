@@ -435,7 +435,8 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   or resolve without it returns the plan, the exact `gh` argv, and calls nothing. `pr-read --kind
   threads` answers a flat object (`pageInfo`, `threads`, and the counts `resolved`,
   `unresolvedCurrent`, `unresolvedOutdated`) over every page, each thread the GraphQL node unchanged; a
-  failed read is an error, so `threads: []` always means the PR has no review threads.
+  failed read is an error, so `threads: []` always means the PR has no review threads. A resolve's
+  `completed` names its thread; a reply completes none.
 - **The reads have a verb; the writes stay literal.** `crew-tool.py pr-read --kind view|diff|repo|issue`
   answers the GitHub questions a prompt used to ask with `gh pr view`, `gh pr diff`, `gh repo view`, and
   `gh issue view` plus a `--jq` per call: `--fields a,b` returns those fields in the order asked (`--field

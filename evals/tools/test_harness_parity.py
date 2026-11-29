@@ -501,7 +501,7 @@ def test_every_rule_survives_bad_input(world: tuple) -> None:
 
 
 # Render goldens.
-CAPABILITIES = ("always_on", "rules", "agents", "skills", "skills_preload", "max_turns", "mcp", "model")
+CAPABILITIES = ("always_on", "rules", "agents", "skills", "skills_preload", "max_turns", "mcp", "model", "progress")
 
 
 @pytest.mark.parametrize("harness", adapters.IDS)

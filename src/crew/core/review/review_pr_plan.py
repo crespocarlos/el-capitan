@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -56,12 +56,13 @@ def query_command(query: Path, owner: str, name: str, pr: int, cursor: str | Non
 
 @dataclass
 class ThreadAction:
-    """One review-thread mutation: the exact `gh` argv, whether it ran, and what GitHub answered."""
+    """One review-thread mutation: the exact `gh` argv, whether it ran, what GitHub answered, and the steps it `completed`."""
 
     action: str
     command: list[str]
     executed: bool
     answer: str = ""
+    completed: list[str] = field(default_factory=list)
 
 
 def pr_thread(
@@ -95,7 +96,7 @@ def pr_thread(
     if result.returncode:
         raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", action)
     append_run(open_run(f"resolve {repo}#{pr}"), "end", outcome="done")  # each reply or resolve moves its end
-    return ThreadAction(action, command, True, result.stdout.strip())
+    return ThreadAction(action, command, True, result.stdout.strip(), [thread_id] if action == "resolve" else [])
 
 
 # A PR comment is how a finding reaches the author, so every emitted label needs one — a nit

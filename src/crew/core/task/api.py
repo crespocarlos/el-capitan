@@ -18,12 +18,22 @@ from crew.lib.errors import ToolError
 
 
 @dataclass
+class Step:
+    """A run-dependent workflow step the harness's progress panel mirrors: an implement task, a dispatched lens."""
+
+    id: str
+    title: str
+    active_form: str
+
+
+@dataclass
 class Prepared:
-    """A stage's setup: the directory the next step works in, one summary line, and its dispatch prompts, in order."""
+    """A stage's setup: the directory the next step works in, one summary line, its dispatch prompts in order, and their steps."""
 
     work_dir: str
     summary: str
     prompts: list[str] = field(default_factory=list)
+    steps: list[Step] = field(default_factory=list)
 
 
 @dataclass
