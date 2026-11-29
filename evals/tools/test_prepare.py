@@ -447,10 +447,13 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     assert resolver.returncode == 0 and (tmp / "resolver" / "files" / "index.json").is_file(), resolver.stderr
 
 
+def spec_text(tasks: str, note: str) -> str:
+    return f"# Widgets\n\n## Branch: feat/widgets\n\n## Status\nAPPROVED\n\n## Tasks\n{tasks}\n\n{note}\n\n## Hints\n`src/a.py` uses atomic_write.\n"
+
+
 def spec_with(task: Path, tasks: str, note: str) -> Path:
     task.mkdir(parents=True, exist_ok=True)
-    (task / "SPEC.md").write_text("# Widgets\n\n## Branch: feat/widgets\n\n## Status\nAPPROVED\n\n"
-                                  f"## Tasks\n{tasks}\n\n{note}\n\n## Hints\n`src/a.py` uses atomic_write.\n")
+    (task / "SPEC.md").write_text(spec_text(tasks, note))
     (task / ".task-id").write_text(json.dumps({"slug": task.name, "branch": "main"}))
     record_status(task, "APPROVED")
     return task
@@ -481,7 +484,9 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     env = environment(tmp)
     tasks = tmp / "home" / ".agent" / "tasks"
     labelled = "- [x] T0: done.\n" + "\n".join(f"- [ ] T{n}: step {n}.\n  - **Verify:** `true`" for n in range(1, 10))
-    task = spec_with(tasks / "T1", labelled, "> Tasks 7 and 8 are atomic — commit together.")
+    criteria = ("## Acceptance criteria\n### Behavior\n- [ ] T2 adds the flag (`pytest -k flag`)\n- [ ] T3 documents it\n"
+                "- [ ] the docs build (`make docs`)\n- [x] T2 keeps the old default\n")
+    task = spec_with(tasks / "T1", labelled, f"> Tasks 7 and 8 are atomic — commit together.\n\n{criteria}")
     implement = partial(implement_cli, repo, env)
     asked = implement(task)
     assert asked.returncode == 1 and "error refused [where]" in asked.stderr
@@ -489,6 +494,7 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     assert done.returncode == 0, done.stderr
     data = json.loads(done.stdout)["data"]
     assert Path(data["work_dir"]) == repo.resolve()
+    assert "; atomic: T7-T8" in data["summary"], data["summary"]
     assert git(repo, "branch", "--show-current").strip() == "feat/widgets"
     assert json.loads((task / ".task-id").read_text())["branch"] == "feat/widgets"
     assert "IMPLEMENTING" in (task / "SPEC.md").read_text() and (task / "BASELINE.diff").is_file()
@@ -510,6 +516,8 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
 
     assert report_names(task_range_of(only)) == ["REPORT.md"] and "\nSCOPE: T2 T9\n" in scoped, "a scoped run's report is final"
     assert "T2: step 2" in scoped and "T9: step 9" in scoped and "T3: step 3" not in scoped, scoped
+    owns = scoped.split("## Acceptance criteria this run owns\n", 1)[1]
+    assert owns.strip() == "- [ ] T2 adds the flag (`pytest -k flag`)", "a scoped run owns the unchecked criteria citing its ids, whatever the heading"
     assert '"event":"implement_start","tasks":"T2,T9"' in (task / "PROGRESS.md").read_text(), "the stage records the tasks it covers"
     unknown = implement(task, "--tasks", "T0", "T42")
     assert unknown.returncode == 2 and "no open task T0, T42" in unknown.stderr, unknown.stderr
@@ -524,58 +532,50 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
 
 def test_prepare_batches_and_scopes_by_task_id(tmp: Path) -> None:
     """Batches and spans key on task ids in spec order; an atomic note joins every id it names outside parentheses, bare
-    numbers included, and one naming an unknown or a single task refuses before anything is written."""
-    repo, env, tasks = repository(tmp), environment(tmp), tmp / "home" / ".agent" / "tasks"
-    implement = partial(implement_cli, repo, env)
+    numbers included, and one naming an unknown or a single task refuses before anything is written. The plan is read in
+    process; one refusal runs the CLI, for the branch, status and BASELINE it must leave alone."""
+    from crew.core.task.task_prepare import plan_batches
+
+    def plan(tasks: str, note: str = "", *scope: str) -> tuple[list[tuple[str, list[tuple[str, str]]]], list[str]]:
+        batches, groups = plan_batches(spec_text(tasks, note), list(scope))
+        return [(span, [(ident, block) for ident, _, block in chosen]) for span, chosen in batches], groups
+
+    def refusal(tasks: str, note: str, *scope: str) -> str:
+        with pytest.raises(ToolError) as refused:
+            plan(tasks, note, *scope)
+        return str(refused.value)
+
     labelled = "\n".join(f"- [ ] T{n}: step {n}." for n in range(10))
-    ranged = spec_with(tasks / "T2", labelled, "> Tasks 4-6 and 8 are atomic (see PR 9, review 20261128131242).")
-    planned = json.loads(implement(ranged, "--where", "here", "--branch", "feat/ranged", "--json").stdout)["data"]
-    ranges = [prompt.splitlines()[1] for prompt in planned["prompts"]]
-    assert ranges == ["TASK_RANGE: T0-T8", "TASK_RANGE: T9-T9 final"], "a range and a bare number beside it are one group; parentheses join nothing"
-    assert "atomic: T4, T5, T6, T8;" in planned["summary"], planned["summary"]
-    git(repo, "switch", "-q", "main")
-    unlabelled = spec_with(tasks / "T13", "\n".join(f"- [ ] Step {n}." for n in range(1, 11)), "")
-    numbered = [prompt.splitlines()[1] for prompt in json.loads(implement(unlabelled, "--branch", "feat/unlabelled", "--json").stdout)["data"]["prompts"]]
-    assert numbered == ["TASK_RANGE: T1-T6", "TASK_RANGE: T7-T10 final"], "unlabelled tasks batch by their position ids"
-    git(repo, "switch", "-q", "main")
-    vague = spec_with(tasks / "T3", labelled, "> The schema writes stay atomic (temp file + rename) on Python 3.11–3.12.")
-    prose = implement(vague, "--branch", "feat/vague", "--json")
-    assert prose.returncode == 0 and len(json.loads(prose.stdout)["data"]["prompts"]) == 2, "an atomic note naming no tasks, or a version span, is prose"
-    mixed = spec_with(tasks / "T7", labelled + "\n- [ ] Fix the flaky test.", "")
-    (fifth,) = json.loads(implement(mixed, "--tasks", "T5", "--json").stdout)["data"]["prompts"]
-    assert "T5: step 5" in written(fifth) and "T4: step 4" not in written(fifth), "one unlabelled task renumbers no label"
-    git(repo, "switch", "-q", "main")
+    ranged, groups = plan(labelled, "> Tasks 4-6 and 8 are atomic (see PR 9, review 20261128131242).")
+    assert [span for span, _ in ranged] == ["T0-T8", "T9-T9 final"], "a range and a bare number beside it are one group"
+    assert groups == ["T4, T5, T6, T8"], "parentheses join nothing"
+    numbered, _ = plan("\n".join(f"- [ ] Step {n}." for n in range(1, 11)))
+    assert [span for span, _ in numbered] == ["T1-T6", "T7-T10 final"], "unlabelled tasks batch by their position ids"
+    prose, groups = plan(labelled, "> The schema writes stay atomic (temp file + rename) on Python 3.11–3.12.")
+    assert len(prose) == 2 and groups == [], "an atomic note naming no tasks, or a version span, is prose"
+    assert plan(labelled + "\n- [ ] Fix the flaky test.", "", "T5")[0] == [("", [("T5", "- [ ] T5: step 5.")])], "one unlabelled task renumbers no label"
     program = "\n".join(f"- [ ] {label}: step {label}." for label in ("T1", "T2", "T3", *(f"T4.{n}" for n in range(1, 10))))
-    program_spec = spec_with(tasks / "T5", program, "> T4.8, 4.9 are atomic (Phase 4, 2 PRs).")
-    prepared = json.loads(implement(program_spec, "--branch", "feat/program", "--json").stdout)["data"]
-    plan = [written(sent) for sent in prepared["prompts"]]
-    assert [text.splitlines()[1] for text in plan] == ["TASK_RANGE: T1-T4.3", "TASK_RANGE: T4.4-T4.9 final"], plan
-    assert "atomic: T4.8-T4.9;" in prepared["summary"], prepared["summary"]
-    assert ["T4.2: step" in text for text in plan] == [True, False] and ["T4.9: step" in text for text in plan] == [False, True], "no task in two batches"
-    (unrelated,) = json.loads(implement(program_spec, "--tasks", "T2", "--json").stdout)["data"]["prompts"]
-    assert "T2: step" in written(unrelated), "a scoped run skips a note naming none of its ids"
-    mixed_form = implement(program_spec, "--tasks", "T4.8")
-    assert mixed_form.returncode == 1 and "splits an atomic group: add T4.9" in mixed_form.stderr, "a bare number beside a T id is a member"
-    git(repo, "switch", "-q", "main")
-    for name, body, note, said in (("T6", program, "> T4.6–T4.8 are atomic.", "has a range between dotted ids"),
-                                   ("T8", program, "> T4.8 and T4.9b are atomic.", "names unknown T4.9b"),
-                                   ("T9", program, "> Tasks 4 and 5 are atomic.", "names unknown T4, T5"),
-                                   ("T10", labelled, "> Tasks 14 and 15 are atomic.", "names unknown T14, T15"),
-                                   ("T11", program, "> T4.8 stays atomic.", "names one task, T4.8")):
-        task = spec_with(tasks / name, body, note)
-        refused = implement(task)
-        assert refused.returncode == 1 and f"atomic note {note!r} {said}: list the task ids" in refused.stderr, refused.stderr
-        untouched = (git(repo, "branch", "--show-current").strip(), (task / "BASELINE.diff").exists(), "## Status\nAPPROVED" in (task / "SPEC.md").read_text())
-        assert untouched == ("main", False, True), f"refused before the branch, the status and the BASELINE: {untouched}"
-    criteria = ("## Acceptance criteria\n### Behavior\n- [ ] T2 adds the flag (`pytest -k flag`)\n- [ ] T3 documents it\n"
-                "- [ ] the docs build (`make docs`)\n- [x] T2 keeps the old default\n")
-    split = spec_with(tasks / "T14", "- [ ] T1: one.\n- [ ] T2: two.\n- [ ] T3: three.", criteria)
-    (owned,) = json.loads(implement(split, "--tasks", "T2", "--json").stdout)["data"]["prompts"]
-    owns = written(owned).split("## Acceptance criteria this run owns\n", 1)[1]
-    assert owns.strip() == "- [ ] T2 adds the flag (`pytest -k flag`)", "a scoped run owns the unchecked criteria citing its ids, whatever the heading"
-    collides = spec_with(tasks / "T12", "- [ ] T1: one.\n- [ ] Fix the flaky test.\n- [ ] T2: two.", "")
-    (third,) = json.loads(implement(collides, "--tasks", "T3", "--json").stdout)["data"]["prompts"]
-    assert "Fix the flaky test." in written(third) and "T2: two" not in written(third), "an unlabelled task takes the next free id"
+    paired = "> T4.8, 4.9 are atomic (Phase 4, 2 PRs)."
+    split, groups = plan(program, paired)
+    assert [(span, [ident for ident, _ in chosen]) for span, chosen in split] == [
+        ("T1-T4.3", ["T1", "T2", "T3", "T4.1", "T4.2", "T4.3"]), ("T4.4-T4.9 final", [f"T4.{n}" for n in range(4, 10)])], "no task in two batches"
+    assert groups == ["T4.8-T4.9"], groups
+    assert [ident for ident, _ in plan(program, paired, "T2")[0][0][1]] == ["T2"], "a scoped run skips a note naming none of its ids"
+    assert "splits an atomic group: add T4.9" in refusal(program, paired, "T4.8"), "a bare number beside a T id is a member"
+    for body, note, said in ((program, "> T4.6–T4.8 are atomic.", "has a range between dotted ids"),
+                             (program, "> T4.8 and T4.9b are atomic.", "names unknown T4.9b"),
+                             (program, "> Tasks 4 and 5 are atomic.", "names unknown T4, T5"),
+                             (labelled, "> Tasks 14 and 15 are atomic.", "names unknown T14, T15"),
+                             (program, "> T4.8 stays atomic.", "names one task, T4.8")):
+        assert f"atomic note {note!r} {said}: list the task ids" in refusal(body, note), note
+    collides = plan("- [ ] T1: one.\n- [ ] Fix the flaky test.\n- [ ] T2: two.", "", "T3")[0]
+    assert collides == [("", [("T3", "- [ ] Fix the flaky test.")])], "an unlabelled task takes the next free id"
+    repo, env = repository(tmp), environment(tmp)
+    task = spec_with(tmp / "home" / ".agent" / "tasks" / "T6", program, "> T4.6–T4.8 are atomic.")
+    refused = implement_cli(repo, env, task)
+    assert refused.returncode == 1 and "has a range between dotted ids" in refused.stderr, refused.stderr
+    untouched = (git(repo, "branch", "--show-current").strip(), (task / "BASELINE.diff").exists(), "## Status\nAPPROVED" in (task / "SPEC.md").read_text())
+    assert untouched == ("main", False, True), f"refused before the branch, the status and the BASELINE: {untouched}"
 
 
 def written(dispatch: str) -> str:

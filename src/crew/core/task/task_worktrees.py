@@ -14,7 +14,7 @@ from pathlib import Path
 
 from crew.core.task.task_progress import append_worktree
 from crew.lib.files import agents_setting, atomic_write
-from crew.lib.git import GitError, base_ref, current_branch, default_branch, dirty_files, is_ancestor, output, run_git, toplevel
+from crew.lib.git import SLOW_TIMEOUT, GitError, base_ref, current_branch, default_branch, dirty_files, is_ancestor, output, run_git, toplevel
 
 GONE = "[gone]"
 WORKTREE_TIMEOUT = 5.0  # seconds for the local listing; the PR hook runs it inline after `gh pr create`
@@ -73,7 +73,7 @@ def listing(root: Path) -> list[dict]:
 
 def remove(root: Path, path: Path, delete_branch: str | None = None) -> tuple[int, str]:
     """Remove a worktree of `root`'s repository, then its merged branch; `(exit code, message)` with the half that failed named."""
-    removed = run_git(root, ["worktree", "remove", str(path)], check=False)
+    removed = run_git(root, ["worktree", "remove", str(path)], check=False, timeout=SLOW_TIMEOUT)
     if removed.returncode:
         return removed.returncode, (removed.stderr.strip() or f"cannot remove {path}")
     if not delete_branch:

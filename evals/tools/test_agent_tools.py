@@ -303,21 +303,24 @@ def test_the_mcp_child_takes_its_arguments_as_json(tmp: Path) -> None:
     assert json.loads(done.stdout) == {"v": 1, "ok": True} and "noise" in done.stderr and "more" in done.stderr, done
 
 
+@pytest.mark.timeout(10)  # a grandchild the timeout missed keeps the pipe open: this read would block
 def test_a_timed_out_call_stops_the_verbs_children(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The child runs in its own process group: a timeout kills what it started, then the call fails."""
+    """The child runs in its own process group: a timeout kills what it started, then the call fails. The grandchild
+    holds a pipe the test reads, so its death is the pipe's end of file, not a pid probe after a sleep."""
     from crew.tools import crew_mcp
 
-    started = tmp / "pid"
-    fake = tmp / "python"
-    fake.write_text(f"#!/bin/sh\nsleep 30 &\necho $! > {started}\nwait\n")
+    pipe, fake = tmp / "grandchild", tmp / "python"
+    os.mkfifo(pipe)
+    reader = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)  # open first, so the grandchild's write end never blocks
+    fake.write_text(f"#!/bin/sh\nsh -c 'echo up; exec sleep 30' > '{pipe}' &\nwait\n")
     fake.chmod(0o755)
     monkeypatch.setattr(crew_mcp, "CALL_TIMEOUT", 1)
     monkeypatch.setattr(sys, "executable", str(fake))
     with pytest.raises(crew_mcp.McpError, match="no answer in 1 s"):
         crew_mcp.tool("repo-facts")()
-    time.sleep(0.2)
-    with pytest.raises(ProcessLookupError):
-        os.kill(int(started.read_text()), 0)
+    os.set_blocking(reader, True)
+    with os.fdopen(reader, "rb") as grandchild:
+        assert grandchild.read() == b"up\n"
 
 
 def test_a_changed_signature_says_to_restart_and_a_changed_body_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
