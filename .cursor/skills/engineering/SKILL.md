@@ -44,8 +44,8 @@ tests: the `crew-testing` skill.
 
 ## Skills by file
 
-Use the `typescript` skill for `.ts`/`.tsx` even when other files change too, and the
-`prompt-authoring` skill for prompt files.
+Use the `typescript` skill for `.ts`/`.tsx` even when other files change too. Load the
+`prompt-authoring` skill before writing or editing a prompt file.
 
 ## LLM / eval / agentic work
 
