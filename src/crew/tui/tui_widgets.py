@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import shlex
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from rich.markup import escape
@@ -17,6 +17,7 @@ from textual.containers import Vertical, VerticalScroll
 from textual.message import Message
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Input, OptionList, Static
+from textual.widgets.data_table import RowKey
 from textual.widgets.option_list import Option
 
 from crew.tui.tui_github import CI, DRAFT, ISSUES, STATES
@@ -58,7 +59,7 @@ def coloured(text: str, palette: dict[str, str]) -> str:
 def cells(view: View, index: int, pending: bool = False, palette: dict[str, str] | None = None) -> list[str]:
     """One row as markup: linked cells as `[link=…]` (the URLs, from `GITHUB_PR_URL` and `ISSUE_URL`, hold no
     bracket), every cell escaped and coloured, `PENDING` before STATE."""
-    links = view.links[index] if index < len(view.links) else {}
+    links = linked(view, index)
     palette, under = palette or {}, row_targets(view, index)
     found = [
         f"[link={links[key]}]{coloured(cell, palette)}[/link]" if key in links else coloured(cell, palette)
@@ -68,11 +69,17 @@ def cells(view: View, index: int, pending: bool = False, palette: dict[str, str]
     return [PENDING + found[0], *found[1:]] if pending else found
 
 
+def linked(view: View, index: int) -> dict[str, str]:
+    """One row's URLs by the column that shows them: the `PR` link under PR, or under PRS on the summary."""
+    links = view.links[index] if index < len(view.links) else {}
+    return {"PRS" if key == "PR" and "PRS" in view.header else key: url for key, url in links.items()}
+
+
 def row_targets(view: View, index: int) -> dict[str, tuple[str, str]]:
     """What a click on each cell of one row does, by column: `("open", url)` for a linked PR or issue, `("copy", text)`
     for a branch or path; such a cell is drawn underlined."""
     found = {column: ("copy", text) for column, text in view.copies[index].items() if column in view.header}
-    return found | {column: ("open", url) for column, url in view.links[index].items() if column in ("PR", "ISSUE")}
+    return found | {column: ("open", url) for column, url in linked(view, index).items() if column in ("PR", "PRS", "ISSUE")}
 
 
 def targets(view: View) -> dict[tuple[str, str], tuple[str, str]]:
@@ -112,6 +119,13 @@ class Table(DataTable):
         event.stop()
         self.move_cursor(row=meta["row"])
         self.post_message(Table.Clicked(*found))
+
+    def _update_dimensions(self, new_rows: Iterable[RowKey]) -> None:
+        """Textual 8.2 re-measures the columns on idle but keeps the cells it rendered at the old widths, so a row
+        redrawn later (a hovered one) sat out of line with the rest: re-render every row at the new widths."""
+        super()._update_dimensions(new_rows)
+        self._update_count += 1
+        self.refresh()
 
 
 class Status(ModalScreen):
