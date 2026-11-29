@@ -11,6 +11,7 @@ still pass a test that only looked at the happy path.
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
 import subprocess
 import tempfile
@@ -345,6 +346,27 @@ def test_local_reads(tmp: Path) -> None:
     outside = tmp / "outside"
     outside.mkdir()
     local_cases(load_module(), repo, outside, tmp)
+
+
+def test_a_hung_git_call_fails_naming_the_command(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A git that never answers (it blocks opening a pipe nobody writes) is a `git` ToolError naming the command, and
+    still the SubprocessError the gh-then-git fallbacks catch; `output` passes it through, never as "git unavailable"."""
+    from crew.lib.errors import ToolError
+    from crew.lib.git import GitError, output, run_git
+
+    pipe, fake = tmp / "never", tmp / "bin" / "git"
+    os.mkfifo(pipe)
+    fake.parent.mkdir()
+    fake.write_text(f"#!/bin/sh\nexec cat '{pipe}'\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake.parent}:{os.environ['PATH']}")
+    with pytest.raises(subprocess.SubprocessError) as hung:
+        run_git(tmp, ["status"], timeout=0.2)
+    assert isinstance(hung.value, ToolError) and hung.value.code == "git" and f"git -C {tmp} status" in str(hung.value), hung.value
+    with pytest.raises(ToolError) as read:
+        output(tmp, ["log"], timeout=0.2)
+    assert read.value.code == "git" and f"git -C {tmp} log did not finish" in str(read.value), read.value
+    assert isinstance(read.value, GitError), "a fail-soft `except GitError` path still catches a timeout"
 
 
 @pytest.fixture(scope="module")
