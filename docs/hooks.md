@@ -169,7 +169,7 @@ returns (`harness_install apply`), and `crew doctor` compares the installed file
 | Harness | Live | Registers | Rules, agents, skills |
 |---|---|---|---|
 | `claude-code` | verified | `~/.claude/settings.json` (merged per config dir) | imports of `~/.claude/el-capitan`, `~/.claude/agents`, `~/.claude/skills` |
-| `cursor` | verified | `~/.cursor/hooks.json` (merged beside the user's entries) | always-on rules in the `sessionStart` answer (`~/.agent/hooks/always-on.md`); `~/.cursor/agents`, `~/.cursor/skills` |
+| `cursor` | verified | `~/.cursor/hooks.json` (merged beside the user's entries) | always-on rules in the `sessionStart` answer (`~/.agent/always-on.md`); `~/.cursor/agents`, `~/.cursor/skills` |
 | `cursor-cli` | unverified | the same `~/.cursor/hooks.json` | the cursor adapter's; deny tokens in `~/.cursor/cli-config.json` |
 | `codex` | unverified | `~/.codex/hooks.json` (Claude-shaped) | `~/.codex/agents/*.toml`, `~/.agents/skills`, `~/.codex/rules/el-capitan.rules` |
 

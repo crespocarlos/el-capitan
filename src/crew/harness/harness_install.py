@@ -224,17 +224,29 @@ def retire_cursor_hooks(checkout: Path, home: Path, manifest: dict) -> list[str]
     retirement = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(retirement)
     lines: list[str] = []
-    recorded = manifest.pop("cursor_hooks", None) or {}
+    recorded = manifest.get("cursor_hooks") or {}
     if isinstance(data, dict) and isinstance(data.get("hooks"), dict):
         before = json.dumps(data)
         cursor.drop(data["hooks"], retirement.retired)
         if json.dumps(data) != before:
-            if not data["hooks"] and recorded.get("created"):
+            if not data["hooks"] and recorded.get("created") and not hooks.is_symlink():
                 hooks.unlink()
             else:
-                atomic_write(hooks, json.dumps(data, indent=2) + "\n")
+                atomic_write(hooks.resolve(), json.dumps(data, indent=2) + "\n")
             lines.append("  removed the earlier layout's registrations from ~/.cursor/hooks.json (crew-hook.py's entries replace them)")
     return lines
+
+
+def still_guarding(home: Path) -> str:
+    """What guards Cursor while ~/.cursor/hooks.json cannot take el-capitan's hooks: Cursor's copy of the Claude-format
+    registrations in ~/.claude/settings.json, judged with no deny rules (claude_code.normalize), when there are any."""
+    try:
+        claude = f"/.agent/bin/{adapters.LAUNCHER}" in (home / ".claude" / "settings.json").read_text(encoding="utf-8")
+    except OSError:
+        claude = False
+    if claude:
+        return "until it is fixed and install.sh re-run, Cursor runs only its copy of ~/.claude/settings.json's el-capitan hooks, with no deny rules"
+    return "no el-capitan hook runs in Cursor until it is fixed and install.sh re-run"
 
 
 def apply(checkout: Path, home: Path, dry_run: bool = False) -> list[str]:
@@ -256,10 +268,17 @@ def apply(checkout: Path, home: Path, dry_run: bool = False) -> list[str]:
         elif kind == "servers":
             set_servers(home / rel, json.loads(value))
         elif kind == "hooks":
+            path, rendered = home / rel, json.loads(value)
             try:
-                cursor.merge_hooks(home / rel, json.loads(value))
+                # With no record (an install before it was kept), a file of only el-capitan's hooks is one install created.
+                empty = {"version": rendered["version"], "hooks": {}}
+                alone = "cursor_hooks" not in manifest and cursor.our_hooks(path) and cursor.merged(path, rendered, remove=True) == empty
+                new = (manifest.get("cursor_hooks") or {}).get("created") or not os.path.lexists(path) or alone
+                if cursor.merge_hooks(path, rendered):
+                    lines.append(f"  registered el-capitan's hooks in ~/{rel}")
+                manifest["cursor_hooks"] = {"created": bool(new)}
             except (OSError, ValueError) as error:
-                lines.append(f"  WARNING: ~/{rel} is left as it is ({error}): el-capitan's hooks are not registered there; fix it and re-run install.sh")
+                lines.append(f"  WARNING: ~/{rel} is left as it is ({error}): el-capitan's hooks are not registered; {still_guarding(home)}")
         elif kind in ("link", "file"):
             line = write(rel, kind, value, home, rel in recorded, roots, created)
             if line:
@@ -316,7 +335,7 @@ def main(argv: list[str]) -> int:
             return 0
         if argv[:1] == ["refresh"] and len(argv) == 2:
             changed = refresh(Path(argv[1]))
-            print(f"agents: re-rendered {changed} stale agent or always-on file(s)" if changed else "", end="\n" if changed else "")
+            print(f"crew: re-rendered {changed} stale file(s) (agents, always-on rules)" if changed else "", end="\n" if changed else "")
             return 0
         if argv[:1] in (["apply"], ["diff"]) and len(argv) in (3, 4):
             home, checkout = Path(argv[1]), Path(argv[2])

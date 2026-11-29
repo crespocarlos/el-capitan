@@ -618,16 +618,23 @@ def test_doctor_compares_the_installed_files_with_render(tmp: Path) -> None:
     assert harness_install.diff(ROOT, home) == [f"~/{cursor.HOOKS} does not register el-capitan's hooks as rendered"]
 
 
-def test_cursor_hooks_merge_beside_the_users_and_retire_the_plugin(tmp: Path) -> None:
-    """Install adds el-capitan's hooks to the user's ~/.cursor/hooks.json, keeping their own entries, removes the plugin
-    an earlier install recorded and the agent links into it; a second install changes nothing; uninstall leaves the
-    user's file as it was."""
+@pytest.mark.parametrize(
+    ("mine", "linked"),
+    [({"version": 1, "hooks": {"stop": [{"command": "bash mine.sh"}]}}, False), ({"version": 1, "hooks": {}}, True), ({"version": 1, "hooks": {}}, False)],
+)
+def test_cursor_hooks_merge_beside_the_users_and_retire_the_plugin(mine: dict, linked: bool, tmp: Path) -> None:
+    """Install adds el-capitan's hooks to the user's ~/.cursor/hooks.json (a dotfiles link written through), keeping
+    their own entries, removes the plugin an earlier install recorded and the agent links into it; a second install
+    changes nothing; uninstall leaves the user's file as it was, even with no entries, and a link stays a link."""
     home = tmp / "home"
     (home / ".agent").mkdir(parents=True)
-    mine = {"version": 1, "hooks": {"stop": [{"command": "bash mine.sh"}]}}
     hooks, agent = home / cursor.HOOKS, home / cursor.AGENTS / "reviewer-adversarial.md"
     hooks.parent.mkdir(parents=True)
-    hooks.write_text(json.dumps(mine, indent=2) + "\n", encoding="utf-8")
+    source = tmp / "dotfiles" / "hooks.json" if linked else hooks
+    source.parent.mkdir(exist_ok=True)
+    source.write_text(json.dumps(mine, indent=2) + "\n", encoding="utf-8")
+    if linked:
+        hooks.symlink_to(source)
     old = home / cursor.RETIRED_PLUGIN / "agents" / agent.name
     old.parent.mkdir(parents=True)
     old.write_text("old", encoding="utf-8")
@@ -636,39 +643,65 @@ def test_cursor_hooks_merge_beside_the_users_and_retire_the_plugin(tmp: Path) ->
     (home / ".agent" / "install-manifest.json").write_text(json.dumps({"version": 1, "rendered": [f"{cursor.RETIRED_PLUGIN}/agents/{agent.name}"]}))
     harness_install.apply(ROOT, home)
     data = json.loads(hooks.read_text(encoding="utf-8"))
-    assert data["hooks"]["stop"][0] == mine["hooks"]["stop"][0] and cursor.our_hooks(hooks) == cursor.hooks(ROOT)["hooks"]
+    assert all(hook in data["hooks"]["stop"] for hook in mine["hooks"].get("stop", [])) and cursor.our_hooks(hooks) == cursor.hooks(ROOT)["hooks"]
     assert not (home / cursor.RETIRED_PLUGIN).parent.exists() and agent.is_file() and not agent.is_symlink()
     before = hooks.read_text(encoding="utf-8")
     harness_install.apply(ROOT, home)
     assert hooks.read_text(encoding="utf-8") == before and harness_install.diff(ROOT, home) == []
-    assert cursor.merge_hooks(hooks, cursor.hooks(ROOT), remove=True)
-    assert json.loads(hooks.read_text(encoding="utf-8")) == mine
+    created = json.loads((home / ".agent" / "install-manifest.json").read_text())["cursor_hooks"]["created"]
+    assert cursor.merge_hooks(hooks, cursor.hooks(ROOT), remove=True, created=created)
+    assert json.loads(hooks.read_text(encoding="utf-8")) == mine and hooks.is_symlink() == linked
+
+
+@pytest.mark.parametrize("earlier", [False, True], ids=["no file", "an earlier install's, unrecorded"])
+def test_a_cursor_hooks_file_install_created_goes_at_uninstall(earlier: bool, tmp: Path) -> None:
+    """A ~/.cursor/hooks.json install created, or one holding only el-capitan's hooks with no record (an upgrade), is
+    recorded as created and removed by uninstall."""
+    home = tmp / "home"
+    (home / ".agent").mkdir(parents=True)
+    hooks = home / cursor.HOOKS
+    if earlier:
+        hooks.parent.mkdir(parents=True)
+        hooks.write_text(json.dumps(cursor.hooks(ROOT)), encoding="utf-8")
+    harness_install.apply(ROOT, home)
+    created = json.loads((home / ".agent" / "install-manifest.json").read_text())["cursor_hooks"]["created"]
+    assert created and cursor.merge_hooks(hooks, cursor.hooks(ROOT), remove=True, created=created) and not hooks.exists()
 
 
 @pytest.mark.parametrize("text", ["not json", "[]", '{"hooks": []}', '{"version": 1, "hooks": {"stop": "mine"}}'])
 def test_an_unusable_cursor_hooks_file_is_left_with_a_warning(text: str, tmp: Path) -> None:
-    """A ~/.cursor/hooks.json install cannot merge into is left byte for byte, with one warning; the rest installs and is
-    recorded."""
+    """A ~/.cursor/hooks.json install cannot merge into is left byte for byte, with one warning naming what still
+    guards Cursor, and the retired plugin goes all the same; the rest installs and is recorded."""
     home = tmp / "home"
     (home / ".agent").mkdir(parents=True)
-    hooks = home / cursor.HOOKS
-    hooks.parent.mkdir(parents=True)
+    hooks, plugin = home / cursor.HOOKS, home / cursor.RETIRED_PLUGIN / ".cursor-plugin" / "plugin.json"
+    plugin.parent.mkdir(parents=True)
+    plugin.write_text('{"name": "el-capitan"}', encoding="utf-8")
     hooks.write_text(text, encoding="utf-8")
     lines = harness_install.apply(ROOT, home)
-    assert hooks.read_text(encoding="utf-8") == text and sum("WARNING: ~/.cursor/hooks.json" in line for line in lines) == 1, lines
+    warnings = [line for line in lines if "WARNING: ~/.cursor/hooks.json" in line]
+    assert hooks.read_text(encoding="utf-8") == text and len(warnings) == 1 and "no el-capitan hook runs in Cursor" in warnings[0], lines
+    assert not plugin.exists()
     assert f"{cursor.AGENTS}/reviewer-adversarial.md" in json.loads((home / ".agent" / "install-manifest.json").read_text())["rendered"]
 
 
-SPELLINGS = ['"$HOME/.agent/bin/crew-hook.py" cursor stop', "${HOME}/.agent/bin/crew-hook.py cursor stop", "/Users/me/.agent/bin/crew-hook.py cursor stop"]
-
-
-@pytest.mark.parametrize("command", SPELLINGS)
-def test_an_entry_is_el_capitans_by_its_launcher_however_spelled(command: str) -> None:
-    assert cursor.ours(command) and not cursor.ours("bash ~/myhooks/crew-hook.py.sh") and not cursor.ours("bash mine.sh")
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ('"$HOME/.agent/bin/crew-hook.py" cursor stop', True),
+        ("${HOME}/.agent/bin/crew-hook.py cursor stop", True),
+        ("/Users/me/.agent/bin/crew-hook.py cursor stop", True),
+        ("bash ~/myhooks/crew-hook.py.sh", False),
+        ("bash mine.sh", False),
+    ],
+)
+def test_an_entry_is_el_capitans_by_its_launcher_however_spelled(command: str, expected: bool) -> None:
+    """An entry is el-capitan's when its first word is the launcher, however quoted or spelled; another script is not."""
+    assert cursor.ours(command) == expected
 
 
 def test_a_cursor_session_starts_with_the_always_on_rules(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cursor reads no user-level rules file: install copies the always-on rules' bodies beside the hook rules, and the
+    """Cursor reads no user-level rules file: install copies the always-on rules' bodies to ALWAYS_ON, and the
     sessionStart answer carries them ahead of the rules' context; no other event carries them."""
     monkeypatch.setenv("HOME", str(tmp))
     (tmp / adapters.ALWAYS_ON).parent.mkdir(parents=True)

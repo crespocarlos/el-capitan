@@ -41,13 +41,30 @@ first row that fits and stop there. When you already know the file and line, rea
 | Verify one exact string in a file you already located | a text search (`Grep`) |
 | Find files by path once you know the area | a path search (`Glob`) |
 
-The index is lexical ranking, not embedding search, so query with the words the code contains. It
-holds snapshots of refs: for a version-specific claim pass the branch as `git_ref` and check its
-`status` in the ref list (`complete` is safe, `indexing` may be partial, `stale` is not). Read a whole
-file only as a last resort.
+The index is lexical ranking, not embedding search, so query with the words the code contains, and
+give a generic term ("handler", "manager") the words that distinguish it. Narrow with the `file_path`,
+`git_repo` or `git_org` filter rather than relying on the ranking. Read a whole file only as a last
+resort.
 
-When the index is not in your tools, or a call fails, use the equivalent `Grep`/`Glob`/`Read` call and
-note `code search unreachable: used text search`, so the reader knows the results were not ranked.
+Typical chains, as illustrations:
+
+- a name given: grep it in the index (the exact-regex row), then read its definition and one caller;
+- a concept: search, list the directory it names, read the hits;
+- impact of a change, or one name across files: grep every call site and read each.
+
+The index holds snapshots of refs, so it can lag the working tree or cover another branch:
+
+- When a conclusion depends on the current tree, confirm it with a direct read.
+- For a version-specific claim, or a review, pass the branch as `git_ref`; left unset, results blend
+  every indexed ref. Check that ref's `status` in the ref list: `complete` is safe, `stale` is not,
+  and an answer from an `indexing` ref says it rests on a partially indexed revision.
+- Before concluding code is absent, check that the ref is indexed and complete, and that the
+  repository holding it (a dependency, say) is indexed at all.
+
+When the index is not in your tools, a call fails, or the repository is not indexed, use the
+equivalent `Grep`/`Glob`/`Read` call and note `code search unreachable: used text search`, so the
+reader knows the results were not ranked. A call rejected for authentication means the server stays
+unreachable for the rest of the run: no in-session re-authentication exists, so do not retry it.
 
 ## Product and API facts
 
