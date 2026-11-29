@@ -10,8 +10,8 @@ uv run crew-lint.py --budget                             # catalog, references, 
 bash evals/ruff.sh check . && bash evals/ruff.sh format --check .   # Ruff, pinned in ruff.toml
 uv run basedpyright                                      # types, against the baseline in .basedpyright
 bash evals/test.sh -n auto                               # every test: the dev group of pyproject.toml
-uvx codespell==2.4.1 rules .cursor .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md CHANGELOG.md .github src/crew/AGENTS.md src/crew/TOOLS.md
-uvx --from vale==3.12.0.0 vale rules .cursor/agents .cursor/skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/crew/AGENTS.md
+git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx codespell==2.4.1 rules .cursor .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md CHANGELOG.md .github src/crew/AGENTS.md src/crew/TOOLS.md
+git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx --from vale==3.12.0.0 vale rules .cursor/agents .cursor/skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/crew/AGENTS.md
 ```
 
 The first two are fast and cover structure; codespell and Vale (pinned, the same lines CI runs) check
@@ -145,7 +145,7 @@ src/crew/
   tools.json  TOOLS.md   catalog and its documentation
   tools/          the agent tools: crew-tool.py (envelope, read and mutating verbs) and the agent commands
   scripts/        the owner's commands: doctor, lint, ls, inbox, evals, nightshift e2e
-  lib/            claude_plugins.py cli.py clock.py files.py git.py git_config.py gh_reads.py markdown.py next_steps.py output.py  shared helpers (map: TOOLS.md)
+  lib/            claude_plugins.py cli.py clock.py files.py git.py git_config.py gh_reads.py markdown.py next_steps.py output.py templates.py  shared helpers (map: TOOLS.md)
   core/           the domain logic, no entry points:
     task/         Task state, worktrees, progress and metric logging
     review/       Review pipeline: findings, layers, personas, report, hunk parsing (nightshift/ inside)
@@ -168,6 +168,11 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 - A module docstring states the contract in at most 6 lines (`docstring-length`), and no docstring
   or comment narrates history: earlier behavior, measurements, incidents (`no-incident-narration`).
 - No prompt, doc, hook or tool names a removed command form (`removed-command-form`).
+- Prose a model reads is a `prompts/*.md` template beside its module, filled by `lib.templates.fill`
+  (`prose-in-code`; `lint_files.TEMPLATES` selects the templates). A template holds prose paragraphs
+  only: the caller builds the document as a `lib.markdown` `Section` list with `render`, so headings
+  and markers stay constants and the logic stays in Python. Fields are `{{ name }}`; a literal `{{`, `{%`
+  or `{#` is written as a string expression, such as `{{ '{{' }}`. Text meant for people, such as error and help messages, stays in code.
 - An import crosses packages only along an edge the `package-edges` block in TOOLS.md declares
   (`package-direction`).
 - `atomic_write`, `gh`, `read_json_object`, `slug_from_url` and the UTC stamp are each defined once in the tree, and

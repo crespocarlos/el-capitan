@@ -13,7 +13,7 @@ from pathlib import Path
 
 from crew.harness.adapters import ACCESS
 from crew.lib.markdown import frontmatter, frontmatter_text
-from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import SKILLS, TEMPLATES, is_template, line_no, rel
 from crew.scripts.maintenance.lint_writing import VERB_ENTRY
 
 # The always-on total plus 300 tokens of headroom; raise it only with a new measurement.
@@ -81,15 +81,15 @@ def always_on_files(root: Path) -> list[tuple[str, int]]:
 
 
 def prompt_files(root: Path) -> list[Path]:
-    """Every agent and skill Markdown file, references included."""
-    found: list[Path] = []
+    """Every agent and skill Markdown file, references included, and the code's prompt templates."""
+    found: list[Path] = [path for path in root.glob(TEMPLATES) if path.is_file()]
     for pattern in PROMPT_ROOTS:
         found.extend(path for path in (root / pattern).rglob("*.md") if path.is_file())
     return sorted(found)
 
 
-# What `prompt_byte_delta` measures: agent and skill Markdown, the rules, and the always-loaded project files.
-DELTA_ROOTS = (*PROMPT_ROOTS, "rules", *ALWAYS_LOADED_PROJECT_FILES)
+# What `prompt_byte_delta` measures: agent and skill Markdown, the templates, the rules, and the always-loaded files.
+DELTA_ROOTS = (*PROMPT_ROOTS, "src/crew", "rules", *ALWAYS_LOADED_PROJECT_FILES)
 
 
 def is_prompt_path(name: str) -> bool:
@@ -98,6 +98,8 @@ def is_prompt_path(name: str) -> bool:
         return True
     if name.startswith("rules/"):
         return name.count("/") == 1 and name.endswith(".mdc")
+    if name.startswith("src/crew/"):
+        return is_template(name)
     return name.startswith(tuple(f"{prefix}/" for prefix in PROMPT_ROOTS)) and name.endswith(".md")
 
 

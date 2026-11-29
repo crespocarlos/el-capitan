@@ -57,6 +57,10 @@ SEEDED = (
     ("long-docstring", "docstring-length", "core/task/task_seeded_doc.py", '"""One.\n\n2\n3\n4\n5\n6\n7\n"""\n'),
     ("narrated-comment", "no-incident-narration", "core/task/task_seeded_story.py", "X = 1  # this used to crash\n"),
     ("measured-docstring", "no-incident-narration", "core/review/review_seeded_story.py", '"""A reader: measured over 9 runs, 3 of 9 failed."""\n'),
+    ("prose-literal", "prose-in-code", "core/review/review_seeded_prose.py", f"INTRO = '{'Read the diff first. ' * 11}'\n"),
+    ("prose-f-string", "prose-in-code", "core/task/task_seeded_prose.py", f"def intro(n: int) -> str:\n    return f'{'Answer {n} questions. ' * 12}'\n"),
+    ("prose-dispatch-line", "prose-in-code", "core/review/review_seeded_dispatch.py",
+     "def ask(path: str) -> str:\n    return f'Your package is {path}: read it in full.'\n"),
 
     ("sibling-run", "no-sibling-subprocess", "core/task/task_seeded_sibling.py", "import subprocess\n\nsubprocess.run(['python3', 'crew-ls.py'])\n"),
     ("sibling-path", "no-sibling-subprocess", "core/review/review_seeded_sibling.py",
@@ -428,6 +432,7 @@ HEADROOM = (
     ("a prompt file one byte above 90%", {SKILL.format("crew-x"): "x" * 10_351}, ["prompt-headroom"]),
     ("a prompt file at its ceiling", {".cursor/agents/references/r.md": "x" * 11_500}, ["prompt-headroom"]),
     ("a prompt file above its ceiling", {SKILL.format("crew-x"): "x" * 11_501}, ["prompt-budget"]),
+    ("a code template above its ceiling", {"src/crew/core/x/prompts/t.md": "x" * 11_501}, ["prompt-budget"]),
     ("the always-on set at 95%", {"AGENTS.md": "x" * 4 * ALWAYS_AT_95}, []),
     ("the always-on set above 95%", {"AGENTS.md": "x" * 4 * (ALWAYS_AT_95 + 1)}, ["prompt-headroom"]),
     ("the always-on set above its ceiling", {"AGENTS.md": "x" * 4 * (LINT_PROMPTS.MAX_ALWAYS_RULE_TOKENS + 1)}, ["budget"]),
@@ -448,11 +453,13 @@ def test_budget_headroom(case: str, files: dict[str, str], expected: list[str], 
 
 def test_prompt_byte_delta_counts_added_changed_and_removed_prompt_files_only(tmp: Path) -> None:
     root = write(tmp, {SKILL.format("crew-x"): "x" * 10, ".cursor/agents/references/new.md": "y" * 4, "rules/r.mdc": "z" * 3,
-                       "AGENTS.md": "a" * 5, ".cursor/skills/crew-x/tool.py": "p" * 50})
+                       "AGENTS.md": "a" * 5, ".cursor/skills/crew-x/tool.py": "p" * 50, "src/crew/core/x/prompts/t.md": "t" * 6,
+                       "src/crew/AGENTS.md": "g" * 8})
     base = {SKILL.format("crew-x"): 12, "rules/r.mdc": 3, "AGENTS.md": 2, ".cursor/agents/references/gone.md": 7,
-            ".cursor/skills/crew-x/tool.py": 1, "README.md": 99}
+            ".cursor/skills/crew-x/tool.py": 1, "README.md": 99, "src/crew/AGENTS.md": 1}
     assert LINT_PROMPTS.prompt_byte_delta(root, base) == [
-        (".cursor/agents/references/gone.md", -7), (".cursor/agents/references/new.md", 4), (SKILL.format("crew-x"), -2), ("AGENTS.md", 3)]
+        (".cursor/agents/references/gone.md", -7), (".cursor/agents/references/new.md", 4), (SKILL.format("crew-x"), -2), ("AGENTS.md", 3),
+        ("src/crew/core/x/prompts/t.md", 6)]
 
 
 def git_repo(root: Path, *arguments: str) -> None:

@@ -1,0 +1,1 @@
+The diff above shows what changed; these are the same files with the changed lines elided and every unchanged line kept, because a rule collides with the text around it rather than with itself. Line numbers prefix every kept line, so an anchor resolves against the file; an elided range is marked with the lines it stands for.

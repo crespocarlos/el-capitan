@@ -38,6 +38,7 @@ from crew.core.task.task_builder_report import capped
 from crew.lib.errors import ToolError
 from crew.lib.git import GitError, blob_at, rev_parse
 from crew.lib.markdown import Section, render
+from crew.lib.templates import fill
 
 SLICED = ("product-flow", "code-quality")
 DEFINES = re.compile(
@@ -47,11 +48,6 @@ DEFINES = re.compile(
 MIN_NAME = 4
 SCHEMA_VERSION = 1  # of the `personas` record in manifest.json
 CLAIMS_SHOWN = 20  # the builder's unverified claims a package carries before pointing at REPORT.md
-PROMPT_TIER = (
-    "The diff above shows what changed; these are the same files with the changed lines elided and every unchanged "
-    "line kept, because a rule collides with the text around it rather than with itself. Line numbers prefix every "
-    "kept line, so an anchor resolves against the file; an elided range is marked with the lines it stands for.\n\n"
-)
 
 
 @dataclass
@@ -73,7 +69,7 @@ def prompt_tier(repo: Path, files: list[str], diff: str, hunks_json: dict | None
         block, elided = full_file(repo, path, diff, hunks_json)
         blocks.append(block)
         narrowed.whole += [] if elided else [path]
-    return PROMPT_TIER + "".join(blocks) if blocks else ""
+    return fill(__name__, "prompt-tier.md") + "\n\n" + "".join(blocks) if blocks else ""
 
 
 def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks_json: dict | None, narrowed: Narrowed) -> list[Section]:
