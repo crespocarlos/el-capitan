@@ -5,7 +5,6 @@ standalone run; `cost`: `crew report`. Rows are keyed by task, child rows by `<t
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -13,16 +12,19 @@ from pathlib import Path
 from crew.core.task.ls_data import stale
 from crew.core.task.ls_report import cursor_sessions
 from crew.core.task.ls_report import render as render_report
+from crew.core.task.task_artifacts import criteria
 from crew.core.task.task_cost import session_text
 from crew.core.task.task_live import Live, real, running_stage
 from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
+from crew.core.task.task_phases import Phase, phases
 from crew.core.task.task_progress import blocked_reason, count_text, sum_usage, task_usage_totals, usage_text
 from crew.core.task.task_report import CLOSED_OUTSIDE, held_from, number_cell, ordered_rows, task_cells
-from crew.core.task.task_state import DONE_ITEM, OPEN_ITEM, PHASE, TaskState, closed_outside, head, name, spec_branch, tampered
+from crew.core.task.task_state import TaskState, closed_outside, head, name, spec_branch, tampered
 from crew.lib.clock import ago
 from crew.lib.runs import Run
 from crew.tui.tui_github import Facts, issue_cell, pr_cell
 from crew.tui.tui_moves import Move, moves, restore_moves
+from crew.tui.tui_phases import other, parent_cell, phase_at, phase_cell, phase_prs, split
 from crew.tui.tui_runs import present, run_progress, run_target, spec_progress, standalone_rows
 
 VIEWS = ("ongoing", "summary", "runs", "history", "cost")  # the views `--once` prints, in order
@@ -35,23 +37,24 @@ NEEDS_YOU = "! "  # before the STATE of a BLOCKED or TAMPERED task, pinned first
 
 CLOSED_MARK, OPEN_MARK, CHILD = "▸ ", "▾ ", "  └ "  # a row with children, collapsed and expanded; a child's TASK
 
-NEXT_HEADING = re.compile(r"^#{1,3} ", re.M)
-
 
 @dataclass(frozen=True)
 class Child:
-    """A row under a task: one phase of its spec or one of its PRs, with that PR's URL."""
+    """A row under a task: one phase of its spec (or `other`) or one of its PRs, with the newest of its PRs (what a
+    click on PR or `o` opens) and its REPO cell's branches (what a click on REPO copies, all of them)."""
 
     key: str
     cells: tuple[str, ...]
-    url: str = ""
+    newest_pr: str = ""
+    branches: str = ""
 
 
 @dataclass
 class View:
     """One screen: a title, a table header and rows of plain cells, note lines under the table, and per row its key
-    (the task dir, the worker or the run), the URL behind each linked cell (`{"ISSUE": url, "PR": url}`) and its moves;
-    `children` per task key (shown by `expanded`), `details` per task key (the detail pane), `count` for the tab."""
+    (the task dir, the worker or the run), the URL behind each linked cell (`{"ISSUE": url, "PR": url}`), the text a
+    click on a cell copies (`{"REPO": branches}`, one entry per row as for `links`) and its moves; `children` per task key (shown by `expanded`), `details`
+    per task key (the detail pane), `count` for the tab."""
 
     title: str
     header: tuple[str, ...]
@@ -60,46 +63,10 @@ class View:
     links: list[dict[str, str]] = field(default_factory=list)
     moves: list[list[Move]] = field(default_factory=list)
     keys: list[str] = field(default_factory=list)
+    copies: list[dict[str, str]] = field(default_factory=list)
     children: dict[str, list[Child]] = field(default_factory=dict)
     details: dict[str, list[str]] = field(default_factory=dict)
     count: int = 0
-
-
-@dataclass(frozen=True)
-class Phase:
-    """One `### Phase …` section of a spec: its name, branch, and checked and total criteria in the section."""
-
-    name: str
-    branch: str
-    done: int
-    total: int
-
-
-def phases(text: str) -> list[Phase]:
-    """The spec's phases, in order; each counts the checkboxes up to the next heading of level 1 to 3."""
-    found = []
-    for match in PHASE.finditer(text):
-        after = NEXT_HEADING.search(text, match.end())
-        section = text[match.end() : after.start() if after else len(text)]
-        done = len(DONE_ITEM.findall(section))
-        found.append(Phase(match.group(1).strip().rstrip(":"), match.group(2), done, done + len(OPEN_ITEM.findall(section))))
-    return found
-
-
-def phase_prs(r: TaskState, found: list[Phase], facts: Facts) -> list[str]:
-    """Each phase's PR among the task's, matched by branch (`headRefName` in the facts); "" for none known yet."""
-    by_branch = {facts.prs[url]["head"]: url for url in r.prs if url in facts.prs}
-    return [by_branch.get(phase.branch, "") for phase in found]
-
-
-def phase_at(found: list[Phase], prs: list[str], facts: Facts) -> int:
-    """The 1-based phase in progress: the first whose PR is not merged (with no PR, whose criteria are not all
-    checked); the last when every phase is done."""
-    for index, (phase, url) in enumerate(zip(found, prs, strict=True)):
-        merged = url and facts.prs.get(url, {}).get("state") == "MERGED"
-        if not (merged or (not url and phase.total and phase.done == phase.total)):
-            return index + 1
-    return len(found)
 
 
 def live_text(agents: list[Live]) -> str:
@@ -129,24 +96,25 @@ def short_repo(rows: list[TaskState]) -> Callable[[TaskState], str]:
 
 
 def pr_children(r: TaskState, found: list[Phase], facts: Facts, header: tuple[str, ...]) -> list[Child]:
-    """One child per phase (`found`, the spec's), else per PR when there are several: TASK names it, REPO its
-    branch, PR its cell, PROGRESS a phase's criteria."""
+    """One child per phase (`found`, the spec's) plus `other` for the items outside every phase, else per PR when
+    there are several: TASK names it, REPO its branches, PR its PRs' cells, PROGRESS a phase's tasks and criteria."""
+    items: list[tuple[str, list[str], list[str], str]] = []  # label, branches, known PR URLs, progress
     if found:
-        items = [(p.name, p.branch, url, f"{p.done}/{p.total}" if p.total else "-") for p, url in zip(found, phase_prs(r, found, facts), strict=True)]
+        for p, urls in zip(found, phase_prs(r, found, facts), strict=True):
+            items.append((p.name, p.branches, [url for url in urls if url], phase_cell(p.done, p.total)))
+        done, total = other(r.text, found)
+        items += [("other", [], [], phase_cell(done, total))] if total else []
     elif len(r.prs) > 1:
-        items = [(facts.prs.get(url, {}).get("title") or number_cell(url), facts.prs.get(url, {}).get("head", "-"), url, "") for url in reversed(r.prs)]
-    else:
-        return []
+        items = [
+            (facts.prs.get(url, {}).get("title") or number_cell(url), [facts.prs[url]["head"]] if url in facts.prs else [], [url], "")
+            for url in reversed(r.prs)
+        ]
     children = []
-    for index, (label, branch, url, progress) in enumerate(items):
-        cells = {
-            "TASK": CHILD + label,
-            "REPO": branch,
-            "PR": pr_cell(url, facts) if url else "-",
-            "PRS": pr_cell(url, facts) if url else "-",
-            "PROGRESS": progress,
-        }
-        children.append(Child(f"{r.task}::{index}", tuple(cells.get(column, "") for column in header), url))
+    for index, (label, branches, urls, progress) in enumerate(items):
+        prs, repo = "  ".join(pr_cell(url, facts) for url in urls) or "-", ", ".join(branches)
+        cells = {"TASK": CHILD + label, "REPO": repo or "-", "PR": prs, "PRS": prs, "PROGRESS": progress}
+        row = tuple(cells.get(column, "") for column in header)
+        children.append(Child(f"{r.task}::{index}", row, max(urls, key=r.prs.index, default=""), repo))
     return children
 
 
@@ -172,6 +140,12 @@ def needs_you(r: TaskState) -> bool:
     return bool(tampered(r) or blocked_reason(r.task))
 
 
+def row_progress(r: TaskState, found: list[Phase], cells: dict[str, str]) -> str:
+    """A task's PROGRESS: with phases (`found`) the bar over tasks and criteria, the sum of its phase rows and `other`;
+    else the `crew ls` cell."""
+    return parent_cell(r.done, r.done + r.open) if found else cells["PROGRESS"]
+
+
 def details(r: TaskState, seen: Snapshot) -> list[str]:
     """The detail pane (`p`): the issue and every PR, the branch, progress and open criteria, tokens, the last 5
     PROGRESS entries, the moves and the paths."""
@@ -185,9 +159,11 @@ def details(r: TaskState, seen: Snapshot) -> list[str]:
         branches = f" · {record['head']} → {record['base']}" if record else ""
         lines.append(f"PR {pr_cell(url, facts)}{branches} {record.get('title', '')}".rstrip())
     lines.append(f"branch: {spec_branch(r.text) or r.meta.get('branch') or '-'}")
-    criteria = [line.strip() for line in r.text.splitlines() if OPEN_ITEM.match(line)]
-    lines.append(f"progress {cells['PROGRESS']}; {len(criteria)} open criteria")
-    lines += [f"  {line[:100]}" for line in criteria[:5]]
+    (tasks_done, tasks), (criteria_done, total) = split(r.text)
+    open_criteria = [item.splitlines()[0].strip() for item, _, _ in criteria(r.text)[0]]
+    lines.append(f"progress {row_progress(r, phases(r.text), cells)}: tasks {tasks_done}/{tasks}, criteria {criteria_done}/{total}")
+    lines.append(f"{len(open_criteria)} open criteria")
+    lines += [f"  {line[:100]}" for line in open_criteria[:5]]
     lines.append(f"tokens: recorded {cells['TOKENS']}, live {live_text(seen.live.get(r.task, []))}")
     lines += ["recent:", *(f"  {entry.text[:100]}" for entry in entries[-5:])]
     available = [m for m in (restore_moves(r) if tampered(r) else moves(head(r), r.task, r.prs, spec_branch(r.text))) if not m.why]
@@ -215,11 +191,13 @@ def ongoing_view(rows: list[TaskState], scope: str, seen: Snapshot) -> View:
         cells = task_cells(r, entries, seen.locks, seen.now, totals[-1], bool(seen.live.get(r.task)))
         found = phases(r.text)
         cells.update(LIVE=live_text(seen.live.get(r.task, [])), ISSUE=issue_cell(r.issue, seen.facts), PR=pr_summary(r, found, seen.facts))
+        cells["PROGRESS"] = row_progress(r, found, cells)
         state = (NEEDS_YOU if r in pinned else "") + (tampered(r) or head(r) or "?")
         view.rows.append((state, name(r), repo(r), *(cells[key] for key in view.header[3:9]), note))
         key = str(r.task)
         view.keys.append(key)
         view.links.append(row_links(r))
+        view.copies.append({})
         view.moves.append(restore_moves(r) if tampered(r) else moves(head(r), r.task, r.prs, spec_branch(r.text)))
         view.children[key] = pr_children(r, found, seen.facts, view.header)
     view.count = len(shown)
@@ -244,6 +222,7 @@ def summary_view(rows: list[TaskState], seen: Snapshot) -> View:
         key = str(r.task)
         view.keys.append(key)
         view.links.append(row_links(r))
+        view.copies.append({})
         view.moves.append([])
         view.children[key] = pr_children(r, [], seen.facts, view.header)
     view.count = len(shown)
@@ -259,6 +238,7 @@ def history_view(seen: Snapshot) -> View:
         view.keys.append(row.key)
         view.rows.append(row.cells)
         view.links.append(row.links)
+        view.copies.append({})
         view.details[row.key] = run_progress(row.run).lines()
     view.moves, view.count = [[] for _ in view.rows], len(view.rows)
     view.notes = [] if view.rows else ["no standalone run in the ledger"]
@@ -276,6 +256,7 @@ def runs_view(rows: list[TaskState], seen: Snapshot) -> View:
         view.keys.append(key)
         view.rows.append(row)
         view.links.append(links or {})
+        view.copies.append({})
         if steps:
             view.details[key] = steps
 
@@ -292,6 +273,7 @@ def runs_view(rows: list[TaskState], seen: Snapshot) -> View:
     for lock in sorted(locks, key=lambda lock: lock.started):
         state = "stale: the guard ignores it" if now - lock.started >= LOCK_STALE_SECONDS else "live"
         add(f"lock {lock.tree}", "lock", slugs.get(lock.task, lock.task), str(lock.tree).replace(home, "~"), ago(now - lock.started), state)
+        view.copies[-1] = {"WHAT": str(lock.tree)}
     tasks = {**{Path(run.id): run_target(run) for run in seen.runs}, **{r.task: name(r) for r in rows}}  # a review dir's agents show its run's target
     for agent in sorted((agent for agents in live.values() for agent in agents), key=lambda a: a.modified):
         used = f"new {count_text(agent.new)}, cache reads {count_text(agent.cache_read)}"
@@ -308,7 +290,8 @@ def report_view(report: dict, scope: str) -> View:
     """The cost screen (`c`): `crew report` as one line per row."""
     lines = render_report(report, scope)
     count = len(lines)
-    return View("cost", ("REPORT",), [(line,) for line in lines], links=[{}] * count, moves=[[]] * count, keys=list(map(str, range(count))))
+    rows, keys = [(line,) for line in lines], list(map(str, range(count)))
+    return View("cost", ("REPORT",), rows, links=[{}] * count, moves=[[]] * count, copies=[{}] * count, keys=keys)
 
 
 def build(rows: list[TaskState], words: tuple[str, ...], scope: str, report: dict, seen: Snapshot) -> dict[str, View]:
@@ -328,8 +311,8 @@ def build(rows: list[TaskState], words: tuple[str, ...], scope: str, report: dic
 def expanded(view: View, opened: set[str]) -> View:
     """The view with each opened task's children under it; TASK marks a row that has children `▸` (closed) or `▾`."""
     at = view.header.index("TASK") if "TASK" in view.header else -1
-    out = replace(view, rows=[], links=[], moves=[], keys=[])
-    for row, link, move, key in zip(view.rows, view.links, view.moves, view.keys, strict=True):
+    out = replace(view, rows=[], links=[], moves=[], keys=[], copies=[])
+    for row, link, move, key, copy in zip(view.rows, view.links, view.moves, view.keys, view.copies, strict=True):
         kids = view.children.get(key, [])
         if kids and at >= 0:
             row = (*row[:at], (OPEN_MARK if key in opened else CLOSED_MARK) + row[at], *row[at + 1 :])
@@ -337,9 +320,11 @@ def expanded(view: View, opened: set[str]) -> View:
         out.links.append(link)
         out.moves.append(move)
         out.keys.append(key)
+        out.copies.append(copy)
         for child in kids if key in opened else []:
             out.rows.append(child.cells)
-            out.links.append({"PR": child.url} if child.url else {})
+            out.links.append({"PR": child.newest_pr} if child.newest_pr else {})
             out.moves.append([])
             out.keys.append(child.key)
+            out.copies.append({"REPO": child.branches} if child.branches else {})
     return out
