@@ -12,7 +12,11 @@ import re
 import subprocess
 from pathlib import Path
 
+from crew.lib.errors import ToolError
+
 NETWORK_TIMEOUT = 20
+LOCAL_TIMEOUT = 30  # any other git call: past it the call fails naming the command, never hangs the tool
+SLOW_TIMEOUT = 600  # a checkout, a fetch, or a command that runs the repository's hooks
 # The one owner/repo parser: https, ssh:// (port allowed), git:// and scp-like `user@host:` or `host:` (an ssh
 # alias) forms, exactly two path segments, so a lookalike `x/owner/repo` path is refused, not read as `owner/repo`.
 REMOTE_SLUG = re.compile(r"^(?:(?:https?|ssh|git)://[^/\s]+/|(?:[^/@:\s]+@)?[^:/@\s]+:)(?P<slug>[^/\s]+/[^/\s]+?)(?:\.git)?/?$")
@@ -24,19 +28,27 @@ class GitError(RuntimeError):
     """git could not answer; the payload is git's own stderr or its exit status."""
 
 
+class GitTimeout(GitError, ToolError, subprocess.TimeoutExpired):
+    """A git command past its timeout: a `git` ToolError naming it, still the GitError and SubprocessError callers catch; only `str()`."""
+
+
 def _env() -> dict[str, str]:
     """A child environment that cannot block on a credential prompt and parses in one locale."""
     return {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
 
 
-def run_git(root: Path, arguments: list[str], check: bool = True, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
+def run_git(root: Path, arguments: list[str], check: bool = True, timeout: float = LOCAL_TIMEOUT) -> subprocess.CompletedProcess[str]:
     """Run git in the checkout `root`."""
     return run_unrooted(["-C", str(root), *arguments], check, timeout)
 
 
-def run_unrooted(arguments: list[str], check: bool = True, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
-    """Run git outside any checkout, for a question no repository answers (`git --version`)."""
-    return subprocess.run(["git", *arguments], text=True, capture_output=True, check=check, env=_env(), timeout=timeout)
+def run_unrooted(arguments: list[str], check: bool = True, timeout: float = LOCAL_TIMEOUT) -> subprocess.CompletedProcess[str]:
+    """Run git outside any checkout, for a question no repository answers (`git --version`); GitTimeout past `timeout`."""
+    try:
+        return subprocess.run(["git", *arguments], text=True, capture_output=True, check=check, env=_env(), timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        late = f"git {' '.join(arguments)} did not finish in {timeout:g} s"
+        raise GitTimeout("git", late, "git", "report it; a person reruns it in a terminal to see what it awaits (a hook, a lock, an editor)") from error
 
 
 def gh(*arguments: str, cwd: Path | None, timeout: float = NETWORK_TIMEOUT) -> subprocess.CompletedProcess[str]:
@@ -45,15 +57,20 @@ def gh(*arguments: str, cwd: Path | None, timeout: float = NETWORK_TIMEOUT) -> s
     return subprocess.run(["gh", *arguments], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), timeout=timeout, cwd=cwd)
 
 
-def output(root: Path, arguments: list[str], timeout: float | None = None) -> str:
-    """Stdout of a git command that must succeed, or GitError carrying git's own stderr (or the timeout)."""
+def answered(root: Path, arguments: list[str], ok: tuple[int, ...] = (0,), timeout: float = LOCAL_TIMEOUT) -> subprocess.CompletedProcess[str]:
+    """git's result when it exits with a code in `ok`, else GitError carrying git's own stderr; GitTimeout passes through."""
     try:
         result = run_git(root, arguments, check=False, timeout=timeout)
-    except (OSError, subprocess.SubprocessError) as error:
+    except OSError as error:
         raise GitError(f"git unavailable: {error}") from error
-    if result.returncode:
+    if result.returncode not in ok:
         raise GitError(result.stderr.strip() or f"git {' '.join(arguments)} exit {result.returncode}")
-    return result.stdout
+    return result
+
+
+def output(root: Path, arguments: list[str], timeout: float = LOCAL_TIMEOUT) -> str:
+    """Stdout of a git command that must succeed, or GitError (`answered`)."""
+    return answered(root, arguments, timeout=timeout).stdout
 
 
 def rev_parse(root: Path, ref: str) -> str:
@@ -85,15 +102,8 @@ def remote_url(root: Path, name: str = "origin") -> str | None:
     `git remote get-url` answers exit 2 for an unconfigured remote and 128 outside a repository,
     which is the distinction that keeps "no such remote" from hiding "not a checkout at all".
     """
-    try:
-        result = run_git(root, ["remote", "get-url", name], check=False)
-    except (OSError, subprocess.SubprocessError) as error:
-        raise GitError(f"git unavailable: {error}") from error
-    if result.returncode == 0:
-        return result.stdout.strip()
-    if result.returncode == 2:
-        return None
-    raise GitError(result.stderr.strip() or f"git exit {result.returncode}")
+    result = answered(root, ["remote", "get-url", name], ok=(0, 2))
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def slug_from_url(url: str | None) -> str | None:
@@ -122,10 +132,7 @@ def conflicted_paths(root: Path) -> list[str]:
     A failed `git diff` (broken index, missing repo, held lock) is not "no conflicts": reporting
     clean would let a caller adopt conflict markers as a resolution.
     """
-    result = run_git(root, ["diff", "--name-only", "--diff-filter=U"], check=False)
-    if result.returncode:
-        raise GitError(result.stderr.strip() or f"git exit {result.returncode}")
-    return [line for line in result.stdout.splitlines() if line.strip()]
+    return [line for line in output(root, ["diff", "--name-only", "--diff-filter=U"]).splitlines() if line.strip()]
 
 
 def staged_paths(root: Path) -> list[str]:
@@ -139,9 +146,7 @@ def unstaged_paths(root: Path, paths: list[str] | None = None) -> list[str]:
     Answers the question `crew commit`'s fast path asks: are the files I just checked still edited
     after staging? A restaged file keeps the same staged name set, so names alone prove nothing.
     """
-    arguments = ["diff", "--name-only", "--"]
-    arguments.extend(paths or [])
-    return [line for line in output(root, arguments).splitlines() if line]
+    return [line for line in output(root, ["diff", "--name-only", "--", *(paths or [])]).splitlines() if line]
 
 
 def status(root: Path) -> dict:
@@ -209,13 +214,7 @@ def head_sha(root: Path, short: bool = False) -> str:
 
 def is_ancestor(root: Path, older: str, newer: str) -> bool:
     """True when `older` is an ancestor of `newer`; any other git failure raises."""
-    try:
-        result = run_git(root, ["merge-base", "--is-ancestor", older, newer], check=False)
-    except (OSError, subprocess.SubprocessError) as error:
-        raise GitError(f"git unavailable: {error}") from error
-    if result.returncode in (0, 1):
-        return result.returncode == 0
-    raise GitError(result.stderr.strip() or f"git exit {result.returncode}")
+    return answered(root, ["merge-base", "--is-ancestor", older, newer], ok=(0, 1)).returncode == 0
 
 
 def merge_base(root: Path, base: str, ref: str = "HEAD") -> str:
