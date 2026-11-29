@@ -4,10 +4,10 @@
 - `install.sh` links the catalog's commands and nothing else;
 - every command's `--help` succeeds and fits one screen (40 lines), and the subcommand helps show what
   they own; one in-process loop asks every Python entry point, so no interpreter starts per command;
-- every command the catalog marks machine-readable prints valid JSON with nothing human before it;
-- every command that prints a collection advertises its bound and prints a marker naming the cut;
+- every command with a `json_smoke` prints valid JSON with nothing human before it;
+- every command's help names its `help_flags` (bounds, `--json`), and a bound prints a marker naming the cut;
 - every non-standard exit code is a named `EXIT_*` constant with a row in `src/crew/AGENTS.md`.
-Catalog kinds and command names are `crew-lint` rules (`catalog-kind-*`, `command-name`).
+Catalog fields and command names are `crew-lint` rules (`invalid-tool-catalog`, `command-name`).
 """
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"
 INSTALL = ROOT / "install.sh"
 HELP_LINE_CEILING = 40
-TOOLS_DOC = (TOOLS / "TOOLS.md").read_text()
 # (case, module, parser function, text the --help must show, text it must not)
 HELP_TEXTS = (
     ("crew-task.py worktree --help lists every action, check included", "crew.core.task.task_worktrees", "pref_main", ("pref", "record", "check <TREE>"), ()),
@@ -40,13 +39,8 @@ def check(name: str, condition: bool, detail: object = "") -> None:
     assert condition, f"{name}: {detail}"
 
 
-def catalog() -> list[dict]:
-    data = json.loads((TOOLS / "tools.json").read_text())
-    return [entry for section in ("tools", "modules", "assets") for entry in data.get(section, [])]
-
-
 def commands() -> list[dict]:
-    return [entry for entry in catalog() if entry.get("kind") == "command"]
+    return json.loads((TOOLS / "tools.json").read_text())["tools"]
 
 
 def command(entry: dict, *arguments: str, env: dict | None = None, cwd: Path = ROOT) -> subprocess.CompletedProcess:
@@ -74,7 +68,7 @@ def install_links(tmp: Path) -> None:
     result = dry_run(str(tmp / "home"))
     linked = [Path(target).name for target in re.findall(r"ln -sf (\S+) ", result.stdout)
               if "/src/crew/" in target or "/.agent/venv/bin/" in target]
-    names = {entry["name"] for entry in catalog() if entry.get("kind") == "command"}
+    names = {entry["name"] for entry in commands()}
     check("install --dry-run links every command, nothing else, each once",
           result.returncode == 0 and set(linked) == names and len(linked) == len(set(linked)),
           (result.stderr[-300:], sorted(set(linked) ^ names)))
@@ -96,7 +90,9 @@ def help_cases() -> dict[str, str]:
     texts = {}
     for entry in commands():
         result = command(entry, "--help")
-        texts[entry["name"]] = result.stdout + "".join(command(entry, *sub).stdout for sub in entry.get("flag_help", []))
+        # A subcommand owns its flags, so `flag_help` texts replace the command's own: `--json` must be in `diagnose --help`.
+        subs = entry.get("flag_help", [])
+        texts[entry["name"]] = "".join(command(entry, *sub).stdout for sub in subs) if subs else result.stdout
         lines = result.stdout.count("\n") or 1
         check(f"{entry['name']}: --help succeeds in {lines} <= {HELP_LINE_CEILING} lines",
               result.returncode == 0 and lines <= HELP_LINE_CEILING, (result.returncode, lines, result.stderr[-300:]))
@@ -123,7 +119,7 @@ def write_unit(store: Path, name: str) -> None:
 
 
 def output_cases(tmp: Path, texts: dict[str, str]) -> None:
-    """JSON on stdout for each machine-readable command; every bound advertised and marked when it cuts."""
+    """JSON on stdout for each `json_smoke`; every help flag advertised; a bound marked when it cuts."""
     diff = tmp / "sample.diff"
     diff.write_text(SAMPLE_DIFF, encoding="utf-8")
     memory = {"CREW_MEMORY_DIR": str(tmp / "memory"), "CREW_TASK_DIR": None}
@@ -132,15 +128,10 @@ def output_cases(tmp: Path, texts: dict[str, str]) -> None:
     initialized = command(by_name["crew-mem.py"], "init", env=memory)
     check("crew-mem.py init prepares a scratch store", initialized.returncode == 0, initialized.stderr[-300:])
     for entry in commands():
-        name, mode = entry["name"], entry.get("output")
-        for flag in entry.get("list_flags", []) if entry.get("bounded") else []:
-            check(f"{name}: --help documents its bound {flag}", flag in texts[name])
-        if mode not in {"json", "json-always", "json_static", "json-flag"}:
-            continue
-        check(f"{name}: documented as machine-readable in TOOLS.md", name in TOOLS_DOC)
-        if mode == "json-flag":
-            check(f"{name}: diagnose accepts --json", "--json" in command(entry, "diagnose", "--help").stdout)
-        if mode in ("json", "json-always"):
+        name = entry["name"]
+        for flag in entry.get("help_flags", []):
+            check(f"{name}: --help documents {flag}", flag in texts[name])
+        if "json_smoke" in entry:
             arguments = [item.replace("@tmpdir", str(tmp)).replace("@diff", str(diff)) for item in entry.get("json_smoke", [])]
             result = command(entry, *arguments, env=memory, cwd=ROOT)
             check(f"{name}: stdout is valid JSON with nothing human before it",

@@ -47,7 +47,7 @@ literals, and never pin prose. A guard change adds an allow and a deny case to
 
 - A rule, agent, skill or reference file is a prompt: load the `prompt-authoring` skill before
   writing or editing a prompt file (`.cursor/skills/prompt-authoring/SKILL.md`).
-- A new command goes in `src/crew/tools.json` and `src/crew/TOOLS.md`; a command a `crew`
+- A new command goes in `src/crew/tools.json` with its launcher (`src/crew/TOOLS.md`, "Adding or retiring a command"); a command a `crew`
   verb routes to also needs a routing row in the `crew` skill (`.cursor/skills/crew/SKILL.md`) and a `routes` summary in the
   catalog.
 - A renamed or removed command, flag or verb is removed outright, with every caller and doc moved in

@@ -160,15 +160,15 @@ if [ "$UNINSTALL" -eq 1 ]; then
 fi
 
 
-# The catalog's `kind: command` entries for an agent, a hook or the owner (never `dev`) as `target<TAB>name`
-# lines: the whole of what ~/.agent/bin receives, each command's launcher in the venv (pyproject.toml `[project.scripts]`).
+# Every catalog entry as `target<TAB>name` lines: the whole of what ~/.agent/bin receives, each command's launcher in
+# the venv (pyproject.toml `[project.scripts]`).
 catalog_commands() {
-  jq -r --arg venv "$VENV/bin" '.tools[] | select(.kind == "command" and .audience != "dev") | "\($venv)/\(.name)\t\(.name)"' \
+  jq -r --arg venv "$VENV/bin" '.tools[] | "\($venv)/\(.name)\t\(.name)"' \
     "$SCRIPT_DIR/src/crew/tools.json"
 }
 
-# Link only what the catalog declares as a command. A module is imported and an asset is read, so
-# neither belongs on the command surface.
+# Link only what the catalog lists. A module is imported and a data file is read, so neither belongs on
+# the command surface.
 link_catalog_commands() {
   local dest="$1" listing target name
   if [[ ! -f "$SCRIPT_DIR/src/crew/tools.json" ]]; then
