@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Merge el-capitan hooks into an existing ~/.claude/settings.json (idempotent).
 
-Usage: merge_claude_settings.py <src_template.json> <dest_settings.json> [--manifest <home>] [--auto-memory-off] [--sandbox]
+Usage: merge_claude_settings.py <src_template.json> <dest_settings.json> [--manifest <home>] [--auto-memory-off] [--sandbox] [--dry-run]
+
+`--dry-run`, at any position, runs the whole merge and prints its backup, write and manifest record instead of making
+them (`crew.lib.files.Writes`).
 
 The source is the claude-code adapter's rendered fragment (`python -m crew.harness.harness_install show claude-code
 .claude/settings.json ...`); the checkout's own `.claude/settings.json` is its project settings and carries no hooks.
@@ -45,6 +48,8 @@ from pathlib import Path
 import install_blocks
 from hooks_retirement import retired
 from install_blocks import write_json
+
+from crew.lib.files import REAL, Writes
 
 # Written by install, not carried in the template: install turns auto-memory off in a config dir only once
 # that dir's Claude memory entries are imported, and a template key would turn it off before any migration.
@@ -177,7 +182,7 @@ def merge_permissions(dest, src):
     return dest
 
 
-def retire_rules(dest, recorded, src):
+def retire_rules(dest, recorded, src, fs: Writes = REAL):
     """Drop from `dest` the rules an earlier install added (`recorded`) that the template no longer has.
 
     A rule the user held before that install was never recorded, so it stays; a list install created
@@ -198,22 +203,22 @@ def retire_rules(dest, recorded, src):
         permissions[name] = [rule for rule in current if rule not in gone]
         dropped[name] = gone
         for rule in gone:
-            print(f"  permissions: retired {name} rule {rule}")
+            print(f"  permissions: {'would retire' if fs.dry else 'retired'} {name} rule {rule}")
         if not permissions[name] and name in recorded.get("lists", []):
             del permissions[name]
     return dropped
 
 
-def retire_recorded(manifest_home, dest_path, dest, src):
+def retire_recorded(manifest_home, dest_path, dest, src, fs: Writes = REAL):
     """(manifest section, rules dropped) for a merge recorded under `manifest_home`; (None, {}) without one."""
     if not manifest_home:
         return None, {}
     section = install_blocks.settings_section(Path(manifest_home), Path(dest_path).parent)
     recorded = (install_blocks.load_manifest(Path(manifest_home)) or {}).get(section)
-    return section, retire_rules(dest, recorded, src)
+    return section, retire_rules(dest, recorded, src, fs)
 
 
-def forget(home: Path, section: str, dropped: dict) -> None:
+def forget(home: Path, section: str, dropped: dict, fs: Writes = REAL) -> None:
     """Remove the retired rules from the manifest's record, so a later rule of the user's spelled the same is theirs."""
     manifest = install_blocks.load_manifest(home)
     recorded = (manifest or {}).get(section)
@@ -225,7 +230,7 @@ def forget(home: Path, section: str, dropped: dict) -> None:
             recorded["rules"][name] = kept
         else:
             recorded["rules"].pop(name, None)
-    write_json(manifest, home / install_blocks.MANIFEST)
+    write_json(manifest, home / install_blocks.MANIFEST, fs)
 
 
 def hook_dicts(hooks):
@@ -363,17 +368,18 @@ class MergeError(Exception):
     """A merge that cannot proceed; its message is the one stderr line, and the exit is 2."""
 
 
-def parse_arguments(argv: list[str]) -> tuple[str, str, str | None, dict]:
-    """(src, dest, manifest home or None, the opt-in keys) from the command line, or MergeError with the usage."""
+def parse_arguments(argv: list[str]) -> tuple[str, str, str | None, dict, Writes]:
+    """(src, dest, manifest home or None, the opt-in keys, the write sink) from the command line, or MergeError with
+    the usage."""
     flags = {"--auto-memory-off": AUTO_MEMORY_OFF, "--sandbox": SANDBOX}
     opt_in = {key: value for flag, keys in flags.items() if flag in argv for key, value in keys.items()}
-    arguments = [argument for argument in argv if argument not in flags]
+    arguments = [argument for argument in argv if argument not in flags and argument != "--dry-run"]
     manifest_home = None
     if arguments[2:3] == ["--manifest"] and len(arguments) == 4:
         manifest_home, arguments = arguments[3], arguments[:2]
     if len(arguments) != 2:
-        raise MergeError("usage: merge_claude_settings.py <src> <dest> [--manifest <home>] [--auto-memory-off] [--sandbox]")
-    return arguments[0], arguments[1], manifest_home, opt_in
+        raise MergeError("usage: merge_claude_settings.py <src> <dest> [--manifest <home>] [--auto-memory-off] [--sandbox] [--dry-run]")
+    return arguments[0], arguments[1], manifest_home, opt_in, Writes(dry="--dry-run" in argv)
 
 
 def read_destination(dest_path: str) -> tuple[dict, str]:
@@ -403,24 +409,24 @@ def merge_hooks(dest: dict, src: dict) -> None:
             del dest_hooks[event_type]
 
 
-def write_merged(dest: dict, src: dict, dest_path: str, original: str, manifest_home: str | None, recorded: dict) -> None:
+def write_merged(dest: dict, src: dict, dest_path: str, original: str, manifest_home: str | None, recorded: dict, fs: Writes = REAL) -> None:
     """Back up and write the merged file, then record in the install manifest what the merge added."""
     try:
         # Before anything is written: an unreadable manifest stops the merge with the file unchanged.
-        section, dropped = retire_recorded(manifest_home, dest_path, dest, src)
+        section, dropped = retire_recorded(manifest_home, dest_path, dest, src, fs)
         if original:
-            install_blocks.backup(Path(dest_path), original)
-        write_json(dest, Path(dest_path))
+            install_blocks.backup(Path(dest_path), original, fs)
+        write_json(dest, Path(dest_path), fs)
         if section:
-            forget(Path(manifest_home), section, dropped)
-            install_blocks.record(Path(manifest_home), section, recorded)
+            forget(Path(manifest_home), section, dropped, fs)
+            install_blocks.record(Path(manifest_home), section, recorded, fs)
     except (OSError, install_blocks.ManifestError) as error:
         raise MergeError(f"merge_claude_settings: cannot write {dest_path} or its install record: {error}") from error
 
 
 def merge(argv: list[str]) -> str:
-    """Run one merge from its command line; the destination path, or MergeError."""
-    src_path, dest_path, manifest_home, opt_in = parse_arguments(argv)
+    """Run one merge from its command line; its summary line, or MergeError."""
+    src_path, dest_path, manifest_home, opt_in, fs = parse_arguments(argv)
     try:
         src = read_template(src_path, opt_in)
     except (OSError, json.JSONDecodeError) as error:
@@ -432,17 +438,17 @@ def merge(argv: list[str]) -> str:
     for key, value in src.items():
         if key not in ("hooks", "permissions") and key not in dest:
             dest[key] = value
-    write_merged(dest, src, dest_path, original, manifest_home, recorded)
-    return dest_path
+    write_merged(dest, src, dest_path, original, manifest_home, recorded, fs)
+    return f"  {'Would merge' if fs.dry else 'Merged'} {dest_path}"
 
 
 def main() -> int:
     try:
-        dest_path = merge(sys.argv[1:])
+        summary = merge(sys.argv[1:])
     except MergeError as error:
         print(error, file=sys.stderr)
         return 2
-    print(f"  Merged {dest_path}")
+    print(summary)
     return 0
 
 

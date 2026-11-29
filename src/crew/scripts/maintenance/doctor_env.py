@@ -1,4 +1,5 @@
-"""The doctor's environment checks: the interpreter and the lock, the required tools, the state sizes."""
+"""The doctor's environment checks: the interpreter and the lock, the required tools, the harness versions, the state
+sizes."""
 
 from __future__ import annotations
 
@@ -10,11 +11,13 @@ import sys
 from pathlib import Path
 
 from crew.core.task.task_gc import TELEMETRY_NOTICE, Places, size_of
+from crew.harness import adapters
 from crew.lib.files import read_json_object
 from crew.lib.git import GitError, gh, run_git, run_unrooted
 from crew.scripts.maintenance.doctor_checks import RERUN, ROOT, Line
 
 REQUIRED = ("gh", "git", "jq", "uv")  # what install.sh's preflight requires
+DOTTED = re.compile(r"\d+(?:\.\d+)+")  # a version number
 
 
 def version(argv: list[str]) -> str | None:
@@ -30,7 +33,7 @@ def version(argv: list[str]) -> str | None:
             done = subprocess.run(argv, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError, GitError):
         return None
-    number = re.search(r"\d+(?:\.\d+)+", done.stdout or done.stderr or "")
+    number = DOTTED.search(done.stdout or done.stderr or "")
     return (number.group(0) if number else "present") if done.returncode == 0 else None
 
 
@@ -78,6 +81,44 @@ def check_tools(sign_in: bool = True) -> list[Line]:
         except (OSError, subprocess.SubprocessError):
             signed_in = False
         lines.append(Line("ok", "gh", "signed in") if signed_in else Line("FAIL", "gh", "not signed in: run gh auth login"))
+    return lines
+
+
+def installed_version(argv: list[str]) -> str:
+    """What a harness CLI reports: its dotted version, `present` when it prints none, `broken` when it exits non-zero
+    or hangs, `not found` when it is not on PATH."""
+    if not shutil.which(argv[0]):
+        return "not found"
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return "broken"
+    if done.returncode != 0:
+        return "broken"
+    number = DOTTED.search(done.stdout or done.stderr or "")
+    return number.group(0) if number else "present"
+
+
+def check_harnesses() -> list[Line]:
+    """One row per harness: the version installed here beside the one el-capitan was last tested on live (`tested` in
+    its manifest); a WARN when both are dotted versions and differ, since the adapter may not match that version."""
+    lines = []
+    for harness in adapters.IDS:
+        try:
+            spec = adapters.manifest(harness)
+        except ValueError as error:
+            lines.append(Line("FAIL", "harness", str(error)))
+            continue
+        tested, installed = spec["tested"]["version"], installed_version(spec["tested"]["command"])
+        if not tested:
+            lines.append(Line("ok", "harness", f"{spec['name']}: installed {installed}, tested never (no live run recorded)"))
+            continue
+        text = f"{spec['name']}: installed {installed}, tested {tested} on {spec['tested']['on']}"
+        if DOTTED.fullmatch(installed) and installed != tested:
+            text += f"; adapter unverified on this version: run the live matrix and update `tested` in src/crew/harness/{harness}.json"
+            lines.append(Line("WARN", "harness", text))
+        else:
+            lines.append(Line("ok", "harness", text))
     return lines
 
 
