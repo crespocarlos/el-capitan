@@ -49,7 +49,7 @@ behavior of an existing consumer. PR mode ignores `task_dir` and never falls bac
 It writes the review directory and its inputs and returns `review_dir`, what the questions are
 written from (`paths`, `hunks` with id, file, header and changed text, `memory`, `recommended`, `spine`;
 in spec and idea mode `source`, the spec's headings or the idea), a
-`summary` line for `### Reviewers`, and the `next` call. Error `nothing_to_review`: say there is
+`summary` line for `### Reviewers`, and the `next` call ([packaging](references/packaging.md)). Error `nothing_to_review`: say there is
 nothing to review and stop. Any other error: report its step and message and stop; never assemble
 packages by hand.
 

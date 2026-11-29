@@ -251,6 +251,16 @@ def test_crew_ls_all_reads_the_landing_bases_of_its_repository(tmp: Path) -> Non
     data = json.loads(subprocess.run([sys.executable, str(TASK_TOOLS / "crew_ls.py"), "--tasks-dir", str(tasks), "--all", "--json"],
                                      capture_output=True, text=True, env=env, cwd=repo).stdout)["items"]
     check("--json carries landed yes and the note", data[0].get("landed") == "yes" and data[0].get("note") == "backport to 9.x", data)
+    elsewhere = tmp / "elsewhere"
+    elsewhere.mkdir()
+    git(elsewhere, "init", "-q", "-b", "main")
+    record = tasks / "22222222-2222-2222-2222-222222222222" / ".task-id"
+    record.write_text(json.dumps({**json.loads(record.read_text()), "worktree": str(repo)}), encoding="utf-8")
+    moved = subprocess.run([sys.executable, str(TASK_TOOLS / "crew_ls.py"), "--tasks-dir", str(tasks), "--all", "--repo", "all"],
+                           capture_output=True, text=True, env=env, cwd=elsewhere)
+    check("a task's recorded worktree answers landed, not the cwd's repository", "backport  landed: yes (backport to 9.x)" in moved.stdout, moved)
+    record.write_text(json.dumps({**json.loads(record.read_text()), "worktree": str(tmp / "deleted")}), encoding="utf-8")
+    check("a deleted worktree falls back to the root", ls_data.checkout_of(record.parent, elsewhere) == elsewhere)
 
 
 # --- crew ls --watch: the table redrawn every N seconds, read-only -------------------------------

@@ -117,6 +117,21 @@ def test_block_marker_in_prose(tmp: Path) -> None:
           blocks.import_problems(home, PROJECT) == ["@~/.claude/el-capitan/personal.md names a missing file"])
 
 
+def test_install_backups_keep_the_original_and_the_newest(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Install prunes a file's backups to the oldest (the pre-install original) and the newest, saying so; a
+    reinstall that would back up the newest backup's text writes none; a backup stamped in the future (clock skew)
+    still sorts before the new one."""
+    blocks, settings = load_blocks(), tmp / ".claude" / "settings.json"
+    settings.parent.mkdir()
+    for stamp in (1, 2, 3, 4, 10**11):
+        (settings.parent / f"settings.json.bak.{stamp}").write_text("original" if stamp == 1 else str(stamp))
+    newest = blocks.backup(settings, "{}")
+    left = sorted(settings.parent.glob("settings.json.bak.*"))
+    check("the original and the newest stay", len(left) == blocks.KEEP_BACKUPS and left[0].read_text() == "original" and newest in left, left)
+    check("install says what it removed", f"removed 3 older backups of {settings}" in capsys.readouterr().out)
+    check("an identical reinstall writes no backup", blocks.backup(settings, "{}") == newest and sorted(settings.parent.glob("settings.json.bak.*")) == left)
+
+
 def command_of(rule: str) -> str | None:
     """The command a `Bash(<command> *)` rule names (it may contain spaces), or None for a non-Bash rule."""
     if not rule.startswith("Bash(") or not rule.endswith(")"):

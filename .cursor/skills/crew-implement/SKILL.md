@@ -64,6 +64,10 @@ order ("Batching for large specs").
 
 ### Step 6: Handle results
 
+A run that `crew review address` started ends by returning to its Step 4b, in place of the handoff,
+the `next:` line and the trailer below: once the tasks pass and verify hands off, or once the user
+has answered a failed task or a verify that did not pass.
+
 Read the worker's report first: it is the contract and everything below is read from it. Then
 `crew_task_report(task_dir=TASK_DIR, action="check", reply=<it>)`: mark done this run's open task
 steps in its `completed`; on a refusal mark none and name them. The worker's
@@ -115,7 +119,7 @@ implement` to resume."
 - Surface worker failures to the user with options.
 - Tests the run adds follow the `crew-testing` skill.
 - **Stop after all tasks pass.** Never commit, push, or create a PR; output the Step 6 handoff
-  before stopping. Committing and opening the PR belong to `crew open pr` (`crew_task_ship`), after
+  before stopping (a run `crew review address` started returns to it instead). Committing and opening the PR belong to `crew open pr` (`crew_task_ship`), after
   the owner approves the PR.
 - **Code changes follow crew-builder's protocol**, through the subagent, never ad hoc. The
   orchestrator handles setup and verification.

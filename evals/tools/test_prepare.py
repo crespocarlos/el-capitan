@@ -196,7 +196,9 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     whole = json.loads(cli(TOOL, "review-prepare", "--mode", "self", "--root", str(repo), "--json", env=env, cwd=repo).stdout)["data"]
     assert "src/parent.py" in whole["paths"] and whole["recommended"] == ["adversarial", "code-quality", "prompt-quality"]
     assert any(h["file"] == "src/a.py" and "+B" in h["text"] for h in whole["hunks"]), whole["hunks"] and whole["spine"] is False and "memory" in whole
-    assert whole["next"].startswith(f'crew_review_dispatch(review_dir="{whole["review_dir"]}", questions=') and \
+    assert f"crew-review-out: {whole['review_dir']} layers " in whole["layers_prompt"] and "hunks.md" in whole["layers_prompt"] and \
+        whole["next"].startswith("send layers_prompt verbatim to reviewer-layers and wait for its reply; then ") and \
+        f'crew_review_dispatch(review_dir="{whole["review_dir"]}", questions=' in whole["next"] and \
         Path(whole["review_dir"]).parent == tmp / "home" / ".agent" / "reviews" / "widgets", "outside a task: the home every sandbox reads"
     asked = ["Does a question left unwritten stop assembly?", "Who reads src/a.py?"]
     wrong = {"code-quality": asked[:1], "architecture": asked * 3, "explorer": asked}
@@ -207,8 +209,9 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert refused.returncode == 1 and all(problem in refused.stderr for problem in problems), refused.stderr
     assert not list(review.glob("*.in.md")) and (review / "assemble.json").read_text() == prepared, "refused before assembly"
     lenses = ["adversarial", "code-quality", "prompt-quality"]
-    sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", json.dumps(dict.fromkeys(lenses, asked)), "--json", env=env)
-    assert sent.returncode == 0, sent.stdout
+    unmapped, sent = (cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", json.dumps(dict.fromkeys(lenses, asked)), *flags, env=env)
+                      for flags in ([], ["--no-map", "--json"]))
+    assert (unmapped.returncode, sent.returncode) == (1, 0) and "no layer map" in unmapped.stderr, "a diff across files needs its map or --no-map"
     assert json.loads((review / "assemble.json").read_text())["selected"] == lenses, "finish reads the dispatched lenses"
     for persona in lenses:
         text = (review / f"{persona}.in.md").read_text()
@@ -258,9 +261,19 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     git(repo, "add", "-A")
     runs = [json.loads(cli(TOOL, "review-prepare", "--mode", mode, "--root", str(repo), "--json", env=env).stdout)["data"] for mode in ("changes", "self")]
     assert runs[0]["review_dir"] != runs[1]["review_dir"], "a second run in the same second gets its own directory"
+    layers = json.loads((Path(runs[0]["review_dir"]) / "layers.json").read_text())["layers"]
+    assert [layer["hunks"] for layer in layers] == [[h["id"] for h in runs[0]["hunks"]]] and not runs[0]["layers_prompt"], \
+        "one file: prepare writes the one-layer map, so coverage stays enforced"
     asked = json.dumps(dict.fromkeys(runs[0]["recommended"], ["Who calls a?", "What if a is empty?"]))
     sent = cli(TOOL, "review-dispatch", "--review-dir", runs[0]["review_dir"], "--questions", asked, "--json", env=env, cwd=repo)
     assert json.loads(sent.stdout)["ok"], sent.stdout
+    stuck = Path(runs[1]["review_dir"])
+    (stuck / "layers.out.md").write_text('```crew-reply\n{"layers": []}\n```\n')  # a map that failed twice, kept as evidence
+    asked = json.dumps(dict.fromkeys(runs[1]["recommended"], ["Who calls a?", "What if a is empty?"]))
+    refused = cli(TOOL, "review-dispatch", "--review-dir", str(stuck), "--questions", asked, env=env, cwd=repo)
+    assert refused.returncode == 1 and "no_map=true" in refused.stderr and "--no-map" in refused.stderr, refused.stderr
+    past = cli(TOOL, "review-dispatch", "--review-dir", str(stuck), "--questions", asked, "--no-map", "--json", env=env, cwd=repo)
+    assert json.loads(past.stdout)["ok"], "no_map dispatches past a bad map"
 
 
 def test_a_pr_review_records_nothing_on_a_task(tmp: Path) -> None:
@@ -334,7 +347,8 @@ def implement_cli(repo: Path, env: dict, directory: Path, *extra: str) -> subpro
     ("- [ ] Do the **first** thing\n- [ ] Second", [("T1", "Do the first thing"), ("T2", "Second")]),
     ("- [ ] 1) From the template", [("T1", "From the template")]),
     ("- [ ] Setup\n- [ ] T3 fix", [("T1", "Setup"), ("T3", "fix")]),  # mixed labels: the ids TASK_RANGE and SCOPE name
-], ids=["bold", "dotted", "suffix", "unlabelled", "template", "mixed"])
+    ("- [ ] T1: real\n\n## Notes\n```md\n## Tasks\n- [ ] T9: an example\n```", [("T1", "real")]),
+], ids=["bold", "dotted", "suffix", "unlabelled", "template", "mixed", "fenced"])
 def test_each_open_task_is_one_step_keyed_by_its_full_label(lines: str, expected: list[tuple[str, str]]) -> None:
     from crew.core.task.task_prepare import plan_batches, task_steps
 

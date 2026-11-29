@@ -14,8 +14,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from crew.core.review.assemble_inputs import DEFAULT_MODE, SOURCE_FILE, RunConfig
+from crew.core.review.review_flow import layers_prompt
 from crew.core.review.review_head import MAX_FILE_BYTES, fetch_head, pr_head, summary
 from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
+from crew.core.review.review_layers import write_one_layer
 from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, Mode, is_prompt_path, mode_arg, selected
 from crew.core.review.review_workspace import claim, manifest, prior_review_dir, read, review_dir, unchanged_since, write
 from crew.core.task.task_guidance import collect, memory_context
@@ -175,11 +177,21 @@ def prior_step(chosen: Path, root: Path, paths: list[str], parts: list[str]) -> 
     return str(previous)
 
 
-def next_call(chosen: Path, spine: bool, pr: bool) -> str:
-    """The dispatch call the orchestrator makes next, its arguments named."""
+def next_call(chosen: Path, spine: bool, pr: bool, layers_pending: bool = False) -> str:
+    """The dispatch call the orchestrator makes next, its arguments named; with `layers_pending`, the layer map's dispatch first."""
     gate = (', size_gate="<the spine size-gate line>"' if spine else "") + (", excerpts=[{path, start, end, reason}, ...]" if pr else "")
     asked = f'{{"<lens>": [{QUESTIONS_MIN} to {QUESTIONS_MAX} questions], ...}}'
-    return f'crew_review_dispatch(review_dir="{chosen}", questions={asked}{gate}): one key per lens you dispatch, every recommended one included'
+    first = "send layers_prompt verbatim to reviewer-layers and wait for its reply; then " if layers_pending else ""
+    return f'{first}crew_review_dispatch(review_dir="{chosen}", questions={asked}{gate}): one key per lens you dispatch, every recommended one included'
+
+
+def layer_step(chosen: Path, parsed: dict) -> str:
+    """Across files, the `layers_prompt` reviewer-layers maps and dispatch checks; one file is one layer, written here."""
+    if len(parsed["files"]) > 1:
+        return layers_prompt(chosen)
+    if parsed["files"]:
+        write_one_layer(chosen, parsed["files"][0]["path"])
+    return ""
 
 
 def run_steps(args: Request, root: Path | None) -> Prepared:
@@ -217,13 +229,14 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
         step = "select"
         personas = sorted(selected(mode, paths, args.contract, args.compat))
         step = "assemble.json"
-        spine, follow, source = False, "", ""
+        spine, follow, source, layers_prompt = False, "", "", ""
         if mode in CODE_MODES:
             extra["mode"] = mode_block(mode, root, args, found["sha"])
             config = skeleton(mode, root, parsed, extra)
             (chosen / "assemble.json").write_text(json.dumps(config.to_json(), indent=2) + "\n", encoding="utf-8")
             parts.insert(0, f"{len(parsed['files'])} files, {len(parsed['hunks'])} hunks; {config.size_gate or 'size gate: spine strategy'}")
-            spine, follow = not config.size_gate, next_call(chosen, not config.size_gate, pr)
+            layers_prompt = layer_step(chosen, parsed)
+            spine, follow = not config.size_gate, next_call(chosen, not config.size_gate, pr, bool(layers_prompt))
         else:
             mode_line, source = source_step(chosen, mode, args)
             config = RunConfig(mode=DEFAULT_MODE + mode_line + "\n", mode_kind=mode, repo=str(root or ""))
@@ -232,7 +245,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
     except (GitError, RuntimeError, ValueError, OSError) as error:
         raise StepFailed(step, str(error)) from error
     line = "; ".join([f"prepare: {mode}", *parts[:1], f"recommended: {' '.join(personas)}", *parts[1:], *notes])
-    return Prepared(str(chosen), line, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source)
+    return Prepared(str(chosen), line, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source, layers_prompt)
 
 
 def head_listing(chosen: Path) -> list[str]:
@@ -289,6 +302,7 @@ class Prepared:
     next: str
     head_files: list[str] = field(default_factory=list)  # PR mode: `<path> (<n> lines)`, what excerpts may span
     source: str = ""  # spec mode: the spec's headings; idea mode: the idea text
+    layers_prompt: str = ""  # a diff across files: the reviewer-layers dispatch `next` sends before review-dispatch
 
 
 def review_prepare(
