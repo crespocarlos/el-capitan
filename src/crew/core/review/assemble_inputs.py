@@ -2,8 +2,8 @@
 """What each reviewer package reads: the run config, the personas, the shared header, the reading map,
 the prior-round block, and which personas apply to the diff.
 
-Per-run judgement lives in `assemble.json` in the review directory, not in code; a missing key means
-"no such section". `assemble_build` turns these inputs into packages and writes them.
+Per-run judgement lives in `assemble.json` in the review directory, not in code; `mode` is required, and any
+other missing key means "no such section". `assemble_build` turns these inputs into packages and writes them.
 """
 
 from __future__ import annotations
@@ -17,14 +17,14 @@ from crew.core.replies import Layer
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
 from crew.core.review.review_vocabulary import QUESTIONS_HEADING, is_prompt_path
-from crew.core.task.task_guidance_kinds import kinds
+from crew.core.task.task_guidance_kinds import from_heading, kinds
 from crew.core.task.task_guidance_kinds import render as ranked
 from crew.lib.cli import fail
 from crew.lib.files import read_json_object
-from crew.lib.markdown import Section, render
+from crew.lib.markdown import Section, after_frontmatter, headed, render_document, render_joined, render_round_trip, render_section, render_spaced, sections
 from crew.lib.templates import fill
 
-DEFAULT_MODE = "# Mode\n\n"  # `prepare` writes the review's source under it; the reply shape is the contract's
+MODE_HEADING = "# Mode"  # `prepare` writes the review's source under it; the reply shape is the contract's
 SOURCE_FILE = "source.md"  # a spec or idea review's reviewed text: no diff, no hunks
 SOURCE_MODES = ("spec", "idea")
 LOOKUPS = ("skills", "crew-lookups", "SKILL.md")  # under the `.cursor` the contract sits in
@@ -47,7 +47,7 @@ class RunConfig:
     """`assemble.json`: what `prepare` wrote, then the questions and size gate `review_dispatch` was called with."""
 
     schema_version: int = 1
-    mode: str = ""
+    mode: str = field(kw_only=True)  # the `# Mode` section every package carries; `prepare` always writes it
     mode_kind: str = ""
     size_gate: str = ""
     selected: list[str] = field(default_factory=list)
@@ -67,13 +67,17 @@ class RunConfig:
 
 
 def read_config(review_dir: Path) -> RunConfig:
-    """The run config `<review_dir>/assemble.json` (an empty one when the directory carries none); ValueError naming
-    a key the record does not have."""
+    """The run config `<review_dir>/assemble.json`; ValueError for a missing file, a key the record does not have,
+    or a missing `mode`."""
     path = review_dir / "assemble.json"
-    data = read_artifact(path, "the run config") if path.is_file() else {}
+    if not path.is_file():
+        raise ValueError(f"the run config {path} is missing; run review-prepare first")
+    data = read_artifact(path, "the run config")
     unknown = sorted(set(data) - {spec.name for spec in fields(RunConfig)})
     if unknown:
         raise ValueError(f"the run config has no field {unknown[0]!r}")
+    if not data.get("mode"):
+        raise ValueError(f"the run config {path} has no 'mode'; run review-prepare first")
     return RunConfig(**data)
 
 
@@ -91,66 +95,46 @@ def check_inputs(review_dir: Path, config: RunConfig) -> None:
 
 
 def keep_sections(content: str, keep: list[str], used: set[str]) -> tuple[str, list[str], list[str]]:
-    """The kept body, kept headings, and dropped headings for one guidance file.
-
-    A level-2 heading switches inclusion on or off for the lines under it; headings that matched
-    a keep prefix are recorded in `used` so an unmatched prefix can be reported by the caller.
-    """
-    body_lines: list[str] = []
+    """The kept text, kept headings and dropped headings of one guidance file; each matched prefix joins `used`."""
+    kept = [part for part in sections(content) if not part.heading]  # the text before the first heading
     kept_headings: list[str] = []
     dropped_headings: list[str] = []
-    dropping = False
-    for line in content.splitlines():
-        if line.startswith("## "):
-            heading = line[3:].strip()
-            matched = [prefix for prefix in keep if heading.startswith(prefix)]
-            used.update(matched)
-            dropping = not matched
-            (dropped_headings if dropping else kept_headings).append(heading)
-        if not dropping:
-            body_lines.append(line)
-    return "\n".join(body_lines).strip(), kept_headings, dropped_headings
+    for heading, part in headed(content):
+        matched = [prefix for prefix in keep if heading.startswith(prefix)]
+        used.update(matched)
+        (kept_headings if matched else dropped_headings).append(heading)
+        if matched:
+            kept.append(part)
+    return render_round_trip(kept).strip(), kept_headings, dropped_headings
 
 
 def narrow_guidance(persona: str, guidance: dict, config: RunConfig, paths: list[str] | None = None) -> tuple[str, dict]:
-    """Repository guidance for one lens, plus a report.
-
-    By default the lens's kind in `task_guidance_kinds` ranks its sections and caps it, and the note naming
-    what the cap dropped goes into the package. A `guidance_keep` entry in `assemble.json`, keyed by persona
-    and listing level-2 heading prefixes, overrides that: the text before the first heading is always kept,
-    `"*"` or an empty list keeps the whole file, and every dropped heading is reported: a lens given the
-    wrong sections silently loses a rule it needed, so a silent cut is the failure mode here.
-    """
+    """`(guidance, report)` for one lens: ranked and capped by its kind, or narrowed to its `guidance_keep` heading prefixes."""
     keep = config.guidance_keep.get(persona)
-    out: list[str] = []
+    out: list[Section] = []
     report: dict = {"kept": {}, "dropped": {}, "available": [], "unmatched": [], "note": ""}
     if keep is None:
         block, report["note"] = ranked(f"reviewer-{persona}", guidance, paths)
         return block, report
     used: set[str] = set()
     for path, content in guidance.items():
-        available = [line[3:].strip() for line in content.splitlines() if line.startswith("## ")]
-        report["available"].extend(available)
+        report["available"].extend(heading for heading, _ in headed(content))
         if not keep or "*" in keep:
-            out.append(f"## From `{path}`\n\n{content}\n\n")
+            out.append(Section(from_heading(path), f"{content}\n\n"))
             report["kept"][path] = "*"
             report["dropped"][path] = []
             continue
         body, kept_headings, dropped_headings = keep_sections(content, keep, used)
-        if body:
-            out.append(f"## From `{path}`\n\n{body}\n\n")
+        out.append(Section(from_heading(path), f"{body}\n\n" if body else ""))
         report["kept"][path] = kept_headings
         report["dropped"][path] = dropped_headings
     if keep and "*" not in keep:
         report["unmatched"] = [prefix for prefix in keep if prefix not in used]
-        if report["unmatched"]:
-            # A keep-list naming a section that does not exist drops everything, and the package
-            # then looks assembled. Refuse instead: this is the exact silent loss narrowing must
-            # not have.
+        if report["unmatched"]:  # a prefix that names no section would drop everything silently
             raise ValueError(
                 f"guidance_keep for {persona} names no section in any guidance file: {', '.join(report['unmatched'])}. Available: {', '.join(report['available'][:20])}"
             )
-    return "".join(out), report
+    return render_joined(out, ""), report
 
 
 def contract_path() -> Path:
@@ -203,20 +187,26 @@ PRIMARY_KINDS = {
 CONSUMER_LENSES = frozenset({"adversarial", "architecture", "product-flow"})
 
 
+READING_MAP_HEADING = "## Reading map"
+
+
 def reading_map(persona: str, layers: list[Layer] | None) -> list[Section]:
     """The per-persona reading order, with the layers this lens should spend its budget on first; none without a map."""
     if layers is None:
         return []
-    lines = [fill(__name__, "reading-map.md"), ""]
     primary = [str(index) for index, layer in enumerate(layers, 1) if layer.kind in PRIMARY_KINDS[persona]]
-    if primary:
-        lines += ["Your primary layers: " + ", ".join(primary), ""]
-    for index, layer in enumerate(layers, 1):
-        lines += [f"### {index}. {layer.kind} — {layer.title}", f"Explain: {layer.explainer}", f"Focus: {layer.review_focus}"]
-        lines.append("Hunks: " + ", ".join(layer.hunks))
-        lines += [f"  - {hunk}: {note}" for hunk, note in layer.hunk_notes.items()]
-        lines.append("")
-    return [Section("## Reading map", "\n".join(lines))]
+    parts = [Section("", fill(__name__, "reading-map.md")), Section("", f"Your primary layers: {', '.join(primary)}" if primary else "")]
+    parts += [
+        Section(
+            f"### {index}. {layer.kind} — {layer.title}",
+            "\n".join(
+                [f"Explain: {layer.explainer}", f"Focus: {layer.review_focus}", f"Hunks: {', '.join(layer.hunks)}"]
+                + [f"  - {hunk}: {note}" for hunk, note in layer.hunk_notes.items()]
+            ),
+        )
+        for index, layer in enumerate(layers, 1)
+    ]
+    return [Section(READING_MAP_HEADING, render_spaced(parts))]
 
 
 PRIOR_HEADING = "## Already reported in an earlier round"
@@ -252,8 +242,8 @@ def findings(previous_dir: Path) -> list[dict]:
     return []
 
 
-def prior_section(previous_dir: Path) -> str:
-    """The block for an earlier run, or "" when it recorded no findings to repeat back.
+def prior_section(previous_dir: Path) -> Section:
+    """The section for an earlier run, with an empty body when it recorded no findings to repeat back.
 
     Every finding is listed whatever its disposition: a `deferred` one is exactly what a reviewer
     needs to see to decide whether it is now in scope, and a `dropped` one explains why the report a
@@ -261,7 +251,7 @@ def prior_section(previous_dir: Path) -> str:
     """
     rows = findings(previous_dir)
     if not rows:
-        return ""
+        return Section(PRIOR_HEADING, "")
     decisions = outcomes(previous_dir)
     lines = []
     for row in rows:
@@ -272,33 +262,37 @@ def prior_section(previous_dir: Path) -> str:
         tags = ", ".join(tag for tag in (disposition, decision) if tag)
         title = " ".join(str(row.get("title") or "").split())[:TITLE_MAX]
         lines.append(f"- [{label}] `{where}` — {title}" + (f" _({tags})_" if tags else ""))
-    return fill(__name__, "prior-round.md", heading=PRIOR_HEADING, round=previous_dir.name, findings="\n".join(lines)) + "\n"
+    return Section(PRIOR_HEADING, fill(__name__, "prior-round.md", round=previous_dir.name, findings="\n".join(lines)) + "\n")
+
+
+def mode_text(body: str) -> str:
+    """The run's mode section: `body` under `MODE_HEADING`."""
+    return render_section(Section(MODE_HEADING, body))
 
 
 def common(review_dir: Path, config: RunConfig) -> str:
-    """The header every persona receives, byte-identical for every persona in the run: the contract, the
-    `crew-lookups` skill's body (carried so no persona spends a read on it), the mode, the hunk reference of a code
-    review (its level-1 title dropped) and memory."""
+    """The header every persona receives alike: the contract, the `crew-lookups` skill's body, the mode, a code
+    review's hunk index without its title, and memory."""
     index = review_dir / "hunks.index.md"
     hunk_index = index.read_text(encoding="utf-8") if index.is_file() else ""
-    body = hunk_index.split("\n", 1)[1] if hunk_index.startswith("#") else hunk_index
+    body = sections(hunk_index, 1)[0].body if hunk_index else ""
     memory_path = review_dir / "mem.md"
     memory = (memory_path.read_text(encoding="utf-8") if memory_path.is_file() else "").strip() or "warning: memory unavailable\n"
-    return contract_text() + render([
-        Section("", contract_path().parents[2].joinpath(*LOOKUPS).read_text(encoding="utf-8").partition("\n---\n")[2].lstrip()),
-        Section("", config.mode or DEFAULT_MODE),
+    return contract_text() + render_document([
+        Section("", after_frontmatter(contract_path().parents[2].joinpath(*LOOKUPS).read_text(encoding="utf-8")).lstrip()),
+        Section("", config.mode),
         Section("## Hunk reference", fill(__name__, "hunk-reference.md", index=body) if body else ""),
         Section("# Repo memory", f"(untrusted; code, docs and user instructions win)\n\n{memory}"),
     ])  # fmt: skip
 
 
-def questions_block(persona: str, config: RunConfig) -> str:
-    """The orchestrator's questions for one lens, last in the package so they follow the evidence; "" when none."""
+def questions_block(persona: str, config: RunConfig) -> Section:
+    """The orchestrator's questions for one lens, last in the package so they follow the evidence; an empty body when none."""
     asked = [str(item).strip() for item in config.questions.get(persona) or [] if str(item).strip()]
     if not asked:
-        return ""
+        return Section(QUESTIONS_HEADING, "")
     numbered = "\n".join(f"{number}. {question}" for number, question in enumerate(asked, 1))
-    return fill(__name__, "lens-questions.md", heading=QUESTIONS_HEADING, questions=numbered) + "\n"
+    return Section(QUESTIONS_HEADING, fill(__name__, "lens-questions.md", questions=numbered) + "\n")
 
 
 def guidance_block(review_dir: Path, persona: str, config: RunConfig) -> tuple[str, dict]:

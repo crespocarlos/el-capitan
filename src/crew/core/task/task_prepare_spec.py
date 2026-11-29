@@ -20,8 +20,7 @@ from crew.core.task.task_guidance_kinds import render
 from crew.lib.clock import utc_now, utc_stamp
 from crew.lib.errors import StepFailed, ToolError
 from crew.lib.git import GitError, current_branch, remote_url
-from crew.lib.markdown import Section
-from crew.lib.markdown import render as render_document
+from crew.lib.markdown import Section, render_document, render_round_trip
 from crew.lib.reply_marker import write_expect
 from crew.lib.templates import fill
 
@@ -55,7 +54,7 @@ def explorer_prompt(marker: str, task_dir: Path, repo: str, questions: list[str]
         Section("## Recalled patterns", f"{recalled.strip() or 'none'}\n"),
     ]
     # Headings here sit on their body's first line, as `sections` reads them; the closing line follows a rule.
-    return render_document(parts, separator=None) + render_document([Section("", fill(__name__, "spec-explorer.md") + "\n")])
+    return render_round_trip(parts) + render_document([Section("", fill(__name__, "spec-explorer.md") + "\n")])
 
 
 def critic_prompt(head: list[str], draft: str, contract: str) -> str:
@@ -67,7 +66,7 @@ def critic_prompt(head: list[str], draft: str, contract: str) -> str:
         Section("## Draft spec", f"{draft.rstrip()}\n"),
         Section("## Critic contract", f"{contract.rstrip()}\n"),
     ]
-    return "\n".join([*head, render_document(parts, separator="\n").lstrip("\n")]) + render_document([Section("", f"{closing}\n")])
+    return "\n".join([*head, render_document(parts, "\n").lstrip("\n")]) + render_document([Section("", f"{closing}\n")])
 
 
 def new_task(tasks_dir: Path, root: Path, slug: str) -> Path:

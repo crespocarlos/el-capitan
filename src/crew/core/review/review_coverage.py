@@ -16,7 +16,7 @@ from pathlib import Path
 from crew.core.review.review_layers import check_coverage, check_hunk_refs, hunk_ids, layer_coverage
 from crew.core.review.review_vocabulary import CODE_MODES, canonical_personas, persona_outcome
 from crew.lib.files import read_json_object
-from crew.lib.markdown import render, sections
+from crew.lib.markdown import render_round_trip, sections
 
 HUNKS_FILE = "hunks.json"
 LAYERS_FILE = "layers.json"
@@ -94,7 +94,7 @@ def spec_for(persona: str, spec: str) -> str:
         return spec
     found = sections(spec)
     kept = [part for part in found if not SPEC_BUILDER_SECTION.match(part.heading)]
-    return render(kept, separator=None).rstrip() + "\n" + (BUILDER_OMITTED if len(kept) < len(found) else "")
+    return render_round_trip(kept).rstrip() + "\n" + (BUILDER_OMITTED if len(kept) < len(found) else "")
 
 
 def spec_context(args: argparse.Namespace) -> int:

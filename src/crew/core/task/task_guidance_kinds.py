@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from crew.lib.markdown import Section, headed, render_joined, render_round_trip, sections
+
 # A topic is a set of heading words, matched at a word start and case-insensitively.
 TOPICS = {
     "verify": r"test|verif|run\b|command|bootstrap|gate|lint|\bci\b|check|build|validat",
@@ -51,11 +53,10 @@ def topics_for(kind: str, paths: list[str] | None = None) -> tuple[str, ...]:
     return topics
 
 
-def sections(content: str, level: str = "## ") -> tuple[str, list[tuple[str, str]]]:
-    """`(text before the first heading of `level`, [(heading, section text)])`."""
-    parts = re.split(rf"(?m)^(?={level})", content)
-    head = "" if parts and parts[0].startswith(level) else parts.pop(0)
-    return head, [(part.splitlines()[0][len(level) :].strip(), part) for part in parts]
+def split(content: str, level: int = 2) -> tuple[str, list[tuple[str, str]]]:
+    """`(text before the first heading of `level`, [(heading words, section text)])`."""
+    head = "".join(part.body for part in sections(content, level) if not part.heading)
+    return head, [(heading, render_round_trip([part])) for heading, part in headed(content, level)]
 
 
 def rank(heading: str, topics: tuple[str, ...]) -> int:
@@ -85,9 +86,9 @@ def units(content: str, topics: tuple[str, ...], paths: list[str]) -> list[tuple
     topic, then by how often they name `paths`; a `## ` section that names a path, or that no topic names, is ranked
     by its `### ` sections instead, each under `parent` (its heading and opening text, written once)."""
     found = []
-    for position, (heading, text) in enumerate(sections(content)[1]):
+    for position, (heading, text) in enumerate(split(content)[1]):
         level, named = rank(heading, topics), relevance(text, paths)
-        intro, subs = sections(text, "### ")
+        intro, subs = split(text, 3)
         if not subs or (level < len(topics) and named[0] == NOT_NAMED):
             found.append((named, level, (position, 0), "", heading, text))
             continue
@@ -121,7 +122,10 @@ def narrow(kind: str, files: dict[str, str], paths: list[str] | None = None, sai
     repository-relative paths (changed or task files). Raises KeyError for an unknown kind. `said` are lines the
     caller adds to the note; the note is "" when it has nothing to say."""
     topics, cap = topics_for(kind, paths), KINDS[kind][1]
-    heads = {path: sections(content)[0] if sections(content)[1] else content for path, content in files.items()}
+    heads = {}
+    for path, content in files.items():
+        head, found = split(content)
+        heads[path] = head if found else content
     ranked = sorted(
         (named[0], level, named[1], nearness, path, position, parent, heading, text)
         for nearness, (path, content) in enumerate(reversed(list(files.items())))
@@ -169,13 +173,15 @@ def note(cap: int, over: list[str], said: list[str]) -> str:
     return "\n".join(lines)
 
 
+def from_heading(path: str) -> str:
+    """The heading a guidance file's text sits under."""
+    return f"## From `{path}`"
+
+
 def render(kind: str, files: dict[str, str], paths: list[str] | None = None, said: list[str] | None = None) -> tuple[str, str]:
-    """`(block, note)`: the kept files, each under `## From \\`<path>\\``, inside one `<guidance>` element; the note,
-    when there is one, is the line after the opening tag. `("", "")` with no file. `dispatch-bytes` measures the
-    element's bounds."""
+    """`(block, note)`: the kept files, each under `## From \\`<path>\\``, in one `<guidance>` element, the note first."""
     if not files:
         return "", ""
     narrowed, told = narrow(kind, files, paths, said)
-    body = "".join(f"## From `{path}`\n\n{text}\n\n" for path, text in narrowed.items() if text)
-    cap = KINDS[kind][1]
-    return f'<guidance kind="{kind}" cap="{cap}">\n' + (f"{told}\n\n" if told else "") + body + "</guidance>\n", told
+    body = render_joined([Section(from_heading(path), f"{text}\n\n") for path, text in narrowed.items() if text], "")
+    return f'<guidance kind="{kind}" cap="{KINDS[kind][1]}">\n' + (f"{told}\n\n" if told else "") + body + "</guidance>\n", told

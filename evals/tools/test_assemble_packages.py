@@ -21,6 +21,7 @@ TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_to
 
 ASKED = ["Does any other prompt still state the old rule?", "Which agent loads prompt.md and when?"]
 GATE = "Size gate: full diff — 1 files, 3 changed lines"
+MODE = "# Mode\n\nSelf review of the test tree.\n"
 
 
 LENSES = ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality")
@@ -68,7 +69,7 @@ def build(tmp: Path, config: dict | None = None, guidance: dict | None = None, l
     repo.mkdir()
     (repo / "prompt.md").write_text(WHOLE)
     (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")  # the task above the review directory
-    payload = {"repo": str(repo), "prompt_files": ["prompt.md"], "size_gate": GATE}
+    payload = {"mode": MODE, "repo": str(repo), "prompt_files": ["prompt.md"], "size_gate": GATE}
     payload.update(config or {})
     (run / "assemble.json").write_text(json.dumps(payload))
     result = dispatch(run, lenses=lenses)
@@ -109,6 +110,16 @@ def test_a_wildcard_keeps_every_section(tmp: Path) -> None:
     run = build(tmp, {"guidance_keep": {"adversarial": ["*"]}}, guidance)
     text = read(run, "adversarial")
     assert "## Code Style Guidelines" in text and "## Data model" in text
+
+
+def test_an_indented_heading_is_matched_by_its_words() -> None:
+    from crew.core.review.assemble_inputs import keep_sections
+    from crew.core.task.task_guidance_kinds import split
+
+    content = "# R\n\n  ## Tests\nx\n\n## Data model\ny\n"
+    body, kept, dropped = keep_sections(content, ["Tests"], set())
+    assert (kept, dropped) == (["Tests"], ["Data model"]) and "x" in body and "y" not in body
+    assert [words for words, _ in split(content)[1]] == ["Tests", "Data model"]
 
 
 def test_lens_questions_come_last_and_a_spine_diff_needs_its_size_gate(tmp: Path) -> None:
@@ -169,7 +180,7 @@ def test_a_keep_list_that_matches_nothing_is_refused(tmp: Path) -> None:
     (run / "hunks.index.md").write_text("# Hunk index\n\n- `prompt.md`: h1 @2(+2/-1)\n")
     (run / "agent-context.json").write_text(json.dumps({"files": guidance}))
     (run / "assemble.json").write_text(json.dumps({
-        "guidance_keep": {"code-quality": ["Code Style Guidelines"]}, "size_gate": GATE}))
+        "mode": MODE, "guidance_keep": {"code-quality": ["Code Style Guidelines"]}, "size_gate": GATE}))
     result = dispatch(run)
     assert result.returncode == 2
     assert "names no section" in result.stderr and "Tests" in result.stderr
@@ -185,7 +196,7 @@ def test_a_refusal_leaves_no_half_written_package_set(tmp: Path) -> None:
     (run / "agent-context.json").write_text(json.dumps({"files": guidance}))
     (run / "adversarial.in.md").write_text("STALE from an earlier run")
     (run / "assemble.json").write_text(json.dumps({
-        "guidance_keep": {"adversarial": ["Tests"], "prompt-quality": ["No Such Section"]}, "size_gate": GATE}))
+        "mode": MODE, "guidance_keep": {"adversarial": ["Tests"], "prompt-quality": ["No Such Section"]}, "size_gate": GATE}))
     result = dispatch(run)
     assert result.returncode == 2
     assert (run / "adversarial.in.md").read_text() == "STALE from an earlier run"
@@ -199,13 +210,13 @@ def test_pr_mode_refuses_local_excerpts(tmp: Path) -> None:
     (run / "package.diff").write_text(DIFF)
     (run / "hunks.index.md").write_text("# Hunk index\n\n- `prompt.md`: h1 @2(+2/-1)\n")
     (run / "agent-context.json").write_text(json.dumps({"files": {}}))
-    pr = {"mode_kind": "pr", "consumers": [["prompt.md", 1, 2, "a consumer"]]}
+    pr = {"mode": MODE, "mode_kind": "pr", "consumers": [["prompt.md", 1, 2, "a consumer"]]}
     (run / "assemble.json").write_text(json.dumps(pr))
     result = dispatch(run)
     assert result.returncode == 2
     assert "PR mode" in result.stderr and "consumers" in result.stderr
     # With the extras removed, the same run packages normally.
-    (run / "assemble.json").write_text(json.dumps({"mode_kind": "pr", "repo": str(tmp), "size_gate": GATE}))
+    (run / "assemble.json").write_text(json.dumps({"mode": MODE, "mode_kind": "pr", "repo": str(tmp), "size_gate": GATE}))
     assert dispatch(run).returncode == 0
 
 
@@ -242,6 +253,12 @@ def test_a_report_without_the_section_changes_nothing(tmp: Path) -> None:
 def test_missing_inputs_are_reported(tmp: Path) -> None:
     run = tmp / "review" / "20260101000001"
     run.mkdir(parents=True)
+    result = dispatch(run)
+    assert result.returncode == 2 and "assemble.json is missing" in result.stderr, "a missing config is named as missing"
+    (run / "assemble.json").write_text(json.dumps({}))
+    result = dispatch(run)
+    assert result.returncode == 2 and "has no 'mode'" in result.stderr, "a config without its mode is refused by name"
+    (run / "assemble.json").write_text(json.dumps({"mode": MODE}))
     result = dispatch(run)
     assert result.returncode == 2 and "package.diff" in result.stderr
 
@@ -280,7 +297,7 @@ def custom_run(tmp: Path, files: dict[str, str], layers: list[dict], config: dic
         for kind, paths in layers]}))
     (run / "mem.md").write_text("none\n")
     (run / "agent-context.json").write_text(json.dumps({"files": {}}))
-    (run / "assemble.json").write_text(json.dumps({"size_gate": GATE, **(config or {})}))
+    (run / "assemble.json").write_text(json.dumps({"mode": MODE, "size_gate": GATE, **(config or {})}))
     done = dispatch(run, "--json", lenses=LENSES[:4])
     assert done.returncode == 0, done.stderr
     return run, done.stdout
@@ -375,7 +392,7 @@ def layout(tmp: Path, config: dict | None = None) -> tuple[Path, str]:
     for name in ("package.diff", "hunks.index.md", "hunks.json", "layers.json", "agent-context.json", "mem.md"):
         (review / name).write_bytes((FIXTURES / name).read_bytes())
     (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")  # the task above the review directory
-    payload = {"repo": str(repo), "size_gate": "Size gate: full diff — 2 files, 4 changed lines\n",
+    payload = {"mode": MODE, "repo": str(repo), "size_gate": "Size gate: full diff — 2 files, 4 changed lines\n",
                "consumers": [["src/crew/core/review/assemble_build.py", 18, 21, "the builder"]], "prompt_files": ["prompts/rule.md"],
                "prior_review_dir": str(previous), "guidance_keep": {"code-quality": ["Testing"]}, **(config or {})}
     (review / "assemble.json").write_text(json.dumps(payload))
@@ -386,6 +403,20 @@ def layout(tmp: Path, config: dict | None = None) -> tuple[Path, str]:
 
 def fixture_diff() -> str:
     return (FIXTURES / "package.diff").read_text(encoding="utf-8")
+
+
+def test_the_reading_map_keeps_its_bytes() -> None:
+    """The reading map's layout after its template paragraph, with and without a primary-layers line: one blank line
+    between its blocks. The golden pins layout, not the template's wording."""
+    from crew.core.review.assemble_inputs import reading_map
+    from crew.core.review.review_layers import read_layers
+    from crew.lib.templates import fill
+
+    prose = fill("crew.core.review.assemble_inputs", "reading-map.md")
+    layers = read_layers(FIXTURES / "layers.json")
+    for persona in ("adversarial", "product-flow"):
+        golden = (FIXTURES.parent / "render" / f"reading-map-{persona}.md").read_text()
+        assert reading_map(persona, layers)[0].body == f"{prose}\n\n{golden}", persona
 
 
 def test_the_layout_shares_a_byte_identical_head_and_the_whole_diff(tmp: Path) -> None:
@@ -462,14 +493,14 @@ def test_the_prior_block_lists_findings_with_the_authors_decision_only_when_reco
     from crew.core.review.assemble_inputs import prior_section
 
     directory = prior_dir(tmp, [PRIOR, dict(PRIOR, fingerprint="bbb", title="word " * 200)])
-    block = prior_section(directory)
+    block = prior_section(directory).body
     lines = [line for line in block.splitlines() if line.startswith("- [nit]")]
     assert PRIOR["title"] in block and "prompt/discovery.md.text:11" in block and "new evidence" in block.lower(), block
     assert not any(word in lines[0] for word in ("fixed", "rejected", "deferred", "skipped")), "an unrecorded decision was invented"
     assert all(len(line) < 220 for line in lines), "a long title is cut to keep the block small"
     (tmp / "review" / "outcomes.jsonl").write_text(json.dumps({"fingerprint": "aaa", "outcome": "rejected"}) + "\n")
-    assert "rejected" in prior_section(directory)
-    assert prior_section(prior_dir(tmp / "empty", [])) == "" and prior_section(prior_dir(tmp / "none", None)) == ""
+    assert "rejected" in prior_section(directory).body
+    assert prior_section(prior_dir(tmp / "empty", [])).body == "" and prior_section(prior_dir(tmp / "none", None)).body == ""
 
 
 def test_content_identity_is_gits_blob_id_and_unchanged_needs_it_on_both_sides(tmp: Path) -> None:

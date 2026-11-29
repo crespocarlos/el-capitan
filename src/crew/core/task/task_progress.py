@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from crew.lib.clock import parse_stamp, utc_stamp
-from crew.lib.markdown import FENCED
+from crew.lib.markdown import blank_fences
 
 STAGES = {"implement": "workers", "review": "personas"}
 KEYS = ("stage_start", "stage_end")
@@ -206,12 +206,9 @@ ISSUE_REF = re.compile(r"(?<![\w/])(?:([\w.-]+/[\w.-]+))?#(\d+)\b")
 
 
 def issue_url(spec_text: str, repo: str) -> str:
-    """The GitHub issue a spec names: its `Issue:` line (a URL, `#n` or `owner/repo#n`), else the first issue URL.
-
-    `crew spec` writes the line; older specs name the issue anywhere in their prose. Fenced text is an
-    example, never the task's issue, and `#n` needs the task's `repo` (`owner/repo`).
-    """
-    text = FENCED.sub("", spec_text)
+    """The issue a spec names outside fences: its `Issue:` line (a URL, `#n` in `repo`, or `owner/repo#n`), else the
+    first issue URL."""
+    text = blank_fences(spec_text)
     for line in ISSUE_LINE.findall(text):
         found = ISSUE_URL.search(line)
         if found:

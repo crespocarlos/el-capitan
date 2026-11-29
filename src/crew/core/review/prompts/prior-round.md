@@ -1,5 +1,3 @@
-{{ heading }}
-
 Round `{{ round }}` reported these. Do not raise one again unless the current
 tree gives you new evidence, and say what that evidence is. A finding whose author
 decision is `fixed` needs a reason the fix did not hold; `rejected` means the author

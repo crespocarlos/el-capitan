@@ -17,7 +17,7 @@ import yaml
 from crew.core.task.task_guidance import guidance_paths
 from crew.core.task.task_verify_env import node_pin
 from crew.lib.git import GitError, blob_at, output, rev_parse
-from crew.lib.markdown import FENCED, fenced_blocks
+from crew.lib.markdown import blank_fences, fenced_blocks, fences
 
 CI_FILES = {
     ".buildkite": "buildkite",
@@ -78,8 +78,8 @@ def is_check(line: str) -> bool:
 
 def prose_commands(text: str) -> list[str]:
     """Check-looking commands in fenced blocks and backtick spans, in order, without the `gates` block."""
-    fenced = [line for tag, body in FENCED.findall(text) if tag.strip() != "gates" for line in body.splitlines()]
-    inline = INLINE.findall(FENCED.sub("", text))
+    fenced = [line for fence in fences(text) if fence.info != "gates" for line in fence.body.splitlines()]
+    inline = INLINE.findall(blank_fences(text))
     found: list[str] = []
     for raw in fenced + inline:
         line = raw.strip().removeprefix("$ ").strip()
