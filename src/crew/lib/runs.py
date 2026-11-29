@@ -1,7 +1,8 @@
-"""The runs ledger, `~/.agent/state/runs.jsonl`: one JSON line when a review or a PR resolve starts and one when it
-ends, so the TUI's Runs tab shows the standalone runs no task records. A line opens with its UTC stamp (`at`), which
-`task_gc` prunes after `sessions_days`. Lines of one run share an `id` (a review's directory, or `resolve
-owner/repo#N@<stamp>`, whose end lines find it by `open_run`); a later line updates the earlier ones."""
+"""The runs ledger, `~/.agent/state/runs.jsonl`: JSON lines when a review or a PR resolve starts, ends or completes a
+step, so the TUI's Runs tab shows each run and its progress. A line opens with its UTC stamp (`at`), which `task_gc`
+prunes after `sessions_days`. Lines of one run share an `id` (a review's directory, or the `resolve
+owner/repo#N@<stamp>-<hex>` a threads read returns); a later line updates the earlier ones, except `completed`, which
+adds up."""
 
 from __future__ import annotations
 
@@ -15,7 +16,8 @@ from crew.lib.clock import parse_stamp, utc_stamp
 
 @dataclass(frozen=True)
 class Run:
-    """One run, its lines merged; times in POSIX seconds, `outcome` and `report` empty until it ends."""
+    """One run, its lines merged; times in POSIX seconds, `outcome` and `report` empty until it ends; `steps` its step
+    ids and `completed` those done, in the order they were."""
 
     id: str
     started: float
@@ -26,14 +28,16 @@ class Run:
     task: str = ""
     outcome: str = ""
     report: str = ""
+    steps: tuple[str, ...] = ()
+    completed: tuple[str, ...] = ()
 
 
 def ledger() -> Path:
     return Path.home() / ".agent" / "state" / "runs.jsonl"
 
 
-def append_run(run_id: str, event: str, **values: str) -> None:
-    """Append one line (`event` is `start` or `end`); a write that fails never fails the run it records."""
+def append_run(run_id: str, event: str, **values: str | list[str]) -> None:
+    """Append one line (`event` is `start`, `steps` or `end`); a write that fails never fails the run it records."""
     line, path = json.dumps({"at": utc_stamp(), "id": run_id, "event": event, **values}, separators=(",", ":")), ledger()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -56,14 +60,21 @@ def read_runs(path: Path | None = None) -> list[Run]:
         except ValueError:
             continue
         if isinstance(record, dict) and record.get("id"):
-            merged.setdefault(record["id"], {"started": record.get("at", "")}).update(record)
+            run = merged.setdefault(record["id"], {"started": record.get("at", ""), "completed": []})
+            done = run["completed"] + [step for step in ids(record.pop("completed", [])) if step not in run["completed"]]
+            run.update(record, completed=done)
     return [run_of(record) for record in merged.values()]
+
+
+def ids(value: object) -> list[str]:
+    return [str(item) for item in value] if isinstance(value, list) else []
 
 
 def run_of(record: dict) -> Run:
     """The `Run` of one run's merged lines."""
     text = {item.name: str(record.get(item.name, "")) for item in fields(Run) if item.default == ""}
-    return Run(record["id"], seconds(record["started"]), last_moved(record["id"], record.get("at", "")), **text)
+    steps, completed = tuple(ids(record.get("steps"))), tuple(record["completed"])
+    return Run(record["id"], seconds(record["started"]), last_moved(record["id"], record.get("at", "")), **text, steps=steps, completed=completed)
 
 
 def seconds(stamp: str) -> float:

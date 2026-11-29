@@ -314,13 +314,20 @@ def test_a_run_is_running_quiet_stopped_or_done(runs_ledger: Path, tmp: Path, qu
 
 
 def test_runs_lists_the_present_and_history_every_run(runs_ledger: Path, tmp: Path) -> None:
-    """Running runs stay; per kind and target only the newest ended or stopped run, and none quiet past a day, so a
-    resolve does not hide the review of its PR; `history` keeps all."""
+    """Running runs stay; per kind and target the newest done run kept beside a newer stopped run, never an older stopped
+    one, and none settled past a day, so a resolve does not hide the review of its PR; `history` keeps all."""
     reviews = tmp / "reviews"
-    for name, target, hours, end in (("a", "acme/x#1", 30, "PASS"), ("b", "acme/x#1", 3, "PASS"), ("c", "acme/x#1", 2, "WARN"),
-                                     ("d", "acme/y#2", 26, ""), ("e", "acme/y#2", 0, "")):
+    for name, target, hours, end in (("a", "acme/x#1", 30, "PASS"), ("b", "acme/x#1", 3, "PASS"), ("h", "acme/z#3", 2.5, "-"),
+                                     ("i", "acme/z#3", 2, "PASS"), ("c", "acme/x#1", 2, "BLOCK"),
+                                     ("d", "acme/y#2", 26, ""), ("e", "acme/y#2", 0, ""), ("f", "acme/x#1", 1.5, "-"),
+                                     ("g", "acme/x#1", 1, "-")):
         append_run(str(reviews / name), "start", kind="review", mode="pr", target=target, task="")
-        if end:
+        if end == "-":  # stopped: a Claude Code persona replied, nothing runs and no end line came
+            (reviews / name).mkdir(parents=True)
+            record = reviews / name / "adversarial.provenance.json"
+            record.write_text(json.dumps({"harness": "claude-code"}))
+            os.utime(record, (NOW - hours * HOUR,) * 2)
+        elif end:
             append_run(str(reviews / name), "end", outcome=end)
         restamp(runs_ledger, {str(reviews / name): stamp(hours)})
     append_run("resolve acme/x#1@1", "start", kind="resolve", target="acme/x#1")
@@ -329,15 +336,18 @@ def test_runs_lists_the_present_and_history_every_run(runs_ledger: Path, tmp: Pa
     seen = tui_views.Snapshot({}, [], NOW, runs=read_runs())
     assert [(row[0], row[1], row[2], row[4]) for row in tui_views.runs_view([], seen).rows] == [
         ("resolve pr", "acme/x#1", "done", "done · https://github.com/acme/x/pull/1"),
+        ("review pr", "acme/x#1", "stopped (no finish)", "https://github.com/acme/x/pull/1"),
         ("review pr", "acme/y#2", "running", "https://github.com/acme/y/pull/2"),
-        ("review pr", "acme/x#1", "done", "WARN · https://github.com/acme/x/pull/1")]
-    assert [key[-1] for key in tui_views.history_view(seen).keys] == ["1", "e", "d", "c", "b", "a"]
+        ("review pr", "acme/x#1", "done", "BLOCK · https://github.com/acme/x/pull/1"),
+        ("review pr", "acme/z#3", "done", "PASS · https://github.com/acme/z/pull/3")]
+    assert [key[-1] for key in tui_views.history_view(seen).keys] == ["1", "g", "f", "e", "d", "c", "i", "h", "b", "a"]
 
 
 def test_a_standalone_reviews_persona_keeps_its_run_running(runs_ledger: Path, home: Path) -> None:
     """A persona transcript whose prompt names the review directory by its marker is that run's live agent; the header's
     live total counts the tasks' agents only. Once its `<persona>.out.md` is saved it is not live; past WINDOW the run,
-    whose agents were seen, is stopped at once."""
+    whose Claude Code provenance record shows its agents are seen, is stopped at once, and `--once` (fresh caches)
+    agrees with the running app."""
     review = home / "reviews" / "widgets" / "1"
     review.mkdir(parents=True)
     append_run(str(review), "start", kind="review", mode="pr", target="acme/widgets#3", task="")
@@ -352,11 +362,14 @@ def test_a_standalone_reviews_persona_keeps_its_run_running(runs_ledger: Path, h
     assert ("agent", "acme/widgets#3", "agent-p1") in [row[:3] for row in rows]
     assert live_tick(watch, Caches(), [home / ".claude"], NOW)[1] == "-"
     (review / "adversarial.out.md").write_text("reply\n")
-    os.utime(review / "adversarial.out.md", (NOW,) * 2)
+    (review / "adversarial.provenance.json").write_text(json.dumps({"harness": "claude-code", "sha256": "0"}))
+    for saved in review.iterdir():
+        os.utime(saved, (NOW,) * 2)
     replied = [row[:3] for row in collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW, caches=caches)[0]["runs"].rows]
     assert ("review pr", "acme/widgets#3", "running") in replied and not [row for row in replied if row[0] == "agent"]
-    later = collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW + 20 * 60, caches=caches)[0]["runs"].rows
-    assert ("review pr", "acme/widgets#3", "stopped (no finish)") in [row[:3] for row in later]
+    for kept in (caches, Caches()):  # the long-open app's caches, and `--once`'s fresh ones
+        later = collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW + 20 * 60, caches=kept)[0]["runs"].rows
+        assert ("review pr", "acme/widgets#3", "stopped (no finish)") in [row[:3] for row in later]
 
 
 CALL = {"input_tokens": 1000, "output_tokens": 1000, "cache_read_input_tokens": 50000, "cache_creation_input_tokens": 0}
@@ -538,6 +551,30 @@ def test_an_open_stage_is_running_quiet_or_gone(home: Path, hours_ago: float | N
     found = views(home, Filters())
     assert [row[6] for row in found["ongoing"].rows if row[1] == "blocked"] == [activity]
     assert [row[2] for row in found["runs"].rows if row[1] == "blocked"] == ([activity] if hours_ago else [])
+
+
+@pytest.mark.parametrize("started,expected", [("tasks=T1.1,T1.2", "tasks 1/2"), ("", "spec tasks 2/3")], ids=["recorded", "whole-spec"])
+def test_progress_counts_saved_lenses_and_spec_ticks_while_a_run_works(home: Path, runs_ledger: Path, started: str, expected: str) -> None:
+    """A running review counts a lens done once its reply is saved, a task-bound one on its task's review stage row;
+    an implement stage counts SPEC.md's ticks over the tasks its `implement_start` recorded, else over the whole spec."""
+    tasks = home / ".agent" / "tasks"
+    standalone, bound = home / "reviews" / "widgets" / "1", tasks / "T2" / "review" / "1"
+    for review, task in ((standalone, ""), (bound, str(tasks / "T2"))):
+        review.mkdir(parents=True)
+        append_run(str(review), "start", kind="review", mode="self", target="widgets", task=task)
+        append_run(str(review), "steps", steps=["adversarial", "architecture"])
+        (review / "adversarial.out.md").write_text("reply\n")
+    (tasks / "T1" / "SPEC.md").write_text("# running\n\n## Status\nIMPLEMENTING\n\n## Tasks\n- [x] T1.1: a\n- [ ] T1.2: b\n- [x] T1.3: c\n")
+    with (tasks / "T1" / "PROGRESS.md").open("a") as progress:
+        progress.write(f"[{stamp(0.1)}] METRIC: implement_start {started}\n")
+    with (tasks / "T2" / "PROGRESS.md").open("a") as progress:
+        progress.write(f"[{stamp(0)}] METRIC: stage_start stage=review\n")
+    runs = views(home, Filters())["runs"]
+    shown = {(row[0], row[1]): (row[2], runs.details.get(key)) for row, key in zip(runs.rows, runs.keys, strict=True)}
+    lenses = ["done  adversarial", "open  architecture"]
+    assert shown[("review self", "widgets")] == ("running · lenses 1/2", lenses)
+    assert shown[("stage", "blocked")] == ("running review · lenses 1/2", lenses)
+    assert shown[("stage", "running")][0] == f"running implement · {expected}"
 
 
 def test_runs_view_lists_running_stages_and_locks(home: Path) -> None:
@@ -888,6 +925,7 @@ def test_snapshot_per_tab(home: Path, runs_ledger: Path, snap_compare: Callable[
         await settle(pilot.app, pilot)
 
     append_run("resolve acme/widgets#6", "start", kind="resolve", target="acme/widgets#6")
+    append_run("resolve acme/widgets#6", "steps", steps=["T_1", "T_2", "T_3"], completed=["T_1"])  # a step-progress row
     restamp(runs_ledger, {"resolve acme/widgets#6": stamp(0.5)})
     app = CrewApp(home / ".agent" / "tasks", Filters(repo="all"), interval=600, gh=github(SEEDED, []), clock=lambda: NOW)
     assert snap_compare(app, terminal_size=size, run_before=ready)

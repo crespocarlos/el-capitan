@@ -41,6 +41,7 @@ from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
 from crew.lib.reply_marker import write_expect
+from crew.lib.runs import append_run
 
 PROBE_STRENGTH = 4  # a confirmed probe is a measurement: `strong`
 UNPROBED = ("nit", "concern")  # a polish or a judgement call: no command settles either
@@ -162,6 +163,7 @@ def review_dispatch(review_dir: Path, questions: dict[Lens, list[str]], size_gat
     sent = [persona for persona, _, _ in assembled if persona in config.selected]
     prompts = {f"reviewer-{persona}": dispatch_prompt(review_dir, persona) for persona in sent}
     follow = f"send each prompt verbatim to its agent, all in parallel; once every one has returned, {finish_call(review_dir)}"
+    append_run(str(review_dir), "steps", steps=sent)
     return Dispatched(prompts, lines, follow, [Step(lens, f"{lens} review", f"Reviewing {lens}") for lens in sent])
 
 
@@ -293,6 +295,8 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == "pr")
         atomic_write(review_dir / "consolidation.json", json.dumps(normalized.to_json(), indent=2, sort_keys=True) + "\n")
         report = Path(render_report(review_dir, mode).path).read_text(encoding="utf-8")
+        completed = [persona for persona in personas if persona not in unanswered]
+        append_run(str(review_dir), "steps", completed=completed)  # before persist's end line, which stays the last
         written = persist_review(Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo))
     except (OSError, ValueError, KeyError) as error:
         raise ToolError("review", str(error), "finish", "fix the named reply or artifact and finish again") from error
@@ -300,12 +304,4 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
     if mode in METRIC_MODES and (owner / "SPEC.md").is_file():  # the pipeline's record; a PR or an idea attaches to no task
         append_metric(owner, f"review verdict={written.verdict.lower()}")
     report = review.read_text(encoding="utf-8")
-    return Finished(
-        "done",
-        report=report,
-        review=str(review),
-        verdict=written.verdict,
-        comments=written.comments,
-        unanswered=unanswered,
-        completed=[persona for persona in personas if persona not in unanswered],
-    )
+    return Finished("done", report=report, review=str(review), verdict=written.verdict, comments=written.comments, unanswered=unanswered, completed=completed)

@@ -169,6 +169,7 @@ class ResolvePlan:
     pr: int
     worktree: str
     threads: list[ThreadPlan]
+    run: str  # the threads read's `run`, which each `pr_thread` call ends; required, so a dropped one fails validation
 
 
 KINDS: dict[str, type] = {
