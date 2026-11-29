@@ -12,12 +12,11 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import sys
 from pathlib import Path
 
 from crew.harness import adapters, cursor
-from crew.lib.files import atomic_write
+from crew.lib.files import REAL, Writes, atomic_write
 
 MANIFEST = Path(".agent") / "install-manifest.json"
 # Where the layout before the adapters linked rule and hook files (each a directory under HOME); the cursor adapter
@@ -38,8 +37,8 @@ def load(home: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"version": 1}
 
 
-def save(home: Path, manifest: dict) -> None:
-    atomic_write(home / MANIFEST, json.dumps(manifest, indent=2) + "\n")
+def save(home: Path, manifest: dict, fs: Writes = REAL) -> None:
+    fs.write(home / MANIFEST, json.dumps(manifest, indent=2) + "\n")
 
 
 def roots_of(checkout: Path, manifest: dict) -> set[str]:
@@ -56,30 +55,30 @@ def tilde(path: Path, home: Path) -> str:
     return "~/" + str(path.relative_to(home)) if path.is_relative_to(home) else str(path)
 
 
-def remove(path: Path, home: Path) -> None:
+def remove(path: Path, home: Path, fs: Writes = REAL) -> None:
     """Unlink `path`, then each parent it left empty, never above `<home>/<a>/<b>`."""
-    path.unlink()
+    fs.unlink(path)
     parent = path.parent
-    while len(parent.relative_to(home).parts) > 2 and not any(parent.iterdir()):
-        parent.rmdir()
+    while len(parent.relative_to(home).parts) > 2 and fs.empty(parent):
+        fs.rmdir(parent)
         parent = parent.parent
 
 
-def make_parents(path: Path, home: Path, created: list[str]) -> None:
-    missing = [parent for parent in reversed(path.parents) if parent.is_relative_to(home) and not os.path.lexists(parent)]
+def make_parents(path: Path, home: Path, created: list[str], fs: Writes = REAL) -> None:
+    missing = [parent for parent in reversed(path.parents) if parent.is_relative_to(home) and not fs.lexists(parent)]
     for parent in missing:
-        parent.mkdir()
+        fs.mkdir(parent)
         created.append(str(parent.relative_to(home)))
 
 
-def add_tokens(path: Path, tokens: list[str]) -> None:
+def add_tokens(path: Path, tokens: list[str], fs: Writes = REAL) -> None:
     """Add the tokens `permissions.deny` of an existing JSON config lacks; no file, no change."""
     if path.is_file():
         data = json.loads(path.read_text(encoding="utf-8"))
         deny = data.setdefault("permissions", {}).setdefault("deny", [])
         if missing := [token for token in tokens if token not in deny]:
             deny.extend(missing)
-            atomic_write(path, json.dumps(data, indent=2) + "\n")
+            fs.write(path, json.dumps(data, indent=2) + "\n")
 
 
 def registered(path: Path) -> dict:
@@ -93,13 +92,13 @@ def registered(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8")).get("mcpServers", {})
 
 
-def set_servers(path: Path, servers: dict, remove: bool = False) -> bool:
+def set_servers(path: Path, servers: dict, remove: bool = False, fs: Writes = REAL) -> bool:
     """Register (with `remove`, unregister) el-capitan's servers in a harness's config, keeping every other entry;
     True when the file changed. A TOML table is el-capitan's by its header, up to the next header."""
     have, wanted = registered(path), {} if remove else servers
     if all(have.get(name) == wanted.get(name) for name in servers):
         return False
-    path.parent.mkdir(parents=True, exist_ok=True)
+    fs.mkdir(path.parent)
     if path.suffix == ".toml":
         names = "|".join(re.escape(name) for name in servers)
         ours = re.compile(rf'^\[mcp_servers\.("?)(?:{names})\1\][ \t]*$.*?(?=^\[|\Z)', re.M | re.S)
@@ -119,13 +118,13 @@ def set_servers(path: Path, servers: dict, remove: bool = False) -> bool:
         table.update(wanted)
         text = "" if data == {"mcpServers": {}} else json.dumps(data, indent=2) + "\n"
     if text.strip():
-        atomic_write(path, text)
+        fs.write(path, text)
     else:  # nothing but el-capitan's servers was there: uninstall leaves no file install made
-        path.unlink()
+        fs.unlink(path)
     return True
 
 
-def write(rel: str, kind: str, value: str, home: Path, ours: bool, roots: set[str], created: list[str]) -> str | None:
+def write(rel: str, kind: str, value: str, home: Path, ours: bool, roots: set[str], created: list[str], fs: Writes = REAL) -> str | None:
     """Write one entry; "" when it is in place, a line when the user's file or link keeps the path, else None."""
     path = home / rel
     if kind == "link" and path.is_symlink() and str(path.readlink()) == value:
@@ -137,61 +136,62 @@ def write(rel: str, kind: str, value: str, home: Path, ours: bool, roots: set[st
             return f"  kept {tilde(path, home)}: yours, so el-capitan's is not installed there"
         if path.is_dir() and not path.is_symlink():
             return f"  kept {tilde(path, home)}: a directory where el-capitan writes a {kind}"
-        path.unlink()
-    make_parents(path, home, created)
+        fs.unlink(path)
+    make_parents(path, home, created, fs)
     if kind == "link":
-        path.symlink_to(value)
+        fs.symlink(path, value)
     else:
-        atomic_write(path, value)
+        fs.write(path, value)
     return None
 
 
-def retire_legacy(checkout: Path, home: Path, roots: set[str], manifest: dict, keep: frozenset[str] = frozenset()) -> list[str]:
+def retire_legacy(checkout: Path, home: Path, roots: set[str], manifest: dict, keep: frozenset[str] = frozenset(), fs: Writes = REAL) -> list[str]:
     """Remove what earlier layouts registered, so no harness loads a rule, agent or hook twice: the registrations before
     the scripts they run. A path in `keep` (relative to HOME) is rendered now and stays."""
-    lines, gone = retire_cursor_hooks(checkout, home, manifest), 0
+    lines, gone = retire_cursor_hooks(checkout, home, manifest, fs), 0
     for name in LEGACY_LINKS:
         directory = home / name
         links = [directory] if directory.is_symlink() else sorted(directory.iterdir()) if directory.is_dir() else []
         for link in links:
             if link.is_symlink() and into(link, roots):
-                link.unlink()
+                fs.unlink(link)
                 gone += 1
     # ~/.cursor/agents: a link of the whole folder into a checkout, each link into the retired plugin, and each link into
     # a checkout that no adapter renders now (an agent that became a skill).
     agents, plugin = home / cursor.AGENTS, str(home / cursor.RETIRED_PLUGIN) + os.sep
     if agents.is_symlink() and into(agents, roots):
-        agents.unlink()
+        fs.unlink(agents)
         gone += 1
     for link in sorted(agents.iterdir()) if agents.is_dir() and not agents.is_symlink() else []:
         stale = into(link, roots) and f"{cursor.AGENTS}/{link.name}" not in keep
         if link.is_symlink() and (stale or os.path.normpath(link.parent / link.readlink()).startswith(plugin)):
-            link.unlink()
+            fs.unlink(link)
             gone += 1
-    gone += retire_plugin(home)
+    gone += retire_plugin(home, fs)
     # A skill or reference deleted from the checkout leaves a dangling link (and the folders it alone filled).
     for top, _, names in os.walk(home / ".cursor" / "skills"):
         for link in (Path(top) / name for name in names):
             if link.is_symlink() and not link.exists() and into(link, roots):
-                remove(link, home)
+                remove(link, home, fs)
                 gone += 1
     for name in manifest.pop("rendered_agents", []):
         path = home / name
         if path.is_file() and not path.is_symlink():
-            path.unlink()
+            fs.unlink(path)
             gone += 1
     manifest.pop("rendered_from", None)
     for name in ("agents", "skills"):
         link = home / ".claude" / name
         if link.is_symlink() and os.path.realpath(link) == os.path.realpath(home / ".cursor" / name):
-            link.unlink()
+            fs.unlink(link)
             gone += 1
     if gone:
-        lines.append(f"  retired {gone} link(s) and copies of earlier layouts (~/.cursor/rules, ~/.cursor/agents, ~/.claude/hooks, the Cursor plugin)")
+        verb = "would retire" if fs.dry else "retired"
+        lines.append(f"  {verb} {gone} link(s) and copies of earlier layouts (~/.cursor/rules, ~/.cursor/agents, ~/.claude/hooks, the Cursor plugin)")
     return lines
 
 
-def retire_plugin(home: Path) -> int:
+def retire_plugin(home: Path, fs: Writes = REAL) -> int:
     """Remove the retired plugin by its own plugin.json name, whatever the install manifest records, and the folders it
     alone filled; 1 when it was there. A plugin of another name stays."""
     retired = home / cursor.RETIRED_PLUGIN
@@ -201,15 +201,15 @@ def retire_plugin(home: Path) -> int:
         return 0
     if name != "el-capitan" or retired.is_symlink():
         return 0
-    shutil.rmtree(retired)
+    fs.rmtree(retired)
     for parent in (retired.parent, retired.parent.parent):  # ~/.cursor/plugins/local, then ~/.cursor/plugins
-        if any(parent.iterdir()):
+        if not fs.empty(parent):
             break
-        parent.rmdir()
+        fs.rmdir(parent)
     return 1
 
 
-def retire_cursor_hooks(checkout: Path, home: Path, manifest: dict) -> list[str]:
+def retire_cursor_hooks(checkout: Path, home: Path, manifest: dict, fs: Writes = REAL) -> list[str]:
     """el-capitan's entries in ~/.cursor/hooks.json, by the settings merger's own match (`hooks_retirement.retired`); the
     file goes when install created it and nothing else is left. A file that is not JSON is left as it is: the merge of
     the cursor adapter's `hooks` entry warns about it once."""
@@ -230,10 +230,11 @@ def retire_cursor_hooks(checkout: Path, home: Path, manifest: dict) -> list[str]
         cursor.drop(data["hooks"], retirement.retired)
         if json.dumps(data) != before:
             if not data["hooks"] and recorded.get("created") and not hooks.is_symlink():
-                hooks.unlink()
+                fs.unlink(hooks)
             else:
-                atomic_write(hooks.resolve(), json.dumps(data, indent=2) + "\n")
-            lines.append("  removed the earlier layout's registrations from ~/.cursor/hooks.json (crew-hook.py's entries replace them)")
+                fs.write(hooks.resolve(), json.dumps(data, indent=2) + "\n")
+            verb = "would remove" if fs.dry else "removed"
+            lines.append(f"  {verb} the earlier layout's registrations from ~/.cursor/hooks.json (crew-hook.py's entries replace them)")
     return lines
 
 
@@ -252,24 +253,23 @@ def still_guarding(home: Path) -> str:
     return "no el-capitan hook runs in Cursor until it is fixed and install.sh re-run"
 
 
-def apply(checkout: Path, home: Path, dry_run: bool = False) -> list[str]:
+def apply(checkout: Path, home: Path, fs: Writes = REAL) -> list[str]:
+    """Install every adapter's render; with a dry `fs`, print each change instead of making it."""
     manifest = load(home)
     roots, recorded = roots_of(checkout, manifest), set(manifest.get("rendered", []))
     wanted = entries(checkout, home)
-    if dry_run:
-        return [f"  [dry-run] install {len(wanted)} rendered entries for {', '.join(adapters.IDS)}"]
-    lines = retire_legacy(checkout, home, roots, manifest, frozenset(wanted))
+    lines = retire_legacy(checkout, home, roots, manifest, frozenset(wanted), fs)
     for rel in sorted(recorded - set(wanted)):
         path = home / rel
         if path.is_symlink() or path.is_file():
-            remove(path, home)
-            lines.append(f"  removed {tilde(path, home)}: no adapter renders it any more")
+            remove(path, home, fs)
+            lines.append(f"  {'would remove' if fs.dry else 'removed'} {tilde(path, home)}: no adapter renders it any more")
     written, created = [], []
     for rel, (kind, value) in sorted(wanted.items()):
         if kind == "deny":
-            add_tokens(home / rel, json.loads(value))
+            add_tokens(home / rel, json.loads(value), fs)
         elif kind == "servers":
-            set_servers(home / rel, json.loads(value))
+            set_servers(home / rel, json.loads(value), fs=fs)
         elif kind == "hooks":
             path, rendered = home / rel, json.loads(value)
             try:
@@ -277,21 +277,21 @@ def apply(checkout: Path, home: Path, dry_run: bool = False) -> list[str]:
                 empty = {"version": rendered["version"], "hooks": {}}
                 alone = "cursor_hooks" not in manifest and cursor.our_hooks(path) and cursor.merged(path, rendered, remove=True) == empty
                 new = (manifest.get("cursor_hooks") or {}).get("created") or not os.path.lexists(path) or alone
-                if cursor.merge_hooks(path, rendered):
-                    lines.append(f"  registered el-capitan's hooks in ~/{rel}")
+                if cursor.merge_hooks(path, rendered, fs=fs):
+                    lines.append(f"  {'would register' if fs.dry else 'registered'} el-capitan's hooks in ~/{rel}")
                 manifest["cursor_hooks"] = {"created": bool(new)}
             except (OSError, ValueError) as error:
                 lines.append(f"  WARNING: ~/{rel} is left as it is ({error}): el-capitan's hooks are not registered; {still_guarding(home)}")
         elif kind in ("link", "file"):
-            line = write(rel, kind, value, home, rel in recorded, roots, created)
+            line = write(rel, kind, value, home, rel in recorded, roots, created, fs)
             if line:
                 lines.append(line)
             else:
                 written.append(rel)
     manifest["rendered"] = written
     manifest["dirs"] = list(dict.fromkeys([*manifest.get("dirs", []), *created]))
-    save(home, manifest)
-    lines.append(f"  installed {len(written)} rendered entries for {', '.join(adapters.IDS)}")
+    save(home, manifest, fs)
+    lines.append(f"  {'would install' if fs.dry else 'installed'} {len(written)} rendered entries for {', '.join(adapters.IDS)}")
     return lines
 
 
@@ -329,21 +329,24 @@ def diff(checkout: Path, home: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    # `--dry-run` at any position; `refresh`, which writes through no sink, refuses it
+    fs, argv = Writes(dry="--dry-run" in argv), [argument for argument in argv if argument != "--dry-run"]
     try:
         if argv[:1] == ["show"] and len(argv) == 5:
             print(adapters.adapter(argv[1]).render(Path(argv[4]), Path(argv[3]))[argv[2]][1], end="")
             return 0
-        if argv[:1] == ["servers"] and len(argv) in (3, 4):  # another Claude config dir reads <dir>/.claude.json
-            set_servers(Path(argv[1]), json.loads(adapters.crew_servers(Path(argv[2]))), remove=argv[3:] == ["--remove"])
+        if argv[:1] == ["servers"] and len(argv) in (3, 4) and argv[3:] in ([], ["--remove"]):  # <dir>/.claude.json
+            servers = json.loads(adapters.crew_servers(Path(argv[2])))
+            set_servers(Path(argv[1]), servers, remove=argv[3:] == ["--remove"], fs=fs)
             return 0
-        if argv[:1] == ["refresh"] and len(argv) == 2:
+        if argv[:1] == ["refresh"] and len(argv) == 2 and not fs.dry:
             changed = refresh(Path(argv[1]))
             print(f"crew: re-rendered {changed} stale file(s) (agents, always-on rules)" if changed else "", end="\n" if changed else "")
             return 0
-        if argv[:1] in (["apply"], ["diff"]) and len(argv) in (3, 4):
+        if argv[:1] in (["apply"], ["diff"]) and len(argv) == 3:
             home, checkout = Path(argv[1]), Path(argv[2])
             if argv[0] == "apply":
-                print("\n".join(apply(checkout, home, argv[3:] == ["--dry-run"])))
+                print("\n".join(apply(checkout, home, fs)))
             else:
                 problems = diff(checkout, home)
                 print("\n".join(problems), end="\n" if problems else "")
@@ -352,7 +355,7 @@ def main(argv: list[str]) -> int:
     except (OSError, ValueError, KeyError) as error:
         print(f"harness_install: {error}", file=sys.stderr)
         return 2
-    usage = "apply|diff <home> <checkout> [--dry-run] | refresh <home> | show <harness> <path> <home> <checkout> | servers <file> <home> [--remove]"
+    usage = "apply|diff <home> <checkout> [--dry-run] | refresh <home> | show <harness> <path> <home> <checkout> | servers <file> <home> [--remove] [--dry-run]"
     print(f"usage: harness_install {usage}", file=sys.stderr)
     return 2
 

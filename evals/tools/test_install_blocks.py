@@ -219,6 +219,13 @@ def test_settings_merge(tmp: Path) -> None:
     (home / ".agent").mkdir()
     manifest = {"version": 1, section: {"rules": {"ask": spec_rules}}}
     (home / ".agent/install-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    files = {path: path.read_text(encoding="utf-8") for path in (dest, home / ".agent/install-manifest.json")}
+    dry = subprocess.run([sys.executable, str(MERGE), str(fragment(tmp)), "--dry-run", str(dest), "--manifest", str(home)],
+                         capture_output=True, text=True)
+    check("a dry run, its flag anywhere, says what it would retire and write, and changes nothing",
+          dry.returncode == 0 and "would retire ask rule" in dry.stdout and f"[dry-run] write {dest}" in dry.stdout
+          and all(path.read_text(encoding="utf-8") == text for path, text in files.items())
+          and not any(dest.parent.glob("*.bak.*")), (dry.stdout[-300:], dry.stderr[-200:]))
     result = subprocess.run([sys.executable, str(MERGE), str(fragment(tmp)), str(dest), "--manifest", str(home)],
                             capture_output=True, text=True)
     merged = json.loads(dest.read_text(encoding="utf-8"))["permissions"]
@@ -646,6 +653,35 @@ def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tm
     (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew-ops__crew_task_lock"]}}))
     (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"CREW_REVISION": "abc"}}}}))
     check("a named ops tool and a recorded revision pass", check_crew_servers(tmp, {}) == [], check_crew_servers(tmp, {}))
+
+
+def test_doctor_shows_each_harness_installed_beside_tested_version(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One row per harness; a WARN naming its fix only when a dotted installed version differs from the one tested live;
+    an installed but never-tested harness is ok, and a CLI that fails reads `broken`, never `not found`."""
+    from crew.scripts.maintenance.doctor_env import check_harnesses
+
+    specs = {harness: adapters.manifest(harness) for harness in adapters.IDS}
+    same, other = [harness for harness in adapters.IDS if specs[harness]["tested"]["version"]][:2]
+    # the rest, whatever the manifests record: one installed and never tested, then one whose CLI fails
+    rest = [harness for harness in adapters.IDS if harness not in (same, other)]
+    for harness in rest:
+        specs[harness]["tested"] = {"version": None, "command": specs[harness]["tested"]["command"]}
+    monkeypatch.setattr(adapters, "manifest", specs.__getitem__)
+    untested, broken = rest[0], rest[1:2]
+    printed = {same: f"echo {specs[same]['tested']['version']}", other: "echo 999.0.1", untested: "echo 1.2.3"}
+    for harness, body in {**printed, **dict.fromkeys(broken, "exit 1")}.items():
+        stub = tmp / specs[harness]["tested"]["command"][0]
+        stub.write_text(f"#!/bin/sh\n{body}\n")
+        stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp))
+    rows = {line.text.split(":")[0]: line for line in check_harnesses()}
+    assert sorted(rows) == sorted(spec["name"] for spec in specs.values()) and {line.area for line in rows.values()} == {"harness"}
+    version = specs[same]["tested"]["version"]
+    assert rows[specs[same]["name"]].level == "ok" and f"installed {version}, tested {version}" in rows[specs[same]["name"]].text
+    warned = rows[specs[other]["name"]]
+    assert warned.level == "WARN" and "installed 999.0.1" in warned.text and f"update `tested` in src/crew/harness/{other}.json" in warned.text
+    assert rows[specs[untested]["name"]].level == "ok" and "installed 1.2.3, tested never" in rows[specs[untested]["name"]].text
+    assert all("installed broken" in rows[specs[harness]["name"]].text for harness in broken)
 
 
 def test_codex_servers_are_replaced_and_removed_by_header(tmp: Path) -> None:
