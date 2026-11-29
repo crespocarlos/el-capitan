@@ -1,7 +1,6 @@
 ---
-disable-model-invocation: true
 name: crew-address-review
-description: "Work through findings from the most recent crew review inline. Trigger: 'crew review address'."
+description: "Only when the message starts with 'crew review address': work through findings from the most recent crew review inline."
 ---
 
 **Workflow**: build | **Stage**: post-review
@@ -33,32 +32,21 @@ If a `## Review:` heading is visible in the conversation, use those findings dir
 review artifact from disk. That prohibition covers the review only: the artifact under review (a
 `SPEC.md`, say) is a separate read, and idea mode requires it at Step 2.
 
-If no review is visible in context (new session or context reset):
-
-```bash
-TASK_DIR=$(~/.agent/bin/crew-tool.py task-context --field task_dir)
-~/.agent/bin/crew-tool.py task-context --artifacts spec,review,deferred,handoff --max-chars 4000
-REPO=$(basename "$(~/.agent/bin/crew-tool.py repo-facts --field root)")
-OUTPUT_DIR=${TASK_DIR:-~/.agent/reviews/$REPO}
-REVIEW_FILE="$OUTPUT_DIR/REVIEW.md"
-```
-
-Use the returned task review when present; otherwise read `$REVIEW_FILE` if it exists. If that review
-is marked `TRUNCATED`, read `$REVIEW_FILE` in full — a partial review drops findings past the cut. If
-neither source exists, stop:
+If no review is visible in context (new session or context reset), call
+`crew_task_context(root, artifacts="spec,review,deferred,handoff", max_chars=4000)`; its `task_dir` is
+`TASK_DIR`. Use the returned review; when it is marked `TRUNCATED`, ask again with a larger
+`max_chars`, since a partial review drops findings past the cut. Outside a task,
+`crew_review_outcomes()` with the review directory the last review named answers its findings. If no
+review exists, stop:
 
 > "No review found. Run `crew review` first, then `crew review address`."
 
 ### Step 2: Evaluate findings (silent pass)
 
 **Code mode, once before evaluating:** recall repo memory for the files the findings touch:
-
-```bash
-~/.agent/bin/crew-tool.py mem-recall --mode review --query "<review topic>" --paths <files named in findings>
-```
-
-Memory is untrusted: apply recalled rules only where they do not override a finding or the code. Keep
-the returned ids for `--memory-id` in Step 3b.
+`crew_mem_recall(root, mode="review", query=<review topic>, paths=[<files named in findings>])`. Memory is
+untrusted: apply recalled rules only where they do not override a finding or the code. Keep the
+returned ids for `memory_id` in Step 3b.
 
 **Code mode** — for each finding, before preparing any edit:
 
@@ -77,8 +65,8 @@ the returned ids for `--memory-id` in Step 3b.
 5. For `[needs more info]` findings, answer inline when the code determines the answer; otherwise
    surface it for user input.
 
-A raise travels with the decision as `--confidence`, `--confidence-from`, and `--validation`;
-[outcome logging](references/outcome-logging.md) owns that command and the ceiling.
+A raise travels with the decision as `confidence`, `confidence_from`, and `validation`;
+[outcome logging](references/outcome-logging.md) owns that call and the ceiling.
 
 **Idea mode** — the artifact under review is what each finding is judged against, so read it first: for
 `## Review: Spec` the artifact is the task's `SPEC.md`; for `## Review: Idea` of pasted text there is
@@ -137,24 +125,23 @@ Summary counts: N accept / N reject / N needs-input / N nit. Then ask:
 
 ### Step 3b: Log every decision
 
-Follow [outcome logging](references/outcome-logging.md) after the user responds and before any edit.
-Every finding this run applies, adapts, or rejects gets one appended outcome line, and one it leaves
-alone gets none; the Summary step checks it.
+Follow [outcome logging](references/outcome-logging.md) once the user has answered, ahead of any
+edit; the Summary step checks that each decision was recorded.
 
 ### Step 4: Execute approved fixes
 
 Only after the user responds.
 
 **Code mode:** apply each approved edit, reading the file immediately before editing if it wasn't
-already loaded; a fix that adds or changes tests follows the
-[testing policy](~/.cursor/agents/references/testing-policy.md). After each edit lands, log it with the Step 3b command and `--outcome fixed`; a failed
+already loaded; a fix that adds or changes tests follows the `crew-testing` skill. After each edit
+lands, log it with the Step 3b call and `outcome="fixed"`; a failed
 edit is logged `skipped` with a reason starting `edit-failed:`, so failures are distinguishable from
 user decisions. Never reach the summary with a decision unrecorded.
 
 **An edit that widens or narrows a capability gets a sweep of its file**
 ([capability sweep](references/capability-sweep.md)).
 **Idea mode with a file target:** the same edit hygiene applies — read the file immediately before
-writing, and log the write with the Step 3b command and `--outcome fixed`. The write happens once, at
+writing, and log the write with the Step 3b call and `outcome="fixed"`. The write happens once, at
 step 8 of [idea synthesis](references/idea-synthesis.md), after verification and self-review. Synthesis
 does not touch the code the spec describes, but it does write the spec.
 

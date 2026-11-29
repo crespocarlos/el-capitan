@@ -22,7 +22,7 @@ import pytest
 from cli_runner import run as cli
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOL = ROOT / "src" / "crew" / "tools" / "crew_pr_actions.py"
+TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
 
 PATCH = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-one\n+two\n"
 VIEW = {"number": 42, "title": "Wrap the reads", "headRefName": "refactor/gh-reads",
@@ -209,25 +209,19 @@ def test_threads_failure_and_empty(box):
     check("an empty PR is threads [] with zero counts", payload["threads"] == [] and payload["resolved"] == 0, payload)
 
 
-REPLY = ("reply", "--repo", "owner/repo", "--pr", "7", "--thread-id", "T_1", "--comment-id", "123", "--body", "Fixed.")
-RESOLVE = ("resolve", "--repo", "owner/repo", "--pr", "7", "--thread-id", "T_1")
+ON_THREAD = ("pr-thread", "--repo", "owner/repo", "--pr", "7", "--thread-id", "T_1", "--json")
 
 
 def test_writes(box):
-    """A mutation plans without --execute (or with --dry-run) and calls gh only with --execute."""
+    """`pr-thread` plans without `execute` and calls gh only with it, after the owner's go."""
     box.stub('{"data": {"stub": true}}')
-    for extra in ((), ("--dry-run",)):
-        result = box.run(*REPLY, *extra)
-        planned = json.loads(result.stdout)["planned"]
-        check(f"reply {extra or 'without --execute'} plans the exact gh call and makes none",
-              result.returncode == 0 and not box.calls() and planned["action"] == "reply"
-              and planned["execute"] is False and planned["command"][:2] == ["gh", "api"]
-              and planned["command"][2].endswith("/comments/123/replies") and planned["body"] == "Fixed.", planned)
-    result = box.run(*RESOLVE, "--execute")
-    check("--execute calls gh once, resolving the thread, and prints its output",
+    planned = json.loads(box.run(*ON_THREAD, "--action", "reply", "--comment-id", "123", "--body", "Fixed.").stdout)["data"]
+    check("a reply without execute plans the exact gh call and makes none",
+          not box.calls() and planned["executed"] is False and planned["command"][:2] == ["gh", "api"]
+          and planned["command"][2].endswith("/comments/123/replies") and "body=Fixed." in planned["command"], planned)
+    result = box.run(*ON_THREAD, "--action", "resolve", "--execute")
+    check("execute calls gh once, resolving the thread, and answers its output",
           result.returncode == 0 and len(box.calls()) == 1 and "resolveReviewThread" in box.calls()[0]
           and "threadId=T_1" in box.calls()[0] and "stub" in result.stdout, (box.calls(), result.stdout))
-    both = box.run(*RESOLVE, "--execute", "--dry-run")
-    check("--execute with --dry-run is an invocation error", both.returncode == 2)
-    refused = box.run("resolve", "--repo", "nope", "--pr", "7", "--thread-id", "T_1", "--execute")
-    check("--repo without a slash is rejected before any call", refused.returncode != 0 and len(box.calls()) == 1)
+    refused = box.run("pr-thread", "--action", "resolve", "--repo", "nope", "--pr", "7", "--thread-id", "T_1", "--execute")
+    check("a repo without a slash is refused before any call", refused.returncode == 2 and len(box.calls()) == 1)

@@ -90,10 +90,9 @@ stored files once.
 proposes edits and replies, and resolves threads after your approval, in one batch. Stages:
 address-pr, commit, push, reply.
 
-Worktrees are plain commands, not crew verbs: `~/.agent/bin/crew-worktree.py --list` shows each one
-with its branch and whether it merged, `~/.agent/bin/crew-worktree.py fetch` refreshes the remote's
-refs, and `~/.agent/bin/crew-worktree.py --remove <worktree path> --branch <branch>` removes a
-finished worktree and its branch.
+Worktrees come from the tools: `crew implement` creates the implementation worktree and `crew resolve
+PR` the PR's (`task-worktree`); each run first prunes the worktrees whose remote branch is gone. A
+finished worktree is removed with `git worktree remove`.
 
 ## The crew
 

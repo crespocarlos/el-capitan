@@ -75,8 +75,8 @@ command (a command costs always-on router budget). What the hardening work added
 - `crew-verify.py` (`task_verify*.py`): the base branch's CI, run by the mirror of its `run:` steps
   (else the `AGENTS.md` `gates` block), as TOOLS.md "Gates and cost" describes. A target repo's optional `gates.json` only adds
   gates (a clash warns) and stands alone only as the sole source. The mirror never runs a release
-  workflow, a job with `if:` or a publish command (`task_verify_sources.py`); `report-check`
-  (`task_verify_report.py`) checks a builder report against the result.
+  workflow, a job with `if:` or a publish command (`task_verify_sources.py`); the `task-report` verb
+  (`task_builder_report.py`) checks a builder report against the result.
 - `crew-task.py` writes task state: `mark-approved|mark-implementing|mark-done` (`task_gates.py`),
   `reconcile [--apply]`, `normalize-status [--apply]`, `blocked`, `lock write|remove` (the
   `.crew-worker.lock` the worker-tree rule reads; the builder is exempt through `CREW_WORKER_TASK`),
@@ -175,8 +175,8 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
   hand-rolled call reads empty output when git fails and then acts on it. Import the helper for the
   question — root, branch, remote, default branch, ancestry, blob, diff base — and let `GitError`
   reach the caller. The network half (gh first, git second) lives in the same module. Prompts
-  follow the same rule in their own terms: a prompt asks a command (`crew-tool.py repo-facts`,
-  `crew-worktree.py`), never git, and raw git stays only where the user approved a
+  follow the same rule in their own terms: a prompt asks a tool (`crew_repo_facts`,
+  `crew_task_worktree`), never git, and raw git stays only where the user approved a
   mutation. GitHub reads work the same way: a prompt asks `crew-tool.py pr-read` (`crew_pr_read`) for a PR,
   its diff, threads or head files, a repository, or an issue, and keeps raw `gh` only for a mutation or a search, because the hooks
   decide on the command text the caller wrote. Local reads use git alone; the network reads
@@ -327,12 +327,12 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   above 95% of its token ceiling (`prompt-headroom`), so the next edit has room.
 - **A handoff trailer is one line.** A file that hands work on ends with `> Next: ` naming the
   `crew <verb>` to run next — once, as the last non-empty line, resolvable in `crew-router.mdc`; the
-  runtime wording rule is in `.cursor/agents/references/dispatch.md`. `crew-lint` fails a trailer
+  runtime wording rule is in `.cursor/skills/crew-dispatch/SKILL.md`. `crew-lint` fails a trailer
   missing from the end, duplicated, or naming a verb the router has no row for. A stage with several
   outcomes quotes one trailer per outcome in backticks instead (`crew-address-review` prints one per
   mode); a `Next:` outside a quoted trailer, or in a file that emits none, is reported, because a
   reader cannot tell it from one. A PR review's trailer names a person's action; its wording is in
-  `.cursor/agents/references/dispatch.md`.
+  `.cursor/skills/crew-dispatch/SKILL.md`.
 
 ## Editing and tests
 
@@ -340,4 +340,4 @@ Text changes follow the root `AGENTS.md` "Editing" section. When adding tests: t
 family), hermetic (no network, no API key); CI runs every `test_*.py` there. Run a command in process
 with `evals/tools/cli_runner.py` unless the test is about the process itself; the runner shares imported
 modules between calls, so a tool reads HOME and the environment at call time, never at import.
-Otherwise follow `~/.cursor/agents/references/testing-policy.md`.
+Otherwise follow the `crew-testing` skill.

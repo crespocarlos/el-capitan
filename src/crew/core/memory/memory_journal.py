@@ -20,7 +20,8 @@ from pathlib import Path
 
 from crew.core.memory.memory_frontmatter import render_unit
 from crew.core.memory.memory_paths import MemoryStoreError, canonical_scope, journal_root, observation_directory, slug, today
-from crew.core.memory.memory_store import commit_external_changes, ensure_store, git_commit, refresh, run_git, store_lock
+from crew.core.memory.memory_store import commit_external_changes, ensure_store, git_commit, refresh, run_git, store_lock, stored
+from crew.lib.cli import Ran
 from crew.lib.files import atomic_write
 
 
@@ -221,3 +222,16 @@ def journal_add(args: argparse.Namespace) -> int:
             return code
     print(ident)
     return 0
+
+
+def mem_journal(title: str, body: str, tags: list[str] | None = None, repo: str = "") -> Ran:
+    """Store one journal entry, an immutable observation; storing the same entry again is a no-op.
+
+    Args:
+        title: the entry's title
+        body: plain prose paragraphs, no heading
+        tags: keywords
+        repo: the repository scope (default: global)
+    """
+    entry = argparse.Namespace(title=title, tags=tags or [], repo=repo or None, date=None)
+    return stored(lambda: journal_add(entry), "journal", body)

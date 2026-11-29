@@ -1,8 +1,9 @@
 """The agent tools over MCP: `crew-mcp.py crew` serves the read verbs, `crew-mcp.py crew-ops` the mutating ones.
 
 Each tool is a `crew-tool.py` verb (schema from its signature, description from its docstring). A call runs the verb
-in a `crew-tool.py --json` child on the installed code, so the server never serves old modules; the child refuses
-only when the verb's signature no longer matches the schema advertised at start. A refusal is an MCP error.
+in a fresh `crew-tool.py --call` child on the installed code, so the server never serves old modules: the arguments
+go as JSON on stdin and one envelope comes back on stdout; the child refuses a schema older than the verb's signature.
+A refusal is an MCP error.
 """
 
 from __future__ import annotations
@@ -10,39 +11,27 @@ from __future__ import annotations
 import functools
 import json
 import os
+import signal
 import subprocess
 import sys
 import typing
+from subprocess import PIPE
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as McpError
 
 from crew.lib.files import installed_venv
-from crew.tools.crew_tool import OPS, READ, SIGNATURE_ENV, function, parameters, signature
+from crew.tools.crew_tool import CALL, OPS, READ, function, signature
 from crew.tools.envelope import text
 
 SERVERS = {"crew": READ, "crew-ops": OPS}
+CALL_TIMEOUT = 3600  # seconds: above the slowest verb, a verify run of the repository's CI
+RESTART = "restart the crew servers"
 
 
 def code_version() -> str:
     """The checkout revision the last install recorded; "" when none is recorded."""
     return str(installed_venv().get("revision") or "")[:12]
-
-
-def command(verb: str, arguments: dict[str, object]) -> list[str]:
-    """The `crew-tool.py` command line for one call: each argument given away from its default as its named option."""
-    defaults, found = parameters(function(verb)), [sys.executable, "-m", "crew.tools.crew_tool", verb, "--json"]
-    for name, value in arguments.items():
-        if value is None or value == defaults.get(name):
-            continue
-        option = f"--{name.replace('_', '-')}"
-        if isinstance(value, bool):
-            found.append(option)
-        elif isinstance(value, list):
-            found += [option, *(json.dumps(item) if isinstance(item, dict) else str(item) for item in value)]
-        else:
-            found += [option, json.dumps(value) if isinstance(value, dict) else str(value)]
-    return found
 
 
 def tool(verb: str) -> typing.Callable[..., str]:
@@ -52,11 +41,25 @@ def tool(verb: str) -> typing.Callable[..., str]:
 
     @functools.wraps(core)
     def call(**arguments: object) -> str:
-        done = subprocess.run(command(verb, arguments), capture_output=True, text=True, env={**os.environ, SIGNATURE_ENV: advertised}, check=False)
-        try:  # the envelope is the last line: a verb's own print or a child's output may come before it
-            envelope = json.loads(done.stdout.strip().splitlines()[-1])
-        except (ValueError, IndexError) as error:
-            raise McpError(f"error failed [{verb}]: {done.stderr.strip() or done.stdout.strip()}") from error
+        request = json.dumps({"verb": verb, "arguments": arguments, "signature": advertised}, default=str)
+        try:  # its own process group, so a timeout stops the verb's children too
+            child = subprocess.Popen(
+                [sys.executable, "-m", "crew.tools.crew_tool", CALL], stdin=PIPE, stdout=PIPE, stderr=PIPE, text=True, start_new_session=True
+            )
+        except FileNotFoundError as error:
+            raise McpError(f"error unavailable [{verb}]: the interpreter is gone ({RESTART})") from error
+        try:
+            out, err = child.communicate(request, timeout=CALL_TIMEOUT)
+        except subprocess.TimeoutExpired as error:
+            os.killpg(child.pid, signal.SIGKILL)
+            child.communicate()
+            raise McpError(f"error failed [{verb}]: no answer in {CALL_TIMEOUT} s") from error
+        try:
+            envelope = json.loads(out)
+        except ValueError:
+            envelope = None
+        if not isinstance(envelope, dict) or "ok" not in envelope:
+            raise McpError(f"error failed [{verb}]: {err.strip()[-600:] or 'no envelope'}")
         if not envelope["ok"]:
             raise McpError(text(envelope))
         return text(envelope)

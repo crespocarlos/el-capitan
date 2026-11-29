@@ -2,7 +2,7 @@
 
 In order: the spec gate and the batch plan, where the worker runs (`--where`, else the recorded or AGENTS.md choice),
 the branch or worktree, `mark-implementing --branch --root`, the stage metrics, `BASELINE.diff`, memory, and the
-builder prompts under `<TASK_DIR>/dispatch/` (batches of `BATCH` over `BATCH_OVER` open tasks). No lock: the
+builder prompts, returned (batches of `BATCH` over `BATCH_OVER` open tasks). No lock: the
 orchestrator writes it at dispatch. Prints WORK_DIR and a summary; a failure names its step (1 user decision, else 2).
 """
 
@@ -197,18 +197,13 @@ def plan_batches(spec: str) -> tuple[list[tuple[int, bool, str]], list[list[int]
     return every, batches(open_numbers, notes, {number for number, _, _ in every}) if open_numbers else []
 
 
-def write_prompts(task_dir: Path, work_dir: Path, recalled: str, every: list, plan: list[list[int]]) -> list[Path]:
-    """The builder prompt per batch, under `<TASK_DIR>/dispatch/`; empty when no task is open."""
-    folder = task_dir / "dispatch"
-    folder.mkdir(exist_ok=True)
-    written = []
+def builder_prompts(task_dir: Path, work_dir: Path, recalled: str, every: list, plan: list[list[int]]) -> list[str]:
+    """The builder prompt per batch, in dispatch order; empty when no task is open."""
+    found = []
     for index, numbers in enumerate(plan):
         span = "" if len(plan) == 1 else f"{numbers[0]}-{numbers[-1]}" + (" final" if index == len(plan) - 1 else "")
-        name = "builder.md" if not span else f"builder.{numbers[0]}-{numbers[-1]}.md"
-        chosen = [item for item in every if item[0] in numbers]
-        (folder / name).write_text(prompt(task_dir, work_dir, recalled, chosen, span), encoding="utf-8")
-        written.append(folder / name)
-    return written
+        found.append(prompt(task_dir, work_dir, recalled, [item for item in every if item[0] in numbers], span))
+    return found
 
 
 def spec_gate(task_dir: Path) -> tuple[str, str]:
@@ -247,8 +242,8 @@ def prepare_implement(task_dir: Path, where: Literal["", "worktree", "here"] = "
         step = "memory"
         recalled, _ = memory_context("implement", title, spec_paths(spec, work_dir), root=work_dir)
         step = "dispatch"
-        written = write_prompts(task_dir, work_dir, recalled or "none", every, plan)
+        prompts = builder_prompts(task_dir, work_dir, recalled or "none", every, plan)
     except (GitError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
-    workers = f"{len(written)} worker{'s' if len(written) != 1 else ''}: {', '.join(map(str, written))}" if written else "no open task"
-    return Prepared(str(work_dir), f"prepare-implement: {branch} ({chosen}); {workers}; write the lock at dispatch")
+    workers = f"{len(prompts)} builder prompt{'s' if len(prompts) != 1 else ''}, dispatched in order" if prompts else "no open task"
+    return Prepared(str(work_dir), f"prepare-implement: {branch} ({chosen}); {workers}; write the lock at dispatch", prompts)

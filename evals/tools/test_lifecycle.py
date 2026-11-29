@@ -503,7 +503,7 @@ def test_reconcile_hook(tmp: Path) -> None:
     check("the hook reports the hold, the ready to mark done with each PR and one command (the review checked against the task's "
           "branch, not the cwd's main), a PR open but not closable with its reason, the ready and the stalled task",
           all(line in out for line in ("spec-status: idle -> ON-HOLD", "spec-status: 2 ready to mark done: covered (#2), opened (#1)",
-                                       f"spec-status: close one with: ~/.agent/bin/crew-tool.py task-transition --move done --task-dir {tasks / 'covered'} --pr-url {PR_ONE[:-1]}2",
+                                       f'spec-status: close one with: crew_task_transition(move="done", task_dir="{tasks / "covered"}", pr_url="{PR_ONE[:-1]}2")',
                                        "spec-status: 1 PR open, not closable: behind (#3: the review does not cover the branch tip",
                                        "spec-status: 1 ready to open PR: ready", "spec-status: 1 stalled IMPLEMENTING: stuck"))
           and "review pass" not in out and status_of(tasks / "opened") == "IMPLEMENTING", out)
@@ -823,34 +823,40 @@ GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME
           "GIT_CONFIG_GLOBAL": os.devnull}
 
 
-def test_crew_worktree_creates_lists_fetches_and_removes(tmp: Path) -> None:
-    """`crew-worktree.py` against a local origin, `gh` failing like a blocked network so git answers."""
+def test_task_worktree_creates_then_resolves_a_prs_branch(tmp: Path) -> None:
+    """`task-worktree` against a local origin, `gh` failing like a blocked network so git answers: a PR's head branch
+    gets a worktree beside the checkout, asking again resolves the same one fast-forwarded to the remote, and a
+    branch that diverged from it is refused naming both commits."""
     origin, repo, bin_dir = tmp / "origin.git", tmp / "repo", tmp / "bin"
     env = {**os.environ, **GIT_ID}
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True, env=env)
     subprocess.run(["git", "clone", "-q", str(origin), str(repo)], check=True, env=env, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "base"], check=True, env=env)
-    subprocess.run(["git", "-C", str(repo), "push", "-q", "origin", "HEAD:main"], check=True, env=env)
+    subprocess.run(["git", "-C", str(repo), "push", "-q", "origin", "HEAD:main", "HEAD:topic"], check=True, env=env, capture_output=True)
     bin_dir.mkdir()
     (bin_dir / "gh").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     (bin_dir / "gh").chmod(0o755)
     run_env = {**GIT_ID, "HOME": str(tmp), "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
 
-    def worktree(*arguments: str) -> subprocess.CompletedProcess:
-        return cli(TOOL.parent / "crew_worktree.py", *arguments, env=run_env, cwd=repo)
+    def worktree() -> dict:
+        return json.loads(cli(TOOL, "task-worktree", "--branch", "topic", "--root", str(repo), "--json", env=run_env, cwd=tmp).stdout)
 
-    created = worktree("-b", "topic", "origin/main", "--json")
-    path = Path(json.loads(created.stdout)["path"]) if created.returncode == 0 else Path()
-    check("a new branch gets a worktree beside the checkout", path == (tmp / "worktrees" / "repo-topic").resolve(),
-          created)
-    check("asking again resolves the same worktree", json.loads(worktree("topic", "--json").stdout)["path"] == str(path))
-    listed = json.loads(worktree("--list").stdout)
-    check("--list reports it with its branch", any(entry["branch"] == "topic" for entry in listed["worktrees"]), listed)
-    check("fetch refreshes the remote", worktree("fetch").stdout.strip() == "fetched origin")
-    removed = worktree("--remove", str(path), "--branch", "topic")
-    branch = subprocess.run(["git", "-C", str(repo), "branch", "--list", "topic"], capture_output=True, text=True)
-    check("--remove deletes the worktree and its merged branch",
-          removed.returncode == 0 and not path.exists() and not branch.stdout, removed)
+    def advance(where: Path, message: str, push: bool) -> str:
+        subprocess.run(["git", "-C", str(where), "commit", "-q", "--allow-empty", "-m", message], check=True, env=env)
+        if push:
+            subprocess.run(["git", "-C", str(where), "push", "-q", "origin", "HEAD:topic"], check=True, env=env, capture_output=True)
+        return subprocess.run(["git", "-C", str(where), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+    created = Path(worktree()["data"]["path"]).resolve()
+    check("the branch gets a worktree beside the checkout", created == (tmp / "worktrees" / "repo-topic").resolve(), created)
+    pushed = advance(repo, "next", True)
+    again = worktree()
+    check("asking again resolves the same worktree", Path(again["data"]["path"]).resolve() == created, again)
+    head = subprocess.run(["git", "-C", str(created), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    check("a worktree behind the remote is fast-forwarded", head == pushed, head)
+    local, remote = advance(created, "local", False), advance(repo, "other", True)
+    refused = worktree()
+    check("a diverged branch is refused naming both commits", not refused["ok"] and local[:12] in refused["error"]["message"] and remote[:12] in refused["error"]["message"], refused)
 
 
 VIEW_STUB = """#!/bin/sh

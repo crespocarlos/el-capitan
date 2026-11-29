@@ -22,12 +22,6 @@ PASSAGE_WORDS = 12
 TEMPLATES = ".cursor/skills/spec-writing/references/"
 # File pairs that share passages by design, each with its reason.
 SHARED_BY_DESIGN = {frozenset({TEMPLATES + "spec-template.md", TEMPLATES + "bug-spec-template.md"}): "the templates share sections"}
-# The lookups pointer is one line every working agent carries by design: it is the link, not a copy.
-# Only the fixed sentence is skipped, so text after it on the same line is still scanned.
-POINTER_LINE = re.compile(
-    r"(?m)^Lookups: follow `[^`]*lookups\.md` before you search for code whose file you do not "
-    r"already know, or rely on a product or API fact\."
-)
 GLOSSARY_FILE = "src/crew/AGENTS.md"
 GLOSSARY_TERMS = ("persona", "worker", "gate", "verification")
 VENDOR = re.compile(
@@ -36,17 +30,17 @@ VENDOR = re.compile(
 )
 OPT_IN_HEADING = re.compile(r"(?i)^#+ (?=.*(?:kibana|elastic)).*\(opt-in")
 # Prompts that target Kibana by design, and the owner's personal rules.
-VENDOR_SCOPED = (".cursor/skills/crew-e2e/", ".cursor/skills/crew-evals/", "rules/personal.mdc", "rules/voice.mdc")
+VENDOR_SCOPED = (".cursor/skills/crew-e2e/", ".cursor/skills/crew-evals/", "rules/personal.mdc", ".cursor/skills/voice/")
 PLACEHOLDER = re.compile(r"\$\{?([A-Z][A-Z0-9_]+)")
 ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "CREW_TASK_DIR", "CREW_WORKER_TASK", "CREW_MEMORY_DIR", "CREW_JOURNAL_DIR"}
-MEMORY_WRITE = re.compile(r"\bjournal\s+add\b|\bimport-inbox\b")
+MEMORY_WRITE = re.compile(r"\bcrew_mem_journal\b|\bcrew_mem_inbox\((?:root, )?action=\"import\"")
 CLOSING_OWNER = ".cursor/skills/crew-open-pr/references/closing-confirmation.md"
 # Where a journal write or a draft import may be instructed: the build workflow's closing confirmation,
 # the respond workflow's resolver, and the memory commands the user invokes (their skills, the rule,
 # the exit-code table, the session-start inbox listing).
 MEMORY_WRITERS = (
     CLOSING_OWNER,
-    ".cursor/agents/crew-pr-resolver/references/acting-on-threads.md",
+    ".cursor/skills/crew-resolve/",
     ".cursor/skills/crew-log/",
     ".cursor/skills/crew-memory/",
     "rules/memory-capture.mdc",
@@ -189,7 +183,7 @@ def duplicate_passages(texts: dict[str, str]) -> Findings:
     """No run of `PASSAGE_WORDS` words in two prompt files outside `SHARED_BY_DESIGN`; one finding per pair."""
     owners: dict[str, list[tuple[str, int]]] = collections.defaultdict(list)
     for name, text in texts.items():
-        prose = POINTER_LINE.sub(blank, mask(text, inline=False))
+        prose = mask(text, inline=False)
         words = [(m.group(0).lower(), m.start()) for m in re.finditer(r"[A-Za-z0-9][A-Za-z0-9_'-]*", prose)]
         for index in range(len(words) - PASSAGE_WORDS + 1):
             owners[" ".join(word for word, _ in words[index : index + PASSAGE_WORDS])].append((name, words[index][1]))

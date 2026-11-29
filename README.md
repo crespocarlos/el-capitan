@@ -30,7 +30,9 @@ crew spec <issue URL or description>
 
 ## Everyday commands
 
-Every command is typed into the AI chat. `crew help` prints these tables.
+Every command is typed into the AI chat, except `crew doctor` and `crew gc`, which run in your terminal
+(`~/.agent/bin/crew-doctor.py`, `~/.agent/bin/crew-task.py gc`): the doctor checks the crew servers an agent would
+use, and gc deletes task state. `crew help` prints these tables.
 
 <!-- generated:commands (crew-lint.py --write-readme) -->
 | Command | What it does |
@@ -38,19 +40,19 @@ Every command is typed into the AI chat. `crew help` prints these tables.
 | `crew spec` issue/URL/description | Draft a SPEC.md, then stop at Gate 1 for approval. |
 | `crew implement` | Orchestrate implementation of an approved SPEC.md. |
 | `crew commit` | Generate a semantic commit message and commit. |
-| `crew open pr` | Write the PR description, then after approval ship the task (commit, push, draft PR, DONE) with crew-tool.py task-ship. |
+| `crew open pr` | Write the PR description, then after approval ship the task (commit, push, draft PR, DONE) with the crew_task_ship tool. |
 | `crew review address` | Work through findings from the most recent crew review inline. |
 | `crew review` [PR #X \| spec \| idea \| changes \| (self)] | Multi-lens review of code, a PR, a spec or an idea. |
 | `crew pr` view\|diff\|repo\|issue | Read a PR, its diff, the repository or an issue through one read-only tool; writes stay `gh`. |
-| `crew resolve PR` #X or URL | Read-only analysis of unresolved PR review comments; returns a plan of verdicts, edits and replies. |
+| `crew resolve PR` #X or URL | Resolve a PR's unresolved review comments: a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to. |
 | `crew log` | Log an agentic engineering session to the journal. |
-| `crew memory` add text\|seed\|consolidate\|journal | Add a durable lesson to memory, draft candidates from the journal, consolidate the inbox, or import legacy journals. |
+| `crew memory` add text\|seed\|consolidate | Add a durable lesson to memory, draft candidates from the journal, or consolidate the inbox. |
 | `crew create issue` description | Structure a rough idea into a well-formed GitHub issue and file it. |
 | `crew evals` | Inspect, compare and explain evaluation experiments and scores (Kibana repositories only). |
 | `crew e2e` [PR\|status\|setup] | Start and read a nightshift e2e run for a PR on demand: real browser/API tests of a deployed Kibana PR. |
 | `crew handoff` [resume] | Save or resume working state across a context reset or a new session. |
-| `crew ls` [--all] [--repo R] [--status S] | Task table for the current repo, or the `ls.repo` scope of `~/.agent/config.json` (`--repo all` for every one, `--repo here` for the current one); IMPLEMENTING tasks idle for 14 days fold into one stale line; `--json` prints one object whose `items` add each task's issue, PRs, progress and activity. |
-| `crew report` [--since 30d] [--repo R] | Tasks opened and closed, review verdicts, findings by label and fixed rate, stage costs and durations, tool failures. |
+| `crew ls` [all] [repo R] [status S] | Task table for the current repo, or the `ls.repo` scope of `~/.agent/config.json` (`repo` all for every one, here for the current one), newest activity first; DONE tasks with `all`. |
+| `crew report` [since 30d] [repo R] | Tasks opened and closed, review verdicts, findings by label and fixed rate, stage costs and durations, tool failures. |
 | `crew doctor` | One screen of install health: links, hook registrations, managed blocks, tool versions, `gh` sign-in, state sizes; exit 1 on a problem. |
 | `crew gc` [--apply] | Retention from `~/.agent/config.json`: artifacts of DONE tasks after 14 days, DONE tasks archived after 90, session files after 30, the legacy telemetry; a dry run unless `--apply`. |
 | `crew help` | List every crew command and what it does, generated from the router and tools.json. |
@@ -71,7 +73,7 @@ Not a pipeline stage; run it when you need it.
 <!-- /generated:standalone -->
 
 <!-- generated:counts (crew-lint.py --write-readme) -->
-4 crew agents (orchestrators and workers), 11 personas, 13 skills, 20 `crew` commands and 17 installed commands.
+2 crew agents (orchestrators and workers), 11 personas, 24 skills, 20 `crew` commands and 13 installed commands.
 <!-- /generated:counts -->
 
 ### Dashboard (optional)

@@ -4,12 +4,14 @@
 The `SubagentStop` hook saves a `crew-builder` reply whose dispatch prompt opens with `crew-task: <TASK_DIR>`, from
 the `## Implementation Report` heading on, beside a provenance record; a report that fails `report-check` is still
 saved, with one WARN line in PROGRESS.md. A reply without the heading, or another agent's reply, saves nothing.
-`crew-task.py report save` does the same from stdin for a harness without the hook.
+The `task-report` verb does the same for a harness without the hook.
 """
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,9 +19,12 @@ from cli_runner import launcher
 from cli_runner import run as cli
 from harness_hook import run as hook
 
+from crew.tools.crew_tool import CALL, function, signature
+
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"
 TASK = TOOLS / "scripts" / "crew_task.py"
+TOOL = TOOLS / "tools" / "crew_tool.py"
 GATES = {"schema_version": 1, "gates": [{"name": "test", "exit": 0}]}
 REPORT = ("## Implementation Report\n\n**Tasks:** 1/1 passed\n**Harness:** claude-code\n\n### Quality gates\n"
           "test exit=0\n- `test` — pass\n\n```crew-reply\n"
@@ -94,14 +99,23 @@ def test_the_hook_saves_a_builder_report(tmp: Path, case: str, agent: str, promp
         assert record["report_check"] == ("fail" if warned else "ok"), record
 
 
-def test_report_save_reads_the_reply_on_stdin(tmp: Path) -> None:
-    """The harness without the hook pipes the reply in; a reply without the heading exits 1 and saves nothing."""
+def test_the_report_verb_saves_a_reply_and_checks_it(tmp: Path) -> None:
+    """Without the hook the orchestrator passes the reply to `task-report save`; a reply without the heading is refused
+    and saves nothing; `check` holds a draft to the gates file."""
     home, task_dir = world(tmp)
     env = {"HOME": str(home)}
-    missing = cli(TASK, "report", "save", str(task_dir), env=env, stdin="report: done\n")
+    missing = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", "report: done", env=env)
     assert missing.returncode == 1 and not (task_dir / "REPORT.md").exists(), missing
-    done = cli(TASK, "report", "save", str(task_dir), "--range", "7-9", "--final", env=env, stdin=REPORT)
+    args = ("task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", REPORT, "--task-range", "7-9", "--final")
+    done = cli(TOOL, *args, env=env)
     record = json.loads((task_dir / "REPORT.part-7-9.provenance.json").read_text(encoding="utf-8"))
     assert done.returncode == 0 and (task_dir / "REPORT.part-7-9.md").read_text(encoding="utf-8") == REPORT, done
     assert (task_dir / "REPORT.md").read_text(encoding="utf-8") == REPORT, "the final batch also saves REPORT.md"
-    assert record["harness"] == "cursor" and record["report_check"] == "ok", record
+    assert record["harness"] == "main-session" and record["report_check"] == "ok", record
+    wrong = {"verb": "task-report", "arguments": {"task_dir": str(task_dir), "action": "check", "reply": REPORT.replace('"exit": 0}]', '"exit": 1}]')}}
+    request = json.dumps({**wrong, "signature": signature(function("task-report"))})
+    child = subprocess.run([sys.executable, "-m", "crew.tools.crew_tool", CALL], input=request, capture_output=True, text=True, env={**os.environ, **env})
+    answer = json.loads(child.stdout)
+    assert not answer["ok"] and answer["error"]["code"] == "mismatch" and "differ from the verify result" in answer["error"]["message"], answer
+    checked = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "check", "--reply", REPORT, "--json", env=env)
+    assert json.loads(checked.stdout)["data"]["matches"] is True, checked

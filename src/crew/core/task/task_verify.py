@@ -15,7 +15,9 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from crew.core.task.task_verify_env import (
     EXIT_NOT_VERIFIED,
@@ -36,12 +38,39 @@ from crew.core.task.task_verify_env import (
     write_result,
 )
 from crew.core.task.task_verify_sources import resolve
-from crew.lib.cli import EXIT_INVALID
+from crew.lib.cli import EXIT_INVALID, ran
 from crew.lib.clock import utc_iso
+from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, base_ref, toplevel
 
 RUNNER_DEFAULTS = {"CI": "true", "GITHUB_ACTIONS": "true"}
+Verdict = Literal["pass", "failed", "not_verified", "running", "error"]
+VERDICTS: dict[int, Verdict] = {0: "pass", 1: "failed", 2: "not_verified", 3: "not_verified", 4: "running"}  # by exit code
+
+
+@dataclass
+class Verified:
+    """A verify run: its verdict, exit code, and the `<name> exit=<N>` and `NOT VERIFIED` lines it printed."""
+
+    verdict: Verdict
+    exit: int
+    lines: list[str]
+
+
+def task_verify(repo: str, task_dir: str = "", only: str = "") -> Verified:
+    """Run the repository's CI as its CI runs it, writing `<task_dir>/gates.json`; a pass on an unchanged tree is reused.
+
+    Args:
+        repo: the checkout to verify
+        task_dir: the task whose gates.json the run writes
+        only: comma-separated gate names to run
+    """
+    if not Path(repo).is_dir():
+        raise ToolError("not_a_repo", f"no checkout at {repo}", "repo", "pass the worktree's path", 2)
+    argv = ["--repo", repo, *(["--task-dir", task_dir] if task_dir else []), *(["--only", only] if only else [])]
+    done = ran(lambda: main(argv), "verify", refuse=False)
+    return Verified(VERDICTS.get(done.exit, "error"), done.exit, done.lines)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:

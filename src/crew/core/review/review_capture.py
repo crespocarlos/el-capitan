@@ -1,4 +1,4 @@
-"""Reply capture: `expect` writes an agent's nonce at dispatch; `capture` (the subagent-stop hook, on the normalised
+"""Reply capture: a dispatch writes an agent's nonce (`write_expect`); `capture` (the subagent-stop hook, on the normalised
 event) saves its reply. The marker `crew-review-out: <dir> <name> <nonce>` (the event's `prompt`, else the
 transcript's first user line) counts only when `<name>.expect` holds its nonce. The latest reply is `<name>.out.md`
 (the earlier `.prev.md`). A final message with no valid `crew-reply` block gives way to the last transcript turn
@@ -24,7 +24,7 @@ from crew.core.review.review_transcript import diagnostic, resolve
 from crew.core.task.task_builder_report import capture_builder
 from crew.core.task.task_usage import record_usage, text_of
 from crew.lib.files import atomic_write
-from crew.lib.reply_marker import MARKER, write_expect
+from crew.lib.reply_marker import MARKER
 
 HANDBACK = "SubagentHandback"
 TASK_LINE = re.compile(r"^crew-task: \S.*$", re.M)
@@ -36,16 +36,7 @@ LOCK_WAIT = 10.0  # seconds: a stuck hook never stalls later stops longer than t
 
 
 def add_capture_parsers(commands) -> None:
-    expect = commands.add_parser("expect", help="write <persona>.expect and print the dispatch marker line")
-    expect.add_argument("--review-dir", required=True, type=Path)
-    expect.add_argument("--persona", required=True, help="a reviewer persona, probe, or a specwriter-* subagent")
     commands.add_parser("capture", help="the subagent-stop hook: save the reply its marker names (payload on stdin)")
-
-
-def expect(args: argparse.Namespace) -> int:
-    """Write a fresh nonce to `<persona>.expect` and print the marker line the dispatch prompt carries."""
-    print(write_expect(args.review_dir, saved_persona(args.persona)))
-    return 0
 
 
 def entries(path: Path) -> list[dict]:

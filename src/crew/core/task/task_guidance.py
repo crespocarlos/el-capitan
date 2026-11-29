@@ -10,18 +10,6 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from crew.lib.git import GitError, toplevel
-
-
-def repo_root(explicit: Path | None) -> Path:
-    """The root to resolve targets against: the override, or this checkout's own."""
-    if explicit:
-        return explicit.resolve()
-    try:
-        return toplevel(None)
-    except GitError as error:
-        raise ValueError(str(error)) from error
-
 
 def guidance_paths(root: Path, target: Path) -> list[Path]:
     """The guidance files that apply to `target`, from the repository root to its directory.

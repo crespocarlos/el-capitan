@@ -1,4 +1,4 @@
-"""Worktree reads: what exists and is stale, whether a branch may be cut here, and where the worker runs.
+"""Worktree reads: what exists, whether a branch may be cut here, and where the worker runs.
 
 `listing`: each worktree with its branch, merged or not, upstream gone or not. `check <tree>`:
 `on-feature-branch` (exit 4), `dirty` (exit 5), `ok` (exit 0). `pref` prints `worktree`, `here` or
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from crew.core.task.task_progress import append_worktree
 from crew.lib.files import agents_setting, atomic_write
-from crew.lib.git import GitError, base_ref, current_branch, default_branch, dirty_files, fetch_remote, is_ancestor, output, run_git, toplevel
+from crew.lib.git import GitError, base_ref, current_branch, default_branch, dirty_files, is_ancestor, output, run_git, toplevel
 
 GONE = "[gone]"
 WORKTREE_TIMEOUT = 5.0  # seconds for the local listing; the PR hook runs it inline after `gh pr create`
@@ -71,51 +71,17 @@ def listing() -> list[dict]:
     return entries
 
 
-def stale(entry: dict) -> bool:
-    """A worktree a cleanup may offer: never the main one, and gone or merged."""
-    return not entry["main"] and bool(entry["branch"]) and (entry["merged"] or entry["gone"])
-
-
-def fetch(remote: str = "origin") -> str:
-    """Refresh the remote's refs, pruning the branches that no longer exist."""
-    result = run_git(None, ["fetch", remote, "--prune", "--quiet"], check=False)
-    if result.returncode:
-        raise GitError(result.stderr.strip() or f"git exit {result.returncode}")
-    return remote
-
-
-def remove(path: Path, delete_branch: str | None = None, force_branch: bool = False) -> tuple[int, str]:
-    """Remove a worktree, then its branch; `(exit code, message)` with the half that failed named.
-
-    The worktree goes first because removing it is what makes the branch safe to delete, and the
-    caller's chained form (`remove && branch -d`) must fail as a whole when either half refuses.
-    """
+def remove(path: Path, delete_branch: str | None = None) -> tuple[int, str]:
+    """Remove a worktree, then its merged branch; `(exit code, message)` with the half that failed named."""
     removed = run_git(None, ["worktree", "remove", str(path)], check=False)
     if removed.returncode:
         return removed.returncode, (removed.stderr.strip() or f"cannot remove {path}")
     if not delete_branch:
         return 0, f"removed worktree {path}"
-    flag = "-D" if force_branch else "-d"
-    deleted = run_git(None, ["branch", flag, delete_branch], check=False)
+    deleted = run_git(None, ["branch", "-d", delete_branch], check=False)
     if deleted.returncode:
         return deleted.returncode, (f"removed worktree {path}; kept branch {delete_branch}: " + (deleted.stderr.strip() or f"git exit {deleted.returncode}"))
     return 0, f"removed worktree {path} and branch {delete_branch}"
-
-
-def sync(branch: str, remote: str = "origin") -> str:
-    """Fetch `branch` and check it out here, creating it from the remote when it does not exist."""
-    fetch_remote(None, remote, branch)
-    try:
-        if current_branch(None) == branch:
-            return f"on {branch}"
-    except GitError:
-        pass
-    exists = run_git(None, ["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], check=False).returncode == 0
-    arguments = ["checkout", branch] if exists else ["checkout", "-b", branch, f"{remote}/{branch}"]
-    checked_out = run_git(None, arguments, check=False)
-    if checked_out.returncode:
-        raise GitError(checked_out.stderr.strip() or f"cannot check out {branch}")
-    return f"on {branch}"
 
 
 EXIT_ON_FEATURE_BRANCH = 4

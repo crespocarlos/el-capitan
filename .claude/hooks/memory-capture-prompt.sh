@@ -3,7 +3,7 @@
 #
 # The agent writes inbox drafts and asks nothing: the one approval question is the closing
 # confirmation of `crew open pr`, and a subagent's question would never reach a human anyway.
-# `crew-inbox.py pending` lists the queued review at the next session start and in `crew ls`.
+# The `mem-inbox` verb lists the queued review; the next session start and `crew ls` show it.
 #
 # The guard file is written only after the queue entry exists, so an interrupted run retries rather
 # than marking itself prompted for a review nobody saw.

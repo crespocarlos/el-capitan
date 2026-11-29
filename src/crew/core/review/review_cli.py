@@ -21,15 +21,7 @@ def add_normalize_parsers(commands) -> None:
 
 
 def add_context_parsers(commands) -> None:
-    """`spec-context`, `comments`, and the outcome subcommand."""
+    """`spec-context`: the part of SPEC.md one persona's package carries."""
     spec_parser = commands.add_parser("spec-context", help="print the part of SPEC.md one persona's package carries")
     spec_parser.add_argument("--persona", required=True)
     spec_parser.add_argument("spec", type=Path)
-    check_parser = commands.add_parser("outcomes", help="report a review's recorded outcomes; --acted fails on a missing one")
-    check_parser.add_argument("--review-dir", required=True, type=Path)
-    check_parser.add_argument("--acted", nargs="*", default=[], help="fingerprints this run applied or rejected; each needs one")
-    comments_parser = commands.add_parser("comments", help="write comments.md, one paste-ready body per anchored finding")
-    comments_parser.add_argument("--review-dir", required=True, type=Path)
-    comments_parser.add_argument("--findings", type=Path, help="consolidation.json; defaults to the one in --review-dir")
-    comments_parser.add_argument("--head", default="", help="the reviewed SHA, recorded in the draft")
-    comments_parser.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS, help="bound the printed summary")

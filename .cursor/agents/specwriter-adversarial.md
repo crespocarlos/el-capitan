@@ -2,6 +2,8 @@
 name: specwriter-adversarial
 description: "Spec adversarial critic for a wrong approach, missing criteria, and edge cases. Dispatched by crew-specwriter — do not invoke directly."
 access: readonly
+skills:
+  - crew-lookups
 model: inherit
 readonly: true
 tools: Read, Grep, Glob  # {{mcp_servers}}

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from crew.core.task.task_progress import PROGRESS_FILE, Entry, append_transition, issue_url, latest, pr_urls, read_entries
 from crew.core.task.task_record import GATE_STAMP, recorded_status
-from crew.core.task.task_status import STATUS, StatusError, canonical, read_status, review_file, reviewed_at, spec_field, verdict_word
+from crew.core.task.task_status import REVIEW_FILE, STATUS, StatusError, canonical, read_status, review_file, reviewed_at, spec_field, verdict_word
 from crew.core.task.task_status import head as state_head
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, is_ancestor, slug_from_url
@@ -165,7 +165,7 @@ DONE_ITEM = re.compile(r"^\s*[-*]\s\[[xX]\]", re.M)
 # An unresolved clarification blocks implementation; one shown inside a fenced example does not.
 UNRESOLVED = re.compile(r"\[NEEDS CLARIFICATION", re.M)
 
-ACTIVITY_FILES = ("SPEC.md", PROGRESS_FILE, "REVIEW.md", "REPORT.md")
+ACTIVITY_FILES = ("SPEC.md", PROGRESS_FILE, REVIEW_FILE, "REPORT.md")
 
 
 def unresolved(spec_text: str) -> bool:

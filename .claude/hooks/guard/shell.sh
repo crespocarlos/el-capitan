@@ -3,7 +3,7 @@
 # (lib/hook.sh), then runs each rule below in its own subshell, cheapest first; the first objection denies, naming
 # that rule's off switch (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped with one stderr line;
 # credentials handles its own failures and denies the commands it scans when it cannot scan them.
-# Everywhere: owner-only, worker-tree, destructive-git, task-files, source-edit, credentials, and too-complex (a
+# Everywhere: owner-only, crew-scripts, worker-tree, destructive-git, task-files, source-edit, credentials, and too-complex (a
 # command nesting more payloads than the normaliser reads); a deny rule matches the command's prefix and misses
 # `git -C <tree>`, the cwd and a write's target, which these parse. Demoted (`DEMOTED`): they run only where the
 # harness's manifest declares no deny rule that holds in this mode (`deny_rules` false in the event); elsewhere its
@@ -59,7 +59,7 @@ rule_owner_only() {
       case "$word" in --acc*) accept=1 ;; -*) ;; *) [ -n "$sub" ] || sub=$word ;; esac
     done
     if [ "$tool" = 1 ] && [ "$sub" = restore-status ] && [ "$accept" = 1 ]; then
-      deny "Owner only: crew-task.py restore-status --accept records a Status written outside the gates as the task's own; the owner runs it in their own terminal. Run restore-status without --accept to write the recorded status back."
+      deny "Owner only: crew-task.py restore-status --accept records a Status written outside the gates as the task's own; the owner runs it in their own terminal."
     fi
   done
 }
@@ -286,8 +286,33 @@ rule_credentials() {
   [ "$rc" = 0 ] || return 1
 }
 
+# The command a segment runs, behind any runner, its options, assignments and durations: an el-capitan launcher under
+# ~/.agent/bin (any spelling of HOME, relative to the segment's directory, or found on PATH) or `-m crew.` is denied;
+# an agent calls the MCP tools instead. The launchers marked `agent_shell` in tools.json stay open (install's list
+# beside this lib, else the checkout's catalog).
+rule_crew_scripts() {
+  case "$cmd" in *crew-* | *crew.*) ;; *) return 0 ;; esac
+  local i=0 j word path open
+  open=$(cat "$HOOK_LIB/agent-shell.txt" 2>/dev/null || jq -er '.tools[] | select(.agent_shell) | .name' "$HOOK_LIB/../../../src/crew/tools.json")
+  while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
+    hook_seg "$i"
+    i=$((i + 1))
+    j=0
+    while [ "$j" -lt "${#SEG_WORDS[@]}" ]; do
+      word=${SEG_WORDS[$j]}
+      j=$((j + 1))
+      case "$word" in -m) case "${SEG_WORDS[$j]:-}" in crew.*) deny "Blocked: -m ${SEG_WORDS[$j]} is el-capitan's code; use the crew_* tool of the MCP servers." ;; esac ;; esac
+      case "${word##*/}" in python* | bash | sh | zsh | env | exec | nohup | timeout | uv | run | xargs | -* | *=* | [0-9]*) continue ;; esac
+      break
+    done
+    case "$word" in /* | '~'/* | '$'*) path=$word ;; */*) path=$SEG_DIR/${word#./} ;; *) path=$(command -v -- "$word" 2>/dev/null || true) ;; esac
+    case "$path" in */.agent/bin/crew-*) ;; *) continue ;; esac
+    grep -qxF -- "${word##*/}" <<<"$open" || deny "Blocked: ${word##*/} is an el-capitan script; use the crew_* tool of the MCP servers."
+  done
+}
+
 # Run rule $1 in its own subshell unless its off switch is set ($2: the switch's suffix); deny on its objection.
-# A rule that fails is skipped with one stderr line, except credentials, which only fails on a command it scans.
+# A rule that fails is skipped with one stderr line, except credentials and crew-scripts, which fail closed.
 # A rule's own stderr is discarded; a line it means to show goes to fd 3. The substitution stands alone, not in an
 # `||` list: bash 5.2 ignores `set -e` inside a substitution there, so errexit would hold on one platform only.
 rule() {
@@ -298,6 +323,7 @@ rule() {
   HOOK_NAME=$1
   [ -z "$out" ] || hook_deny "$out"
   [ "$rc" = 0 ] || [ "$1" != credentials ] || hook_deny "Blocked: the secret scan failed (exit $rc), so this commit or push was not checked."
+  [ "$rc" = 0 ] || [ "$1" != crew-scripts ] || hook_deny "Blocked: the crew-scripts check failed (exit $rc), so this command was not checked."
   [ "$rc" = 0 ] || printf '%s: rule %s failed (exit %s); skipped\n' shell "$1" "$rc" >&2
 }
 
@@ -306,6 +332,7 @@ hook_segments "$cmd"
 [ -z "$HOOK_UNPARSED" ] || hook_deny "Blocked: the guard could not parse this command $HOOK_UNPARSED."
 [ "$HOOK_OVERFLOW" = 0 ] || hook_deny "Blocked: command too complex for the guard (more than $HOOK_MAX_PAYLOADS nested commands to check). Split it into smaller commands."
 rule owner-only OWNER_ONLY
+rule crew-scripts CREW_SCRIPTS
 rule worker-tree WORKER_TREE
 rule destructive-git DESTRUCTIVE_GIT
 rule task-files TASK_FILES

@@ -1,0 +1,41 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-8.4.2, pluggy-1.7.0
+rootdir: /Users/ccrespo/Documents/dev/worktrees/el-capitan-tools
+configfile: pytest.ini
+testpaths: evals/tools, evals/reviewer
+plugins: textual-snapshot-1.1.0, xdist-3.8.0, platformdirs-4.14.9, timeout-2.4.0, syrupy-4.8.0, anyio-4.16.0
+timeout: 60.0s
+timeout method: signal
+timeout func_only: False
+created: 18/18 workers
+18 workers [900 items]
+
+........................................................................ [  8%]
+........................................................................ [ 16%]
+........................................................................ [ 24%]
+........................................................................ [ 32%]
+........................................................................ [ 40%]
+........................................................................ [ 48%]
+........................................................................ [ 56%]
+........................................................................ [ 64%]
+........................................................................ [ 72%]
+........................................................................ [ 80%]
+........................................................................ [ 88%]
+........................................................................ [ 96%]
+....................................                                     [100%]
+=============================== warnings summary ===============================
+evals/tools/test_evals.py::test_rows_trim_the_shared_prefix_drop_duplicates_and_keep_a_missing_score
+evals/tools/test_evals.py::test_rows_trim_the_shared_prefix_drop_duplicates_and_keep_a_missing_score
+evals/tools/test_evals.py::test_pairing_keeps_only_examples_both_commits_scored
+  /Users/ccrespo/Documents/dev/worktrees/el-capitan-tools/src/crew/scripts/evals/evals_report.py:29: DeprecationWarning: os.path.commonprefix() is deprecated. Use os.path.commonpath() for longest path prefix.
+    prefix = os.path.commonprefix(values)
+
+evals/tools/test_review_cost_metric.py: 6 warnings
+evals/tools/test_review_report_gate.py: 2 warnings
+evals/tools/test_prepare.py: 2 warnings
+evals/reviewer/test_review_findings.py: 8 warnings
+  /Users/ccrespo/Documents/dev/worktrees/el-capitan-tools/src/crew/core/review/review_records.py:86: DeprecationWarning: os.path.commonprefix() is deprecated. Use os.path.commonpath() for longest path prefix.
+    return len(os.path.commonprefix(texts)) if len(texts) >= 2 else 0
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+====================== 900 passed, 21 warnings in 59.86s =======================

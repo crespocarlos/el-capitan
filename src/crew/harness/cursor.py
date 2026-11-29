@@ -20,6 +20,16 @@ FIELDS = ("command", "file_path", "path", "target_file", "content", "old_string"
 USAGE = {"input": "input_tokens", "output": "output_tokens", "cache_read": "cache_read_tokens", "cache_write": "cache_write_tokens"}
 STATS = {"duration_ms": "duration_ms", "tool_calls": "tool_call_count", "messages": "message_count"}
 FOLLOWS_UP = ("stop", "subagentStop")
+# The app's plugin loader logs `userLocal=false` when local plugins are off (an Enterprise admin setting).
+PLUGIN_LOGS = ("Library/Application Support/Cursor/logs", ".config/Cursor/logs")
+LOCAL_OFF = "userLocal=false"
+
+
+def local_plugins_off(home: Path) -> bool:
+    """Whether the newest Cursor session log says the app is not loading local plugins."""
+    logs = [log for base in PLUGIN_LOGS for log in (home / base).glob("*/window*/exthost/*/Cursor Structured Logs.log")]
+    newest = max(logs, key=lambda log: log.stat().st_mtime, default=None)
+    return bool(newest) and LOCAL_OFF in newest.read_text(encoding="utf-8", errors="replace")
 
 
 def tool_of(native: str, payload: dict) -> str:
@@ -122,5 +132,5 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
         ".cursor/mcp.json": ("servers", adapters.crew_servers(home)),
     }
     found.update({f"{PLUGIN}/rules/{rule.name}": ("link", str(rule)) for rule in adapters.rules(checkout)})
-    found.update(adapters.agent_entries(checkout, home, f"{PLUGIN}/agents"))
+    found.update(adapters.agent_entries(checkout, home, f"{PLUGIN}/agents", preloads=False))
     return found

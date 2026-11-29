@@ -1,8 +1,7 @@
 """The hunk artifacts of a review: `hunks.json`, `hunks.md`, `hunks.index.md` and `package.diff`.
 
 `check_diff` refuses an empty or non-unified diff and one with no hunk; `write_hunks` writes the four files.
-`crew-review-hunks.py` and `prepare` both write through here, so the artifacts have one shape. Parsing:
-`review_parse`.
+`prepare` writes through here. Parsing: `review_parse`.
 """
 
 from __future__ import annotations

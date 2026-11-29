@@ -27,7 +27,9 @@ from harness_hook import run as hook
 
 from crew.core.replies import KINDS as REPLY_KINDS
 from crew.core.replies import ReplyError, kind_of, parse
+from crew.core.review.review_render import saved_persona
 from crew.core.task.task_progress import metric, read_entries
+from crew.lib.reply_marker import write_expect
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"
@@ -78,9 +80,7 @@ def metrics(task: Path, event: str) -> list[dict]:
 
 def marker(directory: Path, name: str, home: Path) -> str:
     directory.mkdir(parents=True, exist_ok=True)
-    done = cli(FINDINGS, "expect", "--review-dir", str(directory), "--persona", name, env={"HOME": str(home)})
-    assert done.returncode == 0, done.stderr
-    return done.stdout.strip()
+    return write_expect(directory, saved_persona(name))
 
 
 def cursor_lines(prompt: str, replies: list[str]) -> list[str]:

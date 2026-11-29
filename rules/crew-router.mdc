@@ -1,59 +1,47 @@
 ---
-description: "el-capitan router — routes crew triggers to the right skill or agent."
+description: "el-capitan router — routes crew triggers to the right skill, agent or tool."
 alwaysApply: true
 ---
 
 # el-capitan
 
-Route `crew <command>` triggers to the right crew member. If the message doesn't start with `crew`,
-respond normally — no routing.
+A message that starts with `crew` is a command; anything else gets an ordinary answer. Each workflow
+is a skill: invoke it by name with the Skill tool (its description names its trigger), never by
+reading its file. A skill or agent outside this table is an add-on: route to it by its description.
 
-Never search for a crew member: invoke a skill by name, dispatch an agent by its type. Tools are in
-`~/.agent/bin/`, task state in `~/.agent/tasks/<uuid>/` (resolve with `crew-tool.py task-context`).
-
-Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
+**Tools only.** Crew steps are the `crew_*` tools of the `crew` (read) and `crew-ops` (write) MCP
+servers, called with named arguments, `root` the workspace checkout (a worker: its `WORK_DIR`); no
+agent runs a crew script. When the crew tools are missing
+or refuse as stale, stop and name the cause: restart the crew servers, or run `crew doctor` from a
+terminal. Offer no script or manual fallback.
 
 ## Routing table
 
 | Trigger | Crew member |
 |---|---|
 | `crew spec` issue/URL/description | crew-specwriter |
-| `crew implement` | crew-implement → @crew-builder |
+| `crew implement` | crew-implement → crew-builder |
 | `crew commit` | crew-commit (respond workflow) |
-| `crew open pr` | crew-open-pr → `crew-task.py ship` |
+| `crew open pr` | crew-open-pr |
 | `crew review address` | crew-address-review skill — not crew-reviewer |
 | `crew review` [PR #X \| spec \| idea \| changes \| (self)] | crew-reviewer — `changes`: staged; `idea`: proposal |
-| `crew pr` view\|diff\|repo\|issue | `~/.agent/bin/crew-pr-actions.py`; writes stay `gh` |
-| `crew resolve PR` #X or URL | crew-pr-resolver |
+| `crew pr` view\|diff\|repo\|issue | `crew_pr_read`; writes stay `gh` |
+| `crew resolve PR` #X or URL | crew-resolve → crew-pr-resolver |
 | `crew log` | crew-log |
-| `crew memory` add text\|seed\|consolidate\|journal | crew-memory skill |
+| `crew memory` add text\|seed\|consolidate | crew-memory skill |
 | `crew create issue` description | crew-create-issue |
 | `crew evals` | crew-evals skill |
 | `crew e2e` [PR\|status\|setup] | crew-e2e skill |
 | `crew handoff` [resume] | crew-handoff skill |
-| `crew ls` [--all] [--repo R] [--status S] | `~/.agent/bin/crew-ls.py --md [flags]`; `--json` adds issue, PRs, progress, activity |
-| `crew report` [--since 30d] [--repo R] | `~/.agent/bin/crew-ls.py --report [flags]` |
-| `crew doctor` | `~/.agent/bin/crew-doctor.py` |
-| `crew gc` [--apply] | `~/.agent/bin/crew-task.py gc [--apply]`; dry run by default |
-| `crew help` | `~/.agent/bin/crew-lint.py --commands`; print its table |
+| `crew ls` [all] [repo R] [status S] | `crew_task_list`, shown as a table |
+| `crew report` [since 30d] [repo R] | `crew_task_stats` |
+| `crew doctor` | owner's terminal only: `crew-doctor`; it checks the crew servers themselves |
+| `crew gc` [--apply] | owner's terminal only: `crew-task` gc [--apply]; retention deletes task state |
+| `crew help` | print this routing table (`crew-lint` generates it) |
 | `crew idp` | crew-idp skill (quarterly, not a stage) |
 
-**This table is authoritative**: no judgment-call overrides.
-
-## Dispatch
-
-`crew spec` and `crew review` are skills the main session runs, since each dispatches personas. Everything else runs inline too, except two background workers: `crew implement` →
-`crew-builder`; `crew resolve PR` → read-only `crew-pr-resolver`, given the worktree
-`crew-worktree.py <branch>` prints; on its plan (its final message), read `crew-pr-resolver.md` from
-Step 6 and `references/acting-on-threads.md`; follow them. Both dispatches follow the reliability
-rules in `~/.cursor/skills/crew-implement/references/worker-dispatch.md`.
-
-## Add-ons
-
-Skills and agents under `~/.cursor/` that are regular files rather than symlinks are add-ons. Route to
-one by matching the user's trigger to its `description` frontmatter, which names the trigger rather
-than the implementation — an agent described as "Deploy the current branch to staging" is `crew
-deploy`.
+**This table is authoritative**: no judgment-call overrides. A terminal command is never run by an
+agent: name it, and the README's command it maps to, for the owner.
 
 ## Invariants
 

@@ -2,6 +2,8 @@
 name: reviewer-layers
 description: "Layer-map pre-pass for crew-reviewer: orders a PR or diff into readable layers and writes layers.json. Dispatched by crew-reviewer before personas — do not invoke directly, and it reports no findings."
 access: readonly
+skills:
+  - crew-lookups
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 8
@@ -14,7 +16,7 @@ group those hunks into layers a reviewer can read in order, and to write one JSO
 The whole point is coverage. Every hunk id appears in exactly one layer. A hunk you leave out is a
 part of the diff nobody was told to read, and `review-dispatch` refuses the map.
 
-Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
+Look up code and product facts as the `crew-lookups` skill says.
 
 ## How to build layers
 

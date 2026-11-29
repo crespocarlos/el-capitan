@@ -73,7 +73,7 @@ def pr_ref(task: Path) -> tuple[str, str, str] | None:
 
 
 def read_pr_actions(arguments: list[str]) -> tuple[int, str]:
-    """One `crew-pr-actions.py` read (`view` or `repo` argv), in process; a missing gh or a timeout fails."""
+    """One `pr-read` read (`view` or `repo` argv), in process; a missing gh or a timeout fails."""
     parser = argparse.ArgumentParser(add_help=False)
     commands = parser.add_subparsers(dest="command", required=True)
     for command in ("view", "repo"):

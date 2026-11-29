@@ -28,6 +28,7 @@ skipped with one stderr line; credentials instead denies the commands it scans. 
 | Rule | Guard | Where | What it refuses |
 |---|---|---|---|
 | `owner-only` | shell | everywhere | `crew-task.py restore-status ... --acc*` from any agent shell; `task_gates.restore_status` also refuses `--accept` in code unless stdin is a terminal, and `crew-task.py` accepts no abbreviation of it |
+| `crew-scripts` | shell | everywhere | an agent running a `~/.agent/bin/crew-*.py` launcher, by any spelling of HOME, behind an interpreter, a wrapper or `sh -c`: it calls the `crew_*` MCP tools instead; fails closed. The Kibana skills' owner commands (`crew-evals-*`, `crew-nightshift-e2e`) are exempt until they have verbs; hooks never pass through an agent's shell |
 | `worker-tree` | shell | everywhere | `git checkout`, `switch`, `restore`, `reset --hard` in a tree with a fresh `.crew-worker.lock` (6 hours); the builder is exempt through `CREW_WORKER_TASK` |
 | `credentials` | shell | everywhere | a secret (gitleaks) in what `git commit` records, or in every branch's and tag's commits on no remote for `git push` and `gh pr create`; without gitleaks, or when gitleaks fails, only those commands are denied; a commit whose git index cannot be read is not scanned (one stderr line), and the push scan still runs ("run install.sh"), and `crew doctor` fails |
 | `too-complex` | shell | everywhere | a command nesting more payloads than the normaliser reads |

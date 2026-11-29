@@ -1,0 +1,43 @@
+---
+name: crew-resolve
+description: "Only when the message starts with 'crew resolve PR <#X or URL>': resolve a PR's unresolved review comments: a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
+---
+
+**Workflow**: respond | **Stage**: address-pr → commit → push → reply
+
+# Resolve PR comments
+
+Two parts, one approval gate: a background `crew-pr-resolver` analysis returns the plan, then this
+session asks once and acts; `git` runs only for the approved commit and push.
+
+## Step 1: The worktree and the dispatch
+
+Read the PR's head branch with `crew_pr_read(kind="view", repo=OWNER/REPO, pr=N, fields="branch")`,
+then `crew_task_worktree(root, branch=<it>)`, which returns the PR worktree, reusing or creating it. Launch
+`crew-pr-resolver` as a background subagent, as the `crew-dispatch` skill says, with the worktree
+path, `OWNER/REPO` and the PR number in the prompt. Wait for its completion notice.
+
+## Step 2: Show the plan and ask once
+
+Its final message is the plan: show it unchanged. A reply without the plan table counts as no report
+(the `crew-dispatch` retry). Surface threads needing input separately, then ask the run's only
+question:
+
+**"Apply the plan? (1) apply the edits, push, and reply to every thread / (2) apply the edits only /
+(3) choose: name the edit and thread numbers. Add `+ journal` to store the journal draft."**
+
+Option 1 is the only blanket authorization of the push. Option 2 applies and verifies the edits, posts
+nothing, and the handoff names the commit, push and replies as still owed. Under option 3 the chosen
+edits are pushed before any chosen reply posts, and a chosen thread tied to an unchosen edit gets no
+reply: there is no change to describe. Without `+ journal` the draft is not stored.
+
+## Step 3: Act on the answer
+
+Only after the user responds: follow [acting on threads](references/acting-on-threads.md) for the
+edit, verify, commit, push, reply, resolve and journal mechanics, acting on the plan's `crew-reply`
+block. With edits approved, no reply or resolution happens before the commit is pushed; with none,
+replies go out directly. Every reply follows the `voice` skill. An `Ask` or `Decide` thread gets the
+reply alone and stays open, never resolved. An unsettled thread's named probe runs here, with the
+user's approval, as the `crew-probing` skill says.
+
+> Next: run `crew review` to check the pushed fixes.
