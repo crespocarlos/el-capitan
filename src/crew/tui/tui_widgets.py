@@ -1,5 +1,5 @@
-"""The app's pieces: a row as markup (links, glyph colours, the pending mark), the status dialog, the lines screen (the
-command log, cost) and the runner of a confirmed `crew-task.py` move."""
+"""The app's pieces: a row as markup (links, glyph colours, the pending mark), the table whose PR, issue, branch and
+path cells take a click, the status dialog, the lines screen (the command log, cost) and the move runner."""
 
 from __future__ import annotations
 
@@ -14,8 +14,9 @@ from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
+from textual.message import Message
 from textual.screen import ModalScreen
-from textual.widgets import Input, OptionList, Static
+from textual.widgets import DataTable, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from crew.tui.tui_github import CI, DRAFT, ISSUES, STATES
@@ -58,12 +59,59 @@ def cells(view: View, index: int, pending: bool = False, palette: dict[str, str]
     """One row as markup: linked cells as `[link=…]` (the URLs, from `GITHUB_PR_URL` and `ISSUE_URL`, hold no
     bracket), every cell escaped and coloured, `PENDING` before STATE."""
     links = view.links[index] if index < len(view.links) else {}
-    palette = palette or {}
+    palette, under = palette or {}, row_targets(view, index)
     found = [
         f"[link={links[key]}]{coloured(cell, palette)}[/link]" if key in links else coloured(cell, palette)
         for key, cell in zip(view.header, view.rows[index], strict=True)
     ]
+    found = [f"[underline]{cell}[/underline]" if key in under else cell for key, cell in zip(view.header, found, strict=True)]
     return [PENDING + found[0], *found[1:]] if pending else found
+
+
+def row_targets(view: View, index: int) -> dict[str, tuple[str, str]]:
+    """What a click on each cell of one row does, by column: `("open", url)` for a linked PR or issue, `("copy", text)`
+    for a branch or path; such a cell is drawn underlined."""
+    found = {column: ("copy", text) for column, text in view.copies[index].items() if column in view.header}
+    return found | {column: ("open", url) for column, url in view.links[index].items() if column in ("PR", "ISSUE")}
+
+
+def targets(view: View) -> dict[tuple[str, str], tuple[str, str]]:
+    """`row_targets` of every row, by (row key, column)."""
+    return {(key, column): found for index, key in enumerate(view.keys) for column, found in row_targets(view, index).items()}
+
+
+class Table(DataTable):
+    """The tasks table: a click on a cell in `clicks` (drawn underlined) posts `Clicked` instead of selecting the row."""
+
+    HELP = (
+        "**Mouse:** click an underlined cell: a PR or issue opens (as `o`/`O`; a cell with several PRs opens the newest),"
+        " a branch or path is copied (a cell with several branches copies them all)."
+    )
+
+    def __init__(self, **kwargs: object) -> None:
+        super().__init__(**kwargs)  # type: ignore[arg-type]
+        self.clicks: dict[tuple[str, str], tuple[str, str]] = {}  # `targets` of the view drawn
+
+    class Clicked(Message):
+        def __init__(self, action: str, text: str) -> None:
+            super().__init__()
+            self.action, self.text = action, text
+
+    def target(self, row: int, column: int) -> tuple[str, str] | None:
+        if row < 0 or column < 0 or row >= self.row_count or column >= len(self.columns):
+            return None
+        return self.clicks.get((str(self.ordered_rows[row].key.value), str(self.ordered_columns[column].key.value)))
+
+    def on_click(self, event: events.Click) -> None:
+        """A click on a target cell posts `Clicked` and skips DataTable's own click handling; any other click keeps it."""
+        meta = event.style.meta
+        found = self.target(meta.get("row", -1), meta.get("column", -1))
+        if found is None:
+            return
+        event.prevent_default()
+        event.stop()
+        self.move_cursor(row=meta["row"])
+        self.post_message(Table.Clicked(*found))
 
 
 class Status(ModalScreen):
