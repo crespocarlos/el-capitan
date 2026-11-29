@@ -12,7 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from crew.harness import adapters
-from crew.lib.files import atomic_write
+from crew.lib.files import REAL, Writes
 
 ID = "cursor"
 HOOKS = ".cursor/hooks.json"
@@ -159,16 +159,16 @@ def merged(path: Path, rendered: dict, remove: bool = False) -> dict:
     return data
 
 
-def merge_hooks(path: Path, rendered: dict, remove: bool = False, created: bool = False) -> bool:
+def merge_hooks(path: Path, rendered: dict, remove: bool = False, created: bool = False, fs: Writes = REAL) -> bool:
     """Write `merged`, through the link when the file is a symlink (dotfiles); True when the file changed. A file left
     with an empty `hooks` goes only when install `created` it and it is no link."""
     if our_hooks(path) == ({} if remove else rendered["hooks"]) and (remove or path.is_file()):
         return False
     data = merged(path, rendered, remove)
     if data == {"version": rendered["version"], "hooks": {}} and created and not path.is_symlink():
-        path.unlink()
+        fs.unlink(path)
     else:
-        atomic_write(path.resolve(), json.dumps(data, indent=2) + "\n")
+        fs.write(path.resolve(), json.dumps(data, indent=2) + "\n")
     return True
 
 

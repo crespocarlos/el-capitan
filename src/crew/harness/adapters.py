@@ -41,7 +41,18 @@ OWNER_ONLY = ("crew_pr_thread", "crew_task_ship")  # crew-ops tools no harness a
 
 
 def manifest(harness: str) -> dict:
-    return json.loads((HERE / f"{harness}.json").read_text(encoding="utf-8"))
+    """`<harness>.json`; ValueError when its `tested` (the one record of the last live run) is malformed. A harness is
+    verified when `tested.version` names a version, with the date in `tested.on`; `live` is only a free-text note."""
+    path = HERE / f"{harness}.json"
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    tested = spec.get("tested")
+    command = tested.get("command") if isinstance(tested, dict) else None
+    if not (isinstance(command, list) and command and all(isinstance(part, str) for part in command)):
+        raise ValueError(f"{path}: `tested` needs `command`, the argv that prints the installed version")
+    version = tested.get("version", False)  # absent is malformed; null is never tested live
+    if not (version is None or (isinstance(version, str) and isinstance(tested.get("on"), str))):
+        raise ValueError(f"{path}: `tested.version` is null or a version, with the date of that live run in `tested.on`")
+    return spec
 
 
 def adapter(harness: str) -> ModuleType:

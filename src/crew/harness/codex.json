@@ -1,7 +1,8 @@
 {
   "id": "codex",
   "name": "Codex",
-  "live": "unverified: built from the Codex docs only (Claude-shaped hooks, TOML agents, Starlark prefix rules)",
+  "live": "built from the Codex docs only (Claude-shaped hooks, TOML agents, Starlark prefix rules)",
+  "tested": {"version": null, "command": ["codex", "--version"]},
   "paths": [".codex/", ".agents/skills/"],
   "events": {
     "session_start": {"native": "SessionStart"},

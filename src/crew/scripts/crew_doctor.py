@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install health on one screen: links, hooks, blocks, auto-memory, rendered agents, tools and gh, state, MCP servers.
+"""Install health on one screen: links, hooks, blocks, auto-memory, agents, tools, gh, harnesses, state, MCP servers.
 
 Read only. Exit 0 healthy, 1 at least one problem (each `FAIL` line names its fix; a `WARN` is not one).
 The checks are `doctor_checks.py` and `doctor_mcp.py`; the size limits and MCP server names are the `doctor`
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
 from crew.scripts.maintenance.doctor_checks import ROOT, Line, check_auto_memory, check_blocks, check_harness_files, check_hooks, check_links
-from crew.scripts.maintenance.doctor_env import check_environment, check_state, check_tools
+from crew.scripts.maintenance.doctor_env import check_environment, check_harnesses, check_state, check_tools
 from crew.scripts.maintenance.doctor_mcp import check_crew_servers, check_mcp
 
 
@@ -42,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_auto_memory(home),
         *check_environment(home),
         *check_tools(sign_in=not args.offline),
+        *check_harnesses(),
         *check_state(places, limits),
         *check_mcp(home, mcp, Path.cwd(), dict(os.environ)),
         *check_crew_servers(home, dict(os.environ)),
