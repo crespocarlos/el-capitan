@@ -416,24 +416,31 @@ def test_idle_notification_is_quiet(label: str, extra: dict, ago: int | None, ca
 
 
 @pytest.mark.parametrize("event", ["pre_shell", "pre_write", "post_shell", "subagent_stop", "stop", "session_start"])
-def test_cursors_copy_of_a_claude_registration_does_nothing_beside_the_plugin(event: str, world: tuple) -> None:
-    """Cursor also runs the Claude-format registrations: while the plugin's hooks are installed, that copy
-    (`cursor_version` in the payload) answers nothing and changes nothing; without them it is judged."""
+def test_cursors_copy_of_a_claude_registration_does_nothing_beside_cursors_own(event: str, world: tuple) -> None:
+    """Cursor also runs the Claude-format registrations: while ~/.cursor/hooks.json registers el-capitan's hooks, that
+    copy (`cursor_version` in the payload) answers nothing and changes nothing; without them it is judged, even beside
+    a retired plugin's hooks file, which Cursor may not load."""
     env, places, _ = world
     native, payload = fixture_for("claude-code", event)
     spec = str(places["tasks"] / "DDD-status" / "SPEC.md")
     values = {"command": "git reset --hard", "cwd": str(places["clean"]), "tool": "Write", "fields": {"file_path": spec}}
     copy = {**fill(payload, values), "cursor_version": "2.1.0"}
-    plugin = places["home"] / cursor.PLUGIN / "hooks" / "hooks.json"
-    plugin.parent.mkdir(parents=True, exist_ok=True)
-    plugin.write_text("{}", encoding="utf-8")
+    hooks = places["home"] / cursor.HOOKS
+    hooks.parent.mkdir(parents=True, exist_ok=True)
+    hooks.write_text(json.dumps(cursor.hooks(ROOT)), encoding="utf-8")
     try:
         done = hook("claude-code", native, copy, env, places["clean"])
     finally:
-        plugin.unlink()
+        hooks.unlink()
     assert (done.returncode, done.stdout, done.stderr) == (0, "", ""), done
     if event == "pre_shell":
-        judged = hook("claude-code", native, copy, env, places["clean"])
+        plugin = places["home"] / cursor.RETIRED_PLUGIN / "hooks" / "hooks.json"
+        plugin.parent.mkdir(parents=True, exist_ok=True)
+        plugin.write_text(json.dumps(cursor.hooks(ROOT)), encoding="utf-8")
+        try:
+            judged = hook("claude-code", native, copy, env, places["clean"])
+        finally:
+            plugin.unlink()
         assert judged.returncode == 2 and "EL_CAPITAN_GUARD_DESTRUCTIVE_GIT" in judged.stderr, judged
 
 
@@ -517,7 +524,7 @@ def registered(harness: str, home: Path) -> list[dict]:
         hooks = json.loads(rendered[".codex/hooks.json"][1])["hooks"]
     else:
         hooks = {event: [{"matcher": e.get("matcher"), "hooks": [e]} for e in entries]
-                 for event, entries in json.loads(cursor.render(ROOT, home)[f"{cursor.PLUGIN}/hooks/hooks.json"][1])["hooks"].items()}
+                 for event, entries in json.loads(cursor.render(ROOT, home)[cursor.HOOKS][1])["hooks"].items()}
     return [{"event": event, "matcher": entry.get("matcher"), "command": hook["command"], "closed": hook.get("failClosed") is True, "timeout": hook["timeout"]}
             for event, entries in hooks.items() for entry in entries for hook in entry["hooks"]]
 
@@ -529,7 +536,7 @@ def test_each_rule_is_registered_once_with_its_fail_mode_and_timeout(harness: st
     rule's timeout; no other registration exists."""
     spec, rules = adapters.manifest(harness), adapters.contract(HOOKS)["rules"]
     found = registered(harness, tmp)
-    own = "cursor" if harness == "cursor-cli" else harness  # the CLI loads the cursor plugin
+    own = "cursor" if harness == "cursor-cli" else harness  # the CLI reads the cursor adapter's hooks file
     natives = {native for event in spec["events"].values() for native in adapters.natives(event)}
     assert sorted(entry["event"] for entry in found) == sorted(natives), found
     for entry in found:
@@ -546,21 +553,20 @@ def test_each_rendered_path_is_one_its_manifest_declares(harness: str, tmp: Path
     assert not stray, stray
 
 
-def test_the_cursor_cli_shares_the_cursor_plugin(tmp: Path) -> None:
-    """The CLI loads the local plugin: its manifest maps the same native events, and its own render is the deny tokens."""
+def test_the_cursor_cli_shares_the_cursor_adapters_files(tmp: Path) -> None:
+    """The CLI reads ~/.cursor/hooks.json: its manifest maps the same native events, and its own render is the deny
+    tokens."""
     assert adapters.manifest("cursor-cli")["events"] == adapters.manifest("cursor")["events"]
     assert list(adapters.adapter("cursor-cli").render(ROOT, tmp)) == [".cursor/cli-config.json"]
 
 
 def test_each_always_on_rule_is_delivered(tmp: Path) -> None:
-    """Claude Code imports each always-on rule from a file its adapter renders; the plugin carries each with
-    `alwaysApply: true`; Codex declares its fallback."""
+    """Claude Code imports each always-on rule from a file its adapter renders; Cursor's session start carries the
+    copy install writes (test_a_cursor_session_starts_with_the_always_on_rules); Codex declares its fallback."""
     on = adapters.always_on(ROOT)
     blocks = (ROOT / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
     rendered = claude_code.render(ROOT, tmp)
     assert on and all(f"@~/.claude/el-capitan/{stem}.md" in blocks and f".claude/el-capitan/{stem}.md" in rendered for stem in on), on
-    plugin = cursor.render(ROOT, tmp)
-    assert all(f"{cursor.PLUGIN}/rules/{stem}.mdc" in plugin for stem in on)
     assert adapters.manifest("codex")["always_on"].get("fallback")
 
 
@@ -569,11 +575,11 @@ def test_access_classes_are_mapped(tmp: Path) -> None:
     orchestrators are skills, so no Task offers them."""
     kinds = {agent.stem: adapters.access(agent) for agent in adapters.agents(ROOT)}
     assert set(kinds.values()) == set(adapters.ACCESS), kinds
-    rendered, claude, plugin = codex.render(ROOT, tmp), claude_code.render(ROOT, tmp), cursor.render(ROOT, tmp)
+    rendered, claude, cursors = codex.render(ROOT, tmp), claude_code.render(ROOT, tmp), cursor.render(ROOT, tmp)
     sandbox = adapters.manifest("codex")["sandbox"]
     for name, kind in kinds.items():
         toml = rendered.get(f".codex/agents/{name}.toml")
-        assert f".claude/agents/{name}.md" in claude and f"{cursor.PLUGIN}/agents/{name}.md" in plugin and toml, (name, kind)
+        assert f".claude/agents/{name}.md" in claude and f"{cursor.AGENTS}/{name}.md" in cursors and toml, (name, kind)
         assert f'sandbox_mode = "{sandbox[kind]}"' in toml[1], (name, kind)
     assert ".claude/skills/crew-reviewer" in claude and ".agents/skills/crew-specwriter" in rendered
     assert 'prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden")' in rendered[".codex/rules/el-capitan.rules"][1]
@@ -608,6 +614,68 @@ def test_doctor_compares_the_installed_files_with_render(tmp: Path) -> None:
     (home / ".agent").mkdir(parents=True)
     harness_install.apply(ROOT, home)
     assert harness_install.diff(ROOT, home) == []
-    plugin_hooks = home / cursor.PLUGIN / "hooks" / "hooks.json"
-    plugin_hooks.write_text("{}", encoding="utf-8")
-    assert harness_install.diff(ROOT, home) == [f"~/{cursor.PLUGIN}/hooks/hooks.json differs from its render"]
+    (home / cursor.HOOKS).write_text("{}", encoding="utf-8")
+    assert harness_install.diff(ROOT, home) == [f"~/{cursor.HOOKS} does not register el-capitan's hooks as rendered"]
+
+
+def test_cursor_hooks_merge_beside_the_users_and_retire_the_plugin(tmp: Path) -> None:
+    """Install adds el-capitan's hooks to the user's ~/.cursor/hooks.json, keeping their own entries, removes the plugin
+    an earlier install recorded and the agent links into it; a second install changes nothing; uninstall leaves the
+    user's file as it was."""
+    home = tmp / "home"
+    (home / ".agent").mkdir(parents=True)
+    mine = {"version": 1, "hooks": {"stop": [{"command": "bash mine.sh"}]}}
+    hooks, agent = home / cursor.HOOKS, home / cursor.AGENTS / "reviewer-adversarial.md"
+    hooks.parent.mkdir(parents=True)
+    hooks.write_text(json.dumps(mine, indent=2) + "\n", encoding="utf-8")
+    old = home / cursor.RETIRED_PLUGIN / "agents" / agent.name
+    old.parent.mkdir(parents=True)
+    old.write_text("old", encoding="utf-8")
+    agent.parent.mkdir(parents=True)
+    agent.symlink_to(old)
+    (home / ".agent" / "install-manifest.json").write_text(json.dumps({"version": 1, "rendered": [f"{cursor.RETIRED_PLUGIN}/agents/{agent.name}"]}))
+    harness_install.apply(ROOT, home)
+    data = json.loads(hooks.read_text(encoding="utf-8"))
+    assert data["hooks"]["stop"][0] == mine["hooks"]["stop"][0] and cursor.our_hooks(hooks) == cursor.hooks(ROOT)["hooks"]
+    assert not (home / cursor.RETIRED_PLUGIN).parent.exists() and agent.is_file() and not agent.is_symlink()
+    before = hooks.read_text(encoding="utf-8")
+    harness_install.apply(ROOT, home)
+    assert hooks.read_text(encoding="utf-8") == before and harness_install.diff(ROOT, home) == []
+    assert cursor.merge_hooks(hooks, cursor.hooks(ROOT), remove=True)
+    assert json.loads(hooks.read_text(encoding="utf-8")) == mine
+
+
+@pytest.mark.parametrize("text", ["not json", "[]", '{"hooks": []}', '{"version": 1, "hooks": {"stop": "mine"}}'])
+def test_an_unusable_cursor_hooks_file_is_left_with_a_warning(text: str, tmp: Path) -> None:
+    """A ~/.cursor/hooks.json install cannot merge into is left byte for byte, with one warning; the rest installs and is
+    recorded."""
+    home = tmp / "home"
+    (home / ".agent").mkdir(parents=True)
+    hooks = home / cursor.HOOKS
+    hooks.parent.mkdir(parents=True)
+    hooks.write_text(text, encoding="utf-8")
+    lines = harness_install.apply(ROOT, home)
+    assert hooks.read_text(encoding="utf-8") == text and sum("WARNING: ~/.cursor/hooks.json" in line for line in lines) == 1, lines
+    assert f"{cursor.AGENTS}/reviewer-adversarial.md" in json.loads((home / ".agent" / "install-manifest.json").read_text())["rendered"]
+
+
+SPELLINGS = ['"$HOME/.agent/bin/crew-hook.py" cursor stop', "${HOME}/.agent/bin/crew-hook.py cursor stop", "/Users/me/.agent/bin/crew-hook.py cursor stop"]
+
+
+@pytest.mark.parametrize("command", SPELLINGS)
+def test_an_entry_is_el_capitans_by_its_launcher_however_spelled(command: str) -> None:
+    assert cursor.ours(command) and not cursor.ours("bash ~/myhooks/crew-hook.py.sh") and not cursor.ours("bash mine.sh")
+
+
+def test_a_cursor_session_starts_with_the_always_on_rules(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cursor reads no user-level rules file: install copies the always-on rules' bodies beside the hook rules, and the
+    sessionStart answer carries them ahead of the rules' context; no other event carries them."""
+    monkeypatch.setenv("HOME", str(tmp))
+    (tmp / adapters.ALWAYS_ON).parent.mkdir(parents=True)
+    (tmp / adapters.ALWAYS_ON).write_text(adapters.shared(ROOT)[adapters.ALWAYS_ON][1], encoding="utf-8")
+    context = json.loads(cursor.encode("sessionStart", {"context": "memory"})[0])["additional_context"]
+    for stem in adapters.always_on(ROOT):
+        heading = next(line for line in (ROOT / "rules" / f"{stem}.mdc").read_text(encoding="utf-8").splitlines() if line.startswith("# "))
+        assert f"<!-- {stem}.mdc -->\n{heading}" in context, stem
+    assert context.endswith("memory")
+    assert json.loads(cursor.encode("stop", {"context": "memory"})[0]) == {}
