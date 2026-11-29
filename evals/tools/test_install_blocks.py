@@ -118,18 +118,47 @@ def test_block_marker_in_prose(tmp: Path) -> None:
 
 
 def test_install_backups_keep_the_original_and_the_newest(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Install prunes a file's backups to the oldest (the pre-install original) and the newest, saying so; a
-    reinstall that would back up the newest backup's text writes none; a backup stamped in the future (clock skew)
-    still sorts before the new one."""
-    blocks, settings = load_blocks(), tmp / ".claude" / "settings.json"
-    settings.parent.mkdir()
-    for stamp in (1, 2, 3, 4, 10**11):
-        (settings.parent / f"settings.json.bak.{stamp}").write_text("original" if stamp == 1 else str(stamp))
-    newest = blocks.backup(settings, "{}")
-    left = sorted(settings.parent.glob("settings.json.bak.*"))
-    check("the original and the newest stay", len(left) == blocks.KEEP_BACKUPS and left[0].read_text() == "original" and newest in left, left)
-    check("install says what it removed", f"removed 3 older backups of {settings}" in capsys.readouterr().out)
-    check("an identical reinstall writes no backup", blocks.backup(settings, "{}") == newest and sorted(settings.parent.glob("settings.json.bak.*")) == left)
+    """Install prunes only its own epoch backups, ordered by epoch, to the oldest (the pre-install original) and the
+    newest, saying so; every other `.bak.` file stays; the new one is stamped above a future epoch (clock skew) and
+    survives; a reinstall that would back up the newest backup's text writes none."""
+    blocks = load_blocks()
+
+    def names(directory: Path) -> set[str]:
+        return {old.name for old in directory.glob("settings.json.bak.*")}
+
+    mixed = tmp / "mixed" / "settings.json"
+    mixed.parent.mkdir()
+    foreign = {f"settings.json.bak.{suffix}" for suffix in ("1", "113122", "20261122112622", "orig")}
+    for name in foreign | {f"settings.json.bak.{stamp}" for stamp in (1700000000, 1700000001, 1700000002, 1700000003)}:
+        (mixed.parent / name).write_text(name)
+    added = blocks.backup(mixed, "{}")
+    check("only epoch backups are pruned; digit and .orig foreign files stay",
+          names(mixed.parent) == foreign | {"settings.json.bak.1700000000", "settings.json.bak.1700000003", added.name},
+          names(mixed.parent))
+    check("install says what it removed", f"removed 2 older backups of {mixed}" in capsys.readouterr().out)
+    check("an identical reinstall writes no backup", blocks.backup(mixed, "{}") == added and added.name in names(mixed.parent))
+
+    shuffled = tmp / "shuffled" / "settings.json"
+    shuffled.parent.mkdir()
+    # the newest epoch has the oldest mtime, as after a copy that resets times in reverse
+    for mtime, stamp in enumerate((1700000003, 1700000002, 1700000001, 1700000000), start=1):
+        old = shuffled.parent / f"settings.json.bak.{stamp}"
+        old.write_text(str(stamp))
+        os.utime(old, (mtime, mtime))
+    added = blocks.backup(shuffled, "{}")
+    check("shuffled mtimes do not change which epoch is kept as the original",
+          names(shuffled.parent) == {"settings.json.bak.1700000000", "settings.json.bak.1700000003", added.name},
+          names(shuffled.parent))
+
+    skewed = tmp / "skewed" / "settings.json"
+    skewed.parent.mkdir()
+    for stamp in (1700000000, 1700000001, 10**10, 10**10 + 5):
+        (skewed.parent / f"settings.json.bak.{stamp}").write_text(str(stamp))
+    added = blocks.backup(skewed, "{}")
+    check("a future-skewed epoch stamps the new backup above it and the new backup survives",
+          added.name == f"settings.json.bak.{10**10 + 6}" and added.exists()
+          and names(skewed.parent) == {"settings.json.bak.1700000000", f"settings.json.bak.{10**10 + 5}", added.name},
+          names(skewed.parent))
 
 
 def command_of(rule: str) -> str | None:
