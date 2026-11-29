@@ -507,13 +507,21 @@ CAPABILITIES = ("always_on", "rules", "agents", "skills", "skills_preload", "max
 
 @pytest.mark.parametrize("harness", adapters.IDS)
 def test_every_capability_has_a_value_or_a_fallback(harness: str) -> None:
-    spec = adapters.manifest(harness)
+    spec = adapters.manifest(harness)  # raises unless `tested` records the last live run (or null)
     events = adapters.contract(HOOKS)["events"]
     missing = [event for event in events if not (spec["events"].get(event, {}).get("native") or spec["events"].get(event, {}).get("fallback"))]
     missing += [name for name in CAPABILITIES if not (spec.get(name, {}).get("value") or spec.get(name, {}).get("fallback"))]
     missing += [f"access.{kind}" for kind in adapters.ACCESS if not spec.get("access", {}).get(kind)]
     missing += [] if "*" in spec["deny"]["modes"] and spec["deny"].get("why") else ["deny"]
-    assert not missing and spec["live"], missing
+    assert not missing, missing
+
+
+@pytest.mark.parametrize("tested", [None, {"version": None}, {"version": "1.0", "command": ["x"]}])
+def test_a_manifest_without_a_well_formed_tested_does_not_load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tested: dict | None) -> None:
+    (tmp_path / "h.json").write_text(json.dumps({"id": "h"} if tested is None else {"id": "h", "tested": tested}))
+    monkeypatch.setattr(adapters, "HERE", tmp_path)
+    with pytest.raises(ValueError, match="tested"):
+        adapters.manifest("h")
 
 
 def registered(harness: str, home: Path) -> list[dict]:

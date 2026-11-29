@@ -53,7 +53,7 @@ use, and gc deletes task state. `crew help` prints these tables.
 | `crew handoff` [resume] | Save or resume working state across a context reset or a new session. |
 | `crew ls` [all] [repo R] [status S] | Task table for the current repo, or the `ls.repo` scope of `~/.agent/config.json` (`repo` all for every one, here for the current one), newest activity first; DONE tasks with `all`. |
 | `crew report` [since 30d] [repo R] | Tasks opened and closed, review verdicts, findings by label and fixed rate, stage costs and durations, tool failures, and the review in numbers per repository. |
-| `crew doctor` | One screen of install health: links, hook registrations, managed blocks, tool versions, `gh` sign-in, state sizes; exit 1 on a problem. |
+| `crew doctor` | One screen of install health: links, hook registrations, managed blocks, tool versions, each harness's installed and tested version, `gh` sign-in, state sizes; exit 1 on a problem. |
 | `crew gc` [--apply] | Retention from `~/.agent/config.json`: artifacts of DONE tasks after 14 days, DONE tasks archived after 90, session files after 30, the legacy telemetry; a dry run unless `--apply`. |
 | `crew help` | List every crew command and what it does, generated from the router and tools.json. |
 <!-- /generated:commands -->
@@ -192,7 +192,9 @@ most one per session every 10 minutes and none in a background job; `EL_CAPITAN_
 off.
 
 **To reverse an install**, run `bash ~/el-capitan/install.sh --uninstall` (add `--dry-run` to print
-each step and change nothing; `install.sh --dry-run` does the same for an install). It removes the
+each step and change nothing; `install.sh --dry-run` lists every write, merge, backup and deletion an install would
+make, by path, writing nothing in HOME and needing no network; before the first install it prints one line per step,
+so run it again after that install for the per-path list). It removes the
 managed blocks, the hook registrations and permission rules the manifest records (an entry you had
 before install stays), then the links into the checkout and the directories install created. For an
 install from before the manifest, the oldest settings backup decides what was yours; with no backup
