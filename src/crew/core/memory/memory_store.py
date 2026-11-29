@@ -29,12 +29,30 @@ from crew.core.memory.memory_paths import (
     source_files,
     tokens,
 )
+from crew.lib.cli import Ran, ran
+from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, conflicted_paths
 from crew.lib.git import dirty_files as _dirty_files
 from crew.lib.git import run_git as _run_git
 
 SCHEMA_VERSION = 1
+UNAVAILABLE_HINT = "set CREW_MEMORY_DIR to a writable store, or run install.sh"
+
+
+@contextmanager
+def store_errors(step: str) -> Iterator[None]:
+    """An unavailable store, inside the block, as a `memory` ToolError naming `step`."""
+    try:
+        yield
+    except (MemoryStoreError, OSError, sqlite3.Error) as error:
+        raise ToolError("memory", f"memory unavailable: {error}", step, UNAVAILABLE_HINT, 2) from error
+
+
+def stored(call: Callable[[], int | None], step: str, stdin: str = "") -> Ran:
+    """A print-based memory command function run as an agent verb (`ran`), the store's errors mapped."""
+    with store_errors(step):
+        return ran(call, step, stdin)
 
 
 def ensure_store() -> None:

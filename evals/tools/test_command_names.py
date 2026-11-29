@@ -31,8 +31,6 @@ TOOLS_DOC = (TOOLS / "TOOLS.md").read_text()
 # (case, module, parser function, text the --help must show, text it must not)
 HELP_TEXTS = (
     ("crew-task.py worktree --help lists every action, check included", "crew.core.task.task_worktrees", "pref_main", ("pref", "record", "check <TREE>"), ()),
-    ("crew-verify.py report-check --help describes the report check, not the task listing", "crew.core.task.task_verify_report", "main", ("builder",),
-     ("Rendering task state",)),
 )
 SAMPLE_DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,3 @@\n one\n-two\n+two\n+three\n"
 EXIT_ROW = re.compile(r"^\| `(crew-[a-z0-9-]+\.py[^`]*)` \| `([3-9])` \| [^|]+ \| `([a-z0-9_/-]+\.py)` \|$")
@@ -60,7 +58,7 @@ def command(entry: dict, *arguments: str, env: dict | None = None, cwd: Path = R
 
 
 def scratch_repo(path: Path) -> Path:
-    """A one-commit repository with no remote, so `crew-worktree.py main` resolves without the network."""
+    """A one-commit repository with no remote, so `task-worktree` resolves without the network."""
     subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
     subprocess.run(["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"], check=True)
     return path
@@ -144,7 +142,7 @@ def output_cases(tmp: Path, texts: dict[str, str]) -> None:
             check(f"{name}: diagnose accepts --json", "--json" in command(entry, "diagnose", "--help").stdout)
         if mode in ("json", "json-always"):
             arguments = [item.replace("@tmpdir", str(tmp)).replace("@diff", str(diff)) for item in entry.get("json_smoke", [])]
-            result = command(entry, *arguments, env=memory, cwd=repo if name == "crew-worktree.py" else ROOT)
+            result = command(entry, *arguments, env=memory, cwd=ROOT)
             check(f"{name}: stdout is valid JSON with nothing human before it",
                   is_json(result.stdout) and not result.stdout.lstrip().startswith(("pass:", "FAIL", "usage:")),
                   f"exit {result.returncode}; stdout starts {result.stdout[:160]!r}")
@@ -162,14 +160,10 @@ def output_cases(tmp: Path, texts: dict[str, str]) -> None:
         check(f"crew-ls.py --json {' '.join(flags)}: one object shape, bounded or not",
               isinstance(payload, dict) and payload["total"] == 6 and payload["truncated"] is truncated
               and payload["returned"] == len(payload["items"]) and (len(payload["items"]) < 6) is truncated, out)
-    hunks = command(by_name["crew-review-hunks.py"], str(diff), "--out", str(tmp / "hunks2"), "--max-chars", "40").stdout
-    check("crew-review-hunks.py: --max-chars marks a clipped JSON summary", is_json(hunks) and "truncated" in hunks, hunks)
-    path = command(by_name["crew-worktree.py"], "main", "--json", "--max-chars", "5", cwd=repo).stdout
-    check("crew-worktree.py: --max-chars marks a clipped path", "[truncated:" in path, path)
     subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", "feat", str(tmp / "feat")], check=True)
-    held = command(by_name["crew-worktree.py"], "feat", "--json", cwd=repo).stdout
-    check("crew-worktree.py: a branch another worktree holds resolves to that worktree",
-          is_json(held) and Path(json.loads(held)["path"]).resolve() == (tmp / "feat").resolve(), held)
+    held = command(by_name["crew-tool.py"], "task-worktree", "--branch", "feat", "--root", str(repo), "--json", cwd=repo).stdout
+    check("task-worktree: a branch another worktree holds resolves to that worktree",
+          is_json(held) and Path(json.loads(held)["data"]["path"]).resolve() == (tmp / "feat").resolve(), held)
     for name in ("alpha", "beta", "gamma"):
         write_unit(tmp / "memory", name)
     listed = command(by_name["crew-mem.py"], "list", "--json", "--limit", "1", env=memory).stdout

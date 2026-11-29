@@ -14,6 +14,7 @@ from pathlib import Path
 from crew.harness.adapters import ACCESS
 from crew.lib.markdown import frontmatter, frontmatter_text
 from crew.scripts.maintenance.lint_files import line_no, rel
+from crew.scripts.maintenance.lint_writing import VERB_ENTRY
 
 # The always-on total plus 300 tokens of headroom; raise it only with a new measurement.
 MAX_ALWAYS_RULE_TOKENS = 5672
@@ -166,8 +167,6 @@ def lint_budget(root: Path, all_files: list[Path], rules: set[str]) -> Findings:
     return findings
 
 
-# The source of truth for skills that may activate without an explicit `crew` command.
-MODEL_INVOCABLE_SKILLS = {"crew-evals", "spec-writing", "prompt-authoring"}
 # A dispatched agent's `tools:` line is an allowlist: its class's native tools, then the placeholder install
 # fills with one `mcp__<server>__*` per server in `mcp` of ~/.agent/config.json (.claude/install_blocks.py).
 # A deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later; an
@@ -238,7 +237,7 @@ def lint_rule_setup(root: Path) -> Findings:
 
 
 def lint_skill_setup(root: Path) -> Findings:
-    """Every skill declares its identity and is either model-invocable by name or opted out."""
+    """Every skill declares its identity and stays invocable by the Skill tool: its description is its trigger."""
     findings: Findings = []
     for path in sorted((root / ".cursor/skills").glob("*/SKILL.md")):
         text = path.read_text(errors="replace")
@@ -250,8 +249,11 @@ def lint_skill_setup(root: Path) -> Findings:
         for key in ("name", "description"):
             if not str(fields.get(key) or "").strip():
                 findings.append((name, 1, "invalid-skill-frontmatter", f"add {key}"))
-        if path.parent.name not in MODEL_INVOCABLE_SKILLS and fields.get("disable-model-invocation") is not True:
-            findings.append((name, 1, "missing-disable-model-invocation", "set disable-model-invocation: true or add the skill to MODEL_INVOCABLE_SKILLS"))
+        if fields.get("disable-model-invocation"):
+            findings.append((name, 1, "skill-invocable", "drop disable-model-invocation: the workflow is invoked with the Skill tool"))
+        description = str(fields.get("description") or "")
+        if "'crew " in description and not description.startswith(("Only when the message starts with 'crew ", "Use when ")):
+            findings.append((name, 1, "skill-trigger-first", "lead with \"Only when the message starts with '<trigger>':\" so the model never runs it unasked"))
     return findings
 
 
@@ -391,4 +393,6 @@ def lint_tool_surface(root: Path, all_files: list[Path]) -> Findings:
     servers, native, findings = load_tool_surface(root)
     if findings:
         return findings
-    return lint_mcp_references(root, all_files, servers) + lint_native_tool_ids(root, native)
+    verbs = root / "src/crew/tools/crew_tool.py"
+    crew = [f"crew_{verb.replace('-', '_')}" for verb in VERB_ENTRY.findall(verbs.read_text(encoding="utf-8"))] if verbs.is_file() else []
+    return lint_mcp_references(root, all_files, {**servers, "crew-ops": crew}) + lint_native_tool_ids(root, native)

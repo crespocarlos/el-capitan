@@ -24,30 +24,24 @@ Review and commit are steps inside `IMPLEMENTING`; their results are evidence, n
 a PR ends it: the review cycle and the merge after that do not change the task's state.
 Side states: `ON-HOLD` (automatic after 14 idle days) and `ABANDONED` (user only).
 
-A gate is a user approval. Gate 1 is the user approving SPEC.md (`crew-task.py mark-approved`,
-`crew-specwriter` Step 6); APPROVED → IMPLEMENTING is automatic (`crew-task.py mark-implementing`).
+A gate is a user approval. Gate 1 is the user approving SPEC.md (`crew-specwriter` Step 6,
+`crew_task_transition(move="approve")`); APPROVED → IMPLEMENTING is automatic (`crew_task_prepare`).
 Gate 2 is the user approving the PR title, description, base and target in `crew-open-pr`, which
-then runs `crew-task.py ship` (it never asks).
+then calls `crew_task_ship` (it never asks).
 
-`DONE` is written only by `crew-task.py mark-done` and means a PR is open; PROGRESS.md and METRIC
-lines are audit records, never gate inputs. Transitions, resuming `ON-HOLD`, and what reconcile
-records: `~/.cursor/agents/references/task-transitions.md`.
+`DONE` is written only by the `done` move (`crew_task_ship`, or `crew_task_transition` for a PR opened
+outside it) and means a PR is open; PROGRESS.md and METRIC lines are audit records, never gate
+inputs. An idle DRAFTING or APPROVED task goes `ON-HOLD` with its prior state in the status; no tool
+resumes it, so ask the owner to set Status back to the `was` value. A task can hold several PRs.
 
 ## Session-start awareness
 
-At conversation start, resolve the active task:
+At conversation start, resolve the active task with `crew_task_context(root, artifacts="handoff")`:
 
-```bash
-~/.agent/bin/crew-tool.py task-context   # state: ok|none; an error exits nonzero
-```
-
-- `ok`: read the SPEC.md slug and state, then surface `Active task: **<slug>** (<STATE>). Next:
-  \`<next crew command>\`.`, adding `Handoff saved — run \`crew handoff resume\`.` when
-  `$TASK_DIR/HANDOFF.md` exists.
+- `ok`: surface `Active task: **<slug>** (<STATE>). Next: \`<next crew command>\`.`, adding
+  `Handoff saved — run \`crew handoff resume\`.` when it returned a handoff.
 - `none`: say nothing.
-- `error`: surface its stderr, then say nothing further.
-
-A set `CREW_TASK_DIR` pins the task: after switching branches mid-session, `unset CREW_TASK_DIR`.
+- an error: surface it, then say nothing further.
 
 ## Invariants
 
@@ -57,4 +51,3 @@ A set `CREW_TASK_DIR` pins the task: after switching branches mid-session, `unse
 - Autopilot chains between gates, never through them, and never retries a failure on its own.
 - Autopilot pauses and asks per `personal.mdc` "When to ask", and also when a step changes a public
   contract.
-- Autopilot reads skill files directly and never re-triggers through the routing layer.

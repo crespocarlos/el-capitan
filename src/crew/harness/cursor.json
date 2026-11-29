@@ -26,9 +26,9 @@
   "access": {
     "readonly": "frontmatter readonly: true",
     "probe": "frontmatter tools: with Write and Bash",
-    "worker": "every tool",
-    "inline": "a skill, ~/.cursor/skills/<agent>/SKILL.md, the main session runs; never a subagent"
+    "worker": "every tool"
   },
+  "skills_preload": {"fallback": "none: a Cursor subagent has no skills field (https://cursor.com/docs/agent/subagents), so install appends each listed skill's body to the rendered agent (adapters.with_skills)"},
   "model": {"value": "frontmatter model: (inherit or a model id; documented default inherit); a reviewer persona, critic or the probe sets inherit"},
   "max_turns": {"fallback": "none: Cursor enforces no turn cap; maxTurns is advisory"},
   "mcp": {"fallback": "crew and crew-ops in ~/.cursor/mcp.json; subagents inherit every MCP tool, so a read-only agent's prompt names the servers it may call (references/lookups.md: crew, never crew-ops)"}

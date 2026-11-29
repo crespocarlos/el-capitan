@@ -38,25 +38,7 @@
       "output": "json",
       "bounded": true,
       "list_flags": ["--limit", "--max-chars"],
-      "json_smoke": ["--json", "--tasks-dir", "@tmpdir"],
-      "routes": {
-        "crew ls": "Task table for the current repo, or the `ls.repo` scope of `~/.agent/config.json` (`--repo all` for every one, `--repo here` for the current one); IMPLEMENTING tasks idle for 14 days fold into one stale line; `--json` prints one object whose `items` add each task's issue, PRs, progress and activity.",
-        "crew report": "Tasks opened and closed, review verdicts, findings by label and fixed rate, stage costs and durations, tool failures."
-      }
-    },
-    {
-      "name": "crew-pr-actions.py",
-      "dir": "tools",
-      "audience": "agent",
-      "kind": "command",
-      "category": "review",
-      "owner": "crew-pr-resolver",
-      "help": "argparse",
-      "smoke": "--help",
-      "output": "json-always",
-      "json_smoke": ["reply", "--repo", "owner/repo", "--pr", "1", "--thread-id", "T",
-                     "--comment-id", "C", "--body", "b"],
-      "routes": {"crew pr": "Read a PR, its diff, the repository or an issue through one read-only tool; writes stay `gh`."}
+      "json_smoke": ["--json", "--tasks-dir", "@tmpdir"]
     },
     {
       "name": "crew-review-findings.py",
@@ -69,26 +51,13 @@
       "smoke": "--help"
     },
     {
-      "name": "crew-review-hunks.py",
-      "dir": "tools",
-      "audience": "agent",
-      "kind": "command",
-      "category": "review",
-      "owner": "crew-reviewer",
-      "help": "argparse",
-      "smoke": "--help",
-      "output": "json-always",
-      "bounded": true,
-      "list_flags": ["--max-chars"],
-      "json_smoke": ["@diff", "--out", "@tmpdir/hunks"]
-    },
-    {
       "name": "crew-nightshift-e2e.py",
       "dir": "scripts",
       "audience": "owner",
       "kind": "command",
       "category": "review",
       "owner": "crew-e2e",
+      "agent_shell": true,
       "help": "argparse",
       "smoke": "--help",
       "output": "json-static",
@@ -104,6 +73,7 @@
       "kind": "command",
       "category": "evals",
       "owner": "crew-evals",
+      "agent_shell": true,
       "help": "argparse",
       "smoke": "--help",
       "output": "json-flag"
@@ -115,6 +85,7 @@
       "kind": "command",
       "category": "evals",
       "owner": "crew-evals",
+      "agent_shell": true,
       "help": "argparse",
       "smoke": "--help",
       "output": "json-static",
@@ -162,32 +133,6 @@
       "json_smoke": ["list", "--json", "--limit", "1"]
     },
     {
-      "name": "crew-inbox.py",
-      "dir": "scripts",
-      "audience": "owner",
-      "kind": "command",
-      "category": "memory",
-      "owner": "crew-memory",
-      "help": "argparse",
-      "smoke": "--help",
-      "output": "human",
-      "json_smoke": ["--json"]
-    },
-    {
-      "name": "crew-worktree.py",
-      "dir": "tools",
-      "audience": "agent",
-      "kind": "command",
-      "category": "task",
-      "owner": "crew-implement",
-      "help": "argparse",
-      "smoke": "--help",
-      "output": "json",
-      "json_smoke": ["main", "--json"],
-      "bounded": true,
-      "list_flags": ["--max-chars"]
-    },
-    {
       "name": "crew-hook.py",
       "dir": "harness",
       "audience": "hook",
@@ -208,7 +153,12 @@
       "help": "argparse",
       "smoke": "--help",
       "output": "json",
-      "json_smoke": ["repo-facts", "--json"]
+      "json_smoke": ["repo-facts", "--json"],
+      "routes": {
+        "crew ls": "Task table for the current repo, or the `ls.repo` scope of `~/.agent/config.json` (`repo` all for every one, here for the current one), newest activity first; DONE tasks with `all`.",
+        "crew report": "Tasks opened and closed, review verdicts, findings by label and fixed rate, stage costs and durations, tool failures.",
+        "crew pr": "Read a PR, its diff, the repository or an issue through one read-only tool; writes stay `gh`."
+      }
     },
     {
       "name": "crew-mcp.py",
@@ -409,7 +359,7 @@
       "kind": "module",
       "category": "library",
       "owner": "repository",
-      "help": "imported by review_prepare.py, review_report.py, crew-pr-actions.py and tui_model.py: the runs ledger `~/.agent/state/runs.jsonl`, one line at each review's and resolve's start and end",
+      "help": "imported by review_prepare.py, review_report.py, review_pr_plan.py and tui_model.py: the runs ledger `~/.agent/state/runs.jsonl`, one line at each review's and resolve's start and end",
       "smoke": "imported by crew-review-findings.py"
     },
     {
@@ -436,8 +386,8 @@
       "kind": "module",
       "category": "library",
       "owner": "repository",
-      "help": "imported by review_pr_reads.py, crew-pr-actions.py and ls_data.py: the gh argv of one PR, repo or issue read",
-      "smoke": "imported by review_pr_reads.py, crew-pr-actions.py and ls_data.py"
+      "help": "imported by review_pr_reads.py and ls_data.py: the gh argv of one PR, repo or issue read",
+      "smoke": "imported by review_pr_reads.py and ls_data.py"
     },
     {
       "name": "reply_marker.py",
@@ -499,8 +449,8 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-reviewer",
-      "help": "imported by review_prepare.py and crew-pr-actions.py: every changed file of a PR at its head SHA, one GraphQL call per 100 paths",
-      "smoke": "imported by crew-pr-actions.py"
+      "help": "imported by review_prepare.py and review_pr_reads.py: every changed file of a PR at its head SHA, one GraphQL call per 100 paths",
+      "smoke": "imported by crew-tool.py"
     },
     {
       "name": "review_hunks.py",
@@ -508,8 +458,8 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-reviewer",
-      "help": "imported by crew-review-hunks.py and review_prepare.py: the hunk artifacts (hunks.json, hunks.md, hunks.index.md, package.diff)",
-      "smoke": "imported by crew-review-hunks.py"
+      "help": "imported by review_prepare.py: the hunk artifacts (hunks.json, hunks.md, hunks.index.md, package.diff)",
+      "smoke": "imported by crew-tool.py"
     },
     {
       "name": "files.py",
@@ -661,7 +611,7 @@
       "kind": "module",
       "category": "task",
       "owner": "crew-implement",
-      "help": "imported by review_capture.py and crew-task.py: a builder's reply saved as its task's REPORT.md (the SubagentStop hook, or `crew-task.py report save` on stdin), report-checked, a WARN entry on failure",
+      "help": "imported by review_capture.py and crew-tool.py: a builder's reply saved as its task's REPORT.md (the SubagentStop hook, or the `task-report` verb), checked against gates.json, a WARN entry on failure",
       "smoke": "imported by crew-task.py"
     },
     {
@@ -717,15 +667,6 @@
       "owner": "crew-implement",
       "help": "imported by task_verify.py and task_verify_sources.py: Node pin, pass cache, result file, partial verdict",
       "smoke": "imported by task_verify.py and task_verify_sources.py"
-    },
-    {
-      "name": "task_verify_report.py",
-      "dir": "core/task",
-      "kind": "module",
-      "category": "task",
-      "owner": "crew-implement",
-      "help": "imported by crew-verify.py and assemble_build.py: `report-check` of a builder's REPORT.md against the gates JSON",
-      "smoke": "imported by crew-verify.py and assemble_build.py"
     },
     {
       "name": "task_verify_sources.py",
@@ -814,8 +755,8 @@
       "kind": "module",
       "category": "task",
       "owner": "crew-implement",
-      "help": "imported by crew-worktree.py: worktree writes and the `crew-worktree.py` subcommands: create, sync, prune, remove",
-      "smoke": "imported by crew-worktree.py"
+      "help": "imported by crew-tool.py and task_prepare.py: worktree writes: create or resolve a branch's worktree, prune stale ones",
+      "smoke": "imported by crew-tool.py"
     },
     {
       "name": "memory_store.py",
@@ -832,8 +773,8 @@
       "kind": "module",
       "category": "memory",
       "owner": "crew-memory",
-      "help": "imported by crew-inbox.py and crew-mem.py: store locations, scopes, slugs, tokens, `MemoryStoreError`",
-      "smoke": "imported by crew-inbox.py and crew-mem.py"
+      "help": "imported by crew-tool.py and crew-mem.py: store locations, scopes, slugs, tokens, `MemoryStoreError`",
+      "smoke": "imported by crew-tool.py and crew-mem.py"
     },
     {
       "name": "memory_frontmatter.py",
@@ -841,8 +782,8 @@
       "kind": "module",
       "category": "memory",
       "owner": "crew-memory",
-      "help": "imported by crew-inbox.py and crew-mem.py: the unit format: scalars, frontmatter parsing and rendering",
-      "smoke": "imported by crew-inbox.py and crew-mem.py"
+      "help": "imported by crew-tool.py and crew-mem.py: the unit format: scalars, frontmatter parsing and rendering",
+      "smoke": "imported by crew-tool.py and crew-mem.py"
     },
     {
       "name": "memory_add.py",
@@ -949,8 +890,8 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-reviewer",
-      "help": "imported by crew-review-hunks.py: unified-diff parsing and the generated/oversized size policy",
-      "smoke": "imported by crew-review-hunks.py"
+      "help": "imported by review_hunks.py: unified-diff parsing and the generated/oversized size policy",
+      "smoke": "imported by crew-tool.py"
     },
     {
       "name": "review_coverage.py",
@@ -1030,8 +971,8 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-pr-resolver",
-      "help": "imported by crew-pr-actions.py: the read half of `crew-pr-actions.py`: running and printing PR, repo, issue and thread reads",
-      "smoke": "imported by crew-pr-actions.py"
+      "help": "imported by crew-tool.py: the `pr-read` verb: PR, repo, issue and thread reads",
+      "smoke": "imported by crew-tool.py"
     },
     {
       "name": "review_pr_plan.py",
@@ -1039,8 +980,8 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-pr-resolver",
-      "help": "imported by crew-pr-actions.py and crew-review-findings.py: the write half: the `gh` mutation plan and `comments`",
-      "smoke": "imported by crew-pr-actions.py and crew-review-findings.py"
+      "help": "imported by crew-tool.py and review_report.py: the write half: the `pr-thread` mutation and `review-comments`",
+      "smoke": "imported by crew-tool.py"
     },
     {
       "name": "review_layers.py",
@@ -1057,8 +998,8 @@
       "kind": "module",
       "category": "review",
       "owner": "crew-reviewer",
-      "help": "imported by crew-review-findings.py and crew-review-hunks.py: where a review writes, and the content manifest of what it read",
-      "smoke": "imported by crew-review-findings.py and crew-review-hunks.py"
+      "help": "imported by crew-review-findings.py and review_prepare.py: where a review writes, and the content manifest of what it read",
+      "smoke": "imported by crew-review-findings.py"
     },
  {
   "name": "review_report.py",
@@ -1093,7 +1034,7 @@
       "kind": "module",
       "category": "review",
       "owner": "repository",
-      "help": "imported by the reply capture, review-finish and report-check: each agent's crew-reply record and its validator",
+      "help": "imported by the reply capture, review-finish and task-report: each agent's crew-reply record and its validator",
       "smoke": "imported by crew-tool.py"
     },
     {

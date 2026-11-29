@@ -119,7 +119,6 @@ split-on-trailing-comma = false
 "src/crew/core/task/task_state.py" = ["ANN001", "E501"]
 "src/crew/core/task/task_usage.py" = ["ANN001", "PTH109"]
 "src/crew/core/task/task_verify_env.py" = ["PERF401"]
-"src/crew/core/task/task_verify_report.py" = ["PERF401"]
 "src/crew/core/task/task_verify_sources.py" = ["E501", "E741"]
 "src/crew/tools/crew_mem.py" = ["ANN001", "E501"]
 "src/crew/tools/crew_task.py" = ["ANN001"]

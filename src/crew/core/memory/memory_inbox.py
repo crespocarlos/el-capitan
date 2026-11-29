@@ -1,4 +1,4 @@
-"""Intake: the `.inbox` drafts.
+"""Intake: the `.inbox` drafts, and the `mem-inbox` verb that lists, imports and discards them.
 
 `inbox_report` states what importing a draft would do (NOOP, UPDATE, SUPERSEDE, ADD) before any write;
 `apply_inbox` imports it, removes the draft and restores every file on failure.
@@ -10,7 +10,10 @@ import argparse
 import sqlite3
 import subprocess
 import sys
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from crew.core.memory.memory_frontmatter import parse_unit, render_unit
 from crew.core.memory.memory_paths import MemoryStoreError, memory_root, normalized, repo_key, scope_directory, slug
@@ -23,11 +26,15 @@ from crew.core.memory.memory_store import (
     restore_units,
     run_git,
     store_lock,
+    stored,
     write_indexes_for_scopes,
 )
+from crew.lib.cli import in_checkout
+from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 
 EXIT_DUPLICATE = 3  # every draft was a duplicate; nothing was imported
+REVIEW_QUEUE = "review-queue.jsonl"  # under `.sessions`: the stop hook's queued reviews, which `drain` clears
 
 
 def inbox_report(conn: sqlite3.Connection, source: Path) -> str:
@@ -163,3 +170,64 @@ def import_inbox(args: argparse.Namespace) -> int:
         if duplicates and not writes:
             return EXIT_DUPLICATE
     return 0
+
+
+def drafts(root: Path) -> list[dict]:
+    """Every inbox draft, newest first, with the fields a decision needs."""
+    found = []
+    for path in sorted((root / ".inbox").glob("*.md"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            unit = parse_unit(path, inferred_scope="global")
+        except (OSError, ValueError):
+            unit = {"type": "invalid"}
+        found.append({"file": path.name, **{key: unit.get(key, "") for key in ("type", "title", "scope")}, "modified": path.stat().st_mtime})
+    return found
+
+
+@dataclass
+class Inbox:
+    """The drafts awaiting a decision (newest first), the older ones `since` left out, the stop hook's queued reviews,
+    and what the action did."""
+
+    drafts: list[dict]
+    older: int
+    queued_reviews: int
+    done: list[str]
+
+
+def mem_inbox(root: str, action: Literal["list", "import", "discard", "drain"] = "list", files: list[str] | None = None, since: str = "") -> Inbox:
+    """The memory inbox: list the drafts awaiting a decision, import or discard named ones, or drain the review queue.
+
+    Args:
+        root: the checkout whose repository scope a draft without one takes
+        action: list; import or discard the drafts the owner approved or declined; drain once every draft is decided
+        files: import and discard: the draft file names, never the whole inbox
+        since: only drafts modified at or after this ISO 8601 time (a task's created_at); the rest are counted
+    """
+    store, names = memory_root(), [Path(name).name for name in files or []]
+    if action in ("import", "discard") and not names:
+        raise ToolError("usage", f"{action} needs the draft file names", "files", "list the inbox, then name the drafts", 2)
+    done: list[str] = []
+    if action == "import":
+        with in_checkout(root):
+            done = stored(lambda: import_inbox(argparse.Namespace(files=names, all=False)), "import").lines
+    elif action == "discard":
+        missing = [name for name in names if not (store / ".inbox" / name).is_file()]
+        if missing:
+            raise ToolError("unavailable", f"no such draft: {', '.join(missing)}", "files", "list the inbox for the names", 2)
+        for name in names:
+            (store / ".inbox" / name).unlink()
+        done = [f"discarded {name}" for name in names]
+    elif action == "drain":
+        (store / ".sessions" / REVIEW_QUEUE).unlink(missing_ok=True)
+        done = ["review queue cleared; the drafts are unaffected"]
+    pending, queue = drafts(store), store / ".sessions" / REVIEW_QUEUE
+    shown = pending
+    if since:
+        try:
+            cutoff = datetime.fromisoformat(since.replace("Z", "+00:00")).timestamp()
+        except ValueError as error:
+            raise ToolError("usage", f"since is not an ISO 8601 time: {since}", "since", exit=2) from error
+        shown = [item for item in pending if item["modified"] >= cutoff]
+    queued = sum(1 for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()) if queue.is_file() else 0
+    return Inbox(shown, len(pending) - len(shown), queued, done)

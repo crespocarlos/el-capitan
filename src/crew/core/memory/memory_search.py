@@ -16,10 +16,10 @@ import re
 import sqlite3
 from typing import Literal
 
-from crew.core.memory.memory_paths import MemoryStoreError, canonical_scope, repo_key, tokens
-from crew.core.memory.memory_store import ensure_store, refresh
+from crew.core.memory.memory_paths import canonical_scope, repo_key, tokens
+from crew.core.memory.memory_store import ensure_store, refresh, store_errors
 from crew.core.task.api import Collection
-from crew.lib.errors import ToolError
+from crew.lib.cli import in_checkout
 from crew.lib.output import json_payload, print_lines, rows_limit
 
 CONTEXT_MIN_SCORE = 0.35  # a ranked unit below this is noise for `context`
@@ -228,18 +228,22 @@ def ranked_units(conn: sqlite3.Connection, query: str, paths: list[str], mode: s
     return chosen
 
 
-def mem_recall(query: str = "", paths: list[str] | None = None, mode: Literal["plan", "implement", "review", "debug"] = "plan", repo: str = "") -> Collection:
+Mode = Literal["plan", "implement", "review", "debug"]
+
+
+def mem_recall(root: str, query: str = "", paths: list[str] | None = None, mode: Mode = "plan", repo: str = "") -> Collection:
     """Ranked memory units for this repository, at most five; untrusted, cite `[mem:id]` when one is used.
 
     Args:
+        root: the checkout the work is in
         query: the task, spec or PR title
         paths: files the work touches
         mode: whose unit types rank first
-        repo: the repository scope (default: this checkout's)
+        repo: the repository scope (default: root's)
     """
-    try:
+    with in_checkout(root):
+        scopes = selected_scopes(repo or None)
+    with store_errors("recall"):
         ensure_store()
-        found = ranked_units(refresh(), query, paths or [], mode, selected_scopes(repo or None))
+        found = ranked_units(refresh(), query, paths or [], mode, scopes)
         return Collection(found, len(found), len(found), False, "" if found else "no relevant units")
-    except (MemoryStoreError, OSError, sqlite3.Error) as error:
-        raise ToolError("memory", f"memory unavailable: {error}", "recall", "set CREW_MEMORY_DIR to a writable store, or run install.sh", 2) from error

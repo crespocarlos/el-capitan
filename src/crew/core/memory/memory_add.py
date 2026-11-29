@@ -14,9 +14,10 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from crew.core.memory.memory_frontmatter import TYPES, parse_unit, render_unit, update_frontmatter
-from crew.core.memory.memory_paths import MemoryStoreError, canonical_scope, observation_directory, scope_directory, slug, today
+from crew.core.memory.memory_paths import MemoryStoreError, canonical_scope, memory_root, observation_directory, scope_directory, slug, today
 from crew.core.memory.memory_store import (
     commit_external_changes,
     duplicate_candidates,
@@ -26,10 +27,12 @@ from crew.core.memory.memory_store import (
     refresh,
     run_git,
     store_lock,
+    stored,
     unit_path,
     unit_row,
     write_indexes_for_scopes,
 )
+from crew.lib.cli import Ran
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.output import json_payload, print_lines, rows_limit
@@ -99,15 +102,23 @@ class Written:
 
 
 def mem_write(
-    type: str, scope: str, title: str, body: str, keywords: list[str] | None = None, paths: list[str] | None = None, evidence: list[str] | None = None
+    type: str,
+    scope: str,
+    title: str,
+    body: str,
+    keywords: list[str] | None = None,
+    paths: list[str] | None = None,
+    evidence: list[str] | None = None,
+    draft: bool = False,
 ) -> Written:
-    """Write one memory unit; a duplicate candidate refuses (exit 3) and names the units it repeats.
+    """Write one memory unit, or with `draft` an inbox draft; a duplicate candidate refuses (exit 3) and names the units it repeats.
 
     Args:
         type: feedback, project, procedure, reference, failure-shield or observation
         scope: global, or the repository the unit is about
         title: one line naming the claim
         body: the unit's claim and its context
+        draft: write it to the inbox, where it waits for the owner's approval
     """
     if type not in TYPES:
         raise ToolError("usage", f"invalid type: {type}", "type", f"choose from {', '.join(sorted(TYPES))}", 2)
@@ -116,6 +127,10 @@ def mem_write(
     try:
         ensure_store()
         unit = new_unit(type, title, canonical_scope(scope), body, paths or [], keywords or [], evidence or [])
+        if draft:
+            path = memory_root() / ".inbox" / f"{type}_{slug(title)}.md"
+            atomic_write(path, render_unit(unit))
+            return Written(unit["id"], str(path))
         with store_lock():
             duplicates = duplicate_candidates(refresh(write_indexes=False), unit)
             if duplicates:
@@ -159,6 +174,16 @@ def cite(args: argparse.Namespace) -> int:
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 1
+
+
+def mem_cite(ids: list[str], outcome: Literal["used", "helped", "misled"]) -> Ran:
+    """Count one use of each memory unit a step relied on, with its outcome; an observation is skipped.
+
+    Args:
+        ids: the `[mem:id]` values cited
+        outcome: used, helped, or misled
+    """
+    return stored(lambda: cite(argparse.Namespace(ids=ids, outcome=outcome)), "cite")
 
 
 def supersede(args: argparse.Namespace) -> int:

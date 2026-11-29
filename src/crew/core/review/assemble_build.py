@@ -32,7 +32,7 @@ from crew.core.review.assemble_inputs import (
 from crew.core.review.review_coverage import spec_for
 from crew.core.review.review_parse import HUNK_HEADER
 from crew.core.review.review_workspace import MANIFEST_FILE
-from crew.core.task.task_verify_report import capped
+from crew.core.task.task_builder_report import capped
 from crew.lib.errors import ToolError
 from crew.lib.git import GitError, blob_at, rev_parse
 from crew.lib.markdown import Section, render

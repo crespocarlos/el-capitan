@@ -2,6 +2,8 @@
 name: reviewer-code-quality
 description: "Systematic quality reviewer with structured checklist. Works on code diffs, plans, and proposals. Dispatched by crew-reviewer — do not invoke directly."
 access: readonly
+skills:
+  - crew-testing
 model: inherit
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
@@ -42,7 +44,7 @@ contracts (architecture). With nothing in your lane, abstain.
   that should fail it and passes, and whether a test would notice: tests usually show what a check
   accepts, and its value is in what it rejects. Flag untested new branches, assertions that only
   prove it ran, a test name that does not say what it verifies, and the
-  [testing policy](~/.cursor/agents/references/testing-policy.md)'s shape breaches: a new test file
+  `crew-testing` skill's shape breaches: a new test file
   with no reason an existing one could not hold it, cases differing only by literals that are not
   one table, a test pinning prose beyond the contract, a real `sleep`. Redundancy names the test that
   already covers the behaviour; constant or generated-query restatements stay when they prove an

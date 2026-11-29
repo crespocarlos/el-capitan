@@ -36,19 +36,13 @@ READS = {
     "crew-lint.py": (["--json", "--root", "{root}"], {0, 1}),
     "crew-ls.py": (["--json", "--tasks-dir", "{tasks}"], {0}),
     "crew-doctor.py": (["--offline"], {1}),  # the throwaway HOME has no install: problems, exit 1
-    # Plans only: a reply mutates GitHub solely with --execute.
-    "crew-pr-actions.py": (["reply", "--repo", "o/r", "--pr", "1", "--thread-id", "T",
-                            "--comment-id", "C", "--body", "b"], {0}),
     "crew-review-findings.py": (["spec-context", "--persona", "adversarial", "{repo}/AGENTS.md"], {0}),
-    "crew-review-hunks.py": (["{diff}", "--out", "{tmp}/hunks"], {0}),
     "crew-nightshift-e2e.py": (["worktrees", "--help"], {0}),
     "crew-evals-compare.py": (["runs", "--help"], {0}),
     "crew-evals-inspect.py": (["latest"], {2}),
-    "crew-verify.py": (["report-check", "{task}/REPORT.md"], {0, 1}),
+    "crew-verify.py": (["--repo", "{repo}", "--list"], {0, 2}),
     "crew-task.py": (["normalize-status", "--tasks-dir", "{tasks}"], {0}),
     "crew-mem.py": (["list", "--json", "--limit", "1"], {0}),
-    "crew-inbox.py": (["--json"], {0}),
-    "crew-worktree.py": (["--list"], {0}),
     "crew-hook.py": (["--help"], {0}),
     "crew-mcp.py": (["--help"], {0}),  # serving needs a client on stdin: test_agent_tools.py
 }

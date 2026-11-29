@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import os
 import subprocess
 import sys
 import time
@@ -26,18 +27,30 @@ REFUSED = {
     "task-list": [],
     "repo-facts": [],
     "pr-read": ["--kind", "issue"],
-    "mem-recall": ["--repo", "../escape"],
+    "mem-recall": ["--root", "{tmp}"],
     "guidance": ["--paths", "x.md"],
-    "review-prepare": ["--mode", "changes"],
+    "review-prepare": ["--mode", "changes", "--root", "{tmp}"],
     "task-transition": ["--move", "approve", "--task-dir", "{tmp}/none"],
     "task-log": ["--task-dir", "{tmp}/none", "--step", "a → b"],
-    "task-prepare": ["--stage", "implement", "--task-dir", "{tmp}/none"],
+    "task-prepare": ["--stage", "implement", "--task-dir", "{tmp}/none", "--root", "{tmp}"],
     "task-lock": ["--action", "write", "--tree", "{tmp}/none", "--task", "t"],
     "task-ship": ["--title", "t", "--body-file", "{tmp}/body", "--base", "main", "--repo", "o/r", "--task-dir", "{tmp}/none"],
     "review-dispatch": ["--review-dir", "{tmp}/none", "--questions", "{{}}"],
     "review-finish": ["--review-dir", "{tmp}/none"],
     "review-record-outcome": ["--review-dir", "{tmp}/none", "--fingerprint", "f", "--persona", "p", "--label", "nit", "--outcome", "fixed", "--reason", "r"],
     "mem-write": ["--type", "bogus", "--scope", "s", "--title", "t", "--body", "b"],
+    "task-stats": ["--root", "{tmp}"],
+    "review-outcomes": ["--review-dir", "{tmp}/none"],
+    "task-verify": ["--repo", "{tmp}/none"],
+    "task-report": ["--task-dir", "{tmp}/none", "--action", "check"],
+    "task-worktree": ["--branch", "b", "--root", "{tmp}"],
+    "spec-agents": ["--task-dir", "{tmp}/none", "--action", "dispatch"],
+    "review-comments": ["--review-dir", "{tmp}/none"],
+    "pr-thread": ["--action", "reply", "--repo", "nope", "--pr", "1", "--thread-id", "T"],
+    "mem-journal": ["--title", "t", "--body", "b"],
+    "mem-inbox": ["--action", "import", "--root", "{tmp}"],
+    "mem-cite": ["--ids", "x", "--outcome", "used"],
+    "mem-consolidate": ["--root", "{tmp}"],
 }
 
 
@@ -60,6 +73,36 @@ def test_error_paths(verb: str, tmp: Path) -> None:
     assert refused.returncode in (1, 2, 3) and envelope["v"] == 1 and envelope["ok"] is False, refused
     assert set(envelope["error"]) == {"code", "step", "message", "hint"} and envelope["error"]["message"], envelope
     assert envelope["error"]["code"] in typing.get_args(Code), envelope
+
+
+def test_only_print_based_commands_answer_in_captured_lines() -> None:
+    """`Ran` wraps a command function that prints; every other verb returns its own record, so this set only shrinks."""
+    captured = {verb for verb in VERBS if typing.get_type_hints(function(verb))["return"].__name__ == "Ran"}
+    assert captured <= {"mem-journal", "mem-cite"}, captured
+
+
+def test_a_verb_reads_the_root_it_is_given_not_the_cwd(tmp: Path) -> None:
+    """The MCP server's cwd is not the agent's checkout: each read verb called from checkout one with `root` two
+    answers for two (its repository, branch, guidance and tasks)."""
+    two = tmp / "two"
+    for name in ("one", "two"):
+        subprocess.run(["git", "init", "-q", "-b", f"b-{name}", str(tmp / name)], check=True)
+        subprocess.run(["git", "-C", str(tmp / name), "remote", "add", "origin", f"https://example.invalid/o/{name}.git"], check=True)
+        (tmp / name / "AGENTS.md").write_text(f"# {name} rules\n")
+        task = tmp / ".agent" / "tasks" / name
+        task.mkdir(parents=True)
+        (task / "SPEC.md").write_text(f"# Spec: {name}\n\n## Status\nAPPROVED\n")
+        (task / ".task-id").write_text(json.dumps({"repo_remote_url": f"https://example.invalid/o/{name}.git", "branch": f"b-{name}", "slug": name}))
+
+    def read(verb: str, *args: str) -> dict:
+        return json.loads(tool(tmp, verb, "--json", "--root", str(two), *args, cwd=tmp / "one").stdout)["data"]
+
+    assert read("task-stats", "--repo", "here")["scope"] == "repo o/two"
+    assert [item["slug"] for item in read("task-list", "--repo", "here")["items"]] == ["two"]
+    assert Path(read("repo-facts", "--field", "root")["root"]) == two.resolve()
+    assert list(read("guidance", "--paths", "AGENTS.md")["files"].values()) == ["# two rules"]
+    found = read("task-context")
+    assert (found["slug"], found["branch"]) == ("two", "b-two"), found
 
 
 @pytest.mark.parametrize("verb", sorted(VERBS))
@@ -158,7 +201,7 @@ def test_no_verb_offers_an_owner_only_move() -> None:
 
 
 @pytest.mark.parametrize(("name", "call", "arguments", "expected"), [
-    ("crew", "crew_repo_facts", {"field": "root"}, "root: "),
+    ("crew", "crew_repo_facts", {"field": "root", "root": str(ROOT)}, "root: "),
     ("crew-ops", "crew_task_lock", {"action": "remove", "tree": "/nonexistent", "task": "T"}, None),
 ])
 def test_each_mcp_server_conforms(name: str, call: str, arguments: dict, expected: str | None) -> None:
@@ -184,6 +227,46 @@ def test_each_mcp_server_conforms(name: str, call: str, arguments: dict, expecte
     assert (not result.is_error and text.startswith(expected)) if expected else (result.is_error and "error " in text), text
 
 
+def test_the_mcp_child_takes_its_arguments_as_json(tmp: Path) -> None:
+    """A value that starts with `-` and a list of records reach the typed function unchanged: no command line between."""
+    from crew.tools.crew_tool import CALL, signature
+
+    def child(verb: str, arguments: dict) -> dict:
+        request = json.dumps({"verb": verb, "arguments": arguments, "signature": signature(function(verb))})
+        done = subprocess.run([sys.executable, "-m", "crew.tools.crew_tool", CALL], input=request, capture_output=True, text=True, check=True,
+                              env={**os.environ, "HOME": str(tmp)})
+        return json.loads(done.stdout)
+
+    bulleted = child("task-report", {"task_dir": str(tmp), "action": "check", "reply": "- a draft that opens with a dash"})
+    assert bulleted["error"]["code"] == "not_a_task", bulleted
+    records = child("review-dispatch", {"review_dir": str(tmp / "none"), "questions": {}, "excerpts": [{"path": "a.py", "start": 1, "end": 2, "reason": "-x"}]})
+    assert records["error"]["code"] == "review", records
+    stale = json.loads(subprocess.run([sys.executable, "-m", "crew.tools.crew_tool", CALL], capture_output=True, text=True, check=True,
+                                      input=json.dumps({"verb": "repo-facts", "arguments": {}, "signature": "old"})).stdout)
+    assert stale["error"]["code"] == "stale", stale
+    noisy = ("import os, sys; from crew.tools import crew_tool as t; "
+             "t.call = lambda r: (os.system('echo noise'), print('more'), {'v': 1, 'ok': True})[2]; sys.exit(t.main([t.CALL]))")
+    done = subprocess.run([sys.executable, "-c", noisy], input="{}", capture_output=True, text=True, check=True)
+    assert json.loads(done.stdout) == {"v": 1, "ok": True} and "noise" in done.stderr and "more" in done.stderr, done
+
+
+def test_a_timed_out_call_stops_the_verbs_children(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The child runs in its own process group: a timeout kills what it started, then the call fails."""
+    from crew.tools import crew_mcp
+
+    started = tmp / "pid"
+    fake = tmp / "python"
+    fake.write_text(f"#!/bin/sh\nsleep 30 &\necho $! > {started}\nwait\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(crew_mcp, "CALL_TIMEOUT", 1)
+    monkeypatch.setattr(sys, "executable", str(fake))
+    with pytest.raises(crew_mcp.McpError, match="no answer in 1 s"):
+        crew_mcp.tool("repo-facts")()
+    time.sleep(0.2)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(started.read_text()), 0)
+
+
 def test_a_changed_signature_says_to_restart_and_a_changed_body_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each call runs the installed code; only a verb whose signature changed since the server started is refused."""
     import anyio
@@ -197,7 +280,7 @@ def test_a_changed_signature_says_to_restart_and_a_changed_body_does_not(monkeyp
 
     async def session(server: object) -> object:
         async with Client(server) as client:
-            return await client.call_tool("crew_repo_facts", {"field": "root"})
+            return await client.call_tool("crew_repo_facts", {"field": "root", "root": str(ROOT)})
 
     assert not anyio.run(session, fresh).is_error
     result = anyio.run(session, stale)

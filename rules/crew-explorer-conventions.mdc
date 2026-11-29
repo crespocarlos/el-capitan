@@ -21,8 +21,7 @@ with no index, search first and read only what search narrowed.
 
 </critical_rules>
 
-Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
-It holds which tool fits which task and the fallback when the index is unreachable; this rule adds
+The `crew-lookups` skill holds which tool fits which task and the fallback when the index is unreachable; this rule adds
 the Sourcerer detail below.
 
 ## Tool selection
@@ -79,7 +78,7 @@ Cross-file consistency (schema vs mapping): sourcerer_code_grep('fieldName') →
 Impact ("what breaks if I change X?"):     sourcerer_code_grep('X') for every call site → sourcerer_files_read_lines on each
 ```
 
-Without an index in the current invocation, follow the fallback in `lookups.md`.
+Without an index in the current invocation, follow the `crew-lookups` skill's fallback.
 
 ## Availability and fallback
 
@@ -107,5 +106,5 @@ Without an index in the current invocation, follow the fallback in `lookups.md`.
 - Sourcerer is self-hosted on an Elasticsearch and Kibana deployment (v9.5.0+), with a configured
   `sourcerer` MCP server and credentials.
 - An ES|QL query or an Elasticsearch/Kibana API claim is a product fact: the "Product and API facts"
-  section of `~/.cursor/agents/references/lookups.md` holds that rule once. Use the code index only to
+  section of the `crew-lookups` skill holds that rule once. Use the code index only to
   find how Kibana code builds or consumes the query.

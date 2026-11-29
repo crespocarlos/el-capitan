@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The owner's and the hooks' task commands: the moves the TUI offers, restore-status, reconcile, record-pr, status
-migration, gc, and the hook rules `report` and `usage`.
+migration, gc, and the hook rule `usage`.
 
-Agents use `crew-tool.py` (a move is `task-transition`); `mark-done --force`, `restore-status --accept`, `gc` and
-`normalize-status` are the owner's. `crew-ls.py` only reads task state. `worktree`, `report` and `usage` parse their
-own arguments (`task_worktrees.py`, `task_builder_report.py`, `task_usage.py`).
+Agents use the crew tools (a move is `task-transition`); `mark-done --force`, `restore-status --accept`, `gc` and
+`normalize-status` are the owner's. `crew-ls.py` only reads task state. `worktree` and `usage` parse their
+own arguments (`task_worktrees.py`, `task_usage.py`).
 """
 
 from __future__ import annotations
@@ -17,17 +17,12 @@ from crew.lib.errors import ToolError
 
 DELEGATED = {
     "worktree": "pref|record|check: where the worker runs, and whether a branch may be cut here",
-    "report": "save <TASK_DIR> [--range A-B] < reply: a builder's reply saved as REPORT.md, as the hook does",
     "usage": "stop < event: a stop event's token counts on its task (the usage.sh hook rule)",
 }
 
 
 def delegated(name: str, argv: list[str]) -> int:
-    """Run `worktree`, `report` or `usage` in the module that owns it."""
-    if name == "report":
-        from crew.core.task.task_builder_report import main as report
-
-        return report(argv)
+    """Run `worktree` or `usage` in the module that owns it."""
     if name == "usage":
         from crew.core.task.task_usage import main as usage
 

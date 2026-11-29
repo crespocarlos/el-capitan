@@ -26,6 +26,7 @@ from cli_runner import load as cli_load
 from cli_runner import run as cli
 
 from crew.harness import adapters, claude_code
+from crew.tools.crew_tool import OPS
 
 # The fixture installs into a fake HOME: more than the suite's 60 s per test on a loaded runner.
 pytestmark = pytest.mark.timeout(300)
@@ -135,15 +136,12 @@ def test_permission_rules() -> None:
     check("no allow rule shadows an ask rule", not shadowed, shadowed)
     check("an ask rule on a task directory targets a file, not its whole tree",
           all(not r.endswith("/**") for r in ask_rules if ".agent/tasks" in r), ask_rules)
-    task, tool = "~/.agent/bin/crew-task.py", "~/.agent/bin/crew-tool.py"
-    gates = (f"{tool} task-transition --move approve", f"{tool} task-transition --move done", f"{task} mark-done /tmp/t --force",
-             f"{task} restore-status /tmp/t", f"{task} restore-status /tmp/t --accept note", f"{task} normalize-status")
-    covered = [c for c in allow for command in gates if command == c or command.startswith(c + " ")]
-    check("no allow rule covers Gate 1, Gate 2 or an owner move, so each prompts", not covered, covered)
-    routine = (f"{tool} task-transition --move implement", f"{tool} task-transition --move block", f"{tool} task-lock", f"{task} reconcile", f"{task} worktree")
-    check("the routine moves and crew-review-findings.py are allowed one by one, not bin/*",
-          all(name in allow for name in routine) and "~/.agent/bin/crew-review-findings.py" in allow
-          and "~/.agent/bin/*" not in allow, [c for c in allow if "agent/bin" in c])
+    ops = {rule.removeprefix("mcp__crew-ops__") for rule in allow_rules if rule.startswith("mcp__crew-ops")}
+    named = {f"crew_{verb.replace('-', '_')}" for verb in OPS} - set(adapters.OWNER_ONLY)
+    check("no crew script is allowed: the read server and named ops tools are, never an owner-only one or the whole ops server",
+          not [c for c in allow if "agent/bin" in c] and "mcp__crew" in allow_rules and ops and ops <= named, allow_rules)
+    repo_allow = set(json.loads((PROJECT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"])
+    check("the repo's own settings allow the same crew tools", repo_allow >= {r for r in allow_rules if "mcp__crew" in r})
     check("hook fixtures are allowed without elevation", any("fixtures" in c for c in allow), allow)
     broad = {"Bash(~/.agent/bin/*)", "Bash(python3 *)", "Bash(node *)", "Bash(npx *)", "Bash(chmod *)"}
     broad &= set(allow_rules)
@@ -527,9 +525,11 @@ def test_doctor_mcp(tmp: Path, case: str, files: dict[str, str], wanted: dict | 
 
 
 def tools_lines(home: Path, directory: str) -> dict[str, str]:
-    """The `tools:` line of each regular (rendered) agent file under `directory` of HOME."""
+    """The `tools:` line of each regular (rendered) agent file under `directory` of HOME that has one (an inheriting
+    agent rendered only to carry its skills has none)."""
     files = [path for path in sorted((home / directory).glob("*.md")) if path.is_file() and not path.is_symlink()]
-    return {path.name: next(line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("tools:")) for path in files}
+    lines = {path.name: [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("tools:")] for path in files}
+    return {name: found[0] for name, found in lines.items() if found}
 
 
 def home_env(home: Path) -> dict[str, str]:
@@ -564,7 +564,7 @@ def test_rendered_agents(tmp: Path) -> None:
               and lines["reviewer-adversarial.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and lines["reviewer-probe.md"] == f"tools: Read, Grep, Glob, Write, Bash{servers_part}"
               and lines["crew-pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
-              and (home / directory / "crew-builder.md").is_symlink()
+              and (home / directory / "crew-builder.md").is_symlink() == (directory == AGENT_DIRS[0])  # Cursor's carries its skills
               and all(f"{directory}/{name}" in recorded for name in templated), (done.stderr[-400:], lines))
     config.write_text(json.dumps({"mcp": {"docs": ["docs-a"]}}), encoding="utf-8")
     hook = PROJECT / ".claude" / "hooks" / "agents-refresh.sh"
@@ -588,16 +588,29 @@ def test_rendered_agents(tmp: Path) -> None:
           done.returncode == 0 and not any((home / d).exists() for d in AGENT_DIRS) and not (home / ".claude.json").exists(), done.stdout[-600:])
 
 
+def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tmp: Path) -> None:
+    from crew.scripts.maintenance.doctor_mcp import check_crew_servers
+
+    (tmp / ".claude").mkdir()
+    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew", "mcp__crew-ops__crew_task_ship"]}}))
+    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"CREW_REVISION": ""}}}}))
+    found = " | ".join(line.text for line in check_crew_servers(tmp, {}))
+    check("both are named", "mcp__crew-ops__crew_task_ship" in found and "empty CREW_REVISION" in found, found)
+    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew-ops__crew_task_lock"]}}))
+    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"CREW_REVISION": "abc"}}}}))
+    check("a named ops tool and a recorded revision pass", check_crew_servers(tmp, {}) == [], check_crew_servers(tmp, {}))
+
+
 def test_codex_servers_are_replaced_and_removed_by_header(tmp: Path) -> None:
-    """A changed registration and a user's own `[mcp_servers.crew]` are both replaced whole; uninstall removes our
-    tables by header and keeps every other table."""
+    """A user's own `[mcp_servers.crew]` and a registration whose installed revision changed are both replaced whole,
+    so the harness restarts the server; uninstall removes our tables by header and keeps every other table."""
     from crew.harness.harness_install import registered, set_servers
 
     config = tmp / "config.toml"
     config.write_text('model = "m"\n\n[mcp_servers.crew]\ncommand = "old"\nargs = ["x"]\nenv = { A = "1" }\n\n[mcp_servers.docs]\ncommand = "d"\n')
     servers = {"crew": {"command": "/py", "args": ["crew"]}, "crew-ops": {"command": "/py", "args": ["crew-ops"]}}
     assert set_servers(config, servers) and registered(config) == {**servers, "docs": {"command": "d"}}
-    changed = {name: {**server, "command": "/new"} for name, server in servers.items()}
+    changed = {name: {**server, "env": {"CREW_REVISION": "new"}} for name, server in servers.items()}
     assert set_servers(config, changed) and not set_servers(config, changed) and registered(config) == {**changed, "docs": {"command": "d"}}
     assert set_servers(config, changed, remove=True) and registered(config) == {"docs": {"command": "d"}}
     assert config.read_text().startswith('model = "m"\n\n[mcp_servers.docs]')

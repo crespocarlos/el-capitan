@@ -29,23 +29,29 @@ chmod 644 "$home/.claude/CLAUDE.md"
 
 HOME="$home" bash "$root/install.sh" >/dev/null
 test -f "$home/.claude/agents/my-custom-agent.md"          # user agent stays loadable
-test -L "$home/.claude/agents/crew-builder.md" && test -L "$home/.cursor/plugins/local/el-capitan/agents/crew-builder.md"
-# Every reference an installed agent or orchestrator skill links, relative or under ~/.cursor/agents, exists once
-# installed, for Claude Code and in the Cursor plugin; an orchestrator is a skill there, never an agent.
+test -L "$home/.claude/agents/crew-builder.md" && test -f "$home/.cursor/plugins/local/el-capitan/agents/crew-builder.md"
+# Every relative link of every installed skill and reference resolves in each harness; every skill an agent preloads is
+# installed for Claude Code, and its body is in the Cursor and Codex agent files (neither preloads); an orchestrator is
+# a skill, never an agent.
 python3 - "$home" <<'PY'
 import re, sys
 from pathlib import Path
 home = Path(sys.argv[1])
 plugin = home / ".cursor" / "plugins" / "local" / "el-capitan" / "agents"
-installed = [home / ".claude/agents/crew-pr-resolver.md", plugin / "crew-pr-resolver.md"]
-installed += [home / base / "crew-reviewer/SKILL.md" for base in (".claude/skills", ".cursor/skills", ".agents/skills")]
 assert not (home / ".claude/agents/crew-reviewer.md").exists() and not (plugin / "crew-reviewer.md").exists()
-for path in installed:
-    text = path.read_text(encoding="utf-8")
-    links = re.findall(r"\]\(((?:~/\.cursor/agents/)?crew-[\w-]+/references/[\w.-]+\.md)", text)
-    assert links, f"{path} links no reference"
-    missing = [link for link in links if not ((home / link[2:]) if link.startswith("~/") else path.parent / link).is_file()]
-    assert not missing, f"{path}: installed references missing: {missing}"
+for base in (".claude/skills", ".cursor/skills", ".agents/skills"):
+    files = [*(home / base).glob("crew-*/SKILL.md"), *(home / base).glob("crew-*/references/*.md")]
+    assert files, base
+    for path in files:
+        links = [link for link in re.findall(r"\]\(([^)#\s]+)", path.read_text(encoding="utf-8")) if "://" not in link and not link.startswith("mailto:")]
+        missing = [link for link in links if not (path.parent / link).exists()]
+        assert not missing, f"{path}: links that do not resolve: {missing}"
+for agent in (home / ".claude/agents").glob("crew-*.md"):
+    listed = re.findall(r"^  - ([\w-]+)$", agent.read_text(encoding="utf-8").split("\n---\n", 1)[0], re.M)
+    assert all((home / ".claude/skills" / name / "SKILL.md").is_file() for name in listed), (agent, listed)
+    heads = [(home / ".claude/skills" / name / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)[1].strip().splitlines()[0] for name in listed]
+    for rendered in (plugin / agent.name, home / ".codex/agents" / f"{agent.stem}.toml"):
+        assert all(head in rendered.read_text(encoding="utf-8") for head in heads), (rendered, heads)
 PY
 test -f "$home/.claude/skills/my-skill/SKILL.md"           # user skill stays loadable
 test ! -e "$home/.cursor/rules"                            # the old rules link is retired

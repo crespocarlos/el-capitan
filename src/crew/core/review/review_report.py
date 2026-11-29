@@ -4,7 +4,6 @@ task's REVIEW file and the deferred records, after the persona and layer gates.
 
 from __future__ import annotations
 
-import argparse
 import json
 import re
 from dataclasses import dataclass, field
@@ -20,7 +19,7 @@ from crew.core.review.review_render import assessment_section, capped, footer, w
 from crew.core.review.review_render import check as check_provenance
 from crew.core.review.review_vocabulary import CODE_MODES, METRIC_MODES, Label, Mode, Outcome, Verdict, verdict
 from crew.core.review.review_workspace import REVIEWS, record_task_review
-from crew.core.task.task_status import REVIEW_FILE
+from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
@@ -135,21 +134,33 @@ def persist_review(request: Persist) -> Persisted:
     )
 
 
-def check_outcomes(args: argparse.Namespace) -> int:
-    """Report what a review recorded, and fail when an acted finding has no outcome.
+@dataclass
+class Reviewed:
+    """A review run: its findings (fingerprint, persona, label, confidence, title, anchor) and its recorded outcomes."""
 
-    Exit 1, not 2: the command ran and found a gap in the run's own bookkeeping, which is a
-    finding rather than an unusable invocation. A summary that claimed success while a decision it
-    made went unrecorded is exactly the drift this exists to make visible.
+    review_dir: str
+    findings: list[dict]
+    outcomes: dict
+
+
+def review_outcomes(review_dir: str = "", task_dir: str = "", acted: list[str] | None = None) -> Reviewed:
+    """A review's findings with their fingerprints and its recorded outcomes; refuses while an acted finding has none.
+
+    Args:
+        review_dir: the review run's directory (default: the one the task's run.json records)
+        task_dir: the task whose recorded review to read
+        acted: the fingerprints this run applied, adapted or rejected; each needs a recorded outcome
     """
-    review_dir = args.review_dir.resolve()
-    if not review_dir.is_dir():
-        raise ValueError(f"{review_dir} is not a review directory")
-    recorded = records.summary(review_dir)
-    missing = records.missing(review_dir, args.acted)
-    payload = {**recorded, "acted": len(args.acted), "missing": missing}
-    print(json.dumps(payload, sort_keys=True))
-    return 1 if missing else 0
+    found = Path(review_dir).resolve() if review_dir else recorded_review_dir(Path(task_dir)) if task_dir else None
+    if found is None or not (found / "consolidation.json").is_file():
+        raise ToolError("review", f"no finished review in {review_dir or task_dir or 'the arguments'}", "review_dir", "run crew review first", 2)
+    items = json.loads((found / "consolidation.json").read_text(encoding="utf-8")).get("findings", [])
+    keys = ("fingerprint", "persona", "label", "confidence", "title", "file", "line")
+    findings = [{key: item.get(key) for key in keys if item.get(key) not in (None, "", [])} for item in items if isinstance(item, dict)]
+    missing = records.missing(found, acted or [])
+    if missing:
+        raise ToolError("refused", f"no recorded outcome for: {', '.join(missing)}", "outcomes", "record each with review-record-outcome")
+    return Reviewed(str(found), findings, records.summary(found))
 
 
 def review_record_outcome(

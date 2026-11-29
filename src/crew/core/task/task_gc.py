@@ -35,7 +35,7 @@ REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")  # install_blocks.SERVER_NAME: the characters a tool id keeps
 # A section's accepted values when not a number >= 0.
 RULES = {"ls": "all, here or an owner/name", "mcp": "a list of MCP server names (letters, digits, _ and -)"}
-KEEP_SESSIONS = frozenset({"review-queue.jsonl"})  # the capture queue `crew-inbox.py` drains
+KEEP_SESSIONS = frozenset({"review-queue.jsonl"})  # the capture queue `mem-inbox drain` clears
 TELEMETRY_NOTICE = "legacy telemetry: it holds raw shell commands and nothing reads it"
 # Hook logs and the runs ledger under ~/.agent/state, each line opening with its UTC stamp: pruned line by line after `sessions_days`.
 STATE_LOGS = ("capture-reply.log", "usage.log", "cursor-conversations.txt", "runs.jsonl")

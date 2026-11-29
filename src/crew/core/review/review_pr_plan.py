@@ -1,7 +1,7 @@
-"""The write half of the PR family: the `gh` mutation plan and the paste-ready comment bodies.
+"""The write half of the PR family: the `pr-thread` mutation and the paste-ready comment bodies.
 
-`reply` and `resolve` plan by default and act only on `--execute`; the plan names the exact `gh` argv.
-`comments` writes `comments.md`, one body per anchored finding (a draft; nothing here calls `gh`).
+`pr-thread` plans a reply or resolve by default and acts only with `execute`; the plan names the exact `gh` argv.
+`review-comments` writes `comments.md`, one body per anchored finding (a draft; nothing here posts).
 """
 
 from __future__ import annotations
@@ -9,14 +9,16 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from crew.core.review.review_models import Finding, to_finding
 from crew.core.review.review_render import label_with_score
 from crew.core.review.review_vocabulary import ABSENT
+from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write, read_json_object
 from crew.lib.git import gh
-from crew.lib.output import bounded_json
 from crew.lib.runs import append_run, open_run
 
 INSTALLED_QUERY = ".agent/bin/pr-review-threads.graphql"  # under HOME, read at call time
@@ -52,44 +54,48 @@ def query_command(query: Path, owner: str, name: str, pr: int, cursor: str | Non
     return command
 
 
-def mutation_command(args: argparse.Namespace) -> list[str]:
-    """The exact `gh` argv for this mutation; the plan prints it so it can be run by hand."""
-    owner, name = repository(args.repo)
-    if args.command == "resolve":
-        return ["gh", "api", "graphql", "-F", f"threadId={args.thread_id}", "-f", f"query={RESOLVE_QUERY}"]
-    return ["gh", "api", f"repos/{owner}/{name}/pulls/{args.pr}/comments/{args.comment_id}/replies", "-f", f"body={args.body}"]
+@dataclass
+class ThreadAction:
+    """One review-thread mutation: the exact `gh` argv, whether it ran, and what GitHub answered."""
+
+    action: str
+    command: list[str]
+    executed: bool
+    answer: str = ""
 
 
-def mutation(args: argparse.Namespace) -> int:
-    """Print the plan, or with `--execute` run exactly the command the plan would have printed."""
-    plan = {
-        "action": args.command,
-        "repo": args.repo,
-        "pr": args.pr,
-        "thread_id": args.thread_id,
-        "comment_id": getattr(args, "comment_id", None),
-        "execute": args.execute,
-        "command": mutation_command(args),
-    }
-    if args.command == "reply":
-        plan["body"] = args.body
-    if not args.execute:
-        print(json.dumps({"planned": plan}, indent=2))
-        return 0
-    result = gh(*plan["command"][1:])
+def pr_thread(
+    action: Literal["reply", "resolve"], repo: str, pr: int, thread_id: str, comment_id: str = "", body: str = "", execute: bool = False
+) -> ThreadAction:
+    """Reply on or resolve one PR review thread: the plan by default; `execute` runs it, only after the owner's go.
+
+    Args:
+        action: reply, or resolve
+        repo: OWNER/REPO
+        pr: the PR number
+        thread_id: the thread's node id
+        comment_id: reply: the thread's first comment's databaseId
+        body: reply: the approved reply
+        execute: run the call (default: return the plan, call nothing)
+    """
+    try:
+        owner, name = repository(repo)
+    except argparse.ArgumentTypeError as error:
+        raise ToolError("usage", str(error), "repo", exit=2) from error
+    if action == "reply" and not (comment_id and body):
+        raise ToolError("usage", "a reply needs comment_id and body", "arguments", exit=2)
+    command = (
+        ["gh", "api", "graphql", "-F", f"threadId={thread_id}", "-f", f"query={RESOLVE_QUERY}"]
+        if action == "resolve"
+        else ["gh", "api", f"repos/{owner}/{name}/pulls/{pr}/comments/{comment_id}/replies", "-f", f"body={body}"]
+    )
+    if not execute:
+        return ThreadAction(action, command, False)
+    result = gh(*command[1:])
     if result.returncode:
-        print(result.stderr.strip(), file=sys.stderr)
-        return result.returncode
-    append_run(open_run(f"resolve {args.repo}#{args.pr}"), "end", outcome="done")  # each reply or resolve moves its end
-    print(result.stdout)
-    return 0
-
-
-def guard(action: argparse.ArgumentParser) -> None:
-    """`--execute` is the only mutation switch; `--dry-run` is its inverse and forces the plan."""
-    mode = action.add_mutually_exclusive_group()
-    mode.add_argument("--execute", action="store_true", help="perform the GitHub call (without it, print the plan and exit 0)")
-    mode.add_argument("--dry-run", action="store_true", help="print the plan naming the exact gh command; never calls gh")
+        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", action)
+    append_run(open_run(f"resolve {repo}#{pr}"), "end", outcome="done")  # each reply or resolve moves its end
+    return ThreadAction(action, command, True, result.stdout.strip())
 
 
 # A PR comment is how a finding reaches the author, so every emitted label needs one — a nit
@@ -195,10 +201,7 @@ def write_for_mode(review_dir: Path, findings: list[Finding], mode: str, head: s
     if not any(f.is_emitted() for f in findings):
         return write(review_dir, findings, head)
     if not any(f.is_emitted() and comment_body(f) for f in findings):
-        print(
-            f"warning: no paste-ready comment exists for this PR review; add a `comment` body to each finding, then re-run `crew-review-findings.py comments --review-dir {review_dir}`",
-            file=sys.stderr,
-        )
+        print(f"warning: no paste-ready comment exists for this PR review; call review-comments for {review_dir} with a body per finding", file=sys.stderr)
         return None
     return write(review_dir, findings, head)
 
@@ -210,26 +213,34 @@ def write(review_dir: Path, findings: list[Finding], head: str = "") -> Path:
     return path
 
 
-def findings_from(path: Path) -> list[Finding]:
-    """Emitted findings from a written findings file, for a caller re-rendering comments later."""
-    payload = read_json_object(path, "findings")
-    return [to_finding(item, index) for index, item in enumerate(payload["findings"], 1)]
+@dataclass
+class Commented:
+    """The `comments.md` written and how many bodies it holds."""
+
+    comments: str
+    drafted: int
 
 
-def comments(args: argparse.Namespace) -> int:
-    """Write `comments.md` and report what it holds; exit 1 when a body is still missing.
+def review_comments(review_dir: Path, bodies: dict[str, str] | None = None, head: str = "") -> Commented:
+    """Write a PR review's `comments.md`, one paste-ready body per anchored finding; refuses while one has no body.
 
-    A clean review is not a failure: it writes a file saying so and exits 0, because the report links
-    this path and a missing file would read as a broken run.
+    Args:
+        review_dir: the review run's directory
+        bodies: the comment you wrote for each finding, by fingerprint; recorded in consolidation.json
+        head: the reviewed SHA
     """
-    review_dir = args.review_dir.resolve()
-    findings = findings_from(args.findings or review_dir / "consolidation.json")
+    path = review_dir.resolve() / "consolidation.json"
+    try:
+        payload = read_json_object(path, "findings")
+    except ValueError as error:
+        raise ToolError("review", str(error), "comments", exit=2) from error
+    for item in payload["findings"]:
+        if isinstance(item, dict) and item.get("fingerprint") in (bodies or {}):
+            item["comment"] = (bodies or {})[item["fingerprint"]]
+    if bodies:
+        atomic_write(path, json.dumps(payload, indent=2) + "\n")
+    findings = [to_finding(item, index) for index, item in enumerate(payload["findings"], 1)]
     pending = missing_comments(findings, "pr")
     if pending:
-        for title in pending:
-            print(f"review-findings: no comment drafted for {title!r}", file=sys.stderr)
-        return 1
-    path = write(review_dir, findings, args.head)
-    drafted = [f for f in findings if f.is_emitted() and comment_body(f)]
-    print(bounded_json({"comments": str(path), "drafted": len(drafted)}, args.max_chars, what="comments summary"))
-    return 0
+        raise ToolError("refused", "no comment drafted for: " + "; ".join(pending), "comments", "pass each one's body in bodies, by fingerprint")
+    return Commented(str(write(path.parent, findings, head)), sum(1 for f in findings if f.is_emitted() and comment_body(f)))

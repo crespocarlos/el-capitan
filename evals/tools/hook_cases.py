@@ -152,6 +152,13 @@ DENY = [
     ("/usr/bin/git checkout main", "locked", "worker-tree"),
     ('echo "$(~/.agent/bin/crew-task.py restore-status /x --accept ok)"', "clean", "owner-only"),
     ("timeout 5 ~/.agent/bin/crew-task.py restore-status /x --accept ok", "clean", "owner-only"),
+    ("~/.agent/bin/crew-task.py mark-approved {tasks}/DDD-status", "clean", "crew-scripts"),
+    ("python3 $HOME/.agent/bin/crew-tool.py repo-facts", "clean", "crew-scripts"),
+    ("bash -c '~/.agent/bin/crew-mem.py search x'", "clean", "crew-scripts"),
+    ('echo "$(~/.agent/bin/crew-tool.py task-context --field task_dir)"', "clean", "crew-scripts"),
+    ("python3 -m crew.tools.crew_tool repo-facts", "clean", "crew-scripts"),
+    ("cd ~/.agent/bin && ./crew-tool.py repo-facts", "clean", "crew-scripts"),
+    ("env -i FOO=1 timeout 5 ~/.agent/bin/crew-tool.py repo-facts", "clean", "crew-scripts"),
     ("gh pr create --draft", "clean", "pr-repo"),
     # Deny rules match a command's prefix and miss `git -C <tree>` and a removal resolved against the cwd: both rules
     # run in every harness, so these rows deny in Claude Code's payload too.
@@ -266,8 +273,7 @@ ALLOW = [
     ("python3 -c \"import os; open('/tmp/o','w').write(str(os.listdir('src')))\"", "source"),
     ("git add -u && git commit -m x", "loose"),
     ("git add --update . && git commit -m x", "loose"),
-    # A task file read, copied elsewhere or moved by crew-task.py, and a task's first SPEC.md; a scratch file beside it.
-    ("~/.agent/bin/crew-task.py mark-approved {tasks}/DDD-status", "clean"),
+    # A task file read or copied elsewhere, and a task's first SPEC.md; a scratch file beside it.
     ("cat {tasks}/DDD-status/SPEC.md", "clean"),
     ("sed -n 1,5p {tasks}/DDD-status/SPEC.md", "clean"),
     ("perl -Ilib -ne 'print' {tasks}/DDD-status/SPEC.md", "clean"),
@@ -279,9 +285,14 @@ ALLOW = [
     ("rsync -a {tasks}/DDD-status/ /tmp/hook-case-backup/", "clean"),
     ("dd if={tasks}/DDD-status/SPEC.md of=/tmp/hook-case-spec.md", "clean"),
     ("cat {tasks}/DDD-status/PROGRESS.md | tail -3", "clean"),
-    ("~/.agent/bin/crew-task.py restore-status {tasks}/DDD-status", "clean"),
-    ("~/.agent/bin/crew-task.py mark-done {tasks}/DDD-status --force --pr-url 'closed: stale'", "clean"),
     ("grep -n -- --accept README.md", "clean"),
+    # crew-scripts: the repository's own dev commands and the Kibana skills' owner commands run; reading a launcher
+    # is not running it.
+    ("uv run --frozen crew-lint.py --budget", "clean"),
+    ("~/.agent/bin/crew-evals-inspect.py latest", "clean"),
+    ("cat ~/.agent/bin/crew-tool.py", "clean"),
+    ("python3 evals/x.py ~/.agent/bin/crew-tool.py", "clean"),
+    ("env FOO=1 ~/.agent/bin/crew-evals-compare.py runs", "clean"),
     ("rm -f /tmp/hook-case-x ~/.agent/state/hook-case.log", "clean"),
     ("rm -rf {tasks}/DDD-status/artifacts/old", "clean"),
     ("python3 -c \"import json; print(json.load(open('{tasks}/DDD-status/.task-id')))\"", "clean"),
@@ -325,7 +336,8 @@ ENV = [
     ("python3 -c \"open('tracked.txt','w')\"", "source", {"EL_CAPITAN_GUARD_SOURCE_EDIT": "off"}, None),
     ("git add leak.txt && git commit -m add", "leaky", {"EL_CAPITAN_GUARD_CREDENTIALS": "off"}, None),
     ("rm {tasks}/DDD-status/SPEC.md", "clean", {"EL_CAPITAN_GUARD_TASK_FILES": "off"}, None),
-    ("~/.agent/bin/crew-task.py restore-status /x --accept ok", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, None),
+    ("~/.agent/bin/crew-task.py restore-status /x --accept ok", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, "crew-scripts"),
+    ("~/.agent/bin/crew-tool.py repo-facts", "clean", {"EL_CAPITAN_GUARD_CREW_SCRIPTS": "off"}, None),
     ("git checkout main", "locked", {"CREW_WORKER_TASK": "T-1"}, None),
     ("git -C {locked} checkout main", "clean", {"CREW_WORKER_TASK": "T-1"}, None),
     ("git checkout main", "locked", {"CREW_WORKER_TASK": "T-2"}, "worker-tree"),
@@ -338,6 +350,7 @@ MESSAGES = {
     # The age grows while the suite runs (slow runners pass a minute), so only its presence is checked.
     "worker-tree": (("ask the user before removing the lock", " min old)"), ("T-1", "lock remove")),
     "owner-only": (("Owner only", "own terminal"), ()),
+    "crew-scripts": (("use the crew_* tool",), ("manual",)),
 }
 
 # The SPEC.md on disk in the fixture's `DDD-status` task.

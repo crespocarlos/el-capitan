@@ -2,6 +2,9 @@
 name: reviewer-explorer
 description: "Codebase explorer for diff-context pattern discovery. Dispatched by crew-reviewer — do not invoke directly."
 access: readonly
+skills:
+  - crew-explorer-protocol
+  - crew-lookups
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 16
@@ -16,8 +19,7 @@ when present, gives the starting points. Return a structured summary and stop.
 
 ## How to explore
 
-Before any search, load the tool priority and what each budget slot counts from the
-[explorer protocol](~/.cursor/agents/references/explorer-protocol.md).
+Tool priority and budget slots: the preloaded `crew-explorer-protocol` skill.
 
 ### PR validator mode
 
@@ -33,7 +35,7 @@ contract. If those excerpts cannot settle the claim, return:
 
 Do not attempt pattern discovery or cross-file tracing in PR validator mode.
 
-**Budget: 15 calls** — 1 protocol read, 1 lookups read, 1 index check, 4 index search, 3 repository
+**Budget: 13 calls** — 1 index check, 4 index search, 3 repository
 search, 4 file read, 1 docs lookup; roughly 6 for pattern discovery (items 1–5) and 6 for cross-file tracing (item 6); `maxTurns`
 adds one turn for the report.
 

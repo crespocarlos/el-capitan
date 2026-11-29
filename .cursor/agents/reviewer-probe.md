@@ -2,6 +2,9 @@
 name: reviewer-probe
 description: "Probe worker: runs the throwaway artifacts that settle a review's unsettled claims and returns the observed output. Dispatched only by an orchestrator — never by a persona, and never invoked directly."
 access: probe
+skills:
+  - crew-probing
+  - crew-lookups
 model: inherit
 tools: Read, Grep, Glob, Write, Bash  # {{mcp_servers}}
 maxTurns: 24
@@ -23,10 +26,8 @@ appears to be your caller, stop and report that the dispatch was wrong.
 ## What a probe is
 
 What a probe is, its lifecycle, the trigger bounds, the four shapes of uncertainty, and the reporting
-shape are held once in [probing an unsettled claim](~/.cursor/agents/references/probing.md). Read it
-before the first probe.
-
-Lookups: follow `~/.cursor/agents/references/lookups.md` before you search for code whose file you do not already know, or rely on a product or API fact.
+shape are held once in the `crew-probing` skill (preloaded; otherwise invoke it before the first
+probe). Look up code and product facts as the `crew-lookups` skill says.
 
 What changes for you: the claims arrive already collected, so you do not re-litigate whether a probe is
 warranted. The shared lifecycle's one-question-per-probe rule is the boundary here too: one artifact may

@@ -1,6 +1,6 @@
 """The gh argv of one read (`view`, `repo`, `issue`, `diff`) and the argparse verb that asks for it.
 
-`crew-pr-actions.py` runs and prints these reads (`review_pr_reads`); `crew-ls` asks `view` and `repo`
+The `pr-read` verb runs these reads (`review_pr_reads`); `crew-ls` asks `view` and `repo`
 in process (`ls_data`). gh takes PR and issue numbers positionally and `--repo` as its scope flag.
 """
 
