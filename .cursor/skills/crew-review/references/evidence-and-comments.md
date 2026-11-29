@@ -12,9 +12,9 @@ the network access that produced it. Re-checking four recorded findings cost fiv
 three file reads, so the record could not prove itself offline.
 
 Every `[blocking]` and `[attention]` finding whose `evidence` uses the `@sha` form carries `excerpt`:
-the two or three lines actually read. `normalize` and `persist` refuse the finding without it. A
-working-tree finding needs none, because the checkout still holds its lines; the gate is scoped to the
-form that cannot be re-read.
+the two or three lines actually read. `review-finish` (`normalize_findings`) and `persist` refuse the
+finding without it. A working-tree finding needs none, because the checkout still holds its lines; the
+gate is scoped to the form that cannot be re-read.
 
 ## One base read per regression claim
 

@@ -60,8 +60,8 @@ def build(tmp: Path, config: dict | None = None, guidance: dict | None = None, l
     (run / "hunks.json").write_text(json.dumps({
         "files": [{"path": "prompt.md", "hunkIds": ["h1"]}], "hunks": [{"id": "h1", "file": "prompt.md"}]}))
     (run / "layers.json").write_text(json.dumps({"layers": [{
-        "kind": "prompts", "title": "one prompt change", "explainer": "- why",
-        "reviewFocus": "- what", "hunks": ["h1"], "hunkNotes": {"h1": "the rule"}}]}))
+        "id": "L1", "kind": "prompts", "title": "one prompt change", "explainer": "- why",
+        "review_focus": "- what", "hunks": ["h1"], "hunk_notes": {"h1": "the rule"}}]}))
     (run / "mem.md").write_text("no entries\n")
     (run / "agent-context.json").write_text(json.dumps({"files": guidance or {}}))
     repo = tmp / "repo"
@@ -209,16 +209,14 @@ def test_pr_mode_refuses_local_excerpts(tmp: Path) -> None:
     assert dispatch(run).returncode == 0
 
 
-def test_a_layer_without_kind_or_title_still_packages(tmp: Path) -> None:
-    """The coverage gate requires neither, so the assembler must not crash on a map that passes it."""
+def test_a_layer_map_missing_a_field_is_refused_by_name(tmp: Path) -> None:
+    """`layers.json` is read as the typed `Layer` record, so a missing field is named, not a traceback."""
     run = build(tmp)
     (run / "layers.json").write_text(json.dumps({"layers": [
-        {"id": "L1", "explainer": "why", "reviewFocus": "- check", "hunks": ["h1"]}]}))
+        {"id": "L1", "explainer": "why", "review_focus": "- check", "hunks": ["h1"]}]}))
     result = dispatch(run)
-    assert result.returncode == 0, result.stderr
-    text = read(run, "code-quality")
-    assert "### 1. layer — L1" in text and "Explain: why" in text
-    assert not (run / "_common.md").exists(), "no shared file is written any more"
+    assert result.returncode == 2 and "layers[0].kind is missing" in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr
 
 
 def test_the_builders_unverified_claims_reach_every_persona(tmp: Path) -> None:
@@ -278,7 +276,7 @@ def custom_run(tmp: Path, files: dict[str, str], layers: list[dict], config: dic
     (run / "hunks.index.md").write_text("# Hunk index\n\n" + "".join(f"- `{p}`: {ids[p]}\n" for p in files))
     (run / "hunks.json").write_text(json.dumps({"files": [], "hunks": hunks}))
     (run / "layers.json").write_text(json.dumps({"layers": [
-        {"kind": kind, "title": kind, "explainer": "e", "reviewFocus": "f", "hunks": [ids[p] for p in paths]}
+        {"id": kind, "kind": kind, "title": kind, "explainer": "e", "review_focus": "f", "hunks": [ids[p] for p in paths]}
         for kind, paths in layers]}))
     (run / "mem.md").write_text("none\n")
     (run / "agent-context.json").write_text(json.dumps({"files": {}}))
@@ -338,10 +336,11 @@ def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:
 
 
 def test_the_coverage_gate_refuses_a_slice_that_would_lose_a_hunk(tmp: Path) -> None:
+    from crew.core.replies import Layer
     from crew.core.review import assemble_build
     diff = "".join(file_diff(p, b) for p, b in CODE_FILES.items())
     hunks = {"hunks": [{"id": f"h{i}", "file": p} for i, p in enumerate(CODE_FILES, 1)]}
-    layers = [{"kind": "ui", "hunks": ["h1"]}, {"kind": "core", "hunks": ["h2"]}]
+    layers = [Layer(kind, kind, kind, "e", "f", [hunk]) for kind, hunk in (("ui", "h1"), ("core", "h2"))]
     sliced, note = assemble_build.plan(layers, hunks, diff, ["product-flow", "code-quality"])
     assert sliced == {} and "coverage gate" in note, (sliced, note)
     with_full, _ = assemble_build.plan(layers, hunks, diff, ["product-flow", "adversarial"])

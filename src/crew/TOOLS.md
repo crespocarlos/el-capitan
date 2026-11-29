@@ -148,7 +148,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 - `review_vocabulary.py`: the closed finding vocabularies and the persona-reply classifier
 - `review_models.py`: the `Finding` record and the probe score rules
 - `review_parse.py`: unified-diff parsing and the generated/oversized size policy
-- `review_findings.py`: the finding gates, anchors outside the diff, `normalize` and `validate`
+- `review_findings.py`: the finding gates, anchors outside the diff, and `normalize_findings`
 - `review_coverage.py`: persona selection and coverage, package rules, the persist gates
 - `review_layers.py`: the layer map: validation, hunk references, per-layer reports
 - `review_consolidate.py`: the `consolidate` subcommand: grouping and `candidates.json`
@@ -252,7 +252,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
 | `crew-ls.py` | table, `--md`, or with `--json` one object whose `items` are the tasks; `--report` text or JSON | `--limit`, `--max-chars` |
 | `crew-doctor.py` | one screen of `ok`, `note`, `WARN` and `FAIL` lines; exit 1 on a `FAIL` only | — |
 | `crew-mem.py` | text; JSON for `search`, `context`, `list` with `--json` | `--limit`, `--max-chars` |
-| `crew-review-findings.py` | text; JSON for `select`, `coverage`, `normalize` | `--max-chars` |
+| `crew-review-findings.py` | text | — |
 | `crew-nightshift-e2e.py` | JSON always (needs a nightshift server) | `--limit`, `--max-chars` |
 | `crew-evals-inspect.py` | JSON always (needs Elasticsearch) | `--limit`, `--max-chars` |
 | `crew-evals-compare.py` | tables; JSON for `diagnose --json` | — |
@@ -384,8 +384,7 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   refuting probe is refused, and a refuted `blocking` or `attention` is still held to the floor, so it
   drops or relabels to `needs more info` rather than persisting as a request scored 2. The score is the
   reviewer's belief, never a severity, and is never summed into a review-level number.
-  `normalize` and `persist` apply those gates by default; `--lenient` is the escape and `--strict`
-  is a no-op alias kept one cycle so a script written against the old default still runs.
+  `review-finish` applies those gates (`normalize_findings`, then `persist_review`).
   A fourth field, `excerpt`, is required on a `blocking` or `attention` finding whose evidence uses
   the PR-head form `path:line@sha`: the 2-3 lines actually read, stored on the record. Without it the
   record cannot be re-read once the session that held network access is gone; re-checking four such
@@ -543,10 +542,10 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `<persona>.unanswered` beside a reply with no valid `crew-reply` block (`core/replies.py`: one record and one
   validator per agent kind). `review-finish` builds the candidates from the blocks, then only GROUPS
   them (`raw-candidates.json`; identical file and overlapping `line`..`line_end`, never title
-  similarity) into a draft `candidates.json` that `normalize` reads unchanged: every original keeps its
+  similarity) into a draft `candidates.json` that `review-finish` (`normalize_findings`) reads unchanged: every original keeps its
   label, the representative carries `group_severity`, the others get `disposition: merged`, and hunk ids
   are resolved from file:line; it renders `report.md` from `consolidation.json` and persists it.
-  A finding anchored outside `--files` is kept as `outside_diff`, never refused; in PR mode (`--pr`),
+  A finding anchored outside the reviewed files is kept as `outside_diff`, never refused; in PR mode,
   or `[blocking]` without `line_read: true`, it is capped at `[needs more info]`.
 - **Gates and cost.** `crew-verify.py` runs the repository's CI as its CI runs it, reading it from
   the BASE branch, by mirroring its `run:` steps. Passes are cached (`--no-cache` re-runs) by (tree

@@ -17,17 +17,13 @@ import pytest
 from cli_runner import run as cli
 from task_fixture import ANSWERED
 
-from crew.core.review.review_findings import read_findings
+from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_report import Persist, Persisted, persist_review
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOL = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
+AGENT_TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
 
 BANDS = {5: "confirmed", 4: "strong", 3: "likely", 2: "uncertain", 1: "suspicion"}
-
-
-def run(*args: str) -> subprocess.CompletedProcess:
-    return cli(TOOL, *args)
 
 
 def base(**overrides: object) -> dict:
@@ -44,10 +40,11 @@ def base(**overrides: object) -> dict:
     return finding
 
 
-def normalize(tmp: Path, payload: list[dict], *flags: str) -> subprocess.CompletedProcess:
+def normalize(tmp: Path, payload: list[dict]) -> dict:
+    """`normalize_findings` over `payload`, as the JSON `review-finish` writes; ValueError when a gate refuses."""
     source = tmp / "candidates.json"
     source.write_text(json.dumps(payload))
-    return run("normalize", str(source), *flags)
+    return normalize_findings(read_findings(source), []).to_json()
 
 
 def review_dir(tmp: Path) -> Path:
@@ -80,31 +77,32 @@ def test_a_finding_with_no_confidence_is_rejected_naming_every_band(tmp: Path) -
     assert not (tmp / "task" / "REVIEW.md").exists(), "a rejected run writes no report"
 
 
-# (case, finding, flags, exit code, texts stderr must carry): the `normalize` gate on the score.
+# (case, finding, texts the refusal must carry; none: accepted): the `normalize_findings` gate on the score.
 NORMALIZE = [
-    ("a missing score is refused", base(confidence=None), (), 2, ("has no confidence",)),
-    *[(f"confidence {bad!r} is outside the scale", base(confidence=bad), (), 2,
+    ("a missing score is refused", base(confidence=None), ("has no confidence",)),
+    *[(f"confidence {bad!r} is outside the scale", base(confidence=bad),
        ("invalid confidence", "integer 1-5")) for bad in (0, 6, "high", 4.5, True, "4", [4])],
-    *[(f"{label} at {score} belongs as needs more info", base(label=label, confidence=score), (), 2,
+    *[(f"{label} at {score} belongs as needs more info", base(label=label, confidence=score),
        ("below 3", "needs more info")) for label in ("attention", "blocking") for score in (1, 2)],
-    ("a question may carry doubt", base(label="needs more info", confidence=1), (), 0, ()),
-    ("a nit may carry doubt", base(label="nit", confidence=1), (), 0, ()),
-    ("3 is a request the reviewer stands behind", base(confidence=3), (), 0, ()),
+    ("a question may carry doubt", base(label="needs more info", confidence=1), ()),
+    ("a nit may carry doubt", base(label="nit", confidence=1), ()),
+    ("3 is a request the reviewer stands behind", base(confidence=3), ()),
     *[(f"a raise with validation {missing!r} has no read", base(confidence=4, confidence_from=2, validation=missing),
-       (), 2, ("records no validation sentence", "from 2 to 4")) for missing in (None, "   ", 7)],
-    ("a score only ever moves up", base(confidence=2, confidence_from=4, label="needs more info"), (), 2,
+       ("records no validation sentence", "from 2 to 4")) for missing in (None, "   ", 7)],
+    ("a score only ever moves up", base(confidence=2, confidence_from=4, label="needs more info"),
      ("only ever moves up",)),
-    ("a pair naming one score is not a raise", base(confidence=4, confidence_from=4), (), 2, ("not a raise",)),
-    ("--lenient re-reads an unrecorded raise", base(confidence=4, confidence_from=2, validation=None), ("--lenient",),
-     0, ()),
+    ("a pair naming one score is not a raise", base(confidence=4, confidence_from=4), ("not a raise",)),
 ]
 
 
-@pytest.mark.parametrize("case,finding,flags,code,needles", NORMALIZE, ids=[row[0] for row in NORMALIZE])
-def test_the_normalize_score_gate(case: str, finding: dict, flags: tuple[str, ...], code: int,
-                                  needles: tuple[str, ...], tmp: Path) -> None:
-    result = normalize(tmp, [finding], *flags)
-    assert result.returncode == code and all(n in result.stderr for n in needles), result.stdout + result.stderr
+@pytest.mark.parametrize("case,finding,needles", NORMALIZE, ids=[row[0] for row in NORMALIZE])
+def test_the_normalize_score_gate(case: str, finding: dict, needles: tuple[str, ...], tmp: Path) -> None:
+    if not needles:
+        normalize(tmp, [finding])
+        return
+    with pytest.raises(ValueError) as refused:
+        normalize(tmp, [finding])
+    assert all(n in str(refused.value) for n in needles), str(refused.value)
 
 
 def test_every_band_is_accepted_and_survives_to_json(tmp: Path) -> None:
@@ -114,24 +112,13 @@ def test_every_band_is_accepted_and_survives_to_json(tmp: Path) -> None:
     review asks the author to act on, which the floor's own test covers.
     """
     for score in BANDS:
-        result = normalize(tmp, [base(label="nit", confidence=score)])
-        assert result.returncode == 0, f"{score}: {result.stderr}"
-        assert json.loads(result.stdout)["findings"][0]["confidence"] == score
-
-
-def test_a_historical_finding_with_no_score_is_read_through_lenient(tmp: Path) -> None:
-    """The record written before the field existed must stay readable, or no old review can be re-read."""
-    lenient = normalize(tmp, [base(confidence=None)], "--lenient")
-    assert lenient.returncode == 0, lenient.stderr
-    assert "confidence" not in json.loads(lenient.stdout)["findings"][0], (
-        "an absent score must not be written back as a value"
-    )
+        assert normalize(tmp, [base(label="nit", confidence=score)])["findings"][0]["confidence"] == score
 
 
 def test_the_score_stays_out_of_the_fingerprint(tmp: Path) -> None:
     """Identity is this defect in this file; re-scoring one must not create a second finding."""
-    low = json.loads(normalize(tmp, [base(confidence=3)]).stdout)["findings"][0]["fingerprint"]
-    high = json.loads(normalize(tmp, [base(confidence=5)]).stdout)["findings"][0]["fingerprint"]
+    low = normalize(tmp, [base(confidence=3)])["findings"][0]["fingerprint"]
+    high = normalize(tmp, [base(confidence=5)])["findings"][0]["fingerprint"]
     assert low == high
 
 
@@ -144,9 +131,7 @@ def test_a_raise_with_a_recorded_read_is_accepted(tmp: Path) -> None:
     """
     raised = base(confidence=4, confidence_from=2,
                   validation="read src/a.ts:30-50; the guard is present and shadows the caller's")
-    result = normalize(tmp, [raised])
-    assert result.returncode == 0, result.stderr
-    finding = json.loads(result.stdout)["findings"][0]
+    finding = normalize(tmp, [raised])["findings"][0]
     assert finding["confidence"] == 4 and finding["confidence_from"] == 2, finding
 
 
@@ -165,7 +150,7 @@ def test_a_routed_finding_keeps_its_original_score(tmp: Path) -> None:
     written = (tmp / "task" / "review" / "ts" / "REVIEW.md").read_text()
     assert "[needs more info · 2]" in written, written
     # And the routed finding is not a raise, so it needs no `confidence_from`.
-    stored = json.loads(normalize(tmp, [routed]).stdout)["findings"][0]
+    stored = normalize(tmp, [routed])["findings"][0]
     assert stored["confidence"] == 2 and "confidence_from" not in stored, stored
 
 
@@ -196,9 +181,7 @@ def test_a_duplicate_keeps_the_highest_score_in_either_order(tmp: Path) -> None:
     low = base(persona="adversarial", confidence=2)
     high = base(persona="code-quality", confidence=5)
     for order in ([low, high], [high, low]):
-        result = normalize(tmp, order)
-        assert result.returncode == 0, result.stderr
-        stored = json.loads(result.stdout)["findings"]
+        stored = normalize(tmp, order)["findings"]
         assert len(stored) == 1, stored
         assert stored[0]["confidence"] == 5, stored
         assert sorted(stored[0]["persona"]) == ["adversarial", "code-quality"], stored
@@ -221,7 +204,7 @@ def test_a_deferred_finding_is_not_appended_twice_across_a_score_change(tmp: Pat
 
 
 def run_outcome(review_dir: Path, *extra: str) -> subprocess.CompletedProcess:
-    return cli(TOOL.with_name("crew_tool.py"), "review-record-outcome", "--review-dir", str(review_dir), "--fingerprint", "c3", "--persona", "adversarial",
+    return cli(AGENT_TOOL, "review-record-outcome", "--review-dir", str(review_dir), "--fingerprint", "c3", "--persona", "adversarial",
                "--label", "attention", "--outcome", "fixed", "--reason", "applied", *extra)
 
 
@@ -250,7 +233,7 @@ def test_the_deferred_line_and_the_coverage_table_carry_the_score(tmp: Path) -> 
     directory = review_dir(tmp)
     (directory / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}]}))
     (directory / "layers.json").write_text(json.dumps({"layers": [
-        {"id": "L1", "explainer": "why", "reviewFocus": "- verify", "hunks": ["h1"]}]}))
+        {"id": "L1", "kind": "core", "title": "L1", "explainer": "why", "review_focus": "- verify", "hunks": ["h1"]}]}))
     payload = [base(hunks=["h1"], confidence=5),
                base(title="Old bug", label="attention", disposition="defer", confidence=3,
                     verified=None, evidence=None, validation=None, file=None, line=None)]

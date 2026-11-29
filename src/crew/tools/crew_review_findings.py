@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Normalize review findings, print one persona's spec context, and store persona replies (the hook's `capture`).
+"""Print one persona's spec context, and store persona replies (the hook's `capture`).
 
 A review's setup, dispatch, finish, comments and outcomes are agent verbs (`crew-tool.py review-*`). Entry point
-only: logic in the `review_*` modules. Contract (fields, fingerprints, evidence gates, `--files`): `src/crew/TOOLS.md`.
+only: logic in the `review_*` modules. Contract (fields, fingerprints, evidence gates): `src/crew/TOOLS.md`.
 """
 
 from __future__ import annotations
@@ -12,19 +12,17 @@ import json
 import sys
 
 from crew.core.review.review_capture import add_capture_parsers, capture
-from crew.core.review.review_cli import add_context_parsers, add_normalize_parsers
+from crew.core.review.review_cli import add_context_parsers
 from crew.core.review.review_coverage import spec_context
-from crew.core.review.review_findings import normalize
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Normalize findings, print a persona's spec context, and store persona replies.")
+    parser = argparse.ArgumentParser(description="Print a persona's spec context, and store persona replies.")
     commands = parser.add_subparsers(dest="command", required=True)
-    add_normalize_parsers(commands)
     add_context_parsers(commands)
     add_capture_parsers(commands)
     args = parser.parse_args(argv)
-    handlers = {"normalize": normalize, "spec-context": spec_context, "capture": capture}
+    handlers = {"spec-context": spec_context, "capture": capture}
     try:
         return handlers[args.command](args)
     except (OSError, ValueError, json.JSONDecodeError) as error:

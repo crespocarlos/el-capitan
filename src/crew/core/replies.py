@@ -83,13 +83,15 @@ class Exploration:
 
 @dataclass
 class Layer:
+    """One layer of the map: the hunks a reviewer reads together, what they change and what to scrutinise."""
+
     id: str
     kind: str
     title: str
     explainer: str
-    reviewFocus: str
+    review_focus: str
     hunks: list[str]
-    hunkNotes: dict[str, str] = field(default_factory=dict)
+    hunk_notes: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

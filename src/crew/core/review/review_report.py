@@ -39,7 +39,6 @@ class Persist:
     personas: list[str] = field(default_factory=list)
     head: str = ""
     next: str = ""
-    lenient: bool = False
     root: str = ""  # the reviewed checkout, where a non-PR head must be a commit
 
 
@@ -101,10 +100,8 @@ def persist_review(request: Persist) -> Persisted:
         word = "INCOMPLETE"
     body = with_reviewers(request.body, trail.reviewers)
     head = reviewed_head(request.head, request.mode, request.root)
-    coverage_section = coverage_gap = ""
-    if not request.lenient:
-        coverage_section, coverage_gap = strict_gates(request.review_dir, request.mode, request.personas, owner, findings)
-        check_strict(emitted)
+    coverage_section, coverage_gap = strict_gates(request.review_dir, request.mode, request.personas, owner, findings)
+    check_strict(emitted)
     generated = [
         Section("", assessment_section(assessments)),
         Section("", trail.section),
