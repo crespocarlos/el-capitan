@@ -38,10 +38,10 @@ jobs:
         run: uv run --frozen --managed-python basedpyright
 
       - name: Spelling in prompts and docs (codespell, pinned)
-        run: uvx codespell==2.4.1 rules .cursor .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md CHANGELOG.md .github src/crew/AGENTS.md src/crew/TOOLS.md $(git ls-files ':(glob)src/crew/**/prompts/*.md')
+        run: git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx codespell==2.4.1 rules .cursor .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md CHANGELOG.md .github src/crew/AGENTS.md src/crew/TOOLS.md
 
       - name: Prompt and doc prose (Vale, pinned; styles in .vale/styles)
-        run: uvx --from vale==3.12.0.0 vale rules .cursor/agents .cursor/skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/crew/AGENTS.md $(git ls-files ':(glob)src/crew/**/prompts/*.md')
+        run: git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx --from vale==3.12.0.0 vale rules .cursor/agents .cursor/skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/crew/AGENTS.md
 
       - name: Workflow security (zizmor, pinned, offline audits)
         run: uvx zizmor==1.33.1 --offline .github/workflows

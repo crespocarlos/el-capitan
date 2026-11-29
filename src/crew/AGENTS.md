@@ -10,8 +10,8 @@ uv run crew-lint.py --budget                             # catalog, references, 
 bash evals/ruff.sh check . && bash evals/ruff.sh format --check .   # Ruff, pinned in ruff.toml
 uv run basedpyright                                      # types, against the baseline in .basedpyright
 bash evals/test.sh -n auto                               # every test: the dev group of pyproject.toml
-uvx codespell==2.4.1 rules .cursor .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md CHANGELOG.md .github src/crew/AGENTS.md src/crew/TOOLS.md $(git ls-files ':(glob)src/crew/**/prompts/*.md')
-uvx --from vale==3.12.0.0 vale rules .cursor/agents .cursor/skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/crew/AGENTS.md $(git ls-files ':(glob)src/crew/**/prompts/*.md')
+git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx codespell==2.4.1 rules .cursor .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md CHANGELOG.md .github src/crew/AGENTS.md src/crew/TOOLS.md
+git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx --from vale==3.12.0.0 vale rules .cursor/agents .cursor/skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/crew/AGENTS.md
 ```
 
 The first two are fast and cover structure; codespell and Vale (pinned, the same lines CI runs) check

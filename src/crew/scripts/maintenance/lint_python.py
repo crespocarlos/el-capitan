@@ -38,6 +38,8 @@ NO_CWD_PACKAGES = ("core", "tools")
 # module (`lib.templates.fill`).
 PROSE_CHARS = 200
 PROSE_SENTENCES = 2
+# A phrase that addresses the model marks a prompt line at any length.
+PROSE_PHRASES = re.compile(r"(?i)\bread\s+it\s+in\s+full\b|\byour\s+reply\b|\breply\s+as\b|\bdeliver\s+now\b")
 SENTENCE_END = re.compile(r"[\w)`'\"][.!?](?:\s|$)")
 Finding = tuple[str, int, str, str]
 Parsed = dict[Path, tuple[str, ast.Module]]
@@ -170,8 +172,8 @@ def check_owned_text(name: str, relative: Path, tree: ast.AST) -> list[Finding]:
 
 
 def check_prose_in_code(name: str, tree: ast.AST) -> list[Finding]:
-    """A string literal (an f-string's literal parts counted together) over `PROSE_CHARS` with two sentences, outside
-    a docstring: model-facing prose belongs in a template."""
+    """A string literal (an f-string's literal parts counted together) over `PROSE_CHARS` with two sentences, or one
+    with a `PROSE_PHRASES` phrase, outside a docstring: model-facing prose belongs in a template."""
     docstrings, inner = docstring_ids(tree), set()
     found: list[Finding] = []
     for node in ast.walk(tree):
@@ -183,7 +185,7 @@ def check_prose_in_code(name: str, tree: ast.AST) -> list[Finding]:
             text = node.value
         else:
             continue
-        if len(text) > PROSE_CHARS and len(SENTENCE_END.findall(text)) >= PROSE_SENTENCES:
+        if (len(text) > PROSE_CHARS and len(SENTENCE_END.findall(text)) >= PROSE_SENTENCES) or PROSE_PHRASES.search(text):
             found.append((name, node.lineno, "prose-in-code", f"{len(text)}-character prose literal; move it to a prompts/*.md template (lib.templates.fill)"))
     return found
 
