@@ -32,7 +32,8 @@ final reply. Before each task emit `[N/M] <task name>...`, the only mid-run outp
 ## Execution
 
 **Task state, guidance and verification are `crew_*` tool calls** with named arguments; `git` and the
-repository's own commands run in your shell.
+repository's own commands run in your shell. A missing or stale `crew_*` tool stops the run: report
+it, with no script in its place.
 
 **Anchor to `WORK_DIR` first.** Substitute its literal absolute path everywhere; it is not a shell
 variable.
@@ -55,11 +56,10 @@ an emitting build writes `.d.ts` files into the main repo through the link. Run 
 command transcripts go under `$TASK_DIR/artifacts/`.
 
 **Project context is the prompt's `## Project guidance`,** capped; a note after its opening tag names
-each dropped section and its file. Read that file for a dropped section you need. For a file it does
-not cover, call `crew_guidance(paths=[<file>], root=WORK_DIR)`. Apply it silently. Record each
-guidance file you applied in the report's `### Guidance applied` section. If an applicable file defines a test
-command, use it as the default verify command in step 5 when the task's own verify line does not
-specify one; treat forbidden patterns as task failures.
+each dropped section's file, to read when you need it. For a file it does not cover, call
+`crew_guidance(paths=[<file>], root=WORK_DIR)`. Apply it silently. Record each guidance file you
+applied in the report's `### Guidance applied` section. An applicable file's test command is step 5's
+default when the task's verify line names none; treat forbidden patterns as task failures.
 
 For lookups follow the preloaded `crew-lookups` skill; a claim it marks unverified goes in the
 report's `unverified_claims`.
@@ -108,7 +108,7 @@ that matches the last verify run, stop: re-run nothing, and reply with that repo
    (the command, `rg`/`pytest` line or file inspection it states) satisfies it. With `SCOPE`, walk
    only the prompt's `## Acceptance criteria this run owns`; crew-open-pr's Step 3 says who walks
    the others.
-4. Leave `## Status` as `IMPLEMENTING`; who writes `DONE`: `crew-orchestrator.mdc`.
+4. Leave `## Status` as `IMPLEMENTING`; who writes `DONE`: the `crew` skill's state machine.
 
 Then return the report (below).
 

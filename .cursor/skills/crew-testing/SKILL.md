@@ -5,7 +5,7 @@ description: "Use before planning, writing or pruning tests for a non-trivial ch
 
 # Testing policy
 
-The full rule set behind `personal.mdc` "Testing": the rule carries the obligation, this skill the
+The full rule set behind the `engineering` skill's "Testing": that section carries the obligation, this skill the
 detail.
 
 - **Test what can regress.** Add tests for new behavior, a fixed bug, or a changed contract — not for

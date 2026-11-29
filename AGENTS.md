@@ -17,7 +17,7 @@ permission run: `src/crew/AGENTS.md`.
 
 | Path | Contents |
 |---|---|
-| `rules/` | Always-loaded rules; `crew-router.mdc` is the routing source of truth |
+| `rules/` | Always-loaded rules; `crew-router.mdc` is the `crew` trigger |
 | `.cursor/agents/`, `.cursor/skills/` | Canonical agent and skill sources — edit only here |
 | `.claude/` | `CLAUDE.md`, guard hooks, and the `.cursor/skills` link; no agents link (install renders them) |
 | `src/crew/` | Every command and module; catalog in `tools.json`, prose in `TOOLS.md` |
@@ -41,14 +41,13 @@ anchor into a silent no-op; shell heredocs are for scratch files (temp, `artifac
 - **Prompt growth** — a change that adds rule or prompt text names what it replaces, or justifies the
   net growth in its PR body; `crew-lint --budget` prints the byte delta since the merge base with
   `origin/main`, and fails a file above 90% of its ceiling.
-- **Routing and state** — `crew-router.mdc` routes; `crew-orchestrator.mdc` owns the state machine
-  and autopilot rules.
+- **Routing and state** — the `crew` skill owns the routing table, the state machine and autopilot.
 - **Templates** — edit `.cursor/skills/spec-writing/references/`; `.agent/_*SPEC_TEMPLATE.md` are
   symlinks, so a change affects every future spec.
 - **Guards are hooks, not prose** — a rule that must hold every time lives in `.claude/hooks/`,
   named in `.claude/hooks/contract.json` with an allow and a deny case in `evals/tools/hook_cases.py`.
 - **Reviewer personas** — the procedure is
-  [persona authoring](.cursor/agents/crew-reviewer/references/persona-authoring.md).
+  [persona authoring](.cursor/skills/crew-review/references/persona-authoring.md).
 
 The pipeline improves itself through its own `crew` commands. Persistent memory (`crew-mem.py`):
 `src/crew/AGENTS.md`.

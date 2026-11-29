@@ -1,6 +1,6 @@
 ---
 name: reviewer-explorer
-description: "Codebase explorer for diff-context pattern discovery. Dispatched by crew-reviewer — do not invoke directly."
+description: "Codebase explorer for diff-context pattern discovery. Dispatched by crew-review — do not invoke directly."
 access: readonly
 skills:
   - crew-explorer-protocol

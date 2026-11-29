@@ -1,6 +1,6 @@
 ---
 name: reviewer-architecture
-description: "Principal-level architecture reviewer for system coherence and backward compatibility. Works on code diffs, plans, proposals, and session discussions. Dispatched by crew-reviewer — do not invoke directly."
+description: "Principal-level architecture reviewer for system coherence and backward compatibility. Works on code diffs, plans, proposals, and session discussions. Dispatched by crew-review — do not invoke directly."
 access: readonly
 model: inherit
 tools: Read, Grep, Glob  # {{mcp_servers}}

@@ -13,18 +13,39 @@ from pathlib import Path
 
 # Beside `transitions.json`, which is the other asset the pipeline reads as data rather than prose.
 STEP_TABLE = Path(__file__).resolve().parent.parent / "core" / "task" / "next-steps.json"
-# The workflows `crew-orchestrator.mdc` declares. A key may omit the workflow when exactly one holds
+# The workflows the `crew` skill declares. A key may omit the workflow when exactly one holds
 # the stage, which is how a `crew review` caller names `review.block` without repeating `build`.
 WORKFLOWS = ("build", "respond")
 
 
 def load_table(path: Path = STEP_TABLE) -> dict:
     """The validated rule table: every key three-part, every value naming an outcome and a reason."""
+    return load(path)[0]
+
+
+def state_steps(path: Path = STEP_TABLE) -> dict[str, str]:
+    """The `state` map: the rule key answering each task state at session start (IMPLEMENTING is decided in code)."""
+    return load(path)[1]
+
+
+def load(path: Path) -> tuple[dict, dict[str, str]]:
+    """The validated `rules` and `state` objects; every state names a rule the table holds."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise ValueError(f"cannot read {path.name}: {error}") from None
-    rules = data.get("rules")
+    rules = validated_rules(path, data.get("rules"))
+    states = data.get("state", {})
+    if not isinstance(states, dict):
+        raise ValueError(f"{path.name}: `state` maps a task state to a rule key")
+    for state, key in states.items():
+        if key not in rules:
+            raise ValueError(f"state.{state}: {key} is not a rule in {path.name}")
+    return rules, states
+
+
+def validated_rules(path: Path, rules: object) -> dict:
+    """`rules` when every key is three-part and every value names one outcome and a reason."""
     if not isinstance(rules, dict) or not rules:
         raise ValueError(f"{path.name} needs a non-empty `rules` object")
     for key, rule in rules.items():

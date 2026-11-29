@@ -1,5 +1,5 @@
 {
-  "description": "Representative el-capitan feature requests spanning CLI, UI, agent/prompt, and bug fix categories. Each should produce a well-structured SPEC.md when processed by crew-specwriter.",
+  "description": "Representative el-capitan feature requests spanning CLI, UI, agent/prompt, and bug fix categories. Each should produce a well-structured SPEC.md when processed by crew-spec.",
   "tasks": [
     {
       "id": "t1",

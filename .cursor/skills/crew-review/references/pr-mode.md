@@ -1,6 +1,6 @@
 # PR review mode
 
-Every rule `crew-reviewer` applies only to a PR review. Read it before Step 2 of a PR review; the
+Every rule `crew-review` applies only to a PR review. Read it before Step 2 of a PR review; the
 other modes never need it. `REVIEW_ROOT` is the review directory.
 
 ## Read only the PR head
@@ -22,7 +22,7 @@ Build the same Tier 1–3 and prompt-tier packages ([context tiers](context-tier
 `head/files/`, labeling every excerpt `path:line@headSHA7`.
 
 **Repository guidance** is the orchestrator's one local read, and it belongs to the orchestrator
-rather than the persona: `crew-reviewer` may call `crew_guidance` to collect repository
+rather than the persona: `crew-review` may call `crew_guidance` to collect repository
 guidance (`AGENTS.md`, `CLAUDE.md`) and place the result in the package. Guidance describes the
 reviewer's own conventions rather than the change, so it is legitimate context. It also comes from
 the local checkout, not the PR head, and therefore is **not PR-head evidence**: when the PR itself

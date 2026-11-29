@@ -16,11 +16,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-from crew.lib.next_steps import known_stages, load_table, resolve, sentence  # noqa: E402
+from crew.lib.next_steps import known_stages, load_table, resolve, sentence, state_steps  # noqa: E402
+from crew.scripts.maintenance import lint_files  # noqa: E402
 from crew.scripts.maintenance.lint_references import routing_commands  # noqa: E402
 
 TABLE = ROOT / "src" / "crew" / "core" / "task" / "next-steps.json"
-ROUTER = ROOT / "rules" / "crew-router.mdc"
+ROUTER = ROOT / lint_files.ROUTER
 
 
 def table() -> dict:
@@ -43,7 +44,7 @@ def test_every_command_is_one_the_router_knows() -> None:
         if not command:
             continue
         verb = command.split()[1]
-        assert verb in verbs, f"{key} names `{command}`, which crew-router.mdc does not route"
+        assert verb in verbs, f"{key} names `{command}`, which the crew skill does not route"
 
 
 def test_every_key_has_three_parts_and_a_known_workflow() -> None:
@@ -86,6 +87,11 @@ def test_the_review_stage_answers_every_derived_verdict() -> None:
         assert f"build.review.{verdict}" in keys, f"no next step for a {verdict.upper()} review"
 
 
+def test_every_state_but_implementing_has_a_session_start_step() -> None:
+    """The session-start line reads its next step here (IMPLEMENTING is decided in code); a lost state prints none."""
+    assert set(state_steps(TABLE)) == {"DRAFTING", "APPROVED", "ON-HOLD", "DONE"}
+
+
 def test_the_pr_stage_is_a_human_action_not_a_command() -> None:
     """A PR review posts nothing, so its next step must not read as a crew command."""
     rule = table()["build.review.pr"]
@@ -108,6 +114,8 @@ def test_a_malformed_table_is_refused_with_the_offending_key(tmp: Path) -> None:
                                           "human": "also this"}}}, "one of"),
         ({"rules": {"deploy.review.pass": {"command": "crew commit", "why": "x"}}}, "workflow"),
         ({"rules": {}}, "non-empty"),
+        ({"rules": {"build.review.pass": {"command": "crew commit", "why": "x"}}, "state": {"DRAFTING": "build.spec.drafted"}},
+         "state.DRAFTING"),
     ):
         path = tmp / "next-steps.json"
         path.write_text(json.dumps(broken))

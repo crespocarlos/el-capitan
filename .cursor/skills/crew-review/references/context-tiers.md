@@ -1,6 +1,6 @@
 ## Step 5: Context packaging
 
-Inputs from `crew-reviewer`: `REVIEW_ROOT` (the review directory) and `TASK_DIR` (the task, empty
+Inputs from `crew-review`: `REVIEW_ROOT` (the review directory) and `TASK_DIR` (the task, empty
 for none).
 
 Build context packages for each reviewer before dispatching. Reviewers receive pre-built context
@@ -162,7 +162,7 @@ identical in a run's packages, so a prefix cache pays once (`test_assemble_packa
 
 ## Repo memory and guidance
 
-`prepare` (Step 2 of [crew-reviewer](../SKILL.md)) writes `mem.md` (review-mode recall over
+`prepare` (Step 2 of [crew-review](../SKILL.md)) writes `mem.md` (review-mode recall over
 the changed files) and `agent-context.json` (guidance from repository root to nearest folder, each
 file once). Every package carries the memory under `# Repo memory`, in the shared head; with no store
 it is `warning: memory unavailable`, and the summary names the gap. A missing or empty

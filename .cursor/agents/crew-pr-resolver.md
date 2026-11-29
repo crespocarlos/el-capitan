@@ -31,7 +31,8 @@ follow the `voice` skill (all three are below or preloaded).
 
 Load the PR, project guidance, task context and memory with the `crew` tools, passing the worktree
 path as `root` where a tool takes one. Never fall back to a local PR ref; an auth or scope failure is
-terminal, with no plan.
+terminal, with no plan. So is a missing or stale `crew_*` tool: name the cause, and run no script in
+its place.
 
 1. `crew_pr_read(kind="view", repo=OWNER/REPO, pr=PR_NUMBER, fields="branch,title,files")`.
 2. `crew_guidance(root, paths=<the changed paths>, kind="resolver")`: once for the PR, never per

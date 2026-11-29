@@ -230,7 +230,7 @@ def provenance_path(review_dir: Path, persona: str) -> Path:
 
 
 def saved_persona(name: str) -> str:
-    """The file stem a reply is saved under: `probe`, `layers`, a crew-specwriter subagent's name (`SPEC_AGENTS`), or
+    """The file stem a reply is saved under: `probe`, `layers`, a crew-spec subagent's name (`SPEC_AGENTS`), or
     the canonical persona name (ValueError otherwise)."""
     if name.strip().lower() in SPEC_AGENTS:
         return name.strip().lower()

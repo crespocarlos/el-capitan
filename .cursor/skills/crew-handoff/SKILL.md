@@ -53,7 +53,7 @@ Write `$HANDOFF` (overwrite) from the current session, git state, and task files
 ```
 
 Keep it under 60 lines. Record only facts with evidence; leave out narrative. When the next action
-belongs to a `crew` workflow (`crew-router.mdc`), the first `## Next` item is that command. Then
+belongs to a `crew` workflow (the `crew` skill), the first `## Next` item is that command. Then
 output the path and the `## Next` list; when there is a `crew` command, end with the one-line
 handoff trailer that names it (`agent-output.mdc`).
 

@@ -43,7 +43,7 @@ Omit the options that name a part with nothing in it.
 - Journal: `crew_mem_journal(title="PR opened: <title>", body=<the approved prose>, tags=[...],
   repo=<scope>)`.
 - Drafts: `crew_mem_inbox(root, action="import", files=[...])`, naming each approved file, never the whole
-  inbox (`memory-capture.mdc`).
+  inbox.
 - A part the user declined is not written. Name the declined drafts and offer once to discard them
   (`crew_mem_inbox(root, action="discard", files=[...])`); kept ones stay in the inbox for `crew memory`.
 - Then `crew_mem_inbox(root, action="drain")`: it clears the stop hook's review queue, so the next session
