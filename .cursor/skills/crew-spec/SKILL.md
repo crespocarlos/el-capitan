@@ -35,29 +35,28 @@ Determine the task source:
 **Create a new task directory; never reuse one.** The resolver's answer for the current branch may be
 unrelated work (every task on `main` shares a branch), and a spec written over it is unrecoverable:
 task directories sit outside version control. One call, from the repository's checkout, makes it:
-`crew_task_prepare(root, stage="spec", slug=<slug>, bug=<true for a bug>, paths=[<files the request names>])`.
+`crew_task_prepare(root, stage="spec", slug=<slug>, bug=<true for a bug>, paths=[<files the request
+names>], questions=[<research questions>], modules=[<likely modules>])`.
 
 `<slug>` comes from the issue title or description: lowercase, hyphens, about 50 characters. Pass
 `bug` when the request or issue has reproduction steps, a "bug" label, "fix" or "bug" in the title,
 or words like "broken", "regression", "error", "crash"; the `spec-writing` skill's bug template then
-applies. It creates `TASK_DIR` (`work_dir`) under a fresh UUID, recalls memory, and returns the
-explorer's prompt in `prompts`. A `refused` error is no `origin` remote or no branch; a `failed` one
-names its step.
+applies.
+
+**Blind research:** `questions` are 3–6 research questions about existing code, derived from the
+request as `spec-writing` Step 1 says; never the issue body or the proposed solution, so the explorer describes the code as it is instead of confirming a plan.
+`modules` are the request's hints about which files or packages are involved, or empty.
+
+It creates `TASK_DIR` (`work_dir`) under a fresh UUID, recalls memory, and returns the complete
+explorer prompt in `prompts`. A `usage` error on `questions` made no task: call again with the
+questions fixed. A `refused` error is no `origin` remote or no branch; a `failed` one names its step.
 
 ### Step 2: Explore the codebase
 
 Delegate exploration to the `specwriter-explorer` subagent to preserve context; do not read codebase
 files yourself, because the explorer returns a structured summary from its own context window.
-Launch it in the background and wait for its reply before drafting.
-
-**Blind research:** do not pass the issue body or the proposed solution. Derive 3–6 research
-questions from the request (`spec-writing` Step 1) and pass only those, so the explorer describes the
-code as it is instead of confirming a plan.
-
-Dispatch `subagent_type: specwriter-explorer` with the returned prompt, its two `TODO(prepare)` lines
-replaced: the research questions, and the likely modules (hints from the issue about which files or
-packages are involved). Dispatch only once neither line still holds the placeholder. Leave its
-marker, `crew-task:` line, guidance and recalled patterns as written.
+Dispatch `subagent_type: specwriter-explorer` with the returned prompt verbatim, in the background,
+and wait for its reply before drafting.
 
 ### Using the summary
 
