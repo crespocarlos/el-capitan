@@ -1,7 +1,8 @@
 {
   "id": "cursor",
   "name": "Cursor app",
-  "live": "verified: ~/.cursor/hooks.json's subagentStop fired on 2026-11-28 (capture-reply.log); local plugins are off on the owner's Enterprise account, so none is installed",
+  "live": "~/.cursor/hooks.json's subagentStop fired on 2026-11-28 (capture-reply.log); local plugins are off on the owner's Enterprise account, so none is installed",
+  "tested": {"version": "3.32.10", "on": "2026-11-28", "command": ["cursor", "--version"]},
   "paths": [".cursor/hooks.json", ".cursor/agents/", ".cursor/mcp.json"],
   "events": {
     "session_start": {"native": "sessionStart"},

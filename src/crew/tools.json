@@ -24,7 +24,7 @@
       "help": "argparse",
       "smoke": "--offline",
       "output": "human",
-      "routes": {"crew doctor": "One screen of install health: links, hook registrations, managed blocks, tool versions, `gh` sign-in, state sizes; exit 1 on a problem."}
+      "routes": {"crew doctor": "One screen of install health: links, hook registrations, managed blocks, tool versions, each harness's installed and tested version, `gh` sign-in, state sizes; exit 1 on a problem."}
     },
     {
       "name": "crew-ls.py",

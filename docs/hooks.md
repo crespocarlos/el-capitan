@@ -164,7 +164,9 @@ canonical events it maps, whether deny rules hold per mode, where rules, agents 
 and `progress`: the tool that mirrors a workflow skill's steps in the harness's task panel, with its `live` status
 until a recorded probe verifies it; the record stays SPEC.md, PROGRESS.md and `crew ls`),
 and an adapter, `<id>.py`, with `render()`, `normalize()` and `encode()`. `install.sh` writes what every `render()`
-returns (`harness_install apply`), and `crew doctor` compares the installed files with it.
+returns (`harness_install apply`), and `crew doctor` compares the installed files with it. The Live column below comes
+from the manifest's `tested` (the harness version of the last live run, and its date): verified when it records a
+version, and `crew doctor` warns when the installed version differs; `live` is only a free-text note.
 
 | Harness | Live | Registers | Rules, agents, skills |
 |---|---|---|---|

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """What install.sh writes outside the checkout: managed blocks, link destinations, and the install manifest.
 
-Usage: install_blocks.py upsert <home> <checkout> | prepare <home> <checkout> [config dir ...]
+Usage: install_blocks.py upsert <home> <checkout> | prepare <home> <checkout> [config dir ...] [--dry-run]
        install_blocks.py config-dirs <home> [config dir ...]
+`--dry-run`, at any position, prints each write, backup and deletion (`crew.lib.files.Writes`) instead of making it.
 `upsert` writes the memory block into ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md and the imports block,
 generated from the checkout's `.claude/CLAUDE.md`, into CLAUDE.md (never into another config
 dir's CLAUDE.md); `expected(checkout, home)` is what `crew-doctor.py` compares an install against.
@@ -23,6 +24,9 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+# install.sh runs this on the venv's Python, or with the checkout's `src` on PYTHONPATH (a dry run)
+from crew.lib.files import REAL, Writes
 
 # (directory under HOME, depth): where install.sh writes links: the adapters' render (crew.harness), and the layout
 # before the adapters (`.cursor/rules`, `.cursor/agents`, `.claude/hooks`, `.claude`'s agents and skills links), which
@@ -189,9 +193,12 @@ def import_problems(home: Path, source: Path) -> list[str]:
     return problems
 
 
-def write_atomically(target: Path, text: str) -> None:
+def write_atomically(target: Path, text: str, fs: Writes = REAL) -> None:
     """Keep the file's mode and follow a symlink, so a dotfiles-managed CLAUDE.md keeps its link."""
     target = target.resolve() if target.is_symlink() else target
+    if fs.dry:
+        fs.write(target, text)
+        return
     mode = target.stat().st_mode & 0o777 if target.exists() else 0o644
     target.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix=".install-", dir=target.parent)
@@ -205,21 +212,22 @@ def write_atomically(target: Path, text: str) -> None:
             os.unlink(temporary)
 
 
-def write_json(data: object, path: Path) -> None:
+def write_json(data: object, path: Path, fs: Writes = REAL) -> None:
     """`data` as indented JSON, atomically, keeping the file's mode and a symlink (`write_atomically`)."""
-    write_atomically(Path(path), json.dumps(data, indent=2) + "\n")
+    write_atomically(Path(path), json.dumps(data, indent=2) + "\n", fs)
 
 
-def install(home: Path, source: Path) -> None:
+def install(home: Path, source: Path, fs: Writes = REAL) -> None:
     """Write each block; a file an older install broke (`repaired`) is backed up first, with one line."""
     for path, blocks in expected(source, home).items():
         original = path.read_text() if path.exists() else ""
         text = repaired(original)
         if text != original:
-            print(f"  repaired a managed block that started mid-line in {path}; was: {backup(path, original)}")
+            was = backup(path, original, fs)
+            print(f"  {'would repair' if fs.dry else 'repaired'} a managed block that started mid-line in {path}; was: {was}")
         for name, body in blocks.items():
             text = upsert(text, name, body)
-        write_atomically(path, text.rstrip() + "\n")
+        write_atomically(path, text.rstrip() + "\n", fs)
 
 
 def block_removals(home: Path) -> list[tuple[Path, str | None]]:
@@ -267,14 +275,14 @@ def union(old: object, new: object) -> object:
     return old
 
 
-def record(home: Path, section: str, added: dict) -> None:
+def record(home: Path, section: str, added: dict, fs: Writes = REAL) -> None:
     """Add what one install step added to the manifest; it stays the union of every install's additions."""
     manifest = load_manifest(home) or {"version": 1}
     manifest[section] = union(manifest.get(section), added)
-    write_json(manifest, home / MANIFEST)
+    write_json(manifest, home / MANIFEST, fs)
 
 
-def backup(path: Path, text: str) -> Path:
+def backup(path: Path, text: str, fs: Writes = REAL) -> Path:
     """`text` in a new `<path>.bak.<epoch>` (never over an earlier one), or the newest backup when it already holds
     `text`; then keep the oldest epoch (the pre-install original) and the newest `KEEP_BACKUPS - 1`, saying what
     went. Only install's own epoch-stamped backups are pruned; any other `.bak.` suffix is never touched."""
@@ -295,12 +303,13 @@ def backup(path: Path, text: str) -> Path:
     # above the newest epoch, so a clock behind an earlier backup's still sorts the new one last and keeps it
     stamp = max(int(time.time()), int(existing[-1].name[len(prefix) :]) + 1 if existing else 0)
     target = Path(f"{path}.bak.{stamp}")
-    target.write_text(text, encoding="utf-8")
-    removed = epochs()[1 : 1 - KEEP_BACKUPS]
+    # the new backup sorts last: its stamp is above every existing epoch
+    removed = [*existing, target][1 : 1 - KEEP_BACKUPS]
+    write_atomically(target, text, fs)
     for old in removed:
-        old.unlink()
+        fs.unlink(old)
     if removed:
-        print(f"  removed {len(removed)} older backups of {path}")
+        print(f"  {'would remove' if fs.dry else 'removed'} {len(removed)} older backups of {path}")
     return target
 
 
@@ -333,7 +342,7 @@ def install_dirs(home: Path) -> list[Path]:
     return [home / name for name in (".claude", ".codex", ".cursor")]
 
 
-def prepare(home: Path, source: Path, extra: tuple[str, ...] | list[str] = ()) -> None:
+def prepare(home: Path, source: Path, extra: tuple[str, ...] | list[str] = (), fs: Writes = REAL) -> None:
     """Create the install directories; record those it created, every checkout installed from and the config dirs.
 
     A config dir is created only when this run names it (`extra`), and recorded in `created_config_dirs` (absolute
@@ -344,7 +353,7 @@ def prepare(home: Path, source: Path, extra: tuple[str, ...] | list[str] = ()) -
     created = []
     for directory in install_dirs(home):
         if not os.path.lexists(directory):
-            directory.mkdir(parents=True)
+            fs.mkdir(directory)
             created.append(str(directory.relative_to(home)))
     dirs, made = config_dirs(home, extra), []
     named = {os.path.realpath(os.path.abspath(os.path.expanduser(name))) for name in extra}
@@ -353,7 +362,7 @@ def prepare(home: Path, source: Path, extra: tuple[str, ...] | list[str] = ()) -
             print(f"  dropped {directory}: it no longer exists")
     for directory in dirs[1:]:
         if not os.path.lexists(directory):
-            directory.mkdir(parents=True)
+            fs.mkdir(directory)
             made.append(str(directory))
     manifest["dirs"] = union(manifest.get("dirs"), created)
     manifest["created_config_dirs"] = union(manifest.get("created_config_dirs"), made)
@@ -362,8 +371,7 @@ def prepare(home: Path, source: Path, extra: tuple[str, ...] | list[str] = ()) -
     head = subprocess.run(["git", "-C", real, "rev-parse", "HEAD"], capture_output=True, text=True)
     manifest["venv"] = {"checkout": real, "revision": head.stdout.strip() if head.returncode == 0 else ""}
     manifest["config_dirs"] = [str(directory) for directory in dirs]
-    (home / MANIFEST).parent.mkdir(parents=True, exist_ok=True)
-    write_json(manifest, home / MANIFEST)
+    write_json(manifest, home / MANIFEST, fs)
 
 
 def hook_scripts(commands: list[str], home: Path) -> list[str]:
@@ -386,12 +394,14 @@ def commands_in(data: object) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    # at any position, and never a config dir; `config-dirs` only reads
+    fs, argv = Writes(dry="--dry-run" in argv), [argument for argument in argv if argument != "--dry-run"]
     try:
         if len(argv) == 3 and argv[0] == "upsert":
-            install(Path(argv[1]), Path(argv[2]))
+            install(Path(argv[1]), Path(argv[2]), fs)
             return 0
         if len(argv) >= 3 and argv[0] == "prepare":
-            prepare(Path(argv[1]), Path(argv[2]), argv[3:])
+            prepare(Path(argv[1]), Path(argv[2]), argv[3:], fs)
             return 0
         if len(argv) >= 2 and argv[0] == "config-dirs":
             print("\n".join(str(directory) for directory in config_dirs(Path(argv[1]), argv[2:])))
@@ -399,7 +409,7 @@ def main(argv: list[str]) -> int:
     except (OSError, ManifestError) as error:
         print(f"install_blocks: {error}", file=sys.stderr)
         return 2
-    print("usage: install_blocks.py upsert|prepare <home> <checkout> [config dir ...] | config-dirs <home> [config dir ...]", file=sys.stderr)
+    print("usage: install_blocks.py upsert|prepare <home> <checkout> [config dir ...] [--dry-run] | config-dirs <home> [config dir ...]", file=sys.stderr)
     return 2
 
 
