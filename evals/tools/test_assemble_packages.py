@@ -283,7 +283,7 @@ def custom_run(tmp: Path, files: dict[str, str], layers: list[dict], config: dic
     (run / "mem.md").write_text("none\n")
     (run / "agent-context.json").write_text(json.dumps({"files": {}}))
     (run / "assemble.json").write_text(json.dumps({"size_gate": GATE, **(config or {})}))
-    done = dispatch(run, lenses=LENSES[:4])
+    done = dispatch(run, "--json", lenses=LENSES[:4])
     assert done.returncode == 0, done.stderr
     return run, done.stdout
 
@@ -311,6 +311,9 @@ def test_a_prompt_embedded_in_code_keeps_prompt_quality(tmp: Path) -> None:
     run2, out2 = custom_run(tmp / "forced", {"src/a.ts": "const x = 1"}, [("core", ["src/a.ts"])],
                             {"skip_personas": {"architecture": "no contract changed"}})
     assert not (run2 / "architecture.in.md").exists() and "skipped: architecture: no contract changed" in out2
+    sent = json.loads(out2)["data"]
+    assert [step["id"] for step in sent["steps"]] == [name.removeprefix("reviewer-") for name in sent["prompts"]] == \
+        ["adversarial", "code-quality", "product-flow"], "a step only for each lens with a prompt"
 
 
 def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:

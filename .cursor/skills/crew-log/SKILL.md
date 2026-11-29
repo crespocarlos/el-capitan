@@ -5,7 +5,7 @@ description: "Only when the message starts with 'crew log': log an agentic engin
 
 # Journal Entry
 
-## When Invoked
+## Step 1: Context and draft
 
 Resolve context with `crew_task_context(root, artifacts="report,progress", max_chars=4000)` and the recent
 `git log -5 --format="%h %s"`. With no active task, synthesize from the current session instead.
@@ -13,7 +13,7 @@ Resolve context with `crew_task_context(root, artifacts="report,progress", max_c
 Show the draft and ask: **"Anything to add before I write this?"** If the user says nothing or "no",
 write immediately. Do not prompt for specific fields.
 
-## Format
+## Step 2: Write
 
 Write with `crew_mem_journal(title, body, tags, repo)`. The body is prose only: no heading,
 `**Tags:**`, `**Repo:**`, or `---` lines; the title, tags and scope are arguments. Each call stores one
@@ -24,7 +24,7 @@ consolidation. Write the "why", not just the "what".
 `repo` is the bare repository name (`widgets` for `acme/widgets`); `OWNER/REPO` is normalized to it.
 Omit it for global entries.
 
-## After writing
+## Step 3: Memory candidates
 
 Keep the observation IDs as evidence. Draft zero to three durable typed candidates with
 `crew_mem_write(draft=true)`, citing those IDs; a no-op is valid. Show candidates with the entry, then

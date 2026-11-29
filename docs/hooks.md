@@ -160,7 +160,9 @@ values, while the owner ran one shell command, one file edit and two Task subage
 ## Harness adapters
 
 A harness is a manifest, `src/crew/harness/<id>.json` (each capability with a value or a declared `fallback`: the
-canonical events it maps, whether deny rules hold per mode, where rules, agents and skills go, the access classes),
+canonical events it maps, whether deny rules hold per mode, where rules, agents and skills go, the access classes,
+and `progress`: the tool that mirrors a workflow skill's steps in the harness's task panel, with its `live` status
+until a recorded probe verifies it; the record stays SPEC.md, PROGRESS.md and `crew ls`),
 and an adapter, `<id>.py`, with `render()`, `normalize()` and `encode()`. `install.sh` writes what every `render()`
 returns (`harness_install apply`), and `crew doctor` compares the installed files with it.
 

@@ -10,7 +10,7 @@ description: "Only when the message starts with 'crew handoff' (save) or 'crew h
 Preserve the state a fresh session needs, so it continues instead of re-deriving or redoing work.
 Code, git, and task files stay authoritative; the handoff only points at them.
 
-## Location
+## Step 1: Location
 
 `crew_task_context(root, artifacts="task_id,spec,progress,report,review,deferred,handoff",
 max_chars=4000)` answers `TASK_DIR` and the task's artifacts. `HANDOFF` is `$TASK_DIR/HANDOFF.md`, or
@@ -20,7 +20,9 @@ Without a task, session start does not announce the handoff; resume needs an exp
 resume`. Use available task artifacts as context; do not assume a resolved task contains a spec,
 review, report, or prior handoff.
 
-## Save (`crew handoff`)
+## Step 2: Save or resume
+
+### Save (`crew handoff`)
 
 Write `$HANDOFF` (overwrite) from the current session, git state, and task files:
 
@@ -55,7 +57,7 @@ belongs to a `crew` workflow (`crew-router.mdc`), the first `## Next` item is th
 output the path and the `## Next` list; when there is a `crew` command, end with the one-line
 handoff trailer that names it (`agent-output.mdc`).
 
-## Resume (`crew handoff resume`)
+### Resume (`crew handoff resume`)
 
 Take the handoff from the returned `handoff` artifact (without a task, read `$HANDOFF`). If it is
 missing, say so and stop. Verify the recorded state against `crew_repo_facts` (`branch`,

@@ -27,6 +27,7 @@
     "probe": "frontmatter tools: with Write and Bash",
     "worker": "every tool"
   },
+  "progress": {"value": "the agent's to-do tool (todo_write: one item per step, pending, in_progress, completed); the main session only, never a subagent (unverified: the name is from the agent's own tool list, not a recorded probe; the owner's Cursor trace confirms it)"},
   "skills_preload": {"fallback": "none: a Cursor subagent has no skills field (https://cursor.com/docs/agent/subagents), so install appends each listed skill's body to the rendered agent (adapters.with_skills)"},
   "model": {"value": "frontmatter model: (inherit or a model id; documented default inherit); a reviewer persona, critic or the probe sets inherit"},
   "max_turns": {"fallback": "none: Cursor enforces no turn cap; maxTurns is advisory"},
