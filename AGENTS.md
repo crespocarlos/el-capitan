@@ -35,9 +35,9 @@ Use the edit or write tool for every text change. A `python3 - <<'PY'`, `sed -i`
 redirect that rewrites a tracked file bypasses the edit log and the review diff, and turns a wrong
 anchor into a silent no-op; shell heredocs are for scratch files (temp, `artifacts/`, `review/`) only.
 
-- **Prompt files** — load the `prompt-authoring` skill first.
-  Frontmatter, the tool-id registry, the size ceiling, and the `references/` rule:
-  `src/crew/AGENTS.md` → Authoring agent and skill files. `crew-lint` enforces all of it.
+- **Prompt files** — load the `prompt-authoring` skill before writing or editing a prompt file.
+  Frontmatter, tool ids, the size ceiling and `references/`: `src/crew/AGENTS.md` → Authoring agent
+  and skill files, enforced by `crew-lint`.
 - **Prompt growth** — a change that adds rule or prompt text names what it replaces, or justifies the
   net growth in its PR body; `crew-lint --budget` prints the byte delta since the merge base with
   `origin/main`, and fails a file above 90% of its ceiling.
