@@ -293,7 +293,7 @@ def tilde_hook(home: Path) -> None:
         {"hooks": [{"type": "command", "command": "bash ~/.claude/hooks/tilde-gone.sh"}]}))
 
 
-PLUGIN_HOOKS = ".cursor/plugins/local/el-capitan/hooks/hooks.json"
+CURSOR_HOOKS = ".cursor/hooks.json"
 
 
 def over_limit(home: Path) -> None:
@@ -330,8 +330,8 @@ BAD_CONFIG = '{"gc": {"artifact_days": 1}}'
      "links", "~/.claude-work: not linked to ~/.claude: agents"),
     ("wrong matcher", lambda home: edit_json(home / ".claude/settings.json", unmatch),
      "hooks", "missing or different PreToolUse Bash"),
-    ("a Cursor plugin registration missing", lambda home: edit_json(home / PLUGIN_HOOKS, drop_guard),
-     "harness", "~/.cursor/plugins/local/el-capitan/hooks/hooks.json differs from its render"),
+    ("a Cursor registration missing", lambda home: edit_json(home / CURSOR_HOOKS, drop_guard),
+     "harness", "~/.cursor/hooks.json does not register el-capitan's hooks as rendered"),
     ("over-limit state", over_limit, "state", "tasks 0.0 MB (limit 0 MB); crew gc"),
     ("telemetry", telemetry, "state", "crew-task.py gc --only telemetry --apply"),
     ("bad config", lambda home: (home / ".agent/config.json").write_text(BAD_CONFIG), "config", "artifact_days"),
@@ -543,11 +543,11 @@ def install_with_config(home: Path, mcp: dict | None) -> None:
     (home / ".agent" / "config.json").write_text(json.dumps({"mcp": mcp} if mcp else {}), encoding="utf-8")
 
 
-AGENT_DIRS = (".claude/agents", ".cursor/plugins/local/el-capitan/agents")
+AGENT_DIRS = (".claude/agents", ".cursor/agents")
 
 
 def test_rendered_agents(tmp: Path) -> None:
-    """Install renders each read-only agent's allowlist from the mcp config, for Claude Code and in the Cursor plugin,
+    """Install renders each read-only agent's allowlist from the mcp config, for Claude Code and Cursor,
     and records the files; the session-start refresh re-renders the stale ones; a re-install with no mcp section
     renders the plain list; uninstall removes them."""
     home = tmp / "home"
@@ -567,11 +567,14 @@ def test_rendered_agents(tmp: Path) -> None:
               and (home / directory / "crew-builder.md").is_symlink() == (directory == AGENT_DIRS[0])  # Cursor's carries its skills
               and all(f"{directory}/{name}" in recorded for name in templated), (done.stderr[-400:], lines))
     config.write_text(json.dumps({"mcp": {"docs": ["docs-a"]}}), encoding="utf-8")
+    always_on = home / adapters.ALWAYS_ON
+    always_on.write_text("rules before a pull\n", encoding="utf-8")
     hook = PROJECT / ".claude" / "hooks" / "agents-refresh.sh"
     first, second = (subprocess.run(["bash", str(hook)], capture_output=True, text=True, env=env, timeout=60) for _ in range(2))
-    check("the session-start refresh re-renders every stale file once, in one line, and exits 0",
+    check("the session-start refresh re-renders every stale file, the always-on copy included, once, in one line, and exits 0",
           first.returncode == second.returncode == 0 and second.stdout == "" and first.stderr == ""
-          and first.stdout.strip() == "agents: re-rendered 24 stale agent file(s)"
+          and first.stdout.strip() == "agents: re-rendered 25 stale agent or always-on file(s)"
+          and always_on.read_text(encoding="utf-8") == adapters.shared(PROJECT)[adapters.ALWAYS_ON][1]
           and tools_lines(home, AGENT_DIRS[1])["reviewer-adversarial.md"] == "tools: Read, Grep, Glob, mcp__crew__*, mcp__docs-a__*", (first, second))
     config.write_text(json.dumps({"gc": {"artifacts_days": 7}}), encoding="utf-8")
     done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
