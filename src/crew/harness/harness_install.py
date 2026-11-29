@@ -241,10 +241,13 @@ def still_guarding(home: Path) -> str:
     """What guards Cursor while ~/.cursor/hooks.json cannot take el-capitan's hooks: Cursor's copy of the Claude-format
     registrations in ~/.claude/settings.json, judged with no deny rules (claude_code.normalize), when there are any."""
     try:
-        claude = f"/.agent/bin/{adapters.LAUNCHER}" in (home / ".claude" / "settings.json").read_text(encoding="utf-8")
-    except OSError:
-        claude = False
-    if claude:
+        data = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    events = data.get("hooks") if isinstance(data, dict) else None
+    groups = [group for entries in (events.values() if isinstance(events, dict) else []) if isinstance(entries, list) for group in entries]
+    commands = [hook.get("command") for group in groups if isinstance(group, dict) for hook in group.get("hooks") or [] if isinstance(hook, dict)]
+    if any(cursor.ours(command) for command in commands):
         return "until it is fixed and install.sh re-run, Cursor runs only its copy of ~/.claude/settings.json's el-capitan hooks, with no deny rules"
     return "no el-capitan hook runs in Cursor until it is fixed and install.sh re-run"
 

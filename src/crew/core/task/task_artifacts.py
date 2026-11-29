@@ -32,6 +32,7 @@ ARTIFACTS = (
     ("DEFERRED.md", "deferred", "head"),
     ("HANDOFF.md", "handoff", "head"),
     ("SPEC.md", "criteria", "head"),  # the leftover criteria (`leftover_criteria`), not the file's text
+    ("SPEC.md", "ticked", "head"),  # the task ids SPEC.md ticks (`ticked_text`), not the file's text
 )
 ARTIFACT_KEYS = {key for _, key, _ in ARTIFACTS}
 DEFAULT_MAX_CHARS = 12_000
@@ -88,31 +89,45 @@ def owned_criteria(spec_text: str, scope: list[str]) -> list[str]:
     return [item for item, _, ids in criteria(spec_text)[0] if ids & set(scope)]
 
 
-def leftover_criteria(spec_text: str, open_ids: set[str], branch: str) -> list[str]:
+def leftover_criteria(spec_text: str, open_ids: set[str], branch: str) -> tuple[list[str], bool]:
     """The unchecked criteria citing no still-open task id (none, a finished one, or one that is not a task), which crew
-    open pr walks; only those under `branch`'s `### Phase` heading when one names it."""
+    open pr walks: those under `branch`'s `### Phase` heading, else those under no phase heading, never another
+    phase's; and whether the spec has phase headings and none names `branch`."""
     found, branches = criteria(spec_text)
-    return [item for item, under, ids in found if not ids & open_ids and (branch not in branches or under == branch)]
+    under_wanted = branch if branch in branches else ""
+    return [item for item, under, ids in found if not ids & open_ids and under == under_wanted], bool(branches) and not under_wanted
 
 
 def criteria_text(task_dir: Path, branch: str) -> str:
-    """The task's leftover criteria (`leftover_criteria`), one per line; "(none)" without any."""
+    """The task's leftover criteria (`leftover_criteria`), one per line, after a line saying so when no phase heading
+    names `branch`; "(none)" without any."""
     from crew.core.task.task_prepare import tasks  # deferred: task_prepare imports this module
 
     spec = task_dir / "SPEC.md"
     text = spec.read_text(encoding="utf-8") if spec.is_file() else ""
     open_ids = {ident for ident, done, _ in tasks(text)[0] if not done}
-    return "\n".join(leftover_criteria(text, open_ids, branch)) or "(none)"
+    items, unnamed = leftover_criteria(text, open_ids, branch)
+    note = [f"(no `### Phase` heading names {branch}: only the criteria under no phase heading)"] if unnamed else []
+    return "\n".join([*note, *(items or ["(none)"])])
+
+
+def ticked_text(task_dir: Path) -> str:
+    """The ids of the tasks SPEC.md ticks, space-separated; "(none)" without any."""
+    from crew.core.task.task_prepare import tasks  # deferred: task_prepare imports this module
+
+    return " ".join(ident for ident, done, _ in tasks((task_dir / "SPEC.md").read_text(encoding="utf-8"))[0] if done) or "(none)"
 
 
 def artifact_texts(task_dir: Path, requested: list[str], max_chars: int, branch: str = "") -> dict[str, str]:
     """Each requested artifact of the task, in the canonical order; `report` is the newest report (`newest_report`),
-    opened by a `(from <file>)` line, and `criteria` the leftovers for `branch`."""
+    opened by a `(from <file>)` line, `criteria` the leftovers for `branch`, and `ticked` the ticked task ids."""
     report = newest_report(task_dir)
     found = {}
     for name, key, _ in ARTIFACTS:
         if key == "criteria" and key in requested:
             found[key] = cut(criteria_text(task_dir, branch), key, max_chars)
+        elif key == "ticked" and key in requested:
+            found[key] = cut(ticked_text(task_dir), key, max_chars)
         elif key in requested:
             found[key] = artifact_text(report if key == "report" else task_dir / name, key, max_chars)
     if "report" in found and report.is_file():

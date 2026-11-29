@@ -24,8 +24,9 @@ from crew.core.task.task_gc import Places, load_config
 from crew.core.task.task_lock import blocked_lines
 from crew.core.task.task_progress import GITHUB_PR_URL, pr_urls, read_entries
 from crew.core.task.task_state import TaskState, head, load, name
+from crew.lib.files import read_json_object
 from crew.lib.gh_reads import add_read_parser, read_argv
-from crew.lib.git import GitError, gh, is_ancestor, remote_url, slug_from_url, toplevel
+from crew.lib.git import GitError, gh, is_ancestor, output, remote_url, slug_from_url, toplevel
 from crew.lib.markdown import FENCED, fenced_blocks
 
 LINE = re.compile(r"^landing_bases:[ \t]*(.*)$", re.M)
@@ -224,10 +225,29 @@ def landed_row(task: Path, read: Reader = read_pr_actions, reach: Reach | None =
 def landed_rows(
     tasks: list[Path], read: Reader = read_pr_actions, reach: Reach | None = None, patterns: list[str] | None = None, local: Local | None = None, *, root: Path
 ) -> list[dict]:
-    """`landed_row` for each task, asking `repo view` once per repository and reading the remotes once."""
-    cached, here = memoized(read), (local or (lambda: local_remotes(root)))()
-    bases = load_bases(root) if patterns is None else patterns
-    return [landed_row(task, cached, reach, bases, local=lambda: here, root=root) for task in tasks]
+    """`landed_row` for each task in its recorded worktree (else `root`), asking `repo view` once per repository and
+    reading each repository's remotes and landing bases once, whichever of its worktrees the tasks name."""
+    cached, seen, rows = memoized(read), {}, []
+    for task in tasks:
+        tree = checkout_of(task, root)
+        try:
+            repository = output(tree, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).strip()
+        except GitError:
+            repository = str(tree)
+        if repository not in seen:
+            seen[repository] = (local() if local else local_remotes(tree), load_bases(tree) if patterns is None else patterns)
+        here, bases = seen[repository]
+        rows.append(landed_row(task, cached, reach, bases, local=lambda here=here: here, root=tree))
+    return rows
+
+
+def checkout_of(task: Path, root: Path) -> Path:
+    """The `worktree` the task's `.task-id` records when it is still a directory, else `root`."""
+    try:
+        recorded = read_json_object(task / ".task-id").get("worktree")
+    except ValueError:
+        return root
+    return Path(recorded) if isinstance(recorded, str) and recorded and Path(recorded).is_dir() else root
 
 
 def landed_lines(

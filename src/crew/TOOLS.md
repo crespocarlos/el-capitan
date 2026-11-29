@@ -297,9 +297,10 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   `state: none` with an empty `task_dir` (exit 0); git it cannot read is exit 2. `--artifacts` selects
   artifacts (`task_artifacts.py`), each bounded by `--max-chars`, keeping the tail for append-only logs and
   for reports whose identity fields are appended last; `report` is the newest of `REPORT.md` and a batch's
-  part reports, opened by `(from <file>)`, and `criteria` the unchecked acceptance criteria citing no open
-  task id, read from SPEC.md outside code fences: only those under the task branch's `### Phase` heading
-  when one names it.
+  part reports, opened by `(from <file>)`, `criteria` the unchecked acceptance criteria citing no open
+  task id, read from SPEC.md outside code fences: those under the task branch's `### Phase` heading, else
+  a line saying no heading names the branch and those under no phase heading, never another phase's;
+  `ticked` the task ids SPEC.md ticks.
   `TASK_DIR=$(crew-tool.py task-context --field
   task_dir)` is the shell form.
 - `repo-facts` reads each field only when asked (`task_repo_facts.py`): one `git status --porcelain=v2
@@ -395,8 +396,10 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   the same file itself and reports its path, warning rather than failing when a body is missing. Nothing in either path calls `gh`: posting is external
   state the user asks for separately. It also records `dropped` findings in `DROPPED.md` beside the
   deferred ones.
-- `crew-tool.py review-dispatch` validates `layers.reply.md` (the `reviewer-layers` block) into
-  `layers.json` and refuses a map that leaves a hunk out, before any persona runs.
+- `crew-tool.py review-dispatch` validates `layers.out.md` (the captured `reviewer-layers` block) into
+  `layers.json` and refuses a map that leaves a hunk out, or a diff across files with neither map nor
+  reply, before any persona runs, leaving an earlier `layers.json` as it was; `--no-map` skips the
+  map after `reviewer-layers` failed twice. Prepare writes a one-file diff's one-layer map itself.
 - `crew-tool.py review-record-outcome` appends one JSONL record per decision `crew review address`
   makes; `outcomes --review-dir <dir> --acted <id> …` reads them back and exits 1 naming any acted
   finding with no record, which is what fails a summary that skipped one. `outcome --confidence N
