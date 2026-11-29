@@ -90,6 +90,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--list", action="store_true", help="print the gates and their source; run nothing")
     parser.add_argument("--background", action="store_true", help="run detached; poll with --wait")
     parser.add_argument("--wait", type=Path, default=None, metavar="JSON", help="wait for a background run")
+    parser.add_argument("--detached", action="store_true", help=argparse.SUPPRESS)  # the --background child
     parser.add_argument(
         "--wait-timeout",
         type=int,
@@ -197,6 +198,8 @@ def main(argv: list[str]) -> int:
         return 2
     if args.background:
         return background(argv, out)
+    if args.detached:
+        sys.stdin.read()  # end of file once the parent recorded this pid, so no result of ours is overwritten by it
     try:
         return execute(args, out)
     except Exception as error:  # a run that dies must leave `failed`, never a file --wait would wait on
@@ -246,12 +249,18 @@ def background(argv: list[str], out: Path | None) -> int:
     starting = {"schema_version": 1, "state": "starting", "started": launched, "gates": []}
     atomic_write(out, json.dumps(starting) + "\n")
     rest = [a for a in argv if a != "--background"]
+    gate, release = os.pipe()  # the child reads `gate` to its end before it writes, so this pid write lands first
     with log_of(out).open("w", encoding="utf-8") as handle:
         child = subprocess.Popen(
-            [sys.executable, "-m", "crew.tools.crew_verify", *rest, "--out", str(out)], stdout=handle, stderr=subprocess.STDOUT, start_new_session=True
+            [sys.executable, "-m", "crew.tools.crew_verify", *rest, "--out", str(out), "--detached"],
+            stdin=gate,
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
         )
-    if read(out).get("state") == "starting":  # the child's own payloads carry its pid too
-        atomic_write(out, json.dumps({**starting, "pid": child.pid}) + "\n")
+    os.close(gate)
+    atomic_write(out, json.dumps({**starting, "pid": child.pid}) + "\n")
+    os.close(release)
     print(f"started pid={child.pid} out={out} (wait: crew-verify.py --wait {out})")
     return 0
 

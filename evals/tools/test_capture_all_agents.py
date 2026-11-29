@@ -27,6 +27,7 @@ from harness_hook import run as hook
 
 from crew.core.replies import KINDS as REPLY_KINDS
 from crew.core.replies import ReplyError, kind_of, parse
+from crew.core.review import review_transcript
 from crew.core.review.review_render import saved_persona
 from crew.core.task.task_progress import metric, read_entries
 from crew.harness import cursor
@@ -368,20 +369,30 @@ def test_both_payload_variants_at_once_save_once(tmp: Path) -> None:
     assert "already saved" in state(home, "capture-reply.log")
 
 
-def test_a_transcript_whose_first_line_lands_after_a_second_is_saved(tmp: Path) -> None:
+def test_a_transcript_whose_first_line_lands_after_a_second_is_found(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The subagent's file exists but is empty when the hook fires; its user line is written 1 s later: polled for at
-    most 3 s, then saved."""
-    home, task = world(tmp)
-    directory = task / "review" / "1"
-    prompt = marker(directory, "adversarial", home) + "\nReview."
-    parent, sub = conversation(tmp, prompt, [PERSONA_REPLY])
+    most 3 s, then found (and saved, as the `null` case above shows). The poll's clock is stubbed in its module, the
+    line written by the first sleep that reaches 1 s: time-machine 3 does not stub `time.monotonic`."""
+    _, sub = conversation(tmp, "crew-task: T\nReview.", [PERSONA_REPLY])
     body = sub.read_text(encoding="utf-8")
     sub.write_text("", encoding="utf-8")
-    writer = subprocess.Popen(["bash", "-c", 'sleep 1; printf "%s" "$1" > "$2"', "-", body, str(sub)])
-    done = run_hook(home, native(str(parent), agent_transcript_path=None))
-    writer.wait()
-    assert (done.returncode, done.stdout) == (0, "{}\n"), done
-    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
+
+    class Clock:
+        now = 0.0
+
+        @classmethod
+        def monotonic(cls) -> float:
+            return cls.now
+
+        @classmethod
+        def sleep(cls, seconds: float) -> None:
+            cls.now += seconds
+            if cls.now >= 1.0 and not sub.read_text(encoding="utf-8"):
+                sub.write_text(body, encoding="utf-8")
+
+    monkeypatch.setattr(review_transcript, "time", Clock)
+    found, _ = review_transcript.resolve({"transcripts": [str(sub)], "transcript_dirs": []}, lambda line: "crew-task: " in line)
+    assert (found, Clock.now >= 1.0) == (sub, True), Clock.now
 
 
 def test_a_stop_that_saves_nothing_logs_names_and_sizes_never_content(tmp: Path) -> None:
