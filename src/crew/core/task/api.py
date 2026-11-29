@@ -295,16 +295,14 @@ def task_log(task_dir: Path, step: str = "", metric: list[str] | None = None) ->
         metric: EVENT [KEY=VALUE ...]: stage_start, stage_end, agent_end, review, commit, ...
     """
     from crew.core.task.task_progress import append_metric, append_transition, cost_line, fields
-    from crew.core.task.task_record import forged_transition
+    from crew.core.task.task_record import step_refusal
 
     if not task_dir.is_dir():
         raise ToolError("not_a_task", f"no task directory {task_dir}", "arguments", "pass the TASK_DIR from task-context", 2)
     if bool(step) == bool(metric):
         raise ToolError("usage", "give --step or --metric, one of them", "arguments", exit=2)
     if step:
-        found = [forged_transition(step)]
-        found += [f"{name}: {why}" for name in ("CREW_WORKFLOW", "CREW_MEMBER") if (why := forged_transition(os.environ.get(name, ""), env=True))]
-        refused = next((why for why in found if why), "")
+        refused = step_refusal(step)
         if refused:
             raise ToolError("refused", f"refused: {refused}; nothing written", "step", "a status changes only through task-transition", 2)
         append_transition(task_dir, step)
@@ -327,6 +325,8 @@ def task_prepare(
     bug: bool = False,
     paths: list[str] | None = None,
     tasks: list[str] | None = None,
+    questions: list[str] | None = None,
+    modules: list[str] | None = None,
 ) -> Prepared:
     """A stage's setup in one call: the worker's checkout and dispatches (implement), or a new task and its explorer prompt (spec).
 
@@ -340,6 +340,8 @@ def task_prepare(
         bug: spec: the bug template
         paths: spec: files the request names
         tasks: implement: only these open task ids (`T4.6`), as one batch whose report is final (default: every open task)
+        questions: spec (required): the explorer's 3 to 6 research questions about existing code, written from the request
+        modules: spec: the files or packages the request hints at (default: none)
     """
     from crew.core.task.task_prepare import prepare_implement
     from crew.core.task.task_prepare_spec import prepare_spec
@@ -349,7 +351,7 @@ def task_prepare(
     if stage == "implement" and not task_dir:
         raise ToolError("usage", "implement needs TASK_DIR", "arguments", exit=2)
     top = checkout_root(root)
-    return prepare_spec(top, slug, bug, paths) if stage == "spec" else prepare_implement(top, Path(task_dir), where, branch, tasks)
+    return prepare_spec(top, slug, questions or [], bug, paths, modules) if stage == "spec" else prepare_implement(top, Path(task_dir), where, branch, tasks)
 
 
 @dataclass

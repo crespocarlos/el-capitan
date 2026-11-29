@@ -471,12 +471,12 @@ One line per module: what it owns. Entry points (`crew-*.py`) are listed in the 
   only); the summary names the `recommended:` lenses. PR mode ignores `--task-dir`, and reads guidance only from a
   checkout whose repository name equals the PR's: the owner is not compared, deliberately, so a fork's
   checkout counts. `crew-tool.py task-prepare --stage implement --task-dir T [--where worktree|here] [--branch B] [--tasks ID …]` and
-  `task-prepare --stage spec --slug S [--bug] [--paths …]` do the same for crew implement (the batch plan first,
+  `task-prepare --stage spec --slug S --questions Q… (3 to 6; exit 2 and no task outside it) [--modules M…] [--bug] [--paths …]` do the same for crew implement (the batch plan first,
   then where the worker runs, the branch or worktree, `mark-implementing`, the stage metrics,
   `BASELINE.diff`, memory, each builder prompt written to `artifacts/builder-<range>.prompt.md` and returned
   as a short dispatch naming it, batched over 8 open tasks, never inside an atomic group, or with `--tasks`
   one final batch of those ids; no lock, which the orchestrator writes at dispatch, after the bootstrap) and crew spec (the
-  task directory, `.task-id`, the template, `SPEC_RUN` and the explorer prompt with its marker). Each
+  task directory, `.task-id`, the template, `SPEC_RUN` and the explorer prompt with its marker, the research questions and the module hints). Each
   prints its directory, then one summary line; a failure prints `<command>: <step>: <reason>` on
   stderr, exit 1 for a state the user decides (nothing to review, the worktree question, a dirty tree,
   a `--branch` other than the checked-out feature branch, an atomic note it cannot read (crew-implement's `worker-dispatch.md`), an unapproved

@@ -9,6 +9,7 @@ docs/hooks.md "Status integrity" for what it does and does not stop.
 from __future__ import annotations
 
 import json
+import os
 import re
 
 from crew.core.task.task_progress import Entry
@@ -36,6 +37,13 @@ def forged_transition(text: str, env: bool = False) -> str:
         return "an environment value carries an arrow"
     target = status_target(text)
     return (f"{target} is a status, and only crew-task.py's gates record a status (mark-approved, mark-implementing, mark-done)") if target else ""
+
+
+def step_refusal(step: str) -> str:
+    """Why `task-log --step` refuses this step: its text, else a `CREW_WORKFLOW`/`CREW_MEMBER` value; "" when none."""
+    found = [forged_transition(step)]
+    found += [f"{name}: {why}" for name in ("CREW_WORKFLOW", "CREW_MEMBER") if (why := forged_transition(os.environ.get(name, ""), env=True))]
+    return next((why for why in found if why), "")
 
 
 def transition_text(body: str) -> str:
