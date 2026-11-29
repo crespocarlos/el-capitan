@@ -291,8 +291,7 @@ def recorded_steps(task: Path, branch: str) -> dict[str, str]:
 
 
 def refusal(task: TaskState, tree: Path, phase: bool) -> str:
-    """Why the close-out would refuse: the `ship_hold` of the latest review `run.json` names; then with `phase`, only a
-    review that does not cover HEAD (later phases' boxes stay open), else every `done_problems` reason; "" when none."""
+    """Why the close-out would refuse: the latest review's `ship_hold`, then a review not covering HEAD (`phase`) or `done_problems`; "" when none."""
     review = named_review_dir(task.task)
     try:
         if review and (held := ship_hold(review)):
