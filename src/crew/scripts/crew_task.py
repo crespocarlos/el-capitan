@@ -82,7 +82,7 @@ def reconcile_tasks(args: argparse.Namespace) -> int:
         return 2
     cache = args.tasks_dir.parent / CACHE_NAME
     try:
-        return reconcile(load_rows(args.tasks_dir), args.apply, lambda rows: branch_prs(rows, cache, args.pr_budget, write=args.apply))
+        return reconcile(load_rows(args.tasks_dir), args.apply, lambda rows: branch_prs(rows, cache, args.pr_budget, write=args.apply), Path.cwd())
     except RulesError as error:
         print(str(error), file=sys.stderr)
         return 2

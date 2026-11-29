@@ -23,10 +23,10 @@ final reply. Before each task emit `[N/M] <task name>...`, the only mid-run outp
   never create worktrees.
 - `RECALLED_PATTERNS` — repo-specific patterns to follow. Empty or `"none"` means crew-implement
   already recalled and found nothing: do not re-run recall.
-- `TASK_RANGE` — optional, e.g. `1-6`: implement only those task numbers (report saved as
-  `REPORT.part-<first>-<last>.md`); run the Completion Protocol only for the range marked `final`.
-- `SCOPE` — optional task ids, e.g. `T4.6 T5.2`: implement only those, leave every other task
-  alone, then run the Completion Protocol; the report is `REPORT.md`.
+- `TASK_RANGE` — optional, e.g. `T4.1-T4.6`: only that span of tasks, in spec order (report:
+  `REPORT.part-<first>-<last>.md`); the Completion Protocol runs only for the one marked `final`.
+- `SCOPE` — optional task ids, e.g. `T4.6 T5.2`, never with `TASK_RANGE`: only those, then the
+  Completion Protocol; the report is `REPORT.md`.
 
 ## Execution
 
@@ -105,8 +105,8 @@ that matches the last verify run, stop: re-run nothing, and reply with that repo
    names why.
 3. Walk each `- [ ]` under **`## Acceptance criteria`**; mark `[x]` only when the retained evidence
    (the command, `rg`/`pytest` line or file inspection it states) satisfies it. With `SCOPE`, walk
-   only a scoped task's criteria: one its text cites, one naming its id, or one under the `###`
-   heading naming its branch; leave the rest.
+   only a scoped task's criteria: one its text cites or one naming its id. `crew open pr` walks
+   the rest, which span other tasks.
 4. Leave `## Status` as `IMPLEMENTING`; who writes `DONE`: `crew-orchestrator.mdc`.
 
 Then return the report (below).

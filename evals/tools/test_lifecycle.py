@@ -508,6 +508,16 @@ def test_reconcile_hook(tmp: Path) -> None:
                                        "spec-status: 1 PR open, not closable: behind (#3: the review does not cover the branch tip",
                                        "spec-status: 1 ready to open PR: ready", "spec-status: 1 stalled IMPLEMENTING: stuck"))
           and "review pass" not in out and status_of(tasks / "opened") == "IMPLEMENTING", out)
+    for name in ("covered", "behind"):
+        shutil.rmtree(tasks / name)
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", "git@github.com:acme/widgets.git"], check=True, env=env)
+    for remote, said in (("https://github.com/acme/widgets", f'pr_url="{PR_ONE[:-1]}1", root="{repo.resolve()}")'),
+                         ("https://github.com/acme/other", "close one from a checkout of acme/other: "),
+                         ("", "the task records no repository; root is a checkout of its branch")):
+        recorded = {"repo_remote_url": remote} if remote else {}
+        (tasks / "opened" / ".task-id").write_text(json.dumps({"slug": "opened", "branch": "feat/x", **recorded}), encoding="utf-8")
+        here = subprocess.run(["bash", str(hook)], capture_output=True, text=True, env={**os.environ, "HOME": str(home)}, cwd=repo).stdout
+        check("with no recorded worktree, root is the hook's checkout only when it is the task's repository", said in here, here)
     missing = subprocess.run(["bash", str(hook)], capture_output=True, text=True, env={**os.environ, "HOME": str(tmp / "no-tool")}).stdout
     check("a missing tool is reported with the fix", "crew-task.py missing; re-run install.sh" in missing, missing)
 

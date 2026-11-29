@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+from itertools import count
 from pathlib import Path
 from typing import Literal
 
@@ -18,7 +19,7 @@ from crew.core.task.task_gates import load_task, mark_implementing
 from crew.core.task.task_guidance import collect, memory_context
 from crew.core.task.task_guidance_kinds import render
 from crew.core.task.task_progress import append_metric
-from crew.core.task.task_state import head, spec_branch, unresolved
+from crew.core.task.task_state import LABEL, head, spec_branch, unresolved
 from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
 from crew.lib.errors import StepFailed
@@ -26,20 +27,24 @@ from crew.lib.git import GitError, base_ref, fetch_remote, output, run_git
 
 BATCH, BATCH_OVER = 6, 8
 TASK_LINE = re.compile(r"^- \[([ xX])\] ")
-LABEL = re.compile(r"^- \[[ xX]\] \**T(\d+)\b")
-TASK_ID = re.compile(r"^- \[[ xX]\] \**(T\d+(?:\.\d+)*[a-z]?)\b")  # `T4`, `T4.6`, `T5.6c`: the ids `tasks` scopes to
-Task = tuple[int, bool, str]  # number, done, the task's block
+Task = tuple[str, bool, str]  # id, done, the task's block
 Batch = tuple[str, list[Task]]  # its TASK_RANGE value ("" for a run's only batch), its tasks
 ATOMIC_WORD = re.compile(r"\batomic\b", re.I)
-RANGE = re.compile(r"(?<![\w.])T?(\d+)\s*(?:[-–—]|to)\s*T?(\d+)(?![\w.])")
-MEMBER = re.compile(r"\bT?(\d+(?:\.\d+)*[a-z]?)\b")
+RANGE = re.compile(r"(?<![\w.])(T?)(\d+(?:\.\d+)*[a-z]?)\s*(?:[-–—]|to)\s*(T?)(\d+(?:\.\d+)*[a-z]?)(?![\w.])")
+MEMBER = re.compile(r"\b(T?\d+(?:\.\d+)*[a-z]?)\b")
 SPEC_PATH = re.compile(r"`([\w./-]+/[\w.-]+|[\w-]+\.\w+)`")
 
 
-def tasks(spec: str) -> tuple[list[tuple[int, bool, str]], list[str]]:
-    """`(number, done, block)` for each top-level task under `## Tasks`, its indented lines included, numbered by its
-    `T<n>` label when every task has one, else by position; and the notes: the section's other lines, and every
-    `>` line of the spec, where an atomic group is declared."""
+def label_of(line: str) -> str:
+    """A task line's label (`T4`, `T4.6`, `T5.6c`), "" when it has none."""
+    match = LABEL.match(line)
+    return match.group(1) if match else ""
+
+
+def tasks(spec: str) -> tuple[list[Task], list[str]]:
+    """`(id, done, block)` for each top-level task under `## Tasks`, its indented lines included, its id its label, or
+    for an unlabelled task `T<position>` (the next free number when a label holds it); and the notes: the section's
+    other lines, and every `>` line of the spec, where an atomic group is declared."""
     found: list[list] = []
     notes = [line for line in spec.splitlines() if line.startswith(">")]
     inside = False
@@ -51,54 +56,67 @@ def tasks(spec: str) -> tuple[list[tuple[int, bool, str]], list[str]]:
             continue
         match = TASK_LINE.match(line)
         if match:
-            found.append([LABEL.match(line), match.group(1) != " ", line])
+            found.append([label_of(line), match.group(1) != " ", line])
         elif found and (line.startswith((" ", "\t")) or not line.strip()):
             found[-1][2] += "\n" + line
         elif line.strip() and line not in notes:
             notes.append(line)
-    labelled = bool(found) and all(label for label, _, _ in found)
-    return [(int(label.group(1)) if labelled else position, done, block.rstrip()) for position, (label, done, block) in enumerate(found, 1)], notes
+    taken = {label for label, _, _ in found if label}
+    out = []
+    for position, (label, done, block) in enumerate(found, 1):
+        label = label or next(f"T{n}" for n in count(position) if f"T{n}" not in taken)
+        taken.add(label)
+        out.append((label, done, block.rstrip()))
+    return out, notes
 
 
-def task_id(item: Task) -> str:
-    """The task's id: its label (`T4`, `T4.6`, `T5.6c`), else `T<position>`."""
-    match = TASK_ID.match(item[2])
-    return match.group(1) if match else f"T{item[0]}"
+def numbers(name: str) -> tuple[int, ...]:
+    """An id's numeric parts (`T4.6` -> (4, 6)), for placing it inside a dotted range."""
+    return tuple(int(part) for part in re.findall(r"\d+", name))
 
 
-def atomic_groups(notes: list[str], ids: set[str]) -> list[set[str]]:
-    """The task ids each `atomic` note joins: pairs (`T4.6 and T4.6b`), ranges of whole ids (`4-6`, `T4–T6`) and
-    lists (`3, 4 and 5`).
-
-    A note that says atomic in a form that names fewer than two known tasks stops the run (exit 1), since batching
-    past it could split a group the author declared."""
-    groups = []
+def atomic_groups(notes: list[str], ids: set[str], scope: set[str] | None = None) -> tuple[list[set[str]], list[str]]:
+    """`(groups, warnings)`: the known task ids each `atomic` note joins, as pairs (`T4.6 and T4.6b`), ranges of whole
+    ids (`4-6`, `T4–T6`) and lists (`3, 4 and 5`). A note naming an unknown task (`Tasks 4 and 5` in a dotted spec) or
+    one known task warns and is not a group; one naming none is prose, as is a version span (`3.11–3.12`). A range
+    between dotted `T` ids (`T4.6–T4.8`) stops the run (exit 1): its members cannot be read. With `scope`, a note
+    naming no scoped id is skipped first."""
+    groups, warnings = [], []
     for line in notes:
         if not ATOMIC_WORD.search(line):
             continue
-        members = {f"T{n}" for a, b in RANGE.findall(line) for n in range(int(a), int(b) + 1)}
-        members |= {f"T{n}" for n in MEMBER.findall(RANGE.sub(" ", line))}
-        if len(members) < 2 or not members <= ids:
-            raise StepFailed(
-                "batches",
-                f"cannot read the atomic group in {line.strip()!r}; name its tasks, as in `> Tasks 4 and 5 are atomic` or `> Tasks 4-6 are atomic`",
-                1,
-            )
-        groups.append(members)
-    return groups
+        whole, dotted = [], []
+        for ta, a, tb, b in RANGE.findall(line):
+            if a.isdigit() and b.isdigit():
+                whole.append((int(a), int(b)))
+            elif ta or tb:
+                dotted.append((numbers(a), numbers(b)))
+        named = MEMBER.findall(RANGE.sub(" ", line))
+        written = [name for name in named if name.startswith("T")]
+        bare = [] if written or whole or dotted else named  # beside written ids or a range, bare numbers are prose (`2 PRs`)
+        members = {f"T{n}" for a, b in whole for n in range(a, b + 1)} | set(written) | {f"T{name}" for name in bare}
+        if scope is not None and not (members & scope or any(low <= numbers(s) <= high for s in scope for low, high in dotted)):
+            continue
+        if dotted:
+            raise StepFailed("batches", f"cannot read the range in {line.strip()!r}: list the members, as in `> T4.6, T4.7 and T4.8 are atomic`", 1)
+        unknown, known = sorted(members - ids), members & ids
+        if unknown or len(known) == 1:
+            said = f"names unknown {', '.join(unknown)}" if unknown else f"names one task, {next(iter(known))}"
+            warnings.append(f"atomic note {line.strip()!r} {said}: not a group")
+        elif known:
+            groups.append(known)
+    return groups, warnings
 
 
-def batches(open_tasks: list[int], notes: list[str], every: list[Task]) -> list[list[int]]:
+def batches(open_ids: list[str], groups: list[set[str]]) -> list[list[str]]:
     """One batch, or consecutive batches of at most `BATCH`, never ending inside a declared atomic group."""
-    if len(open_tasks) <= BATCH_OVER:
-        return [open_tasks]
-    number = {task_id(item): item[0] for item in every}
-    groups = [{number[member] for member in group} for group in atomic_groups(notes, set(number))]
+    if len(open_ids) <= BATCH_OVER:
+        return [open_ids]
     out, current = [], []
-    for index, number in enumerate(open_tasks):
-        current.append(number)
-        later = set(open_tasks[index + 1 :])
-        if len(current) >= BATCH and not any(number in group and group & later for group in groups):
+    for index, task in enumerate(open_ids):
+        current.append(task)
+        later = set(open_ids[index + 1 :])
+        if len(current) >= BATCH and not any(task in group and group & later for group in groups):
             out.append(current)
             current = []
     return out + ([current] if current else [])
@@ -161,7 +179,7 @@ def task_paths(blocks: list[str], root: Path) -> tuple[list[str], dict[str, int]
     return sorted(set(found)), ambiguous
 
 
-def guidance_for(work_dir: Path, chosen: list[tuple[int, bool, str]]) -> tuple[str, str]:
+def guidance_for(work_dir: Path, chosen: list[Task]) -> tuple[str, str]:
     """`(the builder's guidance block, its note)` for the files the chosen tasks name; the root's when none resolves.
     The note names the directories collected and any ambiguous basename, so the builder knows what it lacks."""
     paths, ambiguous = task_paths([block for _, _, block in chosen], work_dir)
@@ -202,35 +220,37 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], sp
     )
 
 
-def scoped(every: list[Task], notes: list[str], scope: list[str]) -> list[Task]:
-    """The open tasks whose ids (`T4.6`) `scope` names, in spec order; StepFailed naming an id that is not one, or an
-    atomic group the scope holds only part of."""
-    open_ids = [task_id(item) for item in every if not item[1]]
+def scoped(every: list[Task], notes: list[str], scope: list[str]) -> tuple[list[Task], list[str]]:
+    """The open tasks whose ids (`T4.6`) `scope` names, in spec order, and the atomic notes' warnings; StepFailed
+    naming an id that is not one, or an atomic group the scope holds only part of."""
+    open_ids = [task for task, done, _ in every if not done]
     missing = [wanted for wanted in scope if wanted not in open_ids]
     if missing:
         raise StepFailed("tasks", f"no open task {', '.join(missing)} under ## Tasks; open: {', '.join(open_ids) or 'none'}")
     wanted = set(scope)
-    for group in atomic_groups(notes, {task_id(item) for item in every}):
+    groups, warnings = atomic_groups(notes, {task for task, _, _ in every}, wanted)
+    for group in groups:
         split = [member for member in open_ids if member in group - wanted]
-        if group & wanted and split:
+        if split:
             raise StepFailed("tasks", f"the scope splits an atomic group: add {', '.join(split)}", 1)
-    return [item for item in every if task_id(item) in wanted]
+    return [item for item in every if item[0] in wanted], warnings
 
 
-def plan_batches(spec: str, scope: list[str]) -> list[Batch]:
+def plan_batches(spec: str, scope: list[str]) -> tuple[list[Batch], list[str]]:
     """Each batch's TASK_RANGE value ("" for the run's only batch) and its tasks, decided before anything is written: a
-    refusal changes nothing. A scoped run is one batch of the tasks `scope` names (the `SCOPE` line), never part of an
-    atomic group, so its report is the final one."""
+    refusal changes nothing; and the atomic notes' warnings. A scoped run is one batch of the tasks `scope` names (the
+    `SCOPE` line), never part of an atomic group, so its report is the final one."""
     every, notes = tasks(spec)
     if scope:
-        return [("", scoped(every, notes, scope))]
-    open_numbers = [number for number, done, _ in every if not done]
-    plan = batches(open_numbers, notes, every) if open_numbers else []
+        chosen, warnings = scoped(every, notes, scope)
+        return [("", chosen)], warnings
+    open_ids = [task for task, done, _ in every if not done]
+    # groups matter only when the open tasks split into batches
+    groups, warnings = atomic_groups(notes, {task for task, _, _ in every}) if len(open_ids) > BATCH_OVER else ([], [])
+    plan = batches(open_ids, groups) if open_ids else []
     last = len(plan) - 1
-    return [
-        ("" if len(plan) == 1 else f"{numbers[0]}-{numbers[-1]}" + (" final" if index == last else ""), [item for item in every if item[0] in numbers])
-        for index, numbers in enumerate(plan)
-    ]
+    spans = ("" if len(plan) == 1 else f"{ids[0]}-{ids[-1]}" + (" final" if index == last else "") for index, ids in enumerate(plan))
+    return [(span, [item for item in every if item[0] in ids]) for span, ids in zip(spans, plan, strict=True)], warnings
 
 
 def builder_prompts(task_dir: Path, work_dir: Path, recalled: str, plan: list[Batch], scope: list[str]) -> list[str]:
@@ -264,7 +284,7 @@ def prepare_implement(root: Path, task_dir: Path, where: Literal["", "worktree",
     step = "spec"
     try:
         spec, title = spec_gate(task_dir)
-        plan = plan_batches(spec, scope)
+        plan, warnings = plan_batches(spec, scope)
         step = "where"
         chosen = where or choose(root)[0]
         if chosen == "ask":
@@ -288,4 +308,5 @@ def prepare_implement(root: Path, task_dir: Path, where: Literal["", "worktree",
     except (GitError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
     workers = f"{len(prompts)} builder prompt{'s' if len(prompts) != 1 else ''}, dispatched in order" if prompts else "no open task"
-    return Prepared(str(work_dir), f"prepare-implement: {branch} ({chosen}); {workers}; write the lock at dispatch", prompts)
+    warned = "".join(f"; warning: {line}" for line in warnings)
+    return Prepared(str(work_dir), f"prepare-implement: {branch} ({chosen}); {workers}; write the lock at dispatch{warned}", prompts)

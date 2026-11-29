@@ -15,7 +15,7 @@ import signal
 import sys
 from pathlib import Path
 
-from crew.core.task.ls_data import DEFAULT_INTERVAL, LandedCache, load_rows, repo_filter, select, watch
+from crew.core.task.ls_data import DEFAULT_INTERVAL, LandedCache, landed_lines, load_rows, repo_filter, select, watch
 from crew.core.task.task_gc import ConfigError
 from crew.core.task.task_report import print_listing, print_status_file, reconcile
 from crew.core.task.task_state import RulesError
@@ -88,8 +88,9 @@ def main() -> int:
             token(state)
         except StatusError as error:
             parser.error(f"--status: {error}")
+    here = Path.cwd()  # `crew ls` is a terminal command: the owner's checkout is the one it lists against
     try:
-        repos = repo_filter(args.repo, Path.cwd())
+        repos = repo_filter(args.repo, here)
     except ConfigError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
@@ -99,15 +100,15 @@ def main() -> int:
     try:
         if args.watch:
             signal.signal(signal.SIGINT, signal.default_int_handler)
-            cache = LandedCache()  # `--watch --all` reads each DONE task's PR at most once a minute
+            cache = LandedCache(lambda done: landed_lines(done, root=here))  # `--watch --all` reads each DONE task's PR at most once a minute
             return watch(
-                lambda: print_listing(select(load_rows(args.tasks_dir), repos, args.status), args, cache.lines, scope), args.interval or DEFAULT_INTERVAL
+                lambda: print_listing(select(load_rows(args.tasks_dir), repos, args.status), args, here, cache.lines, scope), args.interval or DEFAULT_INTERVAL
             )
         rows = load_rows(args.tasks_dir)
         if not args.reconcile:
             if args.repo and repos and not any(r.repo for r in select(rows, repos)):
                 print(f"no task recorded for {args.repo}; --repo all lists every one", file=sys.stderr)
-            print_listing(select(rows, repos, args.status), args, scope=scope)
+            print_listing(select(rows, repos, args.status), args, here, scope=scope)
             return 0
         return reconcile(rows, False)
     except RulesError as error:

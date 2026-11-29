@@ -61,15 +61,15 @@ def memory_context(mode: str, query: str, paths: list[str], repo: str | None = N
     """`(text, "")` from the ranked recall `crew-mem.py context` prints, or `(None, reason)` when it fails.
 
     The scope is `repo` (`owner/repo` or a bare name), else the checkout at `root`; with neither, no recall."""
-    from crew.core.memory.memory_paths import MemoryStoreError, canonical_scope, repo_key
-    from crew.core.memory.memory_search import ensure_store, ranked_lines, ranked_units, refresh
+    from crew.core.memory.memory_paths import MemoryStoreError, canonical_scope
+    from crew.core.memory.memory_search import ensure_store, ranked_lines, ranked_units, refresh, selected_scopes
 
-    scope = repo or (repo_key(root) if root is not None else "")
-    if not scope:
+    if root is None and not repo:
         return None, "no repository scope: pass repo or root"
+    scopes = selected_scopes(repo, root) if root is not None else ["global", canonical_scope(repo or "")]
     try:
         ensure_store()
-        chosen = ranked_units(refresh(), query, paths, mode, ["global", canonical_scope(scope)])
+        chosen = ranked_units(refresh(), query, paths, mode, scopes)
     except (MemoryStoreError, OSError, sqlite3.Error) as error:
         return None, str(error).splitlines()[0] if str(error) else type(error).__name__
     return ("\n".join(ranked_lines(chosen)) if chosen else "memory: no relevant entries") + "\n", ""

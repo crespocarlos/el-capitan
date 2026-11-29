@@ -55,15 +55,16 @@ def read_locks(trees: list[Path]) -> list[Lock]:
     return found
 
 
-def task_id(task: str) -> str:
-    """The task's id: a task directory path and its last segment name the same task."""
+def lock_owner(task: str) -> str:
+    """The name a lock records for a task: its task directory's UUID segment, unique because every task directory
+    sits directly under `~/.agent/tasks`; a path and that segment name the same owner."""
     return Path(task).name if task else ""
 
 
 def foreign_lock(tree: Path, own: str) -> Lock | None:
     """The live lock on `tree` when a task other than `own` (or `CREW_WORKER_TASK`) holds it: the worker-tree rule."""
-    mine = {task_id(own), task_id(os.environ.get("CREW_WORKER_TASK", ""))} - {""}
-    return next((lock for lock in read_locks([tree]) if task_id(lock.task) not in mine and time.time() - lock.started < LOCK_STALE_SECONDS), None)
+    mine = {lock_owner(own), lock_owner(os.environ.get("CREW_WORKER_TASK", ""))} - {""}
+    return next((lock for lock in read_locks([tree]) if lock_owner(lock.task) not in mine and time.time() - lock.started < LOCK_STALE_SECONDS), None)
 
 
 def worker_tree(tree: Path, own: str) -> None:
@@ -103,7 +104,7 @@ def write_lock(tree: Path, task: str, now: float | None = None) -> Path:
     moment = time.time() if now is None else now
     stamp = utc_stamp(moment)
     lock = tree / LOCK_NAME
-    lock.write_text(f"task={task_id(task)}\nstarted={int(moment)}\nstarted_at={stamp}\n", encoding="utf-8")
+    lock.write_text(f"task={lock_owner(task)}\nstarted={int(moment)}\nstarted_at={stamp}\n", encoding="utf-8")
     try:
         exclude = exclude_path(tree)
         known = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
