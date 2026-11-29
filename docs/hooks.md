@@ -167,13 +167,16 @@ returns (`harness_install apply`), and `crew doctor` compares the installed file
 | Harness | Live | Registers | Rules, agents, skills |
 |---|---|---|---|
 | `claude-code` | verified | `~/.claude/settings.json` (merged per config dir) | imports of `~/.claude/el-capitan`, `~/.claude/agents`, `~/.claude/skills` |
-| `cursor` | verified | the local plugin's `hooks/hooks.json` | `~/.cursor/plugins/local/el-capitan/{rules,agents}`; skills in `~/.cursor/skills` |
-| `cursor-cli` | unverified | the same plugin (local plugins load in the CLI) | the plugin; deny tokens in `~/.cursor/cli-config.json` |
+| `cursor` | verified | `~/.cursor/hooks.json` (merged beside the user's entries) | always-on rules in the `sessionStart` answer (`~/.agent/hooks/always-on.md`); `~/.cursor/agents`, `~/.cursor/skills` |
+| `cursor-cli` | unverified | the same `~/.cursor/hooks.json` | the cursor adapter's; deny tokens in `~/.cursor/cli-config.json` |
 | `codex` | unverified | `~/.codex/hooks.json` (Claude-shaped) | `~/.codex/agents/*.toml`, `~/.agents/skills`, `~/.codex/rules/el-capitan.rules` |
 
+Cursor uses no local plugin: an Enterprise admin can turn local plugins off (its log says `userLocal=false`), while
+the user-level files always load. Install removes the plugin an earlier install wrote.
+
 Cursor also runs the Claude-format registrations of `~/.claude/settings.json`: those payloads carry `cursor_version`,
-and while the plugin's `hooks/hooks.json` is installed the claude-code adapter answers them with nothing (the plugin
-registers every event itself); without it the copy is judged, as Cursor, with no deny rules.
+and while `~/.cursor/hooks.json` registers el-capitan's hooks the claude-code adapter answers them with nothing (Cursor's
+own registration serves every event, so each runs once); without them the copy is judged, as Cursor, with no deny rules.
 
 Install copies the rules and `contract.json` into `~/.agent/hooks`, so the rules, the contract and the registrations
 change together and only at install; a `git pull` changes none of them. A guard (`fail: closed`) that is missing,

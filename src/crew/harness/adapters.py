@@ -22,7 +22,10 @@ IDS = tuple(sorted(path.stem for path in HERE.glob("*.json")))
 VERSION = 1
 # The one entry point every registration runs: a launcher in ~/.agent/bin, so a refactor that moves a rule file never
 # strands an installed registration.
-ENTRY = '"$HOME/.agent/bin/crew-hook.py"'
+LAUNCHER = "crew-hook.py"
+ENTRY = f'"$HOME/.agent/bin/{LAUNCHER}"'
+# The always-on rules' bodies, one file under HOME, for a harness that reads no user-level rules file (Cursor).
+ALWAYS_ON = ".agent/hooks/always-on.md"
 # A read-only agent's frontmatter `tools:` line ends with this YAML comment, so the source line is a valid list by
 # itself; rendering replaces it with one `, mcp__<server>__*` for el-capitan's read server (`crew`, never `crew-ops`)
 # and per server in `mcp` of ~/.agent/config.json.
@@ -200,8 +203,8 @@ def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = T
 
 def shared(checkout: Path) -> dict[str, tuple[str, str]]:
     """What every harness reads: the hook rules and their contract, copied into ~/.agent/hooks so they change only at
-    install, with the registrations; the review contracts and the skills under ~/.cursor, which Cursor loads
-    natively and the other adapters link."""
+    install, with the registrations, and beside them the always-on rules' bodies (ALWAYS_ON); the review contracts and
+    the skills under ~/.cursor, which Cursor loads natively and the other adapters link."""
     hooks, source = hooks_dir(checkout), checkout / ".cursor" / "agents"
     found = {
         f".agent/hooks/{path.relative_to(hooks)}": ("file", path.read_text(encoding="utf-8"))
@@ -212,6 +215,10 @@ def shared(checkout: Path) -> dict[str, tuple[str, str]]:
     found[".agent/hooks/lib/task_status.py"] = ("file", (checkout / "src" / "crew" / "core" / "task" / "task_status.py").read_text(encoding="utf-8"))
     catalog = json.loads((checkout / "src" / "crew" / "tools.json").read_text(encoding="utf-8"))["tools"]
     found[".agent/hooks/lib/agent-shell.txt"] = ("file", "".join(f"{entry['name']}\n" for entry in catalog if entry.get("agent_shell")))
+    # Each body names its file, so a prompt citing `personal.mdc "Recall memory first"` finds the section.
+    texts = {stem: (checkout / "rules" / f"{stem}.mdc").read_text(encoding="utf-8") for stem in always_on(checkout)}
+    bodies = [f"<!-- {stem}.mdc -->\n" + FRONTMATTER.sub("", text, count=1).strip() for stem, text in texts.items()]
+    found[ALWAYS_ON] = ("file", "\n\n".join(bodies) + "\n")
     found.update({f".cursor/agents/{name}": ("link", str(source / name)) for name in AGENT_DIRS if (source / name).is_dir()})
     for skill in skills(checkout):
         found[f".cursor/skills/{skill.name}/SKILL.md"] = ("link", str(skill / "SKILL.md"))
