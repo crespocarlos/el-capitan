@@ -125,28 +125,35 @@ def tamper_refusal(r: TaskState) -> str:
     )
 
 
-def review_not_behind(r: TaskState) -> bool:
-    """False only when git proves the review's `Reviewed at:` commit is not an ancestor of the task's branch tip.
+def recorded_worktree(r: TaskState) -> Path | None:
+    """The task's recorded `worktree` when it is still a directory, else None."""
+    recorded = r.meta.get("worktree")
+    return Path(recorded) if isinstance(recorded, str) and recorded and Path(recorded).is_dir() else None
 
-    The tip is the task's recorded branch, not the cwd's HEAD: reconcile runs from whatever checkout the
-    session opened, usually the default branch, while the work sits in a worktree sharing its objects.
-    No review, no commit, no branch, or a commit or branch git cannot resolve passes; `mark-done`
-    repeats the check against HEAD in the implementation checkout and refuses what it cannot verify.
+
+def review_blocker(r: TaskState) -> str:
+    """Why the review's `Reviewed at:` commit cannot close the task yet, or "".
+
+    The tip is the task's recorded branch, read in its recorded worktree, never the cwd: reconcile runs from whatever
+    checkout the session opened. A reviewed commit with no recorded worktree is held back, since the done move would
+    have no checkout to check it in. No review, no commit, no branch, or a commit or branch git cannot resolve passes;
+    `mark-done` repeats the check against HEAD in the implementation checkout and refuses what it cannot verify.
     """
-    commit, branch = reviewed_at(review_file(r.task)), r.meta.get("branch")
+    commit, branch, tree = reviewed_at(review_file(r.task)), r.meta.get("branch"), recorded_worktree(r)
     if not commit or not isinstance(branch, str) or not branch:
-        return True
+        return ""
+    if tree is None:
+        return f"no worktree recorded to check the review against; close it with the done move and root, a checkout of {branch}"
     try:
-        return is_ancestor(None, commit, branch)
+        return "" if is_ancestor(tree, commit, branch) else "the review does not cover the branch tip; re-run crew review"
     except GitError:
-        return True
+        return ""
 
 
 def done_blockers(r: TaskState) -> list[str]:
     """Why a task with a PR is not ready to mark done, in the words reconcile prints."""
-    return ([f"{r.open} unchecked" if r.open else "no checked criteria"] if r.open or not r.done else []) + (
-        [] if review_not_behind(r) else ["the review does not cover the branch tip; re-run crew review"]
-    )
+    blocker = review_blocker(r)
+    return ([f"{r.open} unchecked" if r.open else "no checked criteria"] if r.open or not r.done else []) + ([blocker] if blocker else [])
 
 
 PREDICATES = {
@@ -155,7 +162,7 @@ PREDICATES = {
     "verdict_ok": lambda r, rules: r.verdict.lower() in ("pass", "warn"),
     "has_pr": lambda r, rules: bool(r.prs),
     "no_pr": lambda r, rules: not r.prs,
-    "review_not_behind": lambda r, rules: review_not_behind(r),
+    "review_not_behind": lambda r, rules: not review_blocker(r),
     "idle": lambda r, rules: r.age > rules["idle_days"],
 }
 KINDS = ("done", "pr-open", "ready", "stalled", "hold")

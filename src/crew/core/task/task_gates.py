@@ -25,6 +25,7 @@ from crew.core.task.task_state import (
     name,
     record_transition,
     recorded_state,
+    recorded_worktree,
     set_status,
     tamper_refusal,
     tampered,
@@ -217,14 +218,13 @@ def started(r: TaskState, root: Path) -> bool:
     return head(r) == "IMPLEMENTING" and bool(recorded) and recorded not in defaults
 
 
-def mark_implementing(task_dir: str | Path, branch: str = "", root: Path | None = None) -> str:
-    """APPROVED to IMPLEMENTING, recording the branch and its checkout; another task's live worker in `root` refuses."""
+def mark_implementing(task_dir: str | Path, branch: str, root: Path) -> str:
+    """APPROVED to IMPLEMENTING, recording the branch and its checkout `root`; another task's live worker in `root` refuses."""
     r = load_task(task_dir)
     if head(r) not in ("APPROVED", "IMPLEMENTING"):
         refuse(f"{name(r)} is {head(r) or 'unset'}, not APPROVED; nothing written")
     if head(r) == "APPROVED" and unresolved(r.text):
         refuse(f"{name(r)} still has [NEEDS CLARIFICATION] items; resolve them before implementing")
-    root = Path.cwd() if root is None else root
     if not branch and started(r, root):
         return f"already implementing: {name(r)}"
     target = implementing_target(r, branch, root)
@@ -254,8 +254,8 @@ def review_location(task: Path) -> str:
     return f"review read from {review} (recorded in {task / 'run.json'})"
 
 
-def ancestry_problem(reviewed_at: str, root: Path | None = None) -> str | None:
-    """Why the reviewed commit does not cover the HEAD of `root` (default: the cwd), or None when it is an ancestor.
+def ancestry_problem(reviewed_at: str, root: Path) -> str | None:
+    """Why the reviewed commit does not cover the HEAD of `root`, or None when it is an ancestor.
 
     The commit after `crew review` puts HEAD one or more commits ahead of the reviewed tree. An unrelated or
     unresolvable SHA must fail rather than silently satisfy the gate: a git error here is reported as
@@ -267,19 +267,19 @@ def ancestry_problem(reviewed_at: str, root: Path | None = None) -> str | None:
         current = head_sha(root)
         return f"review was of {reviewed_at[:12]}, which is not an ancestor of HEAD {current[:12]}; re-run crew review"
     except GitError:
-        return f"cannot verify that review {reviewed_at[:12]} covers HEAD; run from the implementation checkout"
+        return f"cannot verify that review {reviewed_at[:12]} covers the HEAD of {root}; pass root (the implementation checkout)"
 
 
-def done_problems(r: TaskState, root: Path | None = None) -> list[str]:
+def done_problems(r: TaskState, root: Path | None) -> list[str]:
     """Every reason this spec may not close out yet: unchecked criteria, then a review that does not cover the
-    HEAD of `root` (default: the cwd)."""
+    HEAD of `root` (None: no checkout known, so a recorded review cannot be checked)."""
     problems = []
     if not (PREDICATES["all_checked"](r, None) and PREDICATES["has_checkboxes"](r, None)):
         problems.append(f"{r.open} unchecked criteria/tasks" if r.open else "no checked criteria")
     review = review_file(r.task)
     commit = reviewed_at(review)
     if commit:
-        problem = ancestry_problem(commit, root)
+        problem = ancestry_problem(commit, root) if root is not None else "no checkout to check the review against: pass root (the implementation checkout)"
         if problem:
             problems.append(problem)
     elif review is not None:
@@ -303,7 +303,7 @@ def record_pr(r: TaskState, pr_url: str) -> str:
 def mark_done(task_dir: str | Path, pr_url: str, force: bool = False, root: Path | None = None) -> str:
     """IMPLEMENTING to DONE with the PR that was opened; with `--force`, DRAFTING, APPROVED, IMPLEMENTING or ON-HOLD
     to DONE, a free-text note logged as `closed: <note>`. A DONE task only gains the PR in its list. The review
-    must cover the HEAD of `root` (default: the cwd)."""
+    must cover the HEAD of `root` (default: the task's recorded worktree)."""
     r = load_task(task_dir)
     pr_url = pr_url.strip()
     is_pr = bool(GITHUB_PR_URL.fullmatch(pr_url))
@@ -319,7 +319,7 @@ def mark_done(task_dir: str | Path, pr_url: str, force: bool = False, root: Path
         refuse(f"{name(r)} is {state}, not IMPLEMENTING; nothing written{' (--force closes it)' if state in CLOSABLE else ''}")
     if is_pr and state in ("DRAFTING", "APPROVED"):
         refuse(f"{name(r)} is {state}: a PR needs an approved spec; nothing written (approve the spec first with mark-approved, or close it with a note)")
-    problems = done_problems(r, root)
+    problems = done_problems(r, root or recorded_worktree(r))
     if problems and not force:
         said = (f"{name(r)}: {'; '.join(problems)}; status not changed (--force overrides)", record_pr(r, pr_url), f"note: {review_location(r.task)}")
         refuse("\n".join(filter(None, said)))

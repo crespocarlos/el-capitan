@@ -25,7 +25,7 @@ def version(argv: list[str]) -> str | None:
         if argv[0] == "git":
             done = run_git(None, argv[1:], check=False, timeout=10)
         elif argv[0] == "gh":
-            done = gh(*argv[1:], timeout=10)
+            done = gh(*argv[1:], cwd=None, timeout=10)
         else:
             done = subprocess.run(argv, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError, GitError):
@@ -74,7 +74,7 @@ def check_tools(sign_in: bool = True) -> list[Line]:
     lines.append(Line("ok", "tools", f"gitleaks {gitleaks}") if gitleaks else Line("FAIL", "tools", absent))
     if found["gh"] and sign_in:
         try:
-            signed_in = gh("auth", "status", timeout=20).returncode == 0
+            signed_in = gh("auth", "status", cwd=None, timeout=20).returncode == 0
         except (OSError, subprocess.SubprocessError):
             signed_in = False
         lines.append(Line("ok", "gh", "signed in") if signed_in else Line("FAIL", "gh", "not signed in: run gh auth login"))

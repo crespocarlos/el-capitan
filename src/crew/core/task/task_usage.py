@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from datetime import timedelta
@@ -131,14 +130,10 @@ def resolve_task(root: str) -> Path | None:
     """The task for the checkout at `root` (git state only, no network, as `task-context` resolves it), or None."""
     from crew.core.task.task_resolve import ResolverUnavailable, resolve_record
 
-    here = os.getcwd()
     try:
-        os.chdir(root)
-        record = resolve_record()
-    except (OSError, ResolverUnavailable):
+        record = resolve_record(Path(root))
+    except ResolverUnavailable:
         return None
-    finally:
-        os.chdir(here)
     found = record.get("task_dir")
     return Path(found) if found else None
 

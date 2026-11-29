@@ -103,6 +103,7 @@ RULES: dict[str, tuple[str, str]] = {
     "module-size": ("python", "no module over 400 lines, entry points included, in src/crew"),
     "package-direction": ("python", "an import crosses packages only along an edge TOOLS.md declares"),
     "direct-git": ("python", "no git argv outside lib/git.py"),
+    "no-cwd-git": ("python", "no Path.cwd(), os.getcwd() or git call with a None root in src/crew/core and src/crew/tools, but a CLI option's default="),
     "single-owner": ("python", "one definition per shared helper; PROGRESS.md and owner/repo parsing in their owners"),
     "no-systemexit-str": ("python", 'no raise SystemExit("message") (exit 1); lib.cli.fail exits 2'),
     "no-sibling-subprocess": ("python", "no module runs a sibling crew-*.py as a process to reach its logic"),

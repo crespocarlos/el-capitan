@@ -227,7 +227,8 @@ def test_gates(tmp: Path) -> None:
         ("--pr-url", tasks / "draft", ()),
         ("not a GitHub PR URL", spec(tasks / "free-text", "IMPLEMENTING"), ("--pr-url", "none (committed to main)")),
         ("cannot verify that review", spec(tasks / "unknown-sha", "IMPLEMENTING", review="Verdict: pass\n\nReviewed at: " + "0123456789abcdef" * 2 + "01234567"),
-         ("--pr-url", PR_ONE)),
+         ("--pr-url", PR_ONE, "--root", str(ROOT))),
+        ("pass root", spec(tasks / "no-worktree", "IMPLEMENTING", review=f"Verdict: pass\n\nReviewed at: {'0123456789abcdef' * 2}01234567"), ("--pr-url", PR_ONE)),
     )
     for words, directory, extra in refusals:
         before = status_of(directory)
@@ -243,7 +244,7 @@ def test_gates(tmp: Path) -> None:
     check("no review closes the task", close(spec(tasks / "unreviewed", "IMPLEMENTING")).returncode == 0 and status_of(tasks / "unreviewed") == "DONE")
     head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     ancestor = spec(tasks / "ancestor", "IMPLEMENTING", review=f"Verdict: pass\n\nReviewed at: {head}")
-    task("mark-done", str(ancestor), "--pr-url", PR_ONE, cwd=ROOT)
+    task("mark-done", str(ancestor), "--pr-url", PR_ONE, "--root", str(ROOT))
     check("a review of an ancestor of HEAD passes", status_of(ancestor) == "DONE")
     gate1 = spec(tasks / "gate1", "DRAFTING", "- [ ] a")
     task("mark-approved", str(gate1))
@@ -497,18 +498,26 @@ def test_reconcile_hook(tmp: Path) -> None:
         directory = spec(tasks / name, "IMPLEMENTING", review=review)
         (directory / "PROGRESS.md").write_text(f"[2026-01-01T00:00:00Z] PR: {PR_ONE[:-1]}{number}\n", encoding="utf-8")
         record_status(directory, "IMPLEMENTING")
-        (directory / ".task-id").write_text(json.dumps({"slug": name, "branch": "feat/x"}), encoding="utf-8")
+        (directory / ".task-id").write_text(json.dumps({"slug": name, "branch": "feat/x", "worktree": str(repo)}), encoding="utf-8")
     hook = ROOT / ".claude" / "hooks" / "spec-status-reconcile.sh"
     out = subprocess.run(["bash", str(hook)], capture_output=True, text=True, env={**os.environ, "HOME": str(home)}, cwd=repo).stdout
     check("the hook reports the hold, the ready to mark done with each PR and one command (the review checked against the task's "
           "branch, not the cwd's main), a PR open but not closable with its reason, the ready and the stalled task",
           all(line in out for line in ("spec-status: idle -> ON-HOLD", "spec-status: 2 ready to mark done: covered (#2), opened (#1)",
-                                       f'spec-status: close one with: crew_task_transition(move="done", task_dir="{tasks / "covered"}", pr_url="{PR_ONE[:-1]}2")',
+                                       f'spec-status: close one with: crew_task_transition(move="done", task_dir="{tasks / "covered"}", pr_url="{PR_ONE[:-1]}2", root="{repo}")',
                                        "spec-status: 1 PR open, not closable: behind (#3: the review does not cover the branch tip",
                                        "spec-status: 1 ready to open PR: ready", "spec-status: 1 stalled IMPLEMENTING: stuck"))
           and "review pass" not in out and status_of(tasks / "opened") == "IMPLEMENTING", out)
     missing = subprocess.run(["bash", str(hook)], capture_output=True, text=True, env={**os.environ, "HOME": str(tmp / "no-tool")}).stdout
     check("a missing tool is reported with the fix", "crew-task.py missing; re-run install.sh" in missing, missing)
+
+
+def test_reconcile_holds_back_a_reviewed_task_with_no_recorded_worktree(tmp: Path) -> None:
+    """The done move would have no checkout to check the review in, so reconcile does not call the task ready."""
+    directory = spec(tmp / "tasks" / "unrecorded", "IMPLEMENTING", review=f"Verdict: pass\n\nReviewed at: {'0123456789abcdef' * 2}01234567")
+    (directory / ".task-id").write_text(json.dumps({"slug": "unrecorded", "branch": "feat/x"}), encoding="utf-8")
+    blockers = task_state.done_blockers(task_state.load(directory))
+    check("held back, naming root and the branch", blockers == ["no worktree recorded to check the review against; close it with the done move and root, a checkout of feat/x"], blockers)
 
 
 PR_UP = "https://github.com/acme/widgets/pull/7"  # the fork me/widgets's PR, opened on its parent
@@ -668,7 +677,7 @@ def test_review_location(tmp: Path) -> None:
           and f"review read from {directory.resolve()}" in done.stdout, (done.stdout, done.stderr))
     refuse = make_task(tmp / "refuse")
     temp_review(tmp / "refuse", f"Verdict: pass\n\nReviewed at: {'0123456789abcdef' * 2}01234567\n", refuse)
-    done = close(refuse)
+    done = task("mark-done", str(refuse), "--pr-url", PR_ONE, "--root", str(ROOT))
     check("an unverifiable recorded review refuses and says where it was read", done.returncode == 1
           and "cannot verify that review" in done.stderr and "review read from" in done.stderr and status_of(refuse) == "IMPLEMENTING")
     local = make_task(tmp / "local", "Verdict: pass\n")

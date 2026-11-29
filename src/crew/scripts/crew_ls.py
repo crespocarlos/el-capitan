@@ -89,7 +89,7 @@ def main() -> int:
         except StatusError as error:
             parser.error(f"--status: {error}")
     try:
-        repos = repo_filter(args.repo)
+        repos = repo_filter(args.repo, Path.cwd())
     except ConfigError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

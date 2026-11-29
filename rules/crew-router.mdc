@@ -5,7 +5,11 @@ alwaysApply: true
 
 # el-capitan
 
-A message that starts with `crew` is a command; anything else gets an ordinary answer. Each workflow
+A message that starts with `crew` is a command; anything else gets an ordinary answer, with one
+exception: a code change that implements an open task of the checkout's active task in
+`IMPLEMENTING` runs through `crew implement`, so the builder verifies and reports it. For a change
+no spec task covers, ask whether to add a task line (`personal.mdc` "When to ask"); never append one
+unasked. Each workflow
 is a skill: invoke it by name with the Skill tool (its description names its trigger), never by
 reading its file. A skill or agent outside this table is an add-on: route to it by its description.
 

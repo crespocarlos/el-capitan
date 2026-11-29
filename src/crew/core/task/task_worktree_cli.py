@@ -13,21 +13,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.task.task_worktrees import listing, remove, worktrees
-from crew.lib.cli import in_checkout
+from crew.lib.cli import checkout_root
 from crew.lib.errors import ToolError
-from crew.lib.git import GitError, current_branch, fetch_remote, head_sha, is_ancestor, output, rev_parse, run_git, toplevel
+from crew.lib.git import GitError, current_branch, fetch_remote, head_sha, is_ancestor, output, rev_parse, run_git
 
 FETCH_EVERY = 3600  # seconds: a resolve within the hour of the last fetch skips the round trip
 
 
 def existing_worktree(branch: str, top: Path) -> str | None:
-    """The path of the worktree already holding `branch`, or None when none does."""
+    """The path of the worktree of `top`'s repository already holding `branch`, or None when none does."""
     try:
-        if current_branch(None) == branch:
+        if current_branch(top) == branch:
             return str(top)
     except GitError:
         pass
-    for path, held in worktrees():
+    for path, held in worktrees(top):
         if held == branch:
             return str(path)
     return None
@@ -38,35 +38,35 @@ def target_path(branch: str, top: Path) -> tuple[Path | None, str]:
     target = top.parent / "worktrees" / f"{top.name}-{branch.replace('/', '-')}"
     if not target.is_dir():
         return target, ""
-    collision = next((held for path, held in worktrees() if path.resolve() == target.resolve()), None)
+    collision = next((held for path, held in worktrees(top) if path.resolve() == target.resolve()), None)
     if collision:
         return None, f"{target} is already a worktree for branch '{collision}'; cannot reuse it for '{branch}'"
-    return target.with_name(f"{target.name}-{head_sha(None, short=True)}"), ""
+    return target.with_name(f"{target.name}-{head_sha(top, short=True)}"), ""
 
 
-def has_branch(branch: str) -> bool:
-    """Whether a local `branch` exists."""
-    return run_git(None, ["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], check=False).returncode == 0
+def has_branch(top: Path, branch: str) -> bool:
+    """Whether a local `branch` exists in `top`'s repository."""
+    return run_git(top, ["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], check=False).returncode == 0
 
 
-def add_command(branch: str, base: str | None, target: Path) -> list[str]:
+def add_command(top: Path, branch: str, base: str | None, target: Path) -> list[str]:
     """The `worktree add` arguments, without the leading `git`: a new branch from `base`, else the local branch, else a
     local branch tracking `origin/<branch>` (a PR's head), so the worktree is on a branch a later call finds."""
     if base:
         return ["worktree", "add", "-b", branch, str(target), base]
-    if has_branch(branch):
+    if has_branch(top, branch):
         return ["worktree", "add", str(target), branch]
     return ["worktree", "add", "--track", "-b", branch, str(target), f"origin/{branch}"]
 
 
-def follow(branch: str, held_in: str | None) -> None:
+def follow(top: Path, branch: str, held_in: str | None) -> None:
     """Bring the local `branch` up to `origin/<branch>`: fast-forward one that is behind, refuse one that diverged."""
-    local, remote = rev_parse(None, f"refs/heads/{branch}"), rev_parse(None, f"origin/{branch}")
-    if is_ancestor(None, remote, local):
+    local, remote = rev_parse(top, f"refs/heads/{branch}"), rev_parse(top, f"origin/{branch}")
+    if is_ancestor(top, remote, local):
         return
-    if not is_ancestor(None, local, remote):
+    if not is_ancestor(top, local, remote):
         raise ToolError("refused", f"local {branch} ({local[:12]}) and origin/{branch} ({remote[:12]}) have diverged", "worktree", "reconcile the branch first")
-    run_git(Path(held_in), ["merge", "--ff-only", "--quiet", f"origin/{branch}"]) if held_in else run_git(None, ["branch", "-f", branch, f"origin/{branch}"])
+    run_git(Path(held_in), ["merge", "--ff-only", "--quiet", f"origin/{branch}"]) if held_in else run_git(top, ["branch", "-f", branch, f"origin/{branch}"])
 
 
 def create(branch: str, base: str | None, top: Path, fetched: bool = False) -> tuple[int, str]:
@@ -80,30 +80,30 @@ def create(branch: str, base: str | None, top: Path, fetched: bool = False) -> t
         return 1, refusal
     if not fetched and (not base or base.startswith("origin/")):
         try:
-            fetch_remote(None, "origin", (base or branch).removeprefix("origin/"))
+            fetch_remote(top, "origin", (base or branch).removeprefix("origin/"))
         except GitError as error:
             return 2, str(error)
     target.parent.mkdir(exist_ok=True, parents=True)
-    created = run_git(None, add_command(branch, base, target), check=False)
+    created = run_git(top, add_command(top, branch, base, target), check=False)
     if created.returncode:
         return created.returncode, created.stderr.strip()
     return 0, str(target.resolve())
 
 
-def prune_stale() -> list[str]:
-    """Prune stale registrations, then remove the worktrees whose remote branch is gone; one line for each.
+def prune_stale(top: Path) -> list[str]:
+    """Prune `top`'s stale registrations, then remove the worktrees whose remote branch is gone; one line for each.
 
     A gone branch that was never merged keeps its local branch: its commits exist nowhere else.
     """
-    run_git(None, ["worktree", "prune"], check=False)
-    git_dir = Path(output(None, ["rev-parse", "--git-dir"]))
-    entries = listing()
+    run_git(top, ["worktree", "prune"], check=False)
+    git_dir = Path(output(top, ["rev-parse", "--absolute-git-dir"]).strip())
+    entries = listing(top)
     fetch_head = git_dir / "FETCH_HEAD"
     if not fetch_head.exists() or time.time() - fetch_head.stat().st_mtime >= FETCH_EVERY:
-        run_git(None, ["fetch", "--prune", "--quiet"], check=False)
+        run_git(top, ["fetch", "--prune", "--quiet"], check=False)
     lines = []
     for entry in (entry for entry in entries if entry["gone"] and not entry["main"]):
-        code, message = remove(Path(entry["path"]), entry["branch"] if entry["merged"] else None)
+        code, message = remove(top, Path(entry["path"]), entry["branch"] if entry["merged"] else None)
         kept = "" if entry["merged"] else f"; kept local branch {entry['branch']} (remote gone, not merged)"
         lines.append(message if code else f"pruned stale worktree {entry['path']} ({entry['branch']}){kept}")
     return lines
@@ -125,20 +125,19 @@ def task_worktree(root: str, branch: str) -> Worktree:
         root: the repository's checkout
         branch: the branch, as `pr-read` names the PR's head
     """
+    top = checkout_root(root)
     try:
-        with in_checkout(root):
-            pruned = prune_stale()
-            top = toplevel(None)
-            found = existing_worktree(branch, top)
-            try:
-                fetch_remote(None, "origin", branch)
-            except GitError:
-                if not found:  # a worktree already there is still the answer without the network
-                    raise
-            else:
-                if has_branch(branch):
-                    follow(branch, found)
-            code, path = (0, found) if found else create(branch, None, top, fetched=True)
+        pruned = prune_stale(top)
+        found = existing_worktree(branch, top)
+        try:
+            fetch_remote(top, "origin", branch)
+        except GitError:
+            if not found:  # a worktree already there is still the answer without the network
+                raise
+        else:
+            if has_branch(top, branch):
+                follow(top, branch, found)
+        code, path = (0, found) if found else create(branch, None, top, fetched=True)
     except GitError as error:
         raise ToolError("git", str(error), "worktree", "check the remote and the branch name", 2) from error
     if code:
