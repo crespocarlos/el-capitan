@@ -705,6 +705,41 @@ def test_doctor_shows_each_harness_installed_beside_tested_version(tmp: Path, mo
     assert all("installed broken" in rows[specs[harness]["name"]].text for harness in broken)
 
 
+def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Per harness whose hooks file registers el-capitan's hooks (Claude Code's in any config dir), doctor reports apart
+    whether any hook ran since install and whether its subagent_stop did: a harness whose other hooks run but whose
+    subagent_stop does not is named, a stamp older than the install counts as never, and Codex's cause (hooks not
+    reviewed in /hooks) is named only while none of its hooks ran."""
+    from task_fixture import register_hooks
+
+    from crew.harness.crew_hook import HEARTBEAT
+    from crew.lib.files import checkout, utc_stamp
+    from crew.scripts.maintenance.doctor_env import check_hooks_ran
+
+    home, root, installed = tmp / "home", checkout(), 1_800_000_000
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude-work"))  # a second config dir; ~/.claude holds no hooks
+    register_hooks(home, {"claude-code": ".claude-work/settings.json", "codex": ".codex/hooks.json", "cursor": ".cursor/hooks.json"})
+    (home / ".agent" / "state").mkdir(parents=True)
+    (home / ".agent" / "install-manifest.json").write_text("{}")
+    os.utime(home / ".agent" / "install-manifest.json", (installed, installed))
+    after, before = utc_stamp(installed + 300), utc_stamp(installed - 300)  # 300 s either side of the install
+
+    def doctor(stamps: dict) -> tuple[dict, dict, list]:
+        (home / HEARTBEAT).write_text(json.dumps(stamps))
+        lines = check_hooks_ran(home, root)
+        named = [(*line.text.split(": ", 1), line) for line in lines]
+        ran = {harness: line.level for harness, text, line in named if not text.startswith("subagent_stop")}
+        return ran, {harness: line for harness, text, line in named if text.startswith("subagent_stop")}, lines
+
+    ran, capture, lines = doctor({"cursor": {"stop": after, "subagent_stop": after}, "claude-code": {"pre_shell": after, "subagent_stop": before}})
+    assert ran == {"claude-code": "ok", "codex": "WARN", "cursor": "ok"}, lines
+    assert {harness: line.level for harness, line in capture.items()} == {"claude-code": "WARN", "codex": "WARN", "cursor": "ok"}, lines
+    assert "cause" not in capture["claude-code"].text and "/hooks" in capture["codex"].text, capture
+    assert any(line.level == "WARN" and "~/.codex/hooks.json never ran" in line.text and "/hooks" in line.text for line in lines), lines
+    ran, capture, lines = doctor({"codex": {"stop": after}})  # Codex's stop ran: its hooks were reviewed, only subagent_stop is silent
+    assert ran["codex"] == "ok" and capture["codex"].level == "WARN" and "cause" not in capture["codex"].text, lines
+
+
 def test_codex_servers_are_replaced_and_removed_by_header(tmp: Path) -> None:
     """A user's own `[mcp_servers.crew]` and a registration whose installed revision changed are both replaced whole,
     so the harness restarts the server; uninstall removes our tables by header and keeps every other table."""

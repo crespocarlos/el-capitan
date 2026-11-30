@@ -16,6 +16,7 @@ from typing import Literal, TypedDict
 from crew.core.replies import Probe, ReplyError, parse, write_expect
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
+from crew.core.review.review_capture import no_reply
 from crew.core.review.review_consolidate import check_anchors, draft, head_lines, mend_hunk_refs, rank, read_hunks, render_report
 from crew.core.review.review_context import head_file
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
@@ -333,7 +334,8 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         mode = run_mode(review_dir)
         personas = (config := read_config(review_dir)).selected
         if personas and not any((review_dir / f"{persona}.out.md").exists() for persona in personas):
-            raise ToolError("review", "no persona has replied yet", "finish", "send each dispatch prompt, wait for every completion notice, then call finish")
+            why, hint = no_reply(review_dir, personas)
+            raise ToolError("review", f"no persona has replied yet: {why}", "finish", hint)
         found, unanswered = candidates(review_dir, personas)
         if personas and len(unanswered) == len(personas):
             raise ToolError("review", f"no persona answered with a valid crew-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")

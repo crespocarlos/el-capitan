@@ -122,12 +122,6 @@ def encode(native: str, result: dict) -> tuple[str, str, int]:
     return json.dumps(reply) + "\n", "", 0
 
 
-def ours(command: object) -> bool:
-    """A command running el-capitan's launcher, however its path is quoted or spelled (`$HOME`, `${HOME}`, absolute)."""
-    words = command.split() if isinstance(command, str) else []
-    return bool(words) and words[0].strip("\"'").endswith(f"/.agent/bin/{adapters.LAUNCHER}")
-
-
 def drop(table: dict, unwanted: Callable[[object], bool]) -> None:
     """Remove each entry of a Cursor `hooks` table whose command `unwanted` matches, and each event left empty; a value
     that is not a list is the user's, kept as it is."""
@@ -147,7 +141,9 @@ def our_hooks(path: Path) -> dict[str, list]:
     except (OSError, ValueError, AttributeError):
         return {}
     items = found.items() if isinstance(found, dict) else []
-    mine = {event: [hook for hook in hooks if isinstance(hook, dict) and ours(hook.get("command"))] for event, hooks in items if isinstance(hooks, list)}
+    mine = {
+        event: [hook for hook in hooks if isinstance(hook, dict) and adapters.ours(hook.get("command"))] for event, hooks in items if isinstance(hooks, list)
+    }
     return {event: hooks for event, hooks in mine.items() if hooks}
 
 
@@ -162,7 +158,7 @@ def merged(path: Path, rendered: dict, remove: bool = False) -> dict:
         raise ValueError("not a JSON object with a `hooks` object")
     if blocked := [event for event in wanted if not isinstance(table.get(event, []), list)]:
         raise ValueError(f"`hooks.{blocked[0]}` is not a list")
-    drop(table, ours)
+    drop(table, adapters.ours)
     for event, hooks in wanted.items():
         table.setdefault(event, []).extend(hooks)
     return data

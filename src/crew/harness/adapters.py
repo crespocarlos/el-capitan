@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib
 import json
 import re
+import shlex
 from pathlib import Path
 from types import ModuleType
 
@@ -59,6 +60,27 @@ def manifest(harness: str) -> dict:
 
 def adapter(harness: str) -> ModuleType:
     return importlib.import_module(f"crew.harness.{harness.replace('-', '_')}")
+
+
+def ours(command: object, harness: str = "") -> bool:
+    """A command running el-capitan's launcher (for `harness`, when named), however its path is quoted or spelled
+    (`$HOME`, `${HOME}`, absolute)."""
+    if not isinstance(command, str):
+        return False
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = command.split()
+    return bool(words) and words[0].endswith(f"/.agent/bin/{LAUNCHER}") and (not harness or words[1:2] == [harness])
+
+
+def hook_files(harness: str, root: Path, home: Path) -> list[Path]:
+    """Each installed file that may register this harness's hooks: the adapter's `hook_files(home)` when it has one
+    (Claude Code: one per config dir), else each rendered file that runs the launcher."""
+    own = getattr(adapter(harness), "hook_files", None)
+    if own is not None:
+        return own(home)
+    return [home / path for path, (_, content) in adapter(harness).render(root, home).items() if LAUNCHER in content]
 
 
 def hooks_dir(checkout: Path | None = None) -> Path:

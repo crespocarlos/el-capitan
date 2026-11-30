@@ -13,6 +13,7 @@ import contextlib
 import dataclasses
 import io
 import json
+import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from crew.lib.markdown import Section, render_joined
 
 EXIT_INVALID = 2
 V = 1  # versions the envelope and the records in `data` together
+FRACTION = re.compile(r"\d+/\d+")  # a `done/total` count, which a line names like a number
 Code = Literal[
     "usage",  # a bad invocation
     "not_a_task",  # no task directory, SPEC.md or .task-id there
@@ -158,8 +160,10 @@ def line(value: object) -> str:
 
 
 def named(key: object, value: object) -> str:
-    """A record's value on its line: a number carries its name (`idle_days=0`), anything else is `line(value)`."""
-    return f"{key}={value}" if isinstance(value, int | float) and not isinstance(value, bool) else line(value)
+    """A record's value on its line: a number or a `done/total` count carries its name (`idle_days=0`,
+    `criteria=2/5`), anything else is `line(value)`."""
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    return f"{key}={value}" if number or (isinstance(value, str) and FRACTION.fullmatch(value)) else line(value)
 
 
 class Parser(argparse.ArgumentParser):

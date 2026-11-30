@@ -8,10 +8,12 @@ and the review directories of the real owner are never touched.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 from functools import partial
 from pathlib import Path
 
@@ -20,6 +22,7 @@ from cli_runner import run as cli
 from task_fixture import record_status
 
 from crew.core.review import review_context
+from crew.core.review.review_capture import GRACE, no_reply
 from crew.core.review.review_consolidate import draft, render_report
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
@@ -41,6 +44,7 @@ PR_LIB = "x-pack/platform/plugins/shared/streams/server/lib"
 PR_ROUTES = "x-pack/platform/plugins/shared/streams/server/routes"
 PR_PLUGIN = "x-pack/platform/plugins/shared/streams/server/plugin.ts"
 PR_CORE = "src/core/packages/data-streams/server/data_stream_client.ts"
+STALE = time.time() - 2 * GRACE  # a dispatch older than the capture grace period
 
 
 def lines(done: subprocess.CompletedProcess) -> list[str]:
@@ -156,9 +160,28 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     (mended, never the whole reply lost), one replies without a block (unanswered), one scores a finding too low to act
     on, so finish first returns the probe's prompt; the probe confirms it, and finish persists a report holding every
     finding, the unanswered lens named."""
-    none = cli(TOOL, "review-finish", "--review-dir", str(review), env=env, cwd=repo)
-    assert none.returncode != 0 and "no persona has replied yet" in none.stderr and not (review / "REVIEW.md").exists(), none.stderr
+    finish = partial(cli, TOOL, "review-finish", "--review-dir", str(review), env=env, cwd=repo)
+    waiting = finish()
+    assert waiting.returncode != 0 and "no persona has replied yet: 3 dispatched (`*.expect`), 0 replies saved yet" in waiting.stderr and \
+        "wait for every completion notice" in waiting.stderr, "personas still running: wait, never 'capture is not running'"
+    markers = {path: path.read_text() for path in review.glob("*.expect") if path.stem != "layers"}
+    for path in markers:
+        os.utime(path, (STALE, STALE))  # past the grace period, and this HOME's heartbeat holds no subagent_stop
+    dead = finish()
+    assert "0 replies saved, no subagent_stop since: capture is not running" in dead.stderr and "no harness registers el-capitan's hooks" in \
+        dead.stderr and "skip the resume" in dead.stderr and not (review / "REVIEW.md").exists(), dead.stderr
+    empty = review / f"{next(iter(markers)).stem}.unanswered"
+    empty.write_text("the reply is empty\n")
+    resumed = finish()
+    assert f"an empty reply from {empty.stem}" in resumed.stderr and "resume each of them once" in resumed.stderr, "an empty reply proves capture ran"
+    empty.unlink()
     assert not list(review.glob("*.unanswered")), "an early finish marks no lens unanswered"
+    for path in markers:
+        path.unlink()
+    unsent = finish()
+    assert "no persona has replied yet: nothing dispatched" in unsent.stderr and "send each dispatch prompt" in unsent.stderr, unsent.stderr
+    for path, nonce in markers.items():
+        path.write_text(nonce)
     assessment = {"word": "approve", "clause": "the change does what its title says"}
     caller = {**finding("A caller outside the diff breaks", 4, "correctness"), "file": "src/caller.py", "line": 1, "evidence": "src/caller.py:1"}
     bare = {**finding("Verified with no sentence", 4, "testing"), "validation": ""}  # one kind each: an anchor and kind merge
@@ -283,6 +306,20 @@ def test_the_stamp_is_read_before_the_probe_relabels(tmp: Path) -> None:
     assert sum(f["reason"] == OVER_CAP for f in found if "reason" in f) == 1, "a code-quality finding is cut in its place"
 
 
+def test_a_capture_note_that_cannot_be_built_leaves_the_wait_hint(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stale dispatch whose capture status cannot be read (a render or read error) keeps finish's own wait step."""
+    from crew.harness import crew_hook
+
+    def broken(since: float) -> str:
+        raise OSError("unreadable hooks file")
+
+    (tmp / "adversarial.expect").write_text("nonce\n")
+    os.utime(tmp / "adversarial.expect", (STALE, STALE))
+    monkeypatch.setattr(crew_hook, "capture_stalled", broken)
+    why, hint = no_reply(tmp, ["adversarial"])
+    assert (why, "wait for every completion notice" in hint) == ("1 dispatched (`*.expect`), 0 replies saved yet", True), (why, hint)
+
+
 @pytest.mark.parametrize("name", sorted(path.name for path in REPLAYS.iterdir()))
 def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> None:
     """Three real reviews' candidates, the old cap's cuts reset to each lens's own label: every attention finding not
@@ -316,6 +353,18 @@ def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> N
         assert count["raised"] == sum(count.values()) - count["raised"], (lens, count)
         assert count["cut"] == sum(line.startswith(f"- {lens}:") for line in over.strip().splitlines()), (lens, report)
         assert not count["cut"] or any(line.startswith(f"- {lens}: ") and f"{count['cut']} cut past the review's cap" in line for line in said), said
+
+
+def dispatch_without_a_layer_map(review: Path, questions: str, env: dict) -> subprocess.CompletedProcess:
+    """A diff across files needs its map or `--no-map`: dispatch says to send the layer prompt, even when its
+    `layers.expect` (written when the prompt is built, not sent) is past the grace period, so dispatch never reads an
+    unsent prompt as dead capture. The `--no-map --json` dispatch is returned."""
+    dispatch = partial(cli, TOOL, "review-dispatch", "--review-dir", str(review), "--questions", questions, env=env)
+    os.utime(review / "layers.expect", (STALE, STALE))
+    unmapped, sent = dispatch(), dispatch("--no-map", "--json")
+    assert (unmapped.returncode, sent.returncode) == (1, 0) and "send layers_prompt" in unmapped.stderr, unmapped.stderr
+    assert "capture is not running" not in unmapped.stderr, unmapped.stderr
+    return sent
 
 
 def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Path, monkeypatch) -> None:
@@ -361,9 +410,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert refused.returncode == 1 and all(problem in refused.stderr for problem in problems), refused.stderr
     assert not list(review.glob("*.in.md")) and (review / "assemble.json").read_text() == prepared, "refused before assembly"
     lenses = ["adversarial", "code-quality", "prompt-quality"]
-    unmapped, sent = (cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", json.dumps(dict.fromkeys(lenses, asked)), *flags, env=env)
-                      for flags in ([], ["--no-map", "--json"]))
-    assert (unmapped.returncode, sent.returncode) == (1, 0) and "no layer map" in unmapped.stderr, "a diff across files needs its map or --no-map"
+    sent = dispatch_without_a_layer_map(review, json.dumps(dict.fromkeys(lenses, asked)), env)
     assert json.loads((review / "assemble.json").read_text())["selected"] == lenses, "finish reads the dispatched lenses"
     for persona in lenses:
         text = (review / f"{persona}.in.md").read_text()

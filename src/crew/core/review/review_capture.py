@@ -30,6 +30,37 @@ TASK_LINE = re.compile(r"^crew-task: \S.*$", re.M)
 ALREADY = "already saved"
 SEEN_KEEP = 500
 LOCK_WAIT = 10.0  # seconds: a stuck hook never stalls later stops longer than this; past it they run unlocked
+GRACE = 600.0  # seconds after the newest dispatch before no subagent_stop since then means capture is not running
+NO_RESEND = (
+    "a resent prompt is not saved either: skip the resume, stop the run, report the harness status this error names, "
+    "and tell the owner to run `crew doctor` from a terminal"
+)
+
+
+def uncaptured(review_dir: Path, names: list[str]) -> str:
+    """Why capture is not running for `names` (dispatched, none saved, GRACE past, no subagent_stop since), else ""."""
+    sent = [review_dir / f"{name}.expect" for name in names if (review_dir / f"{name}.expect").is_file()]
+    if not sent or any((review_dir / f"{name}{kind}").is_file() for name in names for kind in (".out.md", ".unanswered")):
+        return ""
+    try:
+        from crew.harness.crew_hook import capture_stalled  # deferred: the capture hook itself never needs it
+
+        newest = max(path.stat().st_mtime for path in sent)
+        note = capture_stalled(newest) if time.time() - newest >= GRACE else ""
+    except (OSError, ValueError):  # a status that cannot be read leaves the caller's plain error, never another
+        return ""
+    return f"{len(sent)} dispatched (`*.expect`), 0 replies saved, no subagent_stop since: capture is not running ({note})" if note else ""
+
+
+def no_reply(review_dir: Path, names: list[str]) -> tuple[str, str]:
+    """Why none of `names` has a saved reply, and the caller's next step."""
+    if dead := uncaptured(review_dir, names):
+        return dead, NO_RESEND
+    if empty := [name for name in names if (review_dir / f"{name}.unanswered").is_file()]:
+        return f"an empty reply from {', '.join(empty)} (`*.unanswered`)", "resume each of them once"
+    sent = sum((review_dir / f"{name}.expect").is_file() for name in names)
+    why = f"{sent} dispatched (`*.expect`), 0 replies saved yet" if sent else "nothing dispatched"
+    return why, "send each dispatch prompt, wait for every completion notice, then call finish"
 
 
 def add_capture_parsers(commands) -> None:
