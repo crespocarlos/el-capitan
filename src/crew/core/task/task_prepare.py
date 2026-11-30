@@ -17,7 +17,7 @@ from typing import Literal
 from crew.core.task.api import Prepared, Step
 from crew.core.task.spec_meta import SpecMetaError, spec_meta
 from crew.core.task.task_artifacts import owned_criteria
-from crew.core.task.task_gates import load_task, mark_implementing
+from crew.core.task.task_gates import closed_pr, load_task, mark_implementing, shipped
 from crew.core.task.task_guidance import collect, memory_context, render
 from crew.core.task.task_progress import append_metric
 from crew.core.task.task_state import LABEL, head, spec_branch, unresolved
@@ -288,10 +288,17 @@ def task_steps(plan: list[Batch]) -> list[Step]:
 
 
 def spec_gate(task_dir: Path) -> tuple[str, str]:
-    """`(spec text, title)`; StepFailed unless the spec is APPROVED or IMPLEMENTING."""
+    """`(spec text, title)`; StepFailed unless the spec is APPROVED, IMPLEMENTING, or DONE with an open PR (`shipped`),
+    checked before any worktree is placed."""
     state = load_task(task_dir)
-    if head(state) not in (TaskStatus.APPROVED, TaskStatus.IMPLEMENTING) or (head(state) == TaskStatus.APPROVED and unresolved(state.text)):
-        raise StepFailed("spec", f"status is {head(state) or 'unset'}; expected APPROVED or IMPLEMENTING, with no [NEEDS CLARIFICATION] left", 1)
+    allowed = head(state) in (TaskStatus.APPROVED, TaskStatus.IMPLEMENTING) or shipped(state)
+    if not allowed or (head(state) == TaskStatus.APPROVED and unresolved(state.text)):
+        raise StepFailed(
+            "spec", f"status is {head(state) or 'unset'}; expected APPROVED, IMPLEMENTING or DONE with a PR, with no [NEEDS CLARIFICATION] left", 1
+        )
+    closed = closed_pr(state) if shipped(state) else ""
+    if closed:
+        raise StepFailed("spec", f"{closed}; nothing written", 1)
     try:
         spec_meta(state.text)
     except SpecMetaError as error:

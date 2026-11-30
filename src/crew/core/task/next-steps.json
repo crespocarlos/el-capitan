@@ -34,8 +34,8 @@
       "why": "a lens that never answered has not judged the change, so it is reviewed again before it ships"
     },
     "build.review.pr": {
-      "human": "paste the bodies from `comments.md` onto the PR; nothing was posted",
-      "why": "a PR review's findings are about someone else's branch, so a person posts them"
+      "human": "on your own PR run `crew review address`; on someone else's, paste the bodies from `comments.md` onto the PR; nothing was posted",
+      "why": "the owner's PR is fixed through the review loop; findings on someone else's branch are posted by a person"
     },
     "build.review.spec": {
       "human": "approve the revised SPEC.md (Gate 1), then run `crew implement`.",

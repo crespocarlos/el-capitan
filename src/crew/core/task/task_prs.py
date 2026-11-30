@@ -48,6 +48,12 @@ def gh_read(arguments: list[str], timeout: float) -> tuple[int, str]:
     return done.returncode, done.stdout
 
 
+def pr_state(url: str, timeout: float = CALL_TIMEOUT) -> str:
+    """The PR's state (`OPEN`, `CLOSED` or `MERGED`), or `unknown` when gh cannot say."""
+    code, text = gh_read(["pr", "view", url, "--json", "state", "--jq", ".state"], timeout)
+    return text.strip() if code == 0 and text.strip() else "unknown"
+
+
 def parsed(read: Reader, arguments: list[str], timeout: float) -> object:
     """The JSON a read printed, or None when it failed or printed none."""
     code, text = read(arguments, timeout)
