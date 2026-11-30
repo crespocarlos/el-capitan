@@ -15,6 +15,31 @@ from crew.core.memory.memory_paths import canonical_scope, memory_root, scope_fr
 from crew.lib.files import atomic_write
 from crew.lib.markdown import with_frontmatter
 
+TYPES = {"user", "feedback", "project", "reference", "failure-shield", "procedure", "observation"}
+STATUSES = {"active", "superseded", "archived"}
+
+EMITTED_KEYS = {
+    "id",
+    "type",
+    "scope",
+    "title",
+    "paths",
+    "keywords",
+    "status",
+    "superseded_by",
+    "created",
+    "modified",
+    "review_by",
+    "evidence",
+    "source_identity",
+    "uses",
+    "last_used",
+    "helped",
+    "misled",
+}
+# `name` and `description` are consumed as id/title only when the canonical key is absent;
+# otherwise they are preserved like any other unmodeled key. See split_frontmatter.
+
 
 def split_inline_list(inner: str) -> list[str]:
     """Split an inline list body on commas that sit outside quotes."""
@@ -83,32 +108,6 @@ def integer(value: object) -> int:
         return int(value or 0)
     except ValueError:
         return 0
-
-
-TYPES = {"user", "feedback", "project", "reference", "failure-shield", "procedure", "observation"}
-STATUSES = {"active", "superseded", "archived"}
-
-EMITTED_KEYS = {
-    "id",
-    "type",
-    "scope",
-    "title",
-    "paths",
-    "keywords",
-    "status",
-    "superseded_by",
-    "created",
-    "modified",
-    "review_by",
-    "evidence",
-    "source_identity",
-    "uses",
-    "last_used",
-    "helped",
-    "misled",
-}
-# `name` and `description` are consumed as id/title only when the canonical key is absent;
-# otherwise they are preserved like any other unmodeled key. See split_frontmatter.
 
 
 def split_frontmatter(text: str, path: Path) -> tuple[list[str], list[str], str]:

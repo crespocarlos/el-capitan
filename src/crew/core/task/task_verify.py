@@ -45,6 +45,8 @@ from crew.lib.git import GitError, base_ref, toplevel
 RUNNER_DEFAULTS = {"CI": "true", "GITHUB_ACTIONS": "true"}
 Verdict = Literal["pass", "failed", "not_verified", "running", "error"]
 VERDICTS: dict[int, Verdict] = {0: "pass", 1: "failed", 2: "not_verified", 3: "not_verified", 4: "running"}  # by exit code
+NO_PID_GRACE = 30  # seconds a payload may go without a recorded pid before --wait calls the run failed
+EXIT_STILL_RUNNING = 4
 
 
 @dataclass
@@ -215,10 +217,6 @@ def execute(args: argparse.Namespace, out: Path | None) -> int:
         print("\n".join(f"{g['name']}: {g['command'].splitlines()[0]}" for g in found[2]["gates"]))
         return 0
     return run_all(args, *found, out) if found[2]["gates"] else unverified(args, *found, out)
-
-
-NO_PID_GRACE = 30  # seconds a payload may go without a recorded pid before --wait calls the run failed
-EXIT_STILL_RUNNING = 4
 
 
 def now() -> str:

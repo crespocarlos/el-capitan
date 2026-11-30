@@ -24,6 +24,13 @@ from crew.lib.markdown import Section, fence, fences, lines_of, render_joined, r
 
 INSTALLED_QUERY = ".agent/bin/pr-review-threads.graphql"  # under HOME, read at call time
 RESOLVE_QUERY = "mutation($threadId: ID!) { resolveReviewThread(input: {threadId: $threadId}) { thread { isResolved } } }"
+COMMENTED_LABELS = frozenset({Label.BLOCKING, Label.ATTENTION, Label.NEEDS_MORE_INFO, Label.NIT})  # every emitted label, nits too
+COMMENTS_HEADING = "# Review comments"
+COMMENTS_INTRO = (
+    "One body per anchor, in the order of `report.md`. Paste each under its own line; nothing "
+    "here was posted. A body ending in a GitHub suggestion block is a one-click commit of the "
+    "anchored range."
+)
 
 
 def default_query() -> Path:
@@ -103,15 +110,6 @@ def pr_thread(
     if ledgered and set(ledgered.steps) <= set(ledgered.completed):  # a thread left open settles by the quiet window
         append_run(run, "end", outcome="done")
     return ThreadAction(action, command, True, result.stdout.strip(), [thread_id])
-
-
-COMMENTED_LABELS = frozenset({Label.BLOCKING, Label.ATTENTION, Label.NEEDS_MORE_INFO, Label.NIT})  # every emitted label, nits too
-COMMENTS_HEADING = "# Review comments"
-COMMENTS_INTRO = (
-    "One body per anchor, in the order of `report.md`. Paste each under its own line; nothing "
-    "here was posted. A body ending in a GitHub suggestion block is a one-click commit of the "
-    "anchored range."
-)
 
 
 def anchor(finding: Finding) -> str:

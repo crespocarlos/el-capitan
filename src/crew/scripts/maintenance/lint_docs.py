@@ -45,6 +45,8 @@ RELEASE_FILES = (
     ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE/bug_report.md",
 )
+# The rule a stale block reports under: both command tables are `readme-commands-current`.
+BLOCK_RULES = {"commands": "readme-commands-current", "standalone": "readme-commands-current", "counts": "readme-counts-current"}
 
 
 def router_rows(root: Path) -> list[tuple[str, str, str]]:
@@ -131,10 +133,6 @@ def counts_line(root: Path) -> str:
 
 def blocks(root: Path) -> dict[str, str]:
     return {"commands": command_table(root), "standalone": command_table(root, standalone=True), "counts": counts_line(root)}
-
-
-# The rule a stale block reports under: both command tables are `readme-commands-current`.
-BLOCK_RULES = {"commands": "readme-commands-current", "standalone": "readme-commands-current", "counts": "readme-counts-current"}
 
 
 def markers(name: str, writer: str = LINT_WRITER) -> tuple[str, str]:

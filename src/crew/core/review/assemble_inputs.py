@@ -42,6 +42,23 @@ LOOKUPS = ("skills", "crew-lookups", "SKILL.md")  # under the `.cursor` the cont
 # local run directory, so a PR package carrying it would hand a persona an earlier review of a
 # different tree — and PR reviews have no task-level round to compare against anyway.
 INDEX_READING_KEYS = ("consumers", "prompt_files", "prior_review_dir")
+# The contract is two files so each stays under the prompt budget; a persona receives them as one text.
+CONTRACT_PARTS = ("reviewer-contract.md", "reviewer-reads.md")
+CANONICAL = ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality")
+PRIMARY_KINDS = {
+    "adversarial": {"core", "foundation", "wiring"},
+    "architecture": {"foundation", "wiring"},
+    "code-quality": {"core", "tests", "mechanical"},
+    "product-flow": {"ui", "wiring", "docs"},
+    "prompt-quality": {"prompts"},
+}
+# Lenses that reason about cross-file effects need the consumers of the changed contracts.
+CONSUMER_LENSES = frozenset({"adversarial", "architecture", "product-flow"})
+READING_MAP_HEADING = "## Reading map"
+PRIOR_HEADING = "## Already reported in an earlier round"
+# One line per finding, so the block stays a few KB against a package measured at 235 KB.
+TITLE_MAX = 110
+EMBEDDED_PROMPT = re.compile(r"(^|/)prompts?/[^/]+\.(md|txt|prompt)$|(^|/)[\w.-]*prompts?[\w.-]*\.(md|txt|prompt)$")
 
 
 def read_artifact(path: Path, what: str) -> dict:
@@ -157,16 +174,9 @@ def contract_path() -> Path:
     return Path.home() / ".cursor" / "agents" / "references" / "reviewer-contract.md"
 
 
-# The contract is two files so each stays under the prompt budget; a persona receives them as one text.
-CONTRACT_PARTS = ("reviewer-contract.md", "reviewer-reads.md")
-
-
 def contract_text() -> str:
     """The shared reviewer contract as a persona receives it: `CONTRACT_PARTS` joined by one blank line."""
     return "\n".join(contract_path().with_name(name).read_text(encoding="utf-8") for name in CONTRACT_PARTS)
-
-
-CANONICAL = ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality")
 
 
 def reviewer_personas() -> tuple[str, ...]:
@@ -186,20 +196,6 @@ def reviewer_personas() -> tuple[str, ...]:
 PERSONAS = reviewer_personas()
 
 
-PRIMARY_KINDS = {
-    "adversarial": {"core", "foundation", "wiring"},
-    "architecture": {"foundation", "wiring"},
-    "code-quality": {"core", "tests", "mechanical"},
-    "product-flow": {"ui", "wiring", "docs"},
-    "prompt-quality": {"prompts"},
-}
-# Lenses that reason about cross-file effects need the consumers of the changed contracts.
-CONSUMER_LENSES = frozenset({"adversarial", "architecture", "product-flow"})
-
-
-READING_MAP_HEADING = "## Reading map"
-
-
 def reading_map(persona: str, layers: list[Layer] | None) -> list[Section]:
     """The per-persona reading order, with the layers this lens should spend its budget on first; none without a map."""
     if layers is None:
@@ -217,11 +213,6 @@ def reading_map(persona: str, layers: list[Layer] | None) -> list[Section]:
         for index, layer in enumerate(layers, 1)
     ]
     return [Section(READING_MAP_HEADING, render_spaced(parts))]
-
-
-PRIOR_HEADING = "## Already reported in an earlier round"
-# One line per finding, so the block stays a few KB against a package measured at 235 KB.
-TITLE_MAX = 110
 
 
 def outcomes(review_dir: Path) -> dict[str, str]:
@@ -325,9 +316,6 @@ def guidance_block(review_dir: Path, persona: str, config: RunConfig) -> tuple[s
     listed = review_dir / "paths.txt"  # `prepare` writes it; without it no section ranks by relevance
     paths = listed.read_text(encoding="utf-8").split() if listed.is_file() else []
     return narrow_guidance(persona, guidance, config, paths)
-
-
-EMBEDDED_PROMPT = re.compile(r"(^|/)prompts?/[^/]+\.(md|txt|prompt)$|(^|/)[\w.-]*prompts?[\w.-]*\.(md|txt|prompt)$")
 
 
 def changed_paths(diff: str) -> list[str]:
