@@ -152,4 +152,4 @@ Use plain language, without compressed summaries, before:
 Continue after the PR URL is returned. The build workflow is complete at that point; review comments
 arrive on the PR.
 
-> Next: run `crew resolve PR` when review comments arrive.
+> Next: <the `next` of `crew_task_ship`>

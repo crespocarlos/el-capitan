@@ -145,4 +145,4 @@ Continue after the user approves the message.
 
 If a PR is already open for this branch, push the commit directly instead of opening a new one.
 
-> Next: run `crew open pr` to push and open a PR.
+> Next: <the `next` of `crew_next_step(root, task_dir, stage="commit")`>

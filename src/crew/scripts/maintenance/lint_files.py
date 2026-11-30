@@ -67,12 +67,13 @@ RULES: dict[str, tuple[str, str]] = {
     "unrouted-command": ("references", "a crew verb named in a prompt has a routing row"),
     "swallowed-call": ("references", "a command's failure is not hidden by 2>/dev/null or || true"),
     "git-fact-in-prompt": ("references", "a prompt asks a command, not git, for a fact"),
-    # lint_references (handoff): the `> Next:` trailer
-    "handoff-no-command": ("references", "a trailer names a crew verb"),
+    # lint_references (handoff): the `> Next:` trailer and the table it prints from
+    "handoff-no-tool": ("references", "a trailer prints a tool's `next`"),
+    "handoff-hard-coded": ("references", "no `> Next: run` sentence: the step is the table's"),
     "handoff-multiple-trailers": ("references", "one trailer per file"),
     "handoff-trailer-not-last": ("references", "the trailer is the last non-empty line"),
     "handoff-stray-next": ("references", "no `Next:` outside the trailer"),
-    "handoff-unrouted-command": ("references", "the trailer's verb resolves in the router"),
+    "next-step-gap": ("references", "every stage key a tool emits has a rule in next-steps.json"),
     # lint_writing: transitions, edits, hooks, local state
     "progress-not-a-transition": ("writing", "a PROGRESS write is a declared transition"),
     "shell-file-edit": ("writing", "prompts edit files with the edit tool, not shell"),

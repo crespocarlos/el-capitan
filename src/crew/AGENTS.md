@@ -315,14 +315,13 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   `references/` and is linked, not inlined. An agent or skill file stays under 11,500 bytes, and
   `crew-lint --budget` fails (exit 1, "headroom exceeded") one above 90% of that, and the always-on set
   above 95% of its token ceiling (`prompt-headroom`), so the next edit has room.
-- **A handoff trailer is one line.** A file that hands work on ends with `> Next: ` naming the
-  `crew <verb>` to run next — once, as the last non-empty line, resolvable in the `crew` skill's routing table; the
-  runtime wording rule is in `skills/crew-dispatch/SKILL.md`. `crew-lint` fails a trailer
-  missing from the end, duplicated, or naming a verb the router has no row for. A stage with several
-  outcomes quotes one trailer per outcome in backticks instead (`crew-address-review` prints one per
-  mode); a `Next:` outside a quoted trailer, or in a file that emits none, is reported, because a
-  reader cannot tell it from one. A PR review's trailer names a person's action; its wording is in
-  `skills/crew-dispatch/SKILL.md`.
+- **A handoff trailer prints a tool's `next`.** The step after a stage has one owner,
+  `core/task/next-steps.json`, resolved from facts by `core/task/task_next.py`: a stage tool returns it as `next`
+  (review-finish, review-close, task-ship, task-prepare), and `crew_next_step` answers for a stage that ends in no
+  tool, which the skill names (`stage`, with a `subject` the command takes). A file that hands work on ends with one
+  `> Next: <the \`next\` of \`crew_…\`>` line, printed as written. `crew-lint` fails a trailer missing from the end,
+  duplicated, or naming no such tool, a `> Next:` naming a `crew` command anywhere, a stray `Next:` outside a
+  trailer, and a stage key the table has no rule for.
 
 ## Editing and tests
 

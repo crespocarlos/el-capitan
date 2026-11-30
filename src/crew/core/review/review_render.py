@@ -14,10 +14,9 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.review.review_models import Finding
-from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, LAYERS, PROBE, SPEC_AGENTS, Mode, Verdict, canonical_personas, persona_outcome
+from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, LAYERS, PROBE, SPEC_AGENTS, Verdict, canonical_personas, persona_outcome
 from crew.lib.files import atomic_write, utc_stamp
 from crew.lib.markdown import Section, atx_headings, render_joined, render_round_trip
-from crew.lib.next_steps import next_sentence, review_step
 
 CAP_NOTE = "The lenses were not independent agents, so the verdict is capped at WARN."
 ASSESSMENT_HEADING = "### Assessment of the change"
@@ -28,11 +27,6 @@ PROVENANCE_HEADING = "### Provenance"
 REVIEWERS_HEADING = "### Reviewers"
 # A lens's reason past this many characters is cut, its remainder reported.
 CLAUSE_DISPLAY_MAX = 600
-# The stage key per mode, so the footer asks the shared table for its next step instead of restating
-# it. A code review branches on the verdict it just derived — `BLOCK` resolves findings first, `PASS`
-# and `WARN` commit — and the other three modes each have one successor. `pr` is the one entry that
-# names a person's action, because a PR review's findings go to `comments.md` and nothing is posted.
-STAGE_BY_MODE: dict[str, str] = {Mode.SELF: "review", Mode.CHANGES: "review", Mode.PR: "review.pr", Mode.SPEC: "review.spec", Mode.IDEA: "review.idea"}
 SCHEMA_VERSION = 1
 
 
@@ -108,14 +102,6 @@ def clause_text(persona: str, clause: str, limit: int = CLAUSE_DISPLAY_MAX) -> s
     return f"{cut}… (+{len(text) - len(cut)} chars; see `{persona}.out.md`)"
 
 
-def stage_key(mode: str, word: Verdict | Literal[""]) -> str:
-    """The `next-steps.json` key for this mode and its verdict."""
-    stage = STAGE_BY_MODE.get(mode)
-    if stage is None:
-        raise ValueError(f"no next-step stage for mode {mode!r}: {', '.join(sorted(STAGE_BY_MODE))}")
-    return f"build.{stage}.{(word or 'pass').lower()}" if stage == "review" else f"build.{stage}"
-
-
 def score_suffix(finding: Finding) -> str:
     """` · 4` when the finding carries a score, empty when it was written before the field existed.
 
@@ -130,11 +116,9 @@ def label_with_score(finding: Finding) -> str:
     return f"[{finding.label}{score_suffix(finding)}]"
 
 
-def footer(word: Verdict | Literal[""], head: str, mode: str, next_step: str = "", status: str = "") -> str:
-    """The decision block persisted last: the verdict (none for a review without findings), the next step from
-    `next-steps.json` for the reviewed task's `status` unless `next_step` overrides it, and the reviewed commit when
-    there is one."""
-    step = next_step or next_sentence(review_step(stage_key(mode, word), status))
+def footer(word: Verdict | Literal[""], head: str, step: str) -> str:
+    """The decision block persisted last: the verdict (none for a review without findings), the next step
+    (`task_next.review_answer`), and the reviewed commit when there is one."""
     lines = [f"> Next: {step}"]
     if word:
         lines.insert(0, f"Verdict: {word}")

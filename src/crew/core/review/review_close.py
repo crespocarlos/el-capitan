@@ -25,6 +25,7 @@ from crew.core.review.review_pr_plan import pr_thread
 from crew.core.review.review_pr_reads import MAX_PAGES, thread_pages
 from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import PUSHED, CloseMode
+from crew.core.task.task_next import close_answer
 from crew.core.task.task_ship import ATTRIBUTION, Commit, Stop, commit, push, stage
 from crew.lib.cli import ToolError
 from crew.lib.git import GitError, current_branch, head_sha, is_ancestor, remote_url, slug_from_url, staged_paths
@@ -35,7 +36,8 @@ RERUN = {False: "run `crew review close` again", True: "run `crew resolve PR` ag
 
 @dataclass
 class Closed:
-    """The close in order: fix commit, threads replied, resolved and skipped, summary comment, task move, what stays open."""
+    """The close in order: fix commit, threads replied, resolved and skipped, summary comment, task move, what stays open,
+    and the next step (`task_next.close_answer`)."""
 
     commit: str
     open: list[str]
@@ -45,6 +47,7 @@ class Closed:
     comment: str = ""
     task: str = ""
     warning: str = ""
+    next: str = ""
 
 
 def ownership(tree: Path, repo: str, pr: int) -> list[str]:
@@ -272,4 +275,8 @@ def review_close(
         closed.comment = posted.stdout.strip()
     finish(closed, close, repo, reported)
     unanswered(closed, repo, pr)
+    try:
+        closed.next = close_answer(key).next
+    except (ToolError, ValueError) as error:  # no end line (`warning` says so) or a table gap: every post is done
+        closed.warning = "; ".join(filter(None, (closed.warning, f"no next step: {error}")))
     return closed

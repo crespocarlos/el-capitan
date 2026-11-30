@@ -17,6 +17,7 @@ from typing import Literal
 from crew.core.replies import write_expect
 from crew.core.task.api import Prepared
 from crew.core.task.task_guidance import collect, memory_context, render
+from crew.core.task.task_next import SPEC_DRAFTED, Facts, answer
 from crew.harness.mcp_roles import SERVERS_HEADING, servers_section
 from crew.lib.cli import StepFailed, ToolError
 from crew.lib.files import utc_now, utc_stamp
@@ -131,7 +132,7 @@ def prepare_spec(root: Path, slug: str, questions: list[str], bug: bool = False,
     except (GitError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
     summary = f"prepare-spec: {'bug' if bug else 'feature'} template; the explorer prompt below: dispatch it verbatim"
-    return Prepared(str(task_dir), summary, [text])
+    return Prepared(str(task_dir), summary, [text], next=answer(SPEC_DRAFTED, Facts(task_dir, root)))
 
 
 @dataclass
