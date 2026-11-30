@@ -180,21 +180,6 @@ Idea updated:
   (self-review: N fixed inline)     ← include only if self-review found and fixed anything
 ```
 
-**Then output the next step**, because the user needs it to continue the workflow.
-
-Detect the review mode from the `## Review: <mode>` heading (case-insensitive):
-
-- **Idea or spec** — split by which, because the artifact differs. Under `## Review: Spec` the artifact
-  is already `<task>/SPEC.md`, so `crew spec` has nothing to draft:
-  - **Spec review**, revision produced and self-review clean: `> Next: approve the revised SPEC.md
-    (Gate 1), then run \`crew implement\`.`
-  - **Idea review**, revision produced and self-review clean: `> Next: run \`crew spec\` on the revised
-    idea, or \`crew review idea\` for a full multi-reviewer pass first.`
-  - Either, user chose none: keep the artifact as it is and say so; for a spec review the next step is
-    Gate 1 or another `crew review spec`, for an idea it is `crew review idea` again.
-- **Any round of the owner's PR loop**, whatever the heading (a PR review of the owner's PR, or a
-  self review run in `PR_TREE`): `> Next: run \`crew review close\``, never `crew commit`: the close
-  commits.
-- **Changes**: `> Next: run \`crew review\` to verify the fixes are clean.`
-- **Self-review or anything else**: `> Next: run \`crew review\` to verify, or \`crew commit\` if
-  satisfied.`
+**Then output the next step**, because the user needs it to continue the workflow: once the outcomes
+are recorded, call `crew_next_step(root, task_dir, stage="address")` and print its `next`, as written,
+as the `> Next:` line.

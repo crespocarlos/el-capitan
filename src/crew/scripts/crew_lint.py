@@ -34,7 +34,7 @@ from crew.scripts.maintenance.lint_prompts import (
     prompt_byte_delta,
 )
 from crew.scripts.maintenance.lint_python import lint_python
-from crew.scripts.maintenance.lint_references import lint_documents, lint_handoff, lint_repo_paths
+from crew.scripts.maintenance.lint_references import lint_documents, lint_handoff, lint_next_steps, lint_repo_paths
 from crew.scripts.maintenance.lint_style import lint_style
 from crew.scripts.maintenance.lint_writing import (
     lint_edit_discipline,
@@ -101,7 +101,8 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_repo_paths(root, all_files + docs))
     rules = rule_names(root)
     findings.extend(lint_documents(root, all_files, installed_names, rules, root / ROUTER))
-    findings.extend(lint_handoff(root, root / ROUTER))
+    findings.extend(lint_handoff(root))
+    findings.extend(lint_next_steps(root))
     findings.extend(lint_hook_registration(root))
     findings.extend(lint_harness_knowledge(root))
     findings.extend(lint_local_state_tracked(root))

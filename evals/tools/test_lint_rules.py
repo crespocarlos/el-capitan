@@ -21,7 +21,7 @@ from cli_runner import run as cli
 from crew.scripts import crew_lint as LINT
 from crew.scripts.maintenance import lint_prompts as LINT_PROMPTS
 from crew.scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, PROBE_AGENT_TOOLS, READONLY_AGENT_TOOLS
-from crew.scripts.maintenance.lint_references import lint_handoff
+from crew.scripts.maintenance.lint_references import NEXT_STEPS, lint_handoff, lint_next_steps
 from crew.scripts.maintenance.lint_writing import lint_local_state_tracked
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -246,33 +246,26 @@ FIXTURE_RULES = {"mcp-tool-unknown", "tool-id-unknown", "missing-readonly", "une
                  "uncataloged-tool", "cataloged-tool-unavailable",
                  "no-incident-narration", "duplicate-passages", "single-contract-owner", "glossary-terms",
                  "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first"}
-ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew review` | crew-review |\n| `crew commit` | crew-commit |\n"
-          "| `crew implement` | crew-builder |\n| `crew check` | crew-check |\n| `crew review address` | crew-address-review skill |\n")
-NEXT = "Prose.\n\n> Next: run `crew {}` to continue.\n"
+PRINTED = "> Next: <the `next` of `crew_next_step(root)`>"
+NEXT = f"Prose.\n\n{PRINTED}\n"
 # (case, files, the handoff rule that must fire, or None for none at all)
 HANDOFFS = (
-    ("a conforming trailer", {SKILL.format("crew-commit"): NEXT.format("commit")}, None),
-    ("two trailers", {SKILL.format("crew-commit"): "> Next: run `crew commit` to continue.\n\nMore.\n\n> Next: run `crew review` to continue.\n"},
-     "handoff-multiple-trailers"),
-    ("a trailer that is not last", {SKILL.format("crew-commit"): "> Next: run `crew commit` to continue.\n\n## Later\n\nMore prose.\n"},
-     "handoff-trailer-not-last"),
-    ("quoted per-outcome lines", {SKILL.format("crew-check"): "- If PASS: print `> Next: run \\`crew review\\` to continue.`\n"
-                                  + "".join(f"- Branch {i}: `> Next: run \\`crew review\\` to verify.`\n" for i in range(4))}, None),
+    ("a conforming trailer", {SKILL.format("crew-commit"): NEXT}, None),
+    ("a stage tool's next", {SKILL.format("crew-open-pr"): "Prose.\n\n> Next: <the `next` of `crew_task_ship`>\n"}, None),
+    ("two trailers", {SKILL.format("crew-commit"): f"{PRINTED}\n\nMore.\n\n{PRINTED}\n"}, "handoff-multiple-trailers"),
+    ("a trailer that is not last", {SKILL.format("crew-commit"): f"{PRINTED}\n\n## Later\n\nMore prose.\n"}, "handoff-trailer-not-last"),
     ("a bare Next: in a trailerless file", {"agents/reviewer-adversarial.md": "## Method\n\n1. Read.\n2. Next: check the error paths.\n"},
      "handoff-stray-next"),
-    ("the PR paste exception", {SKILL.format("crew-review"): "Prose.\n\n> Next: paste the bodies from `comments.md` onto PR #12; nothing was posted.\n"}, None),
-    ("a non-crew next step", {SKILL.format("crew-commit"): "Prose.\n\n> Next: ask the user what they think.\n"}, "handoff-no-command"),
-    ("trailerless files and a fenced example", {SKILL.format("crew-log"): "Print this:\n\n```text\n> Next: run `crew commit` to continue.\n```\n",
-                                                "agents/reviewer-architecture.md": "## Method\n\nJudge the boundaries.\n"}, None),
-    ("a reason beside the command", {"agents/crew-reviewer/references/output-formats.md":
-                                     "- A self-review ends with `Next: run \\`crew commit\\` to continue.`\n"}, None),
-    ("an indented second handoff", {SKILL.format("crew-implement"): "3. Tell the user:\n   > Next: run `crew review` to verify.\n\n" + NEXT.format("commit")},
-     "handoff-multiple-trailers"),
-    ("a stray Next: beside a trailer", {SKILL.format("crew-log"): "Print: Next: run `crew commit` to continue.\n\n" + NEXT.format("commit")},
-     "handoff-stray-next"),
-) + tuple((f"an unrouted verb in {path}", {path: NEXT.format("nowhere")}, "handoff-unrouted-command")
-          for path in ("agents/crew-specwriter.md", "agents/crew-reviewer/references/auto-apply.md",
-                       "agents/references/dispatch.md", "skills/crew-x/references/detail.md", SKILL.format("crew-commit")))
+    ("a step of its own", {SKILL.format("crew-commit"): "Prose.\n\n> Next: ask the user what they think.\n"}, "handoff-no-tool"),
+    ("trailerless files and a backticked mention", {SKILL.format("crew-log"): "Print `crew_next_step`'s `next` as the `> Next:` line.\n",
+                                                    "agents/reviewer-architecture.md": "## Method\n\nJudge the boundaries.\n"}, None),
+    ("an indented second handoff", {SKILL.format("crew-implement"): f"3. Tell the user:\n   {PRINTED}\n\n" + NEXT}, "handoff-multiple-trailers"),
+    ("a stray Next: beside a trailer", {SKILL.format("crew-log"): "Print: Next: the step.\n\n" + NEXT}, "handoff-stray-next"),
+) + tuple((f"a hard-coded step in {path}", {path: text}, "handoff-hard-coded")
+          for path, text in ((SKILL.format("crew-commit"), "Prose.\n\n> Next: run `crew review` to continue.\n"),
+                             (SKILL.format("crew-open-pr"), "Prose.\n\n> Next: `crew resolve PR` when comments arrive.\n"),
+                             ("skills/crew-x/references/detail.md", "- If PASS: print `> Next: run \\`crew review\\` to continue.`\n"),
+                             (SKILL.format("crew-log"), "Print this:\n\n```text\n> Next: run `crew commit` to continue.\n```\n")))
 
 
 def check(name: str, condition: bool, detail: object = "") -> None:
@@ -347,22 +340,31 @@ def test_contract_phrases_are_flagged_outside_their_owners(tmp: Path) -> None:
 
 @pytest.mark.parametrize("case,files,rule", HANDOFFS, ids=[case for case, _, _ in HANDOFFS])
 def test_handoff(case: str, files: dict[str, str], rule: str | None, tmp: Path) -> None:
-    root = write(tmp, {SKILL.format("crew"): ROUTER, **files})
-    rules = [found[2] for found in lint_handoff(root, root / SKILL.format("crew"))]
+    rules = [found[2] for found in lint_handoff(write(tmp, files))]
     assert rule in rules if rule else rules == [], rules
 
 
+def test_a_stage_key_with_no_rule_is_a_gap(tmp: Path) -> None:
+    """crew-lint fails a key a stage tool can emit when the table has no rule for it."""
+    table = json.loads((ROOT / NEXT_STEPS).read_text())
+    del table["rules"]["respond.push.none"]
+    write(tmp, {NEXT_STEPS: json.dumps(table)})
+    assert [(rule, message) for _, _, rule, message in lint_next_steps(tmp)] == [
+        ("next-step-gap", "no next step defined for respond.push.none: add its rule")
+    ]
+    assert lint_next_steps(ROOT) == []
+
+
 def test_findings_are_located(tmp: Path) -> None:
-    located = lint_handoff(write(tmp / "located", {SKILL.format("crew"): ROUTER, SKILL.format("crew-commit"): NEXT.format("frobnicate")}),
-                           tmp / "located" / SKILL.format("crew"))
+    located = lint_handoff(write(tmp / "located", {SKILL.format("crew-commit"): "Prose.\n\n> Next: run `crew frobnicate` to continue.\n"}))
     write(tmp / "fixture-0", {"src/crew/tools.json": json.dumps(CATALOG), **dict([agent("lens-a", "tools: Read\n")])})
     (tmp / "fixture-0" / "rules").mkdir()
     printed = cli(LINT_PATH, "--root", str(tmp / "fixture-0"))
     check("the text report prints `path:line: rule: message` and exits 1",
           printed.returncode == 1 and "agents/lens-a.md:1: missing-readonly: " in printed.stdout, printed.stdout)
-    check("an unrouted verb is reported at its file and line, naming the verb",
-          [(p, line, rule) for p, line, rule, _ in located] == [(SKILL.format("crew-commit"), 3, "handoff-unrouted-command")]
-          and "crew frobnicate" in located[0][3], located)
+    check("a hard-coded trailer is reported at its file and line",
+          [(p, line, rule) for p, line, rule, _ in located]
+          == [(SKILL.format("crew-commit"), 3, "handoff-no-tool"), (SKILL.format("crew-commit"), 3, "handoff-hard-coded")], located)
 
 
 def test_tracked_state(tmp: Path) -> None:

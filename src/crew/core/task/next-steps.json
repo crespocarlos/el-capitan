@@ -1,6 +1,14 @@
 {
-  "_comment": "The next command each completed stage hands to. Read by `review_render.footer` and the session-start line (`crew-task.py next-step`), so a stage's successor is data rather than a sentence in fourteen files. Keys are `<workflow>.<stage>.<outcome>`; `lib/next_steps.resolve` also accepts a bare `<stage>.<outcome>` for a stage that belongs to one workflow. `outcome` is `any` when the stage has one successor whatever the verdict. A value is `{command, why}`: `command` is what the reader runs next, or `null` when the stage hands off to a person (`human`) or to a decision (`decide`). Fields `human` and `decide` carry the sentence a report prints instead of a command. Nothing here calls a tool: it is the table the `crew` skill routes and sequences. `state` names the rule the session-start line prints for each task state; an IMPLEMENTING task is mapped in `task_report.next_step` from its transition kind. `after_review` replaces a review's own rule by the reviewed task's status, so a review never names a stage the task has already passed.",
+  "_comment": "The step that follows each completed stage, the one owner of every `> Next:` line: the stage tools' `next` (review-finish and its footer, review-close, task-ship, task-prepare) and `crew_next_step` (given the stage that ended, or for a session the newest stage recorded) resolve here through `core/task/task_next.py`, which reads the facts itself. Keys are `<workflow>.<stage>.<outcome>`; `task_next.stage_keys` lists every key a tool can emit, and crew-lint fails a key with no rule. A value is one rule, a list, or `{same_as: <key>}` (a key with rules of its own). A rule names one outcome, `command` (what the reader runs; a caller's `subject` is its argument), `human` (a person's action), `decide` (a choice) or `none` (nothing follows, and why), and a `why`. All but one rule of a key carry `when`, conditions on the facts `status`, `pr_open`, `verdict`, `no_task`, `phases_open` and `fixed`; two guards that can both match must nest, the one with more conditions winning, and the unguarded rule answers otherwise. `state` names the rule for each task state; an IMPLEMENTING task's key comes from its transition kind in `task_next.implementing_step`.",
   "rules": {
+    "build.start.none": {
+      "command": "crew spec",
+      "why": "no task, review or close is recorded for this checkout, so the workflow starts with a spec"
+    },
+    "build.issue.filed": {
+      "command": "crew spec",
+      "why": "the issue was filed to be turned into a spec; its reference is the command's argument"
+    },
     "build.spec.drafted": {
       "human": "approve the spec (Gate 1), or `crew review spec`",
       "why": "the spec is written and awaits approval, which only the user gives"
@@ -17,18 +25,31 @@
       "decide": "retry the failed tasks, skip them, or stop here",
       "why": "a failed task is the user's call, never an automatic retry"
     },
+    "build.commit.committed": {
+      "command": "crew open pr",
+      "why": "the commit exists, so the branch is pushed and opened as a draft PR"
+    },
     "build.review.block": {
       "command": "crew review address",
       "why": "a blocking finding is resolved before the change is committed"
     },
-    "build.review.pass": {
-      "command": "crew open pr",
-      "why": "nothing blocks, so the change is shipped: committed and opened as a draft PR"
-    },
-    "build.review.warn": {
-      "command": "crew open pr",
-      "why": "attention findings do not block, so the change is shipped: committed and opened as a draft PR"
-    },
+    "build.review.pass": [
+      {
+        "command": "crew open pr",
+        "why": "nothing blocks, so the change is shipped: committed and opened as a draft PR"
+      },
+      {
+        "when": {"status": "IMPLEMENTING", "phases_open": true},
+        "decide": "run `crew implement` for the next phase's tasks, or `crew open pr` with `phase=true` to ship this phase's PR",
+        "why": "a program ships one PR per phase; a bare `crew open pr` would mark the whole task done"
+      },
+      {
+        "when": {"status": "DONE"},
+        "none": "the task is done; its draft PR is open or merged",
+        "why": "`crew open pr` is fire and forget: the PR's own review is a workflow the owner starts"
+      }
+    ],
+    "build.review.warn": {"same_as": "build.review.pass"},
     "build.review.incomplete": {
       "command": "crew review",
       "why": "a lens that never answered has not judged the change, so it is reviewed again before it ships"
@@ -37,46 +58,128 @@
       "human": "on your own PR run `crew review address`; on someone else's, paste the bodies from `comments.md` onto the PR; nothing was posted",
       "why": "the owner's PR is fixed through the review loop; findings on someone else's branch are posted by a person"
     },
-    "build.review.spec": {
-      "human": "approve the revised SPEC.md (Gate 1), then run `crew implement`.",
-      "why": "a spec review revises the plan, and only the user can approve it"
+    "build.review.spec": [
+      {
+        "human": "approve SPEC.md (Gate 1), then run `crew implement`; or run `crew review spec` again",
+        "why": "a spec review revises the plan, and only the user can approve it"
+      },
+      {
+        "when": {"status": "APPROVED"},
+        "command": "crew implement",
+        "why": "the spec is already approved, so implementation is next"
+      },
+      {
+        "when": {"status": "IMPLEMENTING"},
+        "command": "crew implement",
+        "why": "the spec is already being implemented"
+      },
+      {
+        "when": {"status": "DONE"},
+        "none": "the task is done; its draft PR is open or merged",
+        "why": "`crew open pr` is fire and forget: the PR's own review is a workflow the owner starts"
+      }
+    ],
+    "build.review.idea": [
+      {
+        "command": "crew spec",
+        "why": "an idea review strengthens the proposal, which the next step turns into a spec"
+      },
+      {
+        "when": {"verdict": "BLOCK"},
+        "command": "crew review address",
+        "why": "a blocking finding is resolved in the proposal before it becomes a spec"
+      }
+    ],
+    "build.auto.self": {
+      "human": "run `crew commit` to continue, or `crew review --auto` for another pass",
+      "why": "auto-apply fixed the findings; the change is committed or reviewed once more"
     },
-    "build.review.idea": {
-      "command": "crew spec",
-      "why": "an idea review strengthens the proposal, which the next step turns into a spec"
+    "build.auto.changes": {
+      "human": "run `crew commit` to continue, or `crew review changes --auto` for another pass",
+      "why": "auto-apply fixed the findings; the change is committed or reviewed once more"
     },
-    "build.commit.committed": {
-      "command": "crew open pr",
-      "why": "the commit exists and the branch is pushed as a draft PR"
+    "build.auto.idea": {
+      "human": "run `crew spec` to turn this into a spec, or `crew review idea --auto` for another pass",
+      "why": "auto-apply revised the proposal; it becomes a spec or is reviewed once more"
     },
-    "build.open-pr.opened": {
+    "build.address.self": [
+      {
+        "human": "run `crew review` to verify, or `crew commit` if satisfied",
+        "why": "the fixes are re-reviewed or committed"
+      },
+      {
+        "when": {"fixed": false},
+        "none": "no finding was fixed; the change is kept as it is",
+        "why": "nothing changed, so there is nothing to verify or commit"
+      },
+      {
+        "when": {"fixed": true, "pr_open": true},
+        "command": "crew review close",
+        "why": "a round of the owner's PR loop: the close commits, pushes and answers the PR, never `crew commit`"
+      }
+    ],
+    "build.address.changes": [
+      {
+        "command": "crew review",
+        "why": "the fixes are reviewed again to verify they are clean"
+      },
+      {
+        "when": {"fixed": false},
+        "none": "no finding was fixed; the change is kept as it is",
+        "why": "nothing changed, so there is nothing to verify"
+      },
+      {
+        "when": {"fixed": true, "pr_open": true},
+        "command": "crew review close",
+        "why": "a round of the owner's PR loop: the close commits, pushes and answers the PR, never `crew commit`"
+      }
+    ],
+    "build.address.pr": {
+      "command": "crew review close",
+      "why": "a round of the owner's PR loop: the close commits, pushes and answers the PR, never `crew commit`"
+    },
+    "build.address.spec": {"same_as": "build.review.spec"},
+    "build.address.idea": [
+      {
+        "human": "run `crew spec` on the revised idea, or `crew review idea` for a full multi-reviewer pass first",
+        "why": "the revised proposal is turned into a spec, or reviewed again"
+      },
+      {
+        "when": {"fixed": false},
+        "human": "the idea is kept as it is: run `crew review idea` again, or `crew spec` on it",
+        "why": "no finding was applied, so the proposal is unchanged"
+      }
+    ],
+    "build.open-pr.opened": [
+      {
+        "none": "the build is done; the draft PR is open",
+        "why": "`crew open pr` is fire and forget: review comments on the PR are a workflow the owner starts"
+      },
+      {
+        "when": {"phases_open": true},
+        "command": "crew implement",
+        "why": "a program's phase PR is open and later phases have open tasks, so the next phase is implemented"
+      }
+    ],
+    "build.close.any": {
       "command": "crew resolve PR",
-      "why": "the draft PR is open and review comments arrive there; a PR merged into a base other than the default branch is merged but not landed there, and `crew ls --all` shows it as `landed: no`"
+      "why": "the loop's fixes are pushed and the PR answered; threads that arrive later are resolved there"
     },
     "build.hold.any": {
       "human": "set `status:` back to its `was` value",
       "why": "no tool resumes an ON-HOLD task; the owner restores the state it was in"
     },
-    "respond.address-pr.applied": {
-      "command": "crew commit",
-      "why": "the approved edits are committed before any thread is answered"
-    },
     "respond.push.pushed": {
       "command": "crew review",
       "why": "the pushed fixes are reviewed; the resolver cannot dispatch the inline-only reviewer"
-    }
-  },
-  "after_review": {
-    "build.review.spec": {
-      "APPROVED": "build.spec.approved",
-      "IMPLEMENTING": "build.spec.approved",
-      "DONE": "build.open-pr.opened"
     },
-    "build.review.pass": {
-      "DONE": "build.open-pr.opened"
+    "respond.push.none": {
+      "none": "nothing was pushed, so there is nothing to review",
+      "why": "the run only replied"
     },
-    "build.review.warn": {
-      "DONE": "build.open-pr.opened"
+    "respond.resolve.deferred": {
+      "none": "every thread deferred; nothing posted",
+      "why": "the run ended with no close, so nothing changed on the PR"
     }
   },
   "state": {

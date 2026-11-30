@@ -20,8 +20,8 @@ from crew.core.review.review_render import ASSESSMENT_HEADING, assessment_sectio
 from crew.core.review.review_render import check as check_provenance
 from crew.core.review.review_vocabulary import CODE_MODES, EMITTED, METRIC_MODES, OVER_CAP, AssessmentWord, Label, Lens, Mode, Outcome, Verdict, verdict
 from crew.core.review.review_workspace import MANIFEST_FILE, REVIEWS, read_run, record_task_review
-from crew.core.task.task_status import REVIEW_FILE, read_status, recorded_review_dir
-from crew.core.task.task_status import head as status_head
+from crew.core.task.task_next import review_answer
+from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
@@ -42,7 +42,6 @@ class Persist:
     files: list[str] = field(default_factory=list)
     personas: list[str] = field(default_factory=list)
     head: str = ""
-    next: str = ""
     root: str = ""  # the reviewed checkout, where a non-PR head must be a commit
     reviewers: tuple[str, ...] = ()  # `review_finish`'s `### Reviewers` lines (`reviewer_lines`)
 
@@ -59,6 +58,8 @@ class Persisted:
     degraded: str = ""
     comments: str = ""
     comments_missing: bool = False
+    next: str = ""  # the footer's next step (`task_next.review_answer`)
+    warning: str = ""  # why there is no next step; the review is persisted all the same
 
 
 def owner_of(request: Persist) -> Path:
@@ -160,13 +161,17 @@ def persist_review(request: Persist) -> Persisted:
     head = reviewed_head(request.head, request.mode, request.root)
     coverage_section, coverage_gap = strict_gates(request.review_dir, request.mode, request.personas, owner, findings)
     check_strict(emitted)
+    try:  # a gap in the table must not lose a finished review
+        step, warning = review_answer(request.review_dir, request.mode, word).next, ""
+    except (OSError, ValueError, ToolError) as error:
+        step, warning = "", f"no next step: {error}"
     generated = [
         Section("", assessment_section(assessments)),
         Section("", trail.section),
         Section("", coverage_section),
         Section("### Coverage", f"- {coverage_gap}\n" if coverage_gap else ""),
         Section("### Files reviewed", "".join(f"- `{name}`\n" for name in request.files)),
-        Section("", footer(word, head, request.mode, request.next, status_head(read_status(owner / "SPEC.md")))),
+        Section("", footer(word, head, step or warning)),
     ]
     body = with_banner(body, trail.degraded) if trail.degraded else body
     tidy = [Section(part.heading, part.body.strip("\n") + "\n" if part.body.strip() else "") for part in generated]
@@ -190,6 +195,8 @@ def persist_review(request: Persist) -> Persisted:
         trail.degraded,
         str(drafted or ""),
         request.mode == Mode.PR and not drafted,
+        step,
+        warning,
     )
 
 

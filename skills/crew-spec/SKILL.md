@@ -156,4 +156,4 @@ refuses to start. Report the recorded status, then stop.
 Save to `$TASK_DIR/SPEC.md`. Report back with a summary and any open questions. **Stop here**: do
 not proceed to implementation.
 
-> Next: run `crew implement` to continue.
+> Next: <the `next` of `crew_next_step(root, task_dir=TASK_DIR, stage="spec")`>

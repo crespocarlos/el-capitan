@@ -216,6 +216,21 @@ def test_no_task_ships_the_checkout_named_by_root(tmp: Path) -> None:
     assert refused.returncode == 2 and "pass root" in refused.stderr, "the cwd is never the checkout"
     result = ship(tmp, env, f"--root={tree}", cwd=ROOT)
     assert result.returncode == 0 and "pr create" in calls(tmp) and PR in result.stdout, result
+    assert "none: the build is done; the draft PR is open" in result.stdout, "`crew open pr` is fire and forget"
+
+
+def test_a_next_step_lookup_failure_after_the_pr_opened_is_a_warning(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The PR is open and the task DONE: a gap in the next-step table must not fail the ship."""
+    task, _, env = world(tmp, "true")
+
+    def gap(*_: object) -> object:
+        raise ValueError("no next step defined for build.open-pr.opened")
+
+    monkeypatch.setattr(task_ship, "task_answer", gap)
+    result = ship(tmp, env, "--json", str(task))
+    data = json.loads(result.stdout)["data"]
+    assert result.returncode == 0 and status(task) == "DONE", result
+    assert data["next"] == "" and data["warning"] == "no next step: no next step defined for build.open-pr.opened", data
 
 
 def test_the_review_gate_reads_the_task_worktree_not_the_cwd(tmp: Path) -> None:

@@ -77,7 +77,8 @@ another. A read-only agent is granted `crew` only.
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
-- **Reads:** `task-context`, `task-list`, `repo-facts`, `pr-read`, `mem-recall`, `guidance`. **Moves:**
+- **Reads:** `task-context`, `task-list`, `repo-facts`, `pr-read`, `mem-recall`, `guidance`, `next-step` (the
+  step the stage tools' `next` names, for a stage that ends in no tool). **Moves:**
   `review-prepare`, `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only move),
   `task-log`, `task-prepare`, `task-lock`, `task-ship`, `review-dispatch`, `review-finish`,
   `review-record-outcome`, `mem-write`. Each verb's contract is its function's docstring.

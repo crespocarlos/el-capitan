@@ -89,14 +89,14 @@ def reconcile_tasks(args: argparse.Namespace) -> int:
 
 
 def next_step_of(args: argparse.Namespace) -> int:
-    """The session-start hook's `{slug, status, next}` for one task, as JSON (`task_report.next_step`)."""
+    """The session-start hook's `{slug, status, next}` for one task, as JSON (`task_next.session_step`)."""
     import json
 
-    from crew.core.task.task_report import next_step
+    from crew.core.task.task_next import session_step
     from crew.core.task.task_state import load
 
     try:
-        print(json.dumps(next_step(load(Path(args.task_dir)))))
+        print(json.dumps(session_step(load(Path(args.task_dir)))))
     except (OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
