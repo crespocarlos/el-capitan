@@ -17,6 +17,18 @@ REVIEW_FILE = "REVIEW.md"  # a review's report, in its task and in its own revie
 # The one reader of a review's `Verdict:` word: `##` and bold allowed, any case. The word is the whole token after
 # it, so `pass-with-nits` is no code verdict.
 VERDICT_LINE = re.compile(r"^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?Verdict:(?:\*\*)?[ \t]*([\w-]*)", re.M | re.I)
+TYPED_LAYERS = ("Unit", "Integration", "E2E", "Validation")
+TYPED_COMMAND = re.compile(
+    r"^\s*-\s*\*\*Command\*\*:\s*(.+)$|^\s*\*\*Command\*\*:\s*(.+)$|^\s*-\s*Command:\s*(.+)$"
+    r"|^\s*Command:\s*(.+)$",
+    re.M | re.IGNORECASE,
+)
+STATUS = re.compile(r"^(## Status[ \t]*\r?\n)([^\n#][^\n]*?)[ \t]*$", re.M)
+STATES = ("DRAFTING", "APPROVED", "IMPLEMENTING", "ON-HOLD", "DONE")
+# A user-only side state from the orchestrator rules: it is not a transition, but it is a value the
+# store legitimately holds, so a rewrite reports it rather than rejecting the task outright.
+SIDE_STATES = ("ABANDONED",)
+ACCEPTED = STATES + SIDE_STATES
 
 
 def verdict_word(text: str) -> str | None:
@@ -73,14 +85,6 @@ def reviewed_at(review: Path | None) -> str:
     start = next((index for index in range(len(lines) - 1, -1, -1) if lines[index].startswith("> Next:")), max(len(lines) - 5, 0))
     matches = REVIEWED_AT.findall("\n".join(lines[start:]))
     return matches[-1] if matches else ""
-
-
-TYPED_LAYERS = ("Unit", "Integration", "E2E", "Validation")
-TYPED_COMMAND = re.compile(
-    r"^\s*-\s*\*\*Command\*\*:\s*(.+)$|^\s*\*\*Command\*\*:\s*(.+)$|^\s*-\s*Command:\s*(.+)$"
-    r"|^\s*Command:\s*(.+)$",
-    re.M | re.IGNORECASE,
-)
 
 
 def layer_block(block: str, layer: str) -> str | None:
@@ -150,14 +154,6 @@ def typed_tests_problem(spec_path: Path) -> str:
         return typed_tests_block_problem(Path(spec_path).read_text(encoding="utf-8"))
     except OSError as error:
         return f"validator could not run: {error}"
-
-
-STATUS = re.compile(r"^(## Status[ \t]*\r?\n)([^\n#][^\n]*?)[ \t]*$", re.M)
-STATES = ("DRAFTING", "APPROVED", "IMPLEMENTING", "ON-HOLD", "DONE")
-# A user-only side state from the orchestrator rules: it is not a transition, but it is a value the
-# store legitimately holds, so a rewrite reports it rather than rejecting the task outright.
-SIDE_STATES = ("ABANDONED",)
-ACCEPTED = STATES + SIDE_STATES
 
 
 class StatusError(ValueError):

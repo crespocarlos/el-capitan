@@ -22,6 +22,11 @@ MAX_LINE_CHARS = 5000
 # Minified or machine-written content: a line this long, or this many characters per changed line on average.
 GENERATED_LINE_CHARS = 2000
 GENERATED_CHARS_PER_LINE = 400
+HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
+QUOTED = r'"((?:[^"\\]|\\.)*)"'
+QUOTED_HEADER = re.compile(rf"^diff --git (?:{QUOTED}|(\S+)) (?:{QUOTED}|(\S+))$")
+PLAIN_HEADER = re.compile(r"^diff --git a/(.*) b/(.*)$")
+C_ESCAPES = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, '"': 34, "\\": 92}
 
 
 def new_file(path: str, old_path: str) -> dict:
@@ -63,13 +68,6 @@ def apply_limits(files: list[dict], hunks: list[dict]) -> None:
                 if len(line["s"]) > MAX_LINE_CHARS:
                     line["cut"] = len(line["s"])
                     line["s"] = line["s"][:MAX_LINE_CHARS]
-
-
-HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
-QUOTED = r'"((?:[^"\\]|\\.)*)"'
-QUOTED_HEADER = re.compile(rf"^diff --git (?:{QUOTED}|(\S+)) (?:{QUOTED}|(\S+))$")
-PLAIN_HEADER = re.compile(r"^diff --git a/(.*) b/(.*)$")
-C_ESCAPES = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, '"': 34, "\\": 92}
 
 
 def unquote(token: str) -> str:

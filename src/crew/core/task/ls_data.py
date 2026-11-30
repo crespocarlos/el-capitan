@@ -31,6 +31,9 @@ from crew.lib.github import add_read_parser, gh, read_argv
 from crew.lib.markdown import blank_fences, fenced_blocks
 
 LINE = re.compile(r"^landing_bases:[ \t]*(.*)$", re.M)
+DEFAULT_INTERVAL = 3.0
+CLEAR = "\033[2J\033[H"
+STALE_DAYS = 14
 
 
 def parse(text: str) -> list[str]:
@@ -268,8 +271,6 @@ def landed_lines(
     return lines
 
 
-DEFAULT_INTERVAL = 3.0
-CLEAR = "\033[2J\033[H"
 LandedReader = Callable[["list[tuple[str, Path]]"], "list[str]"]
 
 
@@ -293,9 +294,6 @@ def load_rows(tasks_dir: Path) -> list[TaskState]:
         except (OSError, ValueError, AttributeError) as error:
             print(f"warning: skipping {task.name}: {error}", file=sys.stderr)
     return rows
-
-
-STALE_DAYS = 14
 
 
 def configured_scope() -> str:

@@ -16,6 +16,7 @@ from pathlib import Path
 from crew.core.review.review_vocabulary import Mode
 
 REVIEWS = Path(".agent") / "reviews"  # under HOME: the review directories outside a task
+MANIFEST_FILE = "manifest.json"
 
 
 def _try(base: Path) -> Path | None:
@@ -81,9 +82,6 @@ def claim(path: Path, mode: str, repo: str | None, task_dir: str | None) -> None
     }
     (path / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     record_task_review(task_dir, path, mode)
-
-
-MANIFEST_FILE = "manifest.json"
 
 
 def blob_id(path: Path) -> str | None:
