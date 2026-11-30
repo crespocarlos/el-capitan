@@ -3,7 +3,7 @@
 `collect` is the `guidance` verb's record: per directory from the root to a target, `AGENTS.md`, else `CLAUDE.md`,
 each file once. `narrow` fills one byte cap per kind (`KINDS`) with sections: those naming the agent's paths first,
 then by the kind's topics, nearest file first; the note names every section the cap dropped or cut. `memory_context`
-is the ranked recall's text, or `(None, reason)` when the store is unavailable.
+is the ranked recall, or `(None, reason)`; `skills_section` the bodies of the `PATH_SKILLS` a run's paths match.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from crew.lib.markdown import Section, headed, render_joined, render_round_trip, sections
+from crew.lib.markdown import Section, headed, render_joined, render_round_trip, sections, skill_body
 
 # A topic is a set of heading words, matched at a word start and case-insensitively.
 TOPICS = {
@@ -39,6 +39,10 @@ KINDS: dict[str, tuple[tuple[str, ...], int]] = {
 # These kinds rank the prompt-authoring rules second when a path they work on is a prompt file.
 PROMPT_PROMOTED = ("builder", "explorer", "resolver")
 PROMPT_PATH = re.compile(r"(^|/)(\.cursor|\.claude|rules|agents|skills|prompts?)/.*\.mdc?$|prompt")
+# The skills a run carries by the paths it touches, the one owner of that mapping: a builder prompt by its tasks'
+# paths, the code-quality package by its diff's files.
+PATH_SKILLS: dict[str, re.Pattern[str]] = {"typescript": re.compile(r"\.tsx?$"), "prompt-authoring": PROMPT_PATH}
+SKILLS_HEADING = "## Skills for this run"
 MIN_CUT = 200  # bytes: below this, a section that does not fit is dropped rather than cut to a stub
 RECOVERY = "Read that file for a dropped section you need."
 DIRECTORY = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+)")  # a path written with a trailing slash: `db/migrations/`
@@ -249,3 +253,22 @@ def render(kind: str, files: dict[str, str], paths: list[str] | None = None, sai
     narrowed, told = narrow(kind, files, paths, said)
     body = render_joined([Section(from_heading(path), f"{text}\n\n") for path, text in narrowed.items() if text], "")
     return f'<guidance kind="{kind}" cap="{KINDS[kind][1]}">\n' + (f"{told}\n\n" if told else "") + body + "</guidance>\n", told
+
+
+def skill_file(name: str) -> Path:
+    """A skill's `SKILL.md`: the checkout's when run from it, else the installed neutral home's (`~/.agent/skills`)."""
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "skills" / name / "SKILL.md"
+        if candidate.is_file():
+            return candidate
+    return Path.home() / ".agent" / "skills" / name / "SKILL.md"
+
+
+def path_skills(paths: list[str], names: tuple[str, ...] = tuple(PATH_SKILLS)) -> list[str]:
+    """The skills among `names` whose `PATH_SKILLS` pattern matches one of `paths`, in table order."""
+    return [name for name in names if any(PATH_SKILLS[name].search(path) for path in paths)]
+
+
+def skills_section(paths: list[str], names: tuple[str, ...] = tuple(PATH_SKILLS)) -> str:
+    """The body of each skill `path_skills` picks, its frontmatter dropped; "" when none matches."""
+    return "\n\n".join(skill_body(skill_file(name)) for name in path_skills(paths, names))

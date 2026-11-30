@@ -13,6 +13,8 @@ from functools import cache, lru_cache
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from jinja2 import Environment
     from markdown_it import MarkdownIt
     from markdown_it.token import Token
@@ -212,6 +214,11 @@ def after_frontmatter(text: str) -> str:
     """The text after its frontmatter block; the whole text when it has none."""
     found = FRONTMATTER.match(text)
     return text[found.end() :] if found else text
+
+
+def skill_body(path: Path) -> str:
+    """A skill file's text after its frontmatter, stripped: what a preload or an appended skill carries."""
+    return after_frontmatter(path.read_text(encoding="utf-8")).strip()
 
 
 def with_frontmatter(block: str, body: str) -> str:

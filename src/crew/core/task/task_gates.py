@@ -19,8 +19,8 @@ from crew.core.task.spec_meta import SpecMetaError, spec_meta, tests_problem, wi
 from crew.core.task.task_lock import LOCK_STALE_SECONDS, read_locks, worker_tree
 from crew.core.task.task_progress import GITHUB_PR_URL, append_entry, append_pr
 from crew.core.task.task_prs import pr_state
+from crew.core.task.task_review import BranchReview, checked_review, done_problems, review_location
 from crew.core.task.task_state import (
-    PREDICATES,
     TaskState,
     head,
     load,
@@ -34,12 +34,12 @@ from crew.core.task.task_state import (
     unresolved,
     write_status,
 )
-from crew.core.task.task_status import ACCEPTED, review_file, reviewed_at, title_line, title_slug
+from crew.core.task.task_status import ACCEPTED, title_line, title_slug
 from crew.core.task.task_worktrees import default_names
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import Code, ToolError
 from crew.lib.files import atomic_write
-from crew.lib.git import GitError, current_branch, head_sha, is_ancestor, remote_url, slug_from_url, toplevel
+from crew.lib.git import GitError, current_branch, remote_url, slug_from_url, toplevel
 
 CLOSABLE = (TaskStatus.DRAFTING, TaskStatus.APPROVED, TaskStatus.IMPLEMENTING, TaskStatus.ON_HOLD)  # the states `mark-done --force` closes; not ABANDONED
 
@@ -303,55 +303,6 @@ def mark_implementing(task_dir: str | Path, branch: str, root: Path) -> str:
     return written(set_status(r, TaskStatus.IMPLEMENTING, "APPROVED → IMPLEMENTING"), r, TaskStatus.IMPLEMENTING)
 
 
-def review_location(task: Path) -> str:
-    """A one-line statement of which file the verdict and the reviewed commit came from.
-
-    The gate prints it, so a refusal or an acceptance is auditable: a review found under a temp
-    directory and one found beside the spec are both legitimate, and the difference matters when a
-    later reader asks why a task closed.
-    """
-    review = review_file(task)
-    if review is None:
-        return "no review found (neither REVIEW.md nor the recorded review directory)"
-    if review.parent == task:
-        return f"review read from {review}"
-    return f"review read from {review} (recorded in {task / 'run.json'})"
-
-
-def ancestry_problem(reviewed_at: str, root: Path) -> str | None:
-    """Why the reviewed commit does not cover the HEAD of `root`, or None when it is an ancestor.
-
-    The commit after `crew review` puts HEAD one or more commits ahead of the reviewed tree. An unrelated or
-    unresolvable SHA must fail rather than silently satisfy the gate: a git error here is reported as
-    unverifiable, never as approval.
-    """
-    try:
-        if is_ancestor(root, reviewed_at, "HEAD"):
-            return None
-        current = head_sha(root)
-        return f"review was of {reviewed_at[:12]}, which is not an ancestor of HEAD {current[:12]}; re-run crew review"
-    except GitError:
-        return f"cannot verify that review {reviewed_at[:12]} covers the HEAD of {root}; pass root (the implementation checkout)"
-
-
-def done_problems(r: TaskState, root: Path | None) -> list[str]:
-    """Every reason this spec may not close out yet: unchecked criteria, then a review that does not cover the
-    HEAD of `root` (None: no checkout known, so a recorded review cannot be checked)."""
-    problems = []
-    if not (PREDICATES["all_checked"](r, None) and PREDICATES["has_checkboxes"](r, None)):
-        problems.append(f"{r.open} unchecked criteria/tasks" if r.open else "no checked criteria")
-    review = review_file(r.task)
-    commit = reviewed_at(review)
-    if commit:
-        problem = ancestry_problem(commit, root) if root is not None else "no checkout to check the review against: pass root (the implementation checkout)"
-        if problem:
-            problems.append(problem)
-    elif review is not None:
-        # Legacy reviews carry no identity; flag rather than block so old tasks still close.
-        print(f'warning: {review} has no "Reviewed at:" commit; cannot confirm it covers HEAD', file=sys.stderr)
-    return problems
-
-
 def record_pr(r: TaskState, pr_url: str) -> str:
     """Append a valid PR URL to the task's PR list: `recorded PR: <url>`; a URL already there or a note adds nothing."""
     if not GITHUB_PR_URL.fullmatch(pr_url) or pr_url in r.prs:
@@ -364,10 +315,10 @@ def record_pr(r: TaskState, pr_url: str) -> str:
     return f"recorded PR: {pr_url}"
 
 
-def mark_done(task_dir: str | Path, pr_url: str, force: bool = False, root: Path | None = None) -> str:
+def mark_done(task_dir: str | Path, pr_url: str, force: bool = False, root: Path | None = None, review: BranchReview | None = None) -> str:
     """IMPLEMENTING to DONE with the PR that was opened; with `--force`, DRAFTING, APPROVED, IMPLEMENTING or ON-HOLD
     to DONE, a free-text note logged as `closed: <note>`. A DONE task only gains the PR in its list. The review
-    must cover the HEAD of `root` (default: the task's recorded worktree)."""
+    (`checked_review`, unless the caller chose it) must cover the HEAD of `root` (default: the task's recorded worktree)."""
     r = load_task(task_dir)
     pr_url = pr_url.strip()
     is_pr = bool(GITHUB_PR_URL.fullmatch(pr_url))
@@ -383,9 +334,11 @@ def mark_done(task_dir: str | Path, pr_url: str, force: bool = False, root: Path
         refuse(f"{name(r)} is {state}, not IMPLEMENTING; nothing written{' (--force closes it)' if state in CLOSABLE else ''}")
     if is_pr and state in (TaskStatus.DRAFTING, TaskStatus.APPROVED):
         refuse(f"{name(r)} is {state}: a PR needs an approved spec; nothing written (approve the spec first with mark-approved, or close it with a note)")
-    problems = done_problems(r, root or recorded_worktree(r))
+    tree = root or recorded_worktree(r)
+    review = review or checked_review(r.task, tree)
+    problems = done_problems(r, tree, review)
     if problems and not force:
-        said = (f"{name(r)}: {'; '.join(problems)}; status not changed (--force overrides)", record_pr(r, pr_url), f"note: {review_location(r.task)}")
+        said = (f"{name(r)}: {'; '.join(problems)}; status not changed (--force overrides)", record_pr(r, pr_url), f"note: {review_location(r.task, review)}")
         refuse("\n".join(filter(None, said)))
     reason = f"PR opened: {pr_url}" if is_pr else f"closed: {note}"
-    return written(set_status(r, TaskStatus.DONE, f"{state} → DONE ({reason})"), r, TaskStatus.DONE, f"done: {review_location(r.task)}")
+    return written(set_status(r, TaskStatus.DONE, f"{state} → DONE ({reason})"), r, TaskStatus.DONE, f"done: {review_location(r.task, review)}")

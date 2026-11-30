@@ -1,8 +1,11 @@
 ## Finding things in the codebase
 
-Look up code and product facts as the `crew-lookups` skill says. Your package appends it after this
-contract, so following it costs no read. When it sends you
+Look up code and product facts as the preloaded `crew-lookups` skill says. When it sends you
 to text search, put `code search unreachable: used text search` on its own line at the top of your reply.
+Call `crew_mem_recall` for what your persona file names only on a path or question `# Repo memory`
+does not cover, and `crew_guidance` for a file whose guidance the package omits; `## Prior outcomes`
+carries its own rule. These are not checkout reads, so a PR package's "Read only this package and
+the PR head's files" rule does not bar them.
 
 **Look beyond the package, briefly.** A package shows the change, not what depends on it, and an
 explorer section reaches only some packages. Spend at least one call, and at most a third of your

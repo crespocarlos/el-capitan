@@ -12,6 +12,7 @@ import os
 import re
 from pathlib import Path
 
+from crew.core.memory.memory_paths import task_remotes
 from crew.core.task.task_gc import shown as tilde
 from crew.harness import claude_code, cursor, mcp_roles
 from crew.harness.adapters import OWNER_ONLY, REVISION_ENV, names_in, read_object
@@ -73,7 +74,7 @@ def check_role_servers(home: Path, wanted: dict[str, list[str]] | None, cwd: Pat
 
 def crew_remotes(home: Path) -> set[str]:
     """The repository key (`repo_key`) of every task's `repo_remote_url` under ~/.agent/tasks."""
-    return {repo_key(url) for path in (home / ".agent" / "tasks").glob("*/.task-id") if isinstance(url := read_object(path).get("repo_remote_url"), str)}
+    return {repo_key(url) for url in task_remotes(home).values()}
 
 
 def repo_key(url: str) -> str:

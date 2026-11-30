@@ -288,6 +288,7 @@ def test_the_live_run_is_isolated_records_scores_and_skips_what_it_has(tmp: Path
         assert flag in sent, flag
     agents = json.loads(sent[sent.index("--agents") + 1])
     assert agents["reviewer-architecture"]["tools"] == ["Read", "Grep", "Glob"]
+    assert "# Lookups\n" in agents["reviewer-architecture"]["prompt"], "skills are off, so the persona carries its preloads"
     prompt = (tmp / "log" / "prompt.txt").read_text().replace(live.NO_LOOKUPS.strip(), "")
     assert live.NO_LOOKUPS.strip() in (tmp / "log" / "prompt.txt").read_text(), "the persona is told what it lacks"
     assert "code index" not in prompt and "mcp__" not in prompt and "+++ b/install.sh" in prompt

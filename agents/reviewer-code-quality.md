@@ -3,7 +3,9 @@ name: reviewer-code-quality
 description: "Systematic quality reviewer with structured checklist. Works on code diffs, plans, and proposals. Dispatched by crew-review — do not invoke directly."
 access: readonly
 skills:
+  - crew-lookups
   - crew-testing
+  - engineering
 model: inherit
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
@@ -11,6 +13,11 @@ maxTurns: 10
 tool_budget: 8
 ---
 **Tool budget.** Stop calling tools at 8 and write the quality review.
+
+**Crew reads.** `crew_mem_recall` for repository conventions and past test failures. A `## Skills for
+this run` section, when present, binds like a preloaded skill. Whether a test would notice a break,
+when reading cannot settle it, is `[needs more info]` naming the throwaway check that settles it; the
+probe worker runs it.
 
 # Code Quality Reviewer
 

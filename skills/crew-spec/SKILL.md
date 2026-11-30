@@ -90,6 +90,12 @@ If `$TASK_DIR/SPEC.md` already exists (any status, including DRAFTING), output: 
 status [STATUS]. Overwrite and reset to DRAFTING? (yes/no)" If no → stop, do not write. If yes →
 write the new spec with `status: DRAFTING`.
 
+The explorer prompt's `## Recalled patterns` is the spec's memory (the critics receive the same
+set). Call `crew_mem_recall(root, mode="plan", query, paths)` only for a module or path the explorer
+named that it does not cover. A recalled decision or failure-shield is a constraint: the draft
+honours it or overturns it with a `Decisions` line citing `[mem:<id>]`; cite each id it relies on.
+Design by the `engineering` skill's practices.
+
 Draft `$TASK_DIR/SPEC.md` from the `spec-writing` skill's template following its Step 3, then run its
 Step 4 self-check before dispatching critics. Set the frontmatter's `branch:` to a conventional branch
 name derived from the type and goal (`<type>/<goal>`, e.g. `fix/<goal>` for a bug), under 50

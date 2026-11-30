@@ -42,6 +42,7 @@ normal. For any other base, print exactly this one line and ask once:
 only PRs that exist (look them up); with none, omit the clause. An autonomous run stops with that
 line at the top of the final message and opens nothing, after
 `crew_task_transition(move="block", task_dir=TASK_DIR, reason="<reason>")`. With an `upstream` remote,
+<!-- crew-lint: allow-shell-read: no crew_* verb checks a branch on a remote -->
 a non-default base must exist there: check with `gh api "repos/$TARGET_REPO/branches/$BASE" --silent`;
 if it does not, the PR cannot target upstream. Say so, and switch to `origin` only after the user
 confirms.
@@ -105,10 +106,10 @@ may stay open. The last phase ships without it.
   is a new commit, never an amend), call it again: it re-checks the finished steps and resumes, and
   a merge already in HEAD is not repeated.
 - **A `refused` error** means nothing ran: the task is not `IMPLEMENTING`, its worktree is missing, on
-  another branch or of another repository, `root` is not that worktree, `mark-done` would refuse it,
-  or `BASE` or `TARGET_REPO` differ from ship's own resolution (the spec's `base:`, else the default
-  branch of the remote whose repository is `TARGET_REPO`). Report the error; do not retry with other
-  values unless the user approves them.
+  another branch or repository, `root` is not that worktree, no finished review fits it
+  (re-run crew review), `mark-done` would refuse it, or `BASE` or `TARGET_REPO` differ from
+  ship's own resolution (the spec's `base:`, else the default branch of the remote whose repository
+  is `TARGET_REPO`). Report the error; do not retry with other values unless the user approves them.
 
 PRs are always opened as drafts; the user marks them ready. Do not publish review comments, inline
 findings, or review summaries before `ship` has pushed.

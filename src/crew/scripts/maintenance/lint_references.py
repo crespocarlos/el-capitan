@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from crew.lib.markdown import fence_lines, fences, frontmatter, lines_of
+from crew.lib.markdown import fence_lines, fences, frontmatter, frontmatter_text, lines_of
 from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, line_no, rel
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
@@ -21,6 +21,8 @@ INSTALLED = re.compile(r"~/.agent/bin/([\w.-]+)")
 RULE_FILE = re.compile(r"([\w-]+\.mdc)")
 AGENT_REF = re.compile(r"(?:subagent_type:\s*|@)([\w-]+)")
 ROUTING_ROW = re.compile(r"\|\s*`crew ")
+SKILL_NAMED = re.compile(r"`([a-z][\w-]*)`\s+skill\b")
+TOOLS_KEY = re.compile(r"^tools:(.*)$", re.MULTILINE)  # an agent frontmatter's `tools:` line and its value
 # A prompt asks a command for repo facts instead of running git: a failing `git rev-parse` prints
 # nothing and the prompt then acts on an empty variable. Mutations and diff reads stay raw.
 # `hooks/` is exempt as a tree: a hook is not a prompt, it inspects the exact tree the tool
@@ -161,6 +163,32 @@ def lint_git_facts(name: str, text: str) -> Findings:
         (name, line_no(text, match.start()), "git-fact-in-prompt", "ask crew_repo_facts (or crew_task_worktree for worktrees) instead of running git")
         for match in GIT_FACT.finditer(text)
     ]
+
+
+def lint_agent_skills(root: Path) -> Findings:
+    """An agent preloads every skill its text names as `` `<name>` skill ``, and a `worker` agent has no `tools:` line.
+
+    A command skill (its description carries a `'crew ...'` trigger) is exempt: an agent names the command that
+    dispatches it, it does not run one. A worker inherits the session's tools; any `tools:` line narrows them.
+    """
+    commands, known = set(), set()
+    for path in (root / SKILLS).glob("*/SKILL.md"):
+        known.add(path.parent.name)
+        if "'crew " in str((frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0] or {}).get("description", "")):
+            commands.add(path.parent.name)
+    findings: Findings = []
+    for path in sorted((root / AGENTS).glob("*.md")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        fields, name = frontmatter(text)[0] or {}, rel(root, path)
+        preloads = set(fields.get("skills") or [])
+        for match in SKILL_NAMED.finditer(text):
+            skill = match.group(1)
+            if skill in known and skill not in commands and skill not in preloads:
+                findings.append((name, line_no(text, match.start()), "agent-skill-not-preloaded", f"add {skill} to skills:, or stop naming it"))
+        block = frontmatter_text(text)[0] or ""
+        if fields.get("access") == "worker" and (tools := TOOLS_KEY.search(block)):
+            findings.append((name, line_no(block, tools.start()) + 1, "worker-tools-line", "drop the tools: line: a worker inherits the session's tools"))
+    return findings
 
 
 def handoff_files(root: Path) -> list[Path]:
