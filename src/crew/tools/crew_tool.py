@@ -8,6 +8,7 @@ failure, 2 a bad invocation or missing infrastructure, 3 a duplicate memory unit
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import importlib
 import json
@@ -23,10 +24,13 @@ from crew.lib.cli import Parser, ToolError, failed, ok, text
 
 
 class Access(StrEnum):
-    """The MCP split (`crew-mcp.py`): a read-only agent is granted `crew`, never `crew-ops`."""
+    """The MCP split (`crew-mcp.py`): a read-only agent is granted `crew`, never `crew-ops`, which serves the other two.
+    A routine move is in the Claude Code allowlist; a gated one (`harness.adapters.OWNER_ONLY`) asks the owner each call.
+    """
 
     READ = "read"
-    OPS = "ops"
+    ROUTINE = "routine"
+    GATED = "gated"
 
 
 VERBS: dict[str, tuple[str, Access]] = {
@@ -40,31 +44,31 @@ VERBS: dict[str, tuple[str, Access]] = {
     "review-outcomes": ("crew.core.review.review_report:review_outcomes", Access.READ),
     "review-rounds": ("crew.core.review.review_close:review_rounds", Access.READ),
     "next-step": ("crew.core.task.task_next:next_step", Access.READ),
-    "review-prepare": ("crew.core.review.review_prepare:review_prepare", Access.OPS),
-    "task-transition": ("crew.core.task.api:task_transition", Access.OPS),
-    "task-log": ("crew.core.task.api:task_log", Access.OPS),
-    "task-prepare": ("crew.core.task.api:task_prepare", Access.OPS),
-    "task-lock": ("crew.core.task.api:task_lock", Access.OPS),
-    "task-ship": ("crew.core.task.api:task_ship", Access.OPS),
-    "task-verify": ("crew.core.task.task_verify:task_verify", Access.OPS),
-    "task-report": ("crew.core.task.task_builder_report:task_report", Access.OPS),
-    "task-worktree": ("crew.core.task.task_worktree_cli:task_worktree", Access.OPS),
-    "spec-agents": ("crew.core.task.task_prepare_spec:spec_agents", Access.OPS),
-    "review-dispatch": ("crew.core.review.review_flow:review_dispatch", Access.OPS),
-    "review-finish": ("crew.core.review.review_flow:review_finish", Access.OPS),
-    "review-record-outcome": ("crew.core.review.review_report:review_record_outcome", Access.OPS),
-    "review-comments": ("crew.core.review.review_pr_plan:review_comments", Access.OPS),
-    "pr-thread": ("crew.core.review.review_pr_plan:pr_thread", Access.OPS),
-    "review-close": ("crew.core.review.review_close:review_close", Access.OPS),
-    "mem-write": ("crew.core.memory.memory_add:mem_write", Access.OPS),
-    "mem-journal": ("crew.core.memory.memory_journal:mem_journal", Access.OPS),
-    "mem-inbox": ("crew.core.memory.memory_inbox:mem_inbox", Access.OPS),
-    "mem-cite": ("crew.core.memory.memory_add:mem_cite", Access.OPS),
-    "mem-consolidate": ("crew.core.memory.memory_maintenance:mem_consolidate", Access.OPS),
-    "mem-rescope": ("crew.core.memory.memory_add:mem_rescope", Access.OPS),
+    "review-prepare": ("crew.core.review.review_prepare:review_prepare", Access.ROUTINE),
+    "task-transition": ("crew.core.task.api:task_transition", Access.ROUTINE),
+    "task-log": ("crew.core.task.api:task_log", Access.ROUTINE),
+    "task-prepare": ("crew.core.task.api:task_prepare", Access.ROUTINE),
+    "task-lock": ("crew.core.task.api:task_lock", Access.ROUTINE),
+    "task-ship": ("crew.core.task.api:task_ship", Access.GATED),
+    "task-verify": ("crew.core.task.task_verify:task_verify", Access.ROUTINE),
+    "task-report": ("crew.core.task.task_builder_report:task_report", Access.ROUTINE),
+    "task-worktree": ("crew.core.task.task_worktree_cli:task_worktree", Access.ROUTINE),
+    "spec-agents": ("crew.core.task.task_prepare_spec:spec_agents", Access.ROUTINE),
+    "review-dispatch": ("crew.core.review.review_flow:review_dispatch", Access.ROUTINE),
+    "review-finish": ("crew.core.review.review_flow:review_finish", Access.ROUTINE),
+    "review-record-outcome": ("crew.core.review.review_report:review_record_outcome", Access.ROUTINE),
+    "review-comments": ("crew.core.review.review_pr_plan:review_comments", Access.ROUTINE),
+    "pr-thread": ("crew.core.review.review_pr_plan:pr_thread", Access.GATED),
+    "review-close": ("crew.core.review.review_close:review_close", Access.GATED),
+    "mem-write": ("crew.core.memory.memory_add:mem_write", Access.ROUTINE),
+    "mem-journal": ("crew.core.memory.memory_journal:mem_journal", Access.ROUTINE),
+    "mem-inbox": ("crew.core.memory.memory_inbox:mem_inbox", Access.ROUTINE),
+    "mem-cite": ("crew.core.memory.memory_add:mem_cite", Access.ROUTINE),
+    "mem-consolidate": ("crew.core.memory.memory_maintenance:mem_consolidate", Access.GATED),
+    "mem-rescope": ("crew.core.memory.memory_add:mem_rescope", Access.GATED),
 }
 READ = tuple(verb for verb, (_, access) in VERBS.items() if access == Access.READ)
-OPS = tuple(verb for verb, (_, access) in VERBS.items() if access == Access.OPS)
+OPS = tuple(verb for verb, (_, access) in VERBS.items() if access != Access.READ)
 ARG = re.compile(r"^\s+(\w+): (.+)$", re.M)
 REQUIRED = object()  # a parameter with no default: a required option
 CALL = "--call"  # the MCP server's child: one JSON request on stdin, one envelope on stdout
@@ -98,8 +102,8 @@ def add_arguments(parser: Parser, verb: typing.Callable[..., object]) -> None:
             options["choices"] = [choice for choice in typing.get_args(kind) if choice]
         elif isinstance(kind, type) and issubclass(kind, StrEnum):  # a closed set: its values, so a bad one names them
             options["choices"] = [member.value for member in kind]
-        elif kind is bool:
-            options["action"] = "store_true"
+        elif kind is bool:  # a default of True is turned off with `--no-<name>`
+            options["action"] = argparse.BooleanOptionalAction if default is True else "store_true"
         elif typing.get_origin(kind) is list:
             options["nargs"] = "*" if default is not REQUIRED else "+"
             options.update({} if typing.get_args(kind)[0] is str else {"type": json.loads})  # a record: one JSON object each

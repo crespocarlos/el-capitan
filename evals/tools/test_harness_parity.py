@@ -35,7 +35,7 @@ import pytest
 from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, READS, SAYS, SECRET, SILENT, STATUS_SPEC, TESTS_SPEC
 from task_fixture import record_status, register_hooks, spec_doc
 
-from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install
+from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install, install_blocks
 from crew.lib.files import utc_stamp
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -753,7 +753,7 @@ def test_each_always_on_rule_is_delivered(tmp: Path) -> None:
     """Claude Code imports each always-on rule from a file its adapter renders; Cursor's session start carries the
     copy install writes (test_a_cursor_session_starts_with_the_always_on_rules); Codex declares its fallback."""
     on = adapters.always_on(ROOT)
-    blocks = (ROOT / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
+    blocks = install_blocks.global_rule_imports(ROOT)
     rendered = claude_code.render(ROOT, tmp)
     assert on and all(f"@~/.claude/el-capitan/{stem}.md" in blocks and f".claude/el-capitan/{stem}.md" in rendered for stem in on), on
     assert adapters.manifest("codex")["always_on"].get("fallback")

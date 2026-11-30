@@ -109,17 +109,19 @@ def mem_write(
     keywords: list[str] | None = None,
     paths: list[str] | None = None,
     evidence: list[str] | None = None,
-    draft: bool = False,
+    draft: bool = True,
     root: str = "",
 ) -> Written:
-    """Write one memory unit, or with `draft` an inbox draft; a duplicate candidate refuses (exit 3) and names the units it repeats.
+    """Write an inbox draft, or with `draft=False` (an add the owner approved) a durable unit.
+
+    A durable unit that duplicates a candidate is refused (exit 3), naming the units it repeats.
 
     Args:
         type: feedback, project, procedure, reference, failure-shield or observation
         scope: global, or the repository the unit is about (a placeholder such as `repo` is refused)
         title: one line naming the claim
         body: the unit's claim and its context
-        draft: write it to the inbox, where it waits for the owner's approval
+        draft: write it to the inbox, where it waits for the owner's approval; false only for an add the owner approved
         root: the checkout whose repository is a valid scope even before the store holds it
     """
     if type not in TYPES:

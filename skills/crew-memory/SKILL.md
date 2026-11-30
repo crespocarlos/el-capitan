@@ -10,8 +10,7 @@ Follow the [memory contract](references/contract.md). Every step is a `crew_*` t
 ## Add
 
 `crew memory add <text>`: validate the candidate against the write gate. For an approved candidate,
-call `crew_mem_write(type, scope, title, body, root)` with a typed scope and title and the claim as
-`body`. The scope is `global` or a repository's name; a placeholder such as `repo` is refused with the
+call `crew_mem_write(type, scope, title, body, root, draft=false)`, the claim as `body`. The scope is `global` or a repository's name; a placeholder such as `repo` is refused with the
 names it accepts. A `refused` duplicate names the duplicate ids: ask whether to supersede or skip. A
 `memory` error: print `warning: memory unavailable`.
 
