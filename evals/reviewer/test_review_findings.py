@@ -20,7 +20,7 @@ from crew.core.replies import write_expect
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_layers import check_coverage
 from crew.core.review.review_render import Saver, saved_persona, store_reply
-from crew.core.review.review_report import Persist, Persisted, disagreement, persist_review
+from crew.core.review.review_report import Persist, Persisted, assessed_verdict, persist_review
 from crew.core.review.review_vocabulary import Verdict
 
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_findings.py"
@@ -1073,15 +1073,19 @@ def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
         "- the verdict BLOCK and the lenses' assessments disagree: weigh both (Assessment of the change, below)"], review
 
 
-@pytest.mark.parametrize(("verdict", "word", "disagrees"), [
-    ("WARN", "request-changes", True), ("PASS", "request-changes", True), ("BLOCK", "approve", True),
-    ("WARN", "approve", False), ("BLOCK", "request-changes", False), ("BLOCK", "comment", False), ("BLOCK", "", False),
+@pytest.mark.parametrize(("verdict", "word", "held_at", "said"), [
+    ("WARN", "request-changes", "BLOCK", True), ("PASS", "request-changes", "BLOCK", True), ("", "request-changes", "BLOCK", True),
+    ("INCOMPLETE", "request-changes", "BLOCK", True), ("BLOCK", "approve", "BLOCK", True),
+    ("WARN", "approve", "WARN", False), ("BLOCK", "request-changes", "BLOCK", False), ("BLOCK", "comment", "BLOCK", False),
+    ("BLOCK", "", "BLOCK", False),
 ])
-def test_a_verdict_the_assessments_contradict_gets_the_disagreement_line(verdict: str, word: str, disagrees: bool) -> None:
-    """A lens asking for changes behind a PASS or WARN verdict, or an approval and no request behind a BLOCK, is said;
-    `word` "" is a review with no assessment."""
+def test_a_lens_requesting_changes_holds_the_verdict_at_block(verdict: str, word: str, held_at: str, said: bool) -> None:
+    """Any `request-changes` holds the verdict at BLOCK, whatever relabelling left of the findings, and says so (naming
+    no verdict when none was derived); an approval and no request behind a BLOCK is said; `word` "" is no assessment."""
     assessed = {"adversarial": (word, "why")} if word else {}
-    assert bool(disagreement({"assessed": assessed}, Verdict(verdict))) is disagrees
+    found, lines = assessed_verdict({"assessed": assessed}, Verdict(verdict) if verdict else "")
+    assert (found, bool(lines)) == (Verdict(held_at), said), lines
+    assert verdict or "not " not in "".join(lines), lines
 
 
 def test_two_groups_with_one_title_keep_their_own_originals(tmp: Path) -> None:

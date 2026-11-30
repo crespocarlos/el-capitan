@@ -59,7 +59,16 @@
       "human": "on your own PR run `crew review address`; on someone else's, paste the bodies from `comments.md` onto the PR; nothing was posted",
       "why": "the owner's PR is fixed through the review loop; findings on someone else's branch are posted by a person"
     },
-    "build.review.spec": [
+    "build.review-spec.block": {
+      "command": "crew review address",
+      "why": "a blocking finding, or a lens requesting changes, is resolved in the spec before it is implemented"
+    },
+    "build.review-spec.incomplete": {
+      "command": "crew review spec",
+      "why": "a lens that never answered has not judged the spec, so it is reviewed again before implementation"
+    },
+    "build.review-spec.warn": {"same_as": "build.review-spec.pass"},
+    "build.review-spec.pass": [
       {
         "human": "approve SPEC.md (Gate 1), then run `crew implement`; or run `crew review spec` again",
         "why": "a spec review revises the plan, and only the user can approve it"
@@ -139,7 +148,7 @@
       "command": "crew review close",
       "why": "a round of the owner's PR loop: the close commits, pushes and answers the PR, never `crew commit`"
     },
-    "build.address.spec": {"same_as": "build.review.spec"},
+    "build.address.spec": {"same_as": "build.review-spec.pass"},
     "build.address.idea": [
       {
         "human": "run `crew spec` on the revised idea, or `crew review idea` for a full multi-reviewer pass first",

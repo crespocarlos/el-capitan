@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from crew.core.review.review_consolidate import check_anchors
+from crew.core.review.review_consolidate import check_anchors, remap
 from crew.core.review.review_hunks import numbered
 from crew.core.review.review_parse import parse
 
@@ -67,3 +67,20 @@ def test_an_anchor_past_its_file_on_no_row_of_it_loses_its_line_and_keeps_its_la
     check_anchors(review, [finding], hunks, repo="", pr=True)
     assert (finding["label"], finding["disposition"]) == ("nit", "patch") and "line" not in finding and "line_end" not in finding
     assert finding["reason"].startswith("line dropped:")
+
+
+@pytest.mark.parametrize(
+    ("head", "excerpt"),
+    [("a\nb\nc\nd\n", "b\nc\nd"), (None, "pasted"), ("", None)],
+    ids=["fetched-head", "no-head", "head-lacks-the-file"],
+)
+def test_a_moved_anchor_rereads_its_excerpt_only_from_a_fetched_head(tmp: Path, head: str | None, excerpt: str | None) -> None:
+    """A remapped anchor takes the fetched head's lines around its new line; with no head fetched, the excerpt the
+    reply pasted stays; a fetched head lacking the file keeps none, so the finding is relabelled."""
+    if head is not None:
+        (tmp / "head" / "files").mkdir(parents=True)
+    if head:
+        (tmp / "head" / "files" / "a.py").write_text(head, encoding="utf-8")
+    finding = {"file": "a.py", "line": 9, "evidence": "a.py:9@abc1234", "excerpt": "pasted"}
+    remap(tmp, finding, 9, 3, [None] * 8 + [("a.py", 3, "c")])
+    assert (finding["line"], finding["evidence"], finding.get("excerpt")) == (3, "a.py:3@abc1234", excerpt)

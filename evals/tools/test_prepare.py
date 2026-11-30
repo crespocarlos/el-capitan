@@ -293,6 +293,42 @@ def test_a_record_the_gate_refuses_is_mended_and_kept(tmp: Path, change: dict, l
     assert f"{shown}{refusal}" in Path(render_report(tmp, "self").path).read_text(), "the report shows why the record was changed"
 
 
+@pytest.mark.parametrize(
+    ("excerpt", "where", "label"),
+    [
+        ("B = 1\nC = 2", "", "blocking"),
+        ("", "", "needs more info"),
+        ("B = 1\nC = 2", "repo", "blocking"),
+        ("B = 9", "repo", "needs more info"),
+        ("FAR = 1", "repo", "needs more info"),
+        (" \n", "repo", "needs more info"),
+        ("B = 1\nC = 2", "head", "needs more info"),
+    ],
+    ids=["pasted", "absent", "held-at-sha", "not-at-sha", "elsewhere-in-file", "blank-only", "head-lacks-the-file"],
+)
+def test_a_reply_excerpt_is_accepted_and_lifts_the_excerpt_relabel(tmp: Path, excerpt: str, where: str, label: str) -> None:
+    """matrix-codex-02 step 4: a finding verified at an `@sha` no PR head was fetched for keeps its label only with the
+    lines it pasted under `excerpt`, the field the relabel names, which the reply schema accepts; in a self or changes
+    review (`repo`), only whole lines the file holds near the cited line at that sha count; a fetched head lacking the
+    file keeps none."""
+    repo, sha, checked = tmp / "repo", "abc1234", where == "repo"
+    if where == "head":
+        (tmp / "head" / "files").mkdir(parents=True)
+    if checked:
+        (repo / "src").mkdir(parents=True)
+        (repo / "src" / "a.py").write_text("A = 0\nB = 1\nC = 2\n" + "x\n" * 10 + "FAR = 1\n")
+        for argv in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"]):
+            subprocess.run(["git", "-C", str(repo), *argv], check=True)
+        sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    pasted = {**finding("Wrong revision", 4, "correctness"), "label": "blocking", "evidence": f"src/a.py:2@{sha}"}
+    pasted |= {"excerpt": excerpt} if excerpt else {}
+    (tmp / "adversarial.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "fine"}, "findings": [pasted]}))
+    found, unanswered = candidates(tmp, ["adversarial"], str(repo) if checked else "")
+    cap(found)
+    kept = excerpt if label == "blocking" or where == "" else ""
+    assert unanswered == [] and found[0]["label"] == label and found[0].get("excerpt", "") == kept, found
+
+
 def test_the_stamp_is_read_before_the_probe_relabels(tmp: Path) -> None:
     """An adversarial attention finding the probe leaves unsettled becomes `needs more info`, yet stays `uncapped`: never
     cut, and named by `ship_hold` were it ever left unemitted."""

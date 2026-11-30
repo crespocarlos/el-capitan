@@ -44,7 +44,8 @@ class Assessment:
 @dataclass
 class Finding:
     """One reviewer finding: `file`/`line` its anchor, `evidence` the `path:line[@sha]` read, `validation` what that
-    read showed, `suggestion` an exact replacement for the anchored lines. `evidence` and `validation` may be empty:
+    read showed, `excerpt` the 2-3 lines read at an `@sha` the tool cannot re-read, `suggestion` an exact replacement
+    for the anchored lines. `evidence` and `validation` may be empty:
     whether a record needs them is `check_findings`'s per-record rule, which `review-finish` mends or lists, so one
     bad record never refuses the whole reply."""
 
@@ -57,6 +58,7 @@ class Finding:
     verified: bool
     evidence: str = ""
     validation: str = ""
+    excerpt: str = ""
     comment: str = ""
     suggestion: str = ""
     hunks: list[str] = field(default_factory=list)

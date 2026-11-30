@@ -9,17 +9,22 @@ from __future__ import annotations
 
 import json
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from task_fixture import ANSWERED, record_status, spec_doc
 
 from crew.core.review.review_models import to_finding
-from crew.core.review.review_plan import KeptPlan, write_plan
-from crew.core.review.review_report import Persist, persist_review
+from crew.core.review.review_plan import Held, KeptPlan, unreviewed, write_plan
+from crew.core.review.review_report import Persist, persist_review, review_outcomes, review_record_outcome
+from crew.core.review.review_vocabulary import Outcome
+from crew.core.review.review_workspace import manifest
+from crew.core.review.review_workspace import write as write_manifest
 from crew.core.task import task_prs
 from crew.core.task.task_next import close_answer, next_step, session_step, stage_keys
 from crew.core.task.task_state import load
+from crew.lib.cli import ToolError
 from crew.lib.files import utc_stamp
 from crew.lib.git import head_sha
 from crew.lib.next_steps import known_stages, load_table, resolve, sentence, state_steps
@@ -66,15 +71,18 @@ def make_task(home: Path, status: str, body: str = ONE_TASK, pr: str = "") -> Pa
     return record_status(task, status)
 
 
-def review(directory: Path, mode: str, findings: list[dict] | None, **run: object) -> str:
-    """Persist one review in `directory` and return its `next`, checked to be the step its footer names."""
+def review(directory: Path, mode: str, findings: list[dict] | None, replies: dict[str, str] | None = None, **run: object) -> str:
+    """Persist one review in `directory`, each lens answering its reply (default: adversarial approves), and return
+    its `next`, checked to be the step its footer names."""
     directory.mkdir(parents=True)
     (directory / "run.json").write_text(json.dumps({"mode": mode, **run}))
-    (directory / "adversarial.in.md").write_text("in")
-    (directory / "adversarial.out.md").write_text(ANSWERED)
+    replies = replies or {"adversarial": ANSWERED}
+    for lens, reply in replies.items():
+        (directory / f"{lens}.in.md").write_text("in")
+        (directory / f"{lens}.out.md").write_text(reply)
     parsed = None if findings is None else [to_finding(item, index) for index, item in enumerate(findings, 1)]
     extra = {"head": "a" * 40} if mode == "pr" else {}
-    done = persist_review(Persist(directory, f"## Review: {mode}\n", parsed, mode, ["a.ts"], ["adversarial"], **extra))  # type: ignore[arg-type]
+    done = persist_review(Persist(directory, f"## Review: {mode}\n", parsed, mode, ["a.ts"], list(replies), **extra))  # type: ignore[arg-type]
     footer = next(line for line in Path(done.review).read_text().splitlines() if line.startswith("> Next: "))
     assert footer == f"> Next: {done.next}", footer
     return done.next
@@ -101,6 +109,31 @@ def test_a_task_reviews_next_step_follows_the_facts_in_both_channels(
     footer = review(task / "review" / "20260101000000000001", mode, findings, task_dir=str(task), target=str(repo))
     assert footer.startswith(expected), footer
     assert "`crew open pr` to continue" not in footer
+    assert next_step(str(repo), str(task)).next == footer
+
+
+ASKED = ANSWERED.replace('"approve"', '"request-changes"')
+
+
+@pytest.mark.parametrize(
+    ("status", "findings", "replies", "expected"),
+    [
+        # matrix-cc-30 step 12: a spec review of an APPROVED spec that blocks, or that a lens never answered
+        ("APPROVED", [finding("blocking")], None, "run `crew review address` to continue"),
+        ("IMPLEMENTING", [], {"adversarial": ANSWERED, "architecture": "no block"}, "run `crew review spec` to continue"),
+        # matrix-cc-30 step 14: every blocking finding relabelled, yet a lens still requests changes
+        ("APPROVED", [finding("needs more info")], {"adversarial": ASKED}, "run `crew review address` to continue"),
+        ("APPROVED", [finding("concern")], None, "run `crew implement` to continue"),
+    ],
+)
+def test_a_spec_reviews_next_step_follows_its_verdict_before_the_status(
+    repo: Path, status: str, findings: list[dict], replies: dict[str, str] | None, expected: str
+) -> None:
+    """BLOCK, or any lens requesting changes, goes to `crew review address`, INCOMPLETE reviews the spec again, and
+    only a PASS or WARN reads the task's status."""
+    task = make_task(repo.parent / "home", status)
+    footer = review(task / "review" / "20260101000000000001", "spec", findings, replies, task_dir=str(task), target=str(repo))
+    assert footer == expected, footer
     assert next_step(str(repo), str(task)).next == footer
 
 
@@ -149,6 +182,26 @@ def test_a_changes_review_of_a_kept_resolve_plan_stays_in_the_respond_lane(repo:
         record = {"review_dir": str(directory), "fingerprint": to_finding(findings[0], 1).fingerprint, "outcome": addressed}
         (reviews / "outcomes.jsonl").write_text(json.dumps(record) + "\n")
     assert next_step(str(repo), stage="address" if addressed else None).next == expected
+
+
+def test_a_close_holds_a_block_that_only_an_assessment_raised_until_its_outcome_is_recorded(repo: Path) -> None:
+    """A changes review with no finding left undecided is BLOCK when a lens requested changes; the close refuses the
+    commit naming that lens until an outcome is recorded against the `assessment:<lens>` entry `crew_review_outcomes`
+    lists, and `--no-review` still wins."""
+    (repo / "a.ts").write_text("a\n")
+    reviews = repo.parent / "home" / ".agent" / "reviews" / "r"
+    plan = KeptPlan("o/r#5", str(repo), "h", "run", {}, ("a.ts",), False)
+    directory = reviews / "20260101000000000001"
+    review(directory, "changes", [], {"adversarial": ASKED}, target=str(repo))
+    write_manifest(directory, manifest(repo, ["a.ts"]))
+    (directory / "consolidation.json").write_text(json.dumps({"findings": []}))
+    with pytest.raises(ToolError, match=r"is BLOCK: adversarial requested changes with no outcome \(record one against `assessment:adversarial`\)"):
+        Held(plan, reviews / "resolve-5.json").check(repo)
+    Held(replace(plan, no_review=True), reviews / "resolve-5.json").check(repo)
+    (entry,) = review_outcomes(review_dir=str(directory)).findings
+    assert entry["fingerprint"] == "assessment:adversarial", entry
+    review_record_outcome(directory, entry["fingerprint"], entry["persona"], entry["label"], Outcome.REJECTED, "the approach is right")
+    assert unreviewed(repo, plan) == ("", "")
 
 
 def test_implement_chains_into_review_which_stops_at_its_verdict(repo: Path) -> None:

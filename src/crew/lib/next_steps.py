@@ -28,8 +28,10 @@ GATED = ("crew open pr",)
 # The gates (glossary): the two build approvals and crew-resolve's one approval; a diagram arrow names one or a rule key.
 GATES = ("Gate 1", "Gate 2", "approval gate")
 TAKES_SUBJECT = ("crew spec", "crew resolve PR")  # the commands a caller's `subject` (an issue, a PR) is the argument of
-# The review stage per mode: a code review's key carries the verdict it derived, the other modes' rules guard on facts.
-STAGE_BY_MODE = {"self": "review", "changes": "review", "pr": "review.pr", "spec": "review.spec", "idea": "review.idea"}
+# The review stage per mode: a code or spec review's key carries the verdict it derived (`VERDICT_STAGES`), so a BLOCK
+# or INCOMPLETE answers before the task's status does; the other modes' rules guard on facts.
+STAGE_BY_MODE = {"self": "review", "changes": "review", "pr": "review.pr", "spec": "review-spec", "idea": "review.idea"}
+VERDICT_STAGES = ("review", "review-spec")
 
 
 class Stage(StrEnum):
@@ -50,7 +52,7 @@ def stage_key(mode: str, word: str) -> str:
     stage = STAGE_BY_MODE.get(mode)
     if stage is None:
         raise ValueError(f"no next-step stage for mode {mode!r}: {', '.join(sorted(STAGE_BY_MODE))}")
-    return f"build.{stage}.{(word or 'pass').lower()}" if stage == "review" else f"build.{stage}"
+    return f"build.{stage}.{(word or 'pass').lower()}" if stage in VERDICT_STAGES else f"build.{stage}"
 
 
 def load_table(path: Path = STEP_TABLE) -> dict[str, list[dict]]:
