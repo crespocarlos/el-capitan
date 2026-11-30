@@ -1,10 +1,15 @@
-# Spec: [title]
+---
+type: bugfix
+branch: '[bugfix/short-description]'
+issue: '[the GitHub issue URL when the spec starts from one; delete the key otherwise]'
+status: DRAFTING
+# keep only the layers that apply; each value is a runnable command or a list of them
+tests:
+  unit: '[command]'
+  validation: '[lint, type-check, or other validation command]'
+---
 
-## Type: bugfix
-## Branch: [bugfix/short-description]
-## Issue: [the GitHub issue URL when the spec starts from one; omit otherwise]
-## Status
-DRAFTING
+# Spec: [title]
 
 ## Summary
 [What's broken and the minimal fix boundary. Link to issue.]
@@ -19,13 +24,6 @@ should happen] Unchanged behavior: [adjacent behavior the fix must not alter] Ou
 ## Acceptance criteria
 - [ ] WHEN [reproduction] THEN [expected behavior] — verify: `[regression test command]`
 - [ ] Non-regression: [unchanged behavior preserved] — verify: `[command]`
-
-## Tests
-[Keep only the layers that apply. Each kept layer needs a runnable command.]
-### Unit
-- **Command**: `[command]`
-### Validation
-- **Command**: `[lint, type-check, or other validation command]`
 
 ## Tasks
 - [ ] 1) Add a failing regression test

@@ -28,7 +28,7 @@ correctness turns on first.
 
 **You critique:** PR scope and split lines, task size and ordering, file-touch overlap, whether each
 task and criterion can be verified, path clarity, self-containment, atomic groups, documentation
-tasks, and the `## Tests` section.
+tasks, and the frontmatter's `tests` layers.
 
 **Out of scope:** the adversarial critic's concerns (the critic contract, "One owner per shared
 concern").
@@ -37,7 +37,7 @@ concern").
 
 It reads SPEC.md, then for each task in order: read, implement, run that task's verify line, mark it
 done. It marks a task failed after three verify runs. It should not need to explore the codebase to
-know what to do, nobody answers its prompts, and it runs `## Tests` only at the end. (Source:
+know what to do, nobody answers its prompts, and it runs the `tests` commands only at the end. (Source:
 `crew-builder.md` task loop and Rules; update both together.)
 
 ## Attacks
@@ -75,12 +75,11 @@ Run the builder's loop against the spec; a finding is a step where it stalls, fa
 - **Look for the missing task.** A rename, a new or removed stage, or a constraint an existing doc
   states needs a documentation task; a schema or stored-format change needs a migration; a
   user-visible change needs its changelog line when the repository keeps one.
-- **Look for `## Tests` and its layers.** Without the section, no automated layer runs after the
-  tasks: **Critical** — **Spec**; add it before `## Tasks` with the typed subsections that apply
-  (`### Unit`, `### Integration`, `### E2E`, `### Validation`), omitting a layer rather than writing
-  `none`. A change that crosses a process or system boundary (a CLI another script calls, a hook the
-  harness runs, an installer, a UI, an API, a database) but is tested only by `### Unit` needs the
-  layer that crosses it. Human checks belong in the criteria.
+- **Look for the frontmatter's `tests` and its layers.** Without it, no automated layer runs after
+  the tasks: **Critical** — **Spec**; add the layers that apply (`unit`, `integration`, `e2e`,
+  `validation`, each a runnable command or a list of them), omitting a layer rather than writing `none`. A change that
+  crosses a process or system boundary (a CLI another script calls, a hook the harness runs, an
+  installer, a UI, an API, a database) but is tested only by `unit` needs the layer that crosses it. Human checks belong in the criteria.
 
 ## Severity definitions
 

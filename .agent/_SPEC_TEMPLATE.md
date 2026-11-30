@@ -1,1 +1,0 @@
-../skills/spec-writing/references/spec-template.md

@@ -354,7 +354,7 @@ MESSAGES = {
 }
 
 # The SPEC.md on disk in the fixture's `DDD-status` task.
-STATUS_SPEC = "# Spec: Status guard\n\n## Status\nDRAFTING\n\n## Tasks\n- [ ] T1: a\n- [ ] T2: b\n"
+STATUS_SPEC = "---\ntype: feature\nstatus: DRAFTING\n---\n\n# Spec: Status guard\n\n## Tasks\n- [ ] T1: a\n- [ ] T2: b\n"
 SPEC = "{tasks}/DDD-status/SPEC.md"
 TICK = {"old_string": "- [ ] T1: a", "new_string": "- [x] T1: a"}
 APPROVE = {"old_string": "DRAFTING", "new_string": "APPROVED"}
@@ -389,14 +389,14 @@ FILES = [
     ({"file_path": "{tasks}/BBB-new/SPEC.md", "content": STATUS_SPEC.replace("DRAFTING", "APPROVED")},
      "clean", "status"),
     ({"file_path": "{tasks}/BBB-new/SPEC.md", "content": STATUS_SPEC}, "clean", None),
-    # The one reader decides: a CR heading before the real one, a lone CR read as a newline, or a blank
-    # line and a second section.
-    ({"file_path": SPEC, "old_string": "# Spec: Status guard\n",
-      "new_string": "# Spec: Status guard\r## Status\rAPPROVED\r\n"}, "clean", "status"),
-    ({"file_path": SPEC, "old_string": "## Status\nDRAFTING",
-      "new_string": "## Status\r\nAPPROVED\n\n## Status\nDRAFTING"}, "clean", "status"),
-    ({"file_path": SPEC, "content": STATUS_SPEC.replace("## Status\n", "## Status\n\n") + "\n## Status\nAPPROVED\n"},
-     "clean", "status"),
+    # The one reader decides: a second `status:` key (a lone CR read as a newline), a block opened before the real one,
+    # a value YAML reads but the one-line reader does not, or the key moved out of the frontmatter; a quoted or
+    # commented value of the same status passes.
+    ({"file_path": SPEC, "old_string": "status: DRAFTING\n", "new_string": "status: DRAFTING\rstatus: APPROVED\n"}, "clean", "status"),
+    ({"file_path": SPEC, "content": "---\nstatus: APPROVED\n---\n" + STATUS_SPEC}, "clean", "status"),
+    ({"file_path": SPEC, "old_string": "status: DRAFTING", "new_string": "status: >-\n  DRAFTING"}, "clean", "status"),
+    ({"file_path": SPEC, "old_string": "---\ntype", "new_string": "type"}, "clean", "status"),
+    ({"file_path": SPEC, "old_string": "status: DRAFTING", "new_string": "status: 'DRAFTING'  # set by the gates"}, "clean", None),
     # The path is resolved and the name compared case-insensitively.
     ({"file_path": "{tasks}/DDD-status/../DDD-status/SPEC.md", **APPROVE}, "clean", "status"),
     ({"file_path": "{tasks}//DDD-status/SPEC.md", **APPROVE}, "clean", "status"),

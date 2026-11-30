@@ -182,31 +182,30 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 ## Imports
 
 `crew` is one package under `src/`, and only `crew` is importable: every import is
-`crew.<package>.<module>` (`from crew.core.task.task_status import STATUS`), in the tools and the tests
+`crew.<package>.<module>` (`from crew.core.task.task_status import STATES`), in the tools and the tests
 alike, and nothing touches `sys.path`. Which package may import which is the `package-edges` block
 in TOOLS.md (crew-lint `package-direction`), and a module never runs a sibling command as a process
 to reach its logic (`no-sibling-subprocess`): it imports the module that holds it.
 
 ## The task status contract
 
-`task_status.py` owns the `## Status` value; nothing else parses it, and no writer invents a spelling.
+A spec's metadata is its YAML frontmatter, a typed `SpecMeta` (`spec_meta.py`). `task_status.py` owns
+`status:`, read and written by line with the py39 guard's stdlib reader; no writer invents a spelling.
 
 - The states are `DRAFTING`, `APPROVED`, `IMPLEMENTING`, `ON-HOLD`, and `DONE`; `ABANDONED` is a
   user-only side state. They are uppercase, and a status may carry a suffix after the token
   (`ON-HOLD (auto-hold: …; was APPROVED)`).
-- Reads normalize: `head` uppercases and strips trailing punctuation, so a legacy `done` and a
-  `DONE` are one state. `token` rejects anything outside the set and names the allowed values, which
-  is where a typo should fail rather than at a transition that silently matches no rule.
+- Reads normalize (`head`): a legacy `done` and a `DONE` are one state. `token` rejects anything outside the set and names the allowed values, which
+  is where a typo should fail, not at a transition that silently matches no rule.
 - Writers emit the canonical spelling. `DONE` is written only by the done move (`crew-tool.py task-transition done`), once a PR
   for the task is open, and the builder never writes a status at all; a hand-written value skips the
   gate that records the PR and checks the criteria and the reviewed commit.
 - A task's PR list is the PR URLs in its PROGRESS.md (`task_progress.pr_urls`): the `PR opened:` of
   its DONE transition and a `PR:` entry for each later one. `mark-done` and `reconcile --apply`
-  (which reads each IMPLEMENTING task's branch PR with `gh pr list --head`, cached for a day and
-  bounded at session start, `task_prs.py`) append through
-  `task_progress.append_pr`; the issue is the spec's `Issue:` line, else its first issue URL.
-- `crew-task.py normalize-status [--apply]` is the migration for a legacy token: it reports each
-  file, and a second run reports `0 of N` because a canonical value needs no change.
+  (each IMPLEMENTING task's branch PR, `task_prs.py`) append through
+  `task_progress.append_pr`; the issue is the spec's `issue:`, else its first issue URL.
+- `crew-task.py normalize-status` (a legacy token) and `migrate-specs` (heading fields into the
+  frontmatter, keeping `SPEC.md.bak`; install runs it) migrate with `--apply`, report each file and change nothing twice.
 
 ## Persistent memory
 

@@ -40,7 +40,7 @@ def check(name: str, condition: bool, detail: object = "") -> None:
 def task_with_pr(base: Path, url: str | None = URL) -> Path:
     task = base / "task"
     task.mkdir(parents=True, exist_ok=True)
-    (task / "SPEC.md").write_text("# Probe\n\n## Status\nDONE\n\n- [x] one\n", encoding="utf-8")
+    (task / "SPEC.md").write_text("---\nstatus: DONE\n---\n\n# Probe\n\n- [x] one\n", encoding="utf-8")
     line = f"[2026-01-01 00:00:00] TRANSITION: IMPLEMENTING → DONE (PR opened: {url})\n" if url else ""
     (task / "PROGRESS.md").write_text(line, encoding="utf-8")
     return task
@@ -274,7 +274,7 @@ def make_tasks(base: Path) -> Path:
                                ("22222222-2222-2222-2222-222222222222", "building", "IMPLEMENTING")):
         task = tasks / uuid
         task.mkdir(parents=True)
-        (task / "SPEC.md").write_text(f"# Spec: {slug}\n\n## Status\n{status}\n\n- [x] one\n- [ ] two\n", encoding="utf-8")
+        (task / "SPEC.md").write_text(f"---\nstatus: {status}\n---\n\n# Spec: {slug}\n\n- [x] one\n- [ ] two\n", encoding="utf-8")
         (task / ".task-id").write_text(json.dumps({"slug": slug, "branch": f"feat/{slug}"}), encoding="utf-8")
         (task / "PROGRESS.md").write_text("BLOCKED: waiting\n" if slug == "building" else "", encoding="utf-8")
     return tasks
@@ -303,7 +303,7 @@ def test_limit_and_cache(tmp: Path) -> None:
     for index in range(4):
         task = tasks / f"{index:08d}-1111-1111-1111-111111111111"
         task.mkdir(parents=True)
-        (task / "SPEC.md").write_text(f"# Spec: d{index}\n\n## Status\nDONE\n\n- [x] one\n", encoding="utf-8")
+        (task / "SPEC.md").write_text(f"---\nstatus: DONE\n---\n\n# Spec: d{index}\n\n- [x] one\n", encoding="utf-8")
         (task / ".task-id").write_text(json.dumps({"slug": f"d{index}", "branch": f"feat/d{index}"}), encoding="utf-8")
         (task / "PROGRESS.md").write_text(f"[2026-01-01 00:00:00] TRANSITION: IMPLEMENTING → DONE (PR opened: https://github.com/acme/w/pull/{index + 1})\n",
                                           encoding="utf-8")
@@ -408,7 +408,7 @@ def seeded(tasks: Path, slug: str, state: str, repo: str | None, days: float, li
     """A task whose last PROGRESS entry is `days` old and whose files are `mtime_days` old."""
     task = tasks / slug
     (task / "review").mkdir(parents=True)
-    (task / "SPEC.md").write_text(f"# {slug}\n\n## Status\n{state}\n\n- [ ] a\n", encoding="utf-8")
+    (task / "SPEC.md").write_text(f"---\nstatus: {state}\n---\n\n# {slug}\n\n- [ ] a\n", encoding="utf-8")
     meta = {"slug": slug, "branch": f"feat/{slug}", "created_at": ago(days + 1)}
     (task / ".task-id").write_text(json.dumps({**meta, **({"repo_remote_url": f"git@github.com:{repo}.git"} if repo else {})}), encoding="utf-8")
     # The status crew-task recorded matches the spec's; a DONE task's own `→ DONE` line is in `lines`.

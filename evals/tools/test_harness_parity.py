@@ -33,7 +33,7 @@ from pathlib import Path
 
 import pytest
 from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, SECRET, SILENT, STATUS_SPEC
-from task_fixture import record_status
+from task_fixture import record_status, spec_doc
 
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install
 
@@ -687,7 +687,7 @@ SESSION_CASES = {
     "pr open": ("IMPLEMENTING", "x", "PASS", "pr", session_line("IMPLEMENTING", "`crew resolve PR`"), "unknown"),
     "done": ("DONE", "x", "PASS", "pr", session_line("DONE", "`crew resolve PR`"), "unknown"),
     "on-hold": ("ON-HOLD (auto-hold: no activity 20d; was APPROVED)", " ", "", "",
-                session_line("ON-HOLD (was APPROVED)", "set `## Status` back to its `was` value"), "unknown"),
+                session_line("ON-HOLD (was APPROVED)", "set `status:` back to its `was` value"), "unknown"),
     "reconcile fails": ("APPROVED", " ", "", "reconcile fails", session_line("APPROVED", "") + "\n", "Next:"),
     "no status": ("", " ", "", "", "", "Active task:"),
     "task-context error": ("APPROVED", " ", "", "detached", "spec-status: active task unknown (unresolved [resolve]: ", "Active task:"),
@@ -702,7 +702,7 @@ def test_session_start_names_the_active_task(case: str, active_task: tuple[Path,
     event the adapters normalise the case's payload to, and each adapter encodes the answer to its own event."""
     home, checkout, task = active_task
     status, box, verdict, setup, holds, never = SESSION_CASES[case]
-    (task / "SPEC.md").write_text(f"# Spec: Active\n\n{'## Status' if status else ''}\n{status}\n\n## Tasks\n- [{box}] T1: a\n", encoding="utf-8")
+    (task / "SPEC.md").write_text(spec_doc("Spec: Active", status or None, f"## Tasks\n- [{box}] T1: a\n"), encoding="utf-8")
     (task / "PROGRESS.md").unlink(missing_ok=True)
     record_status(task, status)
     if setup == "pr":

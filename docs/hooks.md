@@ -38,7 +38,7 @@ skipped with one stderr line; credentials instead denies the commands it scans. 
 | `pr-repo` | shell | Cursor | `gh pr create` without `--repo` when an `upstream` remote exists |
 | `source-edit` | shell | everywhere | a `>`/`>>` redirect, `tee`, `sed -i`, `perl -i`, or a `python -c`, `node -e` or `perl -e` snippet or heredoc that writes an existing tracked file or a task's `SPEC.md`, `PROGRESS.md` or `.task-id`; scratch and new files pass, and a Python snippet whose write target is no literal counts every literal but dict data and read paths |
 | `task-files` | both | everywhere | an `rm`, `unlink` or `find -delete` of a task record, task directory or the tasks root; Cursor's Delete of a task record |
-| `status` | file | Cursor | a write that moves a task `SPEC.md`'s `## Status`, or cannot be applied exactly |
+| `status` | file | Cursor | a write that moves a task `SPEC.md`'s frontmatter `status:`, leaves a second `status:` key, or cannot be applied exactly |
 
 `destructive-git`, `task-files` and `source-edit` stay dispatcher rules in Claude Code too: a deny rule matches a
 command's prefix, so it misses `git -C <tree> reset --hard` (the form crew agents use), a removal named by a variable or
@@ -216,7 +216,7 @@ visible; they are not a lock.
 `restore-status`) appends a `TRANSITION: <from> → <to> ... [gate]` line to the task's PROGRESS.md
 before it writes the spec (a failed spec write appends a stamped line back). A line counts only when
 its text, before any `CREW_WORKFLOW`/`CREW_MEMBER` JSON suffix, ends with the stamp, and the spec's
-`## Status` must equal the target of the newest such line (DRAFTING when there is none; a spec with no
+`status:` must equal the target of the newest such line (DRAFTING when there is none; a spec with no
 Status yet passes). `crew-tool.py task-log --step` refuses a status target or the stamp in its text or in those
 variables (exit 2). `crew ls`, the TUI and `crew-task.py reconcile` read both files they already read
 and show a mismatch as `TAMPERED (spec says X, crew-task recorded Y)`; `mark-approved`,

@@ -133,7 +133,7 @@ def test_a_verb_reads_the_root_it_is_given_not_the_cwd(tmp: Path) -> None:
         (tmp / name / "AGENTS.md").write_text(f"# {name} rules\n")
         task = tmp / ".agent" / "tasks" / name
         task.mkdir(parents=True)
-        (task / "SPEC.md").write_text(f"# Spec: {name}\n\n## Status\nAPPROVED\n")
+        (task / "SPEC.md").write_text(f"---\nstatus: APPROVED\n---\n\n# Spec: {name}\n")
         (task / ".task-id").write_text(json.dumps({"repo_remote_url": f"https://example.invalid/o/{name}.git", "branch": f"b-{name}", "slug": name}))
 
     def read(verb: str, *args: str) -> dict:
@@ -163,7 +163,7 @@ def test_task_context_subsets_and_cuts_each_artifact_at_its_identity_edge(tmp: P
     task = tmp / "task"
     task.mkdir()
     (task / ".task-id").write_text(json.dumps({"repo_remote_url": "git@example.invalid:o/demo.git", "branch": "demo", "slug": "demo"}))
-    (task / "SPEC.md").write_text("# Spec: demo\n\n## Status\nAPPROVED\n" + "body line\n" * 40)
+    (task / "SPEC.md").write_text("---\nstatus: APPROVED\n---\n\n# Spec: demo\n\n" + "body line\n" * 40)
     (task / "REVIEW.md").write_text("# Review\n\n" + "finding text here\n" * 60 + "Verdict: WARN\nReviewed at: abcdef1\n")
     cached = {"CREW_TASK_DIR": str(task)}
     data = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "spec,review", "--max-chars", "200", env=cached).stdout)["data"]
@@ -183,7 +183,7 @@ def test_task_context_report_is_the_newest_report_named_by_its_file(tmp: Path) -
     task = tmp / "task"
     task.mkdir()
     (task / ".task-id").write_text(json.dumps({"branch": "demo", "slug": "demo"}))
-    (task / "SPEC.md").write_text("# Spec: demo\n\n## Status\nIMPLEMENTING\n")
+    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# Spec: demo\n")
     (task / "REPORT.md").write_text("merged\n")
     (task / "REPORT.part-T1-T6.md").write_text("batch T1-T6\n")
     for older, newer, text in (("REPORT.md", "REPORT.part-T1-T6.md", "batch T1-T6"), ("REPORT.part-T1-T6.md", "REPORT.md", "merged")):
@@ -199,7 +199,7 @@ def test_task_context_criteria_are_the_leftovers_crew_open_pr_walks(tmp: Path) -
     task group), else only those under no phase heading, said so; cut under the marker."""
     task = tmp / "task"
     task.mkdir()
-    (task / "SPEC.md").write_text("# Spec: demo\n\n## Status\nIMPLEMENTING\n\n## Acceptance criteria\n- [ ] the follow-ups hold\n"
+    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# Spec: demo\n\n## Acceptance criteria\n- [ ] the follow-ups hold\n"
                                   "### Phase 1: core (`feat/core`)\n- [ ] T1 cites a finished task\n- [ ] T2 cites an open task\n"
                                   "- [ ] T9 cites no task\n- [ ] a fenced heading:\n```\n## Tasks\n```\n- [ ] after the fence\n  continued\n- [x] done\n"
                                   "### Phase 2: views (`feat/views`)\n- [ ] the views render\n"
@@ -277,11 +277,11 @@ def test_a_secret_in_the_diff_refuses_ship(tmp: Path) -> None:
 
 def test_the_hook_path_loads_no_mcp_stack() -> None:
     """The hook entry point and the commands hooks run (crew-task.py, crew-review-findings.py, crew-tool.py) import no
-    `pydantic`, `mcp`, `githubkit`, `jinja2` or `markdown_it`: those load on the MCP, template or parse path only, so a
-    hook's start-up never pays for them; nor `task_prepare`, whose graph (guidance, memory, worktrees) the capture hook
-    does not need."""
+    `pydantic`, `mcp`, `githubkit`, `jinja2`, `markdown_it` or `frontmatter`: those load on the MCP, template or parse
+    path only, so a hook's start-up never pays for them; nor `task_prepare`, whose graph (guidance, memory, worktrees)
+    the capture hook does not need."""
     modules = ("crew.harness.crew_hook", "crew.scripts.crew_task", "crew.tools.crew_review_findings", "crew.tools.crew_tool")
-    heavy = {"pydantic", "mcp", "githubkit", "jinja2", "markdown_it", "crew.core.task.task_prepare"}
+    heavy = {"pydantic", "mcp", "githubkit", "jinja2", "markdown_it", "frontmatter", "crew.core.task.task_prepare"}
     code = f"import sys\nfor m in {modules!r}: __import__(m)\nprint(sorted(({{n.split('.')[0] for n in sys.modules}} | set(sys.modules)) & {heavy!r}))"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]", done.stdout
@@ -305,8 +305,8 @@ def test_a_hook_run_parses_no_markdown_but_the_reply_capture(tmp: Path) -> None:
         (home / ".agent" / "bin" / name).symlink_to(launcher(name))
     task = home / ".agent" / "tasks" / "T"
     task.mkdir(parents=True)
-    (task / "SPEC.md").write_text("# Spec: t\n\nIssue: #1\n\n## Status\nIMPLEMENTING\n\n## Tasks\n\n- [ ] a\n  ```bash\n  ls\n  ```\n\n"
-                                  "```\n## not a heading\n```\n\n## Tests\n\n- [ ] b\n", encoding="utf-8")
+    (task / "SPEC.md").write_text("---\nissue: '#1'\nstatus: IMPLEMENTING\n---\n\n# Spec: t\n\n## Tasks\n\n- [ ] a\n  ```bash\n  ls\n  ```\n\n"
+                                  "```\n## not a heading\n```\n\n## Hints\n\n- [ ] b\n", encoding="utf-8")
     (task / "gates.json").write_text(json.dumps({"schema_version": 1, "gates": [{"name": "test", "exit": 0}]}), encoding="utf-8")
     transcript = claude_transcript(tmp / "agent.jsonl", f"crew-task: {task}\n\nImplement.", REPORT)
     payloads = [

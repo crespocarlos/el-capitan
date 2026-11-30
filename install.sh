@@ -369,29 +369,13 @@ for config_dir in "${CONFIG_DIRS[@]:1}"; do
   link_config_entries "$config_dir" skills
 done
 
-# ~/.agent templates (dotfile keeps stderr hush if optional upstream omits it)
-# Before ln -sf overwrites: if the target is a pre-existing REGULAR file (not a symlink),
-# back it up to a uniquely-suffixed .bak.<ts> so a second reinstall never destroys the
-# first backup.
-backup_if_regular() {
-  local target="$1"
-  if [ -e "$target" ] && [ ! -L "$target" ]; then
-    if [ "$DRY_RUN" -eq 1 ]; then
-      echo "  [dry-run] backup $target -> $target.bak.<epoch>"
-      return
-    fi
-    local ts backup
-    ts=$(date +%s)
-    backup="${target}.bak.${ts}"
-    while [ -e "$backup" ]; do ts=$((ts+1)); backup="${target}.bak.${ts}"; done
-    mv "$target" "$backup"
-    echo "[install] backed up regular file $(basename "$target") → $(basename "$backup")"
-  fi
-}
-
+# Retired: the template links earlier installs made in ~/.agent, each into a checkout's `.agent/`. The spec templates
+# live only in the spec-writing skill's references/. A link of that shape is removed; anything else is the user's.
 for f in _SPEC_TEMPLATE.md _BUG_SPEC_TEMPLATE.md _JOURNAL_TEMPLATE.md _MEMORY_TEMPLATE.md; do
-  backup_if_regular ~/.agent/"$f"
-  run ln -sf "$SCRIPT_DIR/.agent/$f" ~/.agent/"$f"
+  if [ -L ~/.agent/"$f" ] && [[ "$(readlink ~/.agent/"$f")" == */.agent/"$f" ]]; then
+    [ "$DRY_RUN" -eq 1 ] || echo "  Removing retired link: ~/.agent/$f"
+    delete ~/.agent/"$f"
+  fi
 done
 # ~/.agent/bin
 link_catalog_commands ~/.agent/bin
@@ -403,6 +387,19 @@ if [ ! -d "$HOME/.agent/memory/.git" ]; then
   else
     CREW_MEMORY_DIR="$HOME/.agent/memory" "$VENV/bin/crew-mem.py" init
   fi
+fi
+# A task spec still in the heading format moves its fields into the frontmatter (`crew-task.py migrate-specs --apply`:
+# a SPEC.md.bak per spec, nothing changed twice); a dry run lists what it would move. A spec it cannot move is named.
+if [ -d "$HOME/.agent/tasks" ]; then
+  migrate=(migrate-specs --tasks-dir "$HOME/.agent/tasks")
+  [ "$DRY_RUN" -eq 1 ] || migrate+=(--apply)
+  moved=""
+  if [ "$COARSE" -eq 1 ]; then
+    echo "  [dry-run] migrate the heading-format specs in ~/.agent/tasks (crew-task.py migrate-specs)"
+  elif ! moved=$("$PY" -m crew.scripts.crew_task "${migrate[@]}"); then
+    echo "  WARN: a spec in ~/.agent/tasks was not migrated (its error is above); fix it, then run ~/.agent/bin/crew-task.py migrate-specs --apply" >&2
+  fi
+  grep -v '^unchanged: ' <<<"$moved" | sed '/^$/d; s/^/  /' || true
 fi
 
 echo ""

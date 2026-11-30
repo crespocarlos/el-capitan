@@ -31,13 +31,26 @@ SMALL_MODULE_ALLOWED = {
     "harness/hooks_retirement.py": "the removed-command-form exemption (`lint_writing.RETIRED_LIST`) covers this list and nothing else",
 }
 HARNESS = "harness"  # a harness adapter is `harness/<id>.py` beside its `<id>.json`: `adapters.adapter` imports it by id
-SINGLE_OWNER_FUNCTIONS = ("atomic_write", "gh", "read_json_object", "slug_from_url", "utc_stamp", "parse_stamp", "fenced_blocks", "frontmatter", "spec_field")
+SINGLE_OWNER_FUNCTIONS = (
+    "atomic_write",
+    "gh",
+    "read_json_object",
+    "slug_from_url",
+    "utc_stamp",
+    "parse_stamp",
+    "fenced_blocks",
+    "frontmatter",
+    "front_lines",
+    "spec_meta",
+    "status_of",
+    "with_status",
+)
 # A string in code (not a docstring) only its owner may hold: the PROGRESS.md path, a remote-URL regex, and the
-# fence, frontmatter, hunk-header and spec-field patterns.
+# fence, frontmatter, hunk-header and spec-status patterns.
 SINGLE_OWNER_TEXT = (
-    ("lib/markdown.py", re.compile(r"\^`{3}|\\A-{3}"), "fences and frontmatter are read by lib.markdown"),
+    ("lib/markdown.py", re.compile(r"\^`{3}|\\A-{3}|-\{3,"), "fences and frontmatter are read by lib.markdown"),
     ("core/review/review_parse.py", re.compile(r"\^@{2} -"), "a hunk header is parsed by review_parse.HUNK_HEADER"),
-    ("core/task/task_status.py", re.compile(r"\^## (\{name\}|[A-Z]\w*):"), "a spec field is read by task_status.spec_field"),
+    ("core/task/task_status.py", re.compile(r"\^statu[s]:"), "a spec's status: is read by task_status.status_of"),
     ("core/task/task_progress.py", re.compile(r"^(?:.*/)?PROGRESS\.md$"), "PROGRESS.md is read and appended through task_progress"),
     ("lib/git.py", re.compile(r"\[:/\].*\(\?:\\\.git\)\?"), "owner/repo is parsed by lib.git.slug_from_url"),
 )
