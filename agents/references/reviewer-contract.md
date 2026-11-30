@@ -93,8 +93,8 @@ takes the empty branch, so the report says nothing was exported" are scenarios; 
 fragile" is not. Such a finding whose scenario you cannot state is `[needs more info]`, with the
 question that would settle it.
 
-- Anchor to `file` and `line`. In a spec or idea review, `file` is the spec and `comment` quotes the
-  sentence.
+- Anchor to `file` and the `line` a diff gutter (`81│`) or excerpt shows; for a removed row, the
+  next. In a spec or idea, `file` is the spec; `comment` quotes the sentence.
 - With a hunk index in the package, a `[blocking]` or `[attention]` finding lists in `hunks` the ids
   that cause it.
 - Quote the wording, line, or behavior verbatim; a paraphrase is an anchor nobody can verify.
