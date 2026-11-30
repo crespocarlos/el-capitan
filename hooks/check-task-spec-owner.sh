@@ -7,6 +7,7 @@
 #   task-files  (kept) a Delete of a task record.
 #   status      (kept) a write that moves the frontmatter `status:`; only crew-task moves it, so every other spec edit runs
 #               without a prompt.
+#   spec-tests  a write that changes the frontmatter `tests:` of a spec past DRAFTING; verify may run them as gates.
 # A rule that fails (no verdict) is skipped with one stderr line.
 set -euo pipefail
 HOOK_NAME=check-task-spec-owner

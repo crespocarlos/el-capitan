@@ -46,8 +46,8 @@ its place.
 
 ### Step 2: Fetch review threads
 
-`crew_pr_read(kind="threads")` returns every page as one flat object; a failure is an error, so
-`threads: []` means no threads.
+`crew_pr_read(kind="threads", start_run=true)` returns every page as one flat object and starts this
+resolve's run (its `run` id); a failure is an error, so `threads: []` means no threads.
 
 **Filter every thread first:**
 

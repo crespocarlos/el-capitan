@@ -146,14 +146,20 @@ def text(envelope: dict) -> str:
 
 
 def line(value: object) -> str:
-    """One value on one line: a record's values space-separated, a list of words joined, else compact JSON."""
+    """One value on one line: a record's values space-separated, each number as `name=value` so no count is bare, a
+    list of words joined, else compact JSON."""
     if isinstance(value, str):
         return value
     if isinstance(value, dict):
-        return " ".join(line(part) for part in value.values() if part not in (None, "", [], {}))
+        return " ".join(named(key, part) for key, part in value.items() if part not in (None, "", [], {}))
     if isinstance(value, list) and all(isinstance(item, str) for item in value):
         return " ".join(value)
     return json.dumps(value, separators=(",", ":"))
+
+
+def named(key: object, value: object) -> str:
+    """A record's value on its line: a number carries its name (`idle_days=0`), anything else is `line(value)`."""
+    return f"{key}={value}" if isinstance(value, int | float) and not isinstance(value, bool) else line(value)
 
 
 class Parser(argparse.ArgumentParser):

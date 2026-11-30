@@ -9,6 +9,7 @@
     "prompt_submit": {"fallback": "none: beforeSubmitPrompt cannot add context, so the per-turn anchor is not shown"},
     "pre_shell": {"native": "beforeShellExecution"},
     "pre_write": {"native": "preToolUse", "matcher": "Write|Edit|Delete"},
+    "pre_read": {"fallback": "none: no recorded preToolUse payload names the subagent, so a PR review's read rule is the persona package's prose"},
     "post_tool": {"native": ["postToolUse", "postToolUseFailure"]},
     "post_shell": {"native": "afterShellExecution"},
     "subagent_stop": {"native": "subagentStop"},

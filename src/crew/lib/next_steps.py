@@ -28,20 +28,29 @@ def state_steps(path: Path = STEP_TABLE) -> dict[str, str]:
     return load(path)[1]
 
 
-def load(path: Path) -> tuple[dict, dict[str, str]]:
-    """The validated `rules` and `state` objects; every state names a rule the table holds."""
+def review_step(key: str, status: str, path: Path = STEP_TABLE) -> str:
+    """The rule key a review's footer answers with: `after_review[key][status]` when the task's `status` has moved past
+    the stage `key` names, else `key` itself."""
+    return load(path)[2].get(key, {}).get(status, key)
+
+
+def load(path: Path) -> tuple[dict, dict[str, str], dict[str, dict[str, str]]]:
+    """The validated `rules`, `state` and `after_review` objects; every key they map to is a rule the table holds."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise ValueError(f"cannot read {path.name}: {error}") from None
     rules = validated_rules(path, data.get("rules"))
-    states = data.get("state", {})
-    if not isinstance(states, dict):
-        raise ValueError(f"{path.name}: `state` maps a task state to a rule key")
-    for state, key in states.items():
+    states, after = data.get("state", {}), data.get("after_review", {})
+    if not isinstance(states, dict) or not isinstance(after, dict) or not all(isinstance(row, dict) for row in after.values()):
+        raise ValueError(f"{path.name}: `state` maps a task state to a rule key, `after_review` a rule key to such a map")
+    named = [(f"state.{state}", key) for state, key in states.items()]
+    named += [(f"after_review.{stage}", stage) for stage in after]
+    named += [(f"after_review.{stage}.{state}", key) for stage, row in after.items() for state, key in row.items()]
+    for where, key in named:
         if key not in rules:
-            raise ValueError(f"state.{state}: {key} is not a rule in {path.name}")
-    return rules, states
+            raise ValueError(f"{where}: {key} is not a rule in {path.name}")
+    return rules, states, after
 
 
 def validated_rules(path: Path, rules: object) -> dict:

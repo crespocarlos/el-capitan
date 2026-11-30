@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 from crew.lib.next_steps import known_stages, load_table, resolve, sentence, state_steps  # noqa: E402
@@ -105,6 +107,27 @@ def test_a_pr_review_routes_the_owners_pr_to_the_review_loop() -> None:
     assert "| `crew review address`" in ROUTER.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("mode", "word", "status", "expected"),
+    [
+        ("spec", "", "", "approve the revised SPEC.md"),
+        ("spec", "", "DRAFTING", "approve the revised SPEC.md"),
+        ("spec", "", "APPROVED", "`crew implement`"),
+        ("spec", "", "IMPLEMENTING", "`crew implement`"),
+        ("spec", "", "DONE", "`crew resolve PR`"),
+        ("self", "PASS", "IMPLEMENTING", "`crew open pr`"),
+        ("self", "WARN", "DONE", "`crew resolve PR`"),
+        ("self", "PASS", "DONE", "`crew resolve PR`"),
+        ("self", "BLOCK", "DONE", "`crew review address`"),
+    ],
+)
+def test_a_reviews_next_step_follows_the_task_status(mode: str, word: str, status: str, expected: str) -> None:
+    """A review never names a stage its task has passed: an APPROVED spec implements, a DONE task's PR is resolved."""
+    from crew.core.review.review_render import footer
+
+    assert expected in footer(word, "", mode, status=status)
+
+
 def test_all_three_outcome_kinds_render_sentences() -> None:
     assert sentence({"command": "crew commit", "why": "x"}) == "run `crew commit` to continue"
     assert sentence({"human": "paste it", "why": "x"}) == "paste it"
@@ -122,6 +145,8 @@ def test_a_malformed_table_is_refused_with_the_offending_key(tmp: Path) -> None:
         ({"rules": {}}, "non-empty"),
         ({"rules": {"build.review.pass": {"command": "crew commit", "why": "x"}}, "state": {"DRAFTING": "build.spec.drafted"}},
          "state.DRAFTING"),
+        ({"rules": {"build.review.pass": {"command": "crew commit", "why": "x"}}, "after_review": {"build.review.pass": {"DONE": "build.x.y"}}},
+         "after_review.build.review.pass.DONE"),
     ):
         path = tmp / "next-steps.json"
         path.write_text(json.dumps(broken))

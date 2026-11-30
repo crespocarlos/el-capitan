@@ -242,7 +242,20 @@ def restore_units(backups: list[tuple[Path, str | None]]) -> None:
 
 
 def mutate(operation: str, change: Callable[[], list[tuple[Path, str | None]]], written: list[tuple[Path, str | None]] | None = None) -> int:
-    """Lock, preserve changed unit files, index, commit, and restore on failure.
+    """`commit_change`, with a store failure printed to stderr as exit 2; a missing store and a refused change
+    (ValueError) still raise."""
+    ensure_store()
+    try:
+        commit_change(operation, change, written)
+    except MemoryStoreError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    return 0
+
+
+def commit_change(operation: str, change: Callable[[], list[tuple[Path, str | None]]], written: list[tuple[Path, str | None]] | None = None) -> None:
+    """Lock, preserve changed unit files, index, commit, and restore on failure: a store failure raises
+    MemoryStoreError with its reason, a refused change its ValueError.
 
     `written` is a list `change` appends each `(path, previous text)` to before it writes, so a failure
     partway restores what was already written; `change` may also return its backups when it is done.
@@ -261,11 +274,9 @@ def mutate(operation: str, change: Callable[[], list[tuple[Path, str | None]]], 
             run_git(["add", "-A"])
             if run_git(["diff", "--cached", "--quiet"], check=False).returncode:
                 git_commit(operation)
-            return 0
         except (OSError, sqlite3.Error, subprocess.SubprocessError, MemoryStoreError) as error:
             restore_units(backups)
-            print(str(error), file=sys.stderr)
-            return 2
+            raise MemoryStoreError(str(error)) from error
         except ValueError:
             # A refused change or a unit `refresh` cannot parse: undo the writes, keep the caller's error.
             restore_units(backups)
