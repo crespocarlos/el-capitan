@@ -130,7 +130,7 @@ def plan_settings(home: Path, checkout: Path, manifest: dict | None, current: di
         if data is None:
             continue
         # Install wrote the fragment's directories expanded; compare with what it wrote.
-        fragment = json.loads(claude_code.render(checkout, home)[".claude/settings.json"][1])
+        fragment = json.loads(claude_code.render(checkout, home)[claude_code.SETTINGS][1])
         template = merge_claude_settings.expand_dirs(fragment, str(home))
         name = tilde(settings_files(home)[section], home)
         left = json.loads(json.dumps(data))

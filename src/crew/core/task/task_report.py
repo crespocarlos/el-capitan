@@ -21,12 +21,13 @@ if TYPE_CHECKING:
 from crew.core.task.ls_data import STALE_DAYS, landed_lines, landed_rows, snapshot, stale
 from crew.core.task.task_cost import count_text
 from crew.core.task.task_gates import task_checkout
-from crew.core.task.task_live import config_dirs, ended_at, running_agents, running_stage
+from crew.core.task.task_live import ended_at, running_agents, running_stage
 from crew.core.task.task_lock import Lock, read_locks, worktree_paths
 from crew.core.task.task_progress import Entry, append_pr, blocked_reason, read_entries, task_usage_totals
 from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, recorded_worktree, set_status, tampered
 from crew.core.task.task_status import STATUS, StatusError, token
 from crew.core.task.vocabulary import TaskStatus
+from crew.harness.install_blocks import config_dirs
 from crew.lib.git import GitError, current_branch
 from crew.lib.next_steps import load_table, resolve, state_steps
 from crew.lib.output import json_envelope, print_lines, rows_limit
@@ -222,7 +223,7 @@ def print_listing(rows: list[TaskState], args, root: Path, landed=None, scope: s
         locks, now = read_locks(worktree_paths(tree for r in rows if (tree := recorded_worktree(r)))), time.time()
         entries = {r.task: read_entries(r.task) for r in rows}
         running = [r.task for r in rows if head(r) != TaskStatus.DONE]
-        live = running_agents(running, config_dirs(), {agent: at for task in running for agent, at in ended_at(entries[task]).items()}, now)
+        live = running_agents(running, config_dirs(Path.home()), {agent: at for task in running for agent, at in ended_at(entries[task]).items()}, now)
         records = [json_row(r, entries[r.task], locks, now, bool(live.get(r.task))) for r in rows]
         if args.all:
             kept = [(record, r) for record, r in list(zip(records, rows))[: args.limit] if head(r) == TaskStatus.DONE]
