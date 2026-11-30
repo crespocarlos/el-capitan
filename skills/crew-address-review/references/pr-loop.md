@@ -50,4 +50,4 @@ because the close must not post a decision the owner never made.
    close". After an error, fix the cause (in a round, when it is the fixes) and run the same close
    again, with the same replies.
 5. **Report** the commit, threads replied to, resolved and skipped, the comment URL, the task's move,
-   `open` unchanged, and any `warning`, then end with `> Next: run \`crew resolve PR\``.
+   `open` unchanged, and any `warning`, then end with the close's `next` as the `> Next:` line.

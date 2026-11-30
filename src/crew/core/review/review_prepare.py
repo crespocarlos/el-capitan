@@ -21,7 +21,7 @@ from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
 from crew.core.review.review_layers import write_one_layer
 from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, Mode, architecture_lines, is_prompt_path, mode_arg, selected
-from crew.core.review.review_workspace import claim, manifest, note_run, prior_review_dir, read, review_dir, unchanged_since, write
+from crew.core.review.review_workspace import claim, manifest, note_run, prior_review_dir, read, repo_name, review_dir, unchanged_since, write
 from crew.core.task.task_guidance import collect, memory_context
 from crew.lib.cli import StepFailed, ToolError, checkout_root
 from crew.lib.git import GitError, base_ref, fork_point, merge_base, output, run_git
@@ -205,7 +205,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
     if pr and not (args.pr and "/" in args.repo):
         raise StepFailed("arguments", "PR mode needs --pr N and --repo OWNER/REPO")
     task_dir = None if pr else (args.task_dir or None)
-    name = args.repo.split("/")[-1] if pr or root is None else root.name
+    name = repo_name(args.repo) if pr or root is None else root.name
     step = "review-dir"
     try:
         chosen = review_dir(task_dir, name, mode)

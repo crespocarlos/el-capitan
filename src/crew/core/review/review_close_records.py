@@ -30,7 +30,8 @@ ADDED = ("replied", "reported")  # the list fields that add up across a close's 
 @dataclass(frozen=True)
 class CloseRecord:
     """One close of `target` (`repo#pr`): the replies it was given (`replies_hash`), the commit its bodies name and its
-    push state, the threads it replied to, the fingerprints its summary reported as fixed or rejected, its end mark."""
+    push state, the threads it replied to, the fingerprints its summary reported as fixed or rejected, its end mark,
+    and when its last line was written."""
 
     id: str
     target: str
@@ -41,6 +42,7 @@ class CloseRecord:
     replied: tuple[str, ...] = ()
     reported: tuple[str, ...] = ()
     end: str = ""
+    at: str = ""
 
     @property
     def pushed(self) -> bool:

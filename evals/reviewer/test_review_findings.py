@@ -404,7 +404,7 @@ def test_persist_spec_mode_keeps_code_review(tmp: Path) -> None:
     spec_text = (task / "REVIEW.spec.md").read_text()
     assert spec_text.startswith("## Review: Spec\n"), spec_text
     assert spec_text.rstrip().endswith(
-        "> Next: approve the revised SPEC.md (Gate 1), then run `crew implement`."), spec_text
+        "> Next: approve SPEC.md (Gate 1), then run `crew implement`; or run `crew review spec` again"), spec_text
     assert "Verdict: PASS" not in spec_text, spec_text
 
 

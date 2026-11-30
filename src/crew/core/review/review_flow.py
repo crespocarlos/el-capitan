@@ -186,7 +186,7 @@ def review_dispatch(
 @dataclass
 class Finished:
     """`probe`: send `prompt` to reviewer-probe, then the `next` call; `done`: the persisted report, the complete reply
-    (its `### Reviewers` section included)."""
+    (its `### Reviewers` section included), and in `next` the step its footer names."""
 
     status: Literal["probe", "done"]
     prompt: str = ""
@@ -197,6 +197,7 @@ class Finished:
     comments: str = ""
     unanswered: list[str] = field(default_factory=list)
     completed: list[str] = field(default_factory=list)  # `done`: the lens steps finished (answered lenses)
+    warning: str = ""  # `done`: why `next` is empty (a next-step lookup failed); the review is persisted
 
 
 def candidates(review_dir: Path, personas: list[str]) -> tuple[list[dict], list[str]]:
@@ -372,4 +373,6 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
     if mode in METRIC_MODES and (owner / "SPEC.md").is_file():  # the pipeline's record; a PR or an idea attaches to no task
         append_metric(owner, f"review verdict={written.verdict.lower()}")
     report = review.read_text(encoding="utf-8")
-    return Finished("done", report=report, review=str(review), verdict=written.verdict, comments=written.comments, unanswered=unanswered, completed=completed)
+    done = Finished("done", next=written.next, report=report, review=str(review), verdict=written.verdict, comments=written.comments)
+    done.unanswered, done.completed, done.warning = unanswered, completed, written.warning
+    return done

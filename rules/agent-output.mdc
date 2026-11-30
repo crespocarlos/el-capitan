@@ -49,9 +49,8 @@ and `default:`.
 Treat each message as a command or query. Pivot immediately when direction changes. Reference only
 explicit decisions, files, messages, or task state. Silence is valid for "thanks" / "ok".
 
-A workflow's handoff trailer is one line at the very end, `> Next: …`, naming `crew <verb>` commands
-and nothing else; a PR review's names the person's action instead (paste the bodies from
-`comments.md`).
+A workflow's handoff trailer is one line at the very end, `> Next: …`, printing the `next` a crew
+tool returned (the stage's tool, else `crew_next_step`) as written, never a step of your own.
 
 ## Artifact boundary
 

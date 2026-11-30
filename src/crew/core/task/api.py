@@ -26,21 +26,24 @@ class Step:
 
 @dataclass
 class Prepared:
-    """A stage's setup: the directory the next step works in, one summary line, its dispatch prompts in order, and their steps."""
+    """A stage's setup: its work directory, one summary line, its dispatch prompts in order, their steps, its `next` step."""
 
     work_dir: str
     summary: str
     prompts: list[str] = field(default_factory=list)
     steps: list[Step] = field(default_factory=list)
+    next: str = ""
 
 
 @dataclass
 class Shipped:
-    """A finished ship: the task (or branch), its PR, and each step as run or `<step> already done`."""
+    """A finished ship: the task (or branch), its PR, each step as run or `<step> already done`, the next step or why none."""
 
     shipped: str
     pr: str
     steps: list[str]
+    next: str = ""
+    warning: str = ""
 
 
 @dataclass
@@ -131,8 +134,7 @@ class Collection:
 
 
 def collection(items: list, limit: int) -> Collection:
-    kept = items[:limit]
-    cut = len(kept) < len(items)
+    kept, cut = items[:limit], len(items) > limit
     return Collection(kept, len(kept), len(items), cut, f"{len(items) - len(kept)} more: raise --limit" if cut else "")
 
 
@@ -243,8 +245,7 @@ def guidance(root: str, paths: list[str], kind: str = "builder", full: bool = Fa
     relative = [os.path.relpath((checkout / path).resolve(), checkout) for path in paths]
     if full:
         return Guidance(record["files"])
-    files, note = narrow(kind, record["files"], relative)
-    return Guidance(files, note)
+    return Guidance(*narrow(kind, record["files"], relative))
 
 
 @dataclass

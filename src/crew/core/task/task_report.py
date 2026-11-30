@@ -1,4 +1,4 @@
-"""Rendering task state for `crew-ls.py` (table, JSON, the landed section, the task cells), `reconcile` and `next-step`.
+"""Rendering task state for `crew-ls.py` (table, JSON, the landed section, the task cells), `reconcile` and the state label.
 
 Rendering never writes; `reconcile` applies holds and statuses through `task_state`, branch PRs through `task_progress`.
 The ISSUE, PR, PROGRESS, ACTIVITY and TOKENS cells are shared by `crew ls --json` (one `lib.output.json_envelope` object) and the TUI.
@@ -40,7 +40,6 @@ from crew.core.task.task_status import StatusError, status_of, token
 from crew.core.task.vocabulary import TaskStatus
 from crew.harness.install_blocks import config_dirs
 from crew.lib.git import GitError, current_branch
-from crew.lib.next_steps import load_table, resolve, state_steps
 from crew.lib.output import json_envelope, print_lines, rows_limit
 
 OPEN_ORDER: list[str] = [TaskStatus.IMPLEMENTING, TaskStatus.APPROVED, TaskStatus.DRAFTING, TaskStatus.ON_HOLD]
@@ -274,36 +273,6 @@ def print_status_file(path: str) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
     return 0
-
-
-def implementing_step(r: TaskState) -> str:
-    """The `next-steps.json` key for an IMPLEMENTING task, from its transition kind, checkboxes and review verdict."""
-    kind = (decide(r, load_rules()) or {}).get("kind")
-    verdict = r.verdict.lower()
-    if kind in ("done", "pr-open"):
-        return "build.open-pr.opened"
-    if kind == "ready":
-        return "build.review.pass"
-    if verdict == "block":
-        return "build.review.block"
-    if r.open == 0 and r.done > 0 and verdict == "?":
-        return "build.implement.all_passed"
-    return "build.spec.approved"
-
-
-def next_step(r: TaskState) -> dict[str, str]:
-    """The session-start line's `{slug, status, next}`: `status` is "" when empty or outside the contract, and `next` a
-    backticked command or a person's action from `next-steps.json`. `next` is "" when the status is empty, outside the
-    contract or tampered, or its state (ABANDONED) has no `state` entry; a rule key the table lacks raises ValueError."""
-    try:
-        state = token(r.status)
-    except StatusError:
-        state = ""
-    if not state:
-        return {"slug": name(r), "status": "", "next": ""}
-    key = implementing_step(r) if state == TaskStatus.IMPLEMENTING else state_steps().get(state, "")
-    step = resolve(load_table(), key) if key and not tampered(r) else {}
-    return {"slug": name(r), "status": state_label(r), "next": f"`{step['command']}`" if step.get("command") else step.get("human", "")}
 
 
 def apply_holds(decisions: list[tuple[TaskState, dict]], idle_days: int) -> int:

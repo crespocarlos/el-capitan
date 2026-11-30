@@ -21,6 +21,7 @@ from crew.core.task.api import Shipped
 from crew.core.task.spec_meta import SpecMetaError, spec_meta
 from crew.core.task.task_gates import mark_done
 from crew.core.task.task_lock import worker_tree
+from crew.core.task.task_next import OPENED, Facts, answer, task_answer
 from crew.core.task.task_progress import GITHUB_PR_URL, append_entry, append_pr, read_entries
 from crew.core.task.task_prs import branch_urls, gh_read, pr_state
 from crew.core.task.task_ship_checks import destination, index_refusals, leaks, refusal, ship_checkout, untracked, untracked_refusals
@@ -363,4 +364,9 @@ def ship_task(
                 steps.append(f"recorded PR: {value} (the task stays IMPLEMENTING)")
         ship.recorded[step] = value
         steps.append(step)
-    return Shipped(name(ship.task) if ship.task is not None else ship.branch, ship.recorded.get("pr", ""), steps)
+    shipped = Shipped(name(ship.task) if ship.task is not None else ship.branch, ship.recorded.get("pr", ""), steps)
+    try:  # the PR is open: a failed lookup is a warning, never a failed ship
+        shipped.next = task_answer(ship.task.task, ship.tree).next if ship.task is not None else answer(OPENED, Facts(None, ship.tree))
+    except (OSError, ValueError, ToolError) as error:
+        shipped.warning = f"no next step: {error}"
+    return shipped
