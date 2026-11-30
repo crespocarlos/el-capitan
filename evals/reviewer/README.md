@@ -39,9 +39,13 @@ A run catches a case when one finding in the reply both:
   hand-seeded design case, whose defect names a better approach, sets `"match_code": true` in
   `case.json`: a design reply names its mechanism in backticks, so for that case code counts too.
 
-Findings start at a severity label (the reviewer contract) or a bold reference followed by a dash (the
-critic contract). The last one ends at the blank line after its `Fix:` paragraph, or at a `Verdict:`
-line, a heading or a `Files` line, so closing remarks are no part of it.
+When a reply holds a ` ```crew-reply ` fence, its block is the only source of findings, and a malformed
+or invalid block is a miss. A reply recorded before the block (no such fence) is read as legacy items:
+a reviewer's `N. [label · conf] **`file:line`** — title` and a critic's `**<reference>** — summary`,
+each running to the next item or `**Critical**`-style section line; the last one ends at the blank
+line after its `Fix:` paragraph, or at a `Verdict:` line, a heading, a `Files` line or an
+`**Unverified**` note, so closing remarks are no part of it. A pre-block review's text before its first
+item stands in for the assessment of a design case.
 
 A persona's rate in one run is the share of its own lens's cases it caught. Its mean is over the runs,
 reported with each run's rate and the spread, so the variance is visible. A missing reply and a tainted
@@ -60,7 +64,9 @@ number of runs, its mean is at least the baseline mean minus one baseline run's 
 every case the baseline caught in all of its runs, and, unless its mean rises by more than one baseline
 spread, its unmatched findings per reply stay within `max(baseline × 1.5, baseline + 0.5)`
 (`NOISE_GROWTH`, `NOISE_FLOOR`), so a clean baseline does not demand zero noise. The comparison
-prints both counts, baseline and candidate, per persona (`noise` in `--json`).
+prints both counts, baseline and candidate, per persona (`noise` in `--json`). A pre-block baseline
+(`baseline-2026-11-27`) is scored from its legacy items, which reproduce the pre-block scorer's per-case
+catches; finding counts can differ slightly, so read its noise clause as approximate.
 
 ## Running
 

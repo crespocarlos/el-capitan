@@ -2,10 +2,10 @@
 """Score reviewer replies against the seeded-defect cases in `evals/reviewer/cases/`; offline, no model call.
 
 Usage: score.py <recorded run dir> [--against <baseline run dir>] [--json]. A run dir holds
-`<persona>/<case id>/run-<n>.md` (and `run-<n>.meta.json`), as `live.py` writes them. Only the reply's `crew-reply`
-block is read: a run catches a case when one finding anchors within `WINDOW` lines of a defect location (or, a critic's,
-names one of the case's `refs`) and its text, code removed, matches every keyword group. A reply without a valid
-block, or a tainted run (it read outside its case), counts as a miss.
+`<persona>/<case id>/run-<n>.md` (and `run-<n>.meta.json`), as `live.py` writes them. The reply's `crew-reply` block is
+read, or, in a reply recorded before the block (none valid), its legacy prose items: a run catches a case when one
+finding anchors within `WINDOW` lines of a defect location (or, a critic's, names one of the case's `refs`) and its
+text, code removed, matches every keyword group. A tainted run (it read outside its case) counts as a miss.
 """
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from crew.core.replies import Critique, ReplyError, Review, parse
+from crew.core.replies import BLOCK_INFO, Critique, ReplyError, Review, kind_of, parse
+from crew.lib.markdown import fences
 
 HERE = Path(__file__).resolve().parent
 CASES_DIR = HERE / "cases"
@@ -33,6 +34,17 @@ NOISE_GROWTH = 1.5  # unmatched findings per reply may grow by at most 50% unles
 NOISE_FLOOR = 0.5  # ... or by this many per reply, whichever allows more
 PATH_ANCHOR = re.compile(r"(?P<path>[\w.~/@+-]*\w)(?::|#L)(?P<start>\d+)(?:\s*[-–]\s*L?(?P<end>\d+))?")
 LINE_ANCHOR = re.compile(r"\b(?:lines?|L)\s*(?P<start>\d+)(?:\s*[-–]\s*(?P<end>\d+))?", re.I)
+# Replies recorded before the `crew-reply` block: a reviewer's `N. [label · conf] **`file:line`** — title` items, and a
+# critic's `**<reference>** — summary` items under `**Critical**` / `**Important**` / `**Consider**`, or a
+# `**Critical — <reference>**` line that carries its severity. An item runs to the next item or section; the last one
+# ends at the blank line after its `Fix:` paragraph, or at a closing line (README "Scoring").
+# Retire the LEGACY_* parsing once no `--against` baseline predates the block (baseline-2026-11-27 re-recorded or retired).
+LEGACY_REVIEW_ITEM = re.compile(r"^[ \t]*\d+\.[ \t]+\[[^\]\n]*\][ \t]+\*\*(?P<head>[^\n]+?)\*\*(?P<rest>[^\n]*)$", re.M)
+LEGACY_CRITIC_ITEM = re.compile(r"^\*\*(?!Unverified)(?P<severity>(?:Critical|Important|Consider)[ \t]*[:—–-][ \t]*)?"
+                                r"(?P<head>[^\n]+?)\*\*(?P<rest>[ \t]*[:—–-][^\n]*)?$", re.M)
+LEGACY_SECTION = re.compile(r"^\*\*(?:Critical|Important|Consider)\*\*[ \t]*$", re.M)
+LEGACY_FIX = re.compile(r"^(?:\*\*)?(?:Suggested fix|Fix/Response|Fix)\b", re.M)
+LEGACY_CLOSING = re.compile(r"^(?:Verdict:|#{1,6} |Files\b|---\s*$|Handoff to |\*\*Unverified)", re.M)
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$", re.M | re.S)
 INLINE_CODE = re.compile(r"(`+)[^`\n]*?\1")
 
@@ -81,7 +93,8 @@ def load_cases(root: Path = CASES_DIR) -> list[Case]:
 
 @dataclass(frozen=True)
 class Scored:
-    """One finding of a reply's block as the scorer reads it: its anchor, a critic's reference, and its words."""
+    """One finding as the scorer reads it, from a reply's block or a pre-block reply's legacy item: its anchor, a
+    critic's reference, and its words."""
 
     file: str
     line: int
@@ -90,21 +103,60 @@ class Scored:
 
 
 def record(reply: str, lens: str) -> object | None:
-    """The reply's `crew-reply` record for its lens, or None when it has no valid block (a miss)."""
+    """The reply's `crew-reply` record for its lens, or None when it has no valid block (a pre-block reply is read
+    by `legacy_findings`; a malformed or invalid block is a miss)."""
     try:
         return parse(reply, lens)
     except ReplyError:
         return None
 
 
+def pre_block(reply: str) -> bool:
+    """True for a reply recorded before the `crew-reply` block: it has no such fence at all."""
+    return not any(fence.info == BLOCK_INFO for fence in fences(reply))
+
+
 def findings(reply: str, lens: str) -> list[Scored]:
-    """Each finding of the reply's block; none without a valid block."""
+    """Each finding of the reply's block; for a pre-block reply, each of its legacy items; none for a bad block."""
     found = record(reply, lens)
     if isinstance(found, Critique):
         return [Scored("", 0, f.reference, " ".join((f.reference, f.summary, f.explanation, f.fix))) for f in found.findings]
     if isinstance(found, Review):
         return [Scored(f.file, f.line, "", " ".join((f.title, f.comment, f.validation))) for f in found.findings]
-    return []
+    return legacy_findings(reply, lens) if pre_block(reply) else []
+
+
+def item_end(reply: str, start: int, end: int, last: bool) -> int:
+    """Where a legacy item's body ends: at a section line; the last item also at the blank line after its `Fix:`
+    paragraph or at a closing line, whichever comes first, so closing remarks are no part of it."""
+    section = LEGACY_SECTION.search(reply, start, end)
+    end = section.start() if section else end
+    if not last:
+        return end
+    closing = LEGACY_CLOSING.search(reply, start, end)
+    end = closing.start() if closing else end
+    fix = LEGACY_FIX.search(reply, start, end)
+    blank = reply.find("\n\n", fix.end(), end) if fix else -1
+    return blank if blank >= 0 else end
+
+
+def legacy_findings(reply: str, lens: str) -> list[Scored]:
+    """The items of a reply recorded before the `crew-reply` block, each to its `item_end`."""
+    critic = kind_of(lens) is Critique
+    heads = [head for head in (LEGACY_CRITIC_ITEM if critic else LEGACY_REVIEW_ITEM).finditer(reply)
+             if not critic or head["severity"] or head["rest"]]
+    found = []
+    for index, head in enumerate(heads):
+        last = index + 1 == len(heads)
+        body = reply[head.end():item_end(reply, head.end(), len(reply) if last else heads[index + 1].start(), last)]
+        if critic:
+            reference = f"{head['head']}{head['rest'] or ''}"  # the item's first line, as the pre-block scorer read it
+            found.append(Scored("", 0, reference, " ".join((reference, body))))
+        else:
+            anchor = PATH_ANCHOR.search(head["head"])
+            found.append(Scored(anchor["path"] if anchor else "", int(anchor["start"]) if anchor else 0, "",
+                                " ".join((head["rest"], body))))
+    return found
 
 
 def prose(block: str) -> str:
@@ -154,14 +206,23 @@ def keyed(text: str, case: Case) -> bool:
 
 
 def assessment(reply: str, lens: str) -> str:
-    """A review's judgement of the whole change (its assessment clause), where a design case's approach is named."""
+    """A review's judgement of the whole change (its assessment clause), where a design case's approach is named;
+    for a pre-block review, its legacy preamble, the text before its first item (none without an item)."""
     found = record(reply, lens)
+    if found is None and kind_of(lens) is Review and pre_block(reply):
+        first = LEGACY_REVIEW_ITEM.search(reply)
+        return reply[:first.start()] if first else ""
     return found.assessment.clause if isinstance(found, Review) else ""
 
 
 def catches(reply: str, case: Case) -> bool:
     """True when one finding names the case's defect, its place and its keywords; a `match_code` (design) case also
-    counts its keywords in the assessment, since an approach is judged for the whole change."""
+    counts its keywords in the assessment, since an approach is judged for the whole change. A failure record, which
+    may hold a partial reply, catches nothing."""
+    from live import FAILED  # imported here: `live` imports this module at its top
+
+    if reply.startswith(FAILED):
+        return False
     if case.match_code and keyed(assessment(reply, case.lens), case):
         return True
     return any(located(found, case) and keyed(found.text, case) for found in findings(reply, case.lens))

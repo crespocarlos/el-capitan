@@ -134,11 +134,57 @@ HOOK = ".claude/hooks/check-task-spec-owner.sh"
     review(finding("the awk misses a CR heading", HOOK, 1)),
     # The right words, but only in the prose outside the block.
     "The awk heading reader and a CR heading disagree.\n\n" + review(finding("the comment is long", HOOK, 27, label="nit")),
-    # The right finding in a reply with no valid block.
-    "1. [blocking · 4] **`.claude/hooks/check-task-spec-owner.sh:27`** — the awk misses a CR heading\n",
+    # The right finding as a legacy item, in a reply whose block is malformed: a bad block is a miss, not a legacy reply.
+    f"1. [blocking · 4] **`{HOOK}:27`** — the awk misses a CR heading\n\n```crew-reply\n{{not json\n```\n",
 ])
 def test_a_finding_at_the_right_spot_about_something_else_is_not_a_catch(text: str) -> None:
     assert not score.catches(text, case_by_id("status-guard-cr-heading"))
+
+
+LEGACY_REVIEW = f"""Assessment: request-changes — the hook is the only guard.
+
+1. [blocking · 4] **`{HOOK}:27`** (hunk 1) — the awk misses a CR heading
+```
+awk '/^## Status$/'
+```
+A `## Status\\r` line slips past it.
+Fix: read the status with `read_status`.
+
+2. [needs more info · 2] **no test covers the hook** — is it installed?
+"""
+LEGACY_CRITIQUE = """**Critical**
+
+**Task 1** — the helper does not exist yet.
+
+Task 1 runs its verify line first.
+
+**Important**
+
+**Important — Task 2, no verify line**
+
+The builder cannot check it.
+
+**Unverified:** I did not read the hook.
+
+Verdict: 2 finding(s), 1 unverified
+"""
+
+
+def test_a_reply_without_a_block_is_scored_from_its_legacy_items() -> None:
+    """Replies recorded before the `crew-reply` block: each numbered reviewer item, or critic item, up to the next
+    item, section or verdict, is a finding; a reply with a valid block reads only the block."""
+    found = score.findings(LEGACY_REVIEW, "adversarial")
+    assert [(item.file, item.line) for item in found] == [(HOOK, 27), ("", 0)]
+    assert "slips past" in found[0].text and "installed" not in found[0].text
+    assert score.catches(LEGACY_REVIEW, case_by_id("status-guard-cr-heading"))
+    critiqued = score.findings(LEGACY_CRITIQUE, "specwriter-scope")
+    assert [item.reference for item in critiqued] == ["Task 1 — the helper does not exist yet.", "Task 2, no verify line"]
+    assert "verify line first" in critiqued[0].text and "Unverified" not in critiqued[1].text
+    straight = "**Critical**\n\n**Task 1** — the helper does not exist yet.\nVerdict: 1 finding(s), helper unverified\n"
+    assert [item.text.strip() for item in score.findings(straight, "specwriter-scope")] == [
+        "Task 1 — the helper does not exist yet."]
+    blocked = LEGACY_REVIEW + review(finding("the comment is long", HOOK, 27, label="nit"))
+    assert [item.text.split()[:2] for item in score.findings(blocked, "adversarial")] == [["the", "comment"]]
 
 
 def test_the_bar_needs_the_runs_the_mean_and_every_always_caught_case() -> None:
@@ -356,6 +402,12 @@ def test_a_design_case_counts_the_approach_verdict_before_the_findings() -> None
     design = next(c for c in score.load_cases() if c.match_code and c.kind != "spec")
     words = " ".join(group[0].rstrip("*") for group in design.keywords)
     assert score.catches(review(clause=f"redirect: {words}"), design)
+    # A pre-block reply: its preamble is the approach; the same words after its first item are not.
+    item = "1. [attention · 3] **`x.py:1`** — a nit\n"
+    legacy = f"Assessment: request-changes — redirect: {words}\n\n{item}"
+    assert score.catches(legacy, design)
+    assert not score.catches(f"Assessment: approve — fine\n\n{item}\n{words}\n", design)
+    assert not score.catches(f"{live.FAILED} — no reply within 60 s\n\n{legacy}", design), "a failure record is a miss"
     defect = next(c for c in score.load_cases() if not c.match_code and c.kind != "spec")
     plain = " ".join(group[0].rstrip("*") for group in defect.keywords)
     assert not score.catches(review(clause=plain), defect)
