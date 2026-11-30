@@ -123,8 +123,10 @@ def rules(checkout: Path) -> list[Path]:
 
 
 def always_on(checkout: Path) -> list[str]:
-    """The rule stems every session loads: `alwaysApply: true`."""
-    return [path.stem for path in rules(checkout) if re.search(r"^alwaysApply:[ \t]*true[ \t]*$", path.read_text(encoding="utf-8"), re.M)]
+    """The rule stems every session loads (`alwaysApply: true`): `personal` first, since it holds the precedence and
+    the hard constraints, then the rest sorted."""
+    stems = [path.stem for path in rules(checkout) if re.search(r"^alwaysApply:[ \t]*true[ \t]*$", path.read_text(encoding="utf-8"), re.M)]
+    return sorted(stems, key=lambda stem: (stem != "personal", stem))
 
 
 def skills(checkout: Path) -> list[Path]:

@@ -1,7 +1,7 @@
 """Prompt frontmatter, tool grants, and the always-on budget with the per-file size ceilings.
 
-A rule is `.mdc` with `description` and `alwaysApply`; an always-on one is `@`-imported for Claude
-Code, whose payload (CLAUDE.md, every import, `AGENTS.md`) is the budget. A skill declares `name` and
+A rule is `.mdc` with `description` and `alwaysApply`; install imports each always-on one into the global
+CLAUDE.md for Claude Code, and those rules with `AGENTS.md` and `.claude/CLAUDE.md` are the budget. A skill declares `name` and
 `description`. Every `mcp__<server>__<tool>` and bare `tools:` id resolves against `tools.json`.
 """
 
@@ -11,7 +11,7 @@ import json
 import re
 from pathlib import Path
 
-from crew.harness.adapters import ACCESS
+from crew.harness.adapters import ACCESS, always_on
 from crew.lib.markdown import after_frontmatter, frontmatter, frontmatter_text
 from crew.scripts.maintenance.lint_files import AGENTS, SKILLS, TEMPLATES, is_template, line_no, rel
 from crew.scripts.maintenance.lint_writing import VERB_ENTRY
@@ -63,43 +63,25 @@ MCP_REFERENCE = re.compile(r"mcp__([a-z0-9-]+)__([a-z0-9_]+)")
 Findings = list[tuple[str, int, str, str]]
 
 
-def claude_imports(root: Path) -> set[str]:
-    """Rule filenames `@`-imported by a repository CLAUDE.md.
-
-    Only the repository's own files are read: `$HOME/.claude/CLAUDE.md` is generated from
-    `.claude/CLAUDE.md` by `install.sh`, so including it would let a stale machine-level copy mask a
-    missing repository import and would make the token count differ per machine.
-    """
-    names: set[str] = set()
-    for candidate in (root / "CLAUDE.md", root / ".claude/CLAUDE.md"):
-        if not candidate.is_file():
-            continue
-        for target in re.findall(r"@(\S+\.mdc?)\b", candidate.read_text(errors="replace")):
-            names.add(Path(target).stem + ".mdc")  # the claude-code adapter installs `rules/x.mdc` as `x.md`
-    return names
-
-
-def always_on_unreachable(root: Path, rule: str) -> str:
-    """Why an `alwaysApply: true` rule never reaches Claude Code, or "" when it does.
-
-    Cursor honours `alwaysApply`; Claude Code does not know the field and loads only `CLAUDE.md`
-    plus its `@` imports. A rule marked always-on but not imported therefore applies in one harness
-    and silently vanishes in the other, which is a behavior difference no other check can see.
-    """
-    if rule in claude_imports(root):
-        return ""
-    return f"alwaysApply is true but CLAUDE.md never imports it, so Claude Code does not load it; add `@~/.claude/el-capitan/{Path(rule).stem}.md` to {rel(root, root / '.claude/CLAUDE.md')}"
+def lint_project_rule_imports(root: Path) -> Findings:
+    """A project CLAUDE.md imports no always-on rule: the always-on set has one owner, the `alwaysApply` frontmatter,
+    and install's block in `~/.claude/CLAUDE.md` imports it (`install_blocks.global_rule_imports`)."""
+    installed = set(always_on(root))
+    message = "the always-on set has one owner, the alwaysApply frontmatter; install's block in ~/.claude/CLAUDE.md imports it"
+    findings: Findings = []
+    for path in (root / "CLAUDE.md", root / ".claude/CLAUDE.md"):
+        text = path.read_text(errors="replace") if path.is_file() else ""
+        findings += [
+            (rel(root, path), line_no(text, match.start()), "project-rule-import", f"drop `{match.group().rstrip()}`: {message}")
+            for match in re.finditer(r"^@(?:\S*/)?([^/\s]+)\.mdc?[ \t]*$", text, re.M)
+            if match.group(1) in installed
+        ]
+    return findings
 
 
 def always_on_files(root: Path) -> list[tuple[str, int]]:
     """Every file a request pays for, with its size in bytes, largest first."""
-    rule_dir = root / "rules"
-    cursor_payload = {rule.name for rule in rule_dir.glob("*.mdc") if re.search(r"alwaysApply:\s*true", rule.read_text(errors="replace"))}
-    sizes: list[tuple[str, int]] = []
-    for name in cursor_payload | claude_imports(root):
-        path = rule_dir / name
-        if path.is_file():
-            sizes.append((f"rules/{name}", len(path.read_text(errors="replace"))))
+    sizes = [(f"rules/{stem}.mdc", len((root / "rules" / f"{stem}.mdc").read_text(errors="replace"))) for stem in always_on(root)]
     for name in ALWAYS_LOADED_PROJECT_FILES:
         path = root / name
         if path.is_file():
@@ -200,8 +182,8 @@ def kind(text: str) -> str:
 
 
 def lint_rule_setup(root: Path) -> Findings:
-    """Every rule is `.mdc` with the required frontmatter, and an always-on rule reaches both harnesses."""
-    findings: Findings = []
+    """Every rule is `.mdc` with the required frontmatter, and the project CLAUDE.md imports none."""
+    findings = lint_project_rule_imports(root)
     rule_dir = root / "rules"
     for path in sorted(rule_dir.iterdir()) if rule_dir.is_dir() else []:
         if not path.is_file():
@@ -221,10 +203,6 @@ def lint_rule_setup(root: Path) -> Findings:
             findings.append((name, 1, "invalid-rule-frontmatter", "add description"))
         if not re.search(r"^alwaysApply:\s*(?:true|false)\s*$", block, re.MULTILINE):
             findings.append((name, 1, "invalid-rule-frontmatter", "set alwaysApply true or false"))
-        if re.search(r"^alwaysApply:\s*true\s*$", block, re.MULTILINE):
-            unreachable = always_on_unreachable(root, path.name)
-            if unreachable:
-                findings.append((name, 1, "always-on-rule-unreachable", unreachable))
     return findings
 
 
