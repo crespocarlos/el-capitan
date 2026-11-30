@@ -287,6 +287,10 @@ def test_gates(tmp: Path) -> None:
                                      ("unclosed-fence", "NEEDS CLARIFICATION", "```\nstray opener\n\n## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n", {}),
                                      ("typed-tests", "spec-typed-tests", "", {"tests": {"unit": "none", "validation": "ruff check ."}}),
                                      ("placeholder", "spec-typed-tests", "", {"tests": {"unit": ["[command]"]}}),
+                                     ("inner-placeholder", "tests.lint `node scripts/lint <changed files>` holds a placeholder", "",
+                                      {"tests": {"unit": "pytest", "lint": "node scripts/lint <changed files>"}}),
+                                     ("bare-placeholder", "tests.unit `<files>` holds a placeholder", "", {"tests": {"unit": ["pytest", "<files>"]}}),
+                                     ("writing-command", "tests.lint `eslint --fix .` writes files", "", {"tests": {"lint": "eslint --fix ."}}),
                                      ("unknown-key", "spec-frontmatter", "", {"owner": "x"}),
                                      ("numeric-base", "spec-frontmatter", "", {"base": 8.1}),
                                      ("folded-status", "spec-frontmatter", "", {"status_line": "status: DRAFTING\n  on two lines"}),
@@ -305,6 +309,13 @@ def test_gates(tmp: Path) -> None:
     (recorded / ".task-id").write_text('{"slug":"recorded","branch":"main"}', encoding="utf-8")
     task("mark-implementing", str(recorded), "--branch", "feat/worktree")
     check(".task-id records the implementing branch", '"branch": "feat/worktree"' in (recorded / ".task-id").read_text())
+
+
+@pytest.mark.parametrize("command", ["[ -f x ]", "[[ -f x ]]", "pip install -e .[test] && pytest", 'pytest "tests/t.py::test_get[json]"',
+                                     "jq '.[a]' out.json", "grep -E '[A-Za-z]+' log", "ls src/[a-z]*.py", "python c.py <fixtures/in.json >/dev/null"])
+def test_brackets_that_are_no_placeholder_pass_gate_1(tmp: Path, command: str) -> None:
+    brackets = spec(tmp / "brackets", "DRAFTING", "- [ ] a", tests={"unit": command})
+    check("approved", task("mark-approved", str(brackets)).returncode == 0 and status_of(brackets) == "APPROVED")
 
 
 def test_a_done_task_reopens_for_follow_up_lines_only_on_its_open_pr(tmp: Path) -> None:
@@ -385,6 +396,38 @@ def test_a_status_written_outside_crew_task_is_tampered(tmp: Path, monkeypatch: 
           and "TAMPERED" not in ls(tasks, "--repo", "all"), accepted)
     unset = spec(tasks / "unset", "", "- [ ] a")
     check("a draft with no Status yet is not tampered", "TAMPERED" not in ls(tasks, "--repo", "all") and task_state.tampered(task_state.load(unset)) == "")
+
+
+def test_amend_tests_is_the_owners_terminal_rewrite_of_a_frozen_block(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Past DRAFTING, with no live worker and in the owner's terminal only, amend-tests rewrites the whole `tests:`
+    block (a column-0 comment inside it too) through Gate 1's check, after a TESTS entry; the task stays untampered."""
+    tree = tmp / "tree"
+    tree.mkdir()
+    task_dir = spec(tmp / "t1", "IMPLEMENTING", "- [ ] a")
+    block = "tests:\n  unit: pytest\n# old lint\n  lint: node scripts/lint --fix <files>\nstatus:"
+    (task_dir / "SPEC.md").write_text((task_dir / "SPEC.md").read_text(encoding="utf-8").replace("status:", block, 1), encoding="utf-8")
+    (task_dir / ".task-id").write_text(json.dumps({"slug": "t1", "worktree": str(tree)}), encoding="utf-8")
+    draft = spec(tmp / "draft", "DRAFTING", "- [ ] a")
+
+    def amend(directory: Path, tests: dict, reason: str = "owner: drop the lint placeholder") -> subprocess.CompletedProcess:
+        return task("amend-tests", "--task-dir", str(directory), "--tests", json.dumps(tests), "--reason", reason)
+
+    good = {"unit": ["pytest -q"], "lint": ["node scripts/lint"]}
+    check("refused with no terminal", refuses(amend(task_dir, good), "the owner's") and "TESTS:" not in progress_text(task_dir))
+    monkeypatch.setattr(task_gates, "owner", lambda: True)
+    check("a DRAFTING spec is edited, not amended", refuses(amend(draft, good), "DRAFTING") and "TESTS:" not in progress_text(draft))
+    check("a reason is required", refuses(amend(task_dir, good, reason=" "), "--reason"))
+    check("Gate 1's check runs", refuses(amend(task_dir, {"lint": ["eslint --write ."]}), "tests.lint `eslint --write .` writes files"))
+    (tree / ".crew-worker.lock").write_text(f"task=T6\nstarted={int(time.time())}\n", encoding="utf-8")
+    check("a live worker holds the tree", refuses(amend(task_dir, good), "worker T6 holds"))
+    (tree / ".crew-worker.lock").unlink()
+    check("the owner's amend applies", amend(task_dir, good).returncode == 0)
+    after = (task_dir / "SPEC.md").read_text(encoding="utf-8")
+    check("the whole block is replaced, the comment in it too",
+          spec_meta.spec_meta(after).tests == {"unit": ("pytest -q",), "lint": ("node scripts/lint",)} and "# old lint" not in after and "<files>" not in after, after)
+    entry = [line for line in progress_text(task_dir).splitlines() if "TESTS: " in line]
+    check("one TESTS entry names the reason and both blocks", len(entry) == 1 and "(owner: drop the lint placeholder)" in entry[0] and "<files>" in entry[0], entry)
+    check("the status stays recorded", not task_state.tampered(task_state.load(task_dir)))
 
 
 def test_the_environment_suffix_never_stamps(tmp: Path) -> None:

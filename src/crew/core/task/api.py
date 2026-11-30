@@ -381,7 +381,7 @@ def task_lock(action: Literal["write", "remove"], tree: Path, task: str) -> Lock
 
 
 def task_ship(title: str, body_file: Path, base: str, repo: str, task_dir: str = "", phase: bool = False, attribution: str = "", root: str = "") -> Shipped:
-    """After the owner's go: commit (after the credential scan), merge the base, re-test, push, open a draft PR, mark done.
+    """After the owner's go: commit (after the credential scan), merge the base once, push, open a draft PR, mark done.
 
     Args:
         title: the commit message and the PR title
@@ -391,7 +391,7 @@ def task_ship(title: str, body_file: Path, base: str, repo: str, task_dir: str =
         task_dir: the task, shipped from its recorded worktree (default: none: ship the branch of `root`, no mark-done)
         phase: one PR of a program: record the PR, keep IMPLEMENTING
         attribution: the commit's trailer line
-        root: with no task_dir: the checkout to ship
+        root: with no task_dir: the checkout to ship; with one, refused unless it is the task's recorded worktree
     """
     from crew.core.task.task_ship import ship_task
 

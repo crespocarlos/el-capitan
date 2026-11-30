@@ -398,6 +398,12 @@ def test_kibana_shape(tmp: Path) -> None:
           and data["gates"] == [], data.get("prose_checks"))
     check("no runnable gate: NOT VERIFIED, exit 3, and --strict exits 2",
           "NOT VERIFIED" in out and data.get("verified") is False and code == 3 and verify(root, home, "--strict")[0] == 2, (code, out))
+    task = tmp / "kibana-task"
+    write(task, "SPEC.md", "---\nstatus: IMPLEMENTING\ntests:\n  unit: 'true'\n---\n\n# Spec: x\n")
+    code, out, data = verify(root, home, "--task-dir", str(task))
+    check("the spec's tests stand in for unreadable CI, and the prose checks stay beside them, printed and in the JSON",
+          code == 0 and data.get("source") == "spec tests" and len(data["prose_checks"]) == 3
+          and "repo-declared check, run this: node scripts/type_check.js" in out, out)
 
 
 def test_prose_only_repo(tmp: Path) -> None:

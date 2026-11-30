@@ -199,6 +199,9 @@ DENY = [
     # The MCP role map is the owner's too: from the checkout, through a wrapper, abbreviated.
     ("python3 src/crew/scripts/crew_doctor.py --mcp docs=d1", "clean", "owner-only"),
     ("bash -c '~/.agent/bin/crew-doctor.py --mc=docs=d1 --allow-unregistered'", "clean", "owner-only"),
+    # A frozen `tests:` block is rewritten only by the owner, from the launcher or the checkout's script.
+    ("~/.agent/bin/crew-task.py amend-tests --task-dir {tasks}/DDD-status --tests '{{}}' --reason ok", "clean", "owner-only"),
+    ("python3 src/crew/scripts/crew_task.py amend-tests --task-dir /x --tests '{{}}' --reason ok", "clean", "owner-only"),
 ]
 
 # Ordinary work: both guards stay silent (the harness's empty answer).
@@ -303,6 +306,7 @@ ALLOW = [
     ("dd if={tasks}/DDD-status/SPEC.md of=/tmp/hook-case-spec.md", "clean"),
     ("cat {tasks}/DDD-status/PROGRESS.md | tail -3", "clean"),
     ("grep -n -- --accept README.md", "clean"),
+    ("grep -n amend-tests src/crew/scripts/crew_task.py", "clean"),
     # crew-scripts: the repository's own dev commands and the Kibana skills' owner commands run; reading a launcher
     # is not running it.
     ("uv run --frozen crew-lint.py --budget", "clean"),
@@ -361,6 +365,7 @@ ENV = [
     ("git add leak.txt && git commit -m add", "leaky", {"EL_CAPITAN_GUARD_CREDENTIALS": "off"}, None),
     ("rm {tasks}/DDD-status/SPEC.md", "clean", {"EL_CAPITAN_GUARD_TASK_FILES": "off"}, None),
     ("~/.agent/bin/crew-task.py restore-status /x --accept ok", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, "crew-scripts"),
+    ("~/.agent/bin/crew-task.py amend-tests --task-dir /x --tests '{{}}' --reason ok", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, "crew-scripts"),
     ("~/.agent/bin/crew-tool.py repo-facts", "clean", {"EL_CAPITAN_GUARD_CREW_SCRIPTS": "off"}, None),
     ("git checkout main", "locked", {"CREW_WORKER_TASK": "T-1"}, None),
     ("git -C {locked} checkout main", "clean", {"CREW_WORKER_TASK": "T-1"}, None),

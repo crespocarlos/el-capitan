@@ -181,12 +181,17 @@ def new_payload(base: str, declared: dict, node: dict, tree: str, state: str) ->
 def unverified(args: argparse.Namespace, root: Path, base: str, declared: dict, out: Path | None) -> int:
     """No runnable gate: surface the prose checks (never run), say so loudly, never report a pass."""
     node, _ = node_env(declared["pin"])
-    for item in declared["prose_checks"]:
-        print(f"repo-declared check, run this: {item['command']}  [from {item['from']}]")
+    print_prose(declared)
     print(NO_GATES)
     code = EXIT_INVALID if args.strict or not declared["prose_checks"] else EXIT_NOT_VERIFIED
     write_result(out, {**new_payload(base, declared, node, tree_key(root), "done"), "verdict_exit": code})
     return code
+
+
+def print_prose(declared: dict) -> None:
+    """The repository's prose checks, never run: alone with no gate, or beside the spec tests that stand in."""
+    for item in declared["prose_checks"]:
+        print(f"repo-declared check, run this: {item['command']}  [from {item['from']}]")
 
 
 def run_all(args: argparse.Namespace, root: Path, base: str, declared: dict, out: Path | None) -> int:
@@ -199,6 +204,7 @@ def run_all(args: argparse.Namespace, root: Path, base: str, declared: dict, out
         payload["gates"].append(run_gate(gate, root, tree, node, path, args, log_dir))
         write_result(out, payload)
         print(gate_line(payload["gates"][-1]), flush=True)
+    print_prose(declared)
     code = partial_exit(declared["skipped"], all(g["exit"] == 0 for g in payload["gates"]), args.strict)
     payload.update({"state": "done", "verdict_exit": code})
     write_result(out, payload)
