@@ -28,7 +28,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | --- | --- | --- |
 | `crew` | crew_pr_read, crew_review_close, crew_task_list, crew_task_prepare, crew_task_ship, crew_task_stats, crew_task_transition, crew_task_verify | named: agents/crew-builder.md; named: rules/crew-router.mdc; named: skills/crew-handoff/SKILL.md |
 | `crew-address-review` | crew_mem_cite, crew_mem_recall, crew_mem_write, crew_next_step, crew_pr_read, crew_repo_facts, crew_review_close, crew_review_outcomes, crew_review_record_outcome, crew_review_rounds, crew_task_context, crew_task_worktree | route: crew review address; route: crew review close |
-| `crew-commit` | crew_next_step, crew_repo_facts, crew_task_context, crew_task_log, crew_task_verify | named: skills/crew-address-review/references/pr-loop.md; named: skills/crew-resolve/references/acting-on-threads.md; route: crew commit |
+| `crew-commit` | crew_next_step, crew_pr_read, crew_repo_facts, crew_task_context, crew_task_log, crew_task_verify | named: skills/crew-address-review/references/pr-loop.md; named: skills/crew-resolve/references/acting-on-threads.md; route: crew commit |
 | `crew-create-issue` | crew_next_step, crew_pr_read, crew_repo_facts | route: crew create issue |
 | `crew-dispatch` | crew_review_dispatch, crew_review_finish, crew_spec_agents | named: skills/crew-implement/SKILL.md; named: skills/crew-implement/references/worker-dispatch.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-review/SKILL.md; named: skills/crew-spec/SKILL.md |
 | `crew-e2e` | crew_pr_read, crew_repo_facts, crew_task_context | named: skills/crew-review/references/stage-rules.md; route: crew e2e |
