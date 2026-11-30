@@ -173,13 +173,15 @@ def score_move(args) -> dict:
 class Finding:
     """One review finding: what the persona's block carried, then what consolidation and normalize decided
     (`group`, `merged_into`, `group_severity`; `outside_diff` for a tracked file outside the diff, read at its line;
-    `uncapped`, stamped by `cap` from the label as raised, for one the caps never cut nor count)."""
+    `uncapped`, stamped by `cap` from the label as raised, for one the caps never cut nor count; `anchor_from`, the
+    package line `check_anchors` mapped `line` from)."""
 
     title: str
     label: str
     file: object = ABSENT
     line: object = ABSENT
     line_end: object = ABSENT
+    anchor_from: object = ABSENT
     kind: object = ABSENT
     confidence: object = ABSENT
     confidence_from: object = ABSENT

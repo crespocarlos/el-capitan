@@ -1,7 +1,8 @@
 """The hunk artifacts of a review: `hunks.json`, `hunks.md`, `hunks.index.md` and `package.diff`.
 
 `check_diff` refuses an empty or non-unified diff and one with no hunk; `write_hunks` writes the four files.
-`prepare` writes through here. Parsing: `review_parse`.
+`prepare` writes through here. Parsing: `review_parse`. `numbered` is the diff a package embeds: each row behind
+its new-file line, the line an anchor cites.
 """
 
 from __future__ import annotations
@@ -15,6 +16,27 @@ from crew.lib.markdown import Section, fence, render_section, render_spaced
 HUNKS_HEADING = "# Hunks"
 GENERATED_TASTE = 60
 GENERATED_NOTE = "# {path}: likely generated, +{added}/-{removed} lines omitted ({ids}); read it only if it matters"  # a diff line, not a heading
+GUTTER = "│"
+
+
+def numbered(diff: str) -> str:
+    """The diff with each hunk row behind the `n` `parse` gives it in `hunks.json` (`722│+ code`): a removed row's
+    gutter blank, a `\\ No newline` line and every line outside a hunk without one."""
+    hunks = parse(diff)["hunks"]
+    width = len(str(max((row.get("n", 0) for hunk in hunks for row in hunk["lines"]), default=0)))
+    lines, out = diff.split("\n"), []
+    opened, rows, in_file = iter(hunks), None, False
+    for index, line in enumerate(lines):
+        if line.startswith("diff --git "):
+            in_file, rows = True, None
+        elif in_file and HUNK_HEADER.match(line):
+            rows = iter(next(opened)["lines"])
+        elif rows is not None and (line[:1] in " +-\\" or (line == "" and index < len(lines) - 1)):  # the rows parse keeps
+            row = next(rows, {})
+            if row.get("t") in {"+", " ", "-"}:
+                line = f"{row.get('n', ''):>{width}}{GUTTER}{line}"
+        out.append(line)
+    return "\n".join(out)
 
 
 def index_markdown(parsed: dict) -> str:
