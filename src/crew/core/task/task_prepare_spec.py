@@ -30,6 +30,7 @@ CRITICS = ("specwriter-scope", "specwriter-adversarial")
 CRITIC_CONTRACT = "critic-contract.md"  # beside the reviewer contract
 TEMPLATES = Path("skills") / "spec-writing" / "references"
 CHECKOUT_FILE = "checkout"  # in the spec run: the checkout's path, which the critics read and whose MCP servers they get
+MEMORY_FILE = "mem.md"  # in the spec run: prepare's one recall, which the explorer and the critics both receive
 CHECKOUT_HEADING = "## Checkout"
 
 
@@ -77,16 +78,17 @@ def checkout_rule(checkout: str) -> str:
     return fill(__name__, "spec-checkout.md", checkout=checkout)
 
 
-def critic_prompt(head: list[str], draft: str, contract: str, servers: str = "", checkout: str = "") -> str:
+def critic_prompt(head: list[str], draft: str, contract: str, servers: str = "", checkout: str = "", recalled: str = "") -> str:
     """A spec critic's dispatch prompt: the `head` lines (its reply marker and task, none in the live eval), then the
     template's two paragraphs around the draft, the checkout's read rule (when the run recorded one), the repo's MCP
-    servers and the critic contract."""
+    servers, the recalled memory (when given) and the critic contract."""
     intro, closing = fill(__name__, "spec-critic.md").split("\n\n")
     parts = [
         Section("## Critique context", f"{intro}\n"),
         *([Section(CHECKOUT_HEADING, f"{checkout_rule(checkout)}\n")] if checkout else []),
         Section("## Draft spec", f"{draft.rstrip()}\n"),
         Section(SERVERS_HEADING, servers),
+        *([Section("## Recalled patterns", f"{recalled.strip()}\n")] if recalled else []),
         Section("## Critic contract", f"{contract.rstrip()}\n"),
     ]
     return "\n".join([*head, render_document(parts, "\n").lstrip("\n")]) + render_document([Section("", f"{closing}\n")])
@@ -121,14 +123,16 @@ def prepare_spec(root: Path, slug: str, questions: list[str], bug: bool = False,
         step = ".task-id"
         task_dir = new_task(Path.home() / ".agent" / "tasks", root, slug)
         step = "memory"
-        recalled, _ = memory_context("plan", slug, paths, root=root)
+        recalled, reason = memory_context("plan", " ".join([slug, *questions]), paths, root=root)
+        recalled = recalled or f"warning: memory unavailable ({reason})\n"
         step = "explorer"
         spec_run = task_dir / "spec-agents" / utc_now().strftime("%Y%m%dT%H%M%SZ")
         spec_run.mkdir(parents=True)
+        (spec_run / MEMORY_FILE).write_text(recalled, encoding="utf-8")
         guidance = guidance_text(collect(root, [root / p for p in paths] or [root]), paths)
         marker = write_expect(spec_run, EXPLORER)
         (spec_run / CHECKOUT_FILE).write_text(f"{root}\n", encoding="utf-8")
-        text = explorer_prompt(marker, task_dir, root, questions, modules or [], paths, guidance, recalled or "none")
+        text = explorer_prompt(marker, task_dir, root, questions, modules or [], paths, guidance, recalled)
     except (GitError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
     summary = f"prepare-spec: {'bug' if bug else 'feature'} template; the explorer prompt below: dispatch it verbatim"
@@ -163,7 +167,11 @@ def spec_agents(task_dir: Path, action: Literal["dispatch", "replies"]) -> SpecA
         draft, contract = (task_dir / "SPEC.md").read_text(encoding="utf-8"), contract_path().with_name(CRITIC_CONTRACT).read_text(encoding="utf-8")
         checkout = (run / CHECKOUT_FILE).read_text(encoding="utf-8").strip() if (run / CHECKOUT_FILE).is_file() else ""
         servers = servers_section(Path(checkout) if checkout else None, Path.home())
-        prompts = {critic: critic_prompt([write_expect(run, critic), f"crew-task: {task_dir}"], draft, contract, servers, checkout) for critic in CRITICS}
+        saved = run / MEMORY_FILE  # the one recall prepare made, which the explorer received too
+        recalled = saved.read_text(encoding="utf-8") if saved.is_file() else "warning: memory unavailable (the spec run saved no recall)\n"
+        prompts = {
+            critic: critic_prompt([write_expect(run, critic), f"crew-task: {task_dir}"], draft, contract, servers, checkout, recalled) for critic in CRITICS
+        }
         return SpecAgents(str(run), prompts, [])
     replies = {name: (run / f"{name}.out.md").read_text(encoding="utf-8") for name in (EXPLORER, *CRITICS) if (run / f"{name}.out.md").is_file()}
     pending = [

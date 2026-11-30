@@ -67,6 +67,14 @@ RULES: dict[str, tuple[str, str]] = {
     "unrouted-command": ("references", "a crew verb named in a prompt has a routing row"),
     "swallowed-call": ("references", "a command's failure is not hidden by 2>/dev/null or || true"),
     "git-fact-in-prompt": ("references", "a prompt asks a command, not git, for a fact"),
+    "agent-skill-not-preloaded": ("references", "an agent preloads every non-command skill its text names"),
+    "worker-tools-line": ("references", "a worker agent has no tools: line, so it inherits the session's tools"),
+    # lint_capabilities: docs/capabilities.md and the wiring it shows
+    "capabilities-current": ("references", "docs/capabilities.md equals what crew-lint.py --write-capabilities prints"),
+    "agent-no-crew-tool": ("references", "an agent granted the crew server reaches a crew_* tool through its text or a preload"),
+    "orphan-tool": ("references", "every crew_* verb is named by a prompt"),
+    "orphan-skill": ("references", "every skill is preloaded, routed or named by a prompt"),
+    "shell-read-has-tool": ("references", "no gh pr view|diff, gh issue view or branch read a crew read verb answers"),
     # lint_references (handoff): the `> Next:` trailer and the table it prints from
     "handoff-no-tool": ("references", "a trailer prints a tool's `next`"),
     "handoff-hard-coded": ("references", "no `> Next: run` sentence: the step is the table's"),

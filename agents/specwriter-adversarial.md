@@ -4,6 +4,7 @@ description: "Spec adversarial critic for a wrong approach, missing criteria, an
 access: readonly
 skills:
   - crew-lookups
+  - engineering
 model: inherit
 readonly: true
 tools: Read, Grep, Glob  # {{mcp_servers}}

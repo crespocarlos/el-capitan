@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from datetime import timedelta
 from functools import partial
 from pathlib import Path
 
@@ -19,7 +20,7 @@ import pytest
 from cli_runner import run as cli
 from task_fixture import record_status
 
-from crew.core.review import review_context
+from crew.core.review import review_context, review_workspace
 from crew.core.review.review_consolidate import draft, render_report
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
@@ -29,6 +30,7 @@ from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDING
 from crew.core.task import task_progress
 from crew.core.task.task_gc import load_config
 from crew.lib.cli import ToolError, text
+from crew.lib.files import utc_now, utc_stamp
 from crew.scripts.maintenance.doctor_env import check_architecture
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -318,6 +320,81 @@ def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> N
         assert not count["cut"] or any(line.startswith(f"- {lens}: ") and f"{count['cut']} cut past the review's cap" in line for line in said), said
 
 
+def decided(run: Path, rows: list[tuple[str, str, str, str, int]], repo_key: str = "") -> None:
+    """A finished earlier review `run`: each `(fingerprint, file, title, outcome, days ago)` as its finding and an
+    outcome appended to the journal beside it, in row order; `repo_key` is what its `run.json` records."""
+    run.mkdir(parents=True)
+    if repo_key:
+        (run / "run.json").write_text(json.dumps({"repo_key": repo_key}))
+    (run / "consolidation.json").write_text(json.dumps({"findings": [
+        {"fingerprint": key, "file": file, "line": 2, "title": title} for key, file, title, _, _ in rows]}))
+    with (run.parent / "outcomes.jsonl").open("a") as journal:
+        journal.writelines(json.dumps({"ts": utc_stamp(utc_now() - timedelta(days=days)), "review_dir": str(run), "fingerprint": key,
+                                       "outcome": outcome, "reason": "by design"}) + "\n" for key, _, _, outcome, days in rows)
+
+
+def earlier_review(home: Path, origin: Path) -> None:
+    """Earlier reviews of the origin's repository: a loose one whose rejected finding on `src/a.py` was later fixed,
+    with a fixed one, a deferred one elsewhere and a deferred one on `src/a.py`; and a task's, rejected on `src/a.py`."""
+    decided(home / ".agent" / "reviews" / "origin" / "20200101000000000000", [
+        ("f1", "src/a.py", "Retry loop never ends", "rejected", 5), ("f2", "src/a.py", "Fixed long ago", "fixed", 5),
+        ("f3", "src/other.py", "Elsewhere", "deferred", 5), ("f4", "src/a.py", "Slow path left for later", "deferred", 4),
+        ("f1", "src/a.py", "Retry loop never ends", "fixed", 1)], "origin")
+    task = home / ".agent" / "tasks" / "EARLIER"
+    task.mkdir(parents=True)
+    (task / ".task-id").write_text(json.dumps({"repo_remote_url": str(origin)}))
+    decided(task / "review" / "20200102000000000000", [("f5", "src/a.py", "Timeout unbounded", "rejected", 2)])
+
+
+def package_outcomes(package: str) -> list[str]:
+    """The finding lines of a persona package's `## Prior outcomes` section."""
+    return [line for line in package[package.index("\n## Prior outcomes\n"):].split("\n---", 1)[0].splitlines() if line.startswith("- [")]
+
+
+@pytest.mark.parametrize("path,expected", [("web/App.tsx", ["TypeScript and React"]), ("agents/x.md", ["Prompt authoring"]),
+                                           (".claude/CLAUDE.md", ["Prompt authoring"]), ("src/a.py", [])],
+                         ids=["typescript", "agent-file", "claude-rules", "python-only"])
+def test_a_builder_prompt_carries_the_skills_its_task_paths_call_for(tmp: Path, monkeypatch, path: str, expected: list[str]) -> None:
+    from crew.core.task.task_prepare import prompt
+    monkeypatch.setenv("HOME", str(tmp / "home"))
+    text = prompt(tmp / "task", repository(tmp), "", [("T1", False, f"- [ ] T1: edit `{path}`")], "", [], [])
+    skills = text.partition("\n## Skills for this run\n")[2]
+    assert [title for title in ("TypeScript and React", "Prompt authoring") if f"\n# {title}\n" in skills] == expected
+
+
+def test_prior_outcomes_keep_the_newest_recent_decisions_of_this_repository_outside_the_prior_round(tmp: Path, monkeypatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp))
+    reviews = (tmp / ".agent" / "reviews" / "widgets").resolve()
+    decided(reviews / "1", [(f"n{day}", "src/a.py", f"Finding {day}", "deferred", day) for day in range(1, 13)] +
+            [("old", "src/a.py", "Too old", "rejected", review_workspace.PRIOR_OUTCOMES_DAYS + 1)], "o/widgets")
+    decided(reviews / "2", [("prior", "src/a.py", "Prior round", "rejected", 0)], "o/widgets")
+    decided(reviews / "3", [("fork", "src/a.py", "Another owner", "rejected", 0)], "p/widgets")
+    decided(reviews / "4", [("n1", "src/a.py", "Finding 1", "fixed", 0)], "o/widgets")  # a later run fixed it
+    found = review_workspace.prior_outcomes("o/widgets", ["src/a.py"], skip=reviews / "2")
+    assert [line.split("` ", 1)[1].split(":")[0] for line in found] == [f"Finding {day}" for day in range(2, review_workspace.PRIOR_OUTCOMES_CAP + 2)]
+
+
+def test_a_fork_self_review_sees_the_outcomes_of_a_pr_review_of_its_upstream(tmp: Path, monkeypatch) -> None:
+    """Upstream first, as a PR targets it: the self review keys `org/x`, and a PR run that recorded only its target
+    (`Org/X#5`, any case) matches it."""
+    monkeypatch.setenv("HOME", str(tmp))
+    checkout = tmp / "x"
+    git(tmp, "init", "-q", str(checkout))
+    git(checkout, "remote", "add", "origin", "git@github.com:me/x.git")
+    git(checkout, "remote", "add", "upstream", "git@github.com:org/x.git")
+    loose = tmp / ".agent" / "reviews" / "x"
+    decided(loose / "20200101000000000000", [("f1", "src/a.py", "Lock held too long", "rejected", 1)])
+    (loose / "20200101000000000000" / "run.json").write_text(json.dumps({"target": "Org/X#5"}))
+    (loose / "20500101000000000000").mkdir()  # the round before this one
+    (loose / "20500101000000000000" / "run.json").write_text("{}")
+    review = loose / "20990101000000000000"
+    review.mkdir()
+    (review / "run.json").write_text("{}")
+    review_workspace.write_prior_outcomes(review, "", checkout, ["src/a.py"])
+    assert json.loads((review / "run.json").read_text())["repo_key"] == "org/x"
+    assert (review / review_workspace.PRIOR_OUTCOMES_FILE).read_text() == "- [rejected] `src/a.py:2` Lock held too long: by design\n"
+
+
 def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Path, monkeypatch) -> None:
     repo = repository(tmp)
     git(repo, "switch", "-qc", "feat/parent")
@@ -407,8 +484,9 @@ def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Pat
 
 def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_directory(tmp: Path) -> None:
     """Dispatch reads the run's own mode, so the recommended lenses are enough; two runs started together never share
-    a directory."""
+    a directory; every package carries the earlier reviews' rejected findings on the reviewed paths."""
     repo, env = repository(tmp), environment(tmp)
+    earlier_review(tmp / "home", tmp / "origin.git")
     (repo / "src" / "a.py").write_text("a\nB\n" + UNCHANGED)
     git(repo, "add", "-A")
     runs = [json.loads(cli(TOOL, "review-prepare", "--mode", mode, "--root", str(repo), "--json", env=env).stdout)["data"] for mode in ("changes", "self")]
@@ -419,6 +497,9 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     asked = json.dumps(dict.fromkeys(runs[0]["recommended"], ["Who calls a?", "What if a is empty?"]))
     sent = cli(TOOL, "review-dispatch", "--review-dir", runs[0]["review_dir"], "--questions", asked, "--json", env=env, cwd=repo)
     assert json.loads(sent.stdout)["ok"], sent.stdout
+    packages = {path.stem: package_outcomes(path.read_text()) for path in Path(runs[0]["review_dir"]).glob("*.in.md")}
+    shown = ["- [rejected] `src/a.py:2` Timeout unbounded: by design", "- [deferred] `src/a.py:2` Slow path left for later: by design"]
+    assert packages and all(found == shown for found in packages.values()), packages
     stuck = Path(runs[1]["review_dir"])
     (stuck / "layers.out.md").write_text('```crew-reply\n{"layers": []}\n```\n')  # a map that failed twice, kept as evidence
     asked = json.dumps(dict.fromkeys(runs[1]["recommended"], ["Who calls a?", "What if a is empty?"]))
@@ -823,6 +904,9 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     env = environment(tmp)
     agent = tmp / "home" / ".agent"
     agent.mkdir(parents=True)
+    remembered = ["--title", "Retry calls back off", "--body", "Retry calls back off exponentially.\n", "--keywords", "retry", "--evidence", "x"]
+    assert cli(TOOL.with_name("crew_mem.py"), "init", env=env, cwd=tmp).returncode == 0
+    assert cli(TOOL, "mem-write", "--type", "procedure", "--scope", "global", *remembered, env=env, cwd=tmp).returncode == 0
     spec = ["task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "add-retry", "--paths", "src/a.py", "--json"]
     done = cli(TOOL, *spec, "--questions", *QUESTIONS, "--modules", "src/client", env=env, cwd=tmp)
     assert done.returncode == 0, done.stderr
@@ -845,6 +929,7 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     assert sorted(critics) == ["specwriter-adversarial", "specwriter-scope"]
     assert all("# Spec: add retry" in prompt and "## Critic contract" in prompt for prompt in critics.values())
     assert all("## MCP servers" in prompt and "- docs: `d1`" in prompt for prompt in critics.values())
+    assert all("Retry calls back off" in prompt[prompt.index("## Recalled patterns"):] for prompt in [*critics.values(), text]), "one recall, shared"
     assert all(f"checkout at `{repo}`" in prompt for prompt in [*critics.values(), text])
     pending = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]["pending"]
     assert len(pending) == 3 and all(line.endswith("no reply yet") for line in pending), pending

@@ -20,6 +20,7 @@ from cli_runner import run as cli
 
 from crew.scripts import crew_lint as LINT
 from crew.scripts.maintenance import lint_prompts as LINT_PROMPTS
+from crew.scripts.maintenance.lint_capabilities import write_capabilities
 from crew.scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, PROBE_AGENT_TOOLS, READONLY_AGENT_TOOLS
 from crew.scripts.maintenance.lint_references import NEXT_STEPS, lint_handoff, lint_next_steps
 from crew.scripts.maintenance.lint_writing import lint_local_state_tracked
@@ -137,6 +138,12 @@ def cataloged(entry: dict, launcher: bool = True) -> dict[str, str]:
 
 
 SKILL = "skills/{}/SKILL.md"
+VERB_FILE = "src/crew/tools/crew_tool.py"
+
+
+def verbs(*names: str) -> str:
+    """A `VERBS` table of `crew_tool.py` holding `names`."""
+    return "VERBS = {\n" + "".join(f'    "{name}": ("crew.x:y", 1),\n' for name in names) + "}\n"
 RULE, RULE_HEAD = "rules/fixture.mdc", "---\ndescription: \"Fixture rule\"\nalwaysApply: false\n---\n"
 PASSAGE = "The reviewer reads every changed file once and records the anchor it used for each finding.\n"
 # (case, files, {rule: findings expected}): a rule absent from the map must not fire at all.
@@ -161,6 +168,27 @@ FIXTURES = (
     ("a worker that declares readonly", dict([agent("crew-builder", "readonly: true\n")]), {"unexpected-readonly": 1}),
     ("the builder inherits", dict([agent("crew-builder", "")]), {}),
     ("a read-only agent with no tools: line inherits everything", dict([agent("lens-open", "readonly: true\n")]), {"agents-inherit-tools": 1}),
+    # 2026-11-30: a `tools: Read, Grep, Glob` line on crew-builder left every builder without Bash, Edit or crew-ops.
+    ("a worker with a tools: line", dict([agent("crew-builder", "access: worker\ntools: Read, Grep, Glob\n")]),
+     {"worker-tools-line": 1, "agents-inherit-tools": 1}),
+    # An agent preloads the skills its text names; a command skill it names (its dispatcher) is exempt.
+    ("an agent naming skills: unloaded, preloaded and a command",
+     {SKILL.format("probe"): "---\nname: probe\ndescription: \"Use when probing.\"\n---\n",
+      SKILL.format("lookup"): "---\nname: lookup\ndescription: \"Use when looking up.\"\n---\n",
+      SKILL.format("crew-a"): "---\nname: crew-a\ndescription: \"Only when the message starts with 'crew a': run it.\"\n---\n",
+      **dict([agent("lens-a", READONLY + "skills:\n  - lookup\n", "Follow the `probe` skill, the `lookup` skill and the `crew-a` skill.\n")])},
+     {"agent-skill-not-preloaded": 1}),
+    # Wiring (no capability map in a fixture, so each is also stale): lens-b reaches crew_mem_recall through its
+    # preload, lens-a reaches nothing; crew_task_stats is named nowhere; `lonely` is loaded by nothing.
+    ("crew tools and skills nothing reaches",
+     {VERB_FILE: verbs("mem-recall", "task-stats"), SKILL.format("lookup"): "---\nname: lookup\ndescription: \"Use when.\"\n---\nCall `crew_mem_recall`.\n",
+      SKILL.format("lonely"): "---\nname: lonely\ndescription: \"Use when alone.\"\n---\n",
+      **dict([agent("lens-a", READONLY), agent("lens-b", READONLY + "skills:\n  - lookup\n")])},
+     {"agent-no-crew-tool": 1, "orphan-tool": 1, "orphan-skill": 1, "capabilities-current": 1, "uncataloged-tool": 1}),
+    ("a gh read a crew verb answers, and one allowed with its reason",
+     {VERB_FILE: verbs("mem-recall"), **dict([agent("lens-a", READONLY, "Use `crew_mem_recall`. Run `gh pr view 5`.\n"
+                                                    "<!-- crew-lint: allow-shell-read: no verb fits -->\nRun `gh issue view 3`.\n")])},
+     {"shell-read-has-tool": 1, "capabilities-current": 1, "uncataloged-tool": 1}),
     *CLASS_FIXTURES,
     # A persona's turn limit leaves two turns past its tool budget, which its text states once.
     ("a persona budget with room for the reply", dict([agent("reviewer-adversarial", READONLY + "maxTurns: 12\ntool_budget: 10\n",
@@ -219,7 +247,8 @@ FIXTURES = (
      {SKILL.format("a"): "Run `~/.agent/bin/crew-task.py ship`, then `crew_task_ship`, not `crew_gone`. See [x](../b/references/x.md) "
       "and `~/.cursor/skills/b/SKILL.md`.\n\nThen read `adversarial.out.md`.\n",
       "src/crew/tools/crew_tool.py": '    "task-ship": ("crew.core.task.api:task_ship", "ops"),\n'},
-     {"tools-not-scripts": 2, "unknown-tool": 1, "harness-path": 2, "foreign-reference": 1, "crew-file-read": 1, "uncataloged-tool": 1}),
+     {"tools-not-scripts": 2, "unknown-tool": 1, "harness-path": 2, "foreign-reference": 1, "crew-file-read": 1, "uncataloged-tool": 1,
+      "orphan-skill": 1, "capabilities-current": 1}),
     ("a journal write or draft import outside the closing confirmation, the resolver and the memory commands",
      {SKILL.format("a"): "Then save a journal entry: `crew_mem_journal(title=x)`.\n", "hooks/stop.sh": "crew_mem_inbox(action=\"import\")\n",
       "skills/crew-open-pr/references/closing-confirmation.md": "Call `crew_mem_journal`.\n",
@@ -245,7 +274,9 @@ FIXTURE_RULES = {"mcp-tool-unknown", "tool-id-unknown", "missing-readonly", "une
                  "agents-inherit-tools", "invalid-agent-frontmatter", "invalid-tool-catalog", "command-name", "removed-command-form",
                  "uncataloged-tool", "cataloged-tool-unavailable",
                  "no-incident-narration", "duplicate-passages", "single-contract-owner", "glossary-terms",
-                 "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first"}
+                 "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first",
+                 "agent-skill-not-preloaded", "worker-tools-line", "agent-no-crew-tool", "orphan-tool", "orphan-skill",
+                 "shell-read-has-tool", "capabilities-current"}
 PRINTED = "> Next: <the `next` of `crew_next_step(root)`>"
 NEXT = f"Prose.\n\n{PRINTED}\n"
 # (case, files, the handoff rule that must fire, or None for none at all)
@@ -320,6 +351,13 @@ def test_fixture(case: str, files: dict[str, str], expected: dict[str, int], tmp
     counts = collections.Counter(rule for _, _, rule, _ in LINT.lint(root, False))
     assert {rule: counts[rule] for rule in FIXTURE_RULES} == {rule: expected.get(rule, 0) for rule in FIXTURE_RULES}, dict(counts)
 
+
+
+def test_the_written_capability_map_is_current(tmp: Path) -> None:
+    root = write(tmp, {"src/crew/tools.json": json.dumps(CATALOG), VERB_FILE: verbs("mem-recall"), **dict([agent("lens-a", READONLY, "Use `crew_mem_recall`.\n")])})
+    write_capabilities(root)
+    assert "| `lens-a` | none | crew_mem_recall |" in (root / "docs" / "capabilities.md").read_text()
+    assert not [item for item in LINT.lint(root, False) if item[2] == "capabilities-current"]
 
 
 def test_contract_phrases_are_flagged_outside_their_owners(tmp: Path) -> None:

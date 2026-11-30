@@ -316,6 +316,8 @@ def test_only_the_dispatched_lenses_are_packaged_and_sized(tmp: Path) -> None:
     manifest = json.loads((run / "manifest.json").read_text())["personas"]
     assert manifest["schema_version"] == 1 and manifest["packaged"] == list(LENSES[:4]) and manifest["skipped"] == []
     assert "size: adversarial" in out, "the per-persona size report is printed"
+    with_skill = [persona for persona in LENSES[:4] if "\n## Skills for this run\n\n# TypeScript and React\n" in read(run, persona)]
+    assert with_skill == ["code-quality"], "a .ts/.tsx diff carries the typescript skill to code-quality only"
 
 
 def test_an_explicit_skip_is_recorded_and_gets_no_step(tmp: Path) -> None:
@@ -424,7 +426,7 @@ def test_the_layout_shares_a_byte_identical_head_and_the_whole_diff(tmp: Path) -
     texts = {persona: (review / f"{persona}.in.md").read_text(encoding="utf-8") for persona in PERSONAS}
     diff = fixture_diff()
     for persona, text in texts.items():
-        order = ["# Shared reviewer contract", "\n# Lookups\n", "## Hunk reference", "# Repo memory", "# Diff (package.diff", *TAIL_HEADINGS]
+        order = ["# Shared reviewer contract", "## Hunk reference", "\n# Repo memory\n", "\n## Prior outcomes\n", "# Diff (package.diff", *TAIL_HEADINGS]
         order += ["# Consumers of the changed contracts"] if persona in CONSUMER_PERSONAS else []
         order += ["# Prompt tier"] if persona == "prompt-quality" else []
         positions = [text.index(heading) for heading in order]
@@ -444,7 +446,7 @@ def test_the_layout_shares_a_byte_identical_head_and_the_whole_diff(tmp: Path) -
 
 def test_every_package_opens_with_both_contract_parts_as_one_text(tmp: Path) -> None:
     """The contract is two files for the prompt budget; a persona still reads them whole, in order, one blank line
-    apart, with the one lookups pointer the second part carries."""
+    apart, with the one lookups pointer the second part carries; the skill itself is the persona's preload."""
     review, _ = layout(tmp)
     references = Path(__file__).resolve().parents[2] / "agents" / "references"
     first, second = ((references / name).read_text(encoding="utf-8") for name in ("reviewer-contract.md", "reviewer-reads.md"))
@@ -452,7 +454,8 @@ def test_every_package_opens_with_both_contract_parts_as_one_text(tmp: Path) -> 
     for persona in PERSONAS:
         text = (review / f"{persona}.in.md").read_text(encoding="utf-8")
         assert text.startswith(first + "\n" + second + "\n---\n\n"), persona
-        assert text.count("# Lookups\n") == 1 and "name: crew-lookups" not in text, persona
+        assert "# Lookups\n" not in text and "name: crew-lookups" not in text, persona
+        assert "\n## Skills for this run\n" not in text, "no .ts/.tsx file in the diff, so no skill body"
 
 
 def test_a_prompt_quality_build_reads_the_diff_once(tmp: Path) -> None:
