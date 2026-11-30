@@ -1,8 +1,7 @@
 """Rendering task state for `crew-ls.py` (table, JSON, the landed section, the task cells), `reconcile` and `next-step`.
 
-Rendering never writes, so a listing failure is a display problem; `reconcile` applies holds and
-statuses through `task_state` and records branch PRs through `task_progress`. The ISSUE, PR, PROGRESS,
-ACTIVITY and TOKENS cells are shared by `crew ls --json` (one `lib.output.json_envelope` object) and the TUI.
+Rendering never writes; `reconcile` applies holds and statuses through `task_state`, branch PRs through `task_progress`.
+The ISSUE, PR, PROGRESS, ACTIVITY and TOKENS cells are shared by `crew ls --json` (one `lib.output.json_envelope` object) and the TUI.
 """
 
 from __future__ import annotations
