@@ -229,16 +229,15 @@ def unhandled(review_dir: Path) -> list[str]:
 
 
 def ship_hold(review_dir: Path) -> str:
-    """Why ship waits on this review: it has no `consolidation.json`, or `unhandled` findings, each named with the
-    directory an outcome is recorded against; "" when none. Raises OSError or ValueError on an unreadable file."""
-    if not (review_dir / "consolidation.json").is_file():
-        return f"the latest review {review_dir} has no consolidation.json; finish that review or run a new one"
+    """Why ship waits on this finished review (the one `task_review.branch_review` picks): its `unhandled` findings,
+    each named with the directory an outcome is recorded against; "" when none. Raises OSError or ValueError on an
+    unreadable file."""
     open_findings = unhandled(review_dir)
     if not open_findings:
         return ""
     listed = "".join(f"\n- {finding}" for finding in open_findings)
     return (
-        f"the latest review {review_dir} neither emitted nor recorded an outcome for:{listed}\n"
+        f"the review {review_dir} neither emitted nor recorded an outcome for:{listed}\n"
         "Decide each like an emitted finding and record it with crew_review_record_outcome (that review_dir and fingerprint): "
         "fixed when the fix round fixed it, deferred with a reason when it is left for later, rejected when it is wrong."
     )

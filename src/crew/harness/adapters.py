@@ -16,7 +16,7 @@ from pathlib import Path
 from types import ModuleType
 
 from crew.lib.cli import HARNESS_ENV
-from crew.lib.markdown import FRONTMATTER, frontmatter
+from crew.lib.markdown import FRONTMATTER, frontmatter, skill_body
 
 HERE = Path(__file__).resolve().parent
 IDS = tuple(sorted(path.stem for path in HERE.glob("*.json")))
@@ -216,7 +216,7 @@ def render_agent(text: str, servers: list[str]) -> str:
 def with_skills(text: str, checkout: Path) -> str:
     """The agent with the body of each skill its `skills:` lists appended, for a harness that preloads none."""
     names = (frontmatter(text)[0] or {}).get("skills") or []
-    bodies = [FRONTMATTER.sub("", (checkout / "skills" / name / "SKILL.md").read_text(encoding="utf-8"), count=1).strip() for name in names]
+    bodies = [skill_body(checkout / "skills" / name / "SKILL.md") for name in names]
     return text.rstrip() + "".join(f"\n\n{body}" for body in bodies) + "\n" if bodies else text
 
 

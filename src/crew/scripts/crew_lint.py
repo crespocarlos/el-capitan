@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate cross-file el-capitan conventions.
 
-Usage: crew-lint.py [--root DIR] [--budget] [--json] [--list-rules | --commands | --write-readme | --dead-code]
+Usage: crew-lint.py [--root DIR] [--budget] [--json] [--list-rules | --commands | --write-readme | --write-capabilities | --dead-code]
 
 Each family lives in its own `lint_*` module and every rule is registered in `lint_files.RULES`
 (`--list-rules` prints it). This file only parses arguments and maps findings to an exit code.
@@ -16,6 +16,7 @@ from pathlib import Path
 
 from crew.lib.files import checkout
 from crew.lib.git import GitError, merge_base, tree_sizes
+from crew.scripts.maintenance.lint_capabilities import lint_capabilities, write_capabilities
 from crew.scripts.maintenance.lint_catalog import installed_tool_names, lint_tool_catalog
 from crew.scripts.maintenance.lint_dead_code import dead_code_rows, dead_code_table
 from crew.scripts.maintenance.lint_docs import help_text, lint_readme, lint_release_files, write_readme
@@ -34,7 +35,7 @@ from crew.scripts.maintenance.lint_prompts import (
     prompt_byte_delta,
 )
 from crew.scripts.maintenance.lint_python import lint_python
-from crew.scripts.maintenance.lint_references import lint_documents, lint_handoff, lint_next_steps, lint_repo_paths
+from crew.scripts.maintenance.lint_references import lint_agent_skills, lint_documents, lint_handoff, lint_next_steps, lint_repo_paths
 from crew.scripts.maintenance.lint_style import lint_style
 from crew.scripts.maintenance.lint_writing import (
     lint_edit_discipline,
@@ -101,6 +102,7 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_repo_paths(root, all_files + docs))
     rules = rule_names(root)
     findings.extend(lint_documents(root, all_files, installed_names, rules, root / ROUTER))
+    findings.extend(lint_agent_skills(root))
     findings.extend(lint_handoff(root))
     findings.extend(lint_next_steps(root))
     findings.extend(lint_hook_registration(root))
@@ -112,6 +114,7 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_tool_prose(root))
     findings.extend(lint_style(root))
     findings.extend(lint_readme(root))
+    findings.extend(lint_capabilities(root))
     findings.extend(lint_release_files(root))
     if budget:
         findings.extend(lint_budget(root, all_files))
@@ -141,6 +144,7 @@ def make_parser() -> argparse.ArgumentParser:
     mode.add_argument("--list-rules", action="store_true", help="print every registered rule and exit")
     mode.add_argument("--commands", action="store_true", help="print the crew command table (`crew help`), generated from the router and tools.json")
     mode.add_argument("--write-readme", action="store_true", help="rewrite the README's generated blocks: the command table and the counts")
+    mode.add_argument("--write-capabilities", action="store_true", help="rewrite docs/capabilities.md: what each agent and skill can reach")
     mode.add_argument("--dead-code", action="store_true", help="report catalog commands no prompt, hook, installer or tool calls; exit 1 on one uncalled")
     return parser
 
@@ -162,6 +166,9 @@ def main() -> int:
         for name in missing:
             print(f"error: README.md has no generated:{name} block", file=sys.stderr)
         return 1 if missing else 0
+    if args.write_capabilities:
+        write_capabilities(root)
+        return 0
     if args.dead_code:
         return dead_code(root, args.json)
     if args.budget:

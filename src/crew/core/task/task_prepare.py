@@ -18,7 +18,7 @@ from crew.core.task.api import Prepared, Step
 from crew.core.task.spec_meta import SpecMetaError, spec_meta
 from crew.core.task.task_artifacts import owned_criteria
 from crew.core.task.task_gates import closed_pr, load_task, mark_implementing, shipped
-from crew.core.task.task_guidance import collect, memory_context, render
+from crew.core.task.task_guidance import SKILLS_HEADING, collect, memory_context, render, skills_section
 from crew.core.task.task_progress import append_metric
 from crew.core.task.task_state import LABEL, head, spec_branch, unresolved
 from crew.core.task.task_status import title_line
@@ -198,7 +198,8 @@ def guidance_for(work_dir: Path, chosen: list[Task]) -> tuple[str, str]:
 
 
 def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], span: str, scope: list[str], owned: list[str]) -> str:
-    """One builder prompt; a scoped run's (`scope`) names its tasks on a SCOPE line and lists `owned`, the criteria they cite."""
+    """One builder prompt; a scoped run's (`scope`) names its tasks on a SCOPE line and lists `owned`, the criteria they cite;
+    the skills its tasks' paths call for (`PATH_SKILLS`) close it."""
     header = [f"crew-task: {task_dir}", *([f"TASK_RANGE: {span}"] if span else [])]
     fields = [
         f"TASK_DIR: {task_dir}",
@@ -215,6 +216,7 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], sp
         Section(SERVERS_HEADING, servers_section(work_dir, Path.home())),
         Section(TASKS_HEADING, "\n".join(block for _, _, block in chosen) + "\n"),
         Section(OWNED_HEADING, "\n".join(owned or ["none"]) + "\n" if scope else ""),
+        Section(SKILLS_HEADING, skills + "\n" if (skills := skills_section(task_paths([block for _, _, block in chosen], work_dir)[0])) else ""),
     ]
     return render_joined(parts, "\n")
 
