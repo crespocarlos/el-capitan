@@ -1,0 +1,12 @@
+{
+  "changed": {
+    "x-pack/platform/plugins/shared/streams/server/plugin.ts": "import type { CoreSetup } from '@kbn/core/server';\n\nexport class StreamsPlugin {\n  public setup(core: CoreSetup, plugins: StreamsSetupDeps) {\n    this.container.bind(StreamsClient).toSelf();\n    return {};\n  }\n}\n",
+    "x-pack/platform/plugins/shared/streams/server/lib/client.ts": "import { initializeClient } from './init';\n\nexport function createStreamsClient(esClient, dataStreamClient) {\n  return initializeClient(esClient, dataStreamClient);\n}\n",
+    "src/core/packages/data-streams/server/data_stream_client.ts": "export interface DataStreamDefinition {\n  name: string;\n  version: number;\n}\n"
+  },
+  "unchanged": {
+    "x-pack/platform/plugins/shared/streams/server/lib/init.ts": "export function initializeClient(esClient, dataStreamClient) {\n  return { esClient, dataStreamClient };\n}\n",
+    "x-pack/platform/plugins/shared/streams/server/routes/ingest.ts": "import { createStreamsClient } from '../lib/client';\n\nexport function registerIngestRoute(esClient) {\n  const client = createStreamsClient(esClient);\n  return client;\n}\n",
+    "x-pack/platform/plugins/shared/streams/server/routes/bulk.ts": "import { createStreamsClient } from '../lib/client';\n\n// skipped: init.ts and ingest.ts, fetched first, leave less of the test's cumulative 300-byte cap than this file\nexport const bulk = (esClient) => createStreamsClient(esClient);\n"
+  }
+}

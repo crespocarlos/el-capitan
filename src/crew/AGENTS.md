@@ -102,6 +102,7 @@ optional and the absence of each has one default.
 | `worktree` | `worktree: true` | the worker branches off the default branch in the current checkout |
 | `e2e` | `e2e: npm run e2e` (the script `crew-e2e` runs) | no e2e run; job names are never guessed |
 | `mcp` | `mcp: docs=a,b code_search=c`: every role's servers, from the home role map (`mcp_roles.py`); a role left out has none | the home role map |
+| `architecture` | `architecture: <label>=<regex>; …` (`TOOLS.md` → Lens selection) | its key in `~/.agent/config.json` |
 
 - `landing_bases` patterns are regular expressions that must match the WHOLE branch name (`9.x`
   matches `^\d+\.x$`, `feat/9.x-fix` does not). A merged PR into a matching base is `landed: yes

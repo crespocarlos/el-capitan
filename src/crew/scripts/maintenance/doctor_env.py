@@ -1,5 +1,5 @@
 """The doctor's environment checks: the interpreter and the lock, the required tools, the harness versions, the state
-sizes."""
+sizes, the review `architecture` setting."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from crew.core.review.review_vocabulary import architecture_lines
 from crew.core.task.task_gc import TELEMETRY_NOTICE, Places, size_of
 from crew.harness import adapters
 from crew.lib.files import read_json_object
@@ -121,6 +122,13 @@ def check_harnesses() -> list[Line]:
         else:
             lines.append(Line("ok", "harness", text))
     return lines
+
+
+def check_architecture(home: Path, repo: Path | None) -> list[Line]:
+    """A WARN for an invalid `architecture` setting (the repository's AGENTS.md line, ~/.agent/config.json), naming
+    what review selection falls back to."""
+    invalid = architecture_lines(repo, home)[1]
+    return [Line("WARN", "review", invalid)] if invalid else []
 
 
 def check_state(places: Places, limits: dict) -> list[Line]:

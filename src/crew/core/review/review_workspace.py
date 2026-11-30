@@ -85,6 +85,22 @@ def claim(path: Path, mode: str, repo: str | None, task_dir: str | None, target:
     record_task_review(task_dir, path, mode)
 
 
+def note_run(path: Path, **values: object) -> None:
+    """Add `values` to the run's `run.json`: what prepare learned that finish reports (the recommended lenses, the
+    summary, why guidance was withheld)."""
+    record = json.loads((path / "run.json").read_text(encoding="utf-8"))
+    (path / "run.json").write_text(json.dumps({**record, **values}, indent=2) + "\n", encoding="utf-8")
+
+
+def read_run(path: Path) -> dict:
+    """The run's `run.json`, or {} when it is missing or unreadable."""
+    try:
+        record = json.loads((path / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
 def repo_reviews(repo: str) -> Path:
     """`REVIEWS/<name>` of OWNER/REPO: its PR reviews, their `outcomes.jsonl`, and the closes' records."""
     return Path.home() / REVIEWS / repo.split("/")[-1]
