@@ -139,7 +139,7 @@ def test_add_cite_and_journal_round_trip(tmp: Path) -> None:
 
     check("init prepares the store", mem("init").returncode == 0)
     added = cli(MEM.with_name("crew_tool.py"), "mem-write", "--type", "procedure", "--scope", "global", "--title", "Run the hook suite first",
-                "--body", "Run the hook suite before any guard change.\n", "--evidence", "x", env=env, cwd=tmp)
+                "--body", "Run the hook suite before any guard change.\n", "--evidence", "x", "--no-draft", env=env, cwd=tmp)
     check("add writes one unit", added.returncode == 0, added.stderr)
     units = json.loads(mem("list", "--json").stdout)
     unit = units[0] if isinstance(units, list) and units else {}
@@ -201,7 +201,7 @@ def test_cite_resolves_a_repo_scoped_unit_in_root_not_the_process_cwd(tmp: Path)
     tool = MEM.with_name("crew_tool.py")
     cli(MEM, "init", env=env, cwd=tmp)
     added = cli(tool, "mem-write", "--type", "procedure", "--scope", "widgets", "--title", "Widgets rule", "--body", "A widgets rule.\n", "--evidence", "x",
-                "--root", str(tmp / "widgets"), "--json", env=env, cwd=tmp)
+                "--root", str(tmp / "widgets"), "--no-draft", "--json", env=env, cwd=tmp)
     check("the unit is written in the widgets scope", added.returncode == 0, (added.stdout, added.stderr))
     written = json.loads(added.stdout)["data"]
     ident, unit_file = written["id"], Path(written["path"])
@@ -313,7 +313,9 @@ def test_a_placeholder_scope_is_refused_at_write_and_import(scoped_store: Path, 
     for scope in ("repo", "project", "nosuchrepo"):
         with pytest.raises(ToolError, match="names no repository: pass global"):
             mem_write("procedure", scope, f"Placeholder {scope}", "Body.\n", draft=scope == "project")
-    assert mem_write("procedure", "widgets", "Widgets rule", "Body.\n", evidence=["x"], root=str(scoped_store)).id == "procedure-widgets-rule"
+    assert mem_write("procedure", "widgets", "Widgets rule", "Body.\n", evidence=["x"], draft=False, root=str(scoped_store)).id == "procedure-widgets-rule"
+    drafted = Path(mem_write("procedure", "widgets", "Unasked rule", "Body.\n", root=str(scoped_store)).path)
+    assert drafted.parent.name == ".inbox", "a write that names no draft is a draft: durable memory takes draft=False"
     (tmp / "memory" / ".inbox" / "drafted.md").write_text(DRAFT.format(id="drafted", title="Drafted").replace("scope: global", "scope: repo"))
     with pytest.raises(ToolError, match="refused: drafted.md: scope 'repo' names no repository"):
         mem_inbox(str(scoped_store), "import", ["drafted.md"])
@@ -443,7 +445,7 @@ def test_import_claude(tmp: Path) -> None:
     (tmp / "home" / ".agent" / "tasks" / "T-gadgets").mkdir(parents=True)  # a repository el-capitan has a task in is a scope
     (tmp / "home" / ".agent" / "tasks" / "T-gadgets" / ".task-id").write_text(json.dumps({"repo_remote_url": "git@github.com:acme/gadgets.git"}))
     stored = cli(MEM.with_name("crew_tool.py"), "mem-write", "--type", "project", "--scope", "cebola-fit", "--title", "Stored",
-                 "--body", "Stored before the import.\n", "--root", str(tmp / "code" / "cebola-fit"), env=env, cwd=tmp)
+                 "--body", "Stored before the import.\n", "--root", str(tmp / "code" / "cebola-fit"), "--no-draft", env=env, cwd=tmp)
     claude = ("import-claude", "--config-dir", str(paths["config"]))
     dry = mem(*claude, "--dry-run")
     check("the dry run names six drafts and writes none",
