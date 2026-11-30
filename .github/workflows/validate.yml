@@ -58,7 +58,8 @@ jobs:
   tests:
     name: Tests (${{ matrix.os }}, ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # The timeout counts while a job waits for a runner; macOS gets room for its queue.
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 40 || 15 }}
     strategy:
       fail-fast: false
       matrix:
