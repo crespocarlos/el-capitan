@@ -388,19 +388,6 @@ if [ ! -d "$HOME/.agent/memory/.git" ]; then
     CREW_MEMORY_DIR="$HOME/.agent/memory" "$VENV/bin/crew-mem.py" init
   fi
 fi
-# A task spec still in the heading format moves its fields into the frontmatter (`crew-task.py migrate-specs --apply`:
-# a SPEC.md.bak per spec, nothing changed twice); a dry run lists what it would move. A spec it cannot move is named.
-if [ -d "$HOME/.agent/tasks" ]; then
-  migrate=(migrate-specs --tasks-dir "$HOME/.agent/tasks")
-  [ "$DRY_RUN" -eq 1 ] || migrate+=(--apply)
-  moved=""
-  if [ "$COARSE" -eq 1 ]; then
-    echo "  [dry-run] migrate the heading-format specs in ~/.agent/tasks (crew-task.py migrate-specs)"
-  elif ! moved=$("$PY" -m crew.scripts.crew_task "${migrate[@]}"); then
-    echo "  WARN: a spec in ~/.agent/tasks was not migrated (its error is above); fix it, then run ~/.agent/bin/crew-task.py migrate-specs --apply" >&2
-  fi
-  grep -v '^unchanged: ' <<<"$moved" | sed '/^$/d; s/^/  /' || true
-fi
 
 echo ""
 if [ "$FAILED" -eq 1 ]; then

@@ -82,8 +82,7 @@ free-text note instead of a PR URL, and is your decision. At session start, reco
 it finds for each IMPLEMENTING task's branch and lists the tasks ready to mark done.
 
 A spec's status is one of `DRAFTING`, `APPROVED`, `IMPLEMENTING`, `ON-HOLD`, or `DONE`; the reader
-normalizes a legacy lowercase `done` to `DONE`, and `crew-task.py normalize-status --apply` rewrites
-stored files once.
+normalizes a legacy lowercase `done` to `DONE`.
 
 ### `respond`: answer review comments
 

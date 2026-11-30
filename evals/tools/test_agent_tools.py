@@ -328,7 +328,7 @@ def test_no_verb_offers_an_owner_only_move() -> None:
     moves = typing.get_args(typing.get_type_hints(task_transition)["move"])
     assert set(moves) == {"approve", "implement", "done", "block"}
     assert not {"force", "accept"} & set(inspect.signature(task_transition).parameters)
-    assert not {"gc", "restore-status", "normalize-status"} & {name.removeprefix("task-") for name in VERBS}
+    assert not {"gc", "restore-status"} & {name.removeprefix("task-") for name in VERBS}
 
 
 @pytest.mark.parametrize(("name", "call", "arguments", "expected"), [
