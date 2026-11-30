@@ -19,8 +19,11 @@ and pass `branch`. Here, `crew_task_prepare` checks the checkout first:
 - `ok`: it fetches the default branch and cuts the branch from it (or switches to it when it exists).
 - `on-feature-branch`: the checkout is already on a non-default branch; it is used as-is. A `branch`
   naming another branch is refused naming both: ask whether to switch first, use a worktree, or drop
-  `branch`.
-- `dirty` (refused): uncommitted changes besides the task's own files; nothing is switched. Ask once:
+  `branch`. A task reopened from DONE for its open PR (`follow-up on <pr>`), on its recorded branch:
+  its uncommitted changes are earlier rounds' fixes, which `crew review close` commits; never ask to
+  commit them.
+- `dirty` (refused, only off a feature branch): uncommitted changes besides the task's own files;
+  nothing is switched. Ask once:
   commit them, stash them, use a worktree (`where="worktree"`), or stop. Then follow the answer.
 
 With a worktree it reuses the one holding the branch, else creates `<repo>-<branch>` beside the

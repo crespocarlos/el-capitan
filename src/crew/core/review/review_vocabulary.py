@@ -97,6 +97,16 @@ class Disposition(StrEnum):
     MERGED = "merged"
 
 
+class CloseMode(StrEnum):
+    """What a `crew review close` answers: the owner's PR loop (threads and the findings' summary), or threads alone
+    (crew resolve PR)."""
+
+    PR = "pr"
+    THREADS = "threads"
+
+
+PUSHED = "pushed"  # a close's push state once the commit it named is on origin
+
 LABELS = set(Label)
 KINDS = set(Kind)
 # The reviewer's own belief that a finding is real, one point per band. Five points rather than a

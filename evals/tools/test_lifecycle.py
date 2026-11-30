@@ -366,6 +366,36 @@ def test_gates(tmp: Path) -> None:
     check(".task-id records the implementing branch", '"branch": "feat/worktree"' in (recorded / ".task-id").read_text())
 
 
+def test_a_done_task_reopens_for_follow_up_lines_only_on_its_open_pr(tmp: Path) -> None:
+    """The owner's PR review loop reopens the DONE task of an open PR, on its branch and with no other live worker in
+    the tree, for new task lines; a merged PR, another branch, a live worker or no PR refuses."""
+    tree, stub, state = tmp / "tree", tmp / "bin" / "gh", tmp / "state"
+    subprocess.run(["git", "init", "-q", str(tree)], check=True)
+    stub.parent.mkdir()
+    stub.write_text('#!/bin/sh\ncat "$GH_STATE"\n', encoding="utf-8")
+    stub.chmod(0o755)
+    env = {"PATH": f"{stub.parent}{os.pathsep}{os.environ['PATH']}", "GH_STATE": str(state)}
+    shipped, noted = spec(tmp / "shipped", "IMPLEMENTING"), spec(tmp / "noted", "IMPLEMENTING")
+    (shipped / ".task-id").write_text('{"slug":"shipped","branch":"feat/t"}', encoding="utf-8")
+    task("mark-done", str(shipped), "--pr-url", PR_ONE)
+    task("mark-done", str(noted), "--pr-url", "none (committed to main)", "--force")
+
+    def reopen(branch: str = "feat/t", pr: str = "OPEN") -> subprocess.CompletedProcess:
+        state.write_text(pr + "\n", encoding="utf-8")
+        return task("mark-implementing", str(shipped), "--branch", branch, "--root", str(tree), env=env)
+
+    check("a merged PR is refused, naming its state", refuses(reopen(pr="MERGED"), "is MERGED, not OPEN") and status_of(shipped) == "DONE")
+    check("another branch is refused", refuses(reopen("feat/other"), "not feat/other") and status_of(shipped) == "DONE")
+    (tree / ".crew-worker.lock").write_text(f"task=other\nstarted={int(time.time())}\n", encoding="utf-8")
+    check("another task's live worker in the tree is refused", refuses(reopen(), "live worker") and status_of(shipped) == "DONE")
+    (tree / ".crew-worker.lock").unlink()
+    follow_up = reopen()
+    check("a DONE task with an open PR reopens to IMPLEMENTING, its PR kept",
+          follow_up.returncode == 0 and status_of(shipped) == "IMPLEMENTING" and task_state.load(shipped).prs == [PR_ONE], follow_up)
+    check("the reopened task closes again", task("mark-done", str(shipped), "--pr-url", PR_ONE).returncode == 0 and status_of(shipped) == "DONE")
+    check("a DONE task with no PR is refused", refuses(task("mark-implementing", str(noted), "--branch", "feat/t"), "not APPROVED"))
+
+
 def test_a_heading_format_spec_names_the_migration(tmp: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """A spec still in the heading format (no frontmatter, a `## Status` heading) reads as NEEDS MIGRATION in `crew ls`
     and the doctor, never TAMPERED, and every write path refuses it naming `migrate-specs --apply`: a gate, the spec
@@ -1351,6 +1381,9 @@ def test_gc_dry_run_then_apply(tmp: Path) -> None:
     for stamp, days in (("20260101000000", 30), ("20261128000000", 1)):
         (agent / "reviews" / "widgets" / stamp).mkdir(parents=True)
         os.utime(agent / "reviews" / "widgets" / stamp, (now - days * 86400,) * 2)
+    for record in ("closes.jsonl", "outcomes.jsonl"):  # a repository's records beside its reviews: never pruned
+        (agent / "reviews" / "widgets" / record).write_text('{"id": "x"}\n', encoding="utf-8")
+        os.utime(agent / "reviews" / "widgets" / record, (now - 400 * 86400,) * 2)
     (agent / "config.json").write_text(json.dumps({"gc": {"artifacts_days": 10}}), encoding="utf-8")
     env = {"HOME": str(tmp), "CREW_MEMORY_DIR": None}
     before = tree(agent)

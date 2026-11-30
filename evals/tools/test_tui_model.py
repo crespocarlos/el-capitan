@@ -328,11 +328,11 @@ def test_runs_ledger_lists_standalone_runs_and_gc_prunes_it(runs_ledger: Path, t
     append_run(f"{resolve}@1", "start", kind="resolve", target="acme/widgets#6")
     append_run(open_run(resolve), "end", outcome="done")
     append_run(f"{resolve}@2", "start", kind="resolve", target="acme/widgets#6")
-    append_run(str(own), "start", kind="review", mode="self", target="widgets", task="")
+    append_run(str(own), "start", kind="review", mode="self", target=str(tmp / "widgets"), task="")
     append_run(str(own), "end", outcome="PASS", report=str(own / "REVIEW.md"))
     append_run(str(shared), "start", kind="review", mode="pr", target="acme/el-capitan#5", task="")
     append_run(str(shared), "end", outcome="WARN", report=str(shared.parent / "REVIEW.md"))
-    append_run(str(from_home), "start", kind="review", mode="self", target=Path.home().name, task="")
+    append_run(str(from_home), "start", kind="review", mode="self", target=str(Path.home()), task="")
     restamp(runs_ledger, {f"{resolve}@1": stamp(8)})
     view = tui_views.runs_view([], tui_views.Snapshot({}, [], NOW, runs=read_runs()))
     assert [row[:2] for row in view.rows] == [("review self", "kibana"), ("review pr", "acme/el-capitan#5"), ("review self", "widgets"),

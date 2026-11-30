@@ -24,6 +24,7 @@ from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_flow import candidates, cap, coverage, head_excerpts, settle
 from crew.core.review.review_records import read_runs
 from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label
+from crew.core.task import task_progress
 from crew.lib.cli import ToolError
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,7 +44,9 @@ argv = sys.argv[1:]
 with open(os.environ["GH_LOG"], "a") as log:
     log.write(json.dumps(argv) + "\n")
 files = json.load(open(os.environ["GH_FILES"]))
-if argv[:2] == ["pr", "view"]:
+if argv[:2] == ["pr", "view"] and ".state" in argv:
+    print(os.environ.get("GH_STATE", "OPEN"))
+elif argv[:2] == ["pr", "view"]:
     views = sum(1 for line in open(os.environ["GH_LOG"]) if line.startswith('["pr", "view"'))
     sha = "b" * 40 if os.environ.get("GH_MOVE") and views > 1 else "a" * 40
     print(json.dumps({"headRefOid": sha, "headRepository": {"name": "widgets"},
@@ -367,7 +370,7 @@ def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Pat
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert done["ok"] and done["data"]["status"] == "done" and done["data"]["verdict"] == "PASS", done
     ledger = [json.loads(line) for line in runs_ledger.read_text().splitlines()]
-    assert (ledger[0]["target"], ledger[-1]["report"]) == ("widgets", str(review.resolve() / "REVIEW.md")), ledger
+    assert (ledger[0]["target"], ledger[-1]["report"]) == (str(repo.resolve()), str(review.resolve() / "REVIEW.md")), ledger
     run = read_runs()[0]
     assert set(run.steps) == set(run.completed) == set(lenses), "dispatch ledgers the lenses it sent, finish the answered ones"
 
@@ -460,6 +463,19 @@ def spec_with(task: Path, tasks: str, note: str) -> Path:
 
 def implement_cli(repo: Path, env: dict, directory: Path, *extra: str) -> subprocess.CompletedProcess:
     return cli(TOOL, "task-prepare", "--stage", "implement", "--root", str(repo), "--task-dir", str(directory), *extra, env=env, cwd=repo)
+
+
+def test_prepare_implement_refuses_a_shipped_task_whose_pr_merged_before_any_worktree(tmp: Path) -> None:
+    repo, env = repository(tmp), environment(tmp)
+    task = tmp / "home" / ".agent" / "tasks" / "T1"
+    task.mkdir(parents=True)
+    (task / "SPEC.md").write_text(spec_text("- [ ] T1: a follow-up.", "").replace("status: APPROVED", "status: DONE"))
+    (task / ".task-id").write_text(json.dumps({"slug": "T1", "branch": "feat/widgets"}))
+    record_status(task, "DONE")
+    task_progress.append_pr(task, "https://github.com/acme/widgets/pull/7")
+    refused = implement_cli(repo, {**env, "GH_STATE": "MERGED"}, task, "--where", "worktree")
+    assert refused.returncode == 1 and "is MERGED, not OPEN" in refused.stderr, refused.stderr
+    assert git(repo, "worktree", "list").count("\n") == 1 and not (tmp / "widgets-feat-widgets").exists()
 
 
 @pytest.mark.parametrize("lines,expected", [
