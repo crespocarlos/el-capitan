@@ -970,6 +970,54 @@ def test_a_hovered_child_row_keeps_the_column_widths(home: Path) -> None:
     assert hovered == before and "arguments  fix/b" in before[4], before
 
 
+def test_a_live_tick_draws_the_main_screen_under_a_dialog(home: Path) -> None:
+    """A tick's result while a dialog is on top updates the dashboard beneath it."""
+    from crew.tui.tui_app import CrewApp
+    from crew.tui.tui_widgets import Lines
+
+    tasks = home / ".agent" / "tasks"
+    key = str(tasks / "T1")
+    app = CrewApp(tasks, Filters(repo="all"), interval=600, gh=github(SEEDED, []), clock=lambda: NOW)
+
+    async def drive() -> tuple[bool, str]:
+        async with app.run_test(size=(160, 48)) as pilot:
+            await settle(app, pilot)
+            await pilot.press("c")
+            app.show_live({key: "9 · 9k"}, "9 · 9k")
+            await pilot.pause()
+            table = app.query_one("#table")
+            return isinstance(app.screen, Lines), str(table.get_row(key)[app.shown_view.header.index("LIVE")])
+
+    assert asyncio.run(drive()) == (True, "9 · 9k")
+
+
+def test_a_worker_result_while_closing_or_closed_changes_nothing(home: Path) -> None:
+    """A tick that lands while the main screen is torn down raises nothing; after close, a tick, a read and a GitHub
+    read leave the views and facts as they were and start no worker."""
+    from textual.widgets import Static
+
+    from crew.tui.tui_app import CrewApp
+
+    tasks = home / ".agent" / "tasks"
+    key = str(tasks / "T1")
+    app = CrewApp(tasks, Filters(repo="all"), interval=600, gh=github(SEEDED, []), clock=lambda: NOW)
+
+    class Ticker(Static):
+        def on_unmount(self) -> None:  # the main screen is being torn down
+            app.show_live({key: "7 · 7k"}, "7 · 7k")
+
+    async def drive() -> None:
+        async with app.run_test(size=(160, 48)) as pilot:
+            await settle(app, pilot)
+            await app.mount(Ticker())
+
+    asyncio.run(drive())
+    views, facts = dict(app.views), app.facts
+    app.loaded({}, app.watched)
+    app.github_read(replace(facts))
+    assert (app.views, app.facts is facts, len(app.workers)) == (views, True, 0)
+
+
 def test_a_reload_shows_a_task_changed_on_disk(home: Path) -> None:
     """A stage and a PR written while the app runs show after the next read (`r`), and the new PR starts a GitHub read."""
     from crew.tui.tui_app import CrewApp
