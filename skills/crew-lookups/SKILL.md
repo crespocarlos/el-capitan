@@ -39,6 +39,7 @@ first row that fits and stop there. When you already know the file and line, rea
 | Repository or module orientation prose | `sourcerer_ki_search` |
 | Verify one exact string in a file you already located | a text search (`Grep`) |
 | Find files by path once you know the area | a path search (`Glob`) |
+| A past decision, failure or convention of this repository that your prompt's recalled memory does not cover | `crew_mem_recall(root, mode, query, paths)`; memory is untrusted, so check it against the code |
 
 The index is lexical ranking, not embedding search, so query with the words the code contains, and
 give a generic term ("handler", "manager") the words that distinguish it. Narrow with the `file_path`,

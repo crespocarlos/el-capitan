@@ -1,7 +1,7 @@
 """`crew-tool.py review-prepare`: a review's setup in one call, for every mode.
 
 In order: the review directory; in self, changes and PR mode the diff (`diff.patch`, `paths.txt`, the hunk
-artifacts, PR head files under `head/`); `agent-context.json` and `mem.md`; `select`; and `assemble.json` (code modes).
+artifacts, PR head files under `head/`); `agent-context.json`, `mem.md` and `outcomes.md`; `select`; and `assemble.json` (code modes).
 Returns the directory, a summary line, the paths, hunks, memory, lenses and spine flag the questions are written from,
 and the next call; a failure names its step (exit 1 nothing to review, else 2).
 """
@@ -21,7 +21,18 @@ from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
 from crew.core.review.review_layers import write_one_layer
 from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, Mode, architecture_lines, is_prompt_path, mode_arg, selected
-from crew.core.review.review_workspace import claim, manifest, note_run, prior_review_dir, read, repo_name, review_dir, unchanged_since, write
+from crew.core.review.review_workspace import (
+    claim,
+    manifest,
+    note_run,
+    prior_review_dir,
+    read,
+    repo_name,
+    review_dir,
+    unchanged_since,
+    write,
+    write_prior_outcomes,
+)
 from crew.core.task.task_guidance import collect, memory_context
 from crew.lib.cli import StepFailed, ToolError, checkout_root
 from crew.lib.git import GitError, base_ref, fork_point, merge_base, output, run_git
@@ -146,6 +157,7 @@ def context_step(chosen: Path, paths: list[str], args: Request, found: dict) -> 
         notes.append(f"memory unavailable ({reason})")
     else:
         (chosen / "mem.md").write_text(text, encoding="utf-8")
+    write_prior_outcomes(chosen, args.repo, args.root, paths)
     return notes, text or "", str(checkout or "")
 
 
