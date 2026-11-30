@@ -6,6 +6,8 @@ Each dispatch is an isolated `claude -p` (`ISOLATION`: no settings files, hooks,
 confined to a scratch root holding only the case) running the persona defined from its source file with Read, Grep
 and Glob. A run that touched a path outside the root is recorded as tainted. Replies land in
 `recorded/<label>/<persona>/<case>/run-<n>.md`, then `score.py` prints each persona's mean and per-run rates.
+`--plain` records the reference arm instead: the same cases and isolation with no persona, no package rules and no
+`crew-reply` contract, only `PLAIN_PROMPT` and the change, under `recorded/<label>/plain/<case>/run-<n>.md`.
 """
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from score import HERE, PATH_ANCHOR, PERSONAS, Case, load_cases, render, tally
+from score import HERE, PATH_ANCHOR, PERSONAS, PLAIN, Case, load_cases, render, tally
 
 from crew.core.task.task_prepare_spec import critic_prompt
 from crew.harness.adapters import with_skills
@@ -49,6 +51,8 @@ Self review of a code diff. Reply as the contract above says: your review in pro
 block. Do not write files.
 """
 PATH_KEYS = ("file_path", "path", "notebook_path")
+PLAIN_PROMPT = ("Review this change. List each defect as a numbered item that starts with its file:line, and say why "
+                "it is wrong.")
 
 
 def agent_definition(lens: str) -> dict:
@@ -64,7 +68,11 @@ def agent_definition(lens: str) -> dict:
     return {AGENTS[lens]: definition}
 
 
-def command(claude: str, case: Case) -> list[str]:
+def command(claude: str, case: Case, arm: str = "") -> list[str]:
+    """The persona's session, or for the `PLAIN` arm the bare isolated session: `claude --help` documents no turn-cap
+    flag, so the plain run has the harness's own turn limit, not the persona's `maxTurns` (README "Isolation")."""
+    if arm == PLAIN:
+        return [claude, "-p", *ISOLATION]
     return [claude, "-p", *ISOLATION, "--agents", json.dumps(agent_definition(case.lens)), "--agent", AGENTS[case.lens]]
 
 
@@ -86,6 +94,12 @@ def package(case: Case) -> str:
         "\n\nThe working directory holds the changed files after the change and these files the diff leaves "
         f"unchanged: {unchanged}.\n\n# Diff\n\n```diff\n", case.text(), "```\n",
     ])
+
+
+def plain_package(case: Case) -> str:
+    """The plain arm's prompt: `PLAIN_PROMPT`, the change summary, and the diff or spec, nothing else."""
+    fence = "diff" if case.kind == "diff" else "markdown"
+    return f"{PLAIN_PROMPT}\n\n{case.summary}\n\n```{fence}\n{case.text()}```\n"
 
 
 def scratch_tree(case: Case, root: Path) -> None:
@@ -175,14 +189,17 @@ def read_stream(stdout: str, roots: tuple[str, ...]) -> tuple[str, dict]:
     return reply, audit
 
 
-def dispatch(claude: str, case: Case, timeout: int) -> tuple[str, dict]:
-    """One isolated persona run: the reply (or a `status: failed` record keeping any output) and its meta."""
+def dispatch(claude: str, case: Case, timeout: int, arm: str = "") -> tuple[str, dict]:
+    """One isolated persona (or `PLAIN` arm) run: the reply (or a `status: failed` record keeping any output) and its
+    meta."""
     with tempfile.TemporaryDirectory(prefix=f"reviewer-eval-{case.id}-") as scratch:
         scratch_tree(case, Path(scratch))
         roots = tuple({scratch, os.path.realpath(scratch)})
         env = {**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
         try:
-            done = subprocess.run(command(claude, case), input=package(case), cwd=scratch, capture_output=True,
+            done = subprocess.run(command(claude, case, arm),
+                                  input=plain_package(case) if arm == PLAIN else package(case),
+                                  cwd=scratch, capture_output=True,
                                   text=True, timeout=timeout, check=False, env=env)
         except subprocess.TimeoutExpired as error:
             partial = error.stdout.decode(errors="replace") if isinstance(error.stdout, bytes) else error.stdout or ""
@@ -220,11 +237,11 @@ def plan(cases: list[Case], targets: int, todo: int, out: Path) -> str:
                       "on the harness's model and account)", f"replies go to {out}"])
 
 
-def run_all(claude: str, timeout: int, todo: list[tuple[Case, Path]]) -> int:
+def run_all(claude: str, timeout: int, todo: list[tuple[Case, Path]], arm: str = "") -> int:
     """Dispatch each target in order; stop with 3 after `MAX_FAILURES` failures in a row."""
     failures = 0
     for case, target in todo:
-        reply, meta = dispatch(claude, case, timeout)
+        reply, meta = dispatch(claude, case, timeout, arm)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(reply, encoding="utf-8")
         target.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
@@ -248,15 +265,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=RECORDED, help="the directory that holds <label>")
     parser.add_argument("--claude", default="claude", help="the Claude Code executable")
     parser.add_argument("--timeout", type=int, default=TIMEOUT, help=f"seconds per dispatch (default {TIMEOUT})")
+    parser.add_argument("--plain", action="store_true",
+                        help=f"record the plain arm (no persona, one generic prompt) under <label>/{PLAIN}")
     args = parser.parse_args(argv)
     cases = selected(load_cases(), args.persona, args.case)
     out = args.out / args.label
     if not cases or args.runs < 1:
         print("live: no case selected", file=sys.stderr)
         return 2
-    targets = [(case, out / case.lens / case.id / f"run-{n}.md") for case in cases for n in range(1, args.runs + 1)]
+    targets = [(case, out / (PLAIN if args.plain else case.lens) / case.id / f"run-{n}.md")
+               for case in cases for n in range(1, args.runs + 1)]
     todo = [(case, target) for case, target in targets if args.redo or not recorded(target)]
-    print(plan(cases, len(targets), len(todo), out))
+    print(plan(cases, len(targets), len(todo), out) + (f"\n{PLAIN} arm: no persona, one generic prompt" if args.plain else ""))
     if not args.yes_spend:
         print("dry run: nothing dispatched. Add --yes-spend to run it.")
         return 0
@@ -266,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
     if shutil.which(args.claude) is None:
         print(f"live: {args.claude} is not on PATH", file=sys.stderr)
         return 2
-    code = run_all(args.claude, args.timeout, todo)
+    code = run_all(args.claude, args.timeout, todo, PLAIN if args.plain else "")
     print(render(tally(out, cases)))
     return code
 
