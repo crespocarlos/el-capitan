@@ -140,12 +140,12 @@ src/crew/
 Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is Ruff):
 
 - No module over 400 lines, entry points included, in every package under `src/crew/` and in
-  `tui/` (`module-size`; `docstring-length` covers `tui/` too). The capped set is derived from the tree, so a new package is capped without
-  anyone remembering to add it. An entry point holds argument handling and exit codes; logic lives
+  `tui/` (`module-size`; `docstring-length` covers `tui/` too). An entry point holds argument handling and exit codes; logic lives
   in modules.
 - No module under 100 lines (`small-module`): it merges into its nearest cohesive sibling, so a split at the 400-line
   cap lands on a real seam, not a small remainder. Entry points (`crew_*.py`), a package `__init__.py`, harness adapters
   (`harness/<id>.py` beside its `<id>.json`) and `lint_python.SMALL_MODULE_ALLOWED` (each with its reason) are exempt.
+- Constants above the first `def` or non-Enum `class` (`constants-at-top`), unless built from one below.
 - No function over 50 statements (Ruff `PLR0915`). If it does not fit, the branch boundary inside it
   is a function.
 - Every function carries a return annotation (Ruff `ANN201`/`ANN202`).
@@ -177,7 +177,7 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
   decide on the command text the caller wrote. Local reads use git alone; the network reads
   (`default_branch`, `fetch_remote`,
   `remote_tip`, `behind_count`) try `gh` first because it carries the authentication, fall back to
-  git, and raise naming both. `crew-lint` (`direct-git`) fails a git argv outside `lib/`.
+  git, and raise naming both.
 
 ## Imports
 
