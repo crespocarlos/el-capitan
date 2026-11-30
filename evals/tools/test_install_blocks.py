@@ -25,7 +25,7 @@ import pytest
 from cli_runner import load as cli_load
 from cli_runner import run as cli
 
-from crew.harness import adapters, claude_code, harness_install, install_blocks, uninstall
+from crew.harness import adapters, claude_code, harness_install, install_blocks, mcp_roles, uninstall
 from crew.harness.claude_code import import_problems
 from crew.tools.crew_tool import OPS
 
@@ -545,7 +545,8 @@ MCP_CASES = (
      {"home/.claude.json": servers("docs-a", "search-x")}, WANTED, "home/.claude-gone", ".",
      [("ok", f"Claude Code ~/.claude: {DOCS} at user level")], ["~/.claude-gone"]),
     ("no mcp section", {"home/.claude.json": servers()}, {"docs": [], "code_search": []}, None, ".",
-     [("note", 'no MCP server is checked; add "mcp": {"docs": ["<server>"]')], ["Claude Code", "Cursor", UNCHECKED[1]]),
+     [("note", "no MCP server has a role, so none is checked or allowlisted; owner: run crew-doctor.py --mcp")],
+     ["Claude Code", "Cursor", UNCHECKED[1]]),
     ("an invalid mcp section", {"home/.claude.json": servers()}, None, None, ".",
      [("note", "the mcp section of ~/.agent/config.json is not valid")], ["Claude Code", "no mcp section"]),
 )
@@ -618,6 +619,9 @@ def test_rendered_agents(tmp: Path) -> None:
               and lines["crew-pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and (home / directory / "crew-builder.md").is_symlink() == (directory == AGENT_DIRS[0])  # Cursor's carries its skills
               and all(f"{directory}/{name}" in recorded for name in templated), (done.stderr[-400:], lines))
+    check("install warns once that no local config registers the role map's servers",
+          done.stdout.count("WARNING: MCP roles name servers no local config registers (docs: docs-a; docs: docs-b; code_search: search-x)") == 1,
+          done.stdout[-600:])
     config.write_text(json.dumps({"mcp": {"docs": ["docs-a"]}}), encoding="utf-8")
     always_on = home / adapters.ALWAYS_ON
     always_on.write_text("rules before a pull\n", encoding="utf-8")
@@ -633,7 +637,8 @@ def test_rendered_agents(tmp: Path) -> None:
     lines = tools_lines(home, AGENT_DIRS[0])
     check("a re-install with no mcp section renders the read server alone",
           done.returncode == 0 and lines["reviewer-adversarial.md"] == "tools: Read, Grep, Glob, mcp__crew__*"
-          and lines["crew-pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__crew__*" and sorted(lines) == templated, lines)
+          and lines["crew-pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__crew__*" and sorted(lines) == templated
+          and "WARNING: MCP roles" not in done.stdout, lines)
     servers = json.loads((home / ".claude.json").read_text())["mcpServers"]
     check("install registers both servers; no rendered agent is granted crew-ops",
           sorted(servers) == ["crew", "crew-ops"] and servers["crew-ops"]["args"] == ["crew-ops"]
@@ -722,8 +727,8 @@ def test_render_rules(tmp: Path) -> None:
     from crew.core.task.task_gc import ConfigError, load_config
     for bad in ("elastic.docs", "docs\n", "docs a"):
         install_with_config(tmp, {"docs": [bad]})
-        check(f"{bad!r} is rejected by install and by the config", adapters.mcp_server_names(tmp)[0] == []
-              and adapters.mcp_server_names(tmp)[1] is not None)
+        check(f"{bad!r} is rejected by install and by the config", mcp_roles.mcp_server_names(tmp)[0] == []
+              and mcp_roles.mcp_server_names(tmp)[1] is not None)
         with pytest.raises(ConfigError):
             load_config(tmp / ".agent")
     source = "---\nname: x\ntools: Read, Grep, Glob  # {{mcp_servers}}\n---\nWrite `{{mcp_servers}}` in prose.\n"

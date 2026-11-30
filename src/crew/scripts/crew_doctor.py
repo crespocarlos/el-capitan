@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Install health on one screen: links, hooks, blocks, auto-memory, agents, tools, gh, harnesses, state, MCP servers.
 
-Read only. Exit 0 healthy, 1 at least one problem (each `FAIL` line names its fix; a `WARN` is not one).
-The checks are `doctor_checks.py` and `doctor_mcp.py`; the size limits and MCP server names are the `doctor`
-and `mcp` objects of `~/.agent/config.json` (`task_gc.py` holds the defaults, which apply, with a
-`FAIL config` line, when the file is invalid).
+Read only, but `--mcp docs=a,b code_search=c` (owner only: the shell guard denies an agent), which writes the MCP role
+map from registered servers (else exit 2), or any name with `--allow-unregistered`. Exit 0 healthy, 1 at least one
+problem (each `FAIL` line names its fix; a `WARN` is not one). The checks are `doctor_checks.py` and `doctor_mcp.py`;
+the limits and the role map are `doctor` and `mcp` of `~/.agent/config.json` (`task_gc.py`'s defaults if invalid).
 """
 
 from __future__ import annotations
@@ -15,16 +15,34 @@ import sys
 from pathlib import Path
 
 from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
+from crew.harness import mcp_roles
 from crew.scripts.maintenance.doctor_checks import ROOT, Line, check_auto_memory, check_blocks, check_harness_files, check_hooks, check_links
 from crew.scripts.maintenance.doctor_env import check_environment, check_harnesses, check_state, check_tools
-from crew.scripts.maintenance.doctor_mcp import check_crew_servers, check_mcp
+from crew.scripts.maintenance.doctor_mcp import check_crew_servers, check_role_servers, repo_root
+
+
+def set_roles(home: Path, words: list[str], allow_unregistered: bool) -> int:
+    try:
+        roles, unlisted = mcp_roles.set_roles(home, words, dict(os.environ), repo_root(Path.cwd()), allow_unregistered)
+    except (OSError, ValueError) as error:
+        print(f"crew doctor --mcp: {error}", file=sys.stderr)
+        return 2
+    print("crew doctor: MCP roles " + "; ".join(f"{role}: {', '.join(names) or 'none'}" for role, names in roles.items()))
+    if unlisted:
+        print(f"accepted with --allow-unregistered: {', '.join(unlisted)} ({mcp_roles.UNLISTED})")
+    print("the agents re-render at the next session start, or run install.sh")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="crew-doctor.py", description=__doc__.splitlines()[0])
     parser.add_argument("--offline", action="store_true", help="skip `gh auth status`, the one network call")
+    parser.add_argument("--mcp", nargs="+", metavar="ROLE=SERVERS", help="write the MCP role map (docs=a,b code_search=c) and exit")
+    parser.add_argument("--allow-unregistered", action="store_true", help="with --mcp: accept a name no local config registers")
     args = parser.parse_args(argv)
     home, places = Path.home(), Places.here()
+    if args.mcp:
+        return set_roles(home, args.mcp, args.allow_unregistered)
     lines = []
     mcp: dict | None
     try:
@@ -44,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_tools(sign_in=not args.offline),
         *check_harnesses(),
         *check_state(places, limits),
-        *check_mcp(home, mcp, Path.cwd(), dict(os.environ)),
+        *check_role_servers(home, mcp, Path.cwd(), dict(os.environ)),
         *check_crew_servers(home, dict(os.environ)),
     ]
     print(f"crew doctor: install from {ROOT}")
