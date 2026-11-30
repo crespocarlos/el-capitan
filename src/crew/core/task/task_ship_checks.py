@@ -1,4 +1,5 @@
-"""What `crew-task.py ship` refuses to commit: files named like a secret, blobs over 1 MB, credential-like lines.
+"""What `crew-tool.py task-ship` checks: whether it may start (the task, its checkout, the approved base and repo, the
+latest review), and what it refuses to commit (files named like a secret, blobs over 1 MB, credential-like lines).
 
 The credential pattern is `.claude/hooks/lib/token-patterns.ere` (the shell guard scans with gitleaks); an unreadable
 pattern raises rather than passing the scan.
@@ -10,8 +11,15 @@ import fnmatch
 import re
 from pathlib import Path
 
+from crew.core.review.review_records import ship_hold
+from crew.core.task.task_gates import ancestry_problem, done_problems, task_checkout
+from crew.core.task.task_state import TaskState, head, load, name, recorded_worktree, tampered
+from crew.core.task.task_status import named_review_dir, review_file, reviewed_at, spec_field
+from crew.core.task.vocabulary import TaskStatus
+from crew.lib.cli import ToolError
 from crew.lib.files import checkout
-from crew.lib.git import output
+from crew.lib.git import current_branch, output, remote_url, slug_from_url, toplevel
+from crew.lib.github import default_branch
 
 MAX_BYTES = 1024 * 1024
 SECRET_NAMES = (
@@ -81,3 +89,57 @@ def leaks(tree: Path) -> list[str]:
         elif line.startswith("+") and pattern.search(line[1:]) and current not in found:
             found.append(current)
     return found
+
+
+def refusal(task: TaskState, tree: Path, phase: bool) -> str:
+    """Why the close-out would refuse: the latest review's `ship_hold`, then a review not covering HEAD (`phase`) or `done_problems`; "" when none."""
+    review = named_review_dir(task.task)
+    try:
+        if review and (held := ship_hold(review)):
+            return f"{name(task)}: {held}"
+    except (OSError, ValueError) as error:
+        raise ToolError("refused", f"{name(task)}: cannot read the latest review's findings: {error}", "start", "finish that review again", exit=2) from error
+    if phase:
+        commit = reviewed_at(review_file(task.task))
+        problems = [problem for problem in [ancestry_problem(commit, tree) if commit else None] if problem]
+        return f"{name(task)}: {problems[0]}" if problems else ""
+    problems = done_problems(task, tree) if head(task) != TaskStatus.DONE else []
+    return f"{name(task)}: mark-done would refuse it: {'; '.join(problems)}" if problems else ""
+
+
+def ship_checkout(task_dir: Path | None, root: Path | None) -> tuple[TaskState | None, Path] | str:
+    """The task and the checkout ship runs in (with no task, `root`), or why it cannot start: no root without a task,
+    no spec, a TAMPERED status, a state other than IMPLEMENTING or DONE, a missing worktree, another branch, or another
+    repository."""
+    if task_dir is None:
+        return (None, toplevel(root)) if root is not None else "with no task_dir, pass root (the checkout to ship)"
+    if not (task_dir / "SPEC.md").is_file():
+        return f"no SPEC.md in {task_dir}"
+    task = load(task_dir)
+    if tampered(task):
+        return f"{name(task)}: {tampered(task)} (crew-task.py restore-status {task.task} [--accept <note>] clears it)"
+    if head(task) not in (TaskStatus.IMPLEMENTING, TaskStatus.DONE):
+        return f"{name(task)} is {head(task) or 'unset'}, not IMPLEMENTING"
+    branch, tree = task.meta.get("branch") or "", recorded_worktree(task)
+    if tree is None:
+        return f"{name(task)}: the recorded worktree {task.meta.get('worktree') or '(none)'} is missing; run mark-implementing --root"
+    actual = current_branch(tree)
+    if not branch or actual != branch:
+        return f"{name(task)}: {tree} is on {actual}, not the task's branch {branch or '(none recorded)'}"
+    top, why = task_checkout(task, tree)
+    return (task, top) if top is not None else f"{name(task)}: {why}"
+
+
+def destination(task: TaskState | None, tree: Path, base: str, repo: str) -> tuple[str, str] | str:
+    """`(remote, head owner)` for the approved `--base` and `--repo`, or how ship's own resolution disagrees: `--repo`
+    must be origin's or upstream's repository, and `--base` the spec's `## Base:` or that remote's default branch."""
+    slugs = {remote: slug_from_url(remote_url(tree, remote)) or "" for remote in ("upstream", "origin")}
+    remote = next((remote for remote, slug in slugs.items() if slug and slug.lower() == repo.lower()), "")
+    if not remote:
+        return f"--repo {repo} is the repository of neither origin nor upstream (origin: {slugs['origin'] or 'none'})"
+    named = spec_field(task.text, "Base") if task is not None else ""
+    resolved = named or default_branch(tree, remote)
+    if base != resolved:
+        source = "the spec's ## Base:" if named else f"the default branch of {remote}"
+        return f"--base {base} disagrees with {source} ({resolved})"
+    return remote, (slugs["origin"] or repo).split("/")[0]

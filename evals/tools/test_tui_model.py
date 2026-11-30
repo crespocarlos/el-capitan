@@ -21,16 +21,15 @@ from typing import TYPE_CHECKING
 import pytest
 from task_fixture import record_status
 
+from crew.core.review.review_records import append_run, open_run, read_runs
 from crew.core.task.task_gc import old_lines
 from crew.core.task.task_live import config_dirs
 from crew.core.task.task_progress import append_metric
-from crew.lib.runs import append_run, open_run, read_runs
 from crew.scripts import crew_task
 from crew.tui import tui_model, tui_runs, tui_views
 from crew.tui.tui_github import Facts, fetch, landed, pr_cell, query
 from crew.tui.tui_model import Caches, Filters, collect, live_tick, parse_filter
-from crew.tui.tui_moves import CREW_TASK, SHIPPED_NOTE, STALE_NOTE, moves
-from crew.tui.tui_views import expanded
+from crew.tui.tui_views import CREW_TASK, SHIPPED_NOTE, STALE_NOTE, expanded, moves
 
 if TYPE_CHECKING:
     from textual.app import App

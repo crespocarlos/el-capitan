@@ -1,6 +1,6 @@
 """The spec's phase grammar, its one owner: a `### Phase N` heading under `## Acceptance criteria` holds the phase's
 criteria, a `**Phase N**` group under `## Tasks` its tasks, and either can name the phase's branches in backticks.
-`crew open pr`'s criteria (`task_artifacts`) and the dashboard's phase rows (`tui_phases`) both read `phases`. Pure."""
+`crew open pr`'s criteria (`task_artifacts`) and the dashboard's phase rows (`tui_runs`) both read `phases`. Pure."""
 
 from __future__ import annotations
 

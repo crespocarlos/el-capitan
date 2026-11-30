@@ -14,15 +14,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from crew.core.replies import write_expect
 from crew.core.task.api import Prepared
-from crew.core.task.task_guidance import collect, memory_context
-from crew.core.task.task_guidance_kinds import render
-from crew.lib.clock import utc_now, utc_stamp
-from crew.lib.errors import StepFailed, ToolError
+from crew.core.task.task_guidance import collect, memory_context, render
+from crew.lib.cli import StepFailed, ToolError
+from crew.lib.files import utc_now, utc_stamp
 from crew.lib.git import GitError, current_branch, remote_url
-from crew.lib.markdown import Section, render_document, render_round_trip
-from crew.lib.reply_marker import write_expect
-from crew.lib.templates import fill
+from crew.lib.markdown import Section, fill, render_document, render_round_trip
 
 QUESTIONS_MIN, QUESTIONS_MAX = 3, 6  # the explorer's research questions, the range spec-writing Step 1 asks for
 EXPLORER = "specwriter-explorer"
@@ -31,7 +29,7 @@ CRITIC_CONTRACT = "critic-contract.md"  # beside the reviewer contract
 
 
 def guidance_text(record: dict, paths: list[str]) -> str:
-    """Each guidance file once, ranked for the explorer and capped (`task_guidance_kinds`), or "none"."""
+    """Each guidance file once, ranked for the explorer and capped (`task_guidance.narrow`), or "none"."""
     return render("explorer", record["files"], paths)[0].rstrip() or "none"
 
 

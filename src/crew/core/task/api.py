@@ -12,8 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from crew.lib.cli import checkout_root
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError, checkout_root
 
 
 @dataclass
@@ -232,8 +231,7 @@ def guidance(root: str, paths: list[str], kind: str = "builder", full: bool = Fa
         kind: whose cap and ranking apply (builder, reviewer-<lens>, specwriter, ...)
         full: every guidance file whole, uncapped
     """
-    from crew.core.task.task_guidance import collect
-    from crew.core.task.task_guidance_kinds import kinds, narrow
+    from crew.core.task.task_guidance import collect, kinds, narrow
 
     if kind not in kinds():
         raise ToolError("usage", f"unknown kind {kind}", "arguments", f"choose from {', '.join(kinds())}", 2)
@@ -294,8 +292,8 @@ def task_log(task_dir: Path, step: str = "", metric: list[str] | None = None) ->
         step: a pipeline step; a status changes only through task-transition
         metric: EVENT [KEY=VALUE ...]: stage_start, stage_end, agent_end, review, commit, ...
     """
-    from crew.core.task.task_progress import append_metric, append_transition, cost_line, fields
-    from crew.core.task.task_record import step_refusal
+    from crew.core.task.task_cost import cost_line
+    from crew.core.task.task_progress import append_metric, append_transition, fields, step_refusal
 
     if not task_dir.is_dir():
         raise ToolError("not_a_task", f"no task directory {task_dir}", "arguments", "pass the TASK_DIR from task-context", 2)

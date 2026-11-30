@@ -17,12 +17,22 @@ from crew.core.replies import Layer
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
 from crew.core.review.review_vocabulary import QUESTIONS_HEADING, Mode, is_prompt_path
-from crew.core.task.task_guidance_kinds import from_heading, kinds
-from crew.core.task.task_guidance_kinds import render as ranked
+from crew.core.task.task_guidance import from_heading, kinds
+from crew.core.task.task_guidance import render as ranked
 from crew.lib.cli import fail
 from crew.lib.files import read_json_object
-from crew.lib.markdown import Section, after_frontmatter, headed, render_document, render_joined, render_round_trip, render_section, render_spaced, sections
-from crew.lib.templates import fill
+from crew.lib.markdown import (
+    Section,
+    after_frontmatter,
+    fill,
+    headed,
+    render_document,
+    render_joined,
+    render_round_trip,
+    render_section,
+    render_spaced,
+    sections,
+)
 
 MODE_HEADING = "# Mode"  # `prepare` writes the review's source under it; the reply shape is the contract's
 SOURCE_FILE = "source.md"  # a spec or idea review's reviewed text: no diff, no hunks
@@ -83,7 +93,7 @@ def read_config(review_dir: Path) -> RunConfig:
 
 def check_inputs(review_dir: Path, config: RunConfig) -> None:
     """Raise `ToolError` for a missing prerequisite or a PR-mode index read."""
-    from crew.lib.errors import ToolError
+    from crew.lib.cli import ToolError
 
     needed = (SOURCE_FILE,) if config.mode_kind in SOURCE_MODES else ("package.diff", "hunks.index.md")
     missing = [name for name in needed if not (review_dir / name).is_file()]
@@ -168,7 +178,7 @@ def reviewer_personas() -> tuple[str, ...]:
     unranked = sorted(name for name in known if f"reviewer-{name}" not in kinds())
     if unranked:
         fail(
-            f"assemble-packages: {', '.join(unranked)} has no guidance kind; add `reviewer-<name>` with its topics and cap to KINDS in src/crew/core/task/task_guidance_kinds.py"
+            f"assemble-packages: {', '.join(unranked)} has no guidance kind; add `reviewer-<name>` with its topics and cap to KINDS in src/crew/core/task/task_guidance.py"
         )
     return tuple(name for name in CANONICAL if name in known)
 

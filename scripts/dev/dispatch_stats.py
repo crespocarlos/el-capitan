@@ -19,7 +19,7 @@ from pathlib import Path
 from crew.core.review.assemble_inputs import PERSONAS
 from crew.core.review.review_records import common_prefix
 from crew.core.task.task_progress import metric, read_entries
-from crew.lib.clock import parse_stamp
+from crew.lib.files import parse_stamp
 
 COUNTS = ("cache_read", "cache_write", "input", "first_cache_read", "first_cache_write", "first_input")
 # Anchored at line starts, so a quoted diff line (`+`, `-` or a space first) never matches; the last match counts.

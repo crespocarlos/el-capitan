@@ -19,10 +19,11 @@ if TYPE_CHECKING:
     from crew.core.task.task_prs import Lookup
 
 from crew.core.task.ls_data import STALE_DAYS, landed_lines, landed_rows, snapshot, stale
+from crew.core.task.task_cost import count_text
 from crew.core.task.task_gates import task_checkout
 from crew.core.task.task_live import config_dirs, ended_at, running_agents, running_stage
 from crew.core.task.task_lock import Lock, read_locks, worktree_paths
-from crew.core.task.task_progress import Entry, append_pr, blocked_reason, count_text, read_entries, task_usage_totals
+from crew.core.task.task_progress import Entry, append_pr, blocked_reason, read_entries, task_usage_totals
 from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, recorded_worktree, set_status, tampered
 from crew.core.task.task_status import STATUS, StatusError, token
 from crew.core.task.vocabulary import TaskStatus

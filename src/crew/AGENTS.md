@@ -126,7 +126,7 @@ src/crew/
   tools.json  TOOLS.md   the command catalog and its contracts
   tools/          the agent tools: crew-tool.py (envelope, read and mutating verbs) and the agent commands
   scripts/        the owner's commands: doctor, lint, ls, inbox, evals, nightshift e2e
-  lib/            claude_plugins.py cli.py clock.py files.py git.py git_config.py gh_reads.py markdown.py next_steps.py output.py  shared helpers (each module's docstring says what it owns)
+  lib/            cli.py files.py git.py github.py markdown.py next_steps.py output.py  shared helpers (each module's docstring says what it owns)
   core/           the domain logic, no entry points:
     task/         Task state, worktrees, progress and metric logging
     review/       Review pipeline: findings, layers, personas, report, hunk parsing (nightshift/ inside)
@@ -143,13 +143,16 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
   `tui/` (`module-size`; `docstring-length` covers `tui/` too). The capped set is derived from the tree, so a new package is capped without
   anyone remembering to add it. An entry point holds argument handling and exit codes; logic lives
   in modules.
+- No module under 100 lines (`small-module`): it merges into its nearest cohesive sibling, so a split at the 400-line
+  cap lands on a real seam, not a small remainder. Entry points (`crew_*.py`), a package `__init__.py`, harness adapters
+  (`harness/<id>.py` beside its `<id>.json`) and `lint_python.SMALL_MODULE_ALLOWED` (each with its reason) are exempt.
 - No function over 50 statements (Ruff `PLR0915`). If it does not fit, the branch boundary inside it
   is a function.
 - Every function carries a return annotation (Ruff `ANN201`/`ANN202`).
 - A module docstring states the contract in at most 6 lines (`docstring-length`), and no docstring
   or comment narrates history: earlier behavior, measurements, incidents (`no-incident-narration`).
 - No prompt, doc, hook or tool names a removed command form (`removed-command-form`).
-- Prose a model reads is a `prompts/*.md` template beside its module, filled by `lib.templates.fill`
+- Prose a model reads is a `prompts/*.md` template beside its module, filled by `lib.markdown.fill`
   (`prose-in-code`; `lint_files.TEMPLATES` selects the templates). A template holds prose paragraphs
   only; the document around it is built in Python. Fields are `{{ name }}`; a literal `{{`, `{%`
   or `{#` is written as a string expression, such as `{{ '{{' }}`. Text meant for people, such as error and help messages, stays in code.
@@ -163,10 +166,10 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
   (`package-direction`).
 - `atomic_write`, `gh`, `read_json_object`, `slug_from_url` and the UTC stamp are each defined once in the tree, and
   PROGRESS.md is touched only by `core/task/task_progress.py` (`single-owner`).
-- **Git lives in `lib/git.py`** (`direct-git`). No other Python module builds a `git` or `gh` argv, because a
+- **Git lives in `lib/git.py` and `lib/github.py`** (`direct-git`). No other Python module builds a `git` or `gh` argv, because a
   hand-rolled call reads empty output when git fails and then acts on it. Import the helper for the
   question — root, branch, remote, default branch, ancestry, blob, diff base — and let `GitError`
-  reach the caller. The network half (gh first, git second) lives in the same module. Prompts
+  reach the caller. The network half (gh first, git second), `gh` and the gh read argv live in `lib/github.py`. Prompts
   follow the same rule in their own terms: a prompt asks a tool (`crew_repo_facts`,
   `crew_task_worktree`), never git, and raw git stays only where the user approved a
   mutation. GitHub reads work the same way: a prompt asks `crew-tool.py pr-read` (`crew_pr_read`) for a PR,

@@ -16,8 +16,7 @@ from cli_runner import run as cli
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"
 
-from crew.core.task.task_guidance import collect  # noqa: E402
-from crew.core.task.task_guidance_kinds import KINDS, RECOVERY, narrow  # noqa: E402
+from crew.core.task.task_guidance import KINDS, RECOVERY, collect, narrow  # noqa: E402
 from crew.core.task.task_prepare import guidance_for  # noqa: E402
 from crew.scripts.maintenance.lint_style import PROMPT_AUTHORING_LOAD  # noqa: E402
 

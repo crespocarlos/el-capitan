@@ -25,13 +25,12 @@ from cli_runner import run as cli
 from harness_hook import command
 from harness_hook import run as hook
 
+from crew.core import replies
 from crew.core.replies import KINDS as REPLY_KINDS
-from crew.core.replies import ReplyError, kind_of, parse
-from crew.core.review import review_transcript
+from crew.core.replies import ReplyError, kind_of, parse, write_expect
 from crew.core.review.review_render import saved_persona
 from crew.core.task.task_progress import metric, read_entries
 from crew.harness import cursor
-from crew.lib.reply_marker import write_expect
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"
@@ -390,8 +389,8 @@ def test_a_transcript_whose_first_line_lands_after_a_second_is_found(tmp: Path, 
             if cls.now >= 1.0 and not sub.read_text(encoding="utf-8"):
                 sub.write_text(body, encoding="utf-8")
 
-    monkeypatch.setattr(review_transcript, "time", Clock)
-    found, _ = review_transcript.resolve({"transcripts": [str(sub)], "transcript_dirs": []}, lambda line: "crew-task: " in line)
+    monkeypatch.setattr(replies, "time", Clock)
+    found, _ = replies.resolve({"transcripts": [str(sub)], "transcript_dirs": []}, lambda line: "crew-task: " in line)
     assert (found, Clock.now >= 1.0) == (sub, True), Clock.now
 
 

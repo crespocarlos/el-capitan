@@ -1,4 +1,5 @@
-"""Usage per agent kind and harness, Cursor session tokens, and `crew ls --cost`, over `task_progress` entries.
+"""Usage per agent kind and harness, Cursor session tokens, `crew ls --cost`, and the token counts as text, over
+`task_progress` entries.
 
 A Cursor subagent's `agent_end` has `tokens=unknown`; a Cursor session's `cursor_stop` lines hold raw counts per
 `stop`, read here without counting any twice. `crew ls --cost`, `crew report` and the TUI label each harness.
@@ -14,19 +15,53 @@ from pathlib import Path
 from crew.core.task.task_progress import (
     CURSOR_STOP,
     HARNESS_DEFAULT,
+    STAGES,
     STOP_COUNTS,
     Entry,
     agent_ends,
-    count_text,
     metric,
     new_tokens,
     number,
     read_entries,
     stage_usage,
     sum_usage,
-    usage_text,
 )
-from crew.lib.clock import MINUTE
+from crew.lib.files import MINUTE
+
+KILO = 1000
+ROUNDS_TO_MEGA = 999_500  # the least count `count_text` shows as `1.0M` rather than `1000k`
+
+
+def tokens_text(value: str | None) -> str:
+    if value is None or not value.isdigit():
+        return "tokens unknown"
+    count = int(value)
+    return f"{round(count / KILO)}k tokens" if count >= KILO else f"{count} tokens"
+
+
+def cost_line(given: dict[str, str]) -> str:
+    """`implement: 3 workers, 410k tokens` (`, 12k output` from `agent_end`); a missing count is left out, an
+    unreported total is `unknown`."""
+    stage = given.get("stage", "?")
+    noun = STAGES.get(stage, "workers")
+    count = given.get(noun)
+    output = given.get("output", "")
+    parts = ([f"{count} {noun}"] if count else []) + [tokens_text(given.get("tokens_reported"))]
+    parts += [tokens_text(output).replace("tokens", "output")] if output.isdigit() else []
+    return f"{stage}: " + ", ".join(parts)
+
+
+def count_text(value: int | None, approximate: bool = False) -> str:
+    """`1.1M`, `259k` or `512`, `~` first when approximate; `-` when unknown."""
+    if value is None:
+        return "-"
+    text = f"{value / 1e6:.1f}M" if value >= ROUNDS_TO_MEGA else f"{round(value / KILO)}k" if value >= KILO else str(value)
+    return ("~" if approximate else "") + text
+
+
+def usage_text(usage: Mapping[str, object]) -> str:
+    """`new 106k, cache reads 401k` for a `task_usage_totals` result."""
+    return f"new {count_text(usage['new'], bool(usage['approximate']))}, cache reads {count_text(usage['cache_read'])}"
 
 
 def cursor_session_usage(entries: list[Entry], start: datetime | None = None) -> dict | None:

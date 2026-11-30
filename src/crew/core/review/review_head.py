@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path, PurePosixPath
 
-from crew.lib.git import gh
+from crew.lib.github import gh
 
 BATCH = 100
 MAX_FILE_BYTES = 256 * 1024
