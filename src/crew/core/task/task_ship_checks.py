@@ -1,5 +1,5 @@
 """What `crew-tool.py task-ship` checks: whether it may start (the task, its checkout, the approved base and repo, the
-latest review), and what it refuses to commit (files named like a secret, blobs over 1 MB, credential-like lines).
+review of that checkout), and what it refuses to commit (files named like a secret, blobs over 1 MB, credential-like lines).
 
 The credential pattern is `hooks/lib/token-patterns.ere` (the shell guard scans with gitleaks); an unreadable
 pattern raises rather than passing the scan.
@@ -13,9 +13,9 @@ from pathlib import Path
 
 from crew.core.review.review_records import ship_hold
 from crew.core.task.spec_meta import SpecMetaError, spec_meta
-from crew.core.task.task_gates import ancestry_problem, done_problems, task_checkout
+from crew.core.task.task_gates import task_checkout
+from crew.core.task.task_review import ancestry_problem, branch_review, done_problems, review_location
 from crew.core.task.task_state import TaskState, head, load, name, recorded_worktree, tampered
-from crew.core.task.task_status import named_review_dir, review_file, reviewed_at
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import ToolError
 from crew.lib.files import checkout
@@ -92,20 +92,24 @@ def leaks(tree: Path) -> list[str]:
     return found
 
 
-def refusal(task: TaskState, tree: Path, phase: bool) -> str:
-    """Why the close-out would refuse: the latest review's `ship_hold`, then a review not covering HEAD (`phase`) or `done_problems`; "" when none."""
-    review = named_review_dir(task.task)
+def refusal(task: TaskState, tree: Path, phase: bool) -> tuple[str, str]:
+    """`(why the close-out would refuse, which review it checked)`: no review fits `tree` (`branch_review`), its
+    `ship_hold`, then a review not covering HEAD (`phase`) or `done_problems`; why is "" when none."""
+    review = branch_review(task.task, tree)
+    where = review_location(task.task, review)
+    if review.missing:
+        return f"{name(task)}: {review.problem(tree)}", where
     try:
-        if review and (held := ship_hold(review)):
-            return f"{name(task)}: {held}"
+        if review.directory is not None and (held := ship_hold(review.directory)):
+            return f"{name(task)}: {held}", where
     except (OSError, ValueError) as error:
-        raise ToolError("refused", f"{name(task)}: cannot read the latest review's findings: {error}", "start", "finish that review again", exit=2) from error
+        why = f"{name(task)}: cannot read the findings of {review.directory}: {error}"
+        raise ToolError("refused", why, "start", "finish that review again", exit=2) from error
     if phase:
-        commit = reviewed_at(review_file(task.task))
-        problems = [problem for problem in [ancestry_problem(commit, tree) if commit else None] if problem]
-        return f"{name(task)}: {problems[0]}" if problems else ""
-    problems = done_problems(task, tree) if head(task) != TaskStatus.DONE else []
-    return f"{name(task)}: mark-done would refuse it: {'; '.join(problems)}" if problems else ""
+        problem = ancestry_problem(review.commit, tree) if review.commit else None
+        return (f"{name(task)}: {problem}" if problem else ""), where
+    problems = done_problems(task, tree, review) if head(task) != TaskStatus.DONE else []
+    return (f"{name(task)}: mark-done would refuse it: {'; '.join(problems)}" if problems else ""), where
 
 
 def ship_checkout(task_dir: Path | None, root: Path | None) -> tuple[TaskState | None, Path] | str:

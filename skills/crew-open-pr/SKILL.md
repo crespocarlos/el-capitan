@@ -105,10 +105,10 @@ may stay open. The last phase ships without it.
   is a new commit, never an amend), call it again: it re-checks the finished steps and resumes, and
   a merge already in HEAD is not repeated.
 - **A `refused` error** means nothing ran: the task is not `IMPLEMENTING`, its worktree is missing, on
-  another branch or of another repository, `root` is not that worktree, `mark-done` would refuse it,
-  or `BASE` or `TARGET_REPO` differ from ship's own resolution (the spec's `base:`, else the default
-  branch of the remote whose repository is `TARGET_REPO`). Report the error; do not retry with other
-  values unless the user approves them.
+  another branch or repository, `root` is not that worktree, no finished review fits it
+  (re-run crew review), `mark-done` would refuse it, or `BASE` or `TARGET_REPO` differ from
+  ship's own resolution (the spec's `base:`, else the default branch of the remote whose repository
+  is `TARGET_REPO`). Report the error; do not retry with other values unless the user approves them.
 
 PRs are always opened as drafts; the user marks them ready. Do not publish review comments, inline
 findings, or review summaries before `ship` has pushed.
