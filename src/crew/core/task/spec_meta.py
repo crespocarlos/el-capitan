@@ -2,7 +2,7 @@
 
 The block is parsed by `lib.markdown.frontmatter`, the frontmatter owner (python-frontmatter, loaded on the first
 parse, never at import). The `status:` line is `task_status`'s, read and written by line; `spec_meta` refuses a status
-the two readers read differently. `spec_migrate.py` moves a heading-format spec into this format.
+the two readers read differently.
 """
 
 from __future__ import annotations

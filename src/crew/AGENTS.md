@@ -69,7 +69,7 @@ command (a command costs always-on router budget). Added this way:
   workflow, a job with `if:` or a publish command (`task_verify_sources.py`); the `task-report` verb
   (`task_builder_report.py`) checks a builder report against the result.
 - `crew-task.py` writes task state: `mark-approved|mark-implementing|mark-done` (`task_gates.py`),
-  `reconcile [--apply]`, `normalize-status [--apply]`, `blocked`, `lock write|remove` (the
+  `reconcile [--apply]`, `blocked`, `lock write|remove` (the
   `.crew-worker.lock` the worker-tree rule reads; the builder is exempt through `CREW_WORKER_TASK`),
   `worktree pref|record` (`task_worktrees.py`) and `worktree check <tree>`
   (`task_worktrees.py`: `ok`, `on-feature-branch` exit 4, `dirty` exit 5), and `gc [--only telemetry]
@@ -201,8 +201,6 @@ A spec's metadata is its YAML frontmatter, a typed `SpecMeta` (`spec_meta.py`). 
   its DONE transition and a `PR:` entry for each later one. `mark-done` and `reconcile --apply`
   (each IMPLEMENTING task's branch PR, `task_prs.py`) append through
   `task_progress.append_pr`; the issue is the spec's `issue:`, else its first issue URL.
-- `crew-task.py normalize-status` (a legacy token) and `migrate-specs` (heading fields into the
-  frontmatter, keeping `SPEC.md.bak`; install runs it) migrate with `--apply`, report each file and change nothing twice.
 
 ## Persistent memory
 

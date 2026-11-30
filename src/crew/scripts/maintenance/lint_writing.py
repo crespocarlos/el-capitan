@@ -28,7 +28,7 @@ _ARGS = r"(?:\s+" + _ARG + r"){0,3}?\s+"
 REMOVED_FORMS = (
     (re.compile(r"crew-progress(?:\.py)?\s+(?:verify|report-check)\b"), "crew-verify.py"),
     (re.compile(r"crew-progress(?:\.py)?\s+(?:lock|blocked|worktree)\b"), "crew-task.py"),
-    (re.compile(r"crew-ls(?:\.py)?" + _ARGS + r"--(?:mark-approved|mark-implementing|mark-done|normalize-status|apply)\b"), "crew-task.py"),
+    (re.compile(r"crew-ls(?:\.py)?" + _ARGS + r"--(?:mark-approved|mark-implementing|mark-done|apply)\b"), "crew-task.py"),
     (re.compile(r"crew-ls(?:\.py)?" + _ARGS + r"--tsv\b"), "`crew-ls.py --json`"),
     (re.compile(r"crew-assemble-packages(?:\.py)?" + _ARGS + r"--config\b"), "`<review-dir>/assemble.json`"),
     (re.compile(r"crew-mem(?:\.py)?\s+context\b" + _ARGS + r"--(?:budget-tokens|min-score)\b"), None),
