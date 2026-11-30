@@ -42,7 +42,7 @@ RULES: dict[str, tuple[str, str]] = {
     "missing-rule-frontmatter": ("prompts", "a rule file opens with YAML frontmatter"),
     "invalid-rule-frontmatter": ("prompts", "a rule's frontmatter closes, with description and alwaysApply"),
     "inactive-rule-extension": ("prompts", "a rule file uses the .mdc extension"),
-    "always-on-rule-unreachable": ("prompts", "an always-on rule is reachable from the imports"),
+    "project-rule-import": ("prompts", "a project CLAUDE.md imports no always-on rule: alwaysApply owns the set, install's global block imports it"),
     "missing-agent-frontmatter": ("prompts", "an agent file opens with YAML frontmatter"),
     "invalid-agent-frontmatter": ("prompts", "an agent's frontmatter closes"),
     "invalid-skill-frontmatter": ("prompts", "a skill's frontmatter parses with name and description"),

@@ -72,13 +72,32 @@ def test_managed_blocks() -> None:
           and upsert(upsert(both, "memory", MEMORY), "imports", IMPORTS) == both)
     removed = remove(remove(both, "memory"), "imports")
     check("removing both blocks gives back the text around them", removed == "# a\n\n# b", repr(removed))
-    generated = blocks.global_rule_imports(PROJECT)
-    expected: list[str] = []
-    for target in re.findall(r"^@(\S+\.mdc?)$", (PROJECT / ".claude/CLAUDE.md").read_text(), re.M):
-        expected += [] if target in expected else [target]
-    check("the generated imports block is fenced and imports exactly the project file's rules",
-          re.findall(r"^@(\S+)$", generated, re.M) == expected and generated.startswith("<!-- el-capitan:imports -->")
-          and generated.rstrip().endswith("<!-- /el-capitan:imports -->"), generated)
+
+
+def test_rule_imports_follow_always_apply(tmp: Path) -> None:
+    """The global imports block lists the rules marked `alwaysApply: true`, `personal` first and the rest sorted; the
+    project CLAUDE.md is not read."""
+    rule_dir = tmp / "rules"
+    rule_dir.mkdir()
+    for stem, always in (("b-on", "true"), ("personal", "true"), ("a-on", "true"), ("off", "false")):
+        (rule_dir / f"{stem}.mdc").write_text(f"---\ndescription: \"r\"\nalwaysApply: {always}\n---\n", encoding="utf-8")
+    (tmp / ".claude").mkdir()
+    (tmp / ".claude/CLAUDE.md").write_text("@~/.claude/el-capitan/off.md\n", encoding="utf-8")
+
+    def imported() -> list[str]:
+        generated = install_blocks.global_rule_imports(tmp)
+        check("the block is fenced", not generated or (generated.startswith("<!-- el-capitan:imports -->")
+                                                       and generated.endswith("<!-- /el-capitan:imports -->")), generated)
+        return re.findall(r"^@(\S+)$", generated, re.M)
+
+    check("only the always-on rules are imported, personal first, whatever the project file names",
+          imported() == ["~/.claude/el-capitan/personal.md", "~/.claude/el-capitan/a-on.md", "~/.claude/el-capitan/b-on.md"], imported())
+    (rule_dir / "off.mdc").write_text("---\ndescription: \"r\"\nalwaysApply: true\n---\n", encoding="utf-8")
+    (rule_dir / "a-on.mdc").write_text("---\ndescription: \"r\"\nalwaysApply: false\n---\n", encoding="utf-8")
+    after = ["~/.claude/el-capitan/personal.md", "~/.claude/el-capitan/b-on.md", "~/.claude/el-capitan/off.md"]
+    check("flipping alwaysApply adds and removes an import", imported() == after, imported())
+    (tmp / ".claude/CLAUDE.md").unlink()
+    check("the project file's absence changes nothing", imported() == after, imported())
 
 
 def broken_claude_md(blocks: ModuleType) -> str:

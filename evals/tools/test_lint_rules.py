@@ -138,6 +138,7 @@ def cataloged(entry: dict, launcher: bool = True) -> dict[str, str]:
 
 SKILL = "skills/{}/SKILL.md"
 RULE, RULE_HEAD = "rules/fixture.mdc", "---\ndescription: \"Fixture rule\"\nalwaysApply: false\n---\n"
+ON_HEAD = RULE_HEAD.replace("false", "true")
 PASSAGE = "The reviewer reads every changed file once and records the anchor it used for each finding.\n"
 # (case, files, {rule: findings expected}): a rule absent from the map must not fire at all.
 FIXTURES = (
@@ -149,6 +150,10 @@ FIXTURES = (
      {"mcp-tool-unknown": 1, "agents-inherit-tools": 1}),
     ("an undeclared tool on a declared server", dict([agent("lens-a", READONLY, "Use mcp__sourcerer__bogus.\n")]), {"mcp-tool-unknown": 1}),
     ("a declared MCP id in agent prose", dict([agent("lens-a", READONLY, "Use mcp__sourcerer__sourcerer_code_search.\n")]), {}),
+    ("the project CLAUDE.md imports an always-on rule, with a trailing space; another import is not one",
+     {RULE: ON_HEAD, ".claude/CLAUDE.md": "# Rules\n\n@~/.claude/el-capitan/fixture.md \n@~/.claude/el-capitan/other.md\n"}, {"project-rule-import": 1}),
+    ("the root CLAUDE.md imports an always-on rule", {RULE: ON_HEAD, "CLAUDE.md": "@~/.claude/el-capitan/fixture.md\n"}, {"project-rule-import": 1}),
+    ("the project CLAUDE.md imports a scoped rule", {RULE: RULE_HEAD, ".claude/CLAUDE.md": "@~/.claude/el-capitan/fixture.md\n"}, {}),
     ("an unknown MCP id in rule prose", {"rules/fixture.mdc": "---\ndescription: \"Fixture rule\"\nalwaysApply: false\n---\nUse mcp__retired-server__old_tool.\n"},
      {"mcp-tool-unknown": 1}),
     ("a malformed mcp_servers catalog", {"src/crew/tools.json": json.dumps({**CATALOG, "mcp_servers": "sourcerer"})}, {"invalid-tool-catalog": 1}),
@@ -245,7 +250,7 @@ FIXTURE_RULES = {"mcp-tool-unknown", "tool-id-unknown", "missing-readonly", "une
                  "agents-inherit-tools", "invalid-agent-frontmatter", "invalid-tool-catalog", "command-name", "removed-command-form",
                  "uncataloged-tool", "cataloged-tool-unavailable",
                  "no-incident-narration", "duplicate-passages", "single-contract-owner", "glossary-terms",
-                 "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first"}
+                 "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first", "project-rule-import"}
 PRINTED = "> Next: <the `next` of `crew_next_step(root)`>"
 NEXT = f"Prose.\n\n{PRINTED}\n"
 # (case, files, the handoff rule that must fire, or None for none at all)
