@@ -33,9 +33,10 @@ from pathlib import Path
 
 import pytest
 from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, READS, SAYS, SECRET, SILENT, STATUS_SPEC, TESTS_SPEC
-from task_fixture import record_status, spec_doc
+from task_fixture import record_status, register_hooks, spec_doc
 
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install, install_blocks
+from crew.lib.files import utc_stamp
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"
@@ -584,6 +585,57 @@ def test_an_unreadable_payload_is_denied_where_a_closed_rule_judges(harness: str
         assert decode(done.returncode, done.stdout.strip(), done.stderr.strip(), loose=True)[0] == verdict, (event, done)
 
 
+@pytest.mark.parametrize("harness", adapters.IDS)
+def test_each_hook_call_stamps_the_heartbeat_and_a_failed_stamp_changes_nothing(harness: str, world: tuple) -> None:
+    """crew-hook stamps each canonical event a call serves in the heartbeat, before its rules; a heartbeat it cannot
+    write leaves the answer and stderr as they were."""
+    env, places, _ = world
+    native, payload = fixture_for(harness, "stop")
+    beat = places["home"] / crew_hook.HEARTBEAT
+    beat.unlink(missing_ok=True)
+    done = hook(harness, native, payload, env, places["home"])
+    assert "stop" in crew_hook.hooks_seen(places["home"]).get(harness, {}), (beat.read_text() if beat.exists() else "no heartbeat", done)
+    beat.unlink()
+    beat.mkdir()
+    try:
+        unwritable = hook(harness, native, payload, env, places["home"])
+    finally:
+        beat.rmdir()
+    assert (unwritable.returncode, unwritable.stdout, unwritable.stderr) == (done.returncode, done.stdout, done.stderr), (done, unwritable)
+
+
+def test_a_fresh_heartbeat_stamp_is_not_rewritten(tmp: Path) -> None:
+    """A call whose events were all stamped under FRESH seconds ago leaves the heartbeat as it is; an older stamp, or an
+    event not stamped yet, is rewritten."""
+    beat, now = tmp / crew_hook.HEARTBEAT, time.time()
+    beat.parent.mkdir(parents=True)
+    fresh, stale = utc_stamp(now - crew_hook.FRESH / 2), utc_stamp(now - 2 * crew_hook.FRESH)
+    beat.write_text(json.dumps({"codex": {"stop": fresh, "pre_shell": stale}}))
+    crew_hook.heartbeat(tmp, "codex", ["stop"])
+    assert crew_hook.hooks_seen(tmp)["codex"] == {"stop": fresh, "pre_shell": stale}, "a fresh stamp: no write"
+    for events in (["pre_shell"], ["stop", "subagent_stop"]):
+        crew_hook.heartbeat(tmp, "codex", events)
+        seen = crew_hook.hooks_seen(tmp)["codex"]
+        assert all(seen[event] not in (fresh, stale) for event in events), (events, seen)
+
+
+def test_capture_stalled_names_every_registered_harness(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Capture is stalled only with no subagent_stop stamped since the time asked; its note then names the subagent_stop
+    status of every registered harness, verified ones too."""
+    home, stamped = tmp / "home", 1_800_000_000
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    register_hooks(home, {"claude-code": ".claude/settings.json", "codex": ".codex/hooks.json"})
+    (home / crew_hook.HEARTBEAT).parent.mkdir(parents=True)
+    (home / crew_hook.HEARTBEAT).write_text(json.dumps({"claude-code": {"subagent_stop": utc_stamp(stamped)}}))
+    specs = {harness: adapters.manifest(harness) for harness in adapters.IDS}
+    specs["claude-code"]["tested"], specs["codex"]["tested"] = {"version": "1.0", "on": "2026-01-01"}, {"version": None}
+    monkeypatch.setattr(adapters, "manifest", specs.__getitem__)
+    monkeypatch.setenv("HOME", str(home))
+    assert crew_hook.capture_stalled(stamped - 300) == "", "a subagent_stop 300 s after the time asked: capture runs"
+    note = crew_hook.capture_stalled(stamped + 300)  # the only subagent_stop is 300 s before the time asked
+    assert "codex: subagent_stop is unverified" in note and "claude-code: subagent_stop verified live" in note, note
+
+
 @pytest.mark.parametrize("label, script, fail, timeout, version, verdict", [
     ("a missing closed rule", None, "closed", 5, 1, "deny"),
     ("a closed rule that crashes", "exit 3", "closed", 5, 1, "deny"),
@@ -942,18 +994,21 @@ def test_cursor_is_still_guarded_only_by_a_registered_claude_hook(settings: dict
 
 
 @pytest.mark.parametrize(
-    ("command", "expected"),
+    ("command", "harness", "expected"),
     [
-        ('"$HOME/.agent/bin/crew-hook.py" cursor stop', True),
-        ("${HOME}/.agent/bin/crew-hook.py cursor stop", True),
-        ("/Users/me/.agent/bin/crew-hook.py cursor stop", True),
-        ("bash ~/myhooks/crew-hook.py.sh", False),
-        ("bash mine.sh", False),
+        ('"$HOME/.agent/bin/crew-hook.py" cursor stop', "", True),
+        ("${HOME}/.agent/bin/crew-hook.py cursor stop", "", True),
+        ("/Users/me/.agent/bin/crew-hook.py cursor stop", "cursor", True),
+        ("'/Users/my home/.agent/bin/crew-hook.py' codex Stop", "codex", True),
+        ('"$HOME/.agent/bin/crew-hook.py" cursor stop', "codex", False),
+        ("bash ~/myhooks/crew-hook.py.sh", "", False),
+        ("bash mine.sh", "", False),
     ],
 )
-def test_an_entry_is_el_capitans_by_its_launcher_however_spelled(command: str, expected: bool) -> None:
-    """An entry is el-capitan's when its first word is the launcher, however quoted or spelled; another script is not."""
-    assert cursor.ours(command) == expected
+def test_an_entry_is_el_capitans_by_its_launcher_however_spelled(command: str, harness: str, expected: bool) -> None:
+    """An entry is el-capitan's (for the harness named) when its first word is the launcher, however quoted or spelled;
+    another script is not."""
+    assert adapters.ours(command, harness) == expected
 
 
 def test_a_cursor_session_starts_with_the_always_on_rules(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:

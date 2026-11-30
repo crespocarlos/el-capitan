@@ -112,7 +112,7 @@ def task_context(root: str, task_dir: str = "", branch: str = "", remote: str = 
 
 @dataclass
 class TaskItem:
-    """One task, compact: id, status, slug, repo, idle days, criteria done/total."""
+    """One task, compact: id, status, slug, repo, idle days, `criteria`: every SPEC.md checkbox (not only criteria) done/total."""
 
     id: str
     status: str | None
