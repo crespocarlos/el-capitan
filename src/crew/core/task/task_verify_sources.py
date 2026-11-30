@@ -315,7 +315,7 @@ def resolve(root: Path, base: str | None, spec: list[dict] | None = None) -> dic
             gates, source = gates + added, f"{source} + .agent/gates.json additions{where}"
     elif extra:
         gates, source = extra, f".agent/gates.json only{where}"
-    elif spec:
+    elif spec and not gates:
         gates, source = spec, "spec tests"
     source_pin, required = node_pin(lambda path: read_at(root, ref, path))
     return {
