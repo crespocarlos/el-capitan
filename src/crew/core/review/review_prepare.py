@@ -127,8 +127,8 @@ def guidance_root(mode: str, root: Path | None, repo: str) -> tuple[Path | None,
     return root, ""
 
 
-def context_step(chosen: Path, mode: str, root: Path | None, paths: list[str], args: Request) -> tuple[list[str], str]:
-    """`agent-context.json` and `mem.md`; returns the notes a gap leaves and the memory text."""
+def context_step(chosen: Path, mode: str, root: Path | None, paths: list[str], args: Request) -> tuple[list[str], str, str]:
+    """`agent-context.json` and `mem.md`; returns the notes a gap leaves, the memory text and the guidance checkout."""
     notes = []
     checkout, note = guidance_root(mode, root, args.repo)
     record = {"files": {}, "targets": []}
@@ -142,7 +142,7 @@ def context_step(chosen: Path, mode: str, root: Path | None, paths: list[str], a
         notes.append(f"memory unavailable ({reason})")
     else:
         (chosen / "mem.md").write_text(text, encoding="utf-8")
-    return notes, text or ""
+    return notes, text or "", str(checkout or "")
 
 
 def mode_block(mode: str, root: Path | None, args: Request, head: str) -> str:
@@ -159,6 +159,7 @@ def skeleton(mode: str, root: Path | None, parsed: dict, extra: dict) -> RunConf
     """`assemble.json` as prepared: the facts; `review_dispatch` adds the lenses, their questions and a spine size gate."""
     config = RunConfig(mode=extra["mode"], mode_kind=mode, size_gate=size_gate(parsed))
     if mode == Mode.PR:
+        config.servers_root = extra.get("checkout") or ""
         return config
     config.repo = str(root)
     config.prompt_files = [e["path"] for e in parsed["files"] if is_prompt_path(e["path"]) and (Path(str(root)) / e["path"]).is_file()]
@@ -226,7 +227,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
             step = "head"
             parts.append("head: " + summary(fetch_head(found["head_repo"], found["sha"], paths, chosen / "head")))
         step = "context"
-        notes, memory = context_step(chosen, mode, root, paths, args)
+        notes, memory, extra["checkout"] = context_step(chosen, mode, root, paths, args)
         step = "select"
         personas = sorted(selected(mode, paths, args.contract, args.compat))
         step = "assemble.json"

@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-from crew.harness import adapters, cursor
+from crew.harness import adapters, cursor, mcp_roles
 from crew.harness.hooks_retirement import retired
 from crew.lib.files import REAL, Writes, atomic_write
 
@@ -310,6 +310,9 @@ def apply(checkout: Path, home: Path, fs: Writes = REAL) -> list[str]:
     manifest["dirs"] = list(dict.fromkeys([*manifest.get("dirs", []), *created]))
     save(home, manifest, fs)
     lines.append(f"  {'would install' if fs.dry else 'installed'} {len(written)} rendered entries for {', '.join(adapters.IDS)}")
+    if missing := mcp_roles.unregistered(home, dict(os.environ)):
+        listed = "; ".join(missing)
+        lines.append(f"  WARNING: MCP roles name servers no local config registers ({listed}): a claude.ai connector, or a typo; crew-doctor.py lists them")
     return lines
 
 

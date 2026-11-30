@@ -9,13 +9,12 @@ How an agent finds code whose file it does not already know, and checks a produc
 own file still sets your budget, your tools and where a note goes in your output; this skill sets
 which lookup to make and what to do when it cannot be made.
 
-The servers are the owner's configured code-search and docs servers and el-capitan's `crew` (read
-tools); install adds them to each read-only agent's tools. A read-only agent calls only these
-servers, never `crew-ops`; in Cursor, which offers every session server, this line is the only limit; for
-anything else use Grep, Glob or Read. An agent with full tool access may call any server the session
-has. Tool names below are the ids of the servers this
-skill was written against (Sourcerer for code search), given as examples and reached as
-`mcp__<server>__<id>`. With other servers, match by function, not name, and keep the same order.
+Docs and code search use the repository's servers per role: your prompt's `## MCP servers` section,
+else the `mcp` field of `crew_repo_facts` (`mcp_roles.py`). Call no other docs or code-search
+server. A read-only agent calls only these and `crew`, never `crew-ops`; in Cursor, which offers
+every session server, this line is its only limit. A full-access agent may call any other server.
+Tool names below are the ids of the servers this skill was written against (Sourcerer for code
+search), given as examples and reached as `mcp__<server>__<id>`. With other servers, match by function, not name, and keep the same order.
 
 ## Notes in your output
 
@@ -61,7 +60,7 @@ The index holds snapshots of refs, so it can lag the working tree or cover anoth
 - Before concluding code is absent, check that the ref is indexed and complete, and that the
   repository holding it (a dependency, say) is indexed at all.
 
-When the index is not in your tools, a call fails, or the repository is not indexed, use the
+When no index is named or in your tools, a call fails, or the repository is not indexed, use the
 equivalent `Grep`/`Glob`/`Read` call and note `code search unreachable: used text search`, so the
 reader knows the results were not ranked. A call rejected for authentication means the server stays
 unreachable for the rest of the run: no in-session re-authentication exists, so do not retry it.
@@ -81,8 +80,8 @@ behaves is a code question instead: read the code.
 
 When the check cannot be made, mark the claim with the reason:
 
-- `unverified (docs server unreachable)`: the claim belongs to the docs server, and it is not in your
-  tools or a call failed.
+- `unverified (docs server unreachable)`: the claim belongs to the docs server, and none is named or in your
+  tools, or a call failed.
 - `unverified (no relevant page)`: the search ran, and neither it nor the official documentation or
   source held the answer.
 

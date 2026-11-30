@@ -25,6 +25,7 @@ from crew.core.task.task_status import title_line
 from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
 from crew.core.task.vocabulary import TaskStatus
+from crew.harness.mcp_roles import SERVERS_HEADING, servers_section
 from crew.lib.cli import StepFailed
 from crew.lib.git import SLOW_TIMEOUT, GitError, base_ref, output, run_git
 from crew.lib.github import fetch_remote
@@ -211,6 +212,7 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], sp
         Section("", fill(__name__, "builder.md") + "\n"),
         Section("", "\n".join(fields) + "\n"),
         Section(GUIDANCE_HEADING, (guidance_for(work_dir, chosen)[0].rstrip() or "none") + "\n"),
+        Section(SERVERS_HEADING, servers_section(work_dir, Path.home())),
         Section(TASKS_HEADING, "\n".join(block for _, _, block in chosen) + "\n"),
         Section(OWNED_HEADING, "\n".join(owned or ["none"]) + "\n" if scope else ""),
     ]

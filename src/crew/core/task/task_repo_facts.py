@@ -2,6 +2,7 @@
 `git remote -v` the remotes. `default_branch` is the local symref unless `network` (gh, then git). The diff
 fields say where a branch's review diff starts (`diff_base`, `fork_point`) and what it holds, always the fork
 point against the working tree, so committed and pending work are both reviewed; `diff_source` names which.
+`mcp`, asked by name, is the checkout's docs and code-search servers per role (`mcp_roles.repo_roles`).
 """
 
 from __future__ import annotations
@@ -9,13 +10,14 @@ from __future__ import annotations
 from functools import cached_property
 from pathlib import Path
 
+from crew.harness.mcp_roles import repo_roles
 from crew.lib import git, github
 
 STATUS = ("branch", "head", "upstream", "staged", "changed", "staged_dirty", "untracked", "dirty")
 REMOTE = ("remote", "remote_url", "remotes", "repo", "repo_name", "origin_repo")
 DIFF = ("diff_base", "fork_point", "diff_source", "changed_files", "diff_stat", "diff")
 DEFAULT = ("root", *STATUS, "head_short", *REMOTE, "default_branch")
-FIELDS = (*DEFAULT, *DIFF)
+FIELDS = (*DEFAULT, *DIFF, "mcp")
 
 
 class NothingToReview(git.GitError):
@@ -112,3 +114,7 @@ class Facts:
     @cached_property
     def diff(self) -> str:
         return git.diff(self.at, self.fork_point, "", self.files)
+
+    @cached_property
+    def mcp(self) -> dict[str, list[str]]:
+        return repo_roles(Path(self.root), Path.home())[0]
