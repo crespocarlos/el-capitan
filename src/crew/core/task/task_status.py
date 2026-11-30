@@ -25,17 +25,20 @@ def verdict_word(text: str) -> str | None:
     return words[-1] if words else None
 
 
-def recorded_review_dir(task: Path) -> Path | None:
-    """The review directory `run.json` in the task names, when that directory still exists."""
+def named_review_dir(task: Path) -> Path | None:
+    """The review directory `run.json` in the task names, whether or not it still exists."""
     try:
         record = json.loads((task / "run.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     value = record.get("review_dir") if isinstance(record, dict) else None
-    if not isinstance(value, str) or not value:
-        return None
-    directory = Path(value)
-    return directory if directory.is_dir() else None
+    return Path(value) if isinstance(value, str) and value else None
+
+
+def recorded_review_dir(task: Path) -> Path | None:
+    """The review directory `run.json` in the task names, when that directory still exists."""
+    directory = named_review_dir(task)
+    return directory if directory and directory.is_dir() else None
 
 
 def review_file(task: Path) -> Path | None:

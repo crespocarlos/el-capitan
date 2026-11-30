@@ -202,7 +202,7 @@ def test_normalize_requires_verified_evidence_by_default(tmp: Path) -> None:
     # boolean cannot pass as evidence of one.
     source.write_text(json.dumps([{**base, "verified": True, "evidence": "a.ts:3"}]))
     assert "validation sentence" in normalize_refused(source)
-    for evidence in (True, {}, "verified elsewhere", "a.ts"):
+    for evidence in (True, {}, "verified elsewhere", "a.ts", "src/a.ts", "a.ts:abc", " a.ts:3", "see a.ts:3", "a.ts:3abc"):
         source.write_text(json.dumps([{**base, "verified": True, "evidence": evidence,
                                        "validation": "read it"}]))
         normalize_refused(source)
@@ -219,6 +219,10 @@ def test_normalize_requires_verified_evidence_by_default(tmp: Path) -> None:
     source.write_text(json.dumps([{**base, "verified": True, "evidence": "a.ts:3",
                                    "validation": "read a.ts:1-9"}]))
     normalized(source)
+    # The gate reads the first location of evidence that lists several or explains one.
+    for evidence in ("a.ts:3-9; b.json:2", "a.ts:3 (the guard -> its caller)", "app/(auth)/login/page.tsx:12"):
+        source.write_text(json.dumps([{**base, "verified": True, "evidence": evidence, "validation": "read a.ts:1-9"}]))
+        normalized(source)
     many = [{**base, "title": f"t{i}", "label": "nit"} for i in range(8)]
     source.write_text(json.dumps(many))
     assert "cap" in normalize_refused(source)
@@ -1127,6 +1131,7 @@ def test_a_finding_outside_the_diff_is_kept_never_refused(tmp: Path) -> None:
     capped = one(doc, pr=True)
     assert capped["label"] == "needs more info" and "not the PR head" in capped["reason"], capped
     assert not one({**candidate("Inside", 1, "attention"), "outside_diff": True}).get("outside_diff")
+    assert one({**doc, "label": "nit", "verified": False, "evidence": "caller.ts"})["outside_diff"] is True, "line-less evidence keeps its path"
 
 
 def test_persist_needs_findings_outside_pr_mode(tmp: Path) -> None:

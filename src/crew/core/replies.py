@@ -32,7 +32,9 @@ class Assessment:
 @dataclass
 class Finding:
     """One reviewer finding: `file`/`line` its anchor, `evidence` the `path:line[@sha]` read, `validation` what that
-    read showed, `suggestion` an exact replacement for the anchored lines."""
+    read showed, `suggestion` an exact replacement for the anchored lines. `evidence` and `validation` may be empty:
+    whether a record needs them is `check_findings`'s per-record rule, which `review-finish` mends or lists, so one
+    bad record never refuses the whole reply."""
 
     label: Label
     title: str
@@ -40,9 +42,9 @@ class Finding:
     confidence: Score
     file: str
     line: int
-    evidence: str
-    validation: str
     verified: bool
+    evidence: str = ""
+    validation: str = ""
     comment: str = ""
     suggestion: str = ""
     hunks: list[str] = field(default_factory=list)
