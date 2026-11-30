@@ -15,7 +15,7 @@ import tokenize
 from pathlib import Path
 
 from crew.lib.git import run_git
-from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, line_no, rel
 
 Finding = tuple[str, int, str, str]
 # Forms removed from the command surface, each with its replacement (None: removed outright).
@@ -41,10 +41,10 @@ REMOVED_FORMS = (
     (re.compile(r"evals/prompts/|evals/reviewer/(?:run|replay|mutate)\.py|evals/reviewer/fixtures\.json"), None),
     (re.compile(r"crew-prune(?:\.py)?\b|\bprune_callers(?:\.py)?\b|\bcrew prune\b"), "`crew-lint.py --dead-code`"),
     (re.compile(r"\bcrew remember\b"), "`crew memory add`"),
-    (re.compile(r"\.claude/hooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`evals/tools/test_hook_cases.py`"),
+    (re.compile(r"\bhooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`evals/tools/test_hook_cases.py`"),
 )
 # Every prompt calls the crew tools: no script command, no undefined tool, no harness path, no read of crew state.
-PROMPTS = ("rules/*.mdc", ".cursor/agents/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md")
+PROMPTS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md")
 SCRIPT_COMMAND = re.compile(r"~/\.agent/bin/|\bcrew-[\w-]+\.(?:py|sh)\b")
 TOOL_NAME = re.compile(r"\bcrew_[a-z_]+\b")
 VERB_ENTRY = re.compile(r'^\s+"([a-z-]+)": \("crew\.', re.M)  # a `VERBS` row of src/crew/tools/crew_tool.py
@@ -69,9 +69,10 @@ NARRATION = re.compile(
 )
 SCANNED = (
     "rules/*.mdc",
-    ".cursor/**/*.md",
-    ".claude/**/*.sh",
-    ".claude/**/*.md",
+    f"{AGENTS}/**/*.md",
+    f"{SKILLS}/**/*.md",
+    f"{HOOKS}/**/*.sh",
+    ".claude/*.md",
     "src/crew/**/*.py",
     "src/crew/**/*.md",
     "src/crew/**/*.json",
@@ -85,7 +86,7 @@ SCANNED = (
     "evals/*.md",
     ".github/workflows/*.yml",
     ".claude/settings.json",
-    ".claude/hooks/contract.json",
+    f"{HOOKS}/contract.json",
 )
 PROGRESS_CALL = re.compile(r"task-log\s+\"?\$TASK_DIR\"?\s+--step\s+\"([^\"]*)\"")
 SHELL_EDITS = (
@@ -100,7 +101,8 @@ HARNESS_WORDS = re.compile(
     r"failClosed|loop_limit|agent_transcript_path|last_assistant_message|stop_hook_active|CURSOR_TRANSCRIPT_PATH|"
     r"beforeShellExecution|afterShellExecution|subagentStop|SubagentStop|PreToolUse|PostToolUse|UserPromptSubmit)\b"
 )
-HARNESS_CODE = ("src/crew/**/*.py", ".claude/**/*.sh", ".claude/*.py", ".claude/hooks/lib/*.py", "install.sh")
+RETIRED_LIST = "src/crew/harness/hooks_retirement.py"  # every hook script a release registered
+HARNESS_CODE = ("src/crew/**/*.py", f"{HOOKS}/**/*.sh", f"{HOOKS}/lib/*.py", "install.sh")
 
 
 def scanned_files(root: Path) -> list[Path]:
@@ -110,11 +112,12 @@ def scanned_files(root: Path) -> list[Path]:
 
 
 def lint_removed_forms(root: Path) -> list[Finding]:
-    """A removed command form named anywhere a person or prompt would copy it from."""
+    """A removed command form named anywhere a person or prompt would copy it from; the forms' own list and the retired
+    hook scripts install drops (`RETIRED_LIST`) name them by design."""
     found: list[Finding] = []
     for path in scanned_files(root):
         name = rel(root, path)
-        if name.endswith("maintenance/lint_writing.py"):
+        if name.endswith("maintenance/lint_writing.py") or name == RETIRED_LIST:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         for pattern, replacement in REMOVED_FORMS:
@@ -296,11 +299,11 @@ def lint_harness_knowledge(root: Path) -> Findings:
 
 
 def lint_hook_registration(root: Path) -> Findings:
-    """Every hook script is a rule in `.claude/hooks/contract.json`, or no harness runs it; every rule sets a `timeout`.
+    """Every hook script is a rule in `hooks/contract.json`, or no harness runs it; every rule sets a `timeout`.
 
     `guard/` is walked too, while `lib/` holds sourced files, which the contract never names.
     """
-    contract = root / ".claude/hooks/contract.json"
+    contract = root / HOOKS / "contract.json"
     if not contract.exists():
         return []
     rules = json.loads(contract.read_text(encoding="utf-8"))["rules"]
@@ -310,7 +313,7 @@ def lint_hook_registration(root: Path) -> Findings:
         if not rule.get("timeout")
     ]
     named = {rule.get("run") for rule in rules}
-    for hook in sorted([*(root / ".claude/hooks").glob("*.sh"), *(root / ".claude/hooks/guard").glob("*.sh")]):
-        if str(hook.relative_to(root / ".claude/hooks")) not in named:
-            findings.append((rel(root, hook), 1, "unregistered-hook", "hook is not a rule in .claude/hooks/contract.json"))
+    for hook in sorted([*(root / HOOKS).glob("*.sh"), *(root / HOOKS / "guard").glob("*.sh")]):
+        if str(hook.relative_to(root / HOOKS)) not in named:
+            findings.append((rel(root, hook), 1, "unregistered-hook", f"hook is not a rule in {HOOKS}/contract.json"))
     return findings

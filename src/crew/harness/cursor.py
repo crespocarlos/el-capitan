@@ -17,6 +17,7 @@ from crew.lib.files import REAL, Writes
 ID = "cursor"
 HOOKS = ".cursor/hooks.json"
 AGENTS = ".cursor/agents"
+SKILLS = ".cursor/skills"
 # Where an earlier install put the plugin; install removes it (named el-capitan in its plugin.json) and each link into it.
 RETIRED_PLUGIN = ".cursor/plugins/local/el-capitan"
 STOPPED = ("error", "aborted")
@@ -185,8 +186,12 @@ def hooks(checkout: Path, harness: str = ID) -> dict:
 
 
 def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
-    """The hooks merged into ~/.cursor/hooks.json beside the user's own (`hooks`), the agents, and the MCP servers in
-    ~/.cursor/mcp.json; the app reads all three, the CLI the hooks and the MCP servers."""
+    """The hooks merged into ~/.cursor/hooks.json beside the user's own (`hooks`), the agents, the MCP servers in
+    ~/.cursor/mcp.json, and the skills: one link per file into the neutral home (`adapters.SKILLS`), inside a real
+    folder per skill; the app reads all of them, the CLI the hooks, the MCP servers and the skills."""
     found = {HOOKS: ("hooks", json.dumps(hooks(checkout))), ".cursor/mcp.json": ("servers", adapters.crew_servers(home))}
     found.update(adapters.agent_entries(checkout, home, AGENTS, preloads=False))
+    for skill in adapters.skills(checkout):
+        files = [skill / "SKILL.md", *(sorted(path for path in (skill / "references").glob("*") if path.is_file()))]
+        found.update({f"{SKILLS}/{path.relative_to(skill.parent)}": ("link", str(home / adapters.SKILLS / path.relative_to(skill.parent))) for path in files})
     return found

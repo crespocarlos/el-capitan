@@ -10,7 +10,9 @@ from __future__ import annotations
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-SKILLS = ".cursor/skills"  # the canonical skill sources
+SKILLS = "skills"  # the canonical skill sources
+AGENTS = "agents"  # the canonical agent sources, with the review contracts in `references/`
+HOOKS = "hooks"  # the hook rules and `contract.json`
 # The one routing table: the on-demand `crew` skill.
 ROUTER = f"{SKILLS}/crew/SKILL.md"
 # The model-facing prose `lib.markdown.fill` reads, shipped as package data: the one selector lint, budget and CI use.
@@ -18,16 +20,15 @@ TEMPLATES = "src/crew/**/prompts/*.md"
 PATTERNS = (
     TEMPLATES,
     "rules/*.mdc",
-    ".cursor/rules/*.mdc",
-    ".cursor/agents/**/*.md",
+    f"{AGENTS}/**/*.md",
     f"{SKILLS}/**/SKILL.md",
     f"{SKILLS}/**/references/*.md",
     "src/crew/*.md",
     ".claude/CLAUDE.md",
     ".claude/settings.json",
-    ".claude/hooks/contract.json",
-    ".claude/hooks/*.sh",
-    ".claude/hooks/guard/*.sh",
+    f"{HOOKS}/contract.json",
+    f"{HOOKS}/*.sh",
+    f"{HOOKS}/guard/*.sh",
 )
 RULES: dict[str, tuple[str, str]] = {
     # lint_catalog: the command catalog and basenames
@@ -75,7 +76,7 @@ RULES: dict[str, tuple[str, str]] = {
     # lint_writing: transitions, edits, hooks, local state
     "progress-not-a-transition": ("writing", "a PROGRESS write is a declared transition"),
     "shell-file-edit": ("writing", "prompts edit files with the edit tool, not shell"),
-    "unregistered-hook": ("writing", "every hook script is a rule in .claude/hooks/contract.json"),
+    "unregistered-hook": ("writing", "every hook script is a rule in hooks/contract.json"),
     "hook-timeout": ("writing", "every contract rule sets a timeout"),
     "harness-knowledge": ("writing", "harness payload and registration words only in src/crew/harness/"),
     "tracked-local-state": ("writing", "local state under .agent is not tracked"),

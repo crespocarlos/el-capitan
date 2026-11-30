@@ -37,7 +37,7 @@ from crew.lib.markdown import (
 MODE_HEADING = "# Mode"  # `prepare` writes the review's source under it; the reply shape is the contract's
 SOURCE_FILE = "source.md"  # a spec or idea review's reviewed text: no diff, no hunks
 SOURCE_MODES = (Mode.SPEC, Mode.IDEA)
-LOOKUPS = ("skills", "crew-lookups", "SKILL.md")  # under the `.cursor` the contract sits in
+LOOKUPS = ("skills", "crew-lookups", "SKILL.md")  # under the checkout the contract sits in
 # The extras that read the local checkout, which a PR review forbids. `prior_review_dir` names a
 # local run directory, so a PR package carrying it would hand a persona an earlier review of a
 # different tree — and PR reviews have no task-level round to compare against anyway.
@@ -165,13 +165,14 @@ def narrow_guidance(persona: str, guidance: dict, config: RunConfig, paths: list
 
 
 def contract_path() -> Path:
-    """The shared contract this repository ships, whether run from the repo or an installed symlink."""
+    """The shared contract this repository ships: the checkout's when run from it, else the checkout the installed
+    neutral home (~/.agent/references) links to."""
     here = Path(__file__).resolve()
     for parent in [here.parent, *here.parents]:
-        candidate = parent / ".cursor" / "agents" / "references" / "reviewer-contract.md"
+        candidate = parent / "agents" / "references" / "reviewer-contract.md"
         if candidate.is_file():
             return candidate
-    return Path.home() / ".cursor" / "agents" / "references" / "reviewer-contract.md"
+    return (Path.home() / ".agent" / "references" / "reviewer-contract.md").resolve()
 
 
 def contract_text() -> str:

@@ -1,7 +1,7 @@
 """What `crew-tool.py task-ship` checks: whether it may start (the task, its checkout, the approved base and repo, the
 latest review), and what it refuses to commit (files named like a secret, blobs over 1 MB, credential-like lines).
 
-The credential pattern is `.claude/hooks/lib/token-patterns.ere` (the shell guard scans with gitleaks); an unreadable
+The credential pattern is `hooks/lib/token-patterns.ere` (the shell guard scans with gitleaks); an unreadable
 pattern raises rather than passing the scan.
 """
 
@@ -40,7 +40,7 @@ SECRET_NAMES = (
     "service-account*.json",
 )
 SECRET_EXEMPT = (".env.example", ".env.sample")
-SECRET_PATTERN = checkout() / ".claude" / "hooks" / "lib" / "token-patterns.ere"
+SECRET_PATTERN = checkout() / "hooks" / "lib" / "token-patterns.ere"
 ZERO = "0" * 40
 
 

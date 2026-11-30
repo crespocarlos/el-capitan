@@ -33,8 +33,10 @@ ALWAYS_ON = ".agent/always-on.md"
 PLACEHOLDER_COMMENT = re.compile(r"[ \t]+#[ \t]*\{\{mcp_servers\}\}[ \t]*$")
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)  # the shape `lint_prompts.TOOLS_LINE` reads
 SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")  # `task_gc.SERVER_NAME` is the same pattern
-# The contracts the review tools append to a dispatch, beside the agents.
-AGENT_DIRS = ("references",)
+# The neutral installed home every harness links from: one link per skill, and the contracts the review tools append to
+# a dispatch (the checkout's `agents/references`).
+SKILLS = ".agent/skills"
+REFERENCES = ".agent/references"
 ACCESS = ("readonly", "probe", "worker")  # an agent's frontmatter `access:`, which `lint_prompts` checks
 REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the installed revision
 OWNER_ONLY = ("crew_pr_thread", "crew_task_ship")  # crew-ops tools no harness allowlists: each call waits for the owner
@@ -61,7 +63,7 @@ def adapter(harness: str) -> ModuleType:
 
 def hooks_dir(checkout: Path | None = None) -> Path:
     """The hook rules: the checkout's when rendering, else the copy install wrote (`~/.agent/hooks`)."""
-    return checkout / ".claude" / "hooks" if checkout else Path.home() / ".agent" / "hooks"
+    return checkout / "hooks" if checkout else Path.home() / ".agent" / "hooks"
 
 
 def contract(hooks: Path) -> dict:
@@ -124,11 +126,11 @@ def always_on(checkout: Path) -> list[str]:
 
 
 def skills(checkout: Path) -> list[Path]:
-    return sorted(path.parent for path in (checkout / ".cursor" / "skills").glob("*/SKILL.md"))
+    return sorted(path.parent for path in (checkout / "skills").glob("*/SKILL.md"))
 
 
 def agents(checkout: Path) -> list[Path]:
-    return sorted((checkout / ".cursor" / "agents").glob("*.md"))
+    return sorted((checkout / "agents").glob("*.md"))
 
 
 def access(agent: Path) -> str:
@@ -191,31 +193,35 @@ def render_agent(text: str, servers: list[str]) -> str:
 def with_skills(text: str, checkout: Path) -> str:
     """The agent with the body of each skill its `skills:` lists appended, for a harness that preloads none."""
     names = (frontmatter(text)[0] or {}).get("skills") or []
-    bodies = [FRONTMATTER.sub("", (checkout / ".cursor" / "skills" / name / "SKILL.md").read_text(encoding="utf-8"), count=1).strip() for name in names]
+    bodies = [FRONTMATTER.sub("", (checkout / "skills" / name / "SKILL.md").read_text(encoding="utf-8"), count=1).strip() for name in names]
     return text.rstrip() + "".join(f"\n\n{body}" for body in bodies) + "\n" if bodies else text
 
 
 def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = True) -> dict[str, tuple[str, str]]:
     """Each dispatched agent under `directory` (relative to HOME): a link, or a file rendered with the MCP servers when
     its `tools:` line carries the placeholder and, unless the harness `preloads` skills, its skills' bodies; the
-    contracts the review tools append are linked beside it."""
+    contracts the review tools append are linked beside it, from the neutral home (REFERENCES)."""
     servers = ["crew", *mcp_server_names(home)[0]]
     found: dict[str, tuple[str, str]] = {}
     for agent in agents(checkout):
         text = agent.read_text(encoding="utf-8")
         rendered = render_agent(text if preloads else with_skills(text, checkout), servers)
         found[f"{directory}/{agent.name}"] = ("file", rendered) if rendered != text else ("link", str(agent))
-    for name in AGENT_DIRS:
-        if (checkout / ".cursor" / "agents" / name).is_dir():
-            found[f"{directory}/{name}"] = ("link", str(checkout / ".cursor" / "agents" / name))
+    if (checkout / "agents" / "references").is_dir():
+        found[f"{directory}/references"] = ("link", str(home / REFERENCES))
     return found
+
+
+def skill_links(checkout: Path, home: Path, directory: str) -> dict[str, tuple[str, str]]:
+    """One link per skill under `directory` (relative to HOME), into the neutral home (SKILLS)."""
+    return {f"{directory}/{skill.name}": ("link", str(home / SKILLS / skill.name)) for skill in skills(checkout)}
 
 
 def shared(checkout: Path) -> dict[str, tuple[str, str]]:
     """What every harness reads: the hook rules and their contract, copied into ~/.agent/hooks so they change only at
-    install, with the registrations, and the always-on rules' bodies (ALWAYS_ON); the review contracts and
-    the skills under ~/.cursor, which Cursor loads natively and the other adapters link."""
-    hooks, source = hooks_dir(checkout), checkout / ".cursor" / "agents"
+    install, with the registrations, and the always-on rules' bodies (ALWAYS_ON); the neutral home each adapter links
+    from: the skills (SKILLS) and the review contracts (REFERENCES), links into the checkout."""
+    hooks, references = hooks_dir(checkout), checkout / "agents" / "references"
     found = {
         f".agent/hooks/{path.relative_to(hooks)}": ("file", path.read_text(encoding="utf-8"))
         for path in sorted(hooks.rglob("*"))
@@ -229,12 +235,9 @@ def shared(checkout: Path) -> dict[str, tuple[str, str]]:
     texts = {stem: (checkout / "rules" / f"{stem}.mdc").read_text(encoding="utf-8") for stem in always_on(checkout)}
     bodies = [f"<!-- {stem}.mdc -->\n" + FRONTMATTER.sub("", text, count=1).strip() for stem, text in texts.items()]
     found[ALWAYS_ON] = ("file", "\n\n".join(bodies) + "\n")
-    found.update({f".cursor/agents/{name}": ("link", str(source / name)) for name in AGENT_DIRS if (source / name).is_dir()})
-    for skill in skills(checkout):
-        found[f".cursor/skills/{skill.name}/SKILL.md"] = ("link", str(skill / "SKILL.md"))
-        for reference in sorted((skill / "references").glob("*")) if (skill / "references").is_dir() else []:
-            if reference.is_file():
-                found[f".cursor/skills/{skill.name}/references/{reference.name}"] = ("link", str(reference))
+    if references.is_dir():
+        found[REFERENCES] = ("link", str(references))
+    found.update({f"{SKILLS}/{skill.name}": ("link", str(skill)) for skill in skills(checkout)})
     return found
 
 

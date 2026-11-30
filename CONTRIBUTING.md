@@ -20,7 +20,7 @@ a pull request:
 ```bash
 # tests job (macOS and Linux)
 bash evals/test.sh -n auto                                   # every test, with pytest-xdist
-bash .claude/hooks/fixtures/install.sh                       # install, upgrade and uninstall in a throwaway HOME
+bash hooks/fixtures/install.sh                               # install, upgrade and uninstall in a throwaway HOME
 uv run python evals/memory/run.py                            # memory evaluation
 # lint job (Linux)
 uv run crew-lint.py --budget                                 # repository rules and the prompt budget
@@ -38,7 +38,7 @@ the catalog run `uv run crew-lint.py --write-readme` and commit the result.
 
 ## Tests
 
-Follow the [testing policy](.cursor/agents/references/testing-policy.md): test what can regress,
+Follow the [testing policy](skills/crew-testing/SKILL.md): test what can regress,
 extend an existing test file or case table before adding one, parametrise cases that differ only by
 literals, and never pin prose. A guard change adds an allow and a deny case to
 `evals/tools/hook_cases.py`.
@@ -46,13 +46,13 @@ literals, and never pin prose. A guard change adds an allow and a deny case to
 ## Prompts, commands and hooks
 
 - A rule, agent, skill or reference file is a prompt: load the `prompt-authoring` skill before
-  writing or editing a prompt file (`.cursor/skills/prompt-authoring/SKILL.md`).
+  writing or editing a prompt file (`skills/prompt-authoring/SKILL.md`).
 - A new command goes in `src/crew/tools.json` with its launcher (`src/crew/TOOLS.md`, "Adding or retiring a command"); a command a `crew`
-  verb routes to also needs a routing row in the `crew` skill (`.cursor/skills/crew/SKILL.md`) and a `routes` summary in the
+  verb routes to also needs a routing row in the `crew` skill (`skills/crew/SKILL.md`) and a `routes` summary in the
   catalog.
 - A renamed or removed command, flag or verb is removed outright, with every caller and doc moved in
   the same change; `crew-lint`'s `removed-command-form` rule fails on the old form.
-- A hook rule is a line in `.claude/hooks/contract.json` (its canonical event, fail mode and timeout); each
+- A hook rule is a line in `hooks/contract.json` (its canonical event, fail mode and timeout); each
   harness's adapter registers it, and a harness's payload or field name lives only in `src/crew/harness/`.
 
 ## Commits and releases

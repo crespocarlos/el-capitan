@@ -613,7 +613,7 @@ def test_spec_context_keeps_builder_sections_for_product_flow_only(tmp: Path) ->
 def test_the_contract_lists_exactly_the_label_vocabulary() -> None:
     from crew.core.review.review_vocabulary import LABELS
 
-    contract = (Path(__file__).resolve().parents[2] / ".cursor/agents/references/reviewer-contract.md").read_text()
+    contract = (Path(__file__).resolve().parents[2] / "agents/references/reviewer-contract.md").read_text()
     assert set(re.findall(r"^\| `\[([a-z ]+)\]` \|", contract, re.M)) == LABELS
 
 

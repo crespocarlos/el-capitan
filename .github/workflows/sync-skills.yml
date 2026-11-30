@@ -4,16 +4,16 @@ on:
   push:
     branches: [main]
     paths:
-      - ".cursor/skills/**"
-      - ".cursor/agents/**"
-      - ".cursor/rules/**"
+      - "skills/**"
+      - "agents/**"
+      - "rules/**"
       - "src/crew/**"
   pull_request:
     branches: [main]
     paths:
-      - ".cursor/skills/**"
-      - ".cursor/agents/**"
-      - ".cursor/rules/**"
+      - "skills/**"
+      - "agents/**"
+      - "rules/**"
 
 permissions:
   contents: read
@@ -32,24 +32,24 @@ jobs:
         run: |
           ERRORS=0
 
-          # .claude/skills → ../.cursor/skills (cursor/skills is canonical)
+          # .claude/skills → ../skills (skills/ is canonical)
           if [ ! -L .claude/skills ]; then
             echo "ERROR: .claude/skills is not a symlink"
             ERRORS=$((ERRORS+1))
           else
             TARGET=$(readlink .claude/skills)
-            if [ "$TARGET" != "../.cursor/skills" ]; then
-              echo "ERROR: .claude/skills → $TARGET (expected ../.cursor/skills)"
+            if [ "$TARGET" != "../skills" ]; then
+              echo "ERROR: .claude/skills → $TARGET (expected ../skills)"
               ERRORS=$((ERRORS+1))
             else
-              echo "✓ .claude/skills → ../.cursor/skills"
+              echo "✓ .claude/skills → ../skills"
             fi
           fi
 
           # No .claude/agents in the repo: the read-only agents carry an install-time {{mcp_servers}}
           # placeholder, and a project-level copy would override the rendered user-level agents.
           if [ -e .claude/agents ] || [ -L .claude/agents ]; then
-            echo "ERROR: .claude/agents must not exist (install renders the agents into ~/.cursor/agents)"
+            echo "ERROR: .claude/agents must not exist (install renders the agents into each harness's agents folder)"
             ERRORS=$((ERRORS+1))
           else
             echo "✓ no project-level .claude/agents"
@@ -60,7 +60,7 @@ jobs:
       - name: Verify all skills have SKILL.md
         run: |
           ERRORS=0
-          for dir in .cursor/skills/*/; do
+          for dir in skills/*/; do
             if [ ! -f "${dir}SKILL.md" ]; then
               echo "ERROR: Missing SKILL.md in $dir"
               ERRORS=$((ERRORS+1))
@@ -72,7 +72,7 @@ jobs:
 
       - name: Verify all agents have frontmatter name field
         run: |
-          for f in .cursor/agents/*.md; do
+          for f in agents/*.md; do
             [ ! -f "$f" ] && continue
             # Agents with frontmatter must have a name field
             if head -1 "$f" | grep -q '^---'; then

@@ -136,16 +136,16 @@ delete() {
   if [ "$DRY_RUN" -eq 1 ]; then echo "  [dry-run] delete $1"; else rm -f "$1"; fi
 }
 
-# `--uninstall` (`.claude/uninstall.py`): the settings entries install recorded as added and the managed
-# blocks first, then the links into the recorded checkout and the directories install created.
-# ~/.agent data and backups stay.
+# `--uninstall` (`crew.harness.uninstall`, this checkout's code on the venv's dependencies): the settings entries install
+# recorded as added and the managed blocks first, then the links into the recorded checkout and the directories install
+# created. ~/.agent data and backups stay.
 if [ "$UNINSTALL" -eq 1 ]; then
   if [ "$DRY_RUN" -eq 1 ]; then echo "Dry-run: el-capitan uninstall (no changes will be made)"; else echo "Uninstalling el-capitan"; fi
   echo "  Source: $SCRIPT_DIR"
   dry=()
   [ "$DRY_RUN" -eq 1 ] && dry=(--dry-run)
   status=0
-  "$PY" "$SCRIPT_DIR/.claude/uninstall.py" "$HOME" "$SCRIPT_DIR" "${dry[@]}" || status=$?
+  PYTHONPATH="$SCRIPT_DIR/src${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1 "$PY" -m crew.harness.uninstall "$HOME" "$SCRIPT_DIR" "${dry[@]}" || status=$?
   for backup in "$HOME"/.claude/*.bak.* "$HOME"/.cursor/hooks.json.bak.*; do
     if [ -e "$backup" ]; then echo "  Kept a backup install made: $backup"; fi
   done
@@ -220,14 +220,14 @@ run mkdir -p ~/.agent/tasks ~/.agent/journal ~/.agent/bin
 # The directories install links into (`install_blocks.LINKS`), and the record of which it created and
 # from which checkout, in ~/.agent/install-manifest.json: `--uninstall` removes only those.
 py_step "create the install directories and record them in ~/.agent/install-manifest.json" \
-  "$PY" "$SCRIPT_DIR/.claude/install_blocks.py" prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
+  "$PY" -m crew.harness.install_blocks prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
 # The Claude config dirs, ~/.claude first: the recorded ones and those this run names.
 CONFIG_DIRS=()
 while IFS= read -r config_dir; do
   [ -n "$config_dir" ] && CONFIG_DIRS+=("$config_dir")
-done < <("$PY" "$SCRIPT_DIR/.claude/install_blocks.py" config-dirs "$HOME" "${EXTRA_CONFIG_DIRS[@]}")
+done < <("$PY" -m crew.harness.install_blocks config-dirs "$HOME" "${EXTRA_CONFIG_DIRS[@]}")
 if [ "${#CONFIG_DIRS[@]}" -eq 0 ]; then
-  echo "error: could not list the Claude config dirs (install_blocks.py config-dirs)" >&2
+  echo "error: could not list the Claude config dirs (python -m crew.harness.install_blocks config-dirs)" >&2
   exit 1
 fi
 
@@ -253,7 +253,7 @@ prune_broken_symlinks() {
 
 run mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.agent"
 py_step "upsert the memory and rule-import blocks in ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md" \
-  "$PY" "$SCRIPT_DIR/.claude/install_blocks.py" upsert "$HOME" "$SCRIPT_DIR" "${DRY_FLAG[@]}"
+  "$PY" -m crew.harness.install_blocks upsert "$HOME" "$SCRIPT_DIR" "${DRY_FLAG[@]}"
 
 # Claude Code's settings: the claude-code adapter's fragment (hooks running crew-hook.py, and permissions) merged into
 # each config dir's settings.json rather than linked. What the merge adds (absent before) is recorded in the install
@@ -296,9 +296,9 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
   else
     echo "  auto-memory left on in $config_dir: could not check its Claude memory entries: ${left%%$'\n'*}" >&2
   fi
-  if ! "$PY" "$SCRIPT_DIR/.claude/merge_claude_settings.py" "$SETTINGS_SRC" "$SETTINGS_DEST" --manifest "$HOME" "${memory_flag[@]}" ${SANDBOX[@]+"${SANDBOX[@]}"} "${DRY_FLAG[@]}"; then
+  if ! "$PY" -m crew.harness.merge_claude_settings "$SETTINGS_SRC" "$SETTINGS_DEST" --manifest "$HOME" "${memory_flag[@]}" ${SANDBOX[@]+"${SANDBOX[@]}"} "${DRY_FLAG[@]}"; then
     echo "  ERROR: settings.json merge failed — hooks may not be registered" >&2
-    echo "  Run manually: $PY $SCRIPT_DIR/.claude/merge_claude_settings.py $SETTINGS_SRC $SETTINGS_DEST --manifest $HOME" >&2
+    echo "  Run manually: $PY -m crew.harness.merge_claude_settings $SETTINGS_SRC $SETTINGS_DEST --manifest $HOME" >&2
     FAILED=1
   fi
   # ~/.claude's servers live in ~/.claude.json (the adapter writes it); another config dir reads <dir>/.claude.json.
@@ -312,7 +312,7 @@ done
 
 # What every harness reads, rendered by its adapter (crew.harness, harness_install apply): Claude Code's rules, agents
 # and skills under ~/.claude, Cursor's hooks (~/.cursor/hooks.json) and agents, the Cursor CLI's deny tokens,
-# Codex's files, the reference store every prompt reads by path, and the hook rules copied into ~/.agent/hooks, so the
+# Codex's files, the neutral home every adapter links from (~/.agent/skills, ~/.agent/references), and the hook rules copied into ~/.agent/hooks, so the
 # rules, their contract and the registrations change together, only here. It runs after the settings merge, so the
 # layout before the adapters loses its registrations before its scripts.
 if ! py_step "install every adapter's rendered files (rules, agents, skills, hooks, MCP servers)" \
@@ -342,7 +342,7 @@ link_config_entries() {
     return 0
   fi
   shopt -s nullglob
-  for entry in "$SCRIPT_DIR/.cursor/$2"/* "$SCRIPT_DIR/.cursor/agents"/*.md; do  # the agents' .md: inline ones are skills
+  for entry in "$SCRIPT_DIR/$2"/* "$SCRIPT_DIR/agents"/*.md; do  # the agents' .md: inline ones are skills
     name=$(basename "$entry")
     [ "$2" = skills ] && name=${name%.md}
     link="$target/$name"
@@ -356,9 +356,11 @@ link_config_entries() {
     fi
     run ln -s "$source/$name" "$link"
   done
+  # A link left dangling by an entry the checkout no longer has; a dry run, whose ~/.claude links are not rewritten
+  # yet, lists only those.
   for link in "$target"/*; do
     name=$(basename "$link")
-    if [ -L "$link" ] && [ ! -e "$link" ] && [ "$(readlink "$link")" = "$source/$name" ]; then delete "$link"; fi
+    if [ -L "$link" ] && [ ! -e "$link" ] && [ ! -e "$SCRIPT_DIR/$2/$name" ] && [ "$(readlink "$link")" = "$source/$name" ]; then delete "$link"; fi
   done
   shopt -u nullglob
 }
