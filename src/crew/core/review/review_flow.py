@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Literal, TypedDict, get_args
+from typing import Literal, TypedDict
 
 from crew.core.replies import Probe, ReplyError, parse
 from crew.core.review.assemble_build import assemble
@@ -33,6 +33,7 @@ from crew.core.review.review_vocabulary import (
     PROBE,
     QUESTIONS_MAX,
     QUESTIONS_MIN,
+    Label,
     Lens,
     Mode,
     Verdict,
@@ -50,7 +51,7 @@ from crew.lib.runs import append_run
 from crew.lib.templates import fill
 
 PROBE_STRENGTH = 4  # a confirmed probe is a measurement: `strong`
-UNPROBED = ("nit", "concern")  # a polish or a judgement call: no command settles either
+UNPROBED = (Label.NIT, Label.CONCERN)  # a polish or a judgement call: no command settles either
 
 
 @dataclass
@@ -71,7 +72,7 @@ def run_mode(review_dir: Path) -> Mode:
     except ValueError:
         mode = ""
     mode = mode or (json.loads(path.read_text(encoding="utf-8")).get("mode") if path.is_file() else None)
-    return next((known for known in get_args(Mode) if known == mode), "self")
+    return next((known for known in Mode if known == mode), Mode.SELF)
 
 
 def opening(review_dir: Path, name: str) -> str:
@@ -131,7 +132,7 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, li
     naming each lens or gate out of rule."""
     mode = run_mode(review_dir)
     asked: dict[str, list[str]] = {lens: [q.strip() for q in items if q.strip()] for lens, items in sorted(questions.items())}
-    wrong = [f"{lens} is not a lens" for lens in asked if lens not in get_args(Lens)]
+    wrong = [f"{lens} is not a lens" for lens in asked if lens not in Lens]
     wrong += [f"{lens} is required in {mode} mode; pass its questions" for lens in selected(mode, [], False, False) if lens not in asked]
     span = f"write {QUESTIONS_MIN} to {QUESTIONS_MAX}"
     wrong += [f"{lens} has {len(qs)} question(s); {span}" for lens, qs in asked.items() if not QUESTIONS_MIN <= len(qs) <= QUESTIONS_MAX]
@@ -244,7 +245,7 @@ def settle(unsettled: list[dict], probe: Probe | None, skipped: str) -> None:
         elif result and result.outcome == "refuted":
             finding.update(disposition="dropped", reason="refuted by the probe")
         else:
-            finding.update(label="needs more info", disposition="decide", reason=skipped or "the probe did not settle it")
+            finding.update(label=Label.NEEDS_MORE_INFO, disposition="decide", reason=skipped or "the probe did not settle it")
 
 
 def refusal(finding: dict, index: int) -> str:
@@ -291,9 +292,9 @@ def mend_refused(found: list[dict], hunks: list[dict] | None, files: list[str], 
             continue
         if not (after := refusal(finding, index)):
             finding["reason"] = f"refused: {error}"
-        elif not refusal({**finding, "label": "needs more info"}, index):  # the evidence or excerpt rule
-            kept = DISPOSITION["needs more info"] if finding["disposition"] in EMITTED else finding["disposition"]  # a deferral stays
-            finding.update(label="needs more info", disposition=kept, reason=f"refused: {after}")
+        elif not refusal({**finding, "label": Label.NEEDS_MORE_INFO}, index):  # the evidence or excerpt rule
+            kept = DISPOSITION[Label.NEEDS_MORE_INFO] if finding["disposition"] in EMITTED else finding["disposition"]  # a deferral stays
+            finding.update(label=Label.NEEDS_MORE_INFO, disposition=kept, reason=f"refused: {after}")
         else:
             finding.update(disposition="dropped", reason=f"refused: {after}")
     if hunks is not None:
@@ -304,8 +305,8 @@ def cut(found: list[dict]) -> None:
     """Cut past the caps by label, then score: a lower label goes before a higher one, an `uncapped` record never."""
     emitted = sorted((f for f in found if f["disposition"] in EMITTED), key=rank)
     kept = sum(bool(f.get("uncapped")) for f in emitted)  # never cut: the budget of the rest shrinks instead
-    severe = [f for f in emitted if f["label"] != "nit" and not f.get("uncapped")]
-    for finding in severe[max(MAX_FINDINGS - kept, 0) :] + [f for f in emitted if f["label"] == "nit"][MAX_NITS:]:
+    severe = [f for f in emitted if f["label"] != Label.NIT and not f.get("uncapped")]
+    for finding in severe[max(MAX_FINDINGS - kept, 0) :] + [f for f in emitted if f["label"] == Label.NIT][MAX_NITS:]:
         finding.update(disposition="dropped", reason=OVER_CAP)
 
 
@@ -327,7 +328,7 @@ def coverage(found: list[dict], lenses: list[str]) -> dict[str, dict[str, int]]:
 
 def reviewed_head(review_dir: Path, mode: str, head: str, root: str) -> str:
     """The given head, else the PR head prepare fetched, else the HEAD of the checkout prepare recorded (`root`)."""
-    if head or mode == "pr":
+    if head or mode == Mode.PR:
         return head or json.loads((review_dir / "head" / "index.json").read_text(encoding="utf-8"))["head"]
     if not root:
         raise ValueError("the review directory records no checkout; pass head (the reviewed commit)")
@@ -356,7 +357,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
             raise ToolError("review", f"no persona answered with a valid crew-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
         unsettled = [f for f in found if f["confidence"] < ACTED_CONFIDENCE and f["label"] not in UNPROBED]
         reply, probe = review_dir / f"{PROBE}.out.md", None
-        if unsettled and mode in ("self", "changes") and not probe_skipped:
+        if unsettled and mode in (Mode.SELF, Mode.CHANGES) and not probe_skipped:
             if not reply.is_file():
                 follow = f"send prompt verbatim to reviewer-probe; once it has returned, {finish_call(review_dir)}"
                 return Finished("probe", prompt=probe_prompt(review_dir, unsettled), next=follow, unanswered=unanswered)
@@ -368,11 +369,11 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         settle(unsettled, probe, probe_skipped)
         paths, hunks = review_dir / "paths.txt", review_dir / "hunks.json"
         files = paths.read_text(encoding="utf-8").split() if paths.is_file() else []
-        cap(found, read_hunks(review_dir) if hunks.is_file() else None, files, pr=mode == "pr")
+        cap(found, read_hunks(review_dir) if hunks.is_file() else None, files, pr=mode == Mode.PR)
         atomic_write(review_dir / "raw-candidates.json", json.dumps(found, indent=2) + "\n")
         draft(review_dir)
         sha = reviewed_head(review_dir, mode, head, config.repo)
-        normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == "pr")
+        normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == Mode.PR)
         atomic_write(review_dir / "consolidation.json", json.dumps(normalized.to_json(), indent=2, sort_keys=True) + "\n")
         report = Path(render_report(review_dir, mode).path).read_text(encoding="utf-8")
         completed = [persona for persona in personas if persona not in unanswered]

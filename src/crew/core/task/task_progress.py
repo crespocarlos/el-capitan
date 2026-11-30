@@ -28,6 +28,9 @@ STOP_COUNTS = ("input", "output", "cache_read", "cache_write")
 HARNESS_DEFAULT = "claude-code"  # an `agent_end` written before the `harness=` field
 NEW_FIELDS = ("input", "output", "cache_write")  # an agent's new tokens: every summed count but the cache reads
 UNSTAGED = "other"  # the stage of an `agent_end` with no `stage_start` before it
+BLOCKED = "BLOCKED"  # the entry `crew-task.py blocked` writes; the task's status does not change
+KILO = 1000
+ROUNDS_TO_MEGA = 999_500  # the least count `count_text` shows as `1.0M` rather than `1000k`
 
 
 def fields(words: list[str]) -> dict[str, str]:
@@ -79,7 +82,7 @@ def tokens_text(value: str | None) -> str:
     if value is None or not value.isdigit():
         return "tokens unknown"
     count = int(value)
-    return f"{round(count / 1000)}k tokens" if count >= 1000 else f"{count} tokens"
+    return f"{round(count / KILO)}k tokens" if count >= KILO else f"{count} tokens"
 
 
 def cost_line(given: dict[str, str]) -> str:
@@ -109,7 +112,7 @@ def count_text(value: int | None, approximate: bool = False) -> str:
     """`1.1M`, `259k` or `512`, `~` first when approximate; `-` when unknown."""
     if value is None:
         return "-"
-    text = f"{value / 1e6:.1f}M" if value >= 999_500 else f"{round(value / 1000)}k" if value >= 1000 else str(value)
+    text = f"{value / 1e6:.1f}M" if value >= ROUNDS_TO_MEGA else f"{round(value / KILO)}k" if value >= KILO else str(value)
     return ("~" if approximate else "") + text
 
 
@@ -195,7 +198,7 @@ def agent_ends(entries: list[Entry], unknown: bool = False) -> list[tuple[Entry,
 
 
 PROGRESS_FILE = "PROGRESS.md"
-KINDS = ("TRANSITION", "METRIC", "BLOCKED", "WORKTREE", "PR", "WARN", "SHIP")
+KINDS = ("TRANSITION", "METRIC", BLOCKED, "WORKTREE", "PR", "WARN", "SHIP")
 # Audit, preference, PR, warning and ship-step lines never end a block (a stage_start does).
 NEUTRAL = ("METRIC", "WORKTREE", "PR", "WARN", "SHIP")
 # The one PR URL shape: read into a PR list, accepted by `mark-done`, kept from a `gh pr list` answer.
@@ -291,7 +294,7 @@ def append_metric(task_dir: Path, payload: str) -> None:
 
 def append_blocked(task_dir: Path, reason: str) -> None:
     """One `BLOCKED: <reason>` line; a reason spanning lines is collapsed to one."""
-    append_entry(task_dir, "BLOCKED", " ".join(reason.split()))
+    append_entry(task_dir, BLOCKED, " ".join(reason.split()))
 
 
 def pr_urls(task_dir: Path, entries: list[Entry] | None = None) -> list[str]:
@@ -336,5 +339,5 @@ def blocked_reason(task_dir: Path) -> str:
     for entry in reversed(read_entries(task_dir)):
         if entry.kind in NEUTRAL and "stage_start" not in entry.body:
             continue
-        return entry.body.strip() if entry.kind == "BLOCKED" else ""
+        return entry.body.strip() if entry.kind == BLOCKED else ""
     return ""

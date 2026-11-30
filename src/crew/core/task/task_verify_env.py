@@ -208,9 +208,9 @@ VERSION = re.compile(r"\d+(?:\.\d+){0,2}")
 def tool_versions_pin(text: str) -> str:
     """The version on the `nodejs` (or `node`) line of an asdf `.tool-versions`, or ''."""
     for line in text.splitlines():
-        parts = line.split("#")[0].split()
-        if len(parts) >= 2 and parts[0] in ("nodejs", "node"):
-            return parts[1].removeprefix("v")
+        match line.split("#")[0].split():
+            case ["nodejs" | "node", version, *_]:
+                return version.removeprefix("v")
     return ""
 
 

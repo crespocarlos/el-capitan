@@ -19,6 +19,7 @@ from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
 from crew.core.task.task_progress import Entry, agent_ends, new_tokens
 from crew.core.task.task_state import TaskState, head
 from crew.core.task.task_usage import TASK_LINE, text_of, usage
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.reply_marker import MARKER
 
 WINDOW = 15 * 60  # seconds: a transcript, a stage start or a run quiet for longer is not running
@@ -94,7 +95,7 @@ def liveness(quiet_for: float) -> Liveness:
 
 def running_stage(r: TaskState, entries: list[Entry], locks: list[Lock], now: float, live: bool = False) -> Running | None:
     """The newest open stage of a task not DONE while running or quiet; a live agent or worker lock runs without one."""
-    if head(r) == "DONE":
+    if head(r) == TaskStatus.DONE:
         return None
     stage, (at, given) = max(stage_pairs(entries)[1].items(), key=lambda item: item[1][0], default=("", (None, {})))
     state = liveness(now - at.timestamp()) if at else Liveness.INTERRUPTED

@@ -10,9 +10,10 @@ line-length = 160
 src = ["src", "evals"]
 
 [lint]
-# ANN: argument and return annotations; PLR0915 approximates the 50-line function limit by statements.
-select = ["E", "F", "W", "I", "ANN001", "ANN201", "ANN202", "ANN205", "ANN206", "PLR0915", "C901", "B", "UP", "RUF100",
-          "S", "SIM", "RET", "PERF", "PTH"]
+# ANN: argument and return annotations; PLR0915 approximates the 50-line function limit by statements; PLR2004: a
+# number that carries meaning is a named constant.
+select = ["E", "F", "W", "I", "ANN001", "ANN201", "ANN202", "ANN205", "ANN206", "PLR0915", "PLR2004", "C901", "B", "UP",
+          "RUF100", "S", "SIM", "RET", "PERF", "PTH"]
 # The tools run git, gh and the hooks by name with an argv list, never through a shell.
 ignore = ["S603", "S607"]
 
@@ -28,7 +29,7 @@ split-on-trailing-comma = false
 
 # Baseline: existing violations per file. Remove an entry when its file is clean; never add one for new code.
 [lint.per-file-ignores]
-"evals/**" = ["S101"]  # a test asserts
+"evals/**" = ["S101", "PLR2004"]  # a test asserts, against the literal it expects
 ".claude/hooks/lib/spec_guard.py" = ["B905", "E501", "PTH109", "PTH110", "PTH111", "PTH118", "PTH123", "PTH206"]
 ".claude/install_blocks.py" = ["PTH100", "PTH101", "PTH105", "PTH108", "PTH110", "PTH111", "PTH115", "PTH117", "PTH118", "PTH120"]
 ".claude/merge_claude_settings.py" = ["ANN001", "ANN201", "PTH110", "PTH111", "PTH123"]

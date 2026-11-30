@@ -13,6 +13,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from crew.core.review.review_vocabulary import Mode
+
 REVIEWS = Path(".agent") / "reviews"  # under HOME: the review directories outside a task
 
 
@@ -36,9 +38,9 @@ def _try(base: Path) -> Path | None:
     return path
 
 
-def review_dir(task_dir: str | None, repo: str | None = None, mode: str = "self") -> Path:
+def review_dir(task_dir: str | None, repo: str | None = None, mode: str = Mode.SELF) -> Path:
     """Create and return a new review directory: `<task>/review/<stamp>`, else (and always for a PR) `REVIEWS/<repo>/<stamp>`."""
-    if mode != "pr" and task_dir:
+    if mode != Mode.PR and task_dir:
         chosen = _try(Path(task_dir) / "review")
         if chosen is not None:
             return chosen

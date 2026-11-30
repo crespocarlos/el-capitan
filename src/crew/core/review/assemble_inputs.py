@@ -16,7 +16,7 @@ from pathlib import Path
 from crew.core.replies import Layer
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
-from crew.core.review.review_vocabulary import QUESTIONS_HEADING, is_prompt_path
+from crew.core.review.review_vocabulary import QUESTIONS_HEADING, Mode, is_prompt_path
 from crew.core.task.task_guidance_kinds import from_heading, kinds
 from crew.core.task.task_guidance_kinds import render as ranked
 from crew.lib.cli import fail
@@ -26,7 +26,7 @@ from crew.lib.templates import fill
 
 MODE_HEADING = "# Mode"  # `prepare` writes the review's source under it; the reply shape is the contract's
 SOURCE_FILE = "source.md"  # a spec or idea review's reviewed text: no diff, no hunks
-SOURCE_MODES = ("spec", "idea")
+SOURCE_MODES = (Mode.SPEC, Mode.IDEA)
 LOOKUPS = ("skills", "crew-lookups", "SKILL.md")  # under the `.cursor` the contract sits in
 # The extras that read the local checkout, which a PR review forbids. `prior_review_dir` names a
 # local run directory, so a PR package carrying it would hand a persona an earlier review of a
@@ -89,7 +89,7 @@ def check_inputs(review_dir: Path, config: RunConfig) -> None:
     missing = [name for name in needed if not (review_dir / name).is_file()]
     if missing:
         raise ToolError("review", f"{review_dir} has no {missing[0]}; run review-prepare first", "assemble", exit=2)
-    leaked = [key for key in INDEX_READING_KEYS if getattr(config, key)] if config.mode_kind == "pr" else []
+    leaked = [key for key in INDEX_READING_KEYS if getattr(config, key)] if config.mode_kind == Mode.PR else []
     if leaked:
         raise ToolError("review", f"{', '.join(leaked)} read the local git index, which PR mode forbids; excerpt them at the PR head", "assemble", exit=2)
 

@@ -20,6 +20,7 @@ from crew.core.task.task_phases import Phase, phases
 from crew.core.task.task_progress import blocked_reason, count_text, sum_usage, task_usage_totals, usage_text
 from crew.core.task.task_report import CLOSED_OUTSIDE, held_from, number_cell, ordered_rows, task_cells
 from crew.core.task.task_state import TaskState, closed_outside, head, name, spec_branch, tampered
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.clock import ago
 from crew.lib.runs import Run
 from crew.tui.tui_github import Facts, issue_cell, pr_cell
@@ -179,7 +180,7 @@ def ongoing_view(rows: list[TaskState], scope: str, seen: Snapshot) -> View:
     running agents' tokens, apart from TOKENS and the total), TOKENS and a NOTE (`was <state>` of an ON-HOLD task, the
     BLOCKED reason, or `stale` past 14 idle days); then the tokens of the rows shown."""
     view = View("ongoing", ("STATE", "TASK", "REPO", "ISSUE", "PR", "PROGRESS", "ACTIVITY", "LIVE", "TOKENS", "NOTE"))
-    open_rows = [r for r in rows if head(r) != "DONE"]
+    open_rows = [r for r in rows if head(r) != TaskStatus.DONE]
     pinned = sorted((r for r in open_rows if needs_you(r)), key=lambda r: r.activity)
     shown = pinned + [r for r in ordered_rows(open_rows, False) if r not in pinned]
     repo, totals = short_repo(shown), []
@@ -226,7 +227,7 @@ def summary_view(rows: list[TaskState], seen: Snapshot) -> View:
         view.moves.append([])
         view.children[key] = pr_children(r, [], seen.facts, view.header)
     view.count = len(shown)
-    done = sum(1 for r in rows if head(r) == "DONE")
+    done = sum(1 for r in rows if head(r) == TaskStatus.DONE)
     view.notes.append(f"{len(rows)} tasks: {len(rows) - done} open, {done} done; {sum(len(r.prs) for r in rows)} PRs")
     return view
 

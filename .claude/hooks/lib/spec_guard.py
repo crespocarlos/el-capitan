@@ -36,7 +36,6 @@ EVIDENCE = (".expect", ".provenance.json", ".out.md", ".prev.md", ".unanswered")
 # The fields each tool reads; another tool's fields are refused.
 OWN = {"Write": {"content"}, "Edit": {"old_string", "new_string", "replace_all"}, "MultiEdit": {"edits"}}
 FIELDS = set().union(*OWN.values())
-BORN = ("", "DRAFTING")
 
 
 def reader() -> ModuleType:
@@ -106,7 +105,7 @@ def written(tool: str, fields: dict, disk: str) -> tuple[str | None, str]:
 def evidence(names: list[str]) -> bool:
     """`<task>/.task-id`, `<task>/PROGRESS.md`, or `<task>/review/**/<name>` or `<task>/spec-agents/**/<name>` with an
     evidence suffix (lowercased names)."""
-    return names[1:] in ([".task-id"], ["progress.md"]) or (len(names) > 2 and names[1] in ("review", "spec-agents") and names[-1].endswith(EVIDENCE))
+    return names[1:] in ([".task-id"], ["progress.md"]) or (len(names) > 2 and names[1] in ("review", "spec-agents") and names[-1].endswith(EVIDENCE))  # noqa: PLR2004 - a task, a directory and a file
 
 
 def owner_verdict(path: str, fields: dict, status: ModuleType, before: str | None) -> str:
@@ -114,7 +113,7 @@ def owner_verdict(path: str, fields: dict, status: ModuleType, before: str | Non
     not there yet (`before` None) has nothing to lose."""
     text = next((fields[key] for key in ("content", "new_string") if isinstance(fields.get(key), str) and fields[key]), "")
     first = text.split("\n", 1)[0]
-    if before in (None, "DRAFTING") or not first.startswith("# "):
+    if before in (None, status.STATES[0]) or not first.startswith("# "):  # STATES[0]: the state a spec is born in
         return "skip"
     try:
         owner = status.title_slug(json.loads(Path(path).with_name(".task-id").read_text(encoding="utf-8")).get("slug") or "")
@@ -138,7 +137,7 @@ def status_verdict(path: str, tool: str, fields: dict, status: ModuleType, disk:
     if len(HEADING.findall(status.spec_text(after))) > 1:
         return f"deny status Task spec guard: this leaves more than one '## Status' heading in {path}; a spec has exactly one."
     before, now = status.status_of(disk), status.status_of(after)
-    if not exists and now not in BORN:
+    if not exists and now not in ("", status.STATES[0]):
         return f"deny status Task spec guard: a new spec starts as DRAFTING, not '{now}' ({path}). The status moves only through {MOVES}."
     if exists and before != now:
         return f"deny status Task spec guard: this changes the Status of {path} from '{before or 'none'}' to '{now or 'none'}'. The status moves only through {MOVES}; edit the rest of the spec freely."

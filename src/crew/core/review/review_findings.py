@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.review.review_models import Finding, check_confidence_floor, check_confidence_raise, check_probe_move, to_finding
-from crew.core.review.review_vocabulary import ABSENT, KINDS, MAX_FINDINGS, MAX_NITS, confidence_scale, evidence_location
+from crew.core.review.review_vocabulary import ABSENT, ACTED_LABELS, KINDS, MAX_FINDINGS, MAX_NITS, Label, confidence_scale, evidence_location
 
 
 def require_kind(finding: Finding) -> None:
@@ -43,7 +43,7 @@ def check_findings(findings: list[Finding]) -> None:
         check_probe_move(f)
         check_confidence_floor(f)
         evidence = None if f.evidence is ABSENT else f.evidence
-        if f.label in {"blocking", "attention"} and not (f.verified is True and evidence_location(evidence)):
+        if f.label in ACTED_LABELS and not (f.verified is True and evidence_location(evidence)):
             raise ValueError(
                 f"unverified {f.label} finding {f.title!r}: set verified=true with evidence starting with path:line (or path:line@headSHA), or downgrade to 'needs more info'"
             )
@@ -70,7 +70,7 @@ def require_excerpt(finding: Finding) -> None:
     if not (isinstance(evidence, str) and "@" in evidence):
         return
     excerpt = None if finding.excerpt is ABSENT else finding.excerpt
-    if finding.label in {"blocking", "attention"} and not (isinstance(excerpt, str) and excerpt.strip()):
+    if finding.label in ACTED_LABELS and not (isinstance(excerpt, str) and excerpt.strip()):
         raise ValueError(
             f"{finding.label} finding {finding.title!r} is verified at {evidence} but records no "
             "excerpt; paste the 2-3 verified lines under `excerpt`, or the record cannot be re-read "
@@ -97,7 +97,7 @@ def check_strict(findings: list[Finding]) -> None:
     """The per-finding rules plus the two caps; findings stamped `uncapped` may fill the severity budget alone."""
     emitted = [f for f in findings if f.is_emitted()]
     check_findings(emitted)
-    nits = [f for f in emitted if f.label == "nit"]
+    nits = [f for f in emitted if f.label == Label.NIT]
     severity = len(emitted) - len(nits)
     # Counted separately: a nit must never consume a severity slot, so the two budgets do not
     # trade against each other.
@@ -130,9 +130,9 @@ def mark_outside(findings: list[Finding], files: list[str], pr: bool) -> None:
         if not finding.is_emitted() or not path or any(is_path_prefix(name, path) for name in files):
             continue
         finding.outside_diff = True
-        if pr or (finding.label == "blocking" and not finding.line_read):
+        if pr or (finding.label == Label.BLOCKING and not finding.line_read):
             why = "read from the local checkout, not the PR head" if pr else "a blocking anchor outside the diff whose line was not read"
-            finding.label, finding.reason = "needs more info", f"outside the diff: {why}"
+            finding.label, finding.reason = Label.NEEDS_MORE_INFO, f"outside the diff: {why}"
 
 
 def read_findings(path: Path) -> list[Finding]:

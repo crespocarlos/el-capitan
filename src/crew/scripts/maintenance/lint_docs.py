@@ -55,7 +55,7 @@ def router_rows(root: Path) -> list[tuple[str, str, str]]:
     rows = []
     for line in router.read_text(encoding="utf-8").splitlines():
         cells = [cell.strip() for cell in CELL.split(line.strip())[1:-1]]
-        if ROUTER_ROW.match(line) and len(cells) >= 2:
+        if ROUTER_ROW.match(line) and len(cells) >= 2:  # noqa: PLR2004 - a trigger cell and a handler cell
             rows.append((cells[0], VERB.search(cells[0]).group(1), cells[1]))
     return rows
 
