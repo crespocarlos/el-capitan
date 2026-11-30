@@ -46,8 +46,9 @@ agent: name it, and the README's command it maps to, for the owner.
 
 ## Workflows
 
-- **build** — `crew spec <issue>` → spec → implement → review → open-pr (`ship`); ends at a draft PR.
-- **respond** — `crew resolve PR <PR>` → address-pr → commit → push → reply; ends when every
+- **build** — `crew spec <issue>` → spec → implement → review → open-pr (Gate 2, then `ship`); ends
+  at a draft PR.
+- **respond** — `crew resolve PR <PR>` → address-pr → review → commit → push → reply; ends when every
   approved thread is replied to and pushed. Reviewer approval is external.
 
 ## State machine
@@ -85,9 +86,10 @@ pending, named in the report. Only the main session drives it.
 - Never start `build` implementation without an approved SPEC.md.
 - Done means the acceptance criteria pass.
 - Git/gh is the source of truth for pipeline state; PROGRESS.md is the audit trail.
-- `crew review` is pre-commit in `build`, advisory after the push in `respond`. Mid-iteration, ask
-  an inline question or run one adversarial check.
+- `crew review` runs before the commit in both workflows, unless the owner answers `--no-review` in
+  `respond`. Mid-iteration, ask an inline question or run one adversarial check.
 - Every skill step that hands off names the next step and says "proceed immediately".
 - Autopilot chains between gates, never through them, and never retries a failure on its own.
+- A `next` with `chain: true` always runs at once: invoke its command's skill, which prints the trailer.
 - Autopilot pauses and asks per `personal.mdc` "When to ask", and also when a step changes a public
   contract.

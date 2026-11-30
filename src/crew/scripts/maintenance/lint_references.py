@@ -2,7 +2,8 @@
 
 A backticked repo path, an installed `~/.agent/bin/<name>`, an `.mdc` or agent, and a `crew <verb>`
 must resolve; a failure hidden by `2>/dev/null` is reported. A trailer is one `> Next:` line, last, printing a
-tool's `next`; a hard-coded `> Next: run` sentence fails, and so does a stage key `next-steps.json` has no rule for.
+tool's `next`; a hard-coded `> Next: run` sentence fails, and so do a stage key `next-steps.json` has no rule for and a
+diagram arrow that names none of its keys or a gate.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from crew.lib.markdown import fence_lines, frontmatter, lines_of
+from crew.lib.markdown import fence_lines, fences, frontmatter, lines_of
 from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, line_no, rel
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
@@ -37,6 +38,8 @@ NEXT_TOOL = re.compile(rf"`next`.*`({'|'.join(NEXT_TOOLS)})\b")
 HARD_CODED = re.compile(r"> Next:(?P<body>.*)")
 CREW_COMMAND = re.compile(r"`crew [a-z]")
 NEXT_STEPS = "src/crew/core/task/next-steps.json"
+DIAGRAM = "docs/architecture.md"
+ARROW = re.compile(r'(?:-->|-\.->|==>)(?:\|"?(?P<label>[^|"]*)"?\|)?')
 Findings = list[tuple[str, int, str, str]]
 
 
@@ -265,7 +268,8 @@ def lint_handoff(root: Path) -> Findings:
 
 
 def lint_next_steps(root: Path) -> Findings:
-    """Every key a stage tool can emit (`task_next.stage_keys`) has a rule in the root's `next-steps.json`."""
+    """Every key a stage tool can emit (`task_next.stage_keys`) has a rule in the root's `next-steps.json`, and every
+    arrow of the architecture diagram names one of its rule keys or a gate."""
     from crew.core.task.task_next import stage_keys
     from crew.lib.next_steps import load_table
 
@@ -276,4 +280,21 @@ def lint_next_steps(root: Path) -> Findings:
         rules = load_table(table)
     except ValueError as error:
         return [(NEXT_STEPS, 1, "next-step-gap", str(error))]
-    return [(NEXT_STEPS, 1, "next-step-gap", f"no next step defined for {key}: add its rule") for key in stage_keys() if key not in rules]
+    gaps = [(NEXT_STEPS, 1, "next-step-gap", f"no next step defined for {key}: add its rule") for key in stage_keys() if key not in rules]
+    return gaps + lint_diagram(root, set(rules))
+
+
+def lint_diagram(root: Path, keys: set[str]) -> Findings:
+    """Every arrow in a `mermaid` block of the architecture doc names a rule key or a gate (`next_steps.GATES`); an
+    arrow's endpoints are not checked."""
+    from crew.lib.next_steps import GATES
+
+    path, findings = root / DIAGRAM, []
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    for block in (found for found in fences(text) if found.info == "mermaid"):
+        for number, line in enumerate(block.body.splitlines(), block.start + 2):
+            for label in ((match.group("label") or "").strip() for match in ARROW.finditer(line)):
+                if label not in keys and label not in GATES:
+                    said = f"the arrow label {label!r} is" if label else "an unlabelled arrow is"
+                    findings.append((DIAGRAM, number, "diagram-label", f"{said} no {NEXT_STEPS} rule key or gate ({', '.join(GATES)})"))
+    return findings

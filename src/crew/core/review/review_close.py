@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import partial
 from pathlib import Path
 
@@ -21,11 +21,12 @@ from crew.core.review.review_close_records import (
     summary_comment,
     write_close,
 )
+from crew.core.review.review_plan import Held, plan_file, read_plan, settled_plan
 from crew.core.review.review_pr_plan import pr_thread
 from crew.core.review.review_pr_reads import MAX_PAGES, thread_pages
 from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import PUSHED, CloseMode
-from crew.core.task.task_next import close_answer
+from crew.core.task.task_next import Facts, close_answer, step
 from crew.core.task.task_ship import ATTRIBUTION, Commit, Stop, commit, push, stage
 from crew.lib.cli import ToolError
 from crew.lib.git import GitError, current_branch, head_sha, is_ancestor, remote_url, slug_from_url, staged_paths
@@ -83,8 +84,9 @@ def owned_head(tree: Path, repo: str, pr: int) -> None:
 
 
 def review_rounds(root: Path, repo: str, pr: int, review_dir: Path | None = None) -> dict[str, object]:
-    """Whether `root` is the owner's checkout of the PR (`owner`: the close's own check), and the reviews `crew review
-    close` reports, oldest first (`reviews`: the PR review and the self-review rounds in `root` after it; [] with none).
+    """Whether `root` is the owner's checkout of the PR (`owner`: the close's own check), the reviews `crew review
+    close` reports, oldest first (`reviews`: the PR review and the self-review rounds in `root` after it; [] with none),
+    and the resolve run's approved plan its close has not finished (`plan`: null with none).
 
     Args:
         root: the PR's worktree (PR_TREE) the self-review rounds ran in
@@ -97,11 +99,15 @@ def review_rounds(root: Path, repo: str, pr: int, review_dir: Path | None = None
         owner = not ownership(tree, repo, pr)
     except GitError as error:
         raise ToolError("usage", f"{tree} is not a checkout: {error}", "pr", exit=2) from error
-    return {"owner": owner, "reviews": [str(path) for path in reviews(repo, pr, ledger_target(None, repo, pr), tree, review_dir)]}
+    found = [str(path) for path in reviews(repo, pr, ledger_target(None, repo, pr), tree, review_dir)]
+    plan = read_plan(plan_file(repo, pr))
+    current = plan if plan is not None and plan.worktree == str(tree) and plan.current() else None
+    return {"owner": owner, "reviews": found, "plan": asdict(current) if current else None}
 
 
-def commit_fixes(git: Commit, paths: list[str] | None) -> bool:
-    """Stage and commit the fixes after the credential scan, True when a commit was made; staged files other than `paths` refuse."""
+def commit_fixes(git: Commit, paths: list[str] | None, held: Held | None = None) -> bool:
+    """Stage and commit the fixes after the credential scan, True when a commit was made; staged files other than `paths`
+    refuse, and so does a kept plan's review hold before the commit, which records the new HEAD in the plan."""
     try:
         before = head_sha(git.tree)
         stage(git)
@@ -111,7 +117,12 @@ def commit_fixes(git: Commit, paths: list[str] | None) -> bool:
             said = "; ".join(filter(None, (extra and f"not approved: {extra}", missing and f"approved but unchanged: {missing}")))
             fix = f"revert or unstage (`git restore --staged <file>`) what was not approved, then {git.rerun}"
             raise ToolError("refused", f"the staged files are not the approved paths ({said}); nothing was committed or posted", "commit", fix)
-        return commit(git) != before
+        if held is not None:
+            held.check(git.tree)
+        made = commit(git) != before
+        if made and held is not None:
+            held.committed(git.tree)
+        return made
     except (Stop, GitError) as error:
         raise ToolError("failed", f"close stopped at commit: {error}; nothing was posted", "commit", f"fix it, then {git.rerun}") from error
 
@@ -187,13 +198,16 @@ def answer(closed: Closed, close: CloseRecord, repo: str, pr: int, replies: dict
             closed.resolved.append(thread)
 
 
-def finish(closed: Closed, close: CloseRecord, repo: str, reported: list[str]) -> None:
-    """The close's end line, with the fingerprints its summary reported; after the posts a failed write is a `warning`."""
+def finish(closed: Closed, close: CloseRecord, repo: str, reported: list[str], held: Held | None) -> None:
+    """The close's end line, with the fingerprints its summary reported, and the kept plan removed; after the posts a
+    failed write is a `warning`."""
     try:
         write_close(repo, close, reported=reported, end=DONE, comment=closed.comment)
     except ToolError as error:
         closed.warning = f"{error}; every post is done, but the next close may report this summary's decisions again"
     append_run(close.id, "end", outcome=DONE, report=closed.comment)
+    if held is not None:
+        closed.warning = "; ".join(filter(None, (closed.warning, held.drop())))
 
 
 def unanswered(closed: Closed, repo: str, pr: int) -> None:
@@ -209,6 +223,15 @@ def unanswered(closed: Closed, repo: str, pr: int) -> None:
     closed.open += [f"thread {t['id']}: unanswered" for t in threads if t.get("id") and not t.get("isResolved") and t["id"] not in answered]
 
 
+def discarded(repo: str, pr: int) -> Closed:
+    """crew resolve PR's defer answer: the kept plan removed, nothing committed or posted."""
+    try:
+        plan_file(repo, pr).unlink(missing_ok=True)
+    except OSError as error:
+        raise ToolError("failed", f"{plan_file(repo, pr)} could not be removed: {error}; nothing was posted", "plan") from error
+    return Closed("", [], next=step("respond.resolve.deferred", Facts(None)).next)
+
+
 def review_close(
     root: Path,
     repo: str,
@@ -220,6 +243,8 @@ def review_close(
     threads_only: bool = False,
     run: str = "",
     paths: list[str] | None = None,
+    no_review: bool = False,
+    discard_plan: bool = False,
 ) -> Closed:
     """After the owner's go: commit, push, answer and resolve the threads, post the findings' summary, list what stays open.
 
@@ -231,10 +256,15 @@ def review_close(
         review_dir: the crew PR review the summary reports (default: the newest PR review of repo#pr among the review directories)
         replies: thread id → {comment_id, body, resolve (default true)}; `{commit}` in a body becomes the fix commit
         attribution: the commit's trailer line
-        threads_only: post no crew findings' summary (crew resolve PR)
+        threads_only: crew resolve PR's close: no findings' summary; the replies, run and paths are kept as its plan, and
+            a call with neither replies nor paths resumes the kept plan (TOOLS.md "Respond's review")
         run: the resolve run the threads read started, which each reply completes
         paths: the files the rounds changed: a staged set that differs refuses
+        no_review: with `threads_only`, the owner's per-run answer: commit `paths` with no review (wins over the kept plan's)
+        discard_plan: with `threads_only`, remove the kept plan and post nothing (crew resolve PR's defer answer)
     """
+    if threads_only and discard_plan:
+        return discarded(repo, pr)
     replies, rerun, mode = replies or {}, RERUN[threads_only], CloseMode.THREADS if threads_only else CloseMode.PR
     malformed = [thread for thread, reply in replies.items() if not (isinstance(reply, dict) and reply.get("comment_id") and reply.get("body"))]
     if malformed:
@@ -245,6 +275,8 @@ def review_close(
         git = Commit(tree=tree, branch=current_branch(tree), remote="origin", title=title.strip(), attribution=attribution.strip() or ATTRIBUTION, rerun=rerun)
     except GitError as error:
         raise ToolError("usage", f"{tree} is not a checkout: {error}; nothing was posted", "pr", exit=2) from error
+    held = settled_plan(repo, pr, tree, replies, run, paths, no_review) if threads_only else None
+    replies, run, paths = (held.plan.replies, held.plan.run, list(held.plan.paths) or None) if held else (replies, run, paths)
     found = [] if threads_only else reviews(repo, pr, key, tree, review_dir)
     if not threads_only and not found:
         raise ToolError("review", f"no crew PR review of {repo}#{pr} among the review directories", "summary", "run `crew review PR` first", 2)
@@ -252,7 +284,7 @@ def review_close(
     resumed = resumable(closes, digest, mode)
     earlier = [close for close in closes if close is not resumed]
     body, still, reported = summary_comment(loaded, {each for close in earlier for each in close.reported}) if loaded else ("", [], [])
-    fresh, named = commit_fixes(git, paths), [close.commit for close in earlier if close.commit and close.pushed]
+    fresh, named = commit_fixes(git, paths, held), [close.commit for close in earlier if close.commit and close.pushed]
     head = head_sha(tree)
     has_commit = fresh or not on_origin(tree) or head != (named[-1] if named else "")
     if not has_commit and (COMMIT_MARK in body or any(COMMIT_MARK in str(reply["body"]) for reply in replies.values())):
@@ -273,7 +305,7 @@ def review_close(
         if posted.returncode:
             raise ToolError("gh", f"the summary comment failed: {posted.stderr.strip() or posted.returncode}; every thread is answered", "comment", rerun)
         closed.comment = posted.stdout.strip()
-    finish(closed, close, repo, reported)
+    finish(closed, close, repo, reported, held)
     unanswered(closed, repo, pr)
     try:
         closed.next = close_answer(key).next

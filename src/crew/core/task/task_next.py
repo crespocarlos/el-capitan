@@ -37,7 +37,8 @@ STAGE_KEYS_BY_NAME = {
     Stage.IMPLEMENT_FAILED: "build.implement.failed",
 }
 AUTO_MODES = (Mode.SELF, Mode.CHANGES, Mode.IDEA)  # the review modes auto-apply runs in (`build.auto.<mode>`)
-CLOSE_KEYS = ("respond.push.pushed", "respond.push.none", "build.close.any")
+CLOSE_KEYS = ("respond.push.pushed", "respond.push.none", "build.close.any", "respond.close.unreviewed", "respond.close.findings")
+RESPOND_ADDRESSED = "respond.address.any"  # an address of the review a kept resolve plan's edits got; its review: `respond.changes.<verdict>`
 STATE_KEYS = (SPEC_DRAFTED, "build.spec.approved", "build.implement.all_passed", OPENED, "build.hold.any")
 # The PROGRESS entries that start or end a task's stage; a review's own `review` metric is not one.
 TASK_EVENTS = ("TRANSITION", "SHIP", "PR")
@@ -49,21 +50,28 @@ def stage_keys() -> tuple[str, ...]:
     """Every key a stage can emit; crew-lint `next-step-gap` fails each one the table has no rule for."""
     from crew.core.review.review_vocabulary import Verdict
 
-    reviews = [stage_key(mode, word) for mode in STAGE_BY_MODE for word in Verdict]
-    addressed = [f"build.address.{mode}" for mode in STAGE_BY_MODE] + [f"build.auto.{mode}" for mode in AUTO_MODES]
+    reviews = [stage_key(mode, word) for mode in STAGE_BY_MODE for word in Verdict] + [respond_key(word) for word in Verdict]
+    addressed = [f"build.address.{mode}" for mode in STAGE_BY_MODE] + [f"build.auto.{mode}" for mode in AUTO_MODES] + [RESPOND_ADDRESSED]
     return tuple(dict.fromkeys([*reviews, *addressed, *STATE_KEYS, *STAGE_KEYS_BY_NAME.values(), *CLOSE_KEYS, START_KEY]))
+
+
+def respond_key(word: str) -> str:
+    """The key of the `changes` review a kept resolve plan's edits got, by its verdict ("" for none)."""
+    return f"respond.changes.{(word or 'incomplete').lower()}"
 
 
 @dataclass
 class Facts:
     """What a `when` guard tests (`lib.next_steps.FACTS`), each read on first use: from the task, the checkout `root`,
-    the review the stage addressed (else the task's recorded one), and the verdict a review stage just derived."""
+    the review the stage addressed (else the task's recorded one), and the verdict a review stage just derived; and the
+    `subject` a command that takes one is given unless the caller names another (a kept resolve plan's PR)."""
 
     task: Path | None
     root: Path | None = None
     verdict: str = ""
     review: Path | None = None
     known: dict[str, object] = field(default_factory=dict)
+    subject: str = ""
 
     def __call__(self, fact: str) -> object:
         if fact not in self.known:
@@ -101,18 +109,25 @@ class Facts:
 
 @dataclass
 class NextStep:
-    """The next step: its sentence, the rule key the stage answered with, the record that stage was read from, and
-    what could not be read (a session's close records)."""
+    """The next step: its sentence, the rule key the stage answered with, the record that stage was read from, what
+    could not be read (a session's close records), and `chain`: the command runs at once, with no stop."""
 
     next: str
     key: str
     source: str = ""
     warning: str = ""
+    chain: bool = False
+
+
+def step(key: str, facts: Facts, subject: str = "", source: str = "") -> NextStep:
+    """`key`'s most specific rule the facts match, as its sentence and `chain`; ValueError `no next step defined for <key>`."""
+    rule = pick(resolve(load_table(), key), facts)
+    return NextStep(sentence(rule, subject or facts.subject), key, source, chain=bool(rule.get("chain")))
 
 
 def answer(key: str, facts: Facts, subject: str = "") -> str:
-    """The sentence of `key`'s most specific rule the facts match; ValueError `no next step defined for <key>`."""
-    return sentence(pick(resolve(load_table(), key), facts), subject)
+    """The sentence of `step`."""
+    return step(key, facts, subject).next
 
 
 def implementing_step(r: TaskState) -> str:
@@ -152,7 +167,7 @@ def task_answer(task: Path, root: Path | None = None) -> NextStep:
     key = task_key(load(task))
     if not key:
         raise ToolError("unavailable", f"no next step defined for the state of {task}", "next")
-    return NextStep(answer(key, Facts(task, root)), key, str(task))
+    return step(key, Facts(task, root), source=str(task))
 
 
 def session_step(r: TaskState) -> dict[str, str]:
@@ -162,14 +177,15 @@ def session_step(r: TaskState) -> dict[str, str]:
 
     key = task_key(r)
     rule = pick(resolve(load_table(), key), Facts(r.task)) if key else {}
-    step = f"`{rule['command']}`" if rule.get("command") else sentence(rule) if rule else ""
-    return {"slug": name(r), "status": state_label(r) if state_of(r) else "", "next": step}
+    shown = f"`{rule['command']}`" if rule.get("command") else sentence(rule) if rule else ""
+    return {"slug": name(r), "status": state_label(r) if state_of(r) else "", "next": shown}
 
 
 def review_key(review: Path, mode: str = "", verdict: str | None = None, stage: Stage | None = None) -> tuple[str, Facts]:
     """A review's rule key and facts. Its mode, task, checkout and verdict come from its run record and report unless
     the review stage names them. `address` answers `build.address.<mode>`, `review-auto` `build.auto.<mode>`; with no
     stage, an outcome recorded means the review was addressed."""
+    from crew.core.review.review_plan import resolving
     from crew.core.review.review_records import decided
     from crew.core.review.review_vocabulary import Verdict
     from crew.core.review.review_workspace import read_run
@@ -186,16 +202,19 @@ def review_key(review: Path, mode: str = "", verdict: str | None = None, stage: 
     facts = Facts(task if task and (task / "SPEC.md").is_file() else None, Path(root) if root else None, verdict, review)
     if stage == Stage.REVIEW_AUTO:
         return f"build.auto.{mode}", facts
-    if stage == Stage.ADDRESS or (not stage and decided(review)):
-        return f"build.address.{mode}", facts
-    word = verdict.upper()
-    return stage_key(mode, word if word in set(Verdict) else ""), facts
+    addressed = stage == Stage.ADDRESS or (not stage and decided(review))
+    word = verdict.upper() if verdict.upper() in set(Verdict) else ""
+    plan = resolving(Path(root)) if mode == Mode.CHANGES and root else None
+    if plan is not None:
+        facts.subject = plan.target
+        return (RESPOND_ADDRESSED if addressed else respond_key(word)), facts
+    return (f"build.address.{mode}" if addressed else stage_key(mode, word)), facts
 
 
 def review_answer(review: Path, mode: str, verdict: str) -> NextStep:
     """The step after a review: finish's footer and `next`, for the mode it ran and the verdict it just derived."""
     key, facts = review_key(review, mode, verdict)
-    return NextStep(answer(key, facts), key, str(review))
+    return step(key, facts, source=str(review))
 
 
 def last_close(targets: set[str]) -> CloseRecord | None:
@@ -210,7 +229,7 @@ def close_step(close: CloseRecord) -> NextStep:
     """The step after a finished close: crew-resolve's threads by whether it pushed, the owner's loop close one."""
     threads = "respond.push.pushed" if close.push == PUSHED else "respond.push.none"
     key = threads if close.mode == CloseMode.THREADS else "build.close.any"
-    return NextStep(answer(key, Facts(None)), key, close.target)
+    return step(key, Facts(None), source=close.target)
 
 
 def close_answer(target: str) -> NextStep:
@@ -261,12 +280,12 @@ def newest(task: Path | None, top: Path) -> NextStep:
     An unreadable close record is a warning on the answer."""
     candidates: list[tuple[int, int, NextStep]] = []
     if task is not None and (key := task_key(load(task))):
-        candidates.append((stamp(task_time(task)), 0, NextStep(answer(key, Facts(task, top)), key, str(task))))
+        candidates.append((stamp(task_time(task)), 0, step(key, Facts(task, top), source=str(task))))
     review = recorded_review_dir(task) if task is not None else checkout_review(top)
     if review is not None and (review / REVIEW_FILE).is_file():
         key, facts = review_key(review)
         moment = datetime.fromtimestamp((review / REVIEW_FILE).stat().st_mtime, UTC)
-        candidates.append((stamp(moment), 1, NextStep(answer(key, facts), key, str(review))))
+        candidates.append((stamp(moment), 1, step(key, facts, source=str(review))))
     targets = pr_targets(task) if task is not None else {str(run.get("target")) for run in checkout_pr_reviews(top)}
     warning = ""
     try:
@@ -274,7 +293,7 @@ def newest(task: Path | None, top: Path) -> NextStep:
             candidates.append((stamp(parse_stamp(close.at)), 2, close_step(close)))
     except ToolError as error:
         warning = f"close records not read: {error}"
-    chosen = max(candidates, key=lambda candidate: candidate[:2])[2] if candidates else NextStep(answer(START_KEY, Facts(None, top)), START_KEY)
+    chosen = max(candidates, key=lambda candidate: candidate[:2])[2] if candidates else step(START_KEY, Facts(None, top))
     chosen.warning = warning
     return chosen
 
@@ -297,7 +316,7 @@ def next_step(root: str, task_dir: str = "", stage: Stage | None = None, subject
         return newest(task, top)
     if stage in STAGE_KEYS_BY_NAME:
         key = STAGE_KEYS_BY_NAME[stage]
-        return NextStep(answer(key, Facts(task, top), subject), key, str(task or top))
+        return step(key, Facts(task, top), subject, str(task or top))
     if stage in (Stage.IMPLEMENT, Stage.SPEC):
         if task is None:
             raise ToolError("unavailable", f"no task for {top}", "next", "pass task_dir")
@@ -306,4 +325,4 @@ def next_step(root: str, task_dir: str = "", stage: Stage | None = None, subject
     if review is None:
         raise ToolError("unavailable", f"no finished review for {task or top}", "next", "pass task_dir, or run in the reviewed checkout")
     key, facts = review_key(review, stage=stage)
-    return NextStep(answer(key, facts, subject), key, str(review))
+    return step(key, facts, subject, str(review))
