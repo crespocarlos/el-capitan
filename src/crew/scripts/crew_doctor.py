@@ -17,7 +17,7 @@ from pathlib import Path
 from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
 from crew.harness import mcp_roles
 from crew.scripts.maintenance.doctor_checks import ROOT, Line, check_auto_memory, check_blocks, check_harness_files, check_hooks, check_links
-from crew.scripts.maintenance.doctor_env import check_architecture, check_environment, check_harnesses, check_state, check_tools
+from crew.scripts.maintenance.doctor_env import check_architecture, check_environment, check_harnesses, check_hooks_ran, check_state, check_tools
 from crew.scripts.maintenance.doctor_mcp import check_crew_servers, check_role_servers, repo_root
 
 
@@ -55,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     lines += [
         *check_links(home),
         *check_hooks(home),
+        *check_hooks_ran(home),
         *check_harness_files(home),
         *check_blocks(home),
         *check_auto_memory(home),

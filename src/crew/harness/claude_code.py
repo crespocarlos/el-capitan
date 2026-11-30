@@ -105,6 +105,13 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     return found
 
 
+def hook_files(home: Path) -> list[Path]:
+    """The settings file of each config dir (`install_blocks.config_dirs`), where install merges the hooks."""
+    from crew.harness import install_blocks  # deferred: install_blocks imports this module
+
+    return [directory / "settings.json" for directory in install_blocks.config_dirs(home)]
+
+
 def config_files(home: Path, environ: dict[str, str]) -> list[tuple[Path, Path]]:
     """(config dir, its user config) for each existing config dir (`install_blocks.config_dirs`).
 

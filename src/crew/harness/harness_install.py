@@ -266,7 +266,7 @@ def still_guarding(home: Path) -> str:
     events = data.get("hooks") if isinstance(data, dict) else None
     groups = [group for entries in (events.values() if isinstance(events, dict) else []) if isinstance(entries, list) for group in entries]
     commands = [hook.get("command") for group in groups if isinstance(group, dict) for hook in group.get("hooks") or [] if isinstance(hook, dict)]
-    if any(cursor.ours(command) for command in commands):
+    if any(adapters.ours(command) for command in commands):
         return "until it is fixed and install.sh re-run, Cursor runs only its copy of ~/.claude/settings.json's el-capitan hooks, with no deny rules"
     return "no el-capitan hook runs in Cursor until it is fixed and install.sh re-run"
 
