@@ -20,6 +20,10 @@ def encode(native: str, result: dict) -> tuple[str, str, int]:
     return cursor.encode(native, result)
 
 
+def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, names: frozenset[str]) -> set[str]:
+    return cursor.registered_servers(home, environ, repo, names)
+
+
 def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     """`deny`: tokens added to the CLI's config when it has one; the rest is the cursor adapter's plugin."""
     return {".cursor/cli-config.json": ("deny", json.dumps(adapters.manifest(ID)["deny_tokens"]))}

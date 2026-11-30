@@ -11,7 +11,6 @@ import sys
 from pathlib import Path
 
 from crew.core.task.task_gc import TELEMETRY_NOTICE, Places, size_of
-from crew.core.task.task_status import MIGRATE, unmigrated
 from crew.harness import adapters
 from crew.lib.files import read_json_object
 from crew.lib.git import GitError, run_git, run_unrooted
@@ -125,8 +124,7 @@ def check_harnesses() -> list[Line]:
 
 
 def check_state(places: Places, limits: dict) -> list[Line]:
-    """Task and session state against the `doctor` limits of ~/.agent/config.json, the legacy telemetry, and any spec
-    still in the heading format."""
+    """Task and session state against the `doctor` limits of ~/.agent/config.json, and the legacy telemetry."""
     lines = []
     for label, path, key in (("tasks", places.tasks, "tasks_mb"), ("sessions", places.memory / ".sessions", "sessions_mb")):
         size = size_of(path) / 1e6 if path.exists() else 0.0
@@ -137,7 +135,4 @@ def check_state(places: Places, limits: dict) -> list[Line]:
         size = size_of(telemetry) / 1e6
         text = f"~/.agent/telemetry {size:.1f} MB: {TELEMETRY_NOTICE}; crew-task.py gc --only telemetry --apply removes only it"
         lines.append(Line("FAIL", "state", text))
-    legacy = [spec.parent.name for spec in sorted(places.tasks.glob("*/SPEC.md")) if unmigrated(spec.read_text(encoding="utf-8", errors="replace"))]
-    if legacy:
-        lines.append(Line("FAIL", "state", f"{len(legacy)} spec(s) in the heading format ({', '.join(legacy[:3])}); {MIGRATE}"))
     return lines

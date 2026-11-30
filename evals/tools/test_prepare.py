@@ -30,6 +30,7 @@ from crew.lib.cli import ToolError
 ROOT = Path(__file__).resolve().parents[2]
 FINDINGS = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
 TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
+UNCHANGED = "c\n" * 10  # below the edited line 2: line 9 is in the file and outside every hunk
 REPLAYS = Path(__file__).resolve().parent / "fixtures" / "review-replay"  # raw-candidates.json of three real reviews
 
 
@@ -87,7 +88,7 @@ def repository(tmp: Path) -> Path:
     (repo / "AGENTS.md").write_text("# Guide\n\nKeep it small.\n\n## Tests\nrun pytest\n\n"
                                     "## Persistent memory\nrecall\n")
     (repo / "src").mkdir()
-    (repo / "src" / "a.py").write_text("a\nb\n")
+    (repo / "src" / "a.py").write_text("a\nb\n" + UNCHANGED)
     (repo / ".cursor" / "agents").mkdir(parents=True)
     (repo / ".cursor" / "agents" / "x.md").write_text("prompt\n")
     git(repo, "add", "-A")
@@ -295,7 +296,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "parent")
     git(repo, "switch", "-qc", "feat/x")
-    (repo / "src" / "a.py").write_text("a\nB\n")
+    (repo / "src" / "a.py").write_text("a\nB\n" + UNCHANGED)
     (repo / "src" / "new.py").write_text("untracked\n")
     (repo / ".env.local").write_text("TOKEN=x\n")
     (repo / "dump.log").write_text("x" * (256 * 1024 + 1))
@@ -379,7 +380,7 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     """Dispatch reads the run's own mode, so the recommended lenses are enough; two runs started together never share
     a directory."""
     repo, env = repository(tmp), environment(tmp)
-    (repo / "src" / "a.py").write_text("a\nB\n")
+    (repo / "src" / "a.py").write_text("a\nB\n" + UNCHANGED)
     git(repo, "add", "-A")
     runs = [json.loads(cli(TOOL, "review-prepare", "--mode", mode, "--root", str(repo), "--json", env=env).stdout)["data"] for mode in ("changes", "self")]
     assert runs[0]["review_dir"] != runs[1]["review_dir"], "a second run in the same second gets its own directory"
@@ -636,9 +637,11 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     assert text.splitlines()[0].endswith(f" specwriter-explorer {expect.read_text().strip()}") and f"crew-task: {task}" in text
     assert "Keep it small." in text and "3. Which tests cover the client?" in text and "Likely modules: src/client" in text
     (task / "SPEC.md").write_text("# Spec: add retry\n", encoding="utf-8")
+    (agent / "config.json").write_text(json.dumps({"mcp": {"docs": ["d1"]}}), encoding="utf-8")  # set after prepare
     critics = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "dispatch", "--json", env=env).stdout)["data"]["agents"]
     assert sorted(critics) == ["specwriter-adversarial", "specwriter-scope"]
     assert all("# Spec: add retry" in prompt and "## Critic contract" in prompt for prompt in critics.values())
+    assert all("## MCP servers" in prompt and "- docs: `d1`" in prompt for prompt in critics.values())
     pending = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]["pending"]
     assert len(pending) == 3 and all(line.endswith("no reply yet") for line in pending), pending
     from crew.core.task import task_prepare_spec

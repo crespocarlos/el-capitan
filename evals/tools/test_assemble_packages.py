@@ -402,7 +402,10 @@ def layout(tmp: Path, config: dict | None = None) -> tuple[Path, str]:
 
 
 def fixture_diff() -> str:
-    return (FIXTURES / "package.diff").read_text(encoding="utf-8")
+    """The fixture's diff as a package carries it: each row behind its file line."""
+    from crew.core.review.review_hunks import numbered
+
+    return numbered((FIXTURES / "package.diff").read_text(encoding="utf-8"))
 
 
 def test_the_reading_map_keeps_its_bytes() -> None:

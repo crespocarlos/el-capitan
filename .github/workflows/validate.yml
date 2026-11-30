@@ -56,13 +56,21 @@ jobs:
           find src/crew -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
 
   tests:
-    name: Tests (${{ matrix.os }})
+    name: Tests (${{ matrix.os }}, ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        python: [latest]
+        # requires-python's floor, so the oldest interpreter pyproject.toml admits is tested too.
+        include:
+          - os: ubuntu-latest
+            python: "3.12"
+    env:
+      # Empty for `latest`: uv then picks the newest managed CPython.
+      UV_PYTHON: ${{ matrix.python != 'latest' && matrix.python || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

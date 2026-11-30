@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
+from crew.core.review.review_hunks import check_diff, numbered, package_diff, write_hunks
 
 RENDERED = Path(__file__).resolve().parent / "fixtures" / "render"  # outputs pinned byte for byte
 
@@ -104,6 +104,22 @@ def test_markdown_indexes_every_hunk_byte_for_byte(tmp: Path) -> None:
     """`hunks.md` as committed: every hunk indexed and headed, a binary file called out by status, and the gaps the
     layer-mapping pass reads (one blank line between a file's hunks, two before each file)."""
     assert parse(MIXED + GENERATED, tmp)["md"] == (RENDERED / "hunks.md").read_text()
+
+
+def test_the_package_diff_shows_each_rows_file_line_in_its_gutter() -> None:
+    """An anchor cites the line a row's gutter shows: an added or context row's new-file line, a removed row's blank;
+    a header, a binary note and a `\\ No newline` line take none, and two hunks of a file number independently."""
+    assert numbered(MIXED) == (RENDERED / "numbered.diff").read_text()
+
+
+def test_a_row_that_looks_numbered_keeps_the_line_hunks_json_gives_it(tmp: Path) -> None:
+    """A context row whose text starts with spaces then `│` is a row, and a `│` line no row: never read as a gutter."""
+    diff = "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,3 +1,3 @@\n   │-x\n│x\n+y\n z\n"
+    rows = parse(diff, tmp)["json"]["hunks"][0]["lines"]
+    shown = numbered(diff)
+    gutters = [int(line.split("│")[0]) for line in shown.split("\n") if line.split("│")[0].strip().isdigit()]
+    assert gutters == [row["n"] for row in rows] == [1, 2, 3]
+    assert "\n│x\n" in shown
 
 
 def test_generated_file_is_flagged(tmp: Path) -> None:

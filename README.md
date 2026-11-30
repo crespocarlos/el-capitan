@@ -176,7 +176,7 @@ feature list.
 | `~/.codex/AGENTS.md` | A managed instruction block, the same content as the Claude Code one |
 | `~/.agent/bin/` | One symlink per command in `src/crew/tools.json` |
 | `~/.agent/install-manifest.json` | What install added to your settings files and the read-only agents it rendered, so uninstall removes exactly that |
-| `~/.agent/config.json` `mcp` | Your docs and code-search MCP server names (`{"docs": [...], "code_search": [...]}`); install adds them to the read-only agents' tool allowlists |
+| `~/.agent/config.json` `mcp` | The MCP role map: which of the servers your harnesses register serve docs and code search (`{"docs": [...], "code_search": [...]}`), written by `crew-doctor.py --mcp docs=a,b code_search=c`; install adds them to the rendered agents' tool allowlists, and a repo's `AGENTS.md` `mcp:` line narrows the ones its prompts name |
 | `~/.agent/memory/`, `~/.agent/tasks/`, `~/.agent/journal/` | Your data: memory units, task state, journal. Created once, never overwritten |
 
 Almost everything is a link into your clone, so `git pull` updates it. The read-only agents are the

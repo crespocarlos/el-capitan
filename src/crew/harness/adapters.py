@@ -32,7 +32,7 @@ ALWAYS_ON = ".agent/always-on.md"
 # and per server in `mcp` of ~/.agent/config.json.
 PLACEHOLDER_COMMENT = re.compile(r"[ \t]+#[ \t]*\{\{mcp_servers\}\}[ \t]*$")
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)  # the shape `lint_prompts.TOOLS_LINE` reads
-SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")  # `task_gc.SERVER_NAME` is the same pattern
+CREW_SERVERS = ("crew", "crew-ops")  # el-capitan's own servers, which no role names
 # The neutral installed home every harness links from: one link per skill, and the contracts the review tools append to
 # a dispatch (the checkout's `agents/references`).
 SKILLS = ".agent/skills"
@@ -140,26 +140,21 @@ def access(agent: Path) -> str:
     return str((frontmatter(agent.read_text(encoding="utf-8"))[0] or {}).get("access"))
 
 
-def mcp_server_names(home: Path) -> tuple[list[str], str | None]:
-    """The servers `~/.agent/config.json` names in `mcp.docs`, then `mcp.code_search`, each once; with a reason when
-    the file is unreadable or invalid (then none)."""
-    path = home / ".agent" / "config.json"
-    if not path.exists():
-        return [], None
+def read_object(path: Path) -> dict:
+    """A JSON object file, or {} when it is absent, unreadable or not an object."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        return [], f"cannot read {path}: {error}"
-    section = data.get("mcp") if isinstance(data, dict) else None
-    if section is None:
-        return [], None
-    names: list[str] = []
-    for key in ("docs", "code_search"):
-        value = section.get(key, []) if isinstance(section, dict) else None
-        if not (isinstance(value, list) and all(isinstance(name, str) and SERVER_NAME.fullmatch(name) for name in value)):
-            return [], f"{path}: mcp.{key} must be a list of MCP server names"
-        names += [name for name in value if name not in names]
-    return names, None
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def names_in(entry: object, key: str) -> set[str]:
+    """The names under `key`: the keys of an object (`mcpServers`) or the strings of a list (the approval lists)."""
+    value = entry.get(key) if isinstance(entry, dict) else None
+    if isinstance(value, dict):
+        return set(value)
+    return {name for name in value if isinstance(name, str)} if isinstance(value, list) else set()
 
 
 def crew_servers(home: Path) -> str:
@@ -171,7 +166,7 @@ def crew_servers(home: Path) -> str:
     except (OSError, ValueError, AttributeError):
         venv = {}
     env = {REVISION_ENV: str(venv.get("revision") or "")}
-    return json.dumps({name: {"command": command, "args": [name], "env": env} for name in ("crew", "crew-ops")})
+    return json.dumps({name: {"command": command, "args": [name], "env": env} for name in CREW_SERVERS})
 
 
 def placeholder_line(text: str) -> re.Match | None:
@@ -201,7 +196,9 @@ def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = T
     """Each dispatched agent under `directory` (relative to HOME): a link, or a file rendered with the MCP servers when
     its `tools:` line carries the placeholder and, unless the harness `preloads` skills, its skills' bodies; the
     contracts the review tools append are linked beside it, from the neutral home (REFERENCES)."""
-    servers = ["crew", *mcp_server_names(home)[0]]
+    from crew.harness import mcp_roles  # deferred: mcp_roles imports this module
+
+    servers = ["crew", *mcp_roles.mcp_server_names(home)[0]]
     found: dict[str, tuple[str, str]] = {}
     for agent in agents(checkout):
         text = agent.read_text(encoding="utf-8")

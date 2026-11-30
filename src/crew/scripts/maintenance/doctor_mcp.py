@@ -1,55 +1,74 @@
-"""`crew-doctor.py`'s MCP checks: the docs and code-search servers per harness.
+"""`crew-doctor.py`'s MCP checks: the role map against the discovered servers (`mcp_roles`), and each role per harness.
 
-Server names come only from `mcp` in `~/.agent/config.json`. A missing capability is a WARN naming the server and the
-place, never a setup step. A Claude Code config dir is checked at user level, from its plugin manifests, and for
-projects with crew work (a task's `repo_remote_url` against the origin read from git config files, without running
-git). A file that is missing or unreadable counts as empty, and nothing raises. claude.ai connectors are not checked.
+A role naming a server no local config registers is a WARN (maybe a claude.ai connector) `check_mcp` skips; a server
+with no role, or one the repo's `mcp:` line names outside the map, a note; a missing capability a WARN naming server
+and place; each fix the owner's to run. A Claude Code config dir is checked at user level, from its plugin manifests,
+and for projects with crew work (a task's `repo_remote_url` against the origin). Unreadable files count as empty.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from pathlib import Path
 
 from crew.core.task.task_gc import shown as tilde
-from crew.harness import claude_code, cursor, install_blocks
-from crew.harness.adapters import OWNER_ONLY, REVISION_ENV
+from crew.harness import claude_code, cursor, mcp_roles
+from crew.harness.adapters import OWNER_ONLY, REVISION_ENV, names_in, read_object
+from crew.harness.claude_code import config_files as claude_files
+from crew.lib.files import agents_setting
 from crew.lib.git import slug_from_url
 from crew.scripts.maintenance.doctor_checks import RERUN, Line, capped
 
-CAPABILITIES = (("docs", "docs server"), ("code_search", "code search"))
-MCP_HOWTO = (
-    'no mcp section in ~/.agent/config.json, so no MCP server is checked; add "mcp": {"docs": ["<server>"], "code_search": ["<server>"]} with your server names'
-)
+CAPABILITIES = tuple(mcp_roles.ROLES.items())
+SET_ROLES = "owner: run crew-doctor.py --mcp docs=<server>,... code_search=<server>,..."
+MCP_HOWTO = f"no MCP server has a role, so none is checked or allowlisted; {SET_ROLES}"
 MCP_INVALID = "the mcp section of ~/.agent/config.json is not valid (see the config line), so no MCP server is checked"
 UNCHECKED = "servers from claude.ai connectors are not checked"
 NONE_IN_DIR = "no configured MCP servers in {}: crew agents in sessions on it use text search"
 
 
-def names_in(entry: dict, key: str) -> set[str]:
-    """The names under `key`: the keys of an object (`mcpServers`) or the strings of a list (the approval lists)."""
-    value = entry.get(key)
-    if isinstance(value, dict):
-        return set(value)
-    return {name for name in value if isinstance(name, str)} if isinstance(value, list) else set()
+def assigned(wanted: dict[str, list[str]]) -> frozenset[str]:
+    """Every server name the role map gives a role."""
+    return frozenset(name for role in mcp_roles.ROLES for name in wanted.get(role) or [])
 
 
-def claude_files(home: Path, environ: dict[str, str]) -> list[tuple[Path, Path]]:
-    """(config dir, its user config) for each existing config dir (`install_blocks.config_dirs`).
-
-    The dir `$CLAUDE_CONFIG_DIR` names keeps its user config (`claude_code.USER_CONFIG`) inside it; the default dir,
-    used without the variable, keeps it beside itself under HOME.
-    """
-    named = environ.get("CLAUDE_CONFIG_DIR", "")
-    chosen = os.path.realpath(install_blocks.expand(home, named)) if named else None
-    default, user = os.path.realpath(home / claude_code.CONFIG), claude_code.USER_CONFIG
-    return [
-        (directory, home / user if real == default and real != chosen else directory / user)
-        for directory in install_blocks.config_dirs(home, environ=environ)
-        if directory.is_dir() and (real := os.path.realpath(directory))
+def check_roles(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, environ: dict[str, str]) -> list[Line]:
+    """Each role name no local config registers (WARN, with the registered names), the registered servers with no
+    role, and the servers the repo's AGENTS.md `mcp:` line names outside the role map (notes). Nothing with an
+    invalid map."""
+    if wanted is None:
+        return []
+    repo, names = repo_root(cwd), assigned(wanted)
+    found = mcp_roles.discover(home, environ, repo, names)
+    listed = ", ".join(found) or "none"
+    lines = [
+        Line("WARN", "mcp", f"mcp.{role} names {name}, which {mcp_roles.UNLISTED}; registered: {listed}; if a typo, {SET_ROLES}")
+        for role in mcp_roles.ROLES
+        for name in wanted.get(role) or []
+        if name not in found
     ]
+    if spare := sorted(set(found) - names):
+        lines.append(Line("note", "mcp", f"registered with no role, so no crew agent uses them: {', '.join(spare)}; to use one, {SET_ROLES}"))
+    try:
+        declared = mcp_roles.parse(agents_setting(repo, "mcp")) if repo else None
+    except ValueError as error:
+        return [*lines, Line("WARN", "mcp", f"{repo}/AGENTS.md: {error}; the home role map applies")]
+    if outside := sorted({name for given in (declared or {}).values() for name in given} - names):
+        text = f"{repo}/AGENTS.md mcp: names {', '.join(outside)}, outside the home role map, so no agent is allowlisted for it; {SET_ROLES}"
+        lines.append(Line("note", "mcp", text))
+    return lines
+
+
+def check_role_servers(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, environ: dict[str, str]) -> list[Line]:
+    """`check_roles`, then `check_mcp` over the role names some harness registers: a name `check_roles` reports is not
+    reported again per config dir."""
+    if wanted is None:
+        return check_mcp(home, None, cwd, environ)
+    found = mcp_roles.discover(home, environ, repo_root(cwd), assigned(wanted))
+    seen = {role: [name for name in wanted.get(role) or [] if name in found] for role in mcp_roles.ROLES}
+    checked = check_mcp(home, seen, cwd, environ) if any(seen.values()) or not assigned(wanted) else []
+    return [*check_roles(home, wanted, cwd, environ), *checked]
 
 
 def crew_remotes(home: Path) -> set[str]:
@@ -75,7 +94,7 @@ def available(
     entries = {key: value for key, value in pairs if isinstance(value, dict)}
     if repo:
         entries.setdefault(str(repo), {})
-    shared = names_in(read_object(repo / ".mcp.json"), "mcpServers") if repo else set()
+    shared = claude_code.shared_servers(repo)
     reach = {}
     for project, entry in entries.items():
         url = origin_url(Path(project), home)
@@ -144,7 +163,7 @@ def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, enviro
             claude_capability(f"Claude Code {tilde(directory, home)}: {label} ({', '.join(sorted(names))})", names, user, reach)
             for label, names in capabilities
         ]
-    reachable = set().union(*(names_in(read_object(base / cursor.MCP), "mcpServers") for base in (home, repo) if base))
+    reachable = cursor.registered_servers(home, environ, repo, frozenset(configured))
     sources = f"~/{cursor.MCP}" + (f" or the repo's {cursor.MCP}" if repo else "")
     lines += [
         Line("ok", "mcp", f"Cursor: {label} ({', '.join(sorted(reachable & names))})")
@@ -155,59 +174,14 @@ def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, enviro
     return [*lines, Line("note", "mcp", UNCHECKED)]
 
 
-def read_object(path: Path) -> dict:
-    """A JSON object file, or {} when it is absent, unreadable or not an object."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def manifest_servers(install_path: object, plugin: str) -> set[str] | None:
-    """The server names a plugin install declares: its `.mcp.json`, the `mcpServers` of its `plugin.json`, or its
-    entry in the marketplace manifest beside it; None when none of them is readable."""
-    if not isinstance(install_path, str):
-        return None
-    base = Path(install_path)
-    found, read = set(), False
-    for candidate in (base / ".mcp.json", base / ".claude-plugin" / "plugin.json"):
-        data = read_object(candidate)
-        read = read or bool(data)
-        servers = data.get("mcpServers", data if candidate.name == ".mcp.json" else {})
-        if isinstance(servers, str):
-            servers = read_object(base / servers).get("mcpServers", {})
-        found |= set(servers) if isinstance(servers, dict) else set()
-    market = read_object(base / ".claude-plugin" / "marketplace.json").get("plugins")
-    for entry in market if isinstance(market, list) else []:
-        if isinstance(entry, dict) and entry.get("name") == plugin and isinstance(entry.get("mcpServers"), dict):
-            read, found = True, found | set(entry["mcpServers"])
-    return found if read else None
-
-
 def plugin_installs(directory: Path, names: set[str]) -> list[tuple[str, str | None, set[str]]]:
     """(plugin id, project path or None for user scope, the configured names it provides) per install in the dir's
-    `plugins/installed_plugins.json`. The names come from the install's manifest; with none readable, a configured
-    `plugin_<plugin>_<server>` goes to the installed plugin with the longest matching name."""
-    installed = read_object(directory / "plugins" / "installed_plugins.json").get("plugins")
-    pairs = [
-        (plugin_id, install)
-        for plugin_id, installs in (installed.items() if isinstance(installed, dict) else [])
-        if isinstance(installs, list)
-        for install in installs
-        if isinstance(install, dict)
-    ]
+    `plugins/installed_plugins.json` (`claude_code.plugin_provides`)."""
+    pairs = claude_code.installs(directory)
     plugins = {plugin_id.split("@")[0] for plugin_id, _ in pairs}
-
-    def by_prefix(plugin: str) -> set[str]:
-        owners = {name: max((p for p in plugins if name.startswith(f"plugin_{p}_")), key=len, default=None) for name in names}
-        return {name for name, owner in owners.items() if owner == plugin}
-
     found = []
     for plugin_id, install in pairs:
-        plugin = plugin_id.split("@")[0]
-        declared = manifest_servers(install.get("installPath"), plugin)
-        served = names & {f"plugin_{plugin}_{server}" for server in declared} if declared is not None else by_prefix(plugin)
+        served = names & claude_code.plugin_provides(plugin_id, install, plugins, frozenset(names))
         scope = None if install.get("scope") == "user" else install.get("projectPath")
         if served and (scope is None or isinstance(scope, str)):
             found.append((plugin_id, os.path.realpath(scope) if scope else None, served))
