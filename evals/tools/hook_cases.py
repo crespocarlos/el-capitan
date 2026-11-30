@@ -148,6 +148,14 @@ DENY = [
     ('echo "$(git commit -m leak)"', "staged", "credentials"),
     ("git push origin main", "pushleak", "credentials"),
     ("gh pr create --draft --repo example/upstream", "pushleak", "credentials"),
+    # A push scans what it publishes: a named branch's own commits; every local branch and tag for `--all`.
+    ("git push origin dirty", "sidepush", "credentials"),
+    ("git push --all origin", "sidepush", "credentials"),
+    # The matching refspec, a glob, and a bare push whose config pushes more than the current branch scan every branch.
+    ("git push origin :", "sidepush", "credentials"),
+    ("git push origin 'refs/heads/*:refs/heads/*'", "sidepush", "credentials"),
+    ("git push", "sidematch", "credentials"),
+    ("git add ../leak.txt && git commit -m x", "nested-sub", "credentials"),
     ('echo "$(git checkout main)"', "locked", "worker-tree"),
     ("/usr/bin/git checkout main", "locked", "worker-tree"),
     ('echo "$(~/.agent/bin/crew-task.py restore-status /x --accept ok)"', "clean", "owner-only"),
@@ -188,6 +196,9 @@ DENY = [
     ("~/.agent/bin/crew-task.py restore-status {tasks}/DDD-status --accept 'owner approved'", "clean", "owner-only"),
     ("python3 ~/.agent/bin/crew-task.py restore-status {tasks}/DDD-status --accept=ok", "clean", "owner-only"),
     ("bash -c '~/.agent/bin/crew-task.py restore-status /x --accept ok'", "clean", "owner-only"),
+    # The MCP role map is the owner's too: from the checkout, through a wrapper, abbreviated.
+    ("python3 src/crew/scripts/crew_doctor.py --mcp docs=d1", "clean", "owner-only"),
+    ("bash -c '~/.agent/bin/crew-doctor.py --mc=docs=d1 --allow-unregistered'", "clean", "owner-only"),
 ]
 
 # Ordinary work: both guards stay silent (the harness's empty answer).
@@ -198,6 +209,7 @@ ALLOW = [
     ("git log main..HEAD -- src/pull/", "source"),
     ("git show HEAD:src/pull/handler.ts", "source"),
     ("git -C {clean} status", "locked"),
+    ("python3 src/crew/scripts/crew_doctor.py --offline", "clean"),
     ("git -C {clean} checkout main", "locked"),
     ("cd {clean} && git switch main", "locked"),
     ("git status", "locked"),
@@ -225,6 +237,11 @@ ALLOW = [
     ("git push --force-with-lease origin feature", "clean"),
     ("git push --force-with-lease --force-if-includes origin feature", "clean"),
     ("git push origin HEAD", "clean"),
+    # A clean branch pushed beside a local branch, on no remote, that holds a secret; a `git add` from a subdirectory.
+    ("git push origin main", "sidepush"),
+    ("git push", "sidepush"),
+    ("git push origin --delete dirty", "sidepush"),  # a delete publishes no commit
+    ("git add ../notes.txt && git commit -m x", "nested-sub"),
     ("git reset --soft HEAD~1", "clean"),
     ("git clean -n", "clean"),
     ("gh pr diff 12", "clean"),
@@ -321,6 +338,13 @@ MISSING = [
     ("ls -la", "clean", "gitleaks", {}, None),
     ("git status && gh pr view 1", "clean", "gitleaks", {}, None),
     ("git reset --hard", "clean", "shfmt", {}, "too-complex"),
+]
+
+# `(command, cwd, words)`: the credentials rule cannot read what the command commits or pushes, and its denial names
+# the cause (git's own message, or the ref it cannot resolve).
+SAYS = [
+    ("git add {home}/outside.txt && git commit -m x", "nested-sub", ("outside repository", "git -C")),
+    ("git push origin nosuch", "sidepush", ("'nosuch'",)),
 ]
 
 # `(command, cwd, env, by)` with the hook's environment changed: the documented off switches

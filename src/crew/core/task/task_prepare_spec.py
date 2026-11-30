@@ -17,6 +17,7 @@ from typing import Literal
 from crew.core.replies import write_expect
 from crew.core.task.api import Prepared
 from crew.core.task.task_guidance import collect, memory_context, render
+from crew.harness.mcp_roles import SERVERS_HEADING, servers_section
 from crew.lib.cli import StepFailed, ToolError
 from crew.lib.files import utc_now, utc_stamp
 from crew.lib.git import GitError, current_branch, remote_url
@@ -27,6 +28,7 @@ EXPLORER = "specwriter-explorer"
 CRITICS = ("specwriter-scope", "specwriter-adversarial")
 CRITIC_CONTRACT = "critic-contract.md"  # beside the reviewer contract
 TEMPLATES = Path("skills") / "spec-writing" / "references"
+CHECKOUT_FILE = "checkout"  # in the spec run: the checkout's path, whose MCP servers the critics get at dispatch
 
 
 def template_path(name: str) -> Path:
@@ -53,12 +55,13 @@ def research_questions(questions: list[str]) -> list[str]:
     return kept
 
 
-def explorer_prompt(marker: str, task_dir: Path, repo: str, questions: list[str], modules: list[str], paths: list[str], guidance: str, recalled: str) -> str:
-    context = [f"Repo: {repo}", f"Likely modules: {', '.join(modules) or 'none'}", f"Specific files mentioned: {', '.join(paths) or 'none'}"]
+def explorer_prompt(marker: str, task_dir: Path, root: Path, questions: list[str], modules: list[str], paths: list[str], guidance: str, recalled: str) -> str:
+    context = [f"Repo: {root.name}", f"Likely modules: {', '.join(modules) or 'none'}", f"Specific files mentioned: {', '.join(paths) or 'none'}"]
     parts = [
         Section("", f"{marker}\ncrew-task: {task_dir}\n"),
         Section("## Research questions", "".join(f"{number}. {question}\n" for number, question in enumerate(questions, 1)) + "\n"),
         Section("## Repo context", "".join(f"{line}\n" for line in context) + "\n"),
+        Section(SERVERS_HEADING, servers_section(root, Path.home()) + "\n"),
         Section("## Project guidance", f"{guidance}\n\n"),
         Section("## Recalled patterns", f"{recalled.strip() or 'none'}\n"),
     ]
@@ -66,13 +69,14 @@ def explorer_prompt(marker: str, task_dir: Path, repo: str, questions: list[str]
     return render_round_trip(parts) + render_document([Section("", fill(__name__, "spec-explorer.md") + "\n")])
 
 
-def critic_prompt(head: list[str], draft: str, contract: str) -> str:
+def critic_prompt(head: list[str], draft: str, contract: str, servers: str = "") -> str:
     """A spec critic's dispatch prompt: the `head` lines (its reply marker and task, none in the live eval), then the
-    template's two paragraphs around the draft and the critic contract."""
+    template's two paragraphs around the draft, the repo's MCP servers and the critic contract."""
     intro, closing = fill(__name__, "spec-critic.md").split("\n\n")
     parts = [
         Section("## Critique context", f"{intro}\n"),
         Section("## Draft spec", f"{draft.rstrip()}\n"),
+        Section(SERVERS_HEADING, servers),
         Section("## Critic contract", f"{contract.rstrip()}\n"),
     ]
     return "\n".join([*head, render_document(parts, "\n").lstrip("\n")]) + render_document([Section("", f"{closing}\n")])
@@ -113,7 +117,8 @@ def prepare_spec(root: Path, slug: str, questions: list[str], bug: bool = False,
         spec_run.mkdir(parents=True)
         guidance = guidance_text(collect(root, [root / p for p in paths] or [root]), paths)
         marker = write_expect(spec_run, EXPLORER)
-        text = explorer_prompt(marker, task_dir, root.name, questions, modules or [], paths, guidance, recalled or "none")
+        (spec_run / CHECKOUT_FILE).write_text(f"{root}\n", encoding="utf-8")
+        text = explorer_prompt(marker, task_dir, root, questions, modules or [], paths, guidance, recalled or "none")
     except (GitError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
     summary = f"prepare-spec: {'bug' if bug else 'feature'} template; the explorer prompt below: dispatch it verbatim"
@@ -144,7 +149,9 @@ def spec_agents(task_dir: Path, action: Literal["dispatch", "replies"]) -> SpecA
         from crew.core.review.assemble_inputs import contract_path
 
         draft, contract = (task_dir / "SPEC.md").read_text(encoding="utf-8"), contract_path().with_name(CRITIC_CONTRACT).read_text(encoding="utf-8")
-        prompts = {critic: critic_prompt([write_expect(run, critic), f"crew-task: {task_dir}"], draft, contract) for critic in CRITICS}
+        checkout = (run / CHECKOUT_FILE).read_text(encoding="utf-8").strip() if (run / CHECKOUT_FILE).is_file() else ""
+        servers = servers_section(Path(checkout) if checkout else None, Path.home())
+        prompts = {critic: critic_prompt([write_expect(run, critic), f"crew-task: {task_dir}"], draft, contract, servers) for critic in CRITICS}
         return SpecAgents(str(run), prompts, [])
     replies = {name: (run / f"{name}.out.md").read_text(encoding="utf-8") for name in (EXPLORER, *CRITICS) if (run / f"{name}.out.md").is_file()}
     pending = [

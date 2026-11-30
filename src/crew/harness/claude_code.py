@@ -9,6 +9,7 @@ with `decision: block`. Cursor also runs the Claude-format hooks it finds (`curs
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -101,6 +102,88 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     found.update(adapters.agent_entries(checkout, home, AGENTS))
     found.update(adapters.skill_links(checkout, home, f"{CONFIG}/skills"))
     return found
+
+
+def config_files(home: Path, environ: dict[str, str]) -> list[tuple[Path, Path]]:
+    """(config dir, its user config) for each existing config dir (`install_blocks.config_dirs`).
+
+    The dir `$CLAUDE_CONFIG_DIR` names keeps its user config (USER_CONFIG) inside it; the default dir, used without the
+    variable, keeps it beside itself under HOME.
+    """
+    from crew.harness import install_blocks  # deferred: install_blocks imports this module
+
+    named = environ.get("CLAUDE_CONFIG_DIR", "")
+    chosen = os.path.realpath(install_blocks.expand(home, named)) if named else None
+    default = os.path.realpath(home / CONFIG)
+    return [
+        (directory, home / USER_CONFIG if real == default and real != chosen else directory / USER_CONFIG)
+        for directory in install_blocks.config_dirs(home, environ=environ)
+        if directory.is_dir() and (real := os.path.realpath(directory))
+    ]
+
+
+def manifest_servers(install_path: object, plugin: str) -> set[str] | None:
+    """The server names a plugin install declares: its `.mcp.json`, the `mcpServers` of its `plugin.json`, or its
+    entry in the marketplace manifest beside it; None when none of them is readable."""
+    if not isinstance(install_path, str):
+        return None
+    base = Path(install_path)
+    found, read = set(), False
+    for candidate in (base / ".mcp.json", base / ".claude-plugin" / "plugin.json"):
+        data = adapters.read_object(candidate)
+        read = read or bool(data)
+        servers = data.get("mcpServers", data if candidate.name == ".mcp.json" else {})
+        if isinstance(servers, str):
+            servers = adapters.read_object(base / servers).get("mcpServers", {})
+        found |= set(servers) if isinstance(servers, dict) else set()
+    market = adapters.read_object(base / ".claude-plugin" / "marketplace.json").get("plugins")
+    for entry in market if isinstance(market, list) else []:
+        if isinstance(entry, dict) and entry.get("name") == plugin and isinstance(entry.get("mcpServers"), dict):
+            read, found = True, found | set(entry["mcpServers"])
+    return found if read else None
+
+
+def installs(directory: Path) -> list[tuple[str, dict]]:
+    """(plugin id, install record) per install in the dir's `plugins/installed_plugins.json`."""
+    installed = adapters.read_object(directory / "plugins" / "installed_plugins.json").get("plugins")
+    return [
+        (plugin_id, install)
+        for plugin_id, records in (installed.items() if isinstance(installed, dict) else [])
+        if isinstance(records, list)
+        for install in records
+        if isinstance(install, dict)
+    ]
+
+
+def plugin_provides(plugin_id: str, install: dict, plugins: set[str], names: frozenset[str]) -> set[str]:
+    """The `plugin_<plugin>_<server>` names one install provides, as a session sees them: its manifest's servers, or,
+    with none readable, each of `names` whose longest matching installed plugin (`plugins`) is this one."""
+    plugin = plugin_id.split("@")[0]
+    declared = manifest_servers(install.get("installPath"), plugin)
+    if declared is not None:
+        return {f"plugin_{plugin}_{server}" for server in declared}
+    owners = {name: max((p for p in plugins if name.startswith(f"plugin_{p}_")), key=len, default=None) for name in names}
+    return {name for name, owner in owners.items() if owner == plugin}
+
+
+def shared_servers(repo: Path | None) -> set[str]:
+    """The servers a repository shares in its committed `.mcp.json` (each session approves them per project)."""
+    return adapters.names_in(adapters.read_object(repo / ".mcp.json"), "mcpServers") if repo else set()
+
+
+def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, names: frozenset[str]) -> set[str]:
+    """The MCP servers every config dir registers, el-capitan's own aside: in its user config at user level and per
+    project, each installed plugin's (`plugin_provides`), and those `repo` shares."""
+    found = shared_servers(repo)
+    for directory, config_file in config_files(home, environ):
+        config = adapters.read_object(config_file)
+        projects = config.get("projects")
+        found |= adapters.names_in(config, "mcpServers")
+        found |= set().union(*(adapters.names_in(entry, "mcpServers") for entry in (projects.values() if isinstance(projects, dict) else [])))
+        pairs = installs(directory)
+        plugins = {plugin_id.split("@")[0] for plugin_id, _ in pairs}
+        found |= set().union(*(plugin_provides(plugin_id, install, plugins, names) for plugin_id, install in pairs))
+    return found - set(adapters.CREW_SERVERS)
 
 
 def code_lines(text: str) -> set[int]:

@@ -189,14 +189,15 @@ class RepoFacts:
     changed_files: list[str] | None = None
     diff_stat: str | None = None
     diff: str | None = None
+    mcp: dict[str, list[str]] | None = None
 
 
 def repo_facts(root: str, field: str = "", remote: str = "", network: bool = False, files: list[str] | None = None) -> RepoFacts:
-    """Root, branch, files, remotes, default branch and the review diff, each read only when asked.
+    """Root, branch, files, remotes, default branch, the review diff and the MCP servers per role, each read only when asked.
 
     Args:
         root: the checkout to read
-        field: the one fact to read (default: every one but the diff fields)
+        field: the one fact to read (default: every one but the diff fields and mcp)
         remote: the remote to report (default: upstream, else origin)
         network: resolve default_branch over the network (gh, then git)
         files: narrow the diff fields to these paths
