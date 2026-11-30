@@ -7,6 +7,7 @@ import ast
 import inspect
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -44,12 +45,14 @@ REFUSED = {
     "mem-write": ["--type", "bogus", "--scope", "s", "--title", "t", "--body", "b"],
     "task-stats": ["--root", "{tmp}"],
     "review-outcomes": ["--review-dir", "{tmp}/none"],
+    "review-rounds": ["--root", "{tmp}", "--repo", "o/r", "--pr", "1"],
     "task-verify": ["--repo", "{tmp}/none"],
     "task-report": ["--task-dir", "{tmp}/none", "--action", "check"],
     "task-worktree": ["--branch", "b", "--root", "{tmp}"],
     "spec-agents": ["--task-dir", "{tmp}/none", "--action", "dispatch"],
     "review-comments": ["--review-dir", "{tmp}/none"],
     "pr-thread": ["--action", "reply", "--repo", "nope", "--pr", "1", "--thread-id", "T"],
+    "review-close": ["--root", "{tmp}", "--repo", "o/r", "--pr", "1", "--title", "t", "--review-dir", "{tmp}/none"],
     "mem-journal": ["--title", "t", "--body", "b"],
     "mem-inbox": ["--action", "import", "--root", "{tmp}"],
     "mem-cite": ["--root", "{tmp}", "--ids", "x", "--outcome", "used"],
@@ -83,7 +86,9 @@ def test_a_closed_set_parameter_offers_its_choices(verb: str, flag: str, closed:
     """A StrEnum parameter is a CLI choice: `--help` lists its values and a bad value names them."""
     assert all(value in tool(tmp, verb, "--help").stdout for value in closed), verb
     bad = tool(tmp, verb, flag, "bogus")
-    assert bad.returncode == 2 and all(repr(str(value)) in bad.stderr for value in closed), bad.stderr
+    offered = re.search(r"choose from ([^)]*)\)", bad.stderr)  # argparse quotes each choice on newer Pythons, not on 3.12
+    assert bad.returncode == 2 and offered, bad.stderr
+    assert {choice.strip("'") for choice in offered[1].split(", ")} == {str(value) for value in closed}, bad.stderr
 
 
 def enum_get_args(sources: list[str]) -> list[str]:

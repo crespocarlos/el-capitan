@@ -1,9 +1,11 @@
-"""`crew-task.py ship` against a local origin and a stub `gh`: the happy path, each stop, and a re-run that resumes.
+"""`crew-task.py ship` and `review-close` against a local origin and a stub `gh`: the happy path, each stop, and a
+re-run that resumes.
 
 Every world is a bare repository served as `git@github.com:acme/widgets.git` through a fake ssh, a main checkout and
 a worktree on the task's branch with one change; the spec's `## Tests` commands are chosen per test. Nothing reaches
 GitHub: `gh pr create` prints a fixed PR URL, `pr list` answers it once `GH_OPEN` exists, `pr view` says CLOSED once
-`GH_CLOSED` exists.
+`GH_CLOSED` exists (with `--json ...author`, the PR in `GH_VIEW`), `api user` is `me`, the threads read answers
+`GH_THREADS`, a thread reply or resolve and `pr comment` succeed (a reply to comment 10 fails while `GH_FAIL` exists).
 """
 from __future__ import annotations
 
@@ -16,7 +18,9 @@ import pytest
 from cli_runner import run as cli
 from task_fixture import record_status, spec_doc
 
-from crew.core.task import task_ship
+from crew.core.review import review_records
+from crew.core.review.review_models import to_finding
+from crew.core.task import task_progress, task_ship
 from crew.core.task.task_ship_checks import MAX_BYTES
 from crew.core.task.task_status import read_status
 
@@ -34,7 +38,11 @@ echo "$*" >> "$GH_CALLS"
 case "$1 $2" in
   "pr create") echo "{PR}" ;;
   "pr list") if [ -f "$GH_OPEN" ]; then echo '{LISTED}'; else echo '[]'; fi ;;
-  "pr view") if [ -f "$GH_CLOSED" ]; then echo CLOSED; else echo OPEN; fi ;;
+  "pr view") case "$*" in *author*) cat "$GH_VIEW" ;; *) if [ -f "$GH_CLOSED" ]; then echo CLOSED; else echo OPEN; fi ;; esac ;;
+  "pr comment") echo "{PR}#issuecomment-1" ;;
+  "api user") echo me ;;
+  "api graphql") case "$*" in *query=@*) cat "$GH_THREADS" ;; *) echo '{{}}' ;; esac ;;
+  "api repos/acme/widgets/pulls/"*) case "$*" in *comments/10/*) if [ -f "$GH_FAIL" ]; then exit 1; fi ;; esac; echo '{{}}' ;;
   *) exit 1 ;;
 esac
 """
@@ -60,7 +68,8 @@ def world(tmp: Path, *commands: str, boxes: str = "- [x] a") -> tuple[Path, Path
     executable(tmp / "bin" / "ssh", FAKE_SSH)
     env = {**GIT_ID, "HOME": str(tmp), "PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
            "GIT_SSH": str(tmp / "bin" / "ssh"), "FAKE_SSH_ROOT": str(tmp / "remote"),
-           "GH_CALLS": str(tmp / "calls"), "GH_OPEN": str(tmp / "open"), "GH_CLOSED": str(tmp / "closed")}
+           "GH_CALLS": str(tmp / "calls"), "GH_OPEN": str(tmp / "open"), "GH_CLOSED": str(tmp / "closed"),
+           "GH_VIEW": str(tmp / "view.json"), "GH_THREADS": str(tmp / "threads.json"), "GH_FAIL": str(tmp / "fail")}
     origin.parent.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     subprocess.run(["git", "clone", "-q", URL, str(main)], check=True, capture_output=True, env={**os.environ, **env})
@@ -262,3 +271,265 @@ def test_phases_keep_the_task_implementing_and_start_fresh_on_a_new_branch(tmp: 
     second = ship(tmp, env, str(task), "--phase")
     assert second.returncode == 0 and "already done" not in second.stdout, second
     assert steps(task, "feat/y") == list(task_ship.STEPS[:-1]) and calls(tmp).count("pr create") == 2, progress(task)
+
+
+OWN_PR = {"headRefName": "feat/x", "headRepository": {"name": "widgets"}, "headRepositoryOwner": {"login": "acme"}, "author": {"login": "me"}}
+POSTS = ("/replies", "threadId=", "pr comment")  # a reply, a resolve, the summary
+
+
+def crew_review(tmp: Path, name: str, mode: str, target: str, decided: dict[str, tuple[str, str] | None]) -> Path:
+    """A finished review whose `run.json` names `mode` and `target`, one `a.txt:1` finding per title with its outcome
+    and reason (None: no decision); called again on `name`, it records the new decisions."""
+    review = tmp / ".agent" / "reviews" / "widgets" / name
+    review.mkdir(parents=True, exist_ok=True)
+    (review / "run.json").write_text(json.dumps({"mode": mode, "target": target}), encoding="utf-8")
+    found = [{"title": title, "label": "attention", "file": "a.txt", "line": 1, "disposition": "patch"} for title in decided]
+    (review / "consolidation.json").write_text(json.dumps({"findings": found}), encoding="utf-8")
+    records = [{"review_dir": str(review), "fingerprint": to_finding(each, 1).fingerprint, "outcome": decided[each["title"]][0],
+                "reason": decided[each["title"]][1]} for each in found if decided[each["title"]]]
+    with (review.parent / "outcomes.jsonl").open("a", encoding="utf-8") as journal:
+        journal.writelines(json.dumps(each) + "\n" for each in records)
+    return review
+
+
+def closes(tmp: Path) -> list[dict]:
+    """The lines of `closes.jsonl` beside the reviews."""
+    return [json.loads(line) for line in (tmp / ".agent" / "reviews" / "widgets" / "closes.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def close(tmp: Path, env: dict, tree: Path, replies: dict, *named: str, view: dict | None = None,
+          threads: bool = True) -> subprocess.CompletedProcess:
+    """`review-close` on PR 7, whose head is `view` (default: the owner's feat/x); T_3 stays unresolved on GitHub, and
+    without `threads` the threads read fails."""
+    (tmp / "view.json").write_text(json.dumps(view or OWN_PR), encoding="utf-8")
+    nodes = [{"id": thread, "isResolved": False} for thread in ("T_1", "T_2", "T_3")]
+    page = {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": nodes}}}}}
+    (tmp / "threads.json").write_text(json.dumps(page), encoding="utf-8")
+    if not threads:
+        (tmp / "threads.json").unlink()
+    arguments = ["--root", str(tree), "--repo", "acme/widgets", "--pr", "7", "--title", "fix(x): answer the review", "--replies", json.dumps(replies)]
+    return cli(TOOL, "review-close", *arguments, *named, "--json", env=env, cwd=ROOT)
+
+
+ANSWERED = {"T_1": {"comment_id": 9, "body": "Fixed in {commit}: one call."}, "T_2": {"comment_id": 10, "body": "Which way?", "resolve": False}}
+
+
+def test_close_commits_pushes_answers_the_threads_then_posts_the_summary(tmp: Path) -> None:
+    """The newest PR review comes from the review directories, a later self-review round in the PR's tree joins the
+    summary, and the unanswered thread T_3 is listed as open. With the runs ledger pruned, a second close still finds
+    the review and reports only the decisions the first did not."""
+    _, tree, env = world(tmp, "true")
+    crew_review(tmp, "old", "pr", "acme/widgets#7", {"Stale one": None})
+    crew_review(tmp, "r1", "pr", "acme/widgets#7",
+                {"Fixed one": ("fixed", "applied"), "Rejected one": ("rejected", "the caller already checks"), "Open one": None})
+    crew_review(tmp, "r2", "self", str(tree.resolve()), {"Round one": ("fixed", "applied")})
+    closed = json.loads(close(tmp, env, tree, ANSWERED).stdout)["data"]
+    sha = git(tree, "rev-parse", "--short", "origin/feat/x", env=env)
+    assert closed["commit"] == sha and git(tree, "log", "-1", "--format=%s", "origin/feat/x", env=env) == "fix(x): answer the review"
+    log = calls(tmp)
+    order = [log.index(part) for part in (f"comments/9/replies -f body=Fixed in {sha}: one call.", "threadId=T_1", "comments/10/replies", "pr comment 7")]
+    assert order == sorted(order) and "threadId=T_2" not in log, log
+    assert closed["resolved"] == ["T_1"] and closed["comment"].endswith("#issuecomment-1"), closed
+    summary = log[log.index("pr comment 7"):]
+    assert f"Fixed in {sha}" in summary and "Round one" in summary and "Stale one" not in summary, summary
+    assert "Rejected one — `a.txt:1`: the caller already checks" in summary, summary
+    assert closed["open"] == ["- [attention] Open one — `a.txt:1` (no decision)", "thread T_2: replied, left open", "thread T_3: unanswered"], closed
+    (tree / "a.txt").write_text("three\n", encoding="utf-8")
+    crew_review(tmp, "r3", "self", str(tree.resolve()), {"Round two": ("fixed", "applied")})
+    review_records.ledger().unlink()
+    again = json.loads(close(tmp, env, tree, {}).stdout)["data"]
+    second = calls(tmp).rsplit("pr comment 7", 1)[1]
+    assert again["commit"] != sha and "Round two" in second and "Fixed one" not in second and "Round one" not in second, second
+    assert [line.get("end") for line in closes(tmp) if line.get("end")] == ["done", "done"], closes(tmp)
+
+
+@pytest.mark.parametrize(("view", "refusal"), [
+    ({**OWN_PR, "headRefName": "feat/other"}, "the checkout's branch feat/x is not the PR's head branch feat/other"),
+    ({**OWN_PR, "author": {"login": "colleague"}}, "the gh user me is not the PR's author colleague"),
+    ({**OWN_PR, "headRepositoryOwner": {"login": "someone"}}, "origin acme/widgets is not the PR's head repository someone/widgets"),
+])
+def test_close_refuses_a_pr_that_is_not_the_owners_checkout(tmp: Path, view: dict, refusal: str) -> None:
+    _, tree, env = world(tmp, "true")
+    result = close(tmp, env, tree, ANSWERED, "--review-dir", str(crew_review(tmp, "r1", "pr", "acme/widgets#7", {})), view=view)
+    assert result.returncode == 2 and refusal in result.stdout, result
+    assert git(tree, "status", "--porcelain", env=env) and not any(post in calls(tmp) for post in POSTS), calls(tmp)
+
+
+def test_close_refuses_a_fix_claim_on_the_commit_a_finished_close_named(tmp: Path) -> None:
+    """After a close named HEAD, a close with nothing new to commit or push cannot claim a fix in `{commit}`."""
+    _, tree, env = world(tmp, "true")
+    review = crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
+    assert close(tmp, env, tree, {}).returncode == 0
+    before = len(calls(tmp))
+    result = close(tmp, env, tree, ANSWERED, "--review-dir", str(review))
+    assert result.returncode == 1 and "nothing to commit" in result.stdout and not any(post in calls(tmp)[before:] for post in POSTS), result
+
+
+def test_resolve_closes_with_replies_only_naming_the_hand_pushed_head(tmp: Path) -> None:
+    """crew resolve PR's Act step: no summary, the resolve run passed through, the owner's login read in any case; the
+    fixes the owner committed and pushed by hand are HEAD, which no close named yet."""
+    _, tree, env = world(tmp, "true")
+    git(tree, "add", "-A", env=env)
+    git(tree, "commit", "-q", "-m", "fixes committed by hand", env=env)
+    git(tree, "push", "-q", "origin", "HEAD:refs/heads/feat/x", env=env)
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
+    review_records.append_run("resolve acme/widgets#7@x", "start", kind="resolve", target="acme/widgets#7", steps=["T_1"])
+    replies = {"T_1": {"comment_id": 9, "body": "Kept as is: the caller checks it."}}
+    flags = ("--threads-only", "--run", "resolve acme/widgets#7@x")
+    closed = json.loads(close(tmp, env, tree, replies, *flags, view={**OWN_PR, "author": {"login": "Me"}}).stdout)["data"]
+    head = git(tree, "rev-parse", "--short", "HEAD", env=env)
+    assert closed["commit"] == head and closed["resolved"] == ["T_1"] and "pr comment" not in calls(tmp), (closed, calls(tmp))
+    assert closed["open"] == ["thread T_2: unanswered", "thread T_3: unanswered"], closed
+    resolve = next(run for run in review_records.read_runs() if run.id == "resolve acme/widgets#7@x")
+    assert (resolve.completed, resolve.outcome) == (("T_1",), "done"), resolve
+
+
+@pytest.mark.parametrize(("paths", "refusal"), [(["a.txt"], "not approved: new.txt"), (["a.txt", "new.txt", "b.txt"], "approved but unchanged: b.txt")])
+def test_resolve_close_refuses_staged_files_other_than_the_approved_paths(tmp: Path, paths: list[str], refusal: str) -> None:
+    _, tree, env = world(tmp, "true")
+    result = close(tmp, env, tree, ANSWERED, "--threads-only", "--paths", *paths)
+    assert result.returncode == 1 and refusal in result.stdout and "run `crew resolve PR` again" in result.stdout, result
+    assert git(tree, "rev-parse", "HEAD", env=env) == git(tree, "rev-parse", "origin/main", env=env) and not any(post in calls(tmp) for post in POSTS)
+
+
+@pytest.mark.parametrize(("corrupt", "refusal"), [(False, "run `crew review PR` first"), (True, "run `crew review` again")])
+def test_close_refuses_with_no_pr_review_or_a_corrupt_round(tmp: Path, corrupt: bool, refusal: str) -> None:
+    _, tree, env = world(tmp, "true")
+    if corrupt:
+        crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
+        round_dir = crew_review(tmp, "r2", "self", str(tree.resolve()), {})
+        (round_dir / "consolidation.json").write_text("{", encoding="utf-8")
+    result = close(tmp, env, tree, ANSWERED)
+    assert result.returncode == 2 and refusal in result.stdout, result
+    assert git(tree, "status", "--porcelain", env=env) and not any(post in calls(tmp) for post in POSTS), calls(tmp)
+
+
+def test_close_rerun_after_a_failed_push_pushes_then_replies_with_the_local_commit(tmp: Path) -> None:
+    """The first run commits, the push is rejected and nothing is posted; the re-run pushes that commit and names it.
+    Its failed last read still returns the result, with a warning."""
+    _, tree, env = world(tmp, "true")
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
+    executable(tmp / "remote" / "acme" / "widgets.git" / "hooks" / "pre-receive", "#!/bin/sh\nexit 1\n")
+    stopped = close(tmp, env, tree, ANSWERED)
+    assert stopped.returncode == 1 and "close stopped at push" in stopped.stdout and not any(post in calls(tmp) for post in POSTS), stopped
+    local = git(tree, "rev-parse", "--short", "HEAD", env=env)
+    (tmp / "remote" / "acme" / "widgets.git" / "hooks" / "pre-receive").unlink()
+    closed = json.loads(close(tmp, env, tree, ANSWERED, threads=False).stdout)["data"]
+    assert closed["commit"] == local == git(tree, "rev-parse", "--short", "origin/feat/x", env=env), closed
+    assert f"comments/9/replies -f body=Fixed in {local}: one call." in calls(tmp) and f"Fixed in {local}" in calls(tmp).split("pr comment 7")[1]
+    assert "could not be read" in closed["warning"] and closed["comment"], closed
+
+
+def test_close_rerun_after_a_failed_push_and_a_rebase_still_reports_every_decision(tmp: Path) -> None:
+    """The stopped close's commit is rebased away by `git pull --rebase`: the re-run resumes it, names the rebased HEAD,
+    and reports every decision, since the stopped close posted nothing."""
+    _, tree, env = world(tmp, "true")
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
+    hook = tmp / "remote" / "acme" / "widgets.git" / "hooks" / "pre-receive"
+    executable(hook, "#!/bin/sh\nexit 1\n")
+    assert "close stopped at push" in close(tmp, env, tree, ANSWERED).stdout
+    hook.unlink()
+    git(tmp / "main", "commit", "-q", "--allow-empty", "-m", "a colleague's commit", env=env)
+    git(tmp / "main", "push", "-q", "origin", "HEAD:refs/heads/feat/x", env=env)
+    git(tree, "pull", "-q", "--rebase", "origin", "feat/x", env=env)
+    closed = json.loads(close(tmp, env, tree, ANSWERED).stdout)["data"]
+    summary = calls(tmp).split("pr comment 7")[1]
+    assert "1 fixed" in summary and f"Fixed in {closed['commit']}" in summary and "Fixed one" in summary, summary
+
+
+def linked(tmp: Path, task: Path) -> None:
+    """The task found from its worktree (`~/.agent/tasks`), with the PR recorded."""
+    (tmp / ".agent" / "tasks").mkdir(parents=True)
+    (tmp / ".agent" / "tasks" / "t1").symlink_to(task)
+    task_progress.append_pr(task, PR)
+
+
+def test_close_rerun_after_the_owner_pushed_by_hand_names_the_commit_and_moves_the_task(tmp: Path) -> None:
+    task, tree, env = world(tmp, "true")
+    linked(tmp, task)
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
+    hook = tmp / "remote" / "acme" / "widgets.git" / "hooks" / "pre-receive"
+    executable(hook, "#!/bin/sh\nexit 1\n")
+    assert "close stopped at push" in close(tmp, env, tree, ANSWERED).stdout
+    hook.unlink()
+    git(tree, "push", "-q", "origin", "HEAD:refs/heads/feat/x", env=env)
+    closed = json.loads(close(tmp, env, tree, ANSWERED).stdout)["data"]
+    local = git(tree, "rev-parse", "--short", "HEAD", env=env)
+    assert closed["commit"] == local and f"comments/9/replies -f body=Fixed in {local}: one call." in calls(tmp), closed
+    assert status(task) == "DONE", closed
+
+
+def test_an_abandoned_close_then_a_new_round_posts_the_new_replies_and_names_no_stale_commit(tmp: Path) -> None:
+    """A close stops mid-replies after pushing; the owner runs another round instead of re-running it. The next close,
+    with new replies, abandons the first: it answers T_1 again with the new commit, and with nothing new it refuses."""
+    _, tree, env = world(tmp, "true")
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
+    (tmp / "fail").write_text("", encoding="utf-8")
+    assert "close stopped at thread T_2" in close(tmp, env, tree, ANSWERED).stdout
+    (tmp / "fail").unlink()
+    stale = git(tree, "rev-parse", "--short", "HEAD", env=env)
+    again = {"T_1": {"comment_id": 9, "body": "Also fixed in {commit}."}}
+    assert "nothing to commit" in close(tmp, env, tree, again).stdout
+    (tree / "a.txt").write_text("three\n", encoding="utf-8")
+    closed = json.loads(close(tmp, env, tree, again).stdout)["data"]
+    assert closed["commit"] != stale and f"Also fixed in {closed['commit']}." in calls(tmp) and closed["skipped"] == [], closed
+    assert [line["end"] for line in closes(tmp) if "end" in line] == ["abandoned", "done"], closes(tmp)
+
+
+def test_a_decision_recorded_between_a_stopped_close_and_its_rerun_is_posted_once(tmp: Path) -> None:
+    _, tree, env = world(tmp, "true")
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Open one": None})
+    (tmp / "fail").write_text("", encoding="utf-8")
+    assert "close stopped at thread T_2" in close(tmp, env, tree, ANSWERED).stdout
+    (tmp / "fail").unlink()
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Open one": ("rejected", "not a bug")})
+    assert close(tmp, env, tree, ANSWERED).returncode == 0
+    assert close(tmp, env, tree, {}).returncode == 0
+    assert calls(tmp).count("pr comment 7") == 2 and calls(tmp).count("not a bug") == 1, calls(tmp)
+
+
+@pytest.mark.parametrize("edits", [True, False])
+def test_close_rerun_after_a_gh_error_mid_replies_posts_only_the_missing_replies(tmp: Path, edits: bool) -> None:
+    """The re-run resumes the close given the same replies; either way HEAD reaches origin, so the task is DONE."""
+    task, tree, env = world(tmp, "true")
+    linked(tmp, task)
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
+    replies, flags = ANSWERED, ()
+    if not edits:
+        git(tree, "add", "-A", env=env)
+        git(tree, "commit", "-q", "-m", "nothing left to commit", env=env)
+        git(tree, "push", "-q", "origin", "HEAD:refs/heads/feat/x", env=env)
+        replies, flags = {**ANSWERED, "T_1": {"comment_id": 9, "body": "Kept as is."}}, ("--threads-only",)
+    (tmp / "fail").write_text("", encoding="utf-8")
+    stopped = close(tmp, env, tree, replies, *flags)
+    assert stopped.returncode == 1 and "close stopped at thread T_2" in stopped.stdout and "pr comment" not in calls(tmp), stopped
+    (tmp / "fail").unlink()
+    closed = json.loads(close(tmp, env, tree, replies, *flags).stdout)["data"]
+    log = calls(tmp)
+    assert (log.count("comments/9/replies"), log.count("comments/10/replies"), log.count("pr comment 7")) == (1, 2, int(edits)), log
+    assert (closed["skipped"], closed["replied"], closed["resolved"]) == (["T_1"], ["T_2"], ["T_1"]), closed
+    assert status(task) == "DONE", closed
+
+
+@pytest.mark.parametrize("first", [(), ("--threads-only",)])
+def test_a_close_after_a_finished_close_at_the_same_head_posts_a_new_summary(tmp: Path, first: tuple[str, ...]) -> None:
+    """The first close (the loop's, or crew resolve PR's) finished at HEAD; the next round only rejects a finding, so
+    the next close commits nothing, yet it is a close of its own: it posts the rejection and skips no thread."""
+    _, tree, env = world(tmp, "true")
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Open one": None})
+    replies = {"T_1": {"comment_id": 9, "body": "Done."}}
+    assert close(tmp, env, tree, replies, *first).returncode == 0
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Open one": ("rejected", "not a bug")})
+    closed = json.loads(close(tmp, env, tree, replies).stdout)["data"]
+    summary = calls(tmp).rsplit("pr comment 7", 1)[1]
+    assert calls(tmp).count("pr comment 7") == 2 - len(first) and "Open one — `a.txt:1`: not a bug" in summary, summary
+    assert closed["commit"] == "" and closed["skipped"] == [] and closed["replied"] == ["T_1"], closed
+
+
+@pytest.mark.parametrize(("boxes", "done"), [("- [x] a", True), ("- [ ] a", False)])
+def test_close_moves_the_prs_task_to_done_only_with_nothing_open(tmp: Path, boxes: str, done: bool) -> None:
+    task, tree, env = world(tmp, "true", boxes=boxes)
+    linked(tmp, task)
+    crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
+    closed = json.loads(close(tmp, env, tree, ANSWERED).stdout)["data"]
+    assert (read_status(task / "SPEC.md") == "DONE") == done and ("task t1: 1 unchecked criteria/tasks" in closed["open"]) != done, closed

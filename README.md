@@ -41,7 +41,8 @@ use, and gc deletes task state. `crew help` prints these tables.
 | `crew implement` | Orchestrate implementation of an approved SPEC.md. |
 | `crew commit` | Generate a semantic commit message and commit. |
 | `crew open pr` | Write the PR description, then after approval ship the task (commit, push, draft PR, DONE) with the crew_task_ship tool. |
-| `crew review address` | Work through findings from the most recent crew review inline. |
+| `crew review address` | Work through the last crew review's findings; close answers the owner's PR. |
+| `crew review close` | Commit, push and answer the owner's PR: the review loop's fixes, the thread replies and one summary of the findings. |
 | `crew review` [PR #X \| spec \| idea \| changes \| (self)] | Multi-lens review of code, a PR, a spec or an idea. |
 | `crew pr` view\|diff\|repo\|issue | Read a PR, its diff, the repository or an issue through one read-only tool; writes stay `gh`. |
 | `crew resolve PR` #X or URL | Resolve a PR's unresolved review comments: a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to. |
@@ -73,7 +74,7 @@ Not a pipeline stage; run it when you need it.
 <!-- /generated:standalone -->
 
 <!-- generated:counts (crew-lint.py --write-readme) -->
-2 crew agents (orchestrators and workers), 11 personas, 26 skills, 20 `crew` commands and 13 installed commands.
+2 crew agents (orchestrators and workers), 11 personas, 26 skills, 21 `crew` commands and 13 installed commands.
 <!-- /generated:counts -->
 
 ### Dashboard (optional)

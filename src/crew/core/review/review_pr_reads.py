@@ -123,13 +123,21 @@ def review_threads(repo: str, pr: int) -> dict:
     """Every page of the PR's review threads, merged and flat, with the counts over the whole set (at most `MAX_PAGES`;
     `pageInfo.hasNextPage` says more were left). The resolver's first read, so its run starts here (`runs.jsonl`); `run`
     is its id, which `pr_thread` ends."""
+    from crew.core.review.review_records import append_run, ledger_target
+
+    run = f"resolve {repo}#{pr}@{utc_stamp()}-{secrets.token_hex(3)}"  # two reads in one second stay two runs
+    append_run(run, "start", kind="resolve", target=ledger_target(None, repo, pr))
+    merged, more, cursor = thread_pages(repo, pr)
+    append_run(run, "steps", steps=[t["id"] for t in merged if not (t.get("isResolved") or t.get("isOutdated")) and t.get("id")])
+    return {"run": run, "pageInfo": {"hasNextPage": more, "endCursor": cursor}, "threads": merged, **tally(merged)}
+
+
+def thread_pages(repo: str, pr: int) -> tuple[list[dict], bool, str | None]:
+    """`(threads, more were left, the last cursor)` over at most `MAX_PAGES` pages; no run is recorded."""
     from crew.core.review.review_pr_plan import default_query, query_command, repository
-    from crew.core.review.review_records import append_run
 
     owner, name = repository(repo)
     command, cursor = query_command(default_query(), owner, name, pr, None)[1:], None
-    run = f"resolve {repo}#{pr}@{utc_stamp()}-{secrets.token_hex(3)}"  # two reads in one second stay two runs
-    append_run(run, "start", kind="resolve", target=f"{repo}#{pr}")
     merged: list[dict] = []
     more, pages = True, 0
     while more and pages < MAX_PAGES:
@@ -141,8 +149,7 @@ def review_threads(repo: str, pr: int) -> dict:
         info = page.get("pageInfo") or {}
         more, pages = bool(info.get("hasNextPage")), pages + 1
         cursor = info.get("endCursor") or cursor
-    append_run(run, "steps", steps=[t["id"] for t in merged if not (t.get("isResolved") or t.get("isOutdated")) and t.get("id")])
-    return {"run": run, "pageInfo": {"hasNextPage": more, "endCursor": cursor}, "threads": merged, **tally(merged)}
+    return merged, more, cursor
 
 
 def head_files(repo: str, pr: int, out: Path) -> dict:

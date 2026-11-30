@@ -99,6 +99,12 @@ def test_the_pr_stage_is_a_human_action_not_a_command() -> None:
     assert "command" not in rule, rule
 
 
+def test_a_pr_review_routes_the_owners_pr_to_the_review_loop() -> None:
+    """The PR review's next step names `crew review address`, and the routing table has a row for it."""
+    assert "`crew review address`" in sentence(resolve(table(), "review.pr"))
+    assert "| `crew review address`" in ROUTER.read_text(encoding="utf-8")
+
+
 def test_all_three_outcome_kinds_render_sentences() -> None:
     assert sentence({"command": "crew commit", "why": "x"}) == "run `crew commit` to continue"
     assert sentence({"human": "paste it", "why": "x"}) == "paste it"

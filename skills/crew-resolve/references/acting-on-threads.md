@@ -9,13 +9,11 @@ A reply says the fix is in the branch, and a thread resolved before the push sen
 branch that does not carry it. So:
 
 1. Apply each approved edit and verify it.
-2. Commit, then push — only under Step 2's option 1, or option 3 with edits chosen.
-3. Reply on each approved thread.
-4. Resolve it, or leave it open per its verdict.
+2. Under Step 2's option 1, or option 3 with the chosen threads, run the close (below): it commits,
+   pushes, then replies to and resolves each thread, in that order.
 
-A run stopped before the commit posts nothing: no reply, no resolution, and the handoff names the
-commit as what is still owed. Skipping ahead is not a shortcut — a reply with no commit behind it is
-exactly the false claim this order exists to prevent.
+A run stopped before the push posts nothing: no reply, no resolution, and the handoff names the
+commit as what is still owed. Option 2 runs no close.
 
 ## Code changes
 
@@ -26,9 +24,8 @@ repo you last worked in.
 1. **Scope check** — `git status --porcelain` must list exactly the approved paths and nothing else. A
    path-scoped `git diff` cannot show an extra file at all, and an untracked one never appears in a
    diff: this check, not a diff, is what catches a leftover probe or an unrequested edit. A stray path
-   is reverted or raised with the user, never described as part of the fix. Then confirm
-   `git diff --cached --name-status` matches the approved set before the commit, so an unintended
-   file cannot ride along on the `git add`.
+   is reverted or raised with the user, never described as part of the fix. The close checks again
+   just before it commits: given `paths`, it refuses a staged set that differs from them.
 2. **Tests** — run the narrowest test file covering each edited path. Report the command and its
    result; `no test covers <path>` is a complete answer, not a failed gate, because a review fix has
    no acceptance criteria to derive a suite from. A test that fails is reported, never made to pass by
@@ -48,26 +45,6 @@ Read the thread and the file's diff together before replying. The edit answers t
 nothing beyond it; anything else it fixed goes to the user as a separate observation, not into the
 reply as part of the fix.
 
-## Commit and push
-
-One commit for the approved edits, in the PR's worktree (the path the plan opens with). `git add` only the files those edits touched.
-The message follows `crew commit`'s format — `type(scope): imperative description`, one line, 72
-characters at most — and names what the review asked for when that fits.
-
-```bash
-git add <approved files> && git commit -m "<type(scope): description>" && git push -u origin HEAD
-```
-
-Chain all three: `&&` between add and commit alone leaves the push to run after a rejected commit, and
-the sha recorded next would be the previous tip. When any stage fails, stop — do not record a sha, do
-not reply, and report which stage failed. Record the short sha only from a successful commit
-(`crew_repo_facts(root=<the worktree>, field="head_short")`) and check it equals the commit you just
-made, because every reply quotes it.
-
-`-u origin HEAD` on a branch with no upstream yet; plain `git push` once it tracks one. A rejected push
-is reported, never forced: a non-fast-forward means another commit reached the branch, and `--force`
-would discard it.
-
 ## Thread comments
 
 Every reply follows the `voice` skill: `Apply`, `Reject`, `Ask`, `Decide`, and `Already Addressed`
@@ -75,20 +52,29 @@ alike. A reply is public text under Carlos's name going to a reviewer, so the vo
 the deliverable rather than a style preference. If the skill is unavailable, stop and report it: post
 nothing.
 
-Two calls per thread, each `execute=true` because the user approved it (without it the tool only
-returns the plan); `thread_id`, `comment_id` and `run` come from the plan's block, `repo` and `pr`
-from its opening lines. Passing `run` lands each end on this resolve's own run:
+Each reply is the draft the user approved: say what changed and why, name the check that backs it, or
+why it remains as-is. No verdict label. Put every code symbol, path, command, field, API, and
+identifier in inline backticks; leave prose unquoted. A fixed thread's body is `Fixed in {commit}:
+<what changed and why>.`; the close fills in `{commit}`.
 
-1. **Reply** with the draft the user approved: say what changed and why, name the check that backs it,
-   or why it remains as-is. No verdict label. Put every code symbol, path, command, field, API, and
-   identifier in inline backticks; leave prose unquoted:
-   `crew_pr_thread(action="reply", repo, pr, thread_id, comment_id, body="Fixed in <short sha>: <what
-   changed and why>.", run, execute=true)`.
-2. **Resolve** the thread: `crew_pr_thread(action="resolve", repo, pr, thread_id, run, execute=true)`.
+An `Ask` or `Decide` thread is never resolved (`resolve: false`): `Ask` gets its question as the
+reply, `Decide` gets the decision named, and both stay open for the author. Edits the user excluded
+are not applied; threads the user excluded get no reply.
 
-An `Ask` or `Decide` thread is never resolved: `Ask` gets its question as the reply, `Decide` gets the
-decision named, and both stay open for the author. Edits the user excluded are not applied; threads
-the user excluded are left open with no comment.
+## The close
+
+One call does the commit, push, replies and resolves, in the PR's worktree (the path the plan opens
+with): `crew_review_close(root=<the worktree>, repo, pr, title, replies={<thread_id>: {comment_id,
+body, resolve}}, attribution, threads_only=true, run, paths=[<the approved files>])`. `thread_id`,
+`comment_id` and `run` come from the plan's block, `repo` and `pr` from its opening lines; `run` lands
+each reply on this resolve's own run, and `paths` are the approved edits' files, relative to the
+worktree. The title is one line in the `crew-commit` skill's format, naming what the review asked for
+when that fits.
+
+With nothing to commit it posts the replies only; the rest of its contract is `src/crew/TOOLS.md` →
+"The close". After an error, report it: the handoff names what is still owed, and the
+same call run again resumes. Report the commit, the threads replied to, resolved and skipped, its
+`open` list and any `warning`.
 
 ## Journal
 
