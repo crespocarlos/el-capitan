@@ -19,7 +19,7 @@ Claude config dir's `settings.json` (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` does th
 environment). Its entries move first:
 
 1. `crew-mem.py import-claude --dry-run` lists what it would draft. Without `--config-dir DIR`
-   (repeatable) it reads `~/.claude` and `$CLAUDE_CONFIG_DIR`.
+   (repeatable) it reads `~/.claude`, the config dirs install recorded and `$CLAUDE_CONFIG_DIR`.
 2. `crew-mem.py import-claude` writes one inbox draft per entry, keeping only the body and the Claude
    type (`user`, `feedback`, `project` or `reference`); the scope is the repository the project folder
    resolves to. The draft records `source_identity: claude-memory:<path>` and `source_sha256`, and its id
