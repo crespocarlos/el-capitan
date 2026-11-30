@@ -26,6 +26,13 @@ from crew.lib.markdown import blank_fences
 BORN = TaskStatus.DRAFTING  # the recorded status of a spec no transition has moved
 TASK_ID = r"T\d+(?:\.\d+)*[a-z]?"  # `T4`, `T4.6`, `T5.6c`: the ids `tasks` scopes to and TASK_RANGE names
 LABEL = re.compile(rf"^- \[[ xX]\] \**({TASK_ID})\b")  # a task line's label
+KINDS = ("done", "pr-open", "ready", "stalled", "hold")
+SAMPLE_FIELDS = dict(idle_days=0, prior="X", from_state="X")
+OPEN_ITEM = re.compile(r"^\s*[-*]\s\[ \]", re.M)
+DONE_ITEM = re.compile(r"^\s*[-*]\s\[[xX]\]", re.M)
+# An unresolved clarification blocks implementation; one shown inside a fenced example does not.
+UNRESOLVED = re.compile(r"\[NEEDS CLARIFICATION", re.M)
+ACTIVITY_FILES = ("SPEC.md", PROGRESS_FILE, REVIEW_FILE, "REPORT.md")
 
 
 @dataclass
@@ -173,14 +180,6 @@ PREDICATES = {
     "review_not_behind": lambda r, rules: not review_blocker(r),
     "idle": lambda r, rules: r.age > rules["idle_days"],
 }
-KINDS = ("done", "pr-open", "ready", "stalled", "hold")
-SAMPLE_FIELDS = dict(idle_days=0, prior="X", from_state="X")
-OPEN_ITEM = re.compile(r"^\s*[-*]\s\[ \]", re.M)
-DONE_ITEM = re.compile(r"^\s*[-*]\s\[[xX]\]", re.M)
-# An unresolved clarification blocks implementation; one shown inside a fenced example does not.
-UNRESOLVED = re.compile(r"\[NEEDS CLARIFICATION", re.M)
-
-ACTIVITY_FILES = ("SPEC.md", PROGRESS_FILE, REVIEW_FILE, "REPORT.md")
 
 
 def unresolved(spec_text: str) -> bool:

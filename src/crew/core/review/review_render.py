@@ -20,6 +20,20 @@ from crew.lib.markdown import Section, atx_headings, render_joined, render_round
 from crew.lib.next_steps import next_sentence
 
 CAP_NOTE = "The lenses were not independent agents, so the verdict is capped at WARN."
+ASSESSMENT_HEADING = "### Assessment of the change"
+LENS_HEADING = "#### Each lens, and why"
+COVERAGE_HEADING = "### Coverage by layer"
+FILES_HEADING = "### Files reviewed"
+PROVENANCE_HEADING = "### Provenance"
+REVIEWERS_HEADING = "### Reviewers"
+# A lens's reason past this many characters is cut, its remainder reported.
+CLAUSE_DISPLAY_MAX = 600
+# The stage key per mode, so the footer asks the shared table for its next step instead of restating
+# it. A code review branches on the verdict it just derived — `BLOCK` resolves findings first, `PASS`
+# and `WARN` commit — and the other three modes each have one successor. `pr` is the one entry that
+# names a person's action, because a PR review's findings go to `comments.md` and nothing is posted.
+STAGE_BY_MODE: dict[str, str] = {Mode.SELF: "review", Mode.CHANGES: "review", Mode.PR: "review.pr", Mode.SPEC: "review.spec", Mode.IDEA: "review.idea"}
+SCHEMA_VERSION = 1
 
 
 def capped(verdict: Verdict, degraded: bool) -> Verdict:
@@ -35,15 +49,6 @@ def banner(agents: int, lenses: int) -> str:
 def with_banner(body: str, line: str) -> str:
     """`body` opened by the banner and the cap note; a body that already starts with one is kept."""
     return body if body.startswith("Degraded:") else f"{line}\n{CAP_NOTE}\n\n{body}"
-
-
-ASSESSMENT_HEADING = "### Assessment of the change"
-LENS_HEADING = "#### Each lens, and why"
-COVERAGE_HEADING = "### Coverage by layer"
-FILES_HEADING = "### Files reviewed"
-PROVENANCE_HEADING = "### Provenance"
-# A lens's reason past this many characters is cut, its remainder reported.
-CLAUSE_DISPLAY_MAX = 600
 
 
 def assessment_section(rows: dict) -> str:
@@ -103,13 +108,6 @@ def clause_text(persona: str, clause: str, limit: int = CLAUSE_DISPLAY_MAX) -> s
     return f"{cut}… (+{len(text) - len(cut)} chars; see `{persona}.out.md`)"
 
 
-# The stage key per mode, so the footer asks the shared table for its next step instead of restating
-# it. A code review branches on the verdict it just derived — `BLOCK` resolves findings first, `PASS`
-# and `WARN` commit — and the other three modes each have one successor. `pr` is the one entry that
-# names a person's action, because a PR review's findings go to `comments.md` and nothing is posted.
-STAGE_BY_MODE: dict[str, str] = {Mode.SELF: "review", Mode.CHANGES: "review", Mode.PR: "review.pr", Mode.SPEC: "review.spec", Mode.IDEA: "review.idea"}
-
-
 def stage_key(mode: str, word: Verdict | Literal[""]) -> str:
     """The `next-steps.json` key for this mode and its verdict."""
     stage = STAGE_BY_MODE.get(mode)
@@ -151,9 +149,6 @@ class Trail:
     section: str = ""
     degraded: str = ""
     reviewers: tuple = ()
-
-
-REVIEWERS_HEADING = "### Reviewers"
 
 
 def hand_saved(name: str, record: dict | None) -> str:
@@ -221,9 +216,6 @@ def check(review_dir: Path, personas: list[str]) -> Trail:
     degraded = banner(agents, len(names)) if agents < len(names) else ""
     reviewers = tuple(filter(None, (hand_saved(name, record) for name, record in records.items())))
     return Trail(section=f"{PROVENANCE_HEADING}\n- {line}\n", degraded=degraded, reviewers=reviewers)
-
-
-SCHEMA_VERSION = 1
 
 
 def provenance_path(review_dir: Path, persona: str) -> Path:
