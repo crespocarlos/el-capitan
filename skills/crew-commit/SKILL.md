@@ -141,8 +141,6 @@ Use plain language before:
   exact text that will be permanent in git history
 - Any `git commit --amend` operation — state clearly it rewrites the last commit
 
-Continue after the user approves the message.
-
-If a PR is already open for this branch, push the commit directly instead of opening a new one.
+If a PR is already open for this branch (`crew_pr_read(kind="view")`), ask whether to push the commit to it; never open a second PR.
 
 > Next: <the `next` of `crew_next_step(root, task_dir, stage="commit")`>

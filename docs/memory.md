@@ -79,8 +79,3 @@ partway is undone.
 
 The store is also a git repository, so `git` can carry its history if you prefer; export and import
 move only the units and merge into a store that already exists.
-
-## Verifying
-
-`python3 evals/memory/run.py` runs the memory evaluation, and `bash evals/test.sh
-evals/tools/test_memory.py` the hook, inbox and command tests.

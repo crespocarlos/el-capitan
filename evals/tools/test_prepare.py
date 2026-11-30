@@ -904,7 +904,8 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     env = environment(tmp)
     agent = tmp / "home" / ".agent"
     agent.mkdir(parents=True)
-    remembered = ["--title", "Retry calls back off", "--body", "Retry calls back off exponentially.\n", "--keywords", "retry", "--evidence", "x"]
+    remembered = ["--title", "Retry calls back off", "--body", "Retry calls back off exponentially.\n", "--keywords", "retry", "--evidence", "x",
+                  "--no-draft"]  # a durable unit, as an owner-approved add writes it
     assert cli(TOOL.with_name("crew_mem.py"), "init", env=env, cwd=tmp).returncode == 0
     assert cli(TOOL, "mem-write", "--type", "procedure", "--scope", "global", *remembered, env=env, cwd=tmp).returncode == 0
     spec = ["task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "add-retry", "--paths", "src/a.py", "--json"]

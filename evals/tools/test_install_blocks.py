@@ -27,12 +27,13 @@ from cli_runner import run as cli
 
 from crew.harness import adapters, claude_code, harness_install, install_blocks, mcp_roles, uninstall
 from crew.harness.claude_code import import_problems
-from crew.tools.crew_tool import OPS
+from crew.tools.crew_tool import VERBS, Access
 
 # The fixture installs into a fake HOME: more than the suite's 60 s per test on a loaded runner.
 pytestmark = pytest.mark.timeout(300)
 PROJECT = Path(__file__).resolve().parents[2]
 INSTALL = PROJECT / "install.sh"
+OUTWARD = ("git push", "gh pr create")  # each push and PR creation asks the owner (crew_task_ship, crew_review_close)
 MERGE = [sys.executable, "-m", "crew.harness.merge_claude_settings"]
 # The install record's unmerge of one settings file (argv: the file, the manifest, the fragment), as uninstall runs it.
 UNMERGE = ("import json, sys; from crew.harness import settings_record as m; d = json.load(open(sys.argv[1])); "
@@ -71,13 +72,32 @@ def test_managed_blocks() -> None:
           and upsert(upsert(both, "memory", MEMORY), "imports", IMPORTS) == both)
     removed = remove(remove(both, "memory"), "imports")
     check("removing both blocks gives back the text around them", removed == "# a\n\n# b", repr(removed))
-    generated = blocks.global_rule_imports(PROJECT)
-    expected: list[str] = []
-    for target in re.findall(r"^@(\S+\.mdc?)$", (PROJECT / ".claude/CLAUDE.md").read_text(), re.M):
-        expected += [] if target in expected else [target]
-    check("the generated imports block is fenced and imports exactly the project file's rules",
-          re.findall(r"^@(\S+)$", generated, re.M) == expected and generated.startswith("<!-- el-capitan:imports -->")
-          and generated.rstrip().endswith("<!-- /el-capitan:imports -->"), generated)
+
+
+def test_rule_imports_follow_always_apply(tmp: Path) -> None:
+    """The global imports block lists the rules marked `alwaysApply: true`, `personal` first and the rest sorted; the
+    project CLAUDE.md is not read."""
+    rule_dir = tmp / "rules"
+    rule_dir.mkdir()
+    for stem, always in (("b-on", "true"), ("personal", "true"), ("a-on", "true"), ("off", "false")):
+        (rule_dir / f"{stem}.mdc").write_text(f"---\ndescription: \"r\"\nalwaysApply: {always}\n---\n", encoding="utf-8")
+    (tmp / ".claude").mkdir()
+    (tmp / ".claude/CLAUDE.md").write_text("@~/.claude/el-capitan/off.md\n", encoding="utf-8")
+
+    def imported() -> list[str]:
+        generated = install_blocks.global_rule_imports(tmp)
+        check("the block is fenced", not generated or (generated.startswith("<!-- el-capitan:imports -->")
+                                                       and generated.endswith("<!-- /el-capitan:imports -->")), generated)
+        return re.findall(r"^@(\S+)$", generated, re.M)
+
+    check("only the always-on rules are imported, personal first, whatever the project file names",
+          imported() == ["~/.claude/el-capitan/personal.md", "~/.claude/el-capitan/a-on.md", "~/.claude/el-capitan/b-on.md"], imported())
+    (rule_dir / "off.mdc").write_text("---\ndescription: \"r\"\nalwaysApply: true\n---\n", encoding="utf-8")
+    (rule_dir / "a-on.mdc").write_text("---\ndescription: \"r\"\nalwaysApply: false\n---\n", encoding="utf-8")
+    after = ["~/.claude/el-capitan/personal.md", "~/.claude/el-capitan/b-on.md", "~/.claude/el-capitan/off.md"]
+    check("flipping alwaysApply adds and removes an import", imported() == after, imported())
+    (tmp / ".claude/CLAUDE.md").unlink()
+    check("the project file's absence changes nothing", imported() == after, imported())
 
 
 def broken_claude_md(blocks: ModuleType) -> str:
@@ -164,6 +184,20 @@ def command_of(rule: str) -> str | None:
     return body[:-2] if body.endswith(" *") else body.rstrip(":*")
 
 
+def pre_approves_outward(command: str) -> bool:
+    """A rule's command covers a push or a PR creation: it names one, or a prefix of one (`git`, `gh pr`)."""
+    return any(outward.startswith(command) or command.startswith(outward) for outward in OUTWARD)
+
+
+@pytest.mark.parametrize("rule, outward", [
+    ("Bash(git push *)", True), ("Bash(gh pr create --repo *)", True),
+    ("Bash(git *)", True), ("Bash(gh *)", True), ("Bash(gh pr *)", True),
+    ("Bash(git commit *)", False), ("Bash(gh pr view *)", False),
+])
+def test_outward_rule_detection(rule: str, outward: bool) -> None:
+    assert pre_approves_outward(command_of(rule) or "") is outward
+
+
 def test_permission_rules() -> None:
     permissions = adapters.manifest("claude-code")["permissions"]
     allow_rules, ask_rules = permissions.get("allow", []), permissions.get("ask", [])
@@ -176,11 +210,13 @@ def test_permission_rules() -> None:
     check("an ask rule on a task directory targets a file, not its whole tree",
           all(not r.endswith("/**") for r in ask_rules if ".agent/tasks" in r), ask_rules)
     ops = {rule.removeprefix("mcp__crew-ops__") for rule in allow_rules if rule.startswith("mcp__crew-ops")}
-    named = {f"crew_{verb.replace('-', '_')}" for verb in OPS} - set(adapters.OWNER_ONLY)
-    check("no crew script is allowed: the read server and named ops tools are, never an owner-only one or the whole ops server",
-          not [c for c in allow if "agent/bin" in c] and "mcp__crew" in allow_rules and ops and ops <= named, allow_rules)
-    repo_allow = set(json.loads((PROJECT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"])
-    check("the repo's own settings allow the same crew tools", repo_allow >= {r for r in allow_rules if "mcp__crew" in r})
+    check("no crew script is allowed: the read server and named ops tools are, never the whole ops server",
+          not [c for c in allow if "agent/bin" in c] and "mcp__crew" in allow_rules and "mcp__crew-ops" not in allow_rules, allow_rules)
+    tier = {access: {f"crew_{verb.replace('-', '_')}" for verb, (_, given) in VERBS.items() if given == access} for access in Access}
+    check("every ops verb is classified: the allowlist names the routine tier, OWNER_ONLY the gated one",
+          (ops, set(adapters.OWNER_ONLY)) == (tier[Access.ROUTINE], tier[Access.GATED]), (ops, adapters.OWNER_ONLY))
+    outward = [c for c in allow if pre_approves_outward(c)]
+    check("nothing that pushes or opens a PR is pre-approved", not outward, outward)
     check("hook fixtures are allowed without elevation", any("fixtures" in c for c in allow), allow)
     broad = {"Bash(~/.agent/bin/*)", "Bash(python3 *)", "Bash(node *)", "Bash(npx *)", "Bash(chmod *)"}
     broad &= set(allow_rules)

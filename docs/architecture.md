@@ -1,17 +1,11 @@
 # Architecture
 
-How el-capitan is put together: the pipeline, the crew, where files live, and how to extend it.
+How el-capitan is put together: the workflows, the crew, where files live, and how to extend it.
 Terms are defined in the [glossary](glossary.md).
 
-## Who this is for
-
-You will get value from it if you already use an AI coding agent daily and want the pipeline around
-it to be reproducible: a written spec, a review with several lenses, a commit gate. It assumes you
-are comfortable with git branches, worktrees, and reading shell.
-
-It is not a plugin you install and forget. It registers hooks in your editor, blocks some shell
-commands, and expects you to work in its vocabulary (`spec`, `gate`, `review`, `handoff`). If you
-want an autocomplete-style assistant, this is the wrong tool.
+el-capitan is for people who already use a coding agent daily and want a reproducible process around
+it. It registers hooks that block some shell commands and expects you to work in its vocabulary
+(`spec`, `gate`, `review`, `handoff`); it is not an autocomplete assistant.
 
 ## How it works
 
@@ -50,215 +44,164 @@ flowchart TB
     reviewer["reviewer, standalone"] -.-|"recall"| memory
 ```
 
-Two workflows, and two explicit gates in `build`. Each arrow names its gate or its rule key in
-`src/crew/core/task/next-steps.json`, the table every `next:` line prints from; `crew-lint` fails an
-arrow that names neither. `build` ends at the draft PR: `crew open pr` is fire and forget, and
-`respond` is a separate lane you enter with `crew resolve PR`. Once the builder and verify pass,
-`crew implement` always hands straight to `crew review`, which stops at its verdict: `crew review
-address`, or `crew open pr` and its Gate 2. An address round's fix goes back to review; in
-`respond`, a fix made in address is reviewed again before the close pushes it.
+Each arrow names a gate or a rule key in `src/crew/core/task/next-steps.json`, the one table every
+`next:` line comes from; `crew-lint` fails an arrow that names neither. A stage's next step is read
+from facts the tools record (the task state, the review verdict, the PR), so it is the same in every
+harness and after a context reset; `crew_next_step` answers it for a stage that ends with no stage
+tool.
 
 | Layer | File | Job |
 |---|---|---|
-| Trigger | `rules/crew-router.mdc` | Always-on: a `crew` message loads the `crew` skill; the plain-request route to `crew implement` |
-| Router and state machine | `skills/crew/SKILL.md` | Maps `crew <command>` to its handler (the README command table is generated from it), the workflows, states and gates |
+| Trigger | `rules/crew-router.mdc` | Always on: a `crew` message loads the `crew` skill |
+| Router and state machine | `skills/crew/SKILL.md` | Maps `crew <command>` to its handler; the README command table is generated from it |
 | Session start | `spec-status-reconcile.sh` (`session_start` hook) | Names the active task, its state and its next command |
-| Crew agents | `agents/crew-*.md` | Orchestrate multi-persona workflows (spec, review, build) |
-| Runtime | `hooks/`, `src/crew/` | Guards, telemetry, and the commands the prompts call |
+| Workers and personas | `agents/*.md` | The builder, the PR resolver, the reviewer and spec personas |
+| Runtime | `hooks/`, `src/crew/` | Guards, telemetry, and the tools the prompts call |
 
-### `build`: build anything
+### build
 
-Feature, bug fix, refactor, chore: the pipeline is the same. `crew-spec` picks the standard or
-bug template from the content of your request.
+Feature, bug fix, refactor or chore: the pipeline is the same, and `crew spec` picks the standard or
+bug template from your request.
 
+```text
+crew spec https://github.com/org/repo/issues/123
+crew spec <plain description>
 ```
-crew spec https://github.com/org/repo/issues/123  # spec from an issue
-crew spec <plain description>                      # or from a description
-```
 
-Stages: spec, implement, review, open-pr (Gate 2, then the commit, push and draft PR). Terminal: a
-draft PR, and `crew open pr` moves the spec to `DONE`.
+1. **Spec.** `crew spec` drafts `SPEC.md` and stops. Your approval is Gate 1; it moves the spec to
+   `APPROVED` and freezes its `tests:` block.
+2. **Implement.** `crew implement` runs the builder over the tasks, runs verification, and hands
+   straight to `crew review`.
+3. **Review.** A blocking verdict goes to `crew review address`, whose fixes are reviewed again; a
+   passing one goes to `crew open pr`.
+4. **Ship.** `crew open pr` shows the title, body, base and target repository. Your approval is
+   Gate 2: it commits, merges the base once, pushes and opens a draft PR. It runs no tests;
+   verification ran in implement, and the PR's CI runs after.
 
-Gate 1 is recorded on approval: `crew-spec` stops until you approve, then runs
-`crew-tool.py task-transition --move approve --task-dir "$TASK_DIR"` to move the spec to `APPROVED`. Gate 2 is the push and PR
-creation in `crew-open-pr`, which shows the title, description, base, and target repository first.
-Autopilot chains between gates, never through them.
+Autopilot chains between gates, never through them. A task is `DONE` once its PR is open; the
+review cycle and the merge come after and do not change its state. The done move refuses an
+unchecked acceptance criterion and a review that does not cover `HEAD`. `--force` skips those checks
+and takes a note instead of a PR URL; it is your decision.
 
-A task is done once a PR for it is open; the review cycle and the merge come after and do not change
-its state. The done move (`crew-tool.py task-transition done`) adds the PR to the task's PR list (a task can hold several) and
-refuses an unchecked criterion and a review of a commit that does not cover `HEAD`; the review
-verdict and the branch the PR came from do not decide it. It reads the review from the task
-directory when `REVIEW.md` is there, and otherwise from the review directory the run recorded in the
-task's `run.json`; with no review, that check is skipped. `--force` skips those checks, accepts a
-free-text note instead of a PR URL, and is your decision. At session start, reconcile records the PR
-it finds for each IMPLEMENTING task's branch and lists the tasks ready to mark done.
+A spec's status is one of `DRAFTING`, `APPROVED`, `IMPLEMENTING`, `ON-HOLD` or `DONE`.
 
-A spec's status is one of `DRAFTING`, `APPROVED`, `IMPLEMENTING`, `ON-HOLD`, or `DONE`; the reader
-normalizes a legacy lowercase `done` to `DONE`.
+### respond
 
-### `respond`: answer review comments
+`crew resolve PR #456` reads every unresolved review thread on an open PR and proposes a verdict,
+an edit and a reply for each. After your approval it applies the edits, runs `crew review changes`
+on exactly the staged files, and only then commits, pushes, replies and resolves the threads.
+Findings stop the run for `crew review address`; the approved plan is kept, so the close resumes
+after it or in a new session. A `--no-review` answer skips the review for that run.
 
-`crew resolve PR #456` fetches every unresolved review thread on an open PR, evaluates each one,
-proposes edits and replies, and resolves threads after your approval, in one batch. Stages:
-address-pr, apply and check, `crew review changes` of exactly the approved, staged files, then the close
-(commit, push, reply). Findings stop the run for `crew review address`; the approved plan is kept with
-the PR's closes, so the same close resumes after it or in a new session. A `--no-review` answer skips
-the review for that run.
-
-Worktrees come from the tools: `crew implement` creates the implementation worktree and `crew resolve
-PR` the PR's (`task-worktree`); each run first prunes the worktrees whose remote branch is gone. A
-finished worktree is removed with `git worktree remove`.
+Worktrees come from the tools: `crew implement` creates the implementation worktree and
+`crew resolve PR` the PR's. Each run first prunes the worktrees whose remote branch is gone.
 
 ## The crew
 
-Orchestrators dispatch personas in parallel for multi-lens analysis; skills run inline for
-interactive pipeline steps. Every agent is a Markdown file you can read and edit.
+Every agent and skill is a Markdown file you can read and edit.
 
-**crew-spec** drafts a `SPEC.md` from a GitHub issue or a description. It sends the explorer
-research questions instead of the ticket so the spec describes the code as it is, asks up to three
-multiple-choice questions, drafts `WHEN … THEN` acceptance criteria, then runs a silent critique
-(scope and adversarial personas). Unresolved assumptions stay as `[NEEDS CLARIFICATION]` markers, and
-a spec with open markers cannot be approved. The drafting rules live in the portable `spec-writing`
-skill, which also works outside crew (default output `docs/specs/<slug>.md`). Personas:
-`specwriter-scope`, `specwriter-adversarial`, `specwriter-explorer`.
-
-**crew-builder** is the implementation worker. Launched by `crew implement`, which handles the branch
-(or opt-in worktree), spec selection, and pattern recall, it works through each task in order, runs
-per-task acceptance and spec-compliance checks, runs the spec's `tests` commands plus lint and
-type-check, and writes a `REPORT.md`. Specs with more than 8 tasks run in batches of up to 6, with a
-fresh worker per batch.
-
-**crew-review** reviews a branch diff, a PR, a `SPEC.md`, staged changes, or an idea. It dispatches
-reviewer personas in parallel and consolidates their findings into one numbered list, each labeled
-`[blocking]`, `[attention]`, `[needs more info]`, or `[nit]`; idea and spec reviews give a verdict
-(`proceed / revisit / blocked`) with `[blocking]` and `[concern]` findings. Every `[blocking]` and
-`[attention]` finding is verified against the repository before it is shown; pre-existing,
-linter-catchable, and previously rejected issues go to `DEFERRED.md`. Each review is persisted to
-the task's `REVIEW.md`. Personas: code quality (always), adversarial, architecture, product flow,
-prompt quality.
-
-**crew-pr-resolver** processes every unresolved review thread on a PR in one batch: it loads the
-project guidance for the touched paths once, challenges each thread against the code and the intent,
-scores it, and proposes edits and reply text; the main session applies only what you approve. Its
-verdicts are Apply, Adapt, Decide, Reject, Defer, Already Addressed, and Ask. It never touches
-resolved or outdated threads.
+- **crew-spec** (a skill) sends the explorer research questions, asks up to three multiple-choice
+  questions, drafts `WHEN … THEN` acceptance criteria, then runs the scope and adversarial critics.
+  A spec with an open `[NEEDS CLARIFICATION]` marker cannot be approved. The drafting rules are the
+  `spec-writing` skill, which also works outside crew.
+- **crew-builder** (a worker) implements the tasks in order, checks each against the spec, runs the
+  spec's tests, lint and type-check, and writes `REPORT.md`. A spec with more than 8 tasks runs in
+  batches of up to 6, with a fresh worker per batch.
+- **crew-review** (a skill) reviews a branch, a PR, a spec, staged changes or an idea. It dispatches
+  personas in parallel and merges their findings into one list labelled `[blocking]`, `[attention]`,
+  `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the
+  repository before it is shown, and each gets a recorded outcome. The personas: code quality
+  (always), adversarial, architecture, product flow, prompt quality.
+- **crew-pr-resolver** (a read-only worker) challenges each review thread against the code and
+  proposes Apply, Adapt, Decide, Reject, Defer, Already Addressed or Ask. The main session applies
+  only what you approve.
 
 ## File layout
 
-```
+```text
 el-capitan/
 ├── AGENTS.md, CLAUDE.md     # Guides for agents editing el-capitan itself
-├── README.md, docs/         # This documentation; README blocks are generated (crew-lint.py --write-readme)
-├── VERSION, CHANGELOG.md    # Owned by release-please (release-please-config.json)
-├── SECURITY.md, CONTRIBUTING.md
-├── rules/                   # Canonical rules (.mdc), linked into ~/.claude/el-capitan/
-├── agents/                  # Agent protocols: crew-*.md workers, reviewer-*.md and specwriter-*.md personas; references/
-├── skills/                  # Skill protocols: crew-<name>/SKILL.md, spec-writing/ (with the spec templates), prompt-authoring/ (~/.agent/skills)
-├── hooks/                   # Hook rules and contract.json, copied to ~/.agent/hooks (docs/hooks.md)
-├── .claude/
-│   ├── CLAUDE.md            # Claude Code project context
-│   ├── skills               # Link to ../skills, for a Claude Code session in this checkout
-│   └── settings.json        # This checkout's project settings: permissions, no hooks
-├── src/crew/                # Commands grouped by responsibility; tools.json, TOOLS.md, AGENTS.md: the catalog and its guide
+├── README.md, docs/         # This documentation; the README's tables are generated
+├── VERSION, CHANGELOG.md    # Owned by release-please
+├── rules/                   # Always-loaded rules (.mdc)
+├── agents/                  # Workers and personas; references/
+├── skills/                  # Skills: crew-<name>/SKILL.md, spec-writing/, prompt-authoring/
+├── hooks/                   # Hook rules and contract.json (docs/hooks.md)
+├── .claude/                 # Claude Code context and this checkout's settings (no hooks)
+├── src/crew/                # The tools; tools.json is the catalog, TOOLS.md its contracts
 ├── evals/                   # Hermetic test suites and the memory evaluation
 └── install.sh               # Installer and uninstaller
 ```
 
 ## State outside the repository
 
-```
+```text
 ~/.agent/
 ├── bin/                     # One link per catalog command
-├── install-manifest.json    # What install added to your settings files, read by --uninstall
-├── journal/                 # Legacy monthly journal files (import-only)
-├── memory/                  # Typed units, observations/, SQLite FTS5 index, .inbox/; .sessions/ holds hook telemetry
-├── archive/                 # tasks-<stamp>.tar.gz: DONE tasks `crew gc --apply` archived
-├── config.json              # Optional: {"gc": {"artifacts_days": 14, "archive_days": 90, "sessions_days": 30}, "doctor": {"tasks_mb": 500, "sessions_mb": 100}, "ls": {"repo": "here"}}
-└── tasks/<uuid>/            # Per-task state: SPEC.md, PROGRESS.md, REPORT.md, REVIEW.md, DEFERRED.md, HANDOFF.md
-    └── .task-id             # JSON: uuid, repo_remote_url, branch, slug, created_at
+├── install-manifest.json    # What install added to your settings files
+├── memory/                  # Typed units, the search index, .inbox/, session telemetry
+├── archive/                 # DONE tasks that crew gc --apply archived
+├── config.json              # Optional settings (docs/install.md)
+└── tasks/<uuid>/            # SPEC.md, PROGRESS.md, REPORT.md, REVIEW.md, DEFERRED.md, HANDOFF.md
+    └── .task-id             # uuid, repo_remote_url, branch, slug, created_at
 ```
 
-Task state is keyed by UUID and resolved through `.task-id` against the current `git remote +
-branch`, so several specs can coexist per branch. Nothing is deleted automatically: `crew gc` lists
-what the retention policy selects and `crew gc --apply` removes it. An older install may hold
-`~/.agent/telemetry/`, which logged raw shell commands; `crew-task.py gc --only telemetry --apply`
-removes only it.
+A task is found through `.task-id` against the current remote and branch, so several specs can
+share a branch. Nothing is deleted automatically: `crew gc` lists what the retention policy selects
+and `crew gc --apply` removes it.
 
 ## Context budget
 
-The always-loaded set (`personal.mdc`'s constraints and working style, the one-paragraph `crew`
-trigger, `agent-output.mdc`, `memory-capture.mdc`'s criteria, `AGENTS.md`, `.claude/CLAUDE.md`) is
-kept small on purpose; routing, the state machine and the engineering practices are skills.
-`uv run crew-lint.py --budget` prints its estimated tokens (chars / 4) per
-file and fails when the total exceeds `MAX_ALWAYS_RULE_TOKENS` in `lint_prompts.py`. For Claude Code,
-`typescript.mdc` and the `prompt-authoring` skill each get a one-line `Read ... before ...` pointer in
-the managed block of `~/.claude/CLAUDE.md`, so neither is charged to every request. Orchestrator
-agents and skill files load per command, and memory is retrieved on demand.
+The always-loaded set (`personal.mdc`, the `crew` trigger, `agent-output.mdc`, `memory-capture.mdc`,
+`AGENTS.md`, `.claude/CLAUDE.md`) stays small; routing, the state machine and the engineering
+practices are skills, loaded per command. `uv run crew-lint.py --budget` prints each file's estimated
+tokens and fails when the total passes `MAX_ALWAYS_RULE_TOKENS` (`lint_prompts.py`) or a prompt
+file passes 90% of its ceiling.
 
-Dispatched agents get repository guidance ranked for their kind and capped
-(`src/crew/core/task/task_guidance.py`). The prompt names every section the cap dropped, with its file.
-`scripts/dev/dispatch_stats.py dispatch-bytes <dir>` prints the bytes each prepared dispatch carries, and
-`cache-report --task-dir <task>` one review run's cache counts per persona (a dev script, not installed).
+A dispatched agent gets the repository guidance ranked for its kind and capped
+(`src/crew/core/task/task_guidance.py`); its prompt names every section the cap dropped.
 
-**Staggered dispatch: measured, not adopted.** Dispatching the first persona, waiting, and then the rest was
-measured on a Claude Code self review (2026-11-28): 92,719 shared package bytes, about 23k tokens. After a 30 s
-wait, the later personas' first calls read 2,893 tokens from cache: the tools and system prefix every agent type
-shares, and none of the package. Each persona is its own agent type, so its system prompt differs and the cache
-diverges before the package, and Cursor has one agent definition per persona as well. Reviews dispatch every
-persona in parallel. Sharing would need one agent type for every persona, with the package ahead of the
-lens-specific text: a different design.
+Staggered dispatch was measured, not adopted (2026-11-28): each persona is its own agent type, so
+the later personas' cache held only the shared system prefix (2,893 tokens), none of the 23k-token package.
 
 ## Harness differences
 
-The harnesses differ in ways that produce false conclusions when generalized from one; scope any "elevate the
-command" or "the write was blocked" advice to the harness that produced the failure.
+Advice such as "elevate the command" or "the write was blocked" holds only for the harness that
+produced it.
 
-- **Network.** Cursor sandboxes the shell against an allowlist without `api.github.com` (`github.com`,
-  `codeload.github.com` and `*.githubusercontent.com` are on it), so every `gh` call fails with
-  `Get "https://api.github.com/…": Forbidden`, and `gh auth status` reports an invalid keyring token. Both are the
-  network gap, not credentials: run `gh` with `required_permissions: ["full_network"]` from the start, never
-  suggest `gh auth refresh`, and fix it for good by adding `api.github.com` in `~/.cursor/sandbox-policies/`.
-  `curl -s -o /dev/null -w "%{http_code}" https://api.github.com` prints `000` when blocked. Claude Code does not
-  sandbox the shell.
-- **Workspace trust.** Claude Code ignores `permissions.allow` in `.claude/settings.json` until the workspace is
-  trusted (`projects["<path>"].hasTrustDialogAccepted` in `~/.claude.json`); untrusted, a `claude -p` run refuses
-  the calls that need approval. Cursor has no such gate.
-- **Write boundary.** Cursor's `Write` refuses paths outside the workspace, `/tmp` included; Claude Code writes
-  wherever the OS allows (`install.sh --sandbox` limits Bash).
-- **Shell aliases.** An `ls` aliased to `eza` prints a symlink as `path -> target`, so `$(ls … | head -1)` captures
-  the arrow; use `command ls`, or `printf '%s\n'` a known path, whenever output becomes a filename.
+- **Network.** Cursor's shell sandbox does not allow `api.github.com`, so every `gh` call fails with
+  `Forbidden` and `gh auth status` reports an invalid token. The cause is the network, not your
+  credentials: run `gh` with `required_permissions: ["full_network"]`, or add `api.github.com` in
+  `~/.cursor/sandbox-policies/`. Claude Code does not sandbox the shell.
+- **Workspace trust.** Claude Code ignores `permissions.allow` in `.claude/settings.json` until the
+  workspace is trusted; untrusted, a `claude -p` run refuses calls that need approval.
+- **Hook trust.** Codex runs a hook only after you trust it in the Codex CLI's `/hooks`
+  ([Install](install.md#codex-trust-the-hooks-once)).
+- **Write boundary.** Cursor's `Write` refuses paths outside the workspace, `/tmp` included.
+- **Shell aliases.** An `ls` aliased to `eza` prints a link as `path -> target`; use `command ls`
+  when output becomes a filename.
 
 ## Configuration
 
-`rules/personal.mdc` is installed as an always-loaded preferences file, read in every Cursor and
-Claude Code session. Edit it to set engineering philosophy, agent expectations, or any context that
-should always be in scope.
+`rules/personal.mdc` is loaded in every session. Edit it to set your engineering preferences and the
+context that should always be in scope.
 
 ### Optional: Sourcerer
 
-[Sourcerer](https://github.com/elastic/sourcerer) gives the explorer agents ranked code search and file
-reads over git repositories indexed in Elasticsearch (lexical bm25, not embeddings), as
-`mcp__sourcerer__*` tools. Install it with `uv tool install
-"git+https://github.com/elastic/sourcerer.git@v3.0.3"`. It is self-hosted: it needs Elasticsearch and
-Kibana v9.5.0+, a `.env` with `ELASTICSEARCH_URL`, `KIBANA_URL`, and `ELASTICSEARCH_API_KEY`, and a
-`sourcerer.yml` naming the sources to index; setup is in the
-[project's README](https://github.com/elastic/sourcerer#quickstart). Without it the explorer agents
-fall back to file reads and grep, and say so in their report. The index is lexical and holds
-snapshots of refs, so a review of a branch should pass `git_ref` and confirm that ref's `status` is
-`complete` through `sourcerer_refs_list`.
+[Sourcerer](https://github.com/elastic/sourcerer) gives the explorer personas ranked code search over
+repositories indexed in Elasticsearch. Install it with
+`uv tool install "git+https://github.com/elastic/sourcerer.git@v3.0.3"`. It is self-hosted: it needs
+Elasticsearch and Kibana 9.5.0+, and its
+[quickstart](https://github.com/elastic/sourcerer#quickstart) covers the setup. Without it the
+explorers use file reads and grep, and say so in their report.
 
 ## Extending el-capitan
 
-**A custom skill**: create `~/.cursor/skills/<name>/SKILL.md` with a `## Protocol` section and add a
-routing row to the `crew` skill (`skills/crew/SKILL.md`). **A custom agent**: create `~/.cursor/agents/<name>.md` with
-YAML frontmatter (`name`, and a `description` that names the trigger), then add a routing row.
-Regular files (not symlinks) under `~/.cursor/` are add-ons: `install.sh` never overwrites them, and
-the router matches a trigger to an add-on's `description`. To list your add-ons:
+- **A skill:** create `~/.cursor/skills/<name>/SKILL.md` and add a routing row to the `crew` skill
+  (`skills/crew/SKILL.md`).
+- **An agent:** create `~/.cursor/agents/<name>.md` with `name` and a `description` that names its
+  trigger, then add a routing row.
 
-```bash
-find ~/.cursor/agents ~/.cursor/skills -maxdepth 2 -name '*.md' ! -type l
-```
-
-The `crew` skill holds the one routing table. After changing a
-routing row, run `uv run crew-lint.py --write-readme` so the README command
-table follows; `crew-lint` fails while it is stale.
+Regular files (not links) under `~/.cursor/` are your add-ons: `install.sh` never overwrites them.
+After changing a routing row, run `uv run crew-lint.py --write-readme` so the README command table
+follows; `crew-lint` fails while it is stale.
