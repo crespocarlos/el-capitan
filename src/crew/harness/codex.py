@@ -11,6 +11,7 @@ from pathlib import Path
 from crew.harness import adapters, claude_code
 
 ID = "codex"
+CONFIG = ".codex/config.toml"  # under HOME: the MCP servers, `[mcp_servers.<name>]`
 
 
 def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
@@ -19,6 +20,17 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
 
 def encode(native: str, result: dict) -> tuple[str, str, int]:
     return claude_code.encode(native, result)
+
+
+def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, names: frozenset[str]) -> set[str]:
+    """The MCP servers ~/.codex/config.toml registers, el-capitan's own aside; none when it is unreadable."""
+    import tomllib
+
+    try:
+        tables = tomllib.loads((home / CONFIG).read_text(encoding="utf-8")).get("mcp_servers")
+    except (OSError, ValueError):
+        return set()
+    return (set(tables) if isinstance(tables, dict) else set()) - set(adapters.CREW_SERVERS)
 
 
 def agent_toml(agent: Path, sandbox: str) -> str:
@@ -43,7 +55,7 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     sandbox = adapters.manifest(ID)["sandbox"]
     hooks = json.dumps({"hooks": claude_code.hooks(checkout, ID)}, indent=2) + "\n"
     found = {".codex/rules/el-capitan.rules": ("file", prefix_rules()), ".codex/hooks.json": ("file", hooks)}
-    found[".codex/config.toml"] = ("servers", adapters.crew_servers(home))
+    found[CONFIG] = ("servers", adapters.crew_servers(home))
     for agent in adapters.agents(checkout):
         kind = adapters.access(agent)
         if kind in sandbox:

@@ -620,9 +620,11 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     assert text.splitlines()[0].endswith(f" specwriter-explorer {expect.read_text().strip()}") and f"crew-task: {task}" in text
     assert "Keep it small." in text and "3. Which tests cover the client?" in text and "Likely modules: src/client" in text
     (task / "SPEC.md").write_text("# Spec: add retry\n", encoding="utf-8")
+    (agent / "config.json").write_text(json.dumps({"mcp": {"docs": ["d1"]}}), encoding="utf-8")  # set after prepare
     critics = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "dispatch", "--json", env=env).stdout)["data"]["agents"]
     assert sorted(critics) == ["specwriter-adversarial", "specwriter-scope"]
     assert all("# Spec: add retry" in prompt and "## Critic contract" in prompt for prompt in critics.values())
+    assert all("## MCP servers" in prompt and "- docs: `d1`" in prompt for prompt in critics.values())
     pending = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]["pending"]
     assert len(pending) == 3 and all(line.endswith("no reply yet") for line in pending), pending
     from crew.core.task import task_prepare_spec

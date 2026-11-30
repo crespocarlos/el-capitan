@@ -24,9 +24,9 @@ of existing violations, as `.basedpyright/baseline.json` is for types: delete an
 clean, never add one for new code. Behavioral changes also need the suite for the area you
 touched — `uv run python evals/memory/run.py` for memory, `bash evals/test.sh evals/tools/test_<name>.py` for a
 single suite (a test takes `tmp`, its own temporary directory, from `evals/conftest.py`). Suites that
-create temporary git repositories fail inside the Cursor sandbox with `Operation not permitted`
-(`test_harness_parity.py`, `evals/memory/run.py`). Run those with full permissions, and check exit codes
-directly rather than piping to `tail`, which hides them.
+create temporary git repositories (`test_harness_parity.py`, `evals/memory/run.py`) fail in the Cursor
+sandbox with `Operation not permitted`: run them with full permissions, and check exit codes directly,
+not through `tail`.
 
 ## Hooks
 
@@ -39,8 +39,8 @@ exit `0`; the harness's adapter (`src/crew/harness/`) encodes the answer.
 - **One guard per event, a function per rule.** A new shell rule is a `rule_<name>` function in
   `guard/shell.sh`, called through `rule` (its own subshell, off switch and failure handling); a file
   rule is a verdict in `lib/spec_guard.py`. A rule that a harness's deny rules hold goes in `DEMOTED`.
-- **Register a new hook in both configs.** `crew-lint.py` fails an unregistered hook, and a file that
-  is never registered is a guard that silently stopped guarding.
+- **Register a new hook in both configs.** `crew-lint.py` fails an unregistered hook: an unregistered
+  file guards nothing.
 - **Pin both directions in the case tables.** `evals/tools/hook_cases.py` is the verdict contract;
   a new rule adds its allow and deny cases there, and a new hook file is classified in it.
 
@@ -61,7 +61,7 @@ disk and carry no entry. The fields, naming and the steps to add a command: `TOO
 ## Features that live inside existing commands
 
 A feature that fits an existing command is a subcommand or a flag plus modules, never a new top-level
-command (a command costs always-on router budget). What the hardening work added this way:
+command (a command costs always-on router budget). Added this way:
 
 - `crew-verify.py` (`task_verify*.py`): the base branch's CI, run by the mirror of its `run:` steps
   (else the `AGENTS.md` `gates` block), as TOOLS.md "Gates and cost" describes. A target repo's optional `gates.json` only adds
@@ -80,21 +80,19 @@ command (a command costs always-on router budget). What the hardening work added
   and `--report [--since 30d] [--write-readme DIR]` (`ls_report.py`), all over `ls_data.py`, the gathering a future TUI
   imports too; `crew-tool.py task-log --metric` validates `stage_start`, `stage_end` and `tokens_reported`
   (`task_progress.py`).
-- `crew-doctor.py` (`doctor_checks.py`) is a command of its own because install health fits no
-  existing command.
+- `crew-doctor.py` (`doctor_checks.py`): install health; `--mcp` (owner only) writes the MCP role map.
 - `crew-review-findings.py capture` and `crew-tool.py review-finish` with its `normalize_findings` (`review_render.py`,
   `review_consolidate.py`,
   `review_findings.py`); `crew-tool.py review-dispatch` records skips and optional slices
   (`assemble_inputs.py` decides, `assemble_build.py` slices and writes).
-- New prose for these stages lives in `references/` files linked in one line (`stage-rules.md`,
-  `worker-dispatch.md`), so the main prompt files stay under `MAX_PROMPT_FILE_BYTES`.
-- CI (`validate.yml`) runs `bash evals/test.sh -n auto` on ubuntu and macOS.
+- Prose for these stages lives in linked `references/` files (`stage-rules.md`, `worker-dispatch.md`),
+  keeping prompt files under `MAX_PROMPT_FILE_BYTES`.
 
 ## Settings a repository declares in its AGENTS.md
 
 el-capitan is project-agnostic, so nothing about a target repo is guessed from its job names or
-branch names: the repo opts in with a plain line in the `AGENTS.md` at its root (`worktree` is read
-by `lib.files.agents_setting`; a line inside a fenced code block is not a setting). Every setting is
+branch names: the repo opts in with a line in its root `AGENTS.md` (`worktree` and `mcp`
+are read by `lib.files.agents_setting`; a line inside a fenced code block is not a setting). Every setting is
 optional and the absence of each has one default.
 
 | Setting | Format | Default when absent |
@@ -103,6 +101,7 @@ optional and the absence of each has one default.
 | `landing_bases` | `landing_bases: ^\d+\.\d+$ ^\d+\.x$` (space separated), or a fenced `landing_bases` block, one pattern per line | the default branch is the only normal base |
 | `worktree` | `worktree: true` | the worker branches off the default branch in the current checkout |
 | `e2e` | `e2e: npm run e2e` (the script `crew-e2e` runs) | no e2e run; job names are never guessed |
+| `mcp` | `mcp: docs=a,b code_search=c`: every role's servers, from the home role map (`mcp_roles.py`); a role left out has none | the home role map |
 
 - `landing_bases` patterns are regular expressions that must match the WHOLE branch name (`9.x`
   matches `^\d+\.x$`, `feat/9.x-fix` does not). A merged PR into a matching base is `landed: yes
@@ -276,12 +275,12 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   agent's frontmatter carries no harness comments. Do not set `model:`.
 - **Explorer budget** — `specwriter-explorer.md` declares 12 tool calls (the protocol and lookups reads
   included) and `maxTurns: 13` (one more for the report); update both when you add a discovery step.
-- **A dispatched agent has an allowlist; the docs and code-search servers come from the config.** A
+- **A dispatched agent has an allowlist; the docs and code-search servers come from the role map.** A
   deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later, so
   each dispatched agent's `tools:` line names exactly its class's native tools and ends with the YAML
   comment `  # {{mcp_servers}}`, so the source line is valid by itself. Install replaces the comment
-  with one `, mcp__<server>__*` per server named in `mcp.docs` and `mcp.code_search` of
-  `~/.agent/config.json` (removes it when none is), writing the agent into each harness's agents folder
+  with one `, mcp__<server>__*` per server the home role map (`mcp` of `~/.agent/config.json`,
+  written by `crew-doctor.py --mcp`) gives a role (removes it when none is), writing the agent into each harness's agents folder
   as a regular file instead of a link, recorded in the install manifest (`rendered_agents`) and removed by
   uninstall; the SessionStart hook `agents-refresh.sh` rewrites a copy gone stale, and `crew doctor`
   fails one still stale. The classes are `AGENT_CLASSES` in `lint_prompts.py`, and `crew-lint`'s
