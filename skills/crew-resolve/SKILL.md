@@ -3,7 +3,7 @@ name: crew-resolve
 description: "Only when the message starts with 'crew resolve PR <#X or URL>': resolve a PR's unresolved review comments: a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
 ---
 
-**Workflow**: respond | **Stage**: address-pr → commit → push → reply
+**Workflow**: respond | **Stage**: address-pr → review → commit → push → reply
 
 # Resolve PR comments
 
@@ -16,7 +16,9 @@ Read the PR's head branch with `crew_pr_read(kind="view", repo=OWNER/REPO, pr=N,
 fields="headRefName")`; `crew_task_worktree(root, branch=<headRefName>)` returns the PR worktree,
 reusing or creating it. `crew_review_rounds(root=<the worktree>, repo, pr)` returns `owner`, the
 close's own ownership check. If false, the PR is someone else's: stop after the plan, with no edits or
-close, and say the replies are the PR author's to post. Launch
+close, and say the replies are the PR author's to post. A returned `plan` is already approved: it is
+this run's answer, so go to Step 3's close (unless the owner asked to plan again: discard it as option
+4 does). Otherwise launch
 `crew-pr-resolver` as a background subagent, as the `crew-dispatch` skill says, with the worktree
 path, `OWNER/REPO` and the PR number in the prompt. Wait for its completion notice.
 
@@ -27,10 +29,10 @@ Its final message is the plan: show it unchanged. A reply without the plan table
 question:
 
 **"Apply the plan? (1) apply the edits, push, and reply to every thread / (2) apply the edits only /
-(3) choose: name the edit and thread numbers / (4) defer: post nothing. Add `+ journal` to store the
-journal draft."**
+(3) choose: name the edit and thread numbers / (4) defer: post nothing. Add `--no-review` to push the
+edits with no review, `+ journal` to store the journal draft."**
 
-Option 4 changes and posts nothing. Option 1 is the only blanket authorization of the push. Option 2
+Option 4 changes and posts nothing, and discards a kept plan (`discard_plan=true`). Option 1 is the only blanket authorization of the push. Option 2
 applies and verifies the edits, posts
 nothing, and the handoff names the commit, push and replies as still owed. Under option 3 the chosen
 edits are pushed before any chosen reply posts, and a chosen thread tied to an unchosen edit gets no
@@ -43,11 +45,11 @@ edit was not chosen owes no reply and is removed.
 
 ## Step 3: Act on the answer
 
-Only after the user responds: follow [acting on threads](references/acting-on-threads.md) for the
+Only after the user responds, or with a kept plan: follow [acting on threads](references/acting-on-threads.md) for the
 edit, verify, commit, push, reply, resolve and journal mechanics, acting on the plan's `crew-reply`
 block. The close pushes the commit before any reply or resolution; with no edits it posts replies
 only. Every reply follows the `voice` skill. An `Ask` or `Decide` thread gets the
 reply alone and stays open, never resolved. An unsettled thread's named probe runs here, with the
 user's approval, as the `crew-probing` skill says.
 
-> Next: <the `next` of `crew_review_close`; when every thread was deferred and no close ran, of `crew_next_step(root=PR_TREE, stage="resolve")`; after an error, no trailer>
+> Next: <the `next` of `crew_review_close`; when every thread was deferred and no close ran, of `crew_next_step(root=PR_TREE, stage="resolve")`; after a refusal with step `review` (a hold, not an error), its `hint`; after any other error, no trailer>

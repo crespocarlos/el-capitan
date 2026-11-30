@@ -19,32 +19,44 @@ want an autocomplete-style assistant, this is the wrong tool.
 flowchart TB
     subgraph build["build"]
         direction LR
-        issue["create-issue"] -.->|"crew spec"| spec["specwriter"]
-        spec -->|"Gate 1: approve"| impl["builder"]
-        impl -->|"auto"| review["review"]
-        review -->|"auto"| bcommit["commit"]
-        bcommit -->|"Gate 2: approve"| openpr["open-pr"]
-        openpr --> done(["PR opened"])
+        issue["create-issue"] -.->|"build.issue.filed"| spec["specwriter"]
+        spec -->|"Gate 1"| impl["builder + verify"]
+        impl -->|"build.implement.all_passed"| review["review"]
+        review -->|"build.review.block"| address["address"]
+        address -->|"build.address.self"| review
+        review -->|"build.review.pass"| openpr
+        subgraph openpr["open-pr (ship)"]
+            direction LR
+            describe["title, body, base"] -->|"Gate 2"| ship["commit, push, draft PR"]
+        end
+        ship -->|"build.open-pr.opened"| done(["PR opened"])
     end
 
-    subgraph respond["respond"]
+    subgraph respond["respond: crew resolve PR"]
         direction LR
-        resolver["pr-resolver"] --> rcommit["commit"]
-        rcommit --> rpush(["pushed"])
-        rpush --> rreply["reply + resolve"]
+        resolver["pr-resolver plan"] -->|"approval gate"| apply["apply + check, staged"]
+        apply -->|"respond.close.unreviewed"| rreview["review changes"]
+        rreview -->|"respond.changes.block"| raddress["address"]
+        raddress -->|"respond.address.any"| close
+        raddress -->|"respond.address.any"| rreview
+        rreview -->|"respond.changes.pass"| close["close: commit, push, reply + resolve"]
+        close -->|"respond.push.pushed"| replied(["threads answered"])
     end
 
     memory[("memory")]
-    spec -.->|"recall"| memory
-    review -.->|"recall"| memory
-    resolver -.->|"recall"| memory
-    done -.->|"crew resolve PR"| resolver
-    reviewer["reviewer"] -.->|"standalone"| impl
-    reviewer -.->|"recall"| memory
+    spec -.-|"recall"| memory
+    review -.-|"recall"| memory
+    resolver -.-|"recall"| memory
+    reviewer["reviewer, standalone"] -.-|"recall"| memory
 ```
 
-Two workflows, and two explicit gates in `build`. Drive each step yourself (`crew implement`, `crew
-review`, `crew commit`, `crew open pr`) or let the pipeline guide you.
+Two workflows, and two explicit gates in `build`. Each arrow names its gate or its rule key in
+`src/crew/core/task/next-steps.json`, the table every `next:` line prints from; `crew-lint` fails an
+arrow that names neither. `build` ends at the draft PR: `crew open pr` is fire and forget, and
+`respond` is a separate lane you enter with `crew resolve PR`. Once the builder and verify pass,
+`crew implement` always hands straight to `crew review`, which stops at its verdict: `crew review
+address`, or `crew open pr` and its Gate 2. An address round's fix goes back to review; in
+`respond`, a fix made in address is reviewed again before the close pushes it.
 
 | Layer | File | Job |
 |---|---|---|
@@ -64,8 +76,8 @@ crew spec https://github.com/org/repo/issues/123  # spec from an issue
 crew spec <plain description>                      # or from a description
 ```
 
-Stages: spec, implement, review, commit, open-pr. Terminal: a draft PR, and `crew open pr` moves the
-spec to `DONE`.
+Stages: spec, implement, review, open-pr (Gate 2, then the commit, push and draft PR). Terminal: a
+draft PR, and `crew open pr` moves the spec to `DONE`.
 
 Gate 1 is recorded on approval: `crew-spec` stops until you approve, then runs
 `crew-tool.py task-transition --move approve --task-dir "$TASK_DIR"` to move the spec to `APPROVED`. Gate 2 is the push and PR
@@ -88,7 +100,10 @@ normalizes a legacy lowercase `done` to `DONE`.
 
 `crew resolve PR #456` fetches every unresolved review thread on an open PR, evaluates each one,
 proposes edits and replies, and resolves threads after your approval, in one batch. Stages:
-address-pr, commit, push, reply.
+address-pr, apply and check, `crew review changes` of exactly the approved, staged files, then the close
+(commit, push, reply). Findings stop the run for `crew review address`; the approved plan is kept with
+the PR's closes, so the same close resumes after it or in a new session. A `--no-review` answer skips
+the review for that run.
 
 Worktrees come from the tools: `crew implement` creates the implementation worktree and `crew resolve
 PR` the PR's (`task-worktree`); each run first prunes the worktrees whose remote branch is gone. A

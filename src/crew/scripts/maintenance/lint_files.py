@@ -74,6 +74,7 @@ RULES: dict[str, tuple[str, str]] = {
     "handoff-trailer-not-last": ("references", "the trailer is the last non-empty line"),
     "handoff-stray-next": ("references", "no `Next:` outside the trailer"),
     "next-step-gap": ("references", "every stage key a tool emits has a rule in next-steps.json"),
+    "diagram-label": ("references", "every architecture-diagram arrow names a next-steps.json rule key or a gate"),
     # lint_writing: transitions, edits, hooks, local state
     "progress-not-a-transition": ("writing", "a PROGRESS write is a declared transition"),
     "shell-file-edit": ("writing", "prompts edit files with the edit tool, not shell"),

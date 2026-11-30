@@ -23,6 +23,11 @@ WORKFLOWS = ("build", "respond")
 # has phases left open (a program), and whether the addressed review recorded a fix.
 FACTS = ("status", "pr_open", "verdict", "no_task", "phases_open", "fixed")
 OUTCOMES = ("command", "human", "decide", "none")
+# A rule's `chain: true` runs its command at once, with no stop: never a command behind a gate (Gate 2 is in it).
+GATED = ("crew open pr",)
+# The gates (glossary): the two build approvals and crew-resolve's one approval; a diagram arrow names one or a rule key.
+GATES = ("Gate 1", "Gate 2", "approval gate")
+TAKES_SUBJECT = ("crew spec", "crew resolve PR")  # the commands a caller's `subject` (an issue, a PR) is the argument of
 # The review stage per mode: a code review's key carries the verdict it derived, the other modes' rules guard on facts.
 STAGE_BY_MODE = {"self": "review", "changes": "review", "pr": "review.pr", "spec": "review.spec", "idea": "review.idea"}
 
@@ -110,12 +115,15 @@ def check_key(key: str) -> None:
 
 
 def check_rule(key: str, rule: object) -> None:
-    """A rule is an object with a `why`, one outcome, and a `when` testing only `FACTS`."""
+    """A rule is an object with a `why`, one outcome, a `when` testing only `FACTS`, and `chain` only on a command no
+    gate holds."""
     if not isinstance(rule, dict) or not rule.get("why"):
         raise ValueError(f"{key}: a rule needs a `why`")
     outcomes = [name for name in OUTCOMES if rule.get(name)]
     if len(outcomes) != 1:
         raise ValueError(f"{key}: a rule names {outcomes or 'no outcome'}; keep one of {', '.join(OUTCOMES)}")
+    if rule.get("chain") and (not rule.get("command") or rule["command"] in GATED):
+        raise ValueError(f"{key}: `chain` runs a command with no stop; it never names a gated one or another outcome")
     when = rule.get("when", {})
     if not isinstance(when, dict) or set(when) - set(FACTS):
         raise ValueError(f"{key}: `when` tests only {', '.join(FACTS)}; got {when}")
@@ -163,7 +171,8 @@ def sentence(rule: dict, subject: str = "") -> str:
     """The text a reply prints for this rule: a command (`subject` its argument), a person's action, a decision, or
     that nothing follows."""
     if rule.get("command"):
-        return f"run `{' '.join(filter(None, (rule['command'], subject)))}` to continue"
+        argument = subject if rule["command"] in TAKES_SUBJECT else ""
+        return f"run `{' '.join(filter(None, (rule['command'], argument)))}` to continue"
     if rule.get("human"):
         return str(rule["human"])
     if rule.get("decide"):

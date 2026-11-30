@@ -18,7 +18,7 @@ import pytest
 from cli_runner import run as cli
 from task_fixture import record_status, spec_doc
 
-from crew.core.review import review_records
+from crew.core.review import review_records, review_workspace
 from crew.core.review.review_models import to_finding
 from crew.core.task import task_progress, task_ship
 from crew.core.task.task_ship_checks import MAX_BYTES
@@ -408,7 +408,75 @@ def test_resolve_close_refuses_staged_files_other_than_the_approved_paths(tmp: P
     _, tree, env = world(tmp, "true")
     result = close(tmp, env, tree, ANSWERED, "--threads-only", "--paths", *paths)
     assert result.returncode == 1 and refusal in result.stdout and "run `crew resolve PR` again" in result.stdout, result
-    assert git(tree, "rev-parse", "HEAD", env=env) == git(tree, "rev-parse", "origin/main", env=env) and not any(post in calls(tmp) for post in POSTS)
+    assert unpushed(tmp, tree, env)
+
+
+def unpushed(tmp: Path, tree: Path, env: dict) -> bool:
+    """Nothing was committed or posted: HEAD is the base, and no reply, resolve or summary reached gh."""
+    return git(tree, "rev-parse", "HEAD", env=env) == git(tree, "rev-parse", "origin/main", env=env) and not any(post in calls(tmp) for post in POSTS)
+
+
+RESOLVE = ("--threads-only", "--run", "resolve acme/widgets#7@x", "--paths", "a.txt", "new.txt")
+PLAN = Path(".agent") / "reviews" / "widgets" / "resolve-7.json"
+
+
+def changes_review(tmp: Path, tree: Path, name: str, verdict: str, decided: dict[str, tuple[str, str] | None]) -> Path:
+    """A finished `crew review changes` of the worktree's current a.txt and new.txt bytes."""
+    review = crew_review(tmp, name, "changes", str(tree.resolve()), decided)
+    (review / "REVIEW.md").write_text(f"## Review: changes\n\nVerdict: {verdict}\n", encoding="utf-8")
+    review_workspace.write(review, review_workspace.manifest(tree.resolve(), ["a.txt", "new.txt"]))
+    return review
+
+
+@pytest.mark.parametrize("verdict", ["PASS", "WARN", "--no-review", "resumed --no-review"])
+def test_resolve_pushes_its_edits_only_after_their_review_and_resumes_the_kept_plan(tmp: Path, verdict: str) -> None:
+    """crew resolve PR: the close keeps the plan and commits nothing until a `crew review changes` of the staged bytes
+    passes, or has every finding decided; an address round's fix changes the bytes, so it is reviewed again. The resumed
+    close, given no replies, posts the plan's; a `--no-review` answer, given first or on a resume, closes at once."""
+    _, tree, env = world(tmp, "true")
+    if verdict == "--no-review":
+        assert close(tmp, env, tree, ANSWERED, *RESOLVE, verdict).returncode == 0
+    else:
+        held = close(tmp, env, tree, ANSWERED, *RESOLVE)
+        assert held.returncode == 1 and "run `crew review changes` to continue" in held.stdout and unpushed(tmp, tree, env), held
+        if verdict in ("PASS", "WARN"):
+            review = changes_review(tmp, tree, "99990101000000000000", verdict, {"Open one": None})
+        if verdict == "WARN":
+            stopped = close(tmp, env, tree, {}, "--threads-only")
+            assert stopped.returncode == 1 and "run `crew review address` to continue" in stopped.stdout and unpushed(tmp, tree, env), stopped
+            crew_review(tmp, review.name, "changes", str(tree.resolve()), {"Open one": ("fixed", "applied")})
+            (tree / "a.txt").write_text("two, fixed\n", encoding="utf-8")
+            unseen = close(tmp, env, tree, {}, "--threads-only")
+            assert unseen.returncode == 1 and "run `crew review changes` to continue" in unseen.stdout and unpushed(tmp, tree, env), unseen
+            changes_review(tmp, tree, "99990101000000000001", "PASS", {})
+        resumed = ("--no-review",) if verdict.startswith("resumed") else ()
+        assert close(tmp, env, tree, {}, "--threads-only", *resumed).returncode == 0
+    sha = git(tree, "rev-parse", "--short", "origin/feat/x", env=env)
+    assert f"comments/9/replies -f body=Fixed in {sha}: one call." in calls(tmp) and "pr comment" not in calls(tmp), calls(tmp)
+    assert not (tmp / PLAN).exists(), "a finished close drops the kept plan"
+
+
+@pytest.mark.parametrize(("case", "refusal"), [
+    ("corrupt", "is not a kept resolve plan"), ("old version", "schema_version 0 is not 1"),
+    ("another worktree", "keeps a plan for /elsewhere"), ("head moved", "HEAD moved since"), ("discard", ""),
+])
+def test_a_kept_plan_resumes_only_where_and_while_it_was_kept(tmp: Path, case: str, refusal: str) -> None:
+    """A resume reads a valid plan of this worktree at the HEAD it was kept at, or refuses naming why; review-rounds
+    offers only that plan, and a defer answer discards it with nothing posted."""
+    _, tree, env = world(tmp, "true")
+    assert close(tmp, env, tree, ANSWERED, *RESOLVE).returncode == 1
+    plan = json.loads((tmp / PLAN).read_text(encoding="utf-8"))
+    edits = {"corrupt": "{", "old version": json.dumps({**plan, "schema_version": 0}), "another worktree": json.dumps({**plan, "worktree": "/elsewhere"})}
+    if case in edits:
+        (tmp / PLAN).write_text(edits[case], encoding="utf-8")
+    if case == "head moved":
+        git(tree, "commit", "-q", "--allow-empty", "-m", "by hand", env=env)
+    if case in ("head moved", "discard"):
+        rounds = json.loads(cli(TOOL, "review-rounds", "--root", str(tree), "--repo", "acme/widgets", "--pr", "7", "--json", env=env, cwd=ROOT).stdout)
+        assert (rounds["data"]["plan"] or {}).get("replies") == (None if case == "head moved" else ANSWERED), rounds
+    resumed = close(tmp, env, tree, {}, "--threads-only", *(("--discard-plan",) if case == "discard" else ()))
+    assert (resumed.returncode == 0) == (not refusal) and refusal in resumed.stdout and not any(post in calls(tmp) for post in POSTS), resumed
+    assert (tmp / PLAN).exists() == (case != "discard")
 
 
 @pytest.mark.parametrize(("corrupt", "refusal"), [(False, "run `crew review PR` first"), (True, "run `crew review` again")])
