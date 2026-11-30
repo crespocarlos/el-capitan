@@ -169,7 +169,11 @@ agent counts when its latest `agent_end` falls inside it. Cursor sessions (`curs
   same halves.
 - `validation`: one sentence on what a `verified: true` check read and concluded.
 - `excerpt`: the 2-3 lines read, on a `blocking` or `attention` finding whose evidence is `path:line@sha`, so the
-  record can be re-read once network access is gone.
+  record can be re-read once network access is gone. When prepare fetched a PR head (`head/files`), `review-finish`
+  and an anchor's remap take them from it, and a head lacking that file or line keeps none; with no head fetched, the
+  `excerpt` the reply's finding carries is kept, in a self or changes review only when every non-blank line of it is
+  a whole line of that file within 3 lines of the cited one at that sha (`git show <sha>:<path>`; kept unchecked when
+  git cannot run).
 
 A reply's `crew-reply` block is refused only for its own shape; a finding these rules refuse (an empty `evidence` or
 `validation` included) stays in it. `review-finish` sets a finding `dropped` only on a probe's refutation (reason

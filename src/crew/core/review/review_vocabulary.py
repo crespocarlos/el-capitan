@@ -148,8 +148,11 @@ MAX_FINDINGS = 12
 MAX_NITS = 4
 EMITTED = {Disposition.PATCH, Disposition.DECIDE}
 DISPOSITIONS = set(Disposition)
-# The `path:line[@sha]` evidence starts with: alone, or before a range, a parenthetical or a `;`-separated list.
-EVIDENCE_LOCATION = re.compile(r"^([^:\s;]+?:\d+(?:@[0-9a-f]{7,40})?)(?=$|[\s;,(-])")  # a path may hold `(`: `app/(auth)/page.tsx:12`
+# The `path:line[-end][@sha]` evidence starts with: alone, or before a parenthetical or a `;`-separated list; groups
+# `path`, `line` and `sha` name its parts.
+EVIDENCE_LOCATION = re.compile(  # a path may hold `(`: `app/(auth)/page.tsx:12`
+    r"^((?P<path>[^:\s;]+?):(?P<line>\d+)(?:-\d+)?(?:@(?P<sha>[0-9a-fA-F]{7,40}))?)(?=$|[\s;,(-])"
+)
 OVER_CAP = "past the review's cap"  # the reason a cut finding carries: listed in the report, never hidden
 SELECT_RULES = {
     "prompt-quality": re.compile(r"(^|/)(agents|skills|evals)/|\.mdc$|(^|/)prompts/[^/]+\.md$"),  # prompts/: code templates
