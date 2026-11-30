@@ -10,6 +10,7 @@ PATH.
 """
 from __future__ import annotations
 
+import fcntl
 import importlib.util
 import json
 import os
@@ -287,19 +288,28 @@ def test_settings_merge_auto_memory(tmp: Path, case: str, before: dict, flag: bo
 
 @pytest.fixture(scope="module")
 def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """One HOME install.sh installed into, with a second config dir `~/.claude-work`; each doctor case copies it."""
-    home = tmp_path_factory.mktemp("installed") / "home"
-    home.mkdir()
-    env = {**{k: v for k, v in os.environ.items() if not k.startswith("CREW_")}, "HOME": str(home),
-           "CLAUDE_CONFIG_DIR": str(home / ".claude-work")}
-    done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
-    assert done.returncode == 0, done.stderr[-400:]
+    """One HOME install.sh installed into, with a second config dir `~/.claude-work`; each doctor case copies it, and
+    every xdist worker of the run shares it (the first to take the lock installs), so install.sh runs once per run."""
+    base = tmp_path_factory.getbasetemp()
+    shared = base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base  # the run's directory, above each worker's
+    home = shared / "installed" / "home"
+    with (shared / "installed.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not (home.parent / "done").exists():
+            shutil.rmtree(home.parent, ignore_errors=True)
+            home.mkdir(parents=True)
+            env = {**{k: v for k, v in os.environ.items() if not k.startswith("CREW_")}, "HOME": str(home),
+                   "CLAUDE_CONFIG_DIR": str(home / ".claude-work")}
+            done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
+            assert done.returncode == 0, done.stderr[-400:]
+            (home.parent / "done").touch()
     return home
 
 
 def copy_install(installed: Path, home: Path) -> None:
-    """A copy of the install whose manifest and links name the copy's directories, not the original's."""
-    shutil.copytree(installed, home, symlinks=True)
+    """A copy of the install whose manifest and links name the copy's directories, not the original's. The venv, which
+    no case damages and whose launchers name the original's interpreter anyway, is linked rather than copied."""
+    shutil.copytree(installed, home, symlinks=True, ignore=lambda top, _: ["venv"] if Path(top) == installed / ".agent" else [])
     links = [Path(top) / name for top, dirs, files in os.walk(home) for name in dirs + files
              if (Path(top) / name).is_symlink()]
     for link in links:
@@ -307,6 +317,7 @@ def copy_install(installed: Path, home: Path) -> None:
         if target.startswith(str(installed) + os.sep):
             link.unlink()
             link.symlink_to(str(home) + target[len(str(installed)):])
+    (home / ".agent" / "venv").symlink_to(installed / ".agent" / "venv")
     for name in (".agent/install-manifest.json", ".claude.json", ".cursor/mcp.json", ".codex/config.toml"):  # MCP servers name the launcher
         path = home / name
         path.write_text(path.read_text(encoding="utf-8").replace(str(installed), str(home)), encoding="utf-8")

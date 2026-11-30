@@ -2,7 +2,10 @@
 """Every adapter gives every harness-free hook rule the same verdicts, and renders what its manifest declares.
 
 Hook cases: each shell row of `hook_cases.py` is sent as each adapter's `pre_shell` fixture
-(`evals/fixtures/harness/<id>/`), each file row as its `pre_write` fixture, through `crew-hook.py <id> <event>`. A
+(`evals/fixtures/harness/<id>/`), each file row as its `pre_write` fixture, through crew-hook's normalize, dispatch and
+encode in this process, each rule script a real `bash` run in the row's environment and cwd. The rules read no harness
+but in their log line, so the adapters whose events agree on everything else share one run, each encoding its answer;
+the launcher itself (stdin, internal errors) runs as `crew-hook.py <id> <event>` in the tests below the cases. A
 deny names its off switches and the row's rule; a demoted rule (`DEMOTED`) denies only where the adapter's manifest
 declares no deny rule that holds (the cursor fallback), so its row expects an allow elsewhere. An allow fails on any
 output beyond the harness's empty answer. `gitleaks` is a stub on PATH that finds the AKIA key. The claude-code rows
@@ -24,7 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -32,7 +35,7 @@ import pytest
 from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, SECRET, SILENT, STATUS_SPEC
 from task_fixture import record_status
 
-from crew.harness import adapters, claude_code, codex, cursor, harness_install
+from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / ".claude" / "hooks"
@@ -104,14 +107,14 @@ def stage(repo: Path, name: str, text: str) -> None:
 
 
 def fixture(home: Path) -> dict[str, Path]:
-    names = ("clean", "locked", "stale", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt")
-    trees = {name: repository(home / name, {}) for name in names}
+    names = ("clean", "locked", "stale", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt", "ctrlleak")
+    base = repository(home / "base-repo", {})  # every tree with only the base commit is a copy of one repository
+    trees = {name: Path(shutil.copytree(base, home / name, symlinks=True)) for name in names}
     trees["source"] = repository(home / "source", {"tracked.txt": "one\n", "src/pull/handler.ts": "x\n"})
     trees["source-sub"] = trees["source"] / "src" / "pull"
     big = "".join(f"{n}\n" for n in range(40000))
     stage(trees["large"], "big.txt", big)
     (trees["addable"] / "notes.txt").write_text("plain notes\n", encoding="utf-8")
-    trees["ctrlleak"] = repository(home / "ctrlleak", {})
     (trees["ctrlleak"] / "\x1f").mkdir()
     stage(trees["ctrlleak"], "\x1f/leak.txt", SECRET + "\n")
     trees["pushleak"] = repository(home / "pushleak", {"leak.txt": SECRET + "\n"})
@@ -164,9 +167,44 @@ def hook(harness: str, native: str, payload: dict, env: dict, cwd: Path) -> subp
                           text=True, env=env, cwd=str(cwd), timeout=120)
 
 
-def run_row(row: dict, env: dict) -> str:
+def rule_runner(env: dict, cwd: Path) -> crew_hook.Runner:
+    """crew-hook's rule runner for one row in process: each rule script runs in the row's environment and, when the
+    event names no directory, in the row's cwd, as under the launcher started there."""
+
+    def run(*args: object, **kwargs: object) -> subprocess.CompletedProcess:
+        kwargs["cwd"] = kwargs.get("cwd") or str(cwd)
+        return subprocess.run(*args, env=env, **kwargs)  # pyright: ignore[reportCallIssue, reportArgumentType]
+
+    return run
+
+
+def harness_free(event: dict | None, cwd: Path) -> str:
+    """The event as the rules read it: everything but the harness and its native event name, which they only log, and
+    with no cwd the directory crew-hook runs in."""
+    if event is None:
+        return "null"
+    return json.dumps({**{key: value for key, value in event.items() if key not in ("harness", "native")}, "cwd": event["cwd"] or str(cwd)},
+                      sort_keys=True)
+
+
+def dispatched(event: dict | None, env: dict, cwd: Path) -> tuple[dict, list[str]]:
+    """crew-hook's dispatch of the contract's rules for a normalised event, in process, and its stderr lines; each rule
+    script is a real `bash` run in `env` and, when the event names no directory, in `cwd`."""
+    errors: list[str] = []
+    hooks = Path(env["HOME"]) / ".agent" / "hooks"
+    return (crew_hook.dispatch(event, hooks, errors, rule_runner(env, cwd)) if event is not None else {}), errors
+
+
+def encoded(harness: str, native: str, answer: tuple[dict, list[str]]) -> subprocess.CompletedProcess:
+    """What crew-hook's launcher writes for the dispatched answer, in the harness's shape (`crew_hook.answer`)."""
+    result, errors = answer
+    stdout, stderr, code = crew_hook.answer(harness, native, result, errors)
+    return subprocess.CompletedProcess([harness, native], code, stdout, stderr)
+
+
+def run_row(row: dict, env: dict, call: Callable[..., subprocess.CompletedProcess] = hook) -> str:
     """`deny <rule>`, `allow`, or `error: ...` for one row through crew-hook; a deny names its off switches."""
-    done = hook(row["harness"], row["native"], row["payload"], env, row["cwd"])
+    done = call(row["harness"], row["native"], row["payload"], env, row["cwd"])
     verdict, said = decode(done.returncode, done.stdout.strip(), done.stderr.strip(), row.get("loose", False))
     if verdict == "unknown":
         return f"error: exit {done.returncode} stdout={done.stdout[:200]!r} stderr={done.stderr[:300]!r}"
@@ -285,14 +323,28 @@ def failure(row: dict, verdict: str, bash: str) -> str:
     return ""
 
 
-def judge(job: tuple[dict, str], env: dict, home: Path) -> str:
-    row, bash = job
-    return failure(row, run_row(row, row_env(row, env, home, bash)), bash)
+def normalized(row: dict) -> dict | None:
+    return adapters.adapter(row["harness"]).normalize(row["native"], row["payload"])
 
 
-def jobs_for(rows: list[dict], home: Path) -> list[tuple]:
-    """Every row in every harness; the claude-code rows also under /bin/bash."""
-    return [(row, "") for row in rows] + [(row, bash) for row in rows if row["harness"] == "claude-code" for bash in bashes(home)[1:]]
+def judge(group: list[tuple[dict, str]], env: dict, home: Path) -> str:
+    """The failures of a group of jobs whose rules read the same input: the rules run once, each job's adapter encodes."""
+    row, bash = group[0]
+    run_env = row_env(row, env, home, bash)
+    answer = dispatched(normalized(row), run_env, row["cwd"])
+    lines = (failure(row, run_row(row, run_env, lambda harness, native, *_: encoded(harness, native, answer)), bash) for row, bash in group)
+    return "\n".join(line for line in lines if line)
+
+
+def jobs_for(rows: list[dict], home: Path) -> list[list[tuple]]:
+    """Every row in every harness, the claude-code rows also under /bin/bash, grouped by what the rules read: the
+    harness-free event, the row's environment and its cwd (the adapters that agree share one run of the rules)."""
+    jobs = [(row, "") for row in rows] + [(row, bash) for row in rows if row["harness"] == "claude-code" for bash in bashes(home)[1:]]
+    groups: dict[str, list[tuple]] = {}
+    for row, bash in jobs:
+        key = json.dumps([harness_free(normalized(row), row["cwd"]), row["env"], row.get("missing"), bash, str(row["cwd"])], sort_keys=True)
+        groups.setdefault(key, []).append((row, bash))
+    return list(groups.values())
 
 
 def fixture_home() -> Path:
@@ -333,23 +385,39 @@ def world() -> Iterator[tuple[dict, dict[str, Path], list[dict]]]:
         shutil.rmtree(home, ignore_errors=True)
 
 
+# A worker's rule runs wait on process spawn, not CPU: 8 threads per xdist worker measured fastest on 2026-11-30 (4 left
+# the slow slice serial), and 16 slices let worksteal even the hook cases out across the workers.
+XDIST_THREADS = 8
+SLICES = 16
+
+
 def in_parallel(check, jobs: list) -> list[str]:
-    """Hook runs are subprocess-bound: threads overlap them, fewer under xdist, whose workers already fill the cores."""
-    workers = 4 if os.environ.get("PYTEST_XDIST_WORKER") else max(4, (os.cpu_count() or 2) * 2)
+    """Hook runs are subprocess-bound: threads overlap them, `XDIST_THREADS` per xdist worker, else twice the cores."""
+    workers = XDIST_THREADS if os.environ.get("PYTEST_XDIST_WORKER") else max(4, (os.cpu_count() or 2) * 2)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return [line for line in pool.map(check, jobs) if line]
 
 
-SLICES = 8
-
-
 @pytest.mark.parametrize("part", range(SLICES))
-def test_hook_cases(part: int, world: tuple) -> None:
+def test_hook_cases(part: int, world: tuple, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every row, in every adapter's shape: deny rows name their rule, allow rows stay silent. The rows are dealt into
     slices so xdist can spread them."""
     env, places, rows = world
-    failed = in_parallel(lambda job: judge(job, env, places["home"]), jobs_for(rows, places["home"])[part::SLICES])
+    for key in os.environ.keys() - env.keys():  # normalize reads the process env (CURSOR_TRANSCRIPT_PATH): the launcher's
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("HOME", env["HOME"])  # what the adapters read from HOME is the fixture's, as under the launcher
+    failed = in_parallel(lambda group: judge(group, env, places["home"]), jobs_for(rows, places["home"])[part::SLICES])
     assert not failed, "\n".join(failed)
+
+
+def test_the_rules_read_the_harness_only_to_log_it() -> None:
+    """What lets `jobs_for` share one rule run across adapters: a rule script reads the harness (`HOOK_HARNESS`, the
+    event's `.harness`) or the native event name only to parse or log it, so a branch on either fails here. A
+    per-harness verdict rides on `deny_rules`, which the grouping key keeps."""
+    reads = [(path.relative_to(HOOKS), line) for path in sorted(HOOKS.rglob("*.sh")) if "fixtures" not in path.parts
+             for line in path.read_text(encoding="utf-8").splitlines() if re.search(r"HOOK_HARNESS|HOOK_NATIVE|(?<!\w)\.(?:harness|native)\b", line)]
+    branching = [f"{path}: {line.strip()}" for path, line in reads if not re.search(r"\bprintf\b|\bread -r\b|\bjq -er\b", line)]
+    assert reads and not branching, "\n".join(branching)
 
 
 def test_every_hook_is_in_the_contract() -> None:
@@ -627,11 +695,11 @@ SESSION_CASES = {
 
 
 @pytest.mark.parametrize("case", SESSION_CASES)
-@pytest.mark.parametrize("harness", adapters.IDS)
-def test_session_start_names_the_active_task(harness: str, case: str, active_task: tuple[Path, Path, Path]) -> None:
+def test_session_start_names_the_active_task(case: str, active_task: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
     """Every adapter's session-start answer carries the active task, its state and next step from `next-steps.json`,
     and the saved handoff; an empty status prints no task line, a failed reconcile prints no next step, and a failed
-    task resolution is named with its remedy, not silent."""
+    task resolution is named with its remedy, not silent. The rules run in process, once per distinct harness-free
+    event the adapters normalise the case's payload to, and each adapter encodes the answer to its own event."""
     home, checkout, task = active_task
     status, box, verdict, setup, holds, never = SESSION_CASES[case]
     (task / "SPEC.md").write_text(f"# Spec: Active\n\n{'## Status' if status else ''}\n{status}\n\n## Tasks\n- [{box}] T1: a\n", encoding="utf-8")
@@ -653,19 +721,32 @@ def test_session_start_names_the_active_task(harness: str, case: str, active_tas
     env = {**os.environ, **GIT_ID, "HOME": str(home)}
     for key in [k for k in env if k.startswith(("CREW_", "EL_CAPITAN_", "CURSOR_"))]:
         env.pop(key)
-    native, payload = fixture_for(harness, "session_start")
+    for key in os.environ.keys() - env.keys():
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("HOME", str(home))  # the adapters read the always-on rules they deliver from HOME
+    monkeypatch.chdir(checkout)
+    answers: dict[str, tuple[dict, list[str]]] = {}
+    events = {}
     try:
-        done = hook(harness, native, fill(payload, {"session": "s1", "cwd": str(checkout)}), env, checkout)
+        for harness in adapters.IDS:
+            native, payload = fixture_for(harness, "session_start")
+            event = adapters.adapter(harness).normalize(native, fill(payload, {"session": "s1", "cwd": str(checkout)}))
+            key = harness_free(event, checkout)
+            if key not in answers:
+                answers[key] = dispatched(event, env, checkout)
+            events[harness] = (native, key)
     finally:
         if setup == "reconcile fails":
             tool.unlink()
             tool.symlink_to(real)
-    context = json.loads(done.stdout).get("additional_context", "") if harness.startswith("cursor") else done.stdout
-    assert holds in context and never not in context, done
-    if holds.startswith("Active task:"):
-        assert "Handoff saved — run `crew handoff resume`." in context, done
-    if "active task unknown" in holds:
-        assert "; run `crew doctor` from a terminal" in context, done
+    for harness, (native, key) in events.items():
+        done = encoded(harness, native, answers[key])
+        context = json.loads(done.stdout).get("additional_context", "") if harness.startswith("cursor") else done.stdout
+        assert holds in context and never not in context, done
+        if holds.startswith("Active task:"):
+            assert "Handoff saved — run `crew handoff resume`." in context, done
+        if "active task unknown" in holds:
+            assert "; run `crew doctor` from a terminal" in context, done
 
 
 def test_access_classes_are_mapped(tmp: Path) -> None:
