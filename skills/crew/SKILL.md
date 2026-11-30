@@ -24,6 +24,7 @@ fallback.
 | `crew commit` | crew-commit (respond workflow) |
 | `crew open pr` | crew-open-pr |
 | `crew review address` | crew-address-review skill — not crew-review |
+| `crew review close` | crew-address-review skill → `crew_review_close` |
 | `crew review` [PR #X \| spec \| idea \| changes \| (self)] | crew-review — `changes`: staged; `idea`: proposal |
 | `crew pr` view\|diff\|repo\|issue | `crew_pr_read`; writes stay `gh` |
 | `crew resolve PR` #X or URL | crew-resolve → crew-pr-resolver |

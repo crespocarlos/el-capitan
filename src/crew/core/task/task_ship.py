@@ -22,7 +22,7 @@ from crew.core.task.spec_meta import SpecMetaError, spec_meta
 from crew.core.task.task_gates import mark_done
 from crew.core.task.task_lock import worker_tree
 from crew.core.task.task_progress import GITHUB_PR_URL, append_entry, append_pr, read_entries
-from crew.core.task.task_prs import branch_urls, gh_read
+from crew.core.task.task_prs import branch_urls, gh_read, pr_state
 from crew.core.task.task_ship_checks import destination, index_refusals, leaks, refusal, ship_checkout, untracked, untracked_refusals
 from crew.core.task.task_state import TaskState, head, load, name
 from crew.core.task.vocabulary import TaskStatus
@@ -55,22 +55,39 @@ class Stop(Exception):
     """A step cannot finish; the message says what to fix before a re-run."""
 
 
-@dataclass
-class Ship:
-    """What every step reads: the task (None with `--no-task`), the checkout, where the PR goes, the recorded steps."""
+@dataclass(frozen=True)
+class Commit:
+    """What `stage`, `commit` and `push` read, and all they read (`review_close` builds one too)."""
 
-    task: TaskState | None
     tree: Path
     branch: str
-    remote: str  # the remote the base is merged from: the one whose repository is `--repo`
+    remote: str  # the remote a push publishes the branch to
+    title: str
+    attribution: str  # the commit's trailer line
+    rerun: str = "re-run ship"  # what a stop's message asks for once its cause is fixed
+
+
+@dataclass
+class Ship:
+    """What every step reads: the task (None with `--no-task`), the commit, where the PR goes, the recorded steps."""
+
+    task: TaskState | None
+    git: Commit
+    base_remote: str  # the remote the base is merged from: the one whose repository is `--repo`
     base: str
     target: str  # owner/repo of the PR
     owner: str  # the owner of the PR's head repository
-    title: str
     body_file: Path
-    attribution: str  # the commit's trailer line
     phase: bool = False  # one PR of a program: the PR is recorded and the task stays IMPLEMENTING
     recorded: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def tree(self) -> Path:
+        return self.git.tree
+
+    @property
+    def branch(self) -> str:
+        return self.git.branch
 
     @property
     def head_ref(self) -> str:
@@ -84,20 +101,20 @@ def merging(tree: Path) -> bool:
     return run_git(tree, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], check=False).returncode == 0
 
 
-def stage(ship: Ship) -> str:
-    conflicts = conflicted_paths(ship.tree)
+def stage(git: Commit) -> str:
+    conflicts = conflicted_paths(git.tree)
     if conflicts:
-        raise Stop(f"unresolved conflicts in: {', '.join(conflicts)}; resolve them and re-run ship (it commits the resolution), or run `git merge --abort`")
-    new = untracked(ship.tree)
-    refused = untracked_refusals(ship.tree, new)
+        raise Stop(f"unresolved conflicts in: {', '.join(conflicts)}; resolve them and {git.rerun} (it commits the resolution), or run `git merge --abort`")
+    new = untracked(git.tree)
+    refused = untracked_refusals(git.tree, new)
     if refused:
-        raise Stop(f"untracked files not staged: {', '.join(refused)}; delete them, add them to .gitignore, or commit them yourself, then re-run ship")
-    output(ship.tree, ["add", "--update"])
+        raise Stop(f"untracked files not staged: {', '.join(refused)}; delete them, add them to .gitignore, or commit them yourself, then {git.rerun}")
+    output(git.tree, ["add", "--update"])
     if new:
-        output(ship.tree, ["add", "--", *new])
-    refused = index_refusals(ship.tree)
+        output(git.tree, ["add", "--", *new])
+    refused = index_refusals(git.tree)
     if refused:
-        raise Stop(f"staged files refused: {', '.join(refused)}; unstage them (`git restore --staged <file>`), then re-run ship")
+        raise Stop(f"staged files refused: {', '.join(refused)}; unstage them (`git restore --staged <file>`), then {git.rerun}")
     return ""
 
 
@@ -105,17 +122,17 @@ def stage_holds(ship: Ship, _: str) -> bool:
     return not unstaged_paths(ship.tree) and not untracked(ship.tree) and not conflicted_paths(ship.tree)
 
 
-def commit(ship: Ship) -> str:
-    if staged_paths(ship.tree) or merging(ship.tree):
-        leaked = leaks(ship.tree)
+def commit(git: Commit) -> str:
+    if staged_paths(git.tree) or merging(git.tree):
+        leaked = leaks(git.tree)
         if leaked:
             raise Stop(
-                f"staged changes in {', '.join(leaked)} contain a credential-like token or private key; remove it (rotate it if it was real), then re-run ship"
+                f"staged changes in {', '.join(leaked)} contain a credential-like token or private key; remove it (rotate it if it was real), then {git.rerun}"
             )
-        result = run_git(ship.tree, ["commit", "--quiet", "-m", ship.title, "-m", ship.attribution], check=False, timeout=SLOW_TIMEOUT)
+        result = run_git(git.tree, ["commit", "--quiet", "-m", git.title, "-m", git.attribution], check=False, timeout=SLOW_TIMEOUT)
         if result.returncode:
             raise Stop(f"git commit failed: {(result.stderr or result.stdout).strip()}")
-    return head_sha(ship.tree)
+    return head_sha(git.tree)
 
 
 def commit_holds(ship: Ship, value: str) -> bool:
@@ -123,14 +140,14 @@ def commit_holds(ship: Ship, value: str) -> bool:
 
 
 def merge(ship: Ship) -> str:
-    fetch_remote(ship.tree, ship.remote, ship.base)
-    upstream = f"{ship.remote}/{ship.base}"
+    fetch_remote(ship.tree, ship.base_remote, ship.base)
+    upstream = f"{ship.base_remote}/{ship.base}"
     result = run_git(ship.tree, ["merge", "--no-edit", upstream], check=False, timeout=SLOW_TIMEOUT)
     if result.returncode:
         conflicts = conflicted_paths(ship.tree)
         if conflicts:
             raise Stop(
-                f"merging {upstream} conflicts in: {', '.join(conflicts)}; resolve them and re-run ship (it commits the resolution), or run `git merge --abort`"
+                f"merging {upstream} conflicts in: {', '.join(conflicts)}; resolve them and {ship.git.rerun} (it commits the resolution), or run `git merge --abort`"
             )
         raise Stop(f"git merge {upstream} failed: {(result.stderr or result.stdout).strip()}")
     return head_sha(ship.tree)
@@ -139,8 +156,8 @@ def merge(ship: Ship) -> str:
 def merge_holds(ship: Ship, _: str) -> bool:
     """True when the freshly fetched base is already in HEAD."""
     try:
-        fetch_remote(ship.tree, ship.remote, ship.base)
-        return is_ancestor(ship.tree, f"{ship.remote}/{ship.base}", "HEAD")
+        fetch_remote(ship.tree, ship.base_remote, ship.base)
+        return is_ancestor(ship.tree, f"{ship.base_remote}/{ship.base}", "HEAD")
     except GitError:
         return False
 
@@ -198,16 +215,16 @@ def test_holds(ship: Ship, value: str) -> bool:
     return value == head_sha(ship.tree)
 
 
-def push(ship: Ship) -> str:
-    result = run_git(ship.tree, ["push", "--quiet", "-u", "origin", f"HEAD:refs/heads/{ship.branch}"], check=False, timeout=PUSH_TIMEOUT)
+def push(git: Commit) -> str:
+    result = run_git(git.tree, ["push", "--quiet", "-u", git.remote, f"HEAD:refs/heads/{git.branch}"], check=False, timeout=PUSH_TIMEOUT)
     if result.returncode:
-        raise Stop(f"git push failed (ship never force-pushes): {(result.stderr or result.stdout).strip()}")
-    return head_sha(ship.tree)
+        raise Stop(f"git push failed (never forced): {(result.stderr or result.stdout).strip()}")
+    return head_sha(git.tree)
 
 
 def push_holds(ship: Ship, _: str) -> bool:
     try:
-        return rev_parse(ship.tree, f"refs/remotes/origin/{ship.branch}") == head_sha(ship.tree)
+        return rev_parse(ship.tree, f"refs/remotes/{ship.git.remote}/{ship.branch}") == head_sha(ship.tree)
     except GitError:
         return False
 
@@ -223,7 +240,7 @@ def open_pr(ship: Ship) -> str:
         "create",
         "--draft",
         "--title",
-        ship.title,
+        ship.git.title,
         "--body-file",
         str(ship.body_file),
         "--base",
@@ -244,10 +261,7 @@ def open_pr(ship: Ship) -> str:
 
 def pr_holds(_: Ship, value: str) -> bool:
     """True only while the recorded PR is open: a closed or merged one is opened again."""
-    if not value:
-        return False
-    viewed = gh("pr", "view", value, "--json", "state", "--jq", ".state", cwd=None, timeout=PR_TIMEOUT)
-    return viewed.returncode == 0 and viewed.stdout.strip() == "OPEN"
+    return bool(value) and pr_state(value, PR_TIMEOUT) == "OPEN"
 
 
 def done(ship: Ship) -> str:
@@ -264,7 +278,15 @@ def done_holds(ship: Ship, _: str) -> bool:
     return ship.task is not None and head(load(ship.task.task)) == TaskStatus.DONE
 
 
-STEP_RUNS: dict[str, Callable[[Ship], str]] = {"stage": stage, "commit": commit, "merge": merge, "test": test, "push": push, "pr": open_pr, "done": done}
+STEP_RUNS: dict[str, Callable[[Ship], str]] = {
+    "stage": lambda ship: stage(ship.git),
+    "commit": lambda ship: commit(ship.git),
+    "merge": merge,
+    "test": test,
+    "push": lambda ship: push(ship.git),
+    "pr": open_pr,
+    "done": done,
+}
 STEP_HOLDS: dict[str, Callable[[Ship, str], bool]] = {
     "stage": stage_holds,
     "commit": commit_holds,
@@ -313,7 +335,8 @@ def prepare(
     except GitError as error:
         return str(error)
     recorded = recorded_steps(task.task, branch) if task is not None else {}
-    return Ship(task, tree, branch, where[0], base, repo, where[1], title.strip(), body_file.resolve(), attribution.strip() or ATTRIBUTION, phase, recorded)
+    git = Commit(tree=tree, branch=branch, remote="origin", title=title.strip(), attribution=attribution.strip() or ATTRIBUTION)
+    return Ship(task, git, base_remote=where[0], base=base, target=repo, owner=where[1], body_file=body_file.resolve(), phase=phase, recorded=recorded)
 
 
 def ship_task(

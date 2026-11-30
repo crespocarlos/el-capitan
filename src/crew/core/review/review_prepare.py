@@ -18,7 +18,7 @@ from crew.core.review.review_flow import layers_prompt
 from crew.core.review.review_head import MAX_FILE_BYTES, fetch_head, pr_head, summary
 from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
 from crew.core.review.review_layers import write_one_layer
-from crew.core.review.review_records import append_run
+from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, Mode, is_prompt_path, mode_arg, selected
 from crew.core.review.review_workspace import claim, manifest, prior_review_dir, read, review_dir, unchanged_since, write
 from crew.core.task.task_guidance import collect, memory_context
@@ -206,7 +206,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
     step = "review-dir"
     try:
         chosen = review_dir(task_dir, name, mode)
-        claim(chosen, mode, name, task_dir)
+        claim(chosen, mode, name, task_dir, ledger_target(None if pr else root, args.repo, args.pr))
         parsed, extra, parts, found = {"files": [], "hunks": []}, {}, [], {"sha": ""}
         if pr:
             step = "head"
@@ -341,6 +341,6 @@ def review_prepare(
     top = None if chosen == Mode.PR else checkout_root(root)  # the one refusal without a checkout
     args = Request(chosen, task_dir, base, top, pr, repo, paths or [], query, contract, compat, spec, idea)
     prepared = run_steps(args, top)
-    target = top.name if top else f"{repo}#{pr}"
+    target = ledger_target(top, repo, pr)
     append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == Mode.PR else task_dir)
     return prepared
