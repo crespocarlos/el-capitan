@@ -134,7 +134,7 @@ def test_prepare_summarizes_only_files_generated_by_name(path: str, summarized: 
     (record,), _ = hunk_records(parsed)
     assert (record["text"] == "(generated: 3 changed lines, not shown)") is summarized, record["text"][:80]
     assert not is_prompt_path(path) and "prompt-quality" not in selected("self", [path], False, False)
-    assert is_prompt_path(".cursor/skills/crew-e2e/SKILL.md"), "a skill is still a prompt"
+    assert is_prompt_path("skills/crew-e2e/SKILL.md"), "a skill is still a prompt"
 
 
 def test_a_diff_touching_only_templates_selects_prompt_quality() -> None:

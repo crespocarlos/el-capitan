@@ -8,5 +8,5 @@
 
 - [ ] `bash evals/test.sh -n auto`
 - [ ] `uv run crew-lint.py --budget` (after `--write-readme` if a routing row, skill, agent or the catalog changed)
-- [ ] Tests follow the testing policy (`.cursor/agents/references/testing-policy.md`)
+- [ ] Tests follow the testing policy (`skills/crew-testing/SKILL.md`)
 - [ ] A removed or renamed command has no caller or doc left

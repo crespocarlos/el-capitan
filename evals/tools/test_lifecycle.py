@@ -510,7 +510,7 @@ def test_reconcile_hook(tmp: Path) -> None:
         (directory / "PROGRESS.md").write_text(f"[2026-01-01T00:00:00Z] PR: {PR_ONE[:-1]}{number}\n", encoding="utf-8")
         record_status(directory, "IMPLEMENTING")
         (directory / ".task-id").write_text(json.dumps({"slug": name, "branch": "feat/x", "worktree": str(repo)}), encoding="utf-8")
-    hook = ROOT / ".claude" / "hooks" / "spec-status-reconcile.sh"
+    hook = ROOT / "hooks" / "spec-status-reconcile.sh"
     out = subprocess.run(["bash", str(hook)], capture_output=True, text=True, env={**os.environ, "HOME": str(home)}, cwd=repo).stdout
     check("the hook reports the hold, the ready to mark done with each PR and one command (the review checked against the task's "
           "branch, not the cwd's main), a PR open but not closable with its reason, the ready and the stalled task",

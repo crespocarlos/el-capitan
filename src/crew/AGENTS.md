@@ -10,8 +10,8 @@ uv run crew-lint.py --budget                             # catalog, references, 
 bash evals/ruff.sh check . && bash evals/ruff.sh format --check .   # Ruff, pinned in ruff.toml
 uv run basedpyright                                      # types, against the baseline in .basedpyright
 bash evals/test.sh -n auto                               # every test: the dev group of pyproject.toml
-git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx codespell==2.4.1 rules .cursor .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md CHANGELOG.md .github src/crew/AGENTS.md src/crew/TOOLS.md
-git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx --from vale==3.12.0.0 vale rules .cursor/agents .cursor/skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/crew/AGENTS.md
+git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx codespell==2.4.1 rules agents skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md CHANGELOG.md .github src/crew/AGENTS.md src/crew/TOOLS.md
+git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx --from vale==3.12.0.0 vale rules agents skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/crew/AGENTS.md
 ```
 
 The first two are fast and cover structure; codespell and Vale (pinned, the same lines CI runs) check
@@ -30,7 +30,7 @@ directly rather than piping to `tail`, which hides them.
 
 ## Hooks
 
-Hook scripts under `.claude/hooks/` are shell, and the module ceiling does not apply to them — but
+Hook scripts under `hooks/` are shell, and the module ceiling does not apply to them — but
 each one obeys the same contract, and the test that pins it is `evals/tools/test_harness_parity.py`.
 A rule reads the normalised event `crew-hook.py` gives it and answers in no harness's format: a deny is
 `{"deny": MESSAGE}`, no objection is exit `0` with no output, an input it cannot read is one stderr line and
@@ -116,8 +116,8 @@ optional and the absence of each has one default.
 
 ## Naming
 
-Commands, modules, audiences and renames: `TOOLS.md` "Naming". `.claude/hooks/`, `rules/` and `.cursor/` are the
-caller surface, and `rg -n --hidden "agent/bin/" .cursor .claude rules install.sh` lists it.
+Commands, modules, audiences and renames: `TOOLS.md` "Naming". `hooks/`, `rules/`, `agents/` and `skills/` are the
+caller surface, and `rg -n "agent/bin/" hooks rules agents skills install.sh` lists it.
 
 ## Module layout
 
@@ -213,7 +213,7 @@ to reach its logic (`no-sibling-subprocess`): it imports the module that holds i
 `crew-mem.py` keeps typed, repo-scoped Markdown units in `~/.agent/memory` (SQLite FTS5 is a
 rebuildable index), scoped by the upstream repository's bare name so forks and worktrees share it.
 Code, docs, and user instructions win over it. Read contract:
-`~/.cursor/skills/crew-memory/references/contract.md`.
+`skills/crew-memory/references/contract.md`.
 
 ## Exit codes
 
@@ -266,7 +266,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
 | worker | A dispatched agent that produces the stage's work: `crew-builder` (writes) or `crew-pr-resolver` (read-only analysis) |
 | gate | A user approval only: Gate 1 approves SPEC.md, Gate 2 approves the PR in `crew open pr` |
 | verification | The checks a stage runs (tests, lint, `crew-verify.py`); never called a gate |
-| label | A finding's severity, from the one table in `.cursor/agents/references/reviewer-contract.md`, which covers code, spec and idea modes |
+| label | A finding's severity, from the one table in `agents/references/reviewer-contract.md`, which covers code, spec and idea modes |
 | closing confirmation | The build workflow's one journal and memory question, asked after `crew open pr` opens the PR; the respond workflow's is `crew-pr-resolver`'s `+ journal` |
 
 ## Authoring agent and skill files
@@ -286,8 +286,8 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   each dispatched agent's `tools:` line names exactly its class's native tools and ends with the YAML
   comment `  # {{mcp_servers}}`, so the source line is valid by itself. Install replaces the comment
   with one `, mcp__<server>__*` per server named in `mcp.docs` and `mcp.code_search` of
-  `~/.agent/config.json` (removes it when none is), writing the agent into `~/.cursor/agents` as a
-  regular file instead of a link, recorded in the install manifest (`rendered_agents`) and removed by
+  `~/.agent/config.json` (removes it when none is), writing the agent into each harness's agents folder
+  as a regular file instead of a link, recorded in the install manifest (`rendered_agents`) and removed by
   uninstall; the SessionStart hook `agents-refresh.sh` rewrites a copy gone stale, and `crew doctor`
   fails one still stale. The classes are `AGENT_CLASSES` in `lint_prompts.py`, and `crew-lint`'s
   `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:
@@ -301,7 +301,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   (`tool-id-unknown`), so a typo fails. The configured servers are assumed read-only (search, read and
   list tools); name only such servers in `mcp`.
 - **`readonly: true` is enforced, not copied.** `crew-lint`'s `missing-readonly` rule fails any agent
-  under `.cursor/agents/` that omits it, except the classes `AGENT_CLASSES` in `lint_prompts.py`
+  under `agents/` that omits it, except the classes `AGENT_CLASSES` in `lint_prompts.py`
   exempts. There are two workers: `crew-builder` writes the change it was dispatched to make, and
   `reviewer-probe` writes one throwaway artifact, runs it, and deletes it; the orchestrators are skills, where `readonly`
   never applies. `crew-pr-resolver` is a read-only
@@ -322,12 +322,12 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   above 95% of its token ceiling (`prompt-headroom`), so the next edit has room.
 - **A handoff trailer is one line.** A file that hands work on ends with `> Next: ` naming the
   `crew <verb>` to run next — once, as the last non-empty line, resolvable in the `crew` skill's routing table; the
-  runtime wording rule is in `.cursor/skills/crew-dispatch/SKILL.md`. `crew-lint` fails a trailer
+  runtime wording rule is in `skills/crew-dispatch/SKILL.md`. `crew-lint` fails a trailer
   missing from the end, duplicated, or naming a verb the router has no row for. A stage with several
   outcomes quotes one trailer per outcome in backticks instead (`crew-address-review` prints one per
   mode); a `Next:` outside a quoted trailer, or in a file that emits none, is reported, because a
   reader cannot tell it from one. A PR review's trailer names a person's action; its wording is in
-  `.cursor/skills/crew-dispatch/SKILL.md`.
+  `skills/crew-dispatch/SKILL.md`.
 
 ## Editing and tests
 

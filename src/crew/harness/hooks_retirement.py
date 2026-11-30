@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Hook registrations of earlier installs (a script under ~/.claude/hooks; every one now runs `crew-hook.py`), dropped
 by install: a registration left for a deleted script denies every command a guard inspected. The match is the managed
 path and a name this repository shipped, so a user's own `~/myhooks/session-start.sh` is not matched.
@@ -26,6 +25,6 @@ def retired(command: object) -> bool:
     # The command may carry a trailing `; exit 0` or arguments; test the first path-like token.
     for token in text.split():
         token = token.strip("\"';")
-        if token.endswith(tuple(RETIRED_SCRIPTS)) and MANAGED_PATH.search(token):
+        if token.endswith(RETIRED_SCRIPTS) and MANAGED_PATH.search(token):
             return True
     return False

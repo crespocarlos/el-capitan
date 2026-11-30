@@ -52,7 +52,7 @@
       "mcp__crew-ops__crew_mem_journal",
       "mcp__crew-ops__crew_mem_inbox",
       "mcp__crew-ops__crew_mem_cite",
-      "Bash(bash .claude/hooks/fixtures/*)",
+      "Bash(bash hooks/fixtures/*)",
       "Bash(agent-builder *)",
       "WebFetch(domain:github.com)",
       "WebSearch",

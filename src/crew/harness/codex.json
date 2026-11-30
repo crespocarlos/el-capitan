@@ -33,7 +33,7 @@
   "always_on": {"fallback": "none: ~/.codex/AGENTS.md carries the memory block only"},
   "rules": {"fallback": "none: Codex reads ~/.codex/AGENTS.md, not rule files"},
   "agents": {"value": "~/.codex/agents/<agent>.toml"},
-  "skills": {"value": "~/.agents/skills/<skill>"},
+  "skills": {"value": "~/.agents/skills/<skill>, a link to ~/.agent/skills/<skill>"},
   "access": {
     "readonly": "sandbox_mode = \"read-only\"",
     "probe": "sandbox_mode = \"workspace-write\"",

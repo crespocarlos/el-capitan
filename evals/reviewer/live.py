@@ -25,7 +25,7 @@ from score import HERE, PATH_ANCHOR, PERSONAS, Case, load_cases, render, tally
 from crew.core.task.task_prepare_spec import critic_prompt
 
 ROOT = HERE.parents[1]
-AGENTS_DIR = ROOT / ".cursor" / "agents"
+AGENTS_DIR = ROOT / "agents"
 REFERENCES = AGENTS_DIR / "references"
 RECORDED = HERE / "recorded"
 RUNS = 3

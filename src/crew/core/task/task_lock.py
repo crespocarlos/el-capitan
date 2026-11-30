@@ -22,7 +22,7 @@ from crew.lib.git import GitError, output
 
 LOCK_NAME = ".crew-worker.lock"
 BLOCKED = "BLOCKED: "
-LOCK_STALE_SECONDS = 21600  # `STALE_SECONDS` of .claude/hooks/guard/shell.sh: an older lock does not guard
+LOCK_STALE_SECONDS = 21600  # `STALE_SECONDS` of hooks/guard/shell.sh: an older lock does not guard
 
 
 @dataclass(frozen=True)

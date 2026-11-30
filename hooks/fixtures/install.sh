@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # install.sh migration and idempotency, against a throwaway HOME with a legacy layout.
 set -euo pipefail
-root=$(cd "$(dirname "$0")/../../.." && pwd)
+root=$(cd "$(dirname "$0")/../.." && pwd)
 # One scratch directory holds every throwaway HOME and config dir, so one trap removes them all.
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -35,8 +35,10 @@ chmod 644 "$home/.claude/CLAUDE.md"
 mkdir -p "$home/.claude/el-capitan"
 ln -s "$root/rules/crew-orchestrator.mdc" "$home/.claude/el-capitan/crew-orchestrator.md"
 printf '\n<!-- el-capitan:imports -->\n@~/.claude/el-capitan/crew-orchestrator.md\n<!-- /el-capitan:imports -->\n' >> "$home/.claude/CLAUDE.md"
-ln -s "$root/.claude/skills/crew-reviewer" "$home/.claude/skills/crew-reviewer"
-ln -s "$root/.claude/skills/crew-specwriter" "$home/.claude/skills/crew-specwriter"
+ln -s "$root/skills/crew-reviewer" "$home/.claude/skills/crew-reviewer"
+ln -s "$root/skills/crew-specwriter" "$home/.claude/skills/crew-specwriter"
+# The layout before the neutral sources: a link into the checkout's `.claude/hooks/lib`, which moved to `hooks/lib`.
+ln -s "$root/.claude/hooks/lib" "$home/.claude/lib"
 
 # Every path under HOME with its size and mtime (`path<TAB>size<TAB>mtime`, of the entry itself, never a link's target).
 snapshot() {
@@ -74,6 +76,10 @@ assert gone and not unlisted, f"deleted by install but not listed by --dry-run: 
 PY
 if grep -q 'crew-orchestrator' "$home/.claude/CLAUDE.md"; then exit 1; fi
 test ! -L "$home/.claude/el-capitan/crew-orchestrator.md" && test ! -L "$home/.claude/skills/crew-reviewer" && test ! -L "$home/.claude/skills/crew-specwriter"
+test ! -L "$home/.claude/lib"                               # a link into a moved checkout path is retired
+# Each harness's skills link into the neutral home, which links into this checkout.
+test "$(readlink "$home/.claude/skills/crew-log")" = "$home/.agent/skills/crew-log" && test "$(readlink "$home/.agent/skills/crew-log")" = "$root/skills/crew-log"
+test "$(readlink "$home/.agent/references")" = "$root/agents/references" && test "$(readlink "$home/.cursor/agents/references")" = "$home/.agent/references"
 test -f "$home/.claude/agents/my-custom-agent.md"          # user agent stays loadable
 test -L "$home/.claude/agents/crew-builder.md" && test -f "$home/.cursor/agents/crew-builder.md" && test ! -L "$home/.cursor/agents/crew-builder.md"
 test ! -e "$home/.cursor/plugins/local"                    # the unrecorded plugin and the folders it alone filled
@@ -86,7 +92,7 @@ from pathlib import Path
 home = Path(sys.argv[1])
 cursor_agents = home / ".cursor" / "agents"
 assert not (home / ".claude/agents/crew-review.md").exists() and not (cursor_agents / "crew-review.md").exists()
-for base in (".claude/skills", ".cursor/skills", ".agents/skills"):
+for base in (".agent/skills", ".claude/skills", ".cursor/skills", ".agents/skills"):
     files = [*(home / base).glob("crew-*/SKILL.md"), *(home / base).glob("crew-*/references/*.md")]
     assert files, base
     for path in files:
@@ -111,7 +117,7 @@ test "$(stat -c '%a' "$home/.claude/CLAUDE.md" 2>/dev/null || stat -f '%OLp' "$h
 # target is inside this repo. A user's link into an unmounted volume looks exactly like a stale one.
 mkdir -p "$home/.claude/hooks"
 ln -s "$home/unmounted/user-hook.sh" "$home/.claude/hooks/user-owned.sh"
-ln -s "$root/.claude/hooks/gone-script.sh" "$home/.claude/hooks/repo-owned.sh"
+ln -s "$root/hooks/gone-script.sh" "$home/.claude/hooks/repo-owned.sh"
 HOME="$home" bash "$root/install.sh" >/dev/null
 test -L "$home/.claude/hooks/user-owned.sh"                # user link kept
 test ! -e "$home/.claude/hooks/repo-owned.sh" || test ! -L "$home/.claude/hooks/repo-owned.sh"
@@ -165,16 +171,16 @@ if grep -qe 'session-event.sh' -e '"SessionEnd"' -e '"sessionEnd"' "$home/.claud
 
 # A skill deleted from the repo leaves no folder behind, not even one holding its dangling reference links.
 mkdir -p "$home/.cursor/skills/crew-gone/references"
-ln -s "$root/.cursor/skills/crew-gone/SKILL.md" "$home/.cursor/skills/crew-gone/SKILL.md"
-ln -s "$root/.cursor/skills/crew-gone/references/policy.md" "$home/.cursor/skills/crew-gone/references/policy.md"
+ln -s "$root/skills/crew-gone/SKILL.md" "$home/.cursor/skills/crew-gone/SKILL.md"
+ln -s "$root/skills/crew-gone/references/policy.md" "$home/.cursor/skills/crew-gone/references/policy.md"
 HOME="$home" bash "$root/install.sh" >/dev/null
 test ! -e "$home/.cursor/skills/crew-gone"
 # References moved out of a live skill: the stale links go at any depth and in names with spaces, with the
 # folders they alone filled; the user's file beside one and the user's own empty folder stay.
 refs="$home/.cursor/skills/spec-writing/references"
 mkdir -p "$refs/old notes/deep" "$refs/drafts"
-ln -s "$root/.cursor/skills/spec-writing/references/x.md" "$refs/x.md"
-ln -s "$root/.cursor/skills/spec-writing/references/old notes/deep/y z.md" "$refs/old notes/deep/y z.md"
+ln -s "$root/skills/spec-writing/references/x.md" "$refs/x.md"
+ln -s "$root/skills/spec-writing/references/old notes/deep/y z.md" "$refs/old notes/deep/y z.md"
 printf 'mine\n' > "$refs/mine.md"
 HOME="$home" bash "$root/install.sh" >/dev/null
 test ! -L "$refs/x.md" && test ! -e "$refs/old notes" && test -f "$refs/mine.md" && test -d "$refs/drafts"
@@ -191,9 +197,9 @@ PY
 }
 "$home/.agent/venv/bin/python" -m crew.harness.harness_install show claude-code .claude/settings.json "$home" "$root" > "$home/fragment.json"
 cp "$home/fragment.json" "$home/merge.json"
-"$home/.agent/venv/bin/python" "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/merge.json" >/dev/null
+"$home/.agent/venv/bin/python" -m crew.harness.merge_claude_settings "$home/fragment.json" "$home/merge.json" >/dev/null
 first=$(counts "$home/merge.json")
-"$home/.agent/venv/bin/python" "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/merge.json" >/dev/null
+"$home/.agent/venv/bin/python" -m crew.harness.merge_claude_settings "$home/fragment.json" "$home/merge.json" >/dev/null
 test "$first" = "$(counts "$home/merge.json")"
 
 # A hook this repository retired must be removed from an existing install: the guard files fail
@@ -209,7 +215,7 @@ data["hooks"].setdefault("PreToolUse", []).append({"hooks": [
     {"type": "command", "command": "bash \"$HOME/.claude/hooks/my-own-hook.sh\""}]})
 json.dump(data, open(path, "w"), indent=2)
 PY
-"$home/.agent/venv/bin/python" "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/merge.json" >/dev/null
+"$home/.agent/venv/bin/python" -m crew.harness.merge_claude_settings "$home/fragment.json" "$home/merge.json" >/dev/null
 if grep -q 'block-destructive-git.sh' "$home/merge.json"; then exit 1; fi
 grep -q 'myhooks/session-start.sh' "$home/merge.json"
 grep -q 'my-own-hook.sh' "$home/merge.json"
@@ -221,7 +227,7 @@ assert any("crew-hook.py\" claude-code PreToolUse" in c for c in commands), "the
 assert any("crew-hook.py\" claude-code SessionStart" in c for c in commands), "the SessionStart entry point is not registered"
 PY
 printf '{bad' > "$home/broken.json"
-if "$home/.agent/venv/bin/python" "$root/.claude/merge_claude_settings.py" "$home/fragment.json" "$home/broken.json" >/dev/null 2>&1; then exit 1; fi
+if "$home/.agent/venv/bin/python" -m crew.harness.merge_claude_settings "$home/fragment.json" "$home/broken.json" >/dev/null 2>&1; then exit 1; fi
 test "$(cat "$home/broken.json")" = '{bad'
 
 # Dry-run must change nothing, over an install.
@@ -491,7 +497,7 @@ HOME="$bare/h7" bash "$bare/a-moved/install.sh" --uninstall >/dev/null
 test ! -e "$bare/h7/.claude" && test -z "$(find "$bare/h7/.agent" -maxdepth 2 -type l)"
 # Installed from A, then from B, which lacks one of A's skills: uninstall from either removes every link.
 cp -R "$bare/src" "$bare/c1" && cp -R "$bare/src" "$bare/c2"
-rm -rf "$bare/c2/.cursor/skills/$(ls "$bare/c2/.cursor/skills" | head -1)"
+rm -rf "$bare/c2/skills/$(ls "$bare/c2/skills" | head -1)"
 for from in c1 c2; do
   HOME="$bare/h9-$from" bash "$bare/c1/install.sh" >/dev/null
   HOME="$bare/h9-$from" bash "$bare/c2/install.sh" >/dev/null

@@ -15,7 +15,7 @@ from pathlib import Path
 from crew.lib.files import atomic_write
 from crew.lib.markdown import frontmatter
 from crew.scripts.maintenance.lint_catalog import installed_tool_names
-from crew.scripts.maintenance.lint_files import ROUTER, SKILLS
+from crew.scripts.maintenance.lint_files import AGENTS, ROUTER, SKILLS
 
 Finding = tuple[str, int, str, str]
 README = "README.md"
@@ -76,7 +76,7 @@ def tool_routes(root: Path) -> dict[str, tuple[str, str]]:
 def member_description(root: Path, handler: str) -> str | None:
     """The first sentence of the routed skill's or agent's `description`, without its routing tail."""
     for name in MEMBER.findall(handler):
-        for path in (root / SKILLS / name / "SKILL.md", root / ".cursor/agents" / f"{name}.md"):
+        for path in (root / SKILLS / name / "SKILL.md", root / AGENTS / f"{name}.md"):
             if path.is_file():
                 found = str((frontmatter(path.read_text(encoding="utf-8"))[0] or {}).get("description") or "")
                 text = USE_WHEN.sub("", ROUTING_TAIL.sub("", found).strip())
@@ -124,7 +124,7 @@ def help_text(root: Path) -> str:
 
 def counts_line(root: Path) -> str:
     """The crew's size, counted from the tree."""
-    agents = sorted((root / ".cursor/agents").glob("*.md"))
+    agents = sorted((root / AGENTS).glob("*.md"))
     crew = [path for path in agents if path.name.startswith("crew-")]
     skills = sorted((root / SKILLS).glob("*/SKILL.md"))
     commands, installed = len(router_rows(root)), len(installed_tool_names(root))

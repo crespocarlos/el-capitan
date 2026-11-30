@@ -1,11 +1,11 @@
-# Ruff is the Python linter and formatter for every package (src/crew, evals, .claude). The version is pinned
+# Ruff is the Python linter and formatter for every package (src/crew, evals, hooks). The version is pinned
 # here once (`required-version`); `evals/ruff.sh` reads it, locally and in CI (uvx).
 # Repository-specific rules (module cap, package edges, single owner) are crew-lint's.
 required-version = "==0.17.4"
 target-version = "py312"
 # Run by the system python3 (macOS: 3.9), never the venv: the fail-closed spec guard
-# (`check-task-spec-owner.sh`, the shell guard's task-files rule) loads these with `python3 -I`, and `agents-refresh.sh` runs install_blocks.
-per-file-target-version = { "src/crew/core/task/task_status.py" = "py39", ".claude/hooks/lib/*.py" = "py39", ".claude/*.py" = "py39" }
+# (`check-task-spec-owner.sh`, the shell guard's task-files rule) loads these with `python3 -I`.
+per-file-target-version = { "src/crew/core/task/task_status.py" = "py39", "hooks/lib/*.py" = "py39" }
 line-length = 160
 src = ["src", "evals"]
 
@@ -30,11 +30,11 @@ split-on-trailing-comma = false
 # Baseline: existing violations per file. Remove an entry when its file is clean; never add one for new code.
 [lint.per-file-ignores]
 "evals/**" = ["S101", "PLR2004"]  # a test asserts, against the literal it expects
-".claude/hooks/lib/spec_guard.py" = ["B905", "E501", "PTH109", "PTH110", "PTH111", "PTH118", "PTH123", "PTH206"]
-".claude/install_blocks.py" = ["PTH100", "PTH101", "PTH105", "PTH108", "PTH110", "PTH111", "PTH115", "PTH117", "PTH118", "PTH120"]
-".claude/merge_claude_settings.py" = ["ANN001", "ANN201", "PTH110", "PTH111", "PTH123"]
-".claude/merge_cursor_hooks.py" = ["ANN001", "E501", "PTH110", "PTH123"]
-".claude/uninstall.py" = ["E501", "PTH110", "PTH115", "PTH117", "PTH118", "PTH119", "PTH120"]
+"hooks/lib/spec_guard.py" = ["B905", "E501", "PTH109", "PTH110", "PTH111", "PTH118", "PTH123", "PTH206"]
+"src/crew/harness/install_blocks.py" = ["PTH100", "PTH101", "PTH105", "PTH108", "PTH110", "PTH111", "PTH115", "PTH117", "PTH118", "PTH120"]
+"src/crew/harness/merge_claude_settings.py" = ["ANN001", "ANN201", "PTH110", "PTH111", "PTH123"]
+"src/crew/harness/settings_record.py" = ["ANN001", "ANN201"]  # moved out of merge_claude_settings.py with its baseline
+"src/crew/harness/uninstall.py" = ["E501", "PTH110", "PTH115", "PTH117", "PTH118", "PTH119", "PTH120"]
 "evals/compare_run.py" = ["ANN201", "S108"]
 "evals/memory/run.py" = ["ANN001", "ANN201", "E501", "E702", "PLR0915", "RET504"]
 "evals/reviewer/build_heldout.py" = ["S105"]

@@ -7,9 +7,9 @@ installed into a fake HOME; then this tree's `install.sh` runs into the same HOM
 
 - every `crew-*` command, `~/.agent/bin/...`, `~/.cursor/skills/...`, `~/.cursor/agents/...` and `~/.claude/agents/...`
   path named in a prompt (rules, agents, skills, `.claude/CLAUDE.md`) resolves under the fake HOME, and
-  every repo skill and agent file is installed for Claude Code and Cursor;
+  every repo skill is installed in the neutral home and for Claude Code and Cursor, every agent file for both;
 - no registration of the previous layout is left: no hook under ~/.claude/hooks in settings.json or ~/.cursor/hooks.json,
-  no link in ~/.cursor/rules;
+  no link in ~/.cursor/rules, and no link under the harness folders into the previous tree;
 - every command in the fake `~/.claude/settings.json` allow-list exists (a `~/` path under the fake
   HOME, a bare program on PATH unless listed in `EXTERNAL`);
 - the generated `el-capitan:imports` block imports exactly the `.mdc` files `.claude/CLAUDE.md`
@@ -22,7 +22,6 @@ fingerprinted before and after and must not change.
 """
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
@@ -32,6 +31,7 @@ from pathlib import Path
 import pytest
 
 from crew.harness import adapters
+from crew.harness.hooks_retirement import retired
 
 # Two installs into one HOME (each allowed 300 s): more than the suite's 60 s per test.
 pytestmark = pytest.mark.timeout(600)
@@ -43,8 +43,10 @@ EXTERNAL = {"agent-builder": "a user tool the allow-list pre-approves; not shipp
 # Rules the always-on block must not charge every request for: each is a skill now.
 FORBIDDEN_IMPORTS = {"typescript.md": "~/.claude/el-capitan/typescript.md",
                      "prompt-engineering.mdc": "~/.cursor/skills/prompt-authoring/SKILL.md"}
-PROMPT_GLOBS = ("rules/*.mdc", ".cursor/agents/**/*.md", ".cursor/skills/**/*.md", ".claude/CLAUDE.md")
-HOME_PATH = re.compile(r"~/\.(?:agent/bin|cursor/skills|cursor/agents|claude/agents)/[A-Za-z0-9._/-]+")
+PROMPT_GLOBS = ("rules/*.mdc", "agents/**/*.md", "skills/**/*.md", ".claude/CLAUDE.md")
+HOME_PATH = re.compile(r"~/\.(?:agent/bin|agent/skills|agent/references|cursor/skills|cursor/agents|claude/agents)/[A-Za-z0-9._/-]+")
+# Where an install writes links, outside the data under ~/.agent: none may point into the previous tree after an upgrade.
+LINKED = (".claude", ".cursor", ".codex", ".agents", ".agent/skills", ".agent/references", ".agent/bin")
 BARE_COMMAND = re.compile(r"\bcrew-[a-z0-9-]+\.(?:py|sh)\b")
 GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
@@ -52,7 +54,7 @@ GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
 NEW_COMMANDS = {"crew-task.py": ["normalize-status", "--tasks-dir", "{tasks}"], "crew-verify.py": ["--help"]}
 REAL_SURFACE = (".claude/settings.json", ".claude/CLAUDE.md", ".cursor/hooks.json",
                 ".codex/AGENTS.md", ".agent/bin", ".cursor/rules", ".cursor/skills", ".cursor/agents",
-                ".claude/hooks")
+                ".claude/hooks", ".agent/skills", ".agent/references")
 
 
 def fingerprint(home: Path) -> dict[str, object]:
@@ -106,10 +108,11 @@ def reference_failures(home: Path) -> list[str]:
     for name in sorted(set(BARE_COMMAND.findall(text))):
         if not (home / ".agent" / "bin" / name).exists():
             failures.append(f"prompt names command {name}, missing from ~/.agent/bin")
-    for skill in sorted((ROOT / ".cursor" / "skills").glob("*/SKILL.md")):
-        if not (home / ".cursor" / "skills" / skill.parent.name / "SKILL.md").exists():
-            failures.append(f"skill {skill.parent.name} is not installed")
-    for agent in sorted((ROOT / ".cursor" / "agents").glob("*.md")):
+    for skill in sorted((ROOT / "skills").glob("*/SKILL.md")):
+        for place in (adapters.SKILLS, ".claude/skills", ".cursor/skills"):
+            if not (home / place / skill.parent.name / "SKILL.md").exists():
+                failures.append(f"skill {skill.parent.name} is not installed in ~/{place}")
+    for agent in sorted((ROOT / "agents").glob("*.md")):
         inline = adapters.access(agent) == "inline"  # an orchestrator: a skill, and the previous release's agent file retired
         for place in (".claude/agents", ".cursor/agents"):
             if (home / place / agent.name).exists() == inline:
@@ -127,17 +130,13 @@ def commands(data: object) -> list[str]:
 
 
 def test_every_registration_of_the_previous_release_is_retired() -> None:
-    """Each hook command the previous release's templates registered is one `hooks_retirement.retired` drops, so an
-    upgrade never keeps a registration whose script is gone."""
-    spec = importlib.util.spec_from_file_location("hooks_retirement", ROOT / ".claude" / "hooks_retirement.py")
-    assert spec is not None and spec.loader is not None
-    retirement = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(retirement)
+    """Each hook command the previous release's templates registered is one `hooks_retirement.retired` drops, so
+    an upgrade never keeps a registration whose script is gone."""
     found = []
     for name in (".claude/settings.template.json", ".cursor/hooks.template.json"):
         shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{PREVIOUS}:{name}"], capture_output=True, text=True)
         found += commands(json.loads(shown.stdout)) if shown.returncode == 0 else []
-    kept = [command for command in found if command != "None" and not retirement.retired(command)]
+    kept = [command for command in found if command != "None" and not retired(command)]
     assert not kept, kept
 
 
@@ -150,6 +149,15 @@ def legacy_failures(home: Path) -> list[str]:
     cataloged = {entry["name"] for entry in catalog}
     stale = [f"~/.agent/bin/{link.name} is a retired launcher" for link in sorted(bin_dir.iterdir()) if link.is_symlink() and link.name not in cataloged]
     return failures + stale + [f"{link} is left from the previous layout" for link in (sorted(rules.iterdir()) if rules.is_dir() else []) if link.is_symlink()]
+
+
+def previous_link_failures(home: Path, previous: Path) -> list[str]:
+    """Every link install wrote into the previous tree is rewritten or retired: none still resolves there."""
+    found = []
+    for top in LINKED:
+        for folder, dirs, files in os.walk(home / top):
+            found += [Path(folder) / name for name in dirs + files if (Path(folder) / name).is_symlink()]
+    return [f"{link} still points into the previous tree" for link in found if os.path.realpath(link).startswith(str(previous) + os.sep)]
 
 
 def allow_list_failures(home: Path) -> list[str]:
@@ -219,8 +227,8 @@ def test_upgrade_from_the_previous_release(tmp: Path) -> None:
     install(previous, home, cwd)
     install(ROOT, home, cwd)
     (tmp / "tasks").mkdir()
-    failures = (reference_failures(home) + legacy_failures(home) + allow_list_failures(home) + imports_failures(home)
-                + new_command_failures(home, tmp / "tasks"))
+    failures = (reference_failures(home) + legacy_failures(home) + previous_link_failures(home, previous) + allow_list_failures(home)
+                + imports_failures(home) + new_command_failures(home, tmp / "tasks"))
     if fingerprint(real_home) != before:
         failures.append(f"the real HOME's install surface changed under {real_home}")
     assert not failures, "\n".join(failures)
