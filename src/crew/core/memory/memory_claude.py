@@ -43,15 +43,10 @@ class Entry:
 
 
 def default_config_dirs() -> list[Path]:
-    """~/.claude and `$CLAUDE_CONFIG_DIR`, each existing one once."""
-    named = [Path.home() / ".claude"]
-    if os.environ.get("CLAUDE_CONFIG_DIR"):
-        named.append(Path(os.environ["CLAUDE_CONFIG_DIR"]))
-    found: dict[str, Path] = {}
-    for directory in named:
-        if directory.is_dir():
-            found.setdefault(os.path.realpath(directory), Path(os.path.abspath(directory)))
-    return list(found.values())
+    """The existing Claude config dirs (`install_blocks.config_dirs`: the default, those recorded, `$CLAUDE_CONFIG_DIR`)."""
+    from crew.harness.install_blocks import config_dirs  # deferred: `crew-mem context` at session start never needs it
+
+    return [directory for directory in config_dirs(Path.home()) if directory.is_dir()]
 
 
 def identity(path: Path) -> str:

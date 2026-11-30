@@ -49,6 +49,9 @@ def make_repo(base: Path) -> tuple[Path, Path, Path]:
     repo = base / "repo"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
+    # no detached gc or maintenance writes `.git` while a test copies the repository
+    git(repo, "config", "gc.auto", "0")
+    git(repo, "config", "maintenance.auto", "false")
     (repo / "tracked.txt").write_text("one\n")
     git(repo, "add", "tracked.txt")
     git(repo, "commit", "-qm", "first")

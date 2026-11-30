@@ -90,9 +90,12 @@ def git(repo: Path, *args: str) -> None:
 
 
 def repository(path: Path, files: dict[str, str]) -> Path:
-    """A repository on `main` with `files` committed."""
+    """A repository on `main` with `files` committed and git auto-maintenance off."""
     path.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+    # no detached gc or maintenance writes `.git` while `fixture()` copies the base repository
+    git(path, "config", "gc.auto", "0")
+    git(path, "config", "maintenance.auto", "false")
     for name, text in {"base.txt": "base\n", **files}.items():
         (path / name).parent.mkdir(parents=True, exist_ok=True)
         (path / name).write_text(text, encoding="utf-8")

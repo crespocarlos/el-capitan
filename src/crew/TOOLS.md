@@ -52,15 +52,16 @@ new id is added here in the same change.
 ## Package edges
 
 A module's role is its top-level directory under `src/crew/`. An import crosses roles only along an edge this block
-declares (crew-lint `package-direction`): the entry points and the TUI reach the domain through `core`, only the
-owner's scripts read the harness adapters, and `lib` imports nothing from crew.
+declares (crew-lint `package-direction`): the entry points and the TUI reach the domain through `core`, the
+owner's scripts read the harness adapters (`core` and the TUI only the config dirs, `install_blocks.config_dirs`),
+and `lib` imports nothing from crew.
 
 ```package-edges
-core -> lib
+core -> harness lib
 harness -> lib
 tools -> core lib
 scripts -> core harness lib
-tui -> core lib
+tui -> core harness lib
 lib ->
 ```
 
