@@ -12,8 +12,8 @@ installed into a fake HOME; then this tree's `install.sh` runs into the same HOM
   no link in ~/.cursor/rules, and no link under the harness folders into the previous tree;
 - every command in the fake `~/.claude/settings.json` allow-list exists (a `~/` path under the fake
   HOME, a bare program on PATH unless listed in `EXTERNAL`);
-- the generated `el-capitan:imports` block imports exactly the `.mdc` files `.claude/CLAUDE.md`
-  imports, each one resolving (the Phase 1 import check), none of `FORBIDDEN_IMPORTS` and no `Read <path> before ...`
+- the generated `el-capitan:imports` block imports exactly the always-on rules (`alwaysApply: true`),
+  each one resolving (the Phase 1 import check), none of `FORBIDDEN_IMPORTS` and no `Read <path> before ...`
   pointer line (a scoped rule is a skill), and is printed so the report records it;
 - every command in `NEW_COMMANDS` runs through its installed link, and no crew script is allow-listed.
 
@@ -207,8 +207,8 @@ def imports_failures(home: Path) -> list[str]:
         return ["the fake ~/.claude/CLAUDE.md has no el-capitan:imports block"]
     print("imports block:\n" + block.group(0))
     got = re.findall(r"^@(\S+)$", block.group(0), re.M)
-    wanted = list(dict.fromkeys(re.findall(r"^@(\S+\.mdc?)$", (ROOT / ".claude" / "CLAUDE.md").read_text(), re.M)))
-    failures = [] if got == wanted else [f"imports block {got} differs from .claude/CLAUDE.md {wanted}"]
+    wanted = [f"~/.claude/el-capitan/{stem}.md" for stem in adapters.always_on(ROOT)]
+    failures = [] if got == wanted else [f"imports block {got} differs from the always-on rules {wanted}"]
     failures += [f"imports block names {item}, which does not resolve" for item in got if not (home / item[2:]).exists()]
     # A scoped rule is a skill its description triggers: no pointer line and no import.
     failures += [f"imports block keeps a pointer line: {line}" for line in re.findall(r"^Read \S+ before .+$", block.group(0), re.M)]
