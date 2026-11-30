@@ -34,6 +34,15 @@ BLOCKED = "BLOCKED"  # the entry `crew-task.py blocked` writes; the task's statu
 GATE_STAMP = "[gate]"  # ends every status transition crew-task writes; task-log --step refuses it
 TARGET = re.compile(r"(?:→|->)\s*(\S+)")  # the state a TRANSITION body moves to (its first arrow)
 ARROW = re.compile(r"→|->")
+PROGRESS_FILE = "PROGRESS.md"
+KINDS = ("TRANSITION", "METRIC", BLOCKED, "WORKTREE", "PR", "WARN", "SHIP")
+# Audit, preference, PR, warning and ship-step lines never end a block (a stage_start does).
+NEUTRAL = ("METRIC", "WORKTREE", "PR", "WARN", "SHIP")
+# The one PR URL shape: read into a PR list, accepted by `mark-done`, kept from a `gh pr list` answer.
+GITHUB_PR_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
+ISSUE_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")  # no `[` or `]`: a TUI link carries it
+ISSUE_LINE = re.compile(r"^[#>*\s-]*Issue\**:\**[ \t]*(.*)$", re.M)
+ISSUE_REF = re.compile(r"(?<![\w/])(?:([\w.-]+/[\w.-]+))?#(\d+)\b")
 
 
 def fields(words: list[str]) -> dict[str, str]:
@@ -166,17 +175,6 @@ def agent_ends(entries: list[Entry], unknown: bool = False) -> list[tuple[Entry,
             latest.pop(key, None)
             latest[key] = (entry, {**given, "stage": stage})
     return list(latest.values())
-
-
-PROGRESS_FILE = "PROGRESS.md"
-KINDS = ("TRANSITION", "METRIC", BLOCKED, "WORKTREE", "PR", "WARN", "SHIP")
-# Audit, preference, PR, warning and ship-step lines never end a block (a stage_start does).
-NEUTRAL = ("METRIC", "WORKTREE", "PR", "WARN", "SHIP")
-# The one PR URL shape: read into a PR list, accepted by `mark-done`, kept from a `gh pr list` answer.
-GITHUB_PR_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
-ISSUE_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")  # no `[` or `]`: a TUI link carries it
-ISSUE_LINE = re.compile(r"^[#>*\s-]*Issue\**:\**[ \t]*(.*)$", re.M)
-ISSUE_REF = re.compile(r"(?<![\w/])(?:([\w.-]+/[\w.-]+))?#(\d+)\b")
 
 
 def issue_url(spec_text: str, repo: str) -> str:

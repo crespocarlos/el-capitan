@@ -87,6 +87,20 @@ SCANNED = (
     ".claude/settings.json",
     ".claude/hooks/contract.json",
 )
+PROGRESS_CALL = re.compile(r"task-log\s+\"?\$TASK_DIR\"?\s+--step\s+\"([^\"]*)\"")
+SHELL_EDITS = (
+    (re.compile(r"(?<!`)\bsed\s+-[a-zA-Z]*i"), "sed -i rewrites a file in place; use the edit tool"),
+    (re.compile(r"(?<!`)\bperl\s+-[a-zA-Z]*i"), "perl -i rewrites a file in place; use the edit tool"),
+    (re.compile(r"str\.replace\(.*\)\.write_text|\.write_text\(.*\.replace\("), "replace-then-write as an edit; use the edit tool"),
+)
+# What only a harness adapter may know: its payload keys, native event names and registration or answer fields. Each
+# is a word no harness-free code needs; `harness/` holds them (crew.harness), tests and docs describe them.
+HARNESS_WORDS = re.compile(
+    r"\b(cursor_version|hook_event_name|tool_input|tool_response|hookSpecificOutput|additionalContext|followup_message|"
+    r"failClosed|loop_limit|agent_transcript_path|last_assistant_message|stop_hook_active|CURSOR_TRANSCRIPT_PATH|"
+    r"beforeShellExecution|afterShellExecution|subagentStop|SubagentStop|PreToolUse|PostToolUse|UserPromptSubmit)\b"
+)
+HARNESS_CODE = ("src/crew/**/*.py", ".claude/**/*.sh", ".claude/*.py", ".claude/hooks/lib/*.py", "install.sh")
 
 
 def scanned_files(root: Path) -> list[Path]:
@@ -168,12 +182,6 @@ def lint_tool_prose(root: Path) -> list[Finding]:
     return found
 
 
-PROGRESS_CALL = re.compile(r"task-log\s+\"?\$TASK_DIR\"?\s+--step\s+\"([^\"]*)\"")
-SHELL_EDITS = (
-    (re.compile(r"(?<!`)\bsed\s+-[a-zA-Z]*i"), "sed -i rewrites a file in place; use the edit tool"),
-    (re.compile(r"(?<!`)\bperl\s+-[a-zA-Z]*i"), "perl -i rewrites a file in place; use the edit tool"),
-    (re.compile(r"str\.replace\(.*\)\.write_text|\.write_text\(.*\.replace\("), "replace-then-write as an edit; use the edit tool"),
-)
 Findings = list[tuple[str, int, str, str]]
 
 
@@ -239,16 +247,6 @@ def lint_local_state_tracked(root: Path) -> Findings:
             (line, 1, "tracked-local-state", "per-run state under .agent/ is being version-controlled; add it to .gitignore and run git rm --cached")
         )
     return findings
-
-
-# What only a harness adapter may know: its payload keys, native event names and registration or answer fields. Each
-# is a word no harness-free code needs; `harness/` holds them (crew.harness), tests and docs describe them.
-HARNESS_WORDS = re.compile(
-    r"\b(cursor_version|hook_event_name|tool_input|tool_response|hookSpecificOutput|additionalContext|followup_message|"
-    r"failClosed|loop_limit|agent_transcript_path|last_assistant_message|stop_hook_active|CURSOR_TRANSCRIPT_PATH|"
-    r"beforeShellExecution|afterShellExecution|subagentStop|SubagentStop|PreToolUse|PostToolUse|UserPromptSubmit)\b"
-)
-HARNESS_CODE = ("src/crew/**/*.py", ".claude/**/*.sh", ".claude/*.py", ".claude/hooks/lib/*.py", "install.sh")
 
 
 def lint_tools_not_scripts(root: Path) -> Findings:

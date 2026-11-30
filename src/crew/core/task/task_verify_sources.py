@@ -58,6 +58,14 @@ KEYWORDS = ("check", "test", "lint", "type", "verify", "format", "fmt", "ci", "j
 
 INLINE = re.compile(r"`([^`\n]+)`")
 LIMIT = 20
+WORKFLOWS = ".github/workflows"
+SETUP = re.compile(r"^\s*(npm|pnpm|yarn|bun)\s+(ci|install|i)\b|^\s*(pip3?|python3? -m pip)\s+install\b")
+DECLARED = (f"{WORKFLOWS}/", "AGENTS.md", ".agent/gates.json", ".nvmrc", ".node-version", ".tool-versions")
+DANGEROUS = {"pull_request_target", "workflow_run", "release"}
+PUBLISH = re.compile(
+    r"^(?:\w+=\S*\s+)*(?:sudo\s+)?(?:(?:npm|pnpm)\s+publish|yarn\s+(?:npm\s+)?publish|docker\s+push"
+    r"|gh\s+release\s+(?:create|upload|edit)|twine\s+upload|cargo\s+publish|gem\s+push|git\s+push)\b"
+)
 
 
 def unreadable_ci(root: Path, ref: str | None) -> list[str]:
@@ -118,11 +126,6 @@ def prose_checks(root: Path, ref: str | None) -> list[dict]:
         text = guidance.read_text(encoding="utf-8", errors="replace")
         checks += [{"command": c, "from": str(guidance.relative_to(top))} for c in prose_commands(text)]
     return checks
-
-
-WORKFLOWS = ".github/workflows"
-SETUP = re.compile(r"^\s*(npm|pnpm|yarn|bun)\s+(ci|install|i)\b|^\s*(pip3?|python3? -m pip)\s+install\b")
-DECLARED = (f"{WORKFLOWS}/", "AGENTS.md", ".agent/gates.json", ".nvmrc", ".node-version", ".tool-versions")
 
 
 def slug(text: str) -> str:
@@ -337,13 +340,6 @@ def merge_extra(gates: list[dict], extra: list[dict]) -> tuple[list[dict], list[
                 f"warning: gate {gate['name']}: .agent/gates.json redefines the command CI runs (CI: {current['command']!r}; gates.json: {gate['command']!r}); using CI"
             )
     return added, warnings
-
-
-DANGEROUS = {"pull_request_target", "workflow_run", "release"}
-PUBLISH = re.compile(
-    r"^(?:\w+=\S*\s+)*(?:sudo\s+)?(?:(?:npm|pnpm)\s+publish|yarn\s+(?:npm\s+)?publish|docker\s+push"
-    r"|gh\s+release\s+(?:create|upload|edit)|twine\s+upload|cargo\s+publish|gem\s+push|git\s+push)\b"
-)
 
 
 def trigger_map(doc: dict) -> dict[str, object]:

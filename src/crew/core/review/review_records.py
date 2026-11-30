@@ -23,6 +23,7 @@ from crew.lib.files import parse_stamp, utc_date, utc_iso, utc_stamp
 # Disposition → the file it is recorded in, and the reason written when the finding states none.
 RECORDED = (("DEFERRED.md", "defer", "pre-existing or out of scope"), ("DROPPED.md", "dropped", "dropped in consolidation"))
 RECORDED_DISPOSITIONS = frozenset(disposition for _, disposition, _ in RECORDED)
+JOURNAL = "outcomes.jsonl"
 
 
 def identity(finding: Finding) -> str:
@@ -125,9 +126,6 @@ def record_cost(owner: Path | None, review_dir: Path, mapped: bool) -> str:
     except (OSError, ValueError) as error:
         print(f"warning: cost metric not recorded: {error}", file=sys.stderr)
     return payload
-
-
-JOURNAL = "outcomes.jsonl"
 
 
 def journals(review_dir: Path) -> list[Path]:

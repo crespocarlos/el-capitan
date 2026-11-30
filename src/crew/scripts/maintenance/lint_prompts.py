@@ -33,6 +33,33 @@ PROMPT_ROOTS = (".cursor/agents", SKILLS)
 # The default ref whose merge base with HEAD the `--budget` report measures prompt growth from (`--delta-base`
 # overrides it); information only, never a finding.
 DELTA_BASE = "origin/main"
+# What `prompt_byte_delta` measures: agent and skill Markdown, the templates, the rules, and the always-loaded files.
+DELTA_ROOTS = (*PROMPT_ROOTS, "src/crew", "rules", *ALWAYS_LOADED_PROJECT_FILES)
+# A dispatched agent's `tools:` line is an allowlist: its class's native tools, then the placeholder install
+# fills with one `mcp__<server>__*` per server in `mcp` of ~/.agent/config.json (.claude/install_blocks.py).
+# A deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later; an
+# allowlist names exactly what the agent reaches. Agents that inherit (the writer and the inline
+# orchestrators) carry no `tools:` line, and no agent carries `disallowedTools`.
+# A YAML comment, so the source line is a valid list of the native tools until install renders it.
+MCP_PLACEHOLDER = "  # {{mcp_servers}}"
+READONLY_AGENT_TOOLS = ("Read", "Grep", "Glob")
+# reviewer-probe writes one throwaway artifact and runs it; with Bash, "no edit outlives the run" is likewise
+# an instruction, not a deny.
+PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
+# The agents outside the read-only class: (readonly: true expected; native tools, None when it inherits). The
+# probe and the builder write, so `readonly` would block them; the orchestrators are skills, not agents. Every
+# other agent is (True, READONLY_AGENT_TOOLS).
+AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {"reviewer-probe": (False, PROBE_AGENT_TOOLS), "crew-builder": (False, None)}
+TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)
+# Every `reviewer-*` and `specwriter-*` agent (the review lenses and spec critics) declares its tool-call budget once
+# (`tool_budget:`), says it in its text, and gets two turns past it, so the reply never competes with a tool call for
+# the last turn. The exempt ones are not personas: explorers, the layer pre-pass and the probe set their own budgets.
+BUDGETED_PREFIXES = ("reviewer-", "specwriter-")
+BUDGET_EXEMPT = ("reviewer-explorer", "reviewer-layers", "reviewer-probe", "specwriter-explorer")
+REPLY_TURNS = 2
+STATED_BUDGET = re.compile(r"stop calling tools at (\d+)\b", re.IGNORECASE)
+MANIFEST = "src/crew/tools.json"
+MCP_REFERENCE = re.compile(r"mcp__([a-z0-9-]+)__([a-z0-9_]+)")
 Findings = list[tuple[str, int, str, str]]
 
 
@@ -86,10 +113,6 @@ def prompt_files(root: Path) -> list[Path]:
     for pattern in PROMPT_ROOTS:
         found.extend(path for path in (root / pattern).rglob("*.md") if path.is_file())
     return sorted(found)
-
-
-# What `prompt_byte_delta` measures: agent and skill Markdown, the templates, the rules, and the always-loaded files.
-DELTA_ROOTS = (*PROMPT_ROOTS, "src/crew", "rules", *ALWAYS_LOADED_PROJECT_FILES)
 
 
 def is_prompt_path(name: str) -> bool:
@@ -172,33 +195,6 @@ def lint_budget(root: Path, all_files: list[Path], rules: set[str]) -> Findings:
         if (root / "rules" / rule).exists() and (root / ".cursor/rules" / rule).exists():
             findings.append((f"rules/{rule}", 1, "budget", "rule exists under rules and .cursor/rules"))
     return findings
-
-
-# A dispatched agent's `tools:` line is an allowlist: its class's native tools, then the placeholder install
-# fills with one `mcp__<server>__*` per server in `mcp` of ~/.agent/config.json (.claude/install_blocks.py).
-# A deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later; an
-# allowlist names exactly what the agent reaches. Agents that inherit (the writer and the inline
-# orchestrators) carry no `tools:` line, and no agent carries `disallowedTools`.
-# A YAML comment, so the source line is a valid list of the native tools until install renders it.
-MCP_PLACEHOLDER = "  # {{mcp_servers}}"
-READONLY_AGENT_TOOLS = ("Read", "Grep", "Glob")
-# reviewer-probe writes one throwaway artifact and runs it; with Bash, "no edit outlives the run" is likewise
-# an instruction, not a deny.
-PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
-# The agents outside the read-only class: (readonly: true expected; native tools, None when it inherits). The
-# probe and the builder write, so `readonly` would block them; the orchestrators are skills, not agents. Every
-# other agent is (True, READONLY_AGENT_TOOLS).
-AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {"reviewer-probe": (False, PROBE_AGENT_TOOLS), "crew-builder": (False, None)}
-TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)
-# Every `reviewer-*` and `specwriter-*` agent (the review lenses and spec critics) declares its tool-call budget once
-# (`tool_budget:`), says it in its text, and gets two turns past it, so the reply never competes with a tool call for
-# the last turn. The exempt ones are not personas: explorers, the layer pre-pass and the probe set their own budgets.
-BUDGETED_PREFIXES = ("reviewer-", "specwriter-")
-BUDGET_EXEMPT = ("reviewer-explorer", "reviewer-layers", "reviewer-probe", "specwriter-explorer")
-REPLY_TURNS = 2
-STATED_BUDGET = re.compile(r"stop calling tools at (\d+)\b", re.IGNORECASE)
-MANIFEST = "src/crew/tools.json"
-MCP_REFERENCE = re.compile(r"mcp__([a-z0-9-]+)__([a-z0-9_]+)")
 
 
 def kind(text: str) -> str:
