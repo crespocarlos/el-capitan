@@ -6,7 +6,9 @@ Usage: python3 -I pr_reads.py <runs ledger>. Prints `deny <message>` or nothing.
 A reviewer persona (`agent_type` `reviewer-*`, the probe aside, which works in its own worktree at the PR head) may not
 read or search the local checkout an open PR review recorded: the ledger's `start` line of a `review` run in mode `pr`
 names it as `checkout`, and the run is open until its `end` line or a later run's `start` on that tree, for
-`OPEN_HOURS` at most. The target is the tool's
+`OPEN_HOURS` at most. A persona whose own dispatch marker names a review directory (the event's `review_dir`, which
+crew-hook reads from the persona's transcript) whose `run.json` mode is one of `FREE_MODES` (self, changes, spec,
+idea) reads freely; an unknown dispatch, or any other mode, is judged as a PR review's. The target is the tool's
 `file_path` or `path`, else a Glob pattern's directory part, else the event's cwd; the review directory (its package
 and `head/`) never lies inside a checkout, so it stays readable.
 """
@@ -22,6 +24,9 @@ from pathlib import Path
 OPEN_HOURS = 6  # an open run older than this is taken for a review that died without its end line
 EXEMPT = {"reviewer-probe"}
 GLOB = set("*?[{")
+# The non-PR modes of `review_vocabulary.Mode` (read by `review_flow.run_mode`), the source of truth this hook cannot
+# import: a mode outside this set, a renamed one included, is judged as a PR review's.
+FREE_MODES = {"self", "changes", "spec", "idea"}
 
 
 def checkouts(ledger: str, now: float) -> dict[str, str]:
@@ -75,10 +80,23 @@ def inside(path: Path, tree: str) -> bool:
     return path.is_relative_to(Path(tree).resolve())
 
 
+def mode_of(review: str) -> str:
+    """The mode a review directory's `run.json` records, "" when none is named or it is unreadable."""
+    if not review:
+        return ""
+    try:
+        record = json.loads((Path(review) / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(record.get("mode") or "") if isinstance(record, dict) else ""
+
+
 def verdict(event: dict, ledger: str) -> str:
     agent = str(event.get("agent_type") or "")
     if not agent.startswith("reviewer-") or agent in EXEMPT:
         return ""
+    if mode_of(str(event.get("review_dir") or "")) in FREE_MODES:
+        return ""  # the persona's own dispatch is a non-PR review's: a PR review beside it is not its
     path = target(event)
     for review, tree in checkouts(ledger, time.time()).items():
         if inside(path, tree) and not inside(path, review):
