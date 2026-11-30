@@ -3,6 +3,8 @@
 #   pr-review-reads  a reviewer persona (not the probe) reading or searching the local checkout an open PR review
 #                    recorded in ~/.agent/state/runs.jsonl. A PR review's evidence is its package and `head/`, the
 #                    files at the PR head; the checkout holds another branch, so a claim read there is not the PR's.
+#                    A persona whose own dispatch marker names a review in mode self, changes, spec or idea reads
+#                    freely; an unknown dispatch or any other mode is judged as a PR review's.
 # Any other agent, or no open PR review, passes before Python loads. A rule that fails is skipped with one stderr line.
 set -euo pipefail
 HOOK_NAME=pr-review-reads
