@@ -20,7 +20,8 @@ from crew.core.review.review_render import ASSESSMENT_HEADING, assessment_sectio
 from crew.core.review.review_render import check as check_provenance
 from crew.core.review.review_vocabulary import CODE_MODES, EMITTED, METRIC_MODES, OVER_CAP, AssessmentWord, Label, Lens, Mode, Outcome, Verdict, verdict
 from crew.core.review.review_workspace import MANIFEST_FILE, REVIEWS, read_run, record_task_review
-from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir
+from crew.core.task.task_status import REVIEW_FILE, read_status, recorded_review_dir
+from crew.core.task.task_status import head as status_head
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
@@ -165,7 +166,7 @@ def persist_review(request: Persist) -> Persisted:
         Section("", coverage_section),
         Section("### Coverage", f"- {coverage_gap}\n" if coverage_gap else ""),
         Section("### Files reviewed", "".join(f"- `{name}`\n" for name in request.files)),
-        Section("", footer(word, head, request.mode, request.next)),
+        Section("", footer(word, head, request.mode, request.next, status_head(read_status(owner / "SPEC.md")))),
     ]
     body = with_banner(body, trail.degraded) if trail.degraded else body
     tidy = [Section(part.heading, part.body.strip("\n") + "\n" if part.body.strip() else "") for part in generated]

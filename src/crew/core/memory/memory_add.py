@@ -17,8 +17,9 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.memory.memory_frontmatter import TYPES, parse_unit, render_unit, update_frontmatter
-from crew.core.memory.memory_paths import MemoryStoreError, canonical_scope, memory_root, observation_directory, scope_directory, slug, today
+from crew.core.memory.memory_paths import MemoryStoreError, canonical_scope, memory_root, observation_directory, scope_directory, scope_problem, slug, today
 from crew.core.memory.memory_store import (
+    commit_change,
     commit_external_changes,
     duplicate_candidates,
     ensure_store,
@@ -109,15 +110,17 @@ def mem_write(
     paths: list[str] | None = None,
     evidence: list[str] | None = None,
     draft: bool = False,
+    root: str = "",
 ) -> Written:
     """Write one memory unit, or with `draft` an inbox draft; a duplicate candidate refuses (exit 3) and names the units it repeats.
 
     Args:
         type: feedback, project, procedure, reference, failure-shield or observation
-        scope: global, or the repository the unit is about
+        scope: global, or the repository the unit is about (a placeholder such as `repo` is refused)
         title: one line naming the claim
         body: the unit's claim and its context
         draft: write it to the inbox, where it waits for the owner's approval
+        root: the checkout whose repository is a valid scope even before the store holds it
     """
     if type not in TYPES:
         raise ToolError("usage", f"invalid type: {type}", "type", f"choose from {', '.join(sorted(TYPES))}", 2)
@@ -125,6 +128,9 @@ def mem_write(
         raise ToolError("usage", "the body is empty", "body", "pass the unit's claim and context", 2)
     try:
         ensure_store()
+        problem = scope_problem(scope, checkout_root(root) if root else None)
+        if problem:
+            raise ToolError("usage", problem, "scope", "pass root= the unit's checkout, or scope=global", 2)
         unit = new_unit(type, title, canonical_scope(scope), body, paths or [], keywords or [], evidence or [])
         if draft:
             path = memory_root() / ".inbox" / f"{type}_{slug(title)}.md"
@@ -212,18 +218,25 @@ def supersede(args: argparse.Namespace) -> int:
 
 
 def archive(args: argparse.Namespace) -> int:
-    """`archive ID`: the CLI adapter over `archive_unit`."""
-    return archive_unit(args.id, args.root)
+    """`archive ID`, the CLI adapter over `archive_reason`: 0 when done; 1 for a refusal, 2 for a store failure, the
+    reason on stderr."""
+    try:
+        reason = archive_reason(args.id, args.root)
+    except MemoryStoreError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    if reason:
+        print(reason, file=sys.stderr)
+    return 1 if reason else 0
 
 
-def archive_unit(ident: str, root: Path) -> int:
-    """Archive one unit (looked up in the scope of `root`, then global), 0 when done; observations are immutable and
-    refused (1, the reason on stderr)."""
-    ensure_store()
+def archive_reason(ident: str, root: Path, scope: str | None = None) -> str:
+    """Archive one unit (looked up in `scope`, else the scope of `root`, then global); "" when done, else why it was
+    refused (an unknown id, an immutable observation). A store failure raises MemoryStoreError."""
 
     def change() -> list[tuple[Path, str | None]]:
         conn = refresh()
-        path, row = unit_path(conn, ident, root), unit_row(conn, ident, root)
+        path, row = unit_path(conn, ident, root, scope), unit_row(conn, ident, root, scope)
         if not path or row is None:
             raise ValueError("unknown id")
         if row["type"] == "observation":
@@ -231,10 +244,54 @@ def archive_unit(ident: str, root: Path) -> int:
         return [update_frontmatter(path, {"status": "archived"})]
 
     try:
-        return mutate(f"mem: archive {ident}", change)
+        commit_change(f"mem: archive {ident}", change)
     except ValueError as error:
-        print(str(error), file=sys.stderr)
-        return 1
+        return str(error)
+    return ""
+
+
+def mem_rescope(id: str, scope: str, root: str = "", from_scope: str = "") -> Written:
+    """Move one unit to another scope: its file into that scope's directory, its `scope:` rewritten; after the owner's go.
+
+    Args:
+        id: the unit's id, looked up in every scope
+        scope: the scope it moves to: global or a repository's name (a placeholder such as `repo` is refused)
+        root: the checkout whose repository is a valid scope even before the store holds it
+        from_scope: the unit's current scope, needed only when the id is in more than one
+    """
+    target = canonical_scope(scope)
+    problem = scope_problem(target, checkout_root(root) if root else None)
+    if problem:
+        raise ToolError("usage", problem, "scope", "pass root= the target repository's checkout, or scope=global", 2)
+    written: list[tuple[Path, str | None]] = []
+
+    def change() -> list[tuple[Path, str | None]]:
+        conn = refresh()
+        found = conn.execute("SELECT * FROM units WHERE id = ?", (id,)).fetchall()
+        rows = [row for row in found if not from_scope or row["scope"] == canonical_scope(from_scope)]
+        if not rows:
+            raise ValueError(f"{id} is not in scope {from_scope}" if found else f"unknown id {id}")
+        if len(rows) > 1:
+            raise ValueError(f"{id} is in scopes {', '.join(row['scope'] for row in rows)}: pass from_scope")
+        row = rows[0]
+        if row["type"] == "observation":
+            raise ValueError("observations are immutable")
+        if conn.execute("SELECT 1 FROM units WHERE id = ? AND scope = ?", (id, target)).fetchone():
+            raise ValueError(f"{target} already holds {id}")
+        source, unit = memory_root() / row["source_path"], parse_unit(memory_root() / row["source_path"])
+        path = free_path(target, row["type"], row["title"])
+        written.extend([(path, None), (source, source.read_text(encoding="utf-8"))])
+        atomic_write(path, render_unit({**unit, "scope": target, "modified": today()}))
+        source.unlink()
+        return written
+
+    try:
+        commit_change(f"mem: rescope {id} to {target}", change, written)
+    except ValueError as error:
+        raise ToolError("refused", str(error), "id", exit=2) from error
+    except MemoryStoreError as error:
+        raise ToolError("memory", f"could not rescope {id}: {error}", "store", exit=2) from error
+    return Written(id, str(written[0][0]))
 
 
 def listing(args: argparse.Namespace) -> int:

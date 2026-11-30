@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.memory.memory_frontmatter import parse_unit, render_unit
-from crew.core.memory.memory_paths import MemoryStoreError, memory_root, normalized, repo_key, scope_directory, slug
+from crew.core.memory.memory_paths import MemoryStoreError, memory_root, normalized, repo_key, scope_directory, scope_problem, slug
 from crew.core.memory.memory_store import (
     commit_external_changes,
     duplicate_candidates,
@@ -91,6 +91,10 @@ def gather_inbox(conn: sqlite3.Connection, sources: list[Path], root: Path) -> t
             unit = parse_unit(source, inferred_scope=repo_key(root))
         except (OSError, ValueError) as error:
             errors.append(f"parse error: {source.name}: {error}")
+            continue
+        problem = scope_problem(unit["scope"], root)
+        if problem:
+            errors.append(f"refused: {source.name}: {problem}; fix its `scope:` line, then import it again")
             continue
         candidate_duplicates = duplicate_candidates(conn, unit)
         if candidate_duplicates:

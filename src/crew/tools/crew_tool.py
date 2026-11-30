@@ -60,6 +60,7 @@ VERBS: dict[str, tuple[str, Access]] = {
     "mem-inbox": ("crew.core.memory.memory_inbox:mem_inbox", Access.OPS),
     "mem-cite": ("crew.core.memory.memory_add:mem_cite", Access.OPS),
     "mem-consolidate": ("crew.core.memory.memory_maintenance:mem_consolidate", Access.OPS),
+    "mem-rescope": ("crew.core.memory.memory_add:mem_rescope", Access.OPS),
 }
 READ = tuple(verb for verb, (_, access) in VERBS.items() if access == Access.READ)
 OPS = tuple(verb for verb, (_, access) in VERBS.items() if access == Access.OPS)

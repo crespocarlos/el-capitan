@@ -35,6 +35,7 @@ from crew.core.review.review_coverage import spec_for
 from crew.core.review.review_hunks import numbered
 from crew.core.review.review_layers import read_layers
 from crew.core.review.review_parse import HUNK_HEADER
+from crew.core.review.review_vocabulary import Mode
 from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.core.task.task_builder_report import capped
 from crew.lib.cli import ToolError
@@ -48,6 +49,7 @@ DEFINES = re.compile(
 )
 MIN_NAME = 4
 CONTEXT_HEADING = "## Unchanged files at the PR head"  # what prepare fetched beyond the diff, and what it skipped
+PR_READS_HEADING = "## What a PR review reads"  # the read rule the `pr-review-reads` hook enforces
 SCHEMA_VERSION = 1  # of the `personas` record in manifest.json
 CLAIMS_SHOWN = 20  # the builder's unverified claims a package carries before pointing at REPORT.md
 
@@ -304,7 +306,7 @@ def assemble_run(review_dir: Path, config: RunConfig, hunks_json: dict | None) -
         head = common(review_dir, config)
         return [(p, *source_package(p, review_dir, config, head)) for p in PERSONAS if p in config.selected], {}, {}, ""
     diff = (review_dir / "package.diff").read_text(encoding="utf-8")
-    packaged, skipped = decide(PERSONAS, diff, config)
+    packaged, skipped = decide(config)
     sliced, note = ({}, "")
     if config.slice:
         sliced, note = plan(layers_of(review_dir) or [], hunks_json, diff, packaged)
@@ -327,7 +329,8 @@ def assemble(review_dir: Path, config: RunConfig, excerpts: str = "") -> tuple[l
         assembled, skipped, sliced, note = assemble_run(review_dir, config, read_artifact(hunks_path, "the hunk index") if hunks_path.is_file() else None)
     except ValueError as error:
         raise ToolError("review", str(error), "assemble", exit=2) from error
-    extra = render_document([Section("## PR-head excerpts", excerpts), Section(CONTEXT_HEADING, context_lines(review_dir))])
+    reads = fill(__name__, "pr-reads.md", head=f"{review_dir}/head/") if config.mode_kind == Mode.PR else ""
+    extra = render_document([Section(PR_READS_HEADING, reads), Section("## PR-head excerpts", excerpts), Section(CONTEXT_HEADING, context_lines(review_dir))])
     assembled = [(persona, content + extra, rest) for persona, content, rest in assembled]
     lines = write_packages(review_dir, assembled)
     sizes = {persona: len(content) for persona, content, _ in assembled}

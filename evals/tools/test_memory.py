@@ -201,7 +201,7 @@ def test_cite_resolves_a_repo_scoped_unit_in_root_not_the_process_cwd(tmp: Path)
     tool = MEM.with_name("crew_tool.py")
     cli(MEM, "init", env=env, cwd=tmp)
     added = cli(tool, "mem-write", "--type", "procedure", "--scope", "widgets", "--title", "Widgets rule", "--body", "A widgets rule.\n", "--evidence", "x",
-                "--json", env=env, cwd=tmp)
+                "--root", str(tmp / "widgets"), "--json", env=env, cwd=tmp)
     check("the unit is written in the widgets scope", added.returncode == 0, (added.stdout, added.stderr))
     written = json.loads(added.stdout)["data"]
     ident, unit_file = written["id"], Path(written["path"])
@@ -284,6 +284,62 @@ def test_mutate_restores_when_the_index_cannot_parse_a_write(tmp: Path, monkeypa
     with pytest.raises(ValueError):
         memory_store.mutate("mem: bad", change)
     check("a unit the refresh cannot parse is removed again", not bad.exists())
+
+
+@pytest.fixture
+def scoped_store(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A store in `tmp/memory` holding a stale unit in the placeholder scope `repo` and one in `kibana`, beside a
+    `widgets` checkout; returns that checkout."""
+    from crew.core.memory import memory_maintenance
+
+    monkeypatch.setenv("CREW_MEMORY_DIR", str(tmp / "memory"))
+    monkeypatch.setenv("HOME", str(tmp))
+    memory_maintenance.init_store()
+    widgets = tmp / "widgets"
+    git("init", "-q", str(widgets))
+    git("-C", str(widgets), "remote", "add", "origin", "https://github.com/acme/widgets.git")
+    stale = "review_by: 2020-01-01\nstatus: active"
+    for scope, ident in (("repo", "procedure-misfiled"), ("kibana", "procedure-old-kibana")):
+        (tmp / "memory" / "repos" / scope).mkdir(parents=True, exist_ok=True)
+        (tmp / "memory" / "repos" / scope / f"{ident}.md").write_text(unit_text(ident, scope=scope).replace("status: active", stale))
+    return widgets
+
+
+def test_a_placeholder_scope_is_refused_at_write_and_import(scoped_store: Path, tmp: Path) -> None:
+    from crew.core.memory.memory_add import mem_write
+    from crew.core.memory.memory_inbox import mem_inbox
+    from crew.lib.cli import ToolError
+
+    for scope in ("repo", "project", "nosuchrepo"):
+        with pytest.raises(ToolError, match="names no repository: pass global"):
+            mem_write("procedure", scope, f"Placeholder {scope}", "Body.\n", draft=scope == "project")
+    assert mem_write("procedure", "widgets", "Widgets rule", "Body.\n", evidence=["x"], root=str(scoped_store)).id == "procedure-widgets-rule"
+    (tmp / "memory" / ".inbox" / "drafted.md").write_text(DRAFT.format(id="drafted", title="Drafted").replace("scope: global", "scope: repo"))
+    with pytest.raises(ToolError, match="refused: drafted.md: scope 'repo' names no repository"):
+        mem_inbox(str(scoped_store), "import", ["drafted.md"])
+    assert (tmp / "memory" / ".inbox" / "drafted.md").is_file(), "a refused draft stays in the inbox"
+
+
+def test_a_unit_rescopes_by_id_to_a_real_scope(scoped_store: Path, tmp: Path) -> None:
+    from crew.core.memory.memory_add import mem_rescope
+    from crew.lib.cli import ToolError
+
+    with pytest.raises(ToolError, match="procedure-misfiled is not in scope kibana"):
+        mem_rescope("procedure-misfiled", "widgets", root=str(scoped_store), from_scope="kibana")
+    with pytest.raises(ToolError, match="names no repository"):
+        mem_rescope("procedure-misfiled", "project")
+    moved = mem_rescope("procedure-misfiled", "widgets", root=str(scoped_store))
+    assert Path(moved.path).parent == tmp / "memory" / "repos" / "widgets" and "scope: repo:widgets\n" in Path(moved.path).read_text(), moved
+    assert not (tmp / "memory" / "repos" / "repo" / "procedure-misfiled.md").exists()
+
+
+def test_consolidate_archives_across_scopes_and_reports_each_failure(scoped_store: Path) -> None:
+    from crew.core.memory import memory_maintenance
+
+    applied = memory_maintenance.mem_consolidate(str(scoped_store), apply=True)
+    assert {"procedure-misfiled", "procedure-old-kibana"} <= set(applied.archived) and not applied.failed, applied
+    archived, failed = memory_maintenance.archive_all([("procedure-gone", "kibana"), ("procedure-old-kibana", "kibana")], scoped_store)
+    assert archived == ["procedure-old-kibana"] and failed == ["procedure-gone: unknown id"], (archived, failed)
 
 
 def test_primary_remote() -> None:
@@ -384,8 +440,10 @@ def test_import_claude(tmp: Path) -> None:
         return cli(MEM, *arguments, env=env, cwd=tmp, stdin=stdin)
 
     mem("init")
+    (tmp / "home" / ".agent" / "tasks" / "T-gadgets").mkdir(parents=True)  # a repository el-capitan has a task in is a scope
+    (tmp / "home" / ".agent" / "tasks" / "T-gadgets" / ".task-id").write_text(json.dumps({"repo_remote_url": "git@github.com:acme/gadgets.git"}))
     stored = cli(MEM.with_name("crew_tool.py"), "mem-write", "--type", "project", "--scope", "cebola-fit", "--title", "Stored",
-                 "--body", "Stored before the import.\n", env=env, cwd=tmp)
+                 "--body", "Stored before the import.\n", "--root", str(tmp / "code" / "cebola-fit"), env=env, cwd=tmp)
     claude = ("import-claude", "--config-dir", str(paths["config"]))
     dry = mem(*claude, "--dry-run")
     check("the dry run names six drafts and writes none",

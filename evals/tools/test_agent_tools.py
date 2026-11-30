@@ -57,6 +57,7 @@ REFUSED = {
     "mem-inbox": ["--action", "import", "--root", "{tmp}"],
     "mem-cite": ["--root", "{tmp}", "--ids", "x", "--outcome", "used"],
     "mem-consolidate": ["--root", "{tmp}"],
+    "mem-rescope": ["--id", "x", "--scope", "repo"],
 }
 
 
@@ -150,6 +151,28 @@ def test_a_verb_reads_the_root_it_is_given_not_the_cwd(tmp: Path) -> None:
     assert list(read("guidance", "--paths", "AGENTS.md")["files"].values()) == ["# two rules"]
     found = read("task-context")
     assert (found["slug"], found["branch"]) == ("two", "b-two"), found
+
+
+def test_a_record_line_names_every_number(tmp: Path) -> None:
+    """The text form of a record prints each count with its name: `task-list`'s idle days, `review-outcomes`' tallies."""
+    repo = tmp / "repo"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", "https://example.invalid/o/repo.git"], check=True)
+    task = tmp / ".agent" / "tasks" / "T"
+    task.mkdir(parents=True)
+    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# Spec: t\n\n## Tasks\n- [ ] T1: a\n")
+    (task / ".task-id").write_text(json.dumps({"repo_remote_url": "https://example.invalid/o/repo.git", "branch": "main", "slug": "t"}))
+    listed = tool(tmp, "task-list", "--root", str(repo), "--repo", "here").stdout
+    review = tmp / "reviews" / "r1"
+    review.mkdir(parents=True)
+    (review / "consolidation.json").write_text(json.dumps({"findings": []}))
+    for fingerprint, outcome in (("f1", "fixed"), ("f2", "fixed"), ("f3", "rejected")):
+        recorded = ["--fingerprint", fingerprint, "--persona", "adversarial", "--label", "nit", "--outcome", outcome, "--reason", "r"]
+        assert tool(tmp, "review-record-outcome", "--review-dir", str(review), *recorded).returncode == 0
+    outcomes = tool(tmp, "review-outcomes", "--review-dir", str(review)).stdout
+    assert "fixed=2 rejected=1" in outcomes and "idle_days=" in listed, (outcomes, listed)
+    bare = [line for line in (listed + outcomes).splitlines() if re.search(r"(^|\s)\d+(\s|$)", line)]
+    assert not bare, f"an unexplained numeric field: {bare}"
 
 
 @pytest.mark.parametrize("verb", sorted(VERBS))

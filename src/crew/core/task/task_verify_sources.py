@@ -1,7 +1,7 @@
 """Which gates a verify run has, read from the BASE branch, and what it must never mirror.
 
 Order of trust: GitHub Actions `run:` steps from the base ref; then the `AGENTS.md` gates block;
-`.agent/gates.json` may only add. Setup and `if:` steps are skipped and listed; a release workflow or
+`.agent/gates.json` may only add; with none of them, the task's spec `tests` commands. Setup and `if:` steps are skipped and listed; a release workflow or
 publish command is never mirrored and makes the run partial. With no runnable gate, prose checks from
 the nearest `AGENTS.md` are surfaced for the builder, never run; unreadable CI (Buildkite) is named.
 """
@@ -289,8 +289,9 @@ def override_gates(text: str) -> list[dict]:
         return []
 
 
-def resolve(root: Path, base: str | None) -> dict:
-    """`{source, gates, skipped, pin, notes, ci_unreadable, prose_checks}` from the base ref (or the tree)."""
+def resolve(root: Path, base: str | None, spec: list[dict] | None = None) -> dict:
+    """`{source, gates, skipped, pin, notes, ci_unreadable, prose_checks}` from the base ref (or the tree); the task's
+    `spec` tests gates stand in only when the repository declares none."""
     notes: list[str] = []
     ref = base if base and base_has(root, base) else None
     if base and ref is None:
@@ -314,6 +315,8 @@ def resolve(root: Path, base: str | None) -> dict:
             gates, source = gates + added, f"{source} + .agent/gates.json additions{where}"
     elif extra:
         gates, source = extra, f".agent/gates.json only{where}"
+    elif spec:
+        gates, source = spec, "spec tests"
     source_pin, required = node_pin(lambda path: read_at(root, ref, path))
     return {
         "source": source,

@@ -356,5 +356,8 @@ def review_prepare(
     args = Request(chosen, task_dir, base, top, pr, repo, paths or [], query, contract, compat, spec, idea)
     prepared = run_steps(args, top)
     target = ledger_target(None if chosen == Mode.PR else top, repo, pr)  # PR mode has a checkout too; its key is repo#pr
-    append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == Mode.PR else task_dir)
+    local = {"checkout": str(top.resolve())} if chosen == Mode.PR and top is not None else {}  # kept from personas (`pr-review-reads`)
+    append_run(
+        str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == Mode.PR else task_dir, **local
+    )
     return prepared

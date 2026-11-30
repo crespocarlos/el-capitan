@@ -9,14 +9,13 @@ other missing key means "no such section". `assemble_build` turns these inputs i
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from crew.core.replies import Layer
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
-from crew.core.review.review_vocabulary import QUESTIONS_HEADING, Mode, is_prompt_path
+from crew.core.review.review_vocabulary import QUESTIONS_HEADING, Mode
 from crew.core.task.task_guidance import from_heading, kinds
 from crew.core.task.task_guidance import render as ranked
 from crew.harness.mcp_roles import SERVERS_HEADING, servers_section
@@ -59,7 +58,6 @@ READING_MAP_HEADING = "## Reading map"
 PRIOR_HEADING = "## Already reported in an earlier round"
 # One line per finding, so the block stays a few KB against a package measured at 235 KB.
 TITLE_MAX = 110
-EMBEDDED_PROMPT = re.compile(r"(^|/)prompts?/[^/]+\.(md|txt|prompt)$|(^|/)[\w.-]*prompts?[\w.-]*\.(md|txt|prompt)$")
 
 
 def read_artifact(path: Path, what: str) -> dict:
@@ -332,24 +330,8 @@ def changed_paths(diff: str) -> list[str]:
     return [p for p in paths if p]
 
 
-def applies(persona: str, paths: list[str], config: RunConfig) -> tuple[bool, str]:
-    """`(True, "")` when the persona should be packaged, else `(False, <reason>)`."""
-    explicit = config.skip_personas.get(persona)
-    if explicit:
-        return False, str(explicit)
-    if persona in config.selected:
-        return True, ""
-    if persona == "prompt-quality" and not config.prompt_files and not any(is_prompt_path(p) or EMBEDDED_PROMPT.search(p) for p in paths):
-        return False, "no prompt, agent, skill, rule or embedded prompt path in the diff"
-    return True, ""
-
-
-def decide(personas: tuple[str, ...], diff: str, config: RunConfig) -> tuple[list[str], dict[str, str]]:
-    """`(personas to package, {skipped persona: reason})`."""
-    paths = changed_paths(diff)
-    skipped = {}
-    for persona in personas:
-        ok, reason = applies(persona, paths, config)
-        if not ok:
-            skipped[persona] = reason
-    return [p for p in personas if p not in skipped], skipped
+def decide(config: RunConfig) -> tuple[list[str], dict[str, str]]:
+    """`(personas to package, {skipped persona: reason})`: only the lenses the dispatch asked, less each explicit skip."""
+    asked = [persona for persona in PERSONAS if persona in config.selected]
+    skipped = {persona: str(config.skip_personas[persona]) for persona in asked if config.skip_personas.get(persona)}
+    return [p for p in asked if p not in skipped], skipped

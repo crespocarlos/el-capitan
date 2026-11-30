@@ -9,6 +9,7 @@
     "prompt_submit": {"native": "UserPromptSubmit"},
     "pre_shell": {"native": "PreToolUse", "matcher": "Bash"},
     "pre_write": {"fallback": "none: file edits go through apply_patch, which no hook names"},
+    "pre_read": {"fallback": "none: Codex reads files through its shell, so a PR review's read rule is the persona package's prose"},
     "post_tool": {"native": "PostToolUse", "matcher": "Bash"},
     "post_shell": {"native": "PostToolUse", "matcher": "Bash"},
     "subagent_stop": {"native": "SubagentStop"},

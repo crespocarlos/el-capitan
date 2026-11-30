@@ -197,6 +197,14 @@ def test_fallback_order(tmp: Path) -> None:
     bare = fixture(tmp / "bare", workflow=False)
     code, out, _ = verify(bare, home)
     check("nothing declared is an error that names the three sources", code == 2 and "no gates declared" in out, out)
+    task = tmp / "task"
+    write(task, "SPEC.md", "---\nstatus: IMPLEMENTING\ntests:\n  unit: test -f check.sh\n  e2e: '[command]'\n---\n\n# Spec: x\n")
+    code, out, data = verify(bare, home, "--task-dir", str(task))
+    check("no CI, no block, no gates.json: the spec's runnable tests are the gates",
+          code == 0 and data.get("source") == "spec tests" and "source: spec tests" in out and [g["name"] for g in data["gates"]] == ["unit"], out)
+    write(task, "SPEC.md", "---\nstatus: IMPLEMENTING\n---\n\n# Spec: x\n")
+    code, out, _ = verify(bare, home, "--task-dir", str(task))
+    check("a spec with no tests is still NOT VERIFIED", code == 2 and "no gates declared" in out, out)
 
 
 def test_drift_warning(tmp: Path) -> None:
