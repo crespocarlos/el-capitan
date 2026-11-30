@@ -32,7 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, SECRET, SILENT, STATUS_SPEC
+from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, SAYS, SECRET, SILENT, STATUS_SPEC
 from task_fixture import record_status, spec_doc
 
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install
@@ -45,11 +45,13 @@ GUARDS = [HOOKS / "guard" / "shell.sh"]
 # The rules a harness with a deny capability holds with its own deny and ask rules (docs/hooks.md).
 DEMOTED = {"local-pr-ref", "pr-repo"}
 DENIER = re.compile(r"EL_CAPITAN_GUARD_([A-Z_]+)=off for this guard")
-# Exit 3 (gitleaks' --exit-code) when the scanned text, or the commits on no remote, hold the fixture's AKIA key.
+# Exit 3 (gitleaks' --exit-code) when the scanned text, or the commits its `--log-opts` name, hold the fixture's AKIA key.
 GITLEAKS = """#!/bin/sh
 if [ "$1" = stdin ]; then grep -q AKIA && exit 3; exit 0; fi
-for repo; do :; done
-git -C "$repo" log -p HEAD --not --remotes | grep -q AKIA && exit 3
+for arg; do case "$arg" in --log-opts=*) opts=${arg#--log-opts=} ;; esac; repo=$arg; done
+case "$opts" in " "* | *" " | *"  "*) exit 0 ;; esac  # gitleaks splits on each space; git fails on the empty word, gitleaks exits 0
+log=$(git -C "$repo" log -p ${opts:-HEAD}) || exit 1
+case "$log" in *AKIA*) exit 3 ;; esac
 exit 0
 """
 pytestmark = pytest.mark.timeout(300)
@@ -110,7 +112,7 @@ def stage(repo: Path, name: str, text: str) -> None:
 
 
 def fixture(home: Path) -> dict[str, Path]:
-    names = ("clean", "locked", "stale", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt", "ctrlleak")
+    names = ("clean", "locked", "stale", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt", "ctrlleak", "sidepush")
     base = repository(home / "base-repo", {})  # every tree with only the base commit is a copy of one repository
     trees = {name: Path(shutil.copytree(base, home / name, symlinks=True)) for name in names}
     trees["source"] = repository(home / "source", {"tracked.txt": "one\n", "src/pull/handler.ts": "x\n"})
@@ -131,6 +133,17 @@ def fixture(home: Path) -> dict[str, Path]:
     (trees["corrupt"] / ".git" / "index").write_bytes(b"not an index")
     git(trees["detached"], "checkout", "-q", "--detach", "HEAD")
     git(trees["clean"], "remote", "add", "upstream", "https://example.invalid/upstream.git")
+    git(trees["clean"], "branch", "feature")  # the destructive-git ALLOW rows push `feature`; credentials denies an unresolvable ref
+    git(trees["sidepush"], "checkout", "-q", "-b", "dirty")  # a secret on a local branch on no remote
+    stage(trees["sidepush"], "leak.txt", SECRET + "\n")
+    git(trees["sidepush"], "commit", "-qm", "leak")
+    git(trees["sidepush"], "checkout", "-q", "main")
+    trees["sidematch"] = Path(shutil.copytree(trees["sidepush"], home / "sidematch", symlinks=True))
+    git(trees["sidematch"], "config", "push.default", "matching")  # a bare push publishes more than the current branch
+    trees["nested"] = repository(home / "nested", {"sub/a.txt": "a\n"})
+    trees["nested-sub"] = trees["nested"] / "sub"
+    (trees["nested"] / "notes.txt").write_text("plain notes\n", encoding="utf-8")
+    (trees["nested"] / "leak.txt").write_text(SECRET + "\n", encoding="utf-8")
     for name, age in (("locked", 60), ("stale", 7 * 3600)):
         (trees[name] / ".crew-worker.lock").write_text(f"task=T-1\nstarted={int(time.time()) - age}\n")
     trees["nogit"] = home / "nogit"
@@ -437,6 +450,15 @@ def test_an_unreadable_index_skips_the_commit_scan(world: tuple) -> None:
     native, payload = fixture_for("claude-code", "pre_shell")
     done = hook("claude-code", native, fill(payload, {"command": "git commit -m x", "cwd": str(places["corrupt"])}), env, places["corrupt"])
     assert done.returncode == 0 and "cannot read the git index" in done.stderr, done
+
+
+@pytest.mark.parametrize("command, tree, words", SAYS, ids=[row[0][:40] for row in SAYS])
+def test_a_scan_that_cannot_read_git_says_why(command: str, tree: str, words: tuple, world: tuple) -> None:
+    """Fail closed with the cause: a git read that fails denies with git's message, a push of no local ref names it."""
+    env, places, _ = world
+    native, payload = fixture_for("claude-code", "pre_shell")
+    done = hook("claude-code", native, fill(payload, {"command": expand(command, places), "cwd": str(places[tree])}), env, places[tree])
+    assert done.returncode == 2 and "EL_CAPITAN_GUARD_CREDENTIALS" in done.stderr and all(w in done.stderr for w in words), done
 
 
 def test_a_broken_shfmt_is_too_complex(world: tuple) -> None:
