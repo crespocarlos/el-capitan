@@ -13,7 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError
 
 DELEGATED = {
     "worktree": "pref|record|check: where the worker runs, and whether a branch may be cut here",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hermetic checks for `src/crew/lib/git.py`: every helper's success and failure path.
+"""Hermetic checks for `src/crew/lib/git.py` and `src/crew/lib/github.py`: every helper's success and failure path.
 
 Each helper is exercised against a throwaway repository, so a caller's real state is never touched:
 a bare `origin` and `upstream` on disk stand in for the network, and `gh` is replaced by a stub, so
@@ -21,6 +21,7 @@ import pytest
 
 ROOT =Path(__file__).resolve().parents[2]
 GIT_MODULE = ROOT / "src" / "crew" / "lib" / "git.py"
+GITHUB_MODULE = ROOT / "src" / "crew" / "lib" / "github.py"
 
 GIT_ENV = {"GIT_TERMINAL_PROMPT": "0", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e.invalid",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e.invalid"}
@@ -30,9 +31,9 @@ def check(name: str, condition: bool, detail: object = "") -> None:
     assert condition, f"{name}: {detail}"
 
 
-def load_module():
+def load_module(path: Path = GIT_MODULE):
     """The library imported by path, so the stub can be installed on the module it calls."""
-    spec = importlib.util.spec_from_file_location("crew_git_lib", GIT_MODULE)
+    spec = importlib.util.spec_from_file_location(f"crew_{path.stem}_lib", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -150,8 +151,6 @@ def local_cases(module, repo: Path, outside: Path, base: Path) -> None:
           _raises(module, lambda: module.remote_url(outside, "origin")))
     check("remotes lists both", sorted(module.remotes(repo)) == ["origin", "upstream"],
           module.remotes(repo))
-    slug_cases(module, repo)
-    expect_error("repo_slug on an absent remote raises", lambda: module.repo_slug(repo, "nowhere"))
     detached = repo.parent / "detached"
     shutil.copytree(repo, detached)
     sha = module.rev_parse(detached, "HEAD")
@@ -346,12 +345,15 @@ def test_local_reads(tmp: Path) -> None:
     outside = tmp / "outside"
     outside.mkdir()
     local_cases(load_module(), repo, outside, tmp)
+    github = load_module(GITHUB_MODULE)
+    slug_cases(github, repo)
+    expect_error("repo_slug on an absent remote raises", lambda: github.repo_slug(repo, "nowhere"))
 
 
 def test_a_hung_git_call_fails_naming_the_command(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A git that never answers (it blocks opening a pipe nobody writes) is a `git` ToolError naming the command, and
     still the SubprocessError the gh-then-git fallbacks catch; `output` passes it through, never as "git unavailable"."""
-    from crew.lib.errors import ToolError
+    from crew.lib.cli import ToolError
     from crew.lib.git import GitError, output, run_git
 
     pipe, fake = tmp / "never", tmp / "bin" / "git"
@@ -374,7 +376,7 @@ def network(tmp_path_factory: pytest.TempPathFactory) -> tuple:
     """One repository with its remotes and one gh stub, shared by the network groups below; each group
     resets the stub and makes the remote state it needs, so they pass in any order or alone."""
     base = tmp_path_factory.mktemp("git-lib")
-    module, stub = load_module(), GhStub()
+    module, stub = load_module(GITHUB_MODULE), GhStub()
     module.gh = stub
     repo, _origin, _upstream = make_repo(base)
     # The remotes are local bare repositories, which name no owner/repo; the network helpers

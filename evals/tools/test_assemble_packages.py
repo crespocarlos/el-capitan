@@ -114,7 +114,7 @@ def test_a_wildcard_keeps_every_section(tmp: Path) -> None:
 
 def test_an_indented_heading_is_matched_by_its_words() -> None:
     from crew.core.review.assemble_inputs import keep_sections
-    from crew.core.task.task_guidance_kinds import split
+    from crew.core.task.task_guidance import split
 
     content = "# R\n\n  ## Tests\nx\n\n## Data model\ny\n"
     body, kept, dropped = keep_sections(content, ["Tests"], set())
@@ -410,7 +410,7 @@ def test_the_reading_map_keeps_its_bytes() -> None:
     between its blocks. The golden pins layout, not the template's wording."""
     from crew.core.review.assemble_inputs import reading_map
     from crew.core.review.review_layers import read_layers
-    from crew.lib.templates import fill
+    from crew.lib.markdown import fill
 
     prose = fill("crew.core.review.assemble_inputs", "reading-map.md")
     layers = read_layers(FIXTURES / "layers.json")

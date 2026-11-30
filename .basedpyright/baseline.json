@@ -142,6 +142,22 @@
             {
                 "code": "reportArgumentType",
                 "range": {
+                    "startColumn": 29,
+                    "endColumn": 41,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportArgumentType",
+                "range": {
+                    "startColumn": 97,
+                    "endColumn": 116,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportArgumentType",
+                "range": {
                     "startColumn": 30,
                     "endColumn": 36,
                     "lineCount": 1
@@ -207,22 +223,6 @@
             }
         ],
         "./src/crew/core/task/task_progress.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 29,
-                    "endColumn": 41,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 97,
-                    "endColumn": 116,
-                    "lineCount": 1
-                }
-            },
             {
                 "code": "reportCallIssue",
                 "range": {
@@ -558,7 +558,7 @@
                 }
             }
         ],
-        "./src/crew/scripts/maintenance/lint_python.py": [
+        "./src/crew/scripts/maintenance/lint_imports.py": [
             {
                 "code": "reportAttributeAccessIssue",
                 "range": {
@@ -566,7 +566,9 @@
                     "endColumn": 30,
                     "lineCount": 1
                 }
-            },
+            }
+        ],
+        "./src/crew/scripts/maintenance/lint_python.py": [
             {
                 "code": "reportCallIssue",
                 "range": {

@@ -35,7 +35,7 @@ from crew.core.task.task_state import (
 from crew.core.task.task_status import ACCEPTED, review_file, reviewed_at, title_slug, typed_tests_problem
 from crew.core.task.task_worktrees import default_names
 from crew.core.task.vocabulary import TaskStatus
-from crew.lib.errors import Code, ToolError
+from crew.lib.cli import Code, ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, current_branch, head_sha, is_ancestor, remote_url, slug_from_url, toplevel
 

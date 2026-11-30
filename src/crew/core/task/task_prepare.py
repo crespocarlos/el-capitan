@@ -17,17 +17,16 @@ from typing import Literal
 from crew.core.task.api import Prepared, Step
 from crew.core.task.task_artifacts import owned_criteria
 from crew.core.task.task_gates import load_task, mark_implementing
-from crew.core.task.task_guidance import collect, memory_context
-from crew.core.task.task_guidance_kinds import render
+from crew.core.task.task_guidance import collect, memory_context, render
 from crew.core.task.task_progress import append_metric
 from crew.core.task.task_state import LABEL, head, spec_branch, unresolved
 from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
 from crew.core.task.vocabulary import TaskStatus
-from crew.lib.errors import StepFailed
-from crew.lib.git import SLOW_TIMEOUT, GitError, base_ref, fetch_remote, output, run_git
-from crew.lib.markdown import Section, render_joined, sections
-from crew.lib.templates import fill
+from crew.lib.cli import StepFailed
+from crew.lib.git import SLOW_TIMEOUT, GitError, base_ref, output, run_git
+from crew.lib.github import fetch_remote
+from crew.lib.markdown import Section, fill, render_joined, sections
 
 BATCH, BATCH_OVER = 6, 8
 # The builder prompt's headings, which crew-builder reads by name; OWNED_HEADING holds a scoped run's criteria.

@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.task.task_progress import append_blocked, blocked_reason
-from crew.lib.clock import utc_stamp
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError
+from crew.lib.files import utc_stamp
 from crew.lib.git import GitError, output
 
 LOCK_NAME = ".crew-worker.lock"

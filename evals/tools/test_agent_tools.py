@@ -18,7 +18,7 @@ import pytest
 from cli_runner import run as cli
 
 from crew.core.review.review_vocabulary import Label, Mode
-from crew.lib.errors import Code, ToolError
+from crew.lib.cli import Code, ToolError
 from crew.tools.crew_tool import READ, VERBS, function
 
 ROOT = Path(__file__).resolve().parents[2]

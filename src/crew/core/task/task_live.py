@@ -14,13 +14,13 @@ from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 
+from crew.core.replies import MARKER
 from crew.core.task.ls_report import stage_pairs
 from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
 from crew.core.task.task_progress import Entry, agent_ends, new_tokens
 from crew.core.task.task_state import TaskState, head
 from crew.core.task.task_usage import TASK_LINE, text_of, usage
 from crew.core.task.vocabulary import TaskStatus
-from crew.lib.reply_marker import MARKER
 
 WINDOW = 15 * 60  # seconds: a transcript, a stage start or a run quiet for longer is not running
 SESSION_WINDOW = LOCK_STALE_SECONDS  # a `subagents` dir with no agent added for longer holds no running agent

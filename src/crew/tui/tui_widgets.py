@@ -21,8 +21,7 @@ from textual.widgets.data_table import RowKey
 from textual.widgets.option_list import Option
 
 from crew.tui.tui_github import CI, DRAFT, ISSUES, STATES
-from crew.tui.tui_moves import Move
-from crew.tui.tui_views import NEEDS_YOU, View
+from crew.tui.tui_views import NEEDS_YOU, Move, View
 
 Runner = Callable[[list[str]], tuple[int, str, str]]
 

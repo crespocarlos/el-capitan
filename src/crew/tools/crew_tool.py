@@ -19,8 +19,7 @@ import typing
 from enum import Enum, StrEnum
 from pathlib import Path
 
-from crew.lib.errors import ToolError
-from crew.tools.envelope import Parser, failed, ok, text
+from crew.lib.cli import Parser, ToolError, failed, ok, text
 
 
 class Access(StrEnum):

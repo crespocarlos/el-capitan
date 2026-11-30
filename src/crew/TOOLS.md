@@ -68,7 +68,7 @@ lib ->
 
 `crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/task/api.py`, `review_prepare`,
 `review_flow`, `review_report`, `review_pr_reads`, `memory_search`, `memory_add`) that returns a dataclass or raises
-`lib/errors.ToolError` with an enumerated `code`; the command line is built from its signature, and `crew-mcp.py`
+`lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `crew-mcp.py`
 registers the same functions on the MCP SDK: `crew` serves the reads, `crew-ops` the moves (each `VERBS` entry names
 its class). Each server reports the revision install recorded and refuses a call once a later install recorded
 another. A read-only agent is granted `crew` only.

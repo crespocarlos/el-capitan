@@ -1,5 +1,5 @@
-"""`lib.templates.fill`: every `prompts/*.md` template takes exactly the fields its callers pass, an undefined field
-fails, and a literal `$` renders as written. A new file because `lib/templates.py` is a new module no suite covers.
+"""`lib.markdown.fill`: every `prompts/*.md` template takes exactly the fields its callers pass, an undefined field
+fails, and a literal `$` renders as written.
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from jinja2 import meta
 
-from crew.lib.templates import environment, fill
+from crew.lib.markdown import environment, fill
 
 SOURCE = Path(__file__).resolve().parents[2] / "src" / "crew"
 

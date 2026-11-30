@@ -17,10 +17,10 @@ for _name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CO
 @pytest.fixture(autouse=True)
 def runs_ledger(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The runs ledger reviews and resolves append to, kept out of the real `~/.agent/state` for every test."""
-    from crew.lib import runs
+    from crew.core.review import review_records
 
     path = tmp_path_factory.mktemp("state") / "runs.jsonl"
-    monkeypatch.setattr(runs, "ledger", lambda: path)
+    monkeypatch.setattr(review_records, "ledger", lambda: path)
     return path
 
 

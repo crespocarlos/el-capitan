@@ -32,6 +32,7 @@ LINT_PATH = TOOLS / "scripts" / "crew_lint.py"
 SEEDED = (
     ("git-argv", "direct-git", "core/task/task_seeded_git.py", "ARGV = [\"git\", \"status\"]\n"),
     ("long-module", "module-size", "core/task/task_seeded_long.py", "X = 1\n" * 401),
+    ("short-module", "small-module", "core/task/task_seeded_short.py", "X = 1\n" * 99),
     ("cwd-read", "no-cwd-git", "core/task/task_seeded_cwd.py", "from pathlib import Path\n\nHERE = Path.cwd()\n"),
     ("getcwd", "no-cwd-git", "core/memory/memory_seeded_getcwd.py", "import os\n\nHERE = os.getcwd()\n"),
     ("getcwd-by-name", "no-cwd-git", "core/task/task_seeded_getcwd.py", "from os import getcwd\n\nHERE = getcwd()\n"),
@@ -86,6 +87,8 @@ SEEDED_CLEAN = (
     ("diff-prefix-tuple", "one-renderer", "core/review/review_seeded_prefix.py",
      "def changed(text: str) -> str:\n    return '\\n'.join(line for line in text.splitlines() if line[:3] not in ('+++', '---'))\n"),
     ("the-renderer-itself", "one-renderer", "lib/markdown.py", "\n\ndef seeded(body: str) -> str:\n    return '\\n'.join(['## Tasks', body, '---'])\n"),
+    ("a-short-entry-point", "small-module", "scripts/crew_seeded_short.py", "def main() -> int:\n    return 0\n"),
+    ("a-module-at-the-floor", "small-module", "core/task/task_seeded_floor.py", "X = 1\n" * 100),
 )
 CATALOG = {"schema_version": 2, "tools": [],
            "mcp_servers": {"sourcerer": ["sourcerer_code_search", "sourcerer_code_grep"]},

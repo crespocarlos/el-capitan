@@ -23,8 +23,7 @@ from crew.core.task.task_lock import LOCK_NAME
 from crew.core.task.task_state import last_activity
 from crew.core.task.task_status import head, read_status
 from crew.core.task.vocabulary import TaskStatus
-from crew.lib.clock import utc_stamp
-from crew.lib.files import atomic_write, read_json_object
+from crew.lib.files import atomic_write, read_json_object, utc_stamp
 
 DEFAULTS = {
     "gc": {"artifacts_days": 14, "archive_days": 90, "sessions_days": 30},

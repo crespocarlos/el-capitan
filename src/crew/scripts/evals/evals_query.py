@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Elasticsearch access for the evals tools: the HTTP call and the score/trace queries.
+"""Elasticsearch access for the evals tools: the HTTP call, the score/trace queries, and `EvalRow`, one score
+document normalized once at the JSON boundary (`evals_report` and `evals_diagnose` read it).
 
-Read-only by construction: `es` posts a search body, and nothing here builds an index or document
-request. Credentials come from the environment only — `ES_URL`, plus `ES_API_KEY` or
-`ES_USER`/`ES_PASS` — so no repository file carries a secret.
+Read-only by construction: `es` posts a search body, and nothing here builds an index or document request.
+Credentials come from the environment only (`ES_URL`, plus `ES_API_KEY` or `ES_USER`/`ES_PASS`).
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import base64
 import json
 import os
 import urllib.request
+from dataclasses import dataclass
 
 PAGE_SIZE = 5000  # score documents per search; a shorter page is the last
 
@@ -78,3 +79,64 @@ def spans(trace_ids: list[str]) -> list[dict]:
     }
     index = os.environ.get("ES_TRACE_INDEX", "traces-generic.otel-default")
     return [hit["_source"] for hit in es(f"{index}/_search", body)["hits"]["hits"]]
+
+
+@dataclass
+class EvalRow:
+    """One scored (run, example, repetition, evaluator) cell, as every command reads it.
+
+    The score documents vary by run — `score`, `why`, and `suite` are genuinely absent on some — so
+    `None` means "the index had no value", never "zero".
+    """
+
+    commit: str
+    time: str
+    run: str
+    exp: str
+    exp_full: str
+    example: str
+    rep: object
+    trace: object
+    ev: str
+    score: object
+    why: str
+    direction: str
+    suite: object
+
+    def to_json(self) -> dict:
+        """The row as JSON, in the key order the score normalizer has always produced."""
+        return {
+            "commit": self.commit,
+            "time": self.time,
+            "run": self.run,
+            "exp": self.exp,
+            "exp_full": self.exp_full,
+            "example": self.example,
+            "rep": self.rep,
+            "trace": self.trace,
+            "ev": self.ev,
+            "score": self.score,
+            "why": self.why,
+            "direction": self.direction,
+            "suite": self.suite,
+        }
+
+
+def to_row(document: dict, prefix: str) -> EvalRow:
+    """Normalize one score document; the tolerances live here and nowhere else."""
+    experiment = document.get("experiment_name", document["experiment_id"])
+    return EvalRow(
+        commit=document["metadata"]["git"]["commit_sha"][:8],
+        time=document["@timestamp"],
+        run=document["experiment_id"],
+        exp=experiment.removeprefix(prefix)[:34],
+        exp_full=experiment,
+        example=document["example"]["id"],
+        rep=document["task"].get("repetition_index"),
+        trace=document["task"].get("trace_id"),
+        ev=document["evaluator"]["name"],
+        score=document["evaluator"].get("score"),
+        why=(document["evaluator"].get("explanation") or "").replace("\n", " "),
+        direction=document["evaluator"].get("direction", "maximize"),
+        suite=document.get("metadata", {}).get("suite_id"),
+    )

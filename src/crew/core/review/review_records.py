@@ -1,8 +1,9 @@
-"""Review records: deferred and dropped findings beside the report, and the outcome journal.
+"""Review records: deferred and dropped findings beside the report, the outcome journal, and the runs ledger.
 
-Dedupe keys on title and anchor, not the rendered label, so a raised score never appends twice.
-`crew review address` appends one outcome per decision to `<review>/outcomes.jsonl` or
-`<task>/review/outcomes.jsonl`; `outcomes` reads both shapes back.
+Dedupe keys on title and anchor, not the rendered label, so a raised score never appends twice. `crew review address`
+appends one outcome per decision to `<review>/outcomes.jsonl` or `<task>/review/outcomes.jsonl`; `outcomes` reads
+both. The ledger, `~/.agent/state/runs.jsonl`, gets a stamped JSON line when a review or a PR resolve starts, ends or
+completes a step (the TUI's Runs tab); lines of one run share an `id`, and a later one updates the earlier ones.
 """
 
 from __future__ import annotations
@@ -10,14 +11,14 @@ from __future__ import annotations
 import json
 import os
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from crew.core.review.review_models import Finding, score_move
 from crew.core.review.review_render import label_with_score
 from crew.core.review.review_vocabulary import ACTED_LABELS, EMITTED, LABELS, OUTCOMES, PERSONAS, PROBE_OUTCOMES, canonical_personas
 from crew.core.task.task_progress import append_metric, has_metric
-from crew.lib.clock import utc_date, utc_iso
+from crew.lib.files import parse_stamp, utc_date, utc_iso, utc_stamp
 
 # Disposition → the file it is recorded in, and the reason written when the finding states none.
 RECORDED = (("DEFERRED.md", "defer", "pre-existing or out of scope"), ("DROPPED.md", "dropped", "dropped in consolidation"))
@@ -277,3 +278,88 @@ def append_outcome(args: Outcome) -> dict:
     with target.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, sort_keys=True) + "\n")
     return record
+
+
+@dataclass(frozen=True)
+class Run:
+    """One run of the ledger, its lines merged; times in POSIX seconds, `outcome` and `report` empty until it ends;
+    `steps` its step ids and `completed` those done, in the order they were. A review's `id` is its directory, a
+    resolve's the `resolve owner/repo#N@<stamp>-<hex>` a threads read returns."""
+
+    id: str
+    started: float
+    last_moved: float
+    kind: str = ""
+    mode: str = ""
+    target: str = ""
+    task: str = ""
+    outcome: str = ""
+    report: str = ""
+    steps: tuple[str, ...] = ()
+    completed: tuple[str, ...] = ()
+
+
+def ledger() -> Path:
+    return Path.home() / ".agent" / "state" / "runs.jsonl"
+
+
+def append_run(run_id: str, event: str, **values: str | list[str]) -> None:
+    """Append one line (`event` is `start`, `steps` or `end`); a write that fails never fails the run it records.
+    `task_gc` prunes lines by their `at` stamp after `sessions_days`."""
+    line, path = json.dumps({"at": utc_stamp(), "id": run_id, "event": event, **values}, separators=(",", ":")), ledger()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except OSError:
+        pass
+
+
+def read_runs(path: Path | None = None) -> list[Run]:
+    """Each run once, its lines merged in file order, oldest first; `completed` adds up across lines."""
+    merged: dict[str, dict] = {}
+    try:
+        lines = (path or ledger()).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict) and record.get("id"):
+            run = merged.setdefault(record["id"], {"started": record.get("at", ""), "completed": []})
+            done = run["completed"] + [step for step in ids(record.pop("completed", [])) if step not in run["completed"]]
+            run.update(record, completed=done)
+    return [run_of(record) for record in merged.values()]
+
+
+def ids(value: object) -> list[str]:
+    return [str(item) for item in value] if isinstance(value, list) else []
+
+
+def run_of(record: dict) -> Run:
+    """The `Run` of one run's merged lines."""
+    text = {item.name: str(record.get(item.name, "")) for item in fields(Run) if item.default == ""}
+    steps, completed = tuple(ids(record.get("steps"))), tuple(record["completed"])
+    return Run(record["id"], seconds(record["started"]), last_moved(record["id"], record.get("at", "")), **text, steps=steps, completed=completed)
+
+
+def seconds(stamp: str) -> float:
+    parsed = parse_stamp(stamp)
+    return parsed.timestamp() if parsed else 0.0
+
+
+def last_moved(run_id: str, at: str) -> float:
+    """The newest of the run's last line and the top-level entries of its review directory (an id that is a path)."""
+    try:
+        changed = [entry.stat().st_mtime for entry in os.scandir(run_id)] if Path(run_id).is_absolute() else []
+    except OSError:  # no such directory, or an entry renamed away while it was read
+        changed = []
+    return max([seconds(at), *changed])
+
+
+def open_run(prefix: str) -> str:
+    """The id of the newest run started as `<prefix>@<stamp>`, for its end line; `prefix` when none was."""
+    ids = [run.id for run in read_runs() if run.id.startswith(prefix + "@")]
+    return ids[-1] if ids else prefix

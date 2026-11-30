@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # The program's size numbers for this working tree, each against the baseline commit measured the same way:
-# code and tests in lines, prompts and the five always-on rules in bytes. Usage: bash scripts/dev/size.sh
+# code and tests in lines, prompts and the five always-on rules in bytes. Usage: bash scripts/dev/size.sh [--files]
+# --files lists instead each tracked code or test file that grew by more than 20 lines since the baseline.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 BASE=6e81879
 CODE='^(\.agent/tools/.*\.py|src/crew/.*\.py|\.claude/hooks/.*|\.claude/[^/]*\.py|install\.sh|tui/[^/]*\.py)$'
 TESTS='^evals/.*\.py$'
+if [ "${1:-}" = --files ]; then
+  git diff --numstat -M "$BASE" | awk -F'\t' -v path="$CODE|$TESTS" '$1 - $2 > 20 && $3 ~ path { printf "%+6d  %s\n", $1 - $2, $3 }' | sort -rn
+  exit 0
+fi
 PROMPTS='^(\.cursor/agents/|\.cursor/skills/|rules/|src/crew/.*/prompts/.*\.md$)'
 ALWAYS='^rules/(personal|agent-output|crew-router|crew-orchestrator|memory-capture)\.mdc$'
 now() { git ls-files | grep -E "$1" | while read -r f; do [ -f "$f" ] && cat "$f"; done | wc "$2" | tr -d ' '; }

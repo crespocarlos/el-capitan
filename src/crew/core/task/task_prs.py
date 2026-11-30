@@ -21,7 +21,7 @@ from crew.core.task.task_progress import GITHUB_PR_URL
 from crew.core.task.task_state import TaskState, head
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.files import atomic_write
-from crew.lib.git import gh
+from crew.lib.github import gh
 
 CACHE_NAME = ".pr-lookup.json"
 TTL = 86400

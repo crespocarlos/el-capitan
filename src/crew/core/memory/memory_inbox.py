@@ -29,8 +29,7 @@ from crew.core.memory.memory_store import (
     stored,
     write_indexes_for_scopes,
 )
-from crew.lib.cli import checkout_root
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError, checkout_root
 from crew.lib.files import atomic_write
 
 EXIT_DUPLICATE = 3  # every draft was a duplicate; nothing was imported

@@ -1,42 +1,108 @@
 """The TUI's tabs as plain rows, from data already read (`Snapshot`); pure. `ongoing`: every open task, the "needs
 you" ones first, each expandable (`expanded`) into its spec's phases or its PRs; `summary`: every task with its issue
 and PRs, newest first; `runs`: stages, locks, live agents and the present standalone runs; `history`: every
-standalone run; `cost`: `crew report`. Rows are keyed by task, child rows by `<task>::<n>`; `details` fills the detail pane."""
+standalone run; `cost`: `crew report`. Rows are keyed by task, child rows by `<task>::<n>`; `details` fills the detail
+pane. `moves` are the `crew-task.py` calls a row's state allows, which the status dialog offers (the CLI checks each)."""
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from crew.core.review.review_records import Run
 from crew.core.task.ls_data import stale
 from crew.core.task.ls_report import cursor_sessions
 from crew.core.task.ls_report import render as render_report
 from crew.core.task.task_artifacts import criteria
-from crew.core.task.task_cost import session_text
+from crew.core.task.task_cost import count_text, session_text, usage_text
+from crew.core.task.task_gates import CLOSABLE
 from crew.core.task.task_live import Live, real, running_stage
 from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
 from crew.core.task.task_phases import Phase, phases
-from crew.core.task.task_progress import blocked_reason, count_text, sum_usage, task_usage_totals, usage_text
+from crew.core.task.task_progress import BLOCKED, blocked_reason, sum_usage, task_usage_totals
 from crew.core.task.task_report import CLOSED_OUTSIDE, held_from, number_cell, ordered_rows, task_cells
-from crew.core.task.task_state import TaskState, closed_outside, head, name, spec_branch, tampered
+from crew.core.task.task_state import TaskState, closed_outside, head, name, recorded_state, spec_branch, tampered
 from crew.core.task.vocabulary import TaskStatus
-from crew.lib.clock import ago
-from crew.lib.runs import Run
+from crew.lib.files import ago
 from crew.tui.tui_github import Facts, issue_cell, pr_cell
-from crew.tui.tui_moves import Move, moves, restore_moves
-from crew.tui.tui_phases import other, parent_cell, phase_at, phase_cell, phase_prs, split
-from crew.tui.tui_runs import present, run_progress, run_target, spec_progress, standalone_rows
+from crew.tui.tui_runs import other, phase_cell, phase_prs, pr_summary, present, row_progress, run_progress, run_target, spec_progress, split, standalone_rows
 
 VIEWS = ("ongoing", "summary", "runs", "history", "cost")  # the views `--once` prints, in order
-
 TABS = {"ongoing": "1 Ongoing", "summary": "2 Tasks · PRs · Issues", "runs": "3 Runs"}
-
 LINKED = ("ISSUE", "PR", "REPORT")  # the URLs a row carries: `o` opens the PR else the report, `O` the issue, `y` the PR
-
 NEEDS_YOU = "! "  # before the STATE of a BLOCKED or TAMPERED task, pinned first in Ongoing
-
 CLOSED_MARK, OPEN_MARK, CHILD = "▸ ", "▾ ", "  └ "  # a row with children, collapsed and expanded; a child's TASK
+CREW_TASK = (sys.executable, "-m", "crew.scripts.crew_task")  # what ~/.agent/bin/crew-task.py runs
+# The default `--pr-url` note of the close move (`mark-done --force`): shipped work for IMPLEMENTING, else stale.
+SHIPPED_NOTE, STALE_NOTE = "none (committed to main)", "closed: stale"
+
+
+@dataclass(frozen=True)
+class Move:
+    """One `crew-task.py` call the status dialog offers: `key` picks it, the task goes from `source` to `target`; a call
+    that takes free text has its prompt (`ask`) and default, the text last. With `why` it is unavailable, and says why."""
+
+    key: str
+    label: str
+    source: str
+    target: str
+    args: tuple[str, ...] = ()
+    ask: str = ""
+    default: str = ""
+    why: str = ""
+
+    def title(self) -> str:
+        return f"{self.source} → {self.target} [{self.key}] {self.label}" + (f" (unavailable: {self.why})" if self.why else "")
+
+    def argv(self, text: str = "") -> list[str]:
+        return [*CREW_TASK, *self.args, *([text] if self.ask else [])]
+
+
+def moves(state: str, task: Path, prs: list[str], branch: str = "") -> list[Move]:
+    """The calls `crew-task.py` accepts from `state`: its gate (start on the spec's `## Branch:`, mark done with the newest
+    PR), then `blocked` with a reason for any task not DONE, and close as done (`mark-done --force` with a note) for a
+    state the CLI closes (`CLOSABLE`); an IMPLEMENTING task's note is its newest PR, so a task whose gate refuses (open
+    owner checks) still closes with it recorded. A gate the task cannot pass yet, and close
+    for a state the CLI does not close, come back unavailable with the reason. The CLI still checks every gate."""
+    t = str(task)
+    found = []
+    if state == TaskStatus.DRAFTING:
+        found.append(Move("a", "Approve", state, TaskStatus.APPROVED, ("mark-approved", t)))
+    elif state == TaskStatus.APPROVED:
+        why = "" if branch else "SPEC.md names no `## Branch:`; run crew-task.py mark-implementing <TASK_DIR> from its checkout"
+        start = ("mark-implementing", t, "--branch", branch)
+        found.append(Move("i", f"Start on {branch}" if branch else "Start", state, TaskStatus.IMPLEMENTING, start, why=why))
+    elif state == TaskStatus.IMPLEMENTING:
+        pr = prs[-1] if prs else ""
+        found.append(
+            Move(
+                "d",
+                f"Mark done with PR {number_cell(pr)}" if pr else "Mark done with its PR",
+                state,
+                TaskStatus.DONE,
+                ("mark-done", t, "--pr-url", pr),
+                why="" if pr else "no PR recorded",
+            )
+        )
+    if state == TaskStatus.DONE:
+        return found
+    found.append(Move("b", "Block, with a reason", state, BLOCKED, ("blocked", t), ask="reason"))
+    note = (prs[-1] if prs else SHIPPED_NOTE) if state == TaskStatus.IMPLEMENTING else STALE_NOTE
+    why = "" if state in CLOSABLE else f"crew-task.py does not close {state or 'an unset status'}"
+    found.append(Move("c", "Close as done (--force), with a note", state, TaskStatus.DONE, ("mark-done", t, "--force", "--pr-url"), "note", note, why))
+    return found
+
+
+def restore_moves(r: TaskState) -> list[Move]:
+    """The only calls a TAMPERED task takes (every gate refuses it): write the recorded status back, or keep the
+    spec's with a note."""
+    t = str(r.task)
+    return [
+        Move("r", "Restore the recorded status", "TAMPERED", recorded_state(r), ("restore-status", t)),
+        Move("k", "Keep the spec's status (--accept), with a note", "TAMPERED", head(r) or "?", ("restore-status", t, "--accept"), ask="note"),
+    ]
 
 
 @dataclass(frozen=True)
@@ -79,7 +145,7 @@ def live_text(agents: list[Live]) -> str:
 @dataclass(frozen=True)
 class Snapshot:
     """What every view reads: each task's PROGRESS entries, the worker locks, the moment, the running agents per task
-    (`task_live`), the GitHub facts and the runs ledger (`lib/runs.read_runs`)."""
+    (`task_live`), the GitHub facts and the runs ledger (`review_records.read_runs`)."""
 
     entries: dict[Path, list]
     locks: list[Lock]
@@ -119,13 +185,6 @@ def pr_children(r: TaskState, found: list[Phase], facts: Facts, header: tuple[st
     return children
 
 
-def pr_summary(r: TaskState, found: list[Phase], facts: Facts) -> str:
-    """A task row's PR cell: `phase k/n` for a spec with phases, the one PR's cell, `N PRs`, or `-`."""
-    if found:
-        return f"phase {phase_at(found, phase_prs(r, found, facts), facts)}/{len(found)}"
-    return pr_cell(r.prs[0], facts) if len(r.prs) == 1 else f"{len(r.prs)} PRs" if r.prs else "-"
-
-
 def wanted(r: TaskState, words: tuple[str, ...]) -> bool:
     """True when every filter word is in the task's name, repository, state, or issue and PR numbers."""
     text = " ".join([name(r), r.repo, head(r), number_cell(r.issue), *map(number_cell, r.prs)]).lower()
@@ -139,12 +198,6 @@ def row_links(r: TaskState) -> dict[str, str]:
 
 def needs_you(r: TaskState) -> bool:
     return bool(tampered(r) or blocked_reason(r.task))
-
-
-def row_progress(r: TaskState, found: list[Phase], cells: dict[str, str]) -> str:
-    """A task's PROGRESS: with phases (`found`) the bar over tasks and criteria, the sum of its phase rows and `other`;
-    else the `crew ls` cell."""
-    return parent_cell(r.done, r.done + r.open) if found else cells["PROGRESS"]
 
 
 def details(r: TaskState, seen: Snapshot) -> list[str]:
