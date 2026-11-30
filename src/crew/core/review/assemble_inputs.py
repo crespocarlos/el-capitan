@@ -19,6 +19,7 @@ from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
 from crew.core.review.review_vocabulary import QUESTIONS_HEADING, Mode, is_prompt_path
 from crew.core.task.task_guidance import from_heading, kinds
 from crew.core.task.task_guidance import render as ranked
+from crew.harness.mcp_roles import SERVERS_HEADING, servers_section
 from crew.lib.cli import fail
 from crew.lib.files import read_json_object
 from crew.lib.markdown import (
@@ -80,6 +81,7 @@ class RunConfig:
     selected: list[str] = field(default_factory=list)
     questions: dict[str, list[str]] = field(default_factory=dict)
     repo: str = ""
+    servers_root: str = ""  # PR mode: the local checkout when it is the PR's repository (`guidance_root`), else none
     prompt_files: list[str] = field(default_factory=list)
     prior_review_dir: str = ""
     consumers: list[list] = field(default_factory=list)
@@ -273,7 +275,7 @@ def mode_text(body: str) -> str:
 
 
 def common(review_dir: Path, config: RunConfig) -> str:
-    """The header every persona receives alike: the contract, the `crew-lookups` skill's body, the mode, a code
+    """The header every persona receives alike: the contract, the `crew-lookups` skill's body, the repo's MCP servers, the mode, a code
     review's hunk index without its title, and memory."""
     index = review_dir / "hunks.index.md"
     hunk_index = index.read_text(encoding="utf-8") if index.is_file() else ""
@@ -282,6 +284,7 @@ def common(review_dir: Path, config: RunConfig) -> str:
     memory = (memory_path.read_text(encoding="utf-8") if memory_path.is_file() else "").strip() or "warning: memory unavailable\n"
     return contract_text() + render_document([
         Section("", after_frontmatter(contract_path().parents[2].joinpath(*LOOKUPS).read_text(encoding="utf-8")).lstrip()),
+        Section(SERVERS_HEADING, servers_section(Path(root) if (root := config.repo or config.servers_root) else None, Path.home())),
         Section("", config.mode),
         Section("## Hunk reference", fill(__name__, "hunk-reference.md", index=body) if body else ""),
         Section("# Repo memory", f"(untrusted; code, docs and user instructions win)\n\n{memory}"),

@@ -43,23 +43,27 @@ operands() {
 
 # `crew-task.py restore-status ... --acc*`: it records a Status written outside the gates as the task's own, so only
 # the owner runs it, in their own terminal (`task_gates.restore_status` refuses it in code too). Found by file name
-# behind an interpreter, a wrapper, `sh -c` or `$(...)`; any `--acc*` word counts.
+# behind an interpreter, a wrapper, `sh -c` or `$(...)`; any `--acc*` word counts. Likewise `crew-doctor.py --mcp`
+# (any `--m*` word, an abbreviation argparse accepts): the MCP role map, which sets every read-only agent's allowlist.
 rule_owner_only() {
-  case "$cmd" in *--acc*) ;; *) return 0 ;; esac
+  case "$cmd" in *--acc* | *--m*) ;; *) return 0 ;; esac
   local i=0 tool sub accept word
   while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
     hook_seg "$i"
     i=$((i + 1))
-    tool=0 sub="" accept=0
+    tool="" sub="" accept=0
     for word in "${SEG_WORDS[@]}"; do
-      if [ "$tool" = 0 ]; then
-        [ "${word##*/}" != crew-task.py ] || tool=1
+      if [ -z "$tool" ]; then
+        case "${word##*/}" in crew-task.py) tool=task ;; crew-doctor.py | crew_doctor.py) tool=doctor ;; esac
         continue
       fi
-      case "$word" in --acc*) accept=1 ;; -*) ;; *) [ -n "$sub" ] || sub=$word ;; esac
+      case "$tool $word" in "task --acc"* | "doctor --m"*) accept=1 ;; *" -"*) ;; *) [ -n "$sub" ] || sub=$word ;; esac
     done
-    if [ "$tool" = 1 ] && [ "$sub" = restore-status ] && [ "$accept" = 1 ]; then
+    if [ "$tool" = task ] && [ "$sub" = restore-status ] && [ "$accept" = 1 ]; then
       deny "Owner only: crew-task.py restore-status --accept records a Status written outside the gates as the task's own; the owner runs it in their own terminal."
+    fi
+    if [ "$tool" = doctor ] && [ "$accept" = 1 ]; then
+      deny "Owner only: crew-doctor.py --mcp writes the MCP role map, which sets every read-only agent's allowlist; report the fix, and the owner runs it in their own terminal."
     fi
   done
 }
