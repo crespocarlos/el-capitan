@@ -12,9 +12,10 @@ import re
 from pathlib import Path
 
 from crew.core.review.review_records import ship_hold
+from crew.core.task.spec_meta import SpecMetaError, spec_meta
 from crew.core.task.task_gates import ancestry_problem, done_problems, task_checkout
-from crew.core.task.task_state import TaskState, head, load, name, recorded_worktree, tampered
-from crew.core.task.task_status import named_review_dir, review_file, reviewed_at, spec_field
+from crew.core.task.task_state import TaskState, head, load, name, recorded_worktree, tamper_refusal, tampered
+from crew.core.task.task_status import named_review_dir, review_file, reviewed_at, unmigrated
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import ToolError
 from crew.lib.files import checkout
@@ -116,6 +117,8 @@ def ship_checkout(task_dir: Path | None, root: Path | None) -> tuple[TaskState |
     if not (task_dir / "SPEC.md").is_file():
         return f"no SPEC.md in {task_dir}"
     task = load(task_dir)
+    if unmigrated(task.text):
+        return tamper_refusal(task).removeprefix("error: ")
     if tampered(task):
         return f"{name(task)}: {tampered(task)} (crew-task.py restore-status {task.task} [--accept <note>] clears it)"
     if head(task) not in (TaskStatus.IMPLEMENTING, TaskStatus.DONE):
@@ -132,14 +135,17 @@ def ship_checkout(task_dir: Path | None, root: Path | None) -> tuple[TaskState |
 
 def destination(task: TaskState | None, tree: Path, base: str, repo: str) -> tuple[str, str] | str:
     """`(remote, head owner)` for the approved `--base` and `--repo`, or how ship's own resolution disagrees: `--repo`
-    must be origin's or upstream's repository, and `--base` the spec's `## Base:` or that remote's default branch."""
+    must be origin's or upstream's repository, and `--base` the spec's `base:` or that remote's default branch."""
     slugs = {remote: slug_from_url(remote_url(tree, remote)) or "" for remote in ("upstream", "origin")}
     remote = next((remote for remote, slug in slugs.items() if slug and slug.lower() == repo.lower()), "")
     if not remote:
         return f"--repo {repo} is the repository of neither origin nor upstream (origin: {slugs['origin'] or 'none'})"
-    named = spec_field(task.text, "Base") if task is not None else ""
+    try:
+        named = spec_meta(task.text).base if task is not None else ""
+    except SpecMetaError as error:
+        return f"SPEC.md's frontmatter: {error}"
     resolved = named or default_branch(tree, remote)
     if base != resolved:
-        source = "the spec's ## Base:" if named else f"the default branch of {remote}"
+        source = "the spec's base:" if named else f"the default branch of {remote}"
         return f"--base {base} disagrees with {source} ({resolved})"
     return remote, (slugs["origin"] or repo).split("/")[0]

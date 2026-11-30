@@ -1,1 +1,0 @@
-../skills/spec-writing/references/bug-spec-template.md

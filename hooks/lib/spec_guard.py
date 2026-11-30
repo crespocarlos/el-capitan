@@ -11,8 +11,8 @@ never loads the Status reader:
               spec whose Status is past DRAFTING: a reused directory that would overwrite a finished task's spec. While
               a spec is DRAFTING its title is the author's to change; `mark-approved` records the approved title's slug;
   task-files  a Delete of a task SPEC.md, PROGRESS.md, `.task-id` or review evidence.
-  status      an Edit, MultiEdit or Write that changes the `## Status` value of an existing task SPEC.md as
-              `task_status` reads it, leaves a second `## Status` heading, or cannot be applied exactly; a new SPEC.md
+  status      an Edit, MultiEdit or Write that changes the frontmatter `status:` value of an existing task SPEC.md as
+              `task_status` reads it, leaves a second `status:` key, or cannot be applied exactly; a new SPEC.md
               whose Status is anything but empty or DRAFTING.
 
 `spec_guard.py --shell <tasks root>`: NUL-separated `cwd`, `path` pairs on stdin (what an `rm`, `unlink` or
@@ -30,7 +30,6 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-HEADING = re.compile(r"^## Status[ \t]*$", re.M)
 MOVES = "crew-tool.py task-transition --move approve | implement | done"
 EVIDENCE = (".expect", ".provenance.json", ".out.md", ".prev.md", ".unanswered")
 # The fields each tool reads; another tool's fields are refused.
@@ -109,11 +108,12 @@ def evidence(names: list[str]) -> bool:
 
 
 def owner_verdict(path: str, fields: dict, status: ModuleType, before: str | None) -> str:
-    """spec-owner: the title this write gives the spec (its first line, `# Spec: ...`) against the recorded slug; a spec
-    not there yet (`before` None) has nothing to lose."""
+    """spec-owner: the title this write gives the spec (`# Spec: ...`: the first line after a whole spec's frontmatter, an
+    Edit fragment's first line) against the recorded slug; a spec not there yet (`before` None) has nothing to lose."""
     text = next((fields[key] for key in ("content", "new_string") if isinstance(fields.get(key), str) and fields[key]), "")
-    first = text.split("\n", 1)[0]
-    if before in (None, status.STATES[0]) or not first.startswith("# "):  # STATES[0]: the state a spec is born in
+    lead = text.split("\n", 1)[0]
+    first = status.title_line(text) if status.front_lines(text)[0] is not None else lead if lead.startswith("# ") else ""
+    if before in (None, status.STATES[0]) or not first:  # STATES[0]: the state a spec is born in
         return "skip"
     try:
         owner = status.title_slug(json.loads(Path(path).with_name(".task-id").read_text(encoding="utf-8")).get("slug") or "")
@@ -130,12 +130,12 @@ def owner_verdict(path: str, fields: dict, status: ModuleType, before: str | Non
 
 
 def status_verdict(path: str, tool: str, fields: dict, status: ModuleType, disk: str, exists: bool) -> str:
-    """status: what the write does to the spec's `## Status`, read with the canonical reader."""
+    """status: what the write does to the spec's frontmatter `status:`, read with the canonical reader."""
     after, reason = written(tool, fields, disk)
     if after is None:
         return f"deny status Task spec guard: cannot tell what this write does to the Status of {path}: {reason}. Write the edit exactly as the file holds it."
-    if len(HEADING.findall(status.spec_text(after))) > 1:
-        return f"deny status Task spec guard: this leaves more than one '## Status' heading in {path}; a spec has exactly one."
+    if len(status.status_lines(after)) > 1:
+        return f"deny status Task spec guard: this leaves more than one 'status:' key in {path}; a spec has exactly one."
     before, now = status.status_of(disk), status.status_of(after)
     if not exists and now not in ("", status.STATES[0]):
         return f"deny status Task spec guard: a new spec starts as DRAFTING, not '{now}' ({path}). The status moves only through {MOVES}."

@@ -400,7 +400,7 @@ def test_a_pr_review_records_nothing_on_a_task(tmp: Path) -> None:
     env = environment(tmp, {"src/a.py": "a\nnew\n"})
     task = tmp / "home" / ".agent" / "tasks" / "T"
     task.mkdir(parents=True)
-    (task / "SPEC.md").write_text("# The checkout's task\n\n## Status\nIMPLEMENTING\n")
+    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# The checkout's task\n")
     pr = ["--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), "--json"]
     prepared = json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tmp).stdout)["data"]
     review, lenses = Path(prepared["review_dir"]), prepared["recommended"]
@@ -420,7 +420,7 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     own_temp(tmp, monkeypatch)
     task = tmp / "task"
     task.mkdir()
-    (task / "SPEC.md").write_text("# Unrelated active task\n\n## Status\nIMPLEMENTING\n")
+    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# Unrelated active task\n")
     done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), env=env, cwd=tmp)
     assert done.returncode == 0, done.stderr
     review = Path(lines(done)[0])
@@ -447,7 +447,7 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
 
 
 def spec_text(tasks: str, note: str) -> str:
-    return f"# Widgets\n\n## Branch: feat/widgets\n\n## Status\nAPPROVED\n\n## Tasks\n{tasks}\n\n{note}\n\n## Hints\n`src/a.py` uses atomic_write.\n"
+    return f"---\nbranch: feat/widgets\nstatus: APPROVED\n---\n\n# Widgets\n\n## Tasks\n{tasks}\n\n{note}\n\n## Hints\n`src/a.py` uses atomic_write.\n"
 
 
 def spec_with(task: Path, tasks: str, note: str) -> Path:
@@ -573,7 +573,7 @@ def test_prepare_batches_and_scopes_by_task_id(tmp: Path) -> None:
     task = spec_with(tmp / "home" / ".agent" / "tasks" / "T6", program, "> T4.6–T4.8 are atomic.")
     refused = implement_cli(repo, env, task)
     assert refused.returncode == 1 and "has a range between dotted ids" in refused.stderr, refused.stderr
-    untouched = (git(repo, "branch", "--show-current").strip(), (task / "BASELINE.diff").exists(), "## Status\nAPPROVED" in (task / "SPEC.md").read_text())
+    untouched = (git(repo, "branch", "--show-current").strip(), (task / "BASELINE.diff").exists(), "status: APPROVED\n" in (task / "SPEC.md").read_text())
     assert untouched == ("main", False, True), f"refused before the branch, the status and the BASELINE: {untouched}"
 
 
@@ -597,18 +597,16 @@ def test_prepare_spec_refuses_questions_outside_the_range(tmp: Path, questions: 
     repo = repository(tmp)
     agent = tmp / "home" / ".agent"
     agent.mkdir(parents=True)
-    (agent / "_SPEC_TEMPLATE.md").write_text("# Spec: [title]\n")
     refused = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "x", "--questions", *questions, env=environment(tmp), cwd=tmp)
     assert refused.returncode == 2 and "3 to 6 research questions" in refused.stdout + refused.stderr
     assert not (agent / "tasks").exists(), "a refused call makes no task"
 
 
-def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path) -> None:
+def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = repository(tmp)
     env = environment(tmp)
     agent = tmp / "home" / ".agent"
     agent.mkdir(parents=True)
-    (agent / "_SPEC_TEMPLATE.md").write_text("# Spec: [title]\n")
     spec = ["task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "add-retry", "--paths", "src/a.py", "--json"]
     done = cli(TOOL, *spec, "--questions", *QUESTIONS, "--modules", "src/client", env=env, cwd=tmp)
     assert done.returncode == 0, done.stderr
@@ -627,5 +625,8 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path) -> Non
     assert all("# Spec: add retry" in prompt and "## Critic contract" in prompt for prompt in critics.values())
     pending = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]["pending"]
     assert len(pending) == 3 and all(line.endswith("no reply yet") for line in pending), pending
+    from crew.core.task import task_prepare_spec
+
+    monkeypatch.setattr(task_prepare_spec, "TEMPLATES", Path("no-such-skill"))  # neither the checkout's nor the installed one
     missing = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "x", "--bug", "--questions", *QUESTIONS, env=env, cwd=repo)
     assert missing.returncode == 2 and "error failed [template]" in missing.stderr

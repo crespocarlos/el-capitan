@@ -14,10 +14,11 @@ from pathlib import Path
 
 import pytest
 from cli_runner import run as cli
-from task_fixture import record_status
+from task_fixture import record_status, spec_doc
 
 from crew.core.task import task_ship
 from crew.core.task.task_ship_checks import MAX_BYTES
+from crew.core.task.task_status import read_status
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
@@ -72,9 +73,8 @@ def world(tmp: Path, *commands: str, boxes: str = "- [x] a") -> tuple[Path, Path
     (tree / "new.txt").write_text("new\n", encoding="utf-8")
     (tree / "debug.log").write_text("ignored\n", encoding="utf-8")
     task.mkdir(parents=True)
-    layers = "".join(f"### {layer}\n- **Command**: `{command}`\n"
-                     for layer, command in zip(("Unit", "Integration"), commands))
-    (task / "SPEC.md").write_text(f"# T\n\n## Status\nIMPLEMENTING\n\n{boxes}\n\n## Tests\n{layers}", encoding="utf-8")
+    layers = dict(zip(("unit", "integration"), commands))
+    (task / "SPEC.md").write_text(spec_doc("T", "IMPLEMENTING", f"{boxes}\n", **({"tests": layers} if layers else {})), encoding="utf-8")
     record_status(task, "IMPLEMENTING")
     meta = {"slug": "t1", "branch": "feat/x", "worktree": str(tree), "repo_remote_url": URL}
     (task / ".task-id").write_text(json.dumps(meta), encoding="utf-8")
@@ -101,7 +101,7 @@ def steps(task: Path, branch: str = "feat/x") -> list[str]:
 
 
 def status(task: Path) -> str:
-    return (task / "SPEC.md").read_text(encoding="utf-8").split("## Status\n", 1)[1].split("\n", 1)[0]
+    return read_status(task / "SPEC.md") or ""
 
 
 def calls(tmp: Path) -> str:

@@ -17,8 +17,9 @@ structured-question tool.
   the directory does not exist.
 - Template: `references/bug-spec-template.md` when the request has reproduction steps, a `bug`
   label, or words such as "broken", "regression", "error", or "crash"; otherwise
-  `references/spec-template.md`. Outside a pipeline that tracks state, omit the `Branch` and
-  `Status` lines.
+  `references/spec-template.md`. The metadata (`type`, `branch`, `base`, `issue`, `status`, `tests`)
+  is the template's YAML frontmatter; outside a pipeline that tracks state, omit the `branch` and
+  `status` keys.
 
 ## Step 1: Research the code as it is
 
@@ -53,9 +54,9 @@ questions`. A spec with open items is a draft, not a plan.
   Write behavior as `WHEN <trigger> THEN <observable outcome>`. Every criterion names its check: a
   command, or a file plus what to inspect. Structural constraints (boundaries, API surface, pattern
   reuse) and non-regression items are criteria too.
-- **Tests** — keep only the layers that apply (`### Unit`, `### Integration`, `### E2E`, `###
-  Validation`); each kept layer has a runnable `**Command**`. Lint, type-check and other validation
-  commands go under `### Validation`.
+- **Tests** — the frontmatter's `tests` map: keep only the layers that apply (`unit`,
+  `integration`, `e2e`, `validation`), each with a runnable command or a list of them. Lint,
+  type-check and other validation commands go under `validation`.
 - **Tasks** — ordered, one architectural unit each (a function, module, or file pair), touching 1–2
   files. Each task says what to change and where (paths from the repository root, never `./`), and
   ends with `Verify: <command>` or `Verify: inspect: <what>`. Split any "modify X to also do Y"
@@ -80,8 +81,8 @@ Fix every failure before presenting:
 5. Assumptions about services, environment, ordering, and permissions are stated.
 6. Every verify command runs from the repository root without state from an earlier task, or the
    dependency is explicit.
-7. API, UI, or cross-layer changes have an `### Integration` or `### E2E` layer, or the Summary says
-   why not.
+7. API, UI, or cross-layer changes have an `integration` or `e2e` layer in `tests`, or the Summary
+   says why not.
 
 ## Step 5: Present
 

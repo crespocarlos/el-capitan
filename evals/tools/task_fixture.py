@@ -1,6 +1,7 @@
-"""A fixture task's recorded status: what `crew-task.py` would have logged had it moved the spec there.
+"""A fixture task's SPEC.md (`spec_doc`) and its recorded status: what `crew-task.py` would have logged had it moved
+the spec there.
 
-A task's `## Status` must equal the newest gate-stamped TRANSITION in its PROGRESS.md (DRAFTING when there is none),
+A task's `status:` must equal the newest gate-stamped TRANSITION in its PROGRESS.md (DRAFTING when there is none),
 or `crew ls` shows it TAMPERED and every gate refuses it. A fixture that writes SPEC.md at another status records it
 here: one gate-stamped `TRANSITION` line with no time, first in PROGRESS.md, so the task's activity is unchanged and
 no later entry (a BLOCKED line) is ended by it, and PROGRESS.md takes the spec's modification time, so its age is
@@ -11,9 +12,19 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import yaml
+
 # A reviewer persona's reply that answered and found nothing: prose, then its crew-reply block.
 ANSWERED = ('Nothing in my lane.\n\n```crew-reply\n{"assessment": {"word": "approve", "clause": "the change reads as intended"}, '
             '"findings": []}\n```\n')
+
+
+def spec_doc(title: str, status: str | None = None, body: str = "", **keys: object) -> str:
+    """A SPEC.md: YAML frontmatter with `keys` (`branch`, `tests`, ...) and `status` (None: no key), then `# <title>`
+    and `body`."""
+    meta = {**keys, **({} if status is None else {"status": status})}
+    front = f"---\n{yaml.safe_dump(meta, sort_keys=False, width=10**6)}---\n\n" if meta else ""
+    return f"{front}# {title}\n\n{body}"
 
 
 def record_status(task: Path, status: str) -> Path:

@@ -27,7 +27,7 @@ will the criteria prove it works. Either is far cheaper to catch in the spec tha
 **You critique:** whether the approach is correct, then whether the criteria prove it: missing
 criteria, uncovered edge cases, unstated assumptions, regression, compatibility and security risk.
 
-**Out of scope:** how each criterion is verified, the `## Tests` section, task size and order, and
+**Out of scope:** how each criterion is verified, the frontmatter's `tests`, task size and order, and
 scope creep; the scope critic owns them (the critic contract). Name a mechanism only when a premise
 finding cannot be stated without it.
 

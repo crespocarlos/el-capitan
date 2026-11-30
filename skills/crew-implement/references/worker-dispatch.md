@@ -13,7 +13,7 @@ or the repo's `AGENTS.md` sets `worktree: true`. `crew_task_prepare` reads that 
 repo ("Use a worktree for this repo? Default: no") and call it again with `where` set, which records
 the answer (a marker and one `WORKTREE:` line in PROGRESS.md) so it is never asked again.
 
-The branch is SPEC.md's `## Branch:`; when absent derive type-prefix/slug (<=50 chars), confirm it,
+The branch is SPEC.md's `branch:`; when absent derive type-prefix/slug (<=50 chars), confirm it,
 and pass `branch`. Here, `crew_task_prepare` checks the checkout first:
 
 - `ok`: it fetches the default branch and cuts the branch from it (or switches to it when it exists).

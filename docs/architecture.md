@@ -110,7 +110,7 @@ skill, which also works outside crew (default output `docs/specs/<slug>.md`). Pe
 
 **crew-builder** is the implementation worker. Launched by `crew implement`, which handles the branch
 (or opt-in worktree), spec selection, and pattern recall, it works through each task in order, runs
-per-task acceptance and spec-compliance checks, runs the spec's `## Tests` commands plus lint and
+per-task acceptance and spec-compliance checks, runs the spec's `tests` commands plus lint and
 type-check, and writes a `REPORT.md`. Specs with more than 8 tasks run in batches of up to 6, with a
 fresh worker per batch.
 
@@ -139,16 +139,13 @@ el-capitan/
 ├── SECURITY.md, CONTRIBUTING.md
 ├── rules/                   # Canonical rules (.mdc), linked into ~/.claude/el-capitan/
 ├── agents/                  # Agent protocols: crew-*.md workers, reviewer-*.md and specwriter-*.md personas; references/
-├── skills/                  # Skill protocols: crew-<name>/SKILL.md, spec-writing/, prompt-authoring/ (~/.agent/skills)
+├── skills/                  # Skill protocols: crew-<name>/SKILL.md, spec-writing/ (with the spec templates), prompt-authoring/ (~/.agent/skills)
 ├── hooks/                   # Hook rules and contract.json, copied to ~/.agent/hooks (docs/hooks.md)
 ├── .claude/
 │   ├── CLAUDE.md            # Claude Code project context
 │   ├── skills               # Link to ../skills, for a Claude Code session in this checkout
 │   └── settings.json        # This checkout's project settings: permissions, no hooks
-├── .agent/
-│   ├── tools/               # Commands grouped by responsibility: task/, review/, memory/, evals/, maintenance/, lib/
-│   │   └── tools.json, TOOLS.md, AGENTS.md   # The command catalog, its contracts, the tool-tree guide
-│   └── _*TEMPLATE.md        # Spec, memory and journal templates
+├── src/crew/                # Commands grouped by responsibility; tools.json, TOOLS.md, AGENTS.md: the catalog and its guide
 ├── evals/                   # Hermetic test suites and the memory evaluation
 └── install.sh               # Installer and uninstaller
 ```
