@@ -40,7 +40,7 @@ Only the latest commit on `main` is supported; fixes are not backported to a tag
 ## Reporting a vulnerability
 
 Report it privately through GitHub: on the repository's **Security** tab, choose **Report a
-vulnerability**. Include the command or payload, the harness (Cursor or Claude Code) and its
+vulnerability**. Include the command or payload, the harness (Claude Code, Cursor or Codex) and its
 version, the operating system, and the `shfmt --version` the guards parse with. Please do not open a
 public issue or pull request for it.
 
