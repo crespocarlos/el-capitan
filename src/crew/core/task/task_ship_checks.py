@@ -110,8 +110,8 @@ def refusal(task: TaskState, tree: Path, phase: bool) -> str:
 
 def ship_checkout(task_dir: Path | None, root: Path | None) -> tuple[TaskState | None, Path] | str:
     """The task and the checkout ship runs in (with no task, `root`), or why it cannot start: no root without a task,
-    no spec, a TAMPERED status, a state other than IMPLEMENTING or DONE, a missing worktree, another branch, or another
-    repository."""
+    no spec, a TAMPERED status, a state other than IMPLEMENTING or DONE, a missing worktree, a `root` that is not it,
+    another branch, or another repository."""
     if task_dir is None:
         return (None, toplevel(root)) if root is not None else "with no task_dir, pass root (the checkout to ship)"
     if not (task_dir / "SPEC.md").is_file():
@@ -124,6 +124,8 @@ def ship_checkout(task_dir: Path | None, root: Path | None) -> tuple[TaskState |
     branch, tree = task.meta.get("branch") or "", recorded_worktree(task)
     if tree is None:
         return f"{name(task)}: the recorded worktree {task.meta.get('worktree') or '(none)'} is missing; run mark-implementing --root"
+    if root is not None and toplevel(root).resolve() != toplevel(tree).resolve():
+        return f"{name(task)}: root {root} is not the task's recorded worktree {tree}; pass that worktree as root, or leave root out"
     actual = current_branch(tree)
     if not branch or actual != branch:
         return f"{name(task)}: {tree} is on {actual}, not the task's branch {branch or '(none recorded)'}"

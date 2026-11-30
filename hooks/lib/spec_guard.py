@@ -146,7 +146,8 @@ def status_verdict(path: str, tool: str, fields: dict, status: ModuleType, disk:
     if exists and status.head(before) not in ("", status.STATES[0]) and tests_block(disk, status) != tests_block(after, status):
         return (
             f"deny spec-tests Task spec guard: this changes the `tests:` commands of {path}, which is past DRAFTING. "
-            "They are the verify gates fixed at Gate 1; edit the rest of the spec freely."
+            "They are the verify gates fixed at Gate 1; ask the user: only they can change them, from their terminal. "
+            "Edit the rest of the spec freely."
         )
     return "skip"
 

@@ -79,7 +79,8 @@ another. A read-only agent is granted `crew` only.
   line, exit 2.
 - **Reads:** `task-context`, `task-list`, `repo-facts`, `pr-read`, `mem-recall`, `guidance`, `next-step` (the
   step the stage tools' `next` names, for a stage that ends in no tool). **Moves:**
-  `review-prepare`, `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only move),
+  `review-prepare`, `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only move:
+  amending frozen `tests:` is the owner's terminal-only `crew-task.py amend-tests`; see the gates in `skills/crew/SKILL.md`),
   `task-log`, `task-prepare`, `task-lock`, `task-ship`, `review-dispatch`, `review-finish`,
   `review-record-outcome`, `mem-write`. Each verb's contract is its function's docstring.
 - **No verb reads git from the process's cwd**, because an MCP server starts wherever the session did. Git and gh
@@ -123,7 +124,7 @@ point to.
 ### PROGRESS.md and METRIC lines
 
 - **PROGRESS.md** is a task's append-only event log, owned by `core/task/task_progress.py`: every entry is
-  `[YYYY-MM-DDTHH:MM:SSZ] KIND: body` (TRANSITION, METRIC, BLOCKED, WORKTREE, PR, SHIP, WARN); legacy local
+  `[YYYY-MM-DDTHH:MM:SSZ] KIND: body` (TRANSITION, METRIC, BLOCKED, WORKTREE, PR, SHIP, WARN, TESTS); legacy local
   `[YYYY-MM-DD HH:MM:SS]` and `[YYYY-MM-DD HH:MM]` stamps still parse. Its one gate input is the status integrity
   check: the newest `[gate]`-stamped transition, which only the gates write, must match SPEC.md's Status, else the
   task is TAMPERED. `task-log --step` writes a pipeline step only and refuses a status target or the stamp.

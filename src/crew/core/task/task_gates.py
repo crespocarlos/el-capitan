@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""The status transitions and their evidence gates: approve, implement, close out, and `restore-status`.
+"""The status transitions and their evidence gates: approve, implement, close out, `restore-status`, and `amend-tests`.
 
-Each gate first refuses a TAMPERED task (`task_state.tampered`) until `restore-status` clears it. DRAFTING→APPROVED
-refuses an open clarification, an invalid frontmatter and a `tests` layer with no runnable command. IMPLEMENTING→DONE means a PR is open: `mark-done`
-records it in the PR list and refuses an unchecked criterion or a reviewed commit not an ancestor of HEAD; the verdict
-and the PR's branch do not decide it. The messages are the contract hooks and skills read.
-"""
+Each gate first refuses a TAMPERED task until `restore-status` clears it. DRAFTING→APPROVED refuses an open
+clarification and a frontmatter `spec_meta.tests_problem` fails. IMPLEMENTING→DONE means a PR is open: `mark-done` records
+it and refuses an unchecked criterion or a reviewed commit not an ancestor of HEAD. The messages are the contract hooks
+and skills read."""
 
 from __future__ import annotations
 
 import json
 import re
 import sys
+import time
 from pathlib import Path
 from typing import NoReturn
 
-from crew.core.task.spec_meta import tests_problem
-from crew.core.task.task_lock import worker_tree
-from crew.core.task.task_progress import GITHUB_PR_URL, append_pr
+from crew.core.task.spec_meta import SpecMetaError, spec_meta, tests_problem, with_tests
+from crew.core.task.task_lock import LOCK_STALE_SECONDS, read_locks, worker_tree
+from crew.core.task.task_progress import GITHUB_PR_URL, append_entry, append_pr
 from crew.core.task.task_prs import pr_state
 from crew.core.task.task_state import (
     PREDICATES,
@@ -123,6 +123,39 @@ def mark_approved(task_dir: str | Path) -> str:
         except OSError as error:
             print(f"warning: {name(r)}: .task-id slug not updated: {error}", file=sys.stderr)
     return said
+
+
+def amend_tests(task_dir: str | Path, tests: dict[str, list[str]], request: str) -> str:
+    """Rewrite `tests:` in the owner's terminal, past DRAFTING, with a reason, no live worker lock and Gate 1's check, after a TESTS entry."""
+    if not owner():
+        refuse("amend-tests is the owner's: run it in your own terminal; nothing written", 2)
+    r = load_task(task_dir)
+    note = " ".join(request.split())
+    if not note or not tests:
+        refuse(f"{name(r)}: amend-tests needs --tests (layer to commands) and --reason; nothing written", 2)
+    if head(r) in ("", TaskStatus.DRAFTING):
+        refuse(f"{name(r)} is {head(r) or 'unset'}: a DRAFTING spec's tests are edited in the spec; nothing written", 2)
+    tree = recorded_worktree(r)
+    held = [lock for lock in read_locks([tree] if tree else []) if time.time() - lock.started < LOCK_STALE_SECONDS]
+    if held:
+        refuse(f"{name(r)}: worker {held[0].task} holds {tree}; amend after it ends; nothing written", 2)
+    try:
+        before, updated = spec_meta(r.text).tests, with_tests(r.text, tests)
+    except SpecMetaError as error:
+        refuse(f"{name(r)}: [fail] spec-frontmatter: {error}; nothing written")
+    problem = tests_problem(updated)
+    if problem:
+        refuse(f"{name(r)}: {problem}; nothing written")
+    spec = r.task / "SPEC.md"
+    try:
+        if spec.read_text(encoding="utf-8") != r.text:
+            raise OSError("SPEC.md changed since it was read")
+        old = {layer: list(commands) for layer, commands in before.items()}
+        append_entry(r.task, "TESTS", f"amended on the owner's request ({note}): {json.dumps(old)} → {json.dumps(tests)}")
+        atomic_write(spec, updated)
+    except OSError as error:
+        refuse(f"{name(r)}: {error}; check SPEC.md against the TESTS entry")
+    return f"amended: {name(r)} tests -> {', '.join(tests)}"
 
 
 def update_task_branch(r: TaskState, branch: str, worktree: Path | None = None) -> bool:

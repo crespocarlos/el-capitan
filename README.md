@@ -32,7 +32,8 @@ crew spec <issue URL or description>
 
 Every command is typed into the AI chat, except `crew doctor` and `crew gc`, which run in your terminal
 (`~/.agent/bin/crew-doctor.py`, `~/.agent/bin/crew-task.py gc`): the doctor checks the crew servers an agent would
-use, and gc deletes task state. `crew help` prints these tables.
+use, and gc deletes task state. `~/.agent/bin/crew-task.py amend-tests` is terminal-only too: it rewrites a
+spec's `tests:` block after Gate 1 froze it. `crew help` prints these tables.
 
 <!-- generated:commands (crew-lint.py --write-readme) -->
 | Command | What it does |
