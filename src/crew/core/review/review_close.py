@@ -148,8 +148,9 @@ def publish(git: Commit, repo: str, close: CloseRecord, head: str) -> None:
 
 def close_task(tree: Path, repo: str, pr: int) -> tuple[str, list[str]]:
     """The `mark_done` move of the checkout's IMPLEMENTING task of this PR, or what holds it; ("", []) for any other task."""
-    from crew.core.task.task_gates import done_problems, load_task, mark_done
+    from crew.core.task.task_gates import load_task, mark_done
     from crew.core.task.task_resolve import ResolverUnavailable, resolve_record
+    from crew.core.task.task_review import close_review, done_problems
     from crew.core.task.task_state import head, name
     from crew.core.task.vocabulary import TaskStatus
 
@@ -163,11 +164,12 @@ def close_task(tree: Path, repo: str, pr: int) -> tuple[str, list[str]]:
     url = next((each for each in state.prs if each.casefold() == pr_url(repo, pr).casefold()), "")
     if head(state) != TaskStatus.IMPLEMENTING or not url:
         return "", []
-    problems = done_problems(state, tree)
+    review = close_review(state.task, tree)  # the close runs in the PR's checkout, maybe not the reviewed worktree
+    problems = done_problems(state, tree, review)
     if problems:
         return "", [f"task {name(state)}: {problem}" for problem in problems]
     try:
-        return mark_done(task_dir, url, root=tree), []
+        return mark_done(task_dir, url, root=tree, review=review), []
     except ToolError as error:
         return "", [f"task {name(state)}: {error}"]
 
