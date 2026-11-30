@@ -11,9 +11,12 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from crew.harness import adapters
+
+Runner = Callable[..., subprocess.CompletedProcess]
 
 RECORD = Path.home() / ".agent" / "state" / "hook-record"
 USAGE = "usage: crew-hook.py <harness> <event> < payload | crew-hook.py --record <dir>|off"
@@ -56,15 +59,16 @@ def outcome(stdout: str) -> dict:
     return {"context": text} if text else {}
 
 
-def run_rule(rule: dict, hooks: Path, event: dict, errors: list[str]) -> dict:
-    """The rule's answer; when it cannot give one, a deny for a closed rule and nothing (one stderr line) for an open one."""
+def run_rule(rule: dict, hooks: Path, event: dict, errors: list[str], run: Runner = subprocess.run) -> dict:
+    """The rule's answer; when it cannot give one, a deny for a closed rule and nothing (one stderr line) for an open one.
+    `run` starts the rule's process (a test passes one bound to its own environment)."""
     script, why, said = hooks / rule["run"], "", ""
     cwd = event["cwd"] if event["cwd"] and Path(event["cwd"]).is_dir() else None
     try:
         if not script.is_file():
             why = f"{script} is missing"
         else:
-            done = subprocess.run(["bash", str(script)], input=json.dumps(event), capture_output=True, text=True, timeout=rule["timeout"], cwd=cwd)
+            done = run(["bash", str(script)], input=json.dumps(event), capture_output=True, text=True, timeout=rule["timeout"], cwd=cwd)
             errors.extend(line for line in done.stderr.splitlines() if line.strip())
             why, said = (f"exit {done.returncode}" if done.returncode else ""), done.stdout
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -77,7 +81,7 @@ def run_rule(rule: dict, hooks: Path, event: dict, errors: list[str]) -> dict:
     return {}
 
 
-def dispatch(event: dict, hooks: Path, errors: list[str]) -> dict:
+def dispatch(event: dict, hooks: Path, errors: list[str], run: Runner = subprocess.run) -> dict:
     """Every rule of every canonical event the call serves, in contract order, until one denies. A contract stamped with
     another version than this crew-hook's denies for its closed rules: install wrote them together."""
     contract = adapters.contract(hooks)
@@ -89,7 +93,7 @@ def dispatch(event: dict, hooks: Path, errors: list[str]) -> dict:
                 answer = {"deny": f"the hook rules are version {contract.get('version')}, crew-hook {adapters.VERSION}: re-run install.sh"}
                 answer = answer if rule["fail"] == "closed" else {}
             else:
-                answer = run_rule(rule, hooks, {**event, "event": canonical, "v": adapters.VERSION}, errors)
+                answer = run_rule(rule, hooks, {**event, "event": canonical, "v": adapters.VERSION}, errors, run)
             if answer.get("deny"):
                 return {"deny": answer["deny"]}
             followups += [answer["followup"]] if answer.get("followup") else []
@@ -136,10 +140,16 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as error:  # the harness must get an answer whatever failed here
         result = {"deny": f"crew-hook could not judge this {native} call ({error}); run crew doctor"} if guarded(harness, native) else {}
         errors.append(f"crew-hook: internal error on {native}: {error}")
-    stdout, stderr, code = adapter.encode(native, result)
+    stdout, stderr, code = answer(harness, native, result, errors)
     sys.stdout.write(stdout)
-    sys.stderr.write(stderr or "".join(line + "\n" for line in errors))
+    sys.stderr.write(stderr)
     return code
+
+
+def answer(harness: str, native: str, result: dict, errors: list[str]) -> tuple[str, str, int]:
+    """What the launcher writes for a dispatched answer: the adapter's encoding, and its stderr, else the dispatch errors."""
+    stdout, stderr, code = adapters.adapter(harness).encode(native, result)
+    return stdout, stderr or "".join(line + "\n" for line in errors), code
 
 
 if __name__ == "__main__":

@@ -423,6 +423,25 @@ def test_a_done_spec_closed_outside_crew_task(tmp: Path, label: str, progress: s
     check(f"{label}: table", (tampered or ("DONE (closed outside crew-task)" if closed_outside else "DONE ")) in table, table)
 
 
+@pytest.fixture(scope="module")
+def branch_trees(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    """The checkouts mark-implementing runs in, built once per module (it only reads them): the task's repository on
+    main, its worktree on feat/x, another repository on feat/x, and a fork on feat/f whose upstream is the task's."""
+    root, env = tmp_path_factory.mktemp("branch-trees"), {**os.environ, **GIT_ID}
+    trees = {"main": root / "main", "feature": root / "feature", "other": root / "other", "fork": root / "fork"}
+    for name, remote in (("main", "git@github.com:acme/widgets.git"), ("other", "https://github.com/acme/other.git"),
+                         ("fork", "git@github.com:me/widgets.git")):
+        subprocess.run(["git", "init", "-q", "-b", "main", str(trees[name])], check=True, env=env)
+        subprocess.run(["git", "-C", str(trees[name]), "remote", "add", "origin", remote], check=True, env=env)
+        subprocess.run(["git", "-C", str(trees[name]), "commit", "-q", "--allow-empty", "-m", "base"], check=True, env=env)
+    subprocess.run(["git", "-C", str(trees["main"]), "worktree", "add", "-q", "-b", "feat/x", str(trees["feature"])], check=True, env=env,
+                   capture_output=True)
+    subprocess.run(["git", "-C", str(trees["other"]), "switch", "-q", "-c", "feat/x"], check=True, env=env)
+    subprocess.run(["git", "-C", str(trees["fork"]), "remote", "add", "upstream", "https://github.com/acme/widgets.git"], check=True, env=env)
+    subprocess.run(["git", "-C", str(trees["fork"]), "switch", "-q", "-c", "feat/f"], check=True, env=env)
+    return trees
+
+
 # where it runs, its --branch, the status and .task-id branch before, whether a sibling task records feat/x:
 # the exit code and the .task-id branch and worktree after
 @pytest.mark.parametrize("where,given,status,before,sibling,code,branch,worktree", [
@@ -437,23 +456,12 @@ def test_a_done_spec_closed_outside_crew_task(tmp: Path, label: str, progress: s
     ("feature", "", "IMPLEMENTING", "feat/old", False, 0, "feat/old", None),  # already started: a bare re-run changes nothing
     ("fork", "", "APPROVED", "main", False, 0, "feat/f", "fork"),  # origin is the fork, upstream the task's repository
 ])
-def test_mark_implementing_branch(tmp: Path, where: str, given: str, status: str, before: str, sibling: bool, code: int, branch: str,
-                                  worktree: str | None) -> None:
+def test_mark_implementing_branch(tmp: Path, branch_trees: dict[str, Path], where: str, given: str, status: str, before: str,
+                                  sibling: bool, code: int, branch: str, worktree: str | None) -> None:
     """Without --branch the checkout's own branch is taken, never the default branch, another repo's or another task's,
     and an IMPLEMENTING task's started branch stays; the checkout is recorded as `worktree` only when its `origin` or
     `upstream` remote (ssh or https) is the task's and it holds the recorded branch."""
-    env = {**os.environ, **GIT_ID}
-    trees = {"main": tmp / "main", "feature": tmp / "feature", "other": tmp / "other", "fork": tmp / "fork"}
-    for name, remote in (("main", "git@github.com:acme/widgets.git"), ("other", "https://github.com/acme/other.git"),
-                         ("fork", "git@github.com:me/widgets.git")):
-        subprocess.run(["git", "init", "-q", "-b", "main", str(trees[name])], check=True, env=env)
-        subprocess.run(["git", "-C", str(trees[name]), "remote", "add", "origin", remote], check=True, env=env)
-        subprocess.run(["git", "-C", str(trees[name]), "commit", "-q", "--allow-empty", "-m", "base"], check=True, env=env)
-    subprocess.run(["git", "-C", str(trees["main"]), "worktree", "add", "-q", "-b", "feat/x", str(trees["feature"])], check=True, env=env,
-                   capture_output=True)
-    subprocess.run(["git", "-C", str(trees["other"]), "switch", "-q", "-c", "feat/x"], check=True, env=env)
-    subprocess.run(["git", "-C", str(trees["fork"]), "remote", "add", "upstream", "https://github.com/acme/widgets.git"], check=True, env=env)
-    subprocess.run(["git", "-C", str(trees["fork"]), "switch", "-q", "-c", "feat/f"], check=True, env=env)
+    trees = branch_trees
     if sibling:
         other = spec(tmp / "tasks" / "s", "IMPLEMENTING", "- [ ] a")
         (other / ".task-id").write_text(json.dumps({"slug": "s", "branch": "feat/x", "repo_remote_url": "git@github.com:acme/widgets.git"}),
