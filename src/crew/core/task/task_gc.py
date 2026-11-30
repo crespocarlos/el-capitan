@@ -23,18 +23,18 @@ from crew.core.task.task_lock import LOCK_NAME
 from crew.core.task.task_state import last_activity
 from crew.core.task.task_status import head, read_status
 from crew.core.task.vocabulary import TaskStatus
+from crew.harness.mcp_roles import NAMES_RULE, ROLES, server_names
 from crew.lib.files import atomic_write, read_json_object, utc_stamp
 
 DEFAULTS = {
     "gc": {"artifacts_days": 14, "archive_days": 90, "sessions_days": 30},
     "doctor": {"tasks_mb": 500, "sessions_mb": 100},
     "ls": {"repo": "here"},
-    "mcp": {"docs": [], "code_search": []},
+    "mcp": {role: [] for role in ROLES},
 }  # project-agnostic: the user names their own servers
 REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")  # install_blocks.SERVER_NAME: the characters a tool id keeps
 # A section's accepted values when not a number >= 0.
-RULES = {"ls": "all, here, an owner/name or a comma list of them", "mcp": "a list of MCP server names (letters, digits, _ and -)"}
+RULES = {"ls": "all, here, an owner/name or a comma list of them", "mcp": NAMES_RULE}
 KEEP_SESSIONS = frozenset({"review-queue.jsonl"})  # the capture queue `mem-inbox drain` clears
 TELEMETRY_NOTICE = "legacy telemetry: it holds raw shell commands and nothing reads it"
 # Hook logs and the runs ledger under ~/.agent/state, each line opening with its UTC stamp: pruned line by line after `sessions_days`.
@@ -89,7 +89,7 @@ def valid(section: str, value: object) -> bool:
             return False
         return isinstance(scope, str) or (scope is not None and all(REPO_NAME.match(name) for name in scope))
     if section == "mcp":
-        return isinstance(value, list) and all(isinstance(name, str) and SERVER_NAME.fullmatch(name) for name in value)
+        return server_names(value)
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
 
 

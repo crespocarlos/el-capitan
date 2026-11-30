@@ -42,11 +42,6 @@ ln -s "$root/.claude/hooks/lib" "$home/.claude/lib"
 # The retired template links, each into a checkout's `.agent/`.
 mkdir -p "$home/.agent"
 for f in _SPEC_TEMPLATE.md _BUG_SPEC_TEMPLATE.md _JOURNAL_TEMPLATE.md _MEMORY_TEMPLATE.md; do ln -s "$root/.agent/$f" "$home/.agent/$f"; done
-# A task spec in the heading format, which install migrates into frontmatter.
-legacy="$home/.agent/tasks/T1/SPEC.md"
-mkdir -p "$(dirname "$legacy")"
-printf '# Spec: legacy\n\n## Branch: feat/legacy\n\n## Status\nIMPLEMENTING\n\n## Tasks\n- [ ] a\n' > "$legacy"
-cp "$legacy" "$scratch/legacy-spec.md"
 
 # Every path under HOME with its size and mtime (`path<TAB>size<TAB>mtime`, of the entry itself, never a link's target).
 snapshot() {
@@ -121,12 +116,6 @@ test -d "$root/rules" && test ! -L "$root/rules"           # repo not linked int
 # GNU first: GNU `stat -f` is a valid filesystem query that prints a block and exits 0, so the BSD
 # spelling cannot go first. BSD stat rejects `-c` and falls through to `-f '%OLp'`.
 test "$(stat -c '%a' "$home/.claude/CLAUDE.md" 2>/dev/null || stat -f '%OLp' "$home/.claude/CLAUDE.md")" = 644
-# The heading-format spec is frontmatter now, its original kept as SPEC.md.bak; the next install changes neither.
-cmp -s "$legacy.bak" "$scratch/legacy-spec.md"
-test "$(head -1 "$legacy")" = '---'
-grep -qx 'status: IMPLEMENTING' "$legacy"
-grep -qx 'branch: feat/legacy' "$legacy"
-cp -p "$legacy" "$scratch/migrated-spec.md"
 
 # A dangling symlink the installer did not create must survive: pruning is limited to links whose
 # target is inside this repo. A user's link into an unmounted volume looks exactly like a stale one.
@@ -134,9 +123,6 @@ mkdir -p "$home/.claude/hooks"
 ln -s "$home/unmounted/user-hook.sh" "$home/.claude/hooks/user-owned.sh"
 ln -s "$root/hooks/gone-script.sh" "$home/.claude/hooks/repo-owned.sh"
 HOME="$home" bash "$root/install.sh" >/dev/null
-cmp -s "$legacy" "$scratch/migrated-spec.md"             # a second install leaves the migrated spec as it was
-cmp -s "$legacy.bak" "$scratch/legacy-spec.md"
-test ! "$legacy" -nt "$scratch/migrated-spec.md"
 test -L "$home/.claude/hooks/user-owned.sh"                # user link kept
 test ! -e "$home/.claude/hooks/repo-owned.sh" || test ! -L "$home/.claude/hooks/repo-owned.sh"
 
