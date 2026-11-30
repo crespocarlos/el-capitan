@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from crew.core.review.review_layers import check_coverage, check_hunk_refs, hunk_ids, layer_coverage
-from crew.core.review.review_vocabulary import CODE_MODES, canonical_personas, persona_outcome
+from crew.core.review.review_vocabulary import CODE_MODES, AssessmentWord, Lens, canonical_personas, persona_outcome
 from crew.lib.files import read_json_object
 from crew.lib.markdown import render_round_trip, sections
 
@@ -141,6 +141,23 @@ def check_assessments(review_dir: Path, personas: list[str]) -> dict:
             found = parse(reply.read_text(encoding="utf-8"), persona).assessment
             assessed[persona] = (found.word, found.clause)
     return {"assessed": assessed, "unavailable": unavailable}
+
+
+def requesting(assessments: dict) -> list[str]:
+    """The lenses of `check_assessments` whose judgement is `request-changes`."""
+    return [lens for lens, (word, _) in (assessments.get("assessed") or {}).items() if word == AssessmentWord.REQUEST_CHANGES]
+
+
+def assessment_fingerprint(lens: str) -> str:
+    """The fingerprint an outcome is recorded against to answer `lens`'s `request-changes` (no finding carries it)."""
+    return f"assessment:{lens}"
+
+
+def requested_changes(review_dir: Path) -> dict[str, str]:
+    """Each lens of a finished review whose saved reply requests changes, with its clause."""
+    lenses = [name for name in (path.name.removesuffix(".out.md") for path in sorted(review_dir.glob("*.out.md"))) if name in set(Lens)]
+    assessed = check_assessments(review_dir, lenses)["assessed"]
+    return {lens: clause for lens, (word, clause) in assessed.items() if word == AssessmentWord.REQUEST_CHANGES}
 
 
 def strict_gates(review_dir: Path, mode: str, personas: list[str], owner: Path, findings: list) -> tuple[str, str]:

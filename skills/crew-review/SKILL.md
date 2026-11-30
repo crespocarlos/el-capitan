@@ -96,7 +96,8 @@ each step.
    "Saving the reply") or persists the review and
    returns its `report` and `completed` (the lens steps done). The `report` is the complete reply: its
    `### Reviewers` section already names the lenses run, unanswered and skipped (each with its reason),
-   withheld guidance, every finding not emitted, and a verdict the assessments contradict. A
+   withheld guidance, every finding not emitted, a verdict the assessments contradict, and a BLOCK
+   held by a lens requesting changes. A
    review that never reaches finish has no verdict and no report: it is not done, even with one reviewer.
 3. Reply with that `report` verbatim: no rewrite, no shortened finding, no section of your own. After
    it come only the e2e line of [stage rules](references/stage-rules.md) and, in PR mode, the

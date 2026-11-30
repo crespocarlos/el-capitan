@@ -20,8 +20,9 @@ from crew.core.review.review_hunks import GUTTER
 from crew.core.review.review_models import Finding, to_finding
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_render import CLAUSE_DISPLAY_MAX, label_with_score
-from crew.core.review.review_vocabulary import ACTED_LABELS, DISPOSITION, EMITTED, OVER_CAP, Label
+from crew.core.review.review_vocabulary import ACTED_LABELS, DISPOSITION, EMITTED, EVIDENCE_LOCATION, OVER_CAP, Label
 from crew.lib.files import atomic_write
+from crew.lib.git import GitError, blob_at
 from crew.lib.markdown import Section, blank_fences, fence, plural, render_document, render_section
 
 SCHEMA_VERSION = 1
@@ -29,6 +30,7 @@ SEVERITY_ORDER = (Label.BLOCKING, Label.ATTENTION, Label.CONCERN, Label.NEEDS_MO
 PRINTED = re.compile(rf"^ *(\d+){GUTTER}")  # a package row's file line, as `numbered` prints it
 QUOTED = ("evidence", "comment", "validation")  # where a finding quotes the code it anchors
 Row = tuple[str, int, str]  # a package row: its file, the line its gutter prints, its code
+NEAR = 3  # how many lines either side of the cited line a pasted excerpt may come from
 
 
 def rank(finding: dict) -> tuple[int, int]:
@@ -116,6 +118,29 @@ def head_lines(review_dir: Path, path: str, line: int) -> str:
     return "\n".join(lines[max(line - 2, 0) : line + 1])
 
 
+def kept_excerpt(review_dir: Path, path: str, line: int, pasted: str) -> str:
+    """The excerpt an `@sha` finding keeps: the fetched head's lines around `line`, "" when a head was fetched but lacks
+    them, and the `pasted` one only when no head was fetched (no `head/files`)."""
+    return head_lines(review_dir, path, line) if (review_dir / "head" / "files").is_dir() else pasted
+
+
+def pasted_holds(repo: str, evidence: str, excerpt: str) -> bool:
+    """Every non-blank line of a pasted `excerpt` is a whole line within `NEAR` lines of the line the evidence's
+    `path:line@sha` cites, in that file at that sha in the checkout `repo`; an excerpt with no such line never holds.
+    True when git itself cannot run, since nothing then can check it."""
+    cited = EVIDENCE_LOCATION.match(evidence)
+    wanted = [line.strip() for line in excerpt.splitlines() if line.strip()]
+    if not (cited and cited["sha"] and wanted):
+        return False
+    try:
+        text = blob_at(Path(repo), f"{cited['sha']}:{cited['path']}")
+    except GitError as error:
+        return isinstance(error.__cause__, OSError)
+    line = int(cited["line"])
+    window = {row.strip() for row in text.splitlines()[max(line - 1 - NEAR, 0) : line + NEAR]}
+    return all(row in window for row in wanted)
+
+
 def file_length(review_dir: Path, path: str, repo: str, pr: bool) -> int | None:
     """How many lines `path` has as reviewed: at the PR head prepare fetched, else in the recorded checkout; None when
     it cannot be read."""
@@ -170,7 +195,9 @@ def remap(review_dir: Path, finding: dict, line: int, cited: int, rows: list[Row
     if isinstance(finding.get("evidence"), str):
         finding["evidence"] = re.sub(rf":{line}(?!\d)", f":{cited}", finding["evidence"], count=1)
     if "excerpt" in finding:
-        finding["excerpt"] = head_lines(review_dir, path, cited)
+        finding["excerpt"] = kept_excerpt(review_dir, path, cited, finding["excerpt"])
+        if not finding["excerpt"]:
+            del finding["excerpt"]
 
 
 def check_anchors(review_dir: Path, found: list[dict], hunks: list[dict], repo: str, pr: bool) -> None:

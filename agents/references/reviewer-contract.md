@@ -61,10 +61,10 @@ written for is still not worth merging. Give it even with no findings, as `asses
   judge: the problem statement is not in your package, the evidence is inconclusive, or the
   change has no surface your lens covers. Name which.
 
-The `clause` says what you saw that decided it, in at least a short sentence. This is not the
-review's verdict, which `review-finish` derives from your findings (`PASS`/`WARN`/`BLOCK`); the
-disagreement is the useful signal: `request-changes` with no `[blocking]` finding means the code is
-fine and the change is not.
+The `clause` says what you saw that decided it, in at least a short sentence. `review-finish`
+derives the review's verdict (`PASS`/`WARN`/`BLOCK`) from your findings, and any `request-changes`
+holds it at `BLOCK`: `request-changes` with no `[blocking]` finding means the code is fine and the
+change is not.
 
 ## Your reply
 
@@ -72,10 +72,10 @@ Write your review for people, then end the reply with one fenced `crew-reply` bl
 nothing after it; tools read only the block, and a reply without a valid one counts as unanswered:
 
 ```crew-reply
-{"assessment": {"word": "request-changes", "clause": "bounds the symptom, not the loop the spec measured"},
+{"assessment": {"word": "approve", "clause": "fixes the loop the spec measured; one guard is left to add"},
  "findings": [{"label": "attention", "title": "one line", "kind": "correctness", "confidence": 4,
    "file": "src/a.ts", "line": 42, "evidence": "src/a.ts:42", "verified": true,
-   "validation": "what the read showed", "comment": "the failure scenario", "suggestion": "", "hunks": ["h7"],
+   "validation": "what the read showed", "excerpt": "", "comment": "the failure scenario", "suggestion": "", "hunks": ["h7"],
    "preexisting": false}]}
 ```
 
@@ -94,12 +94,16 @@ fragile" is not. Such a finding whose scenario you cannot state is `[needs more 
 question that would settle it.
 
 - Anchor to `file` and the `line` a diff gutter (`81│`) or excerpt shows; for a removed row, the
-  next. In a spec or idea, `file` is the spec; `comment` quotes the sentence.
+  next. In a spec or idea, `file` is the spec and `line` that of the sentence `comment` quotes (1
+  for the whole spec).
 - With a hunk index in the package, a `[blocking]` or `[attention]` finding lists in `hunks` the ids
   that cause it.
 - Quote the wording, line, or behavior verbatim; a paraphrase is an anchor nobody can verify.
-- At a PR head, `evidence` is `path:line@sha7`; the tool records the lines from the head. A claim you
-  could only verify against a base revision is `[needs more info]` naming the base excerpt you need.
+- At a PR head, `evidence` is `path:line@sha7`. A `[blocking]` or `[attention]` finding whose
+  evidence carries `@sha` pastes the 2-3 lines it read under `excerpt`. The tool replaces them with
+  the fetched head's lines where it has them; a finding with neither is relabelled
+  `[needs more info]` (checks: `src/crew/TOOLS.md`). A claim you could only verify against a base
+  revision is `[needs more info]` naming the base excerpt.
 - One issue per finding: split two problems even when they share a root cause.
 - **A concrete fix is `suggestion`**: the exact replacement for the anchored line, which
   `comments.md` fences as a one-click GitHub suggestion. A fix that is a decision asks the question.

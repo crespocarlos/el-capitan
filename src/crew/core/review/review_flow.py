@@ -17,7 +17,7 @@ from crew.core.replies import Probe, ReplyError, parse, write_expect
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from crew.core.review.review_capture import no_reply
-from crew.core.review.review_consolidate import check_anchors, draft, head_lines, mend_hunk_refs, rank, read_hunks, render_report
+from crew.core.review.review_consolidate import check_anchors, draft, kept_excerpt, mend_hunk_refs, pasted_holds, rank, read_hunks, render_report
 from crew.core.review.review_context import head_file
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
@@ -201,8 +201,10 @@ class Finished:
     warning: str = ""  # `done`: why `next` is empty (a next-step lookup failed); the review is persisted
 
 
-def candidates(review_dir: Path, personas: list[str]) -> tuple[list[dict], list[str]]:
-    """Every finding of every valid reply, as a candidate record, and the personas whose reply has no valid block."""
+def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[list[dict], list[str]]:
+    """Every finding of every valid reply, as a candidate record, and the personas whose reply has no valid block. A
+    finding verified at an `@sha` keeps the fetched head's lines (`kept_excerpt`); with no head fetched, its pasted
+    excerpt, which with `repo` (a self or changes review's checkout) must hold at that sha (`pasted_holds`)."""
     found, unanswered = [], []
     for persona in personas:
         try:
@@ -214,8 +216,10 @@ def candidates(review_dir: Path, personas: list[str]) -> tuple[list[dict], list[
         for finding in getattr(reply, "findings", []):  # an explorer's sections are context, never findings
             record = {key: value for key, value in asdict(finding).items() if value not in ("", [], None) and key != "preexisting"}
             disposition = "defer" if finding.preexisting else DISPOSITION[finding.label]
-            if "@" in finding.evidence:  # read at a PR head: the record keeps the lines, so it re-reads offline
-                record["excerpt"] = head_lines(review_dir, finding.file, finding.line)
+            if "@" in finding.evidence:  # the record keeps the lines read, so it re-reads offline
+                pasted = finding.excerpt if not repo or pasted_holds(repo, finding.evidence, finding.excerpt) else ""
+                record.pop("excerpt", None)
+                record |= {"excerpt": lines} if (lines := kept_excerpt(review_dir, finding.file, finding.line, pasted)) else {}
             stamp = {"uncapped": True} if uncapped(finding.label, persona) else {}  # read from the label as raised, before any relabel
             found.append({**record, "persona": persona, "disposition": disposition, **stamp})
     return found, unanswered
@@ -336,7 +340,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         if personas and not any((review_dir / f"{persona}.out.md").exists() for persona in personas):
             why, hint = no_reply(review_dir, personas)
             raise ToolError("review", f"no persona has replied yet: {why}", "finish", hint)
-        found, unanswered = candidates(review_dir, personas)
+        found, unanswered = candidates(review_dir, personas, config.repo if mode in (Mode.SELF, Mode.CHANGES) else "")
         if personas and len(unanswered) == len(personas):
             raise ToolError("review", f"no persona answered with a valid crew-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
         check_anchors(review_dir, found, read_hunks(review_dir), config.repo, pr=mode == Mode.PR)
