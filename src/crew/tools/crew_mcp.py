@@ -20,9 +20,9 @@ from subprocess import PIPE
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as McpError
 
+from crew.lib.cli import text
 from crew.lib.files import installed_venv
 from crew.tools.crew_tool import CALL, OPS, READ, function, signature
-from crew.tools.envelope import text
 
 SERVERS = {"crew": READ, "crew-ops": OPS}
 CALL_TIMEOUT = 3600  # seconds: above the slowest verb, a verify run of the repository's CI

@@ -1,5 +1,5 @@
 """The crew TUI's reads: `collect` reads tasks, each task repository's worker locks, the report, agents' transcripts,
-the runs ledger (`lib/runs.py`) and takes the cached GitHub facts, then builds the tabs (`tui_views`); `live_tick`
+the runs ledger (`review_records.read_runs`) and takes the cached GitHub facts, then builds the tabs (`tui_views`); `live_tick`
 reads only new transcript lines, for LIVE; `render` prints a view (`--once`). It never writes, runs a command, calls a
 model or reads GitHub (`tui_github` does, for the app)."""
 
@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from crew.core.review.review_records import Run, read_runs
 from crew.core.task.ls_data import load_rows, local_remotes, repo_filter, select
 from crew.core.task.ls_report import gather as gather_report
 from crew.core.task.ls_report import stage_pairs
@@ -22,8 +23,7 @@ from crew.core.task.task_report import aligned, fitted
 from crew.core.task.task_state import TaskState, head, recorded_worktree
 from crew.core.task.task_status import StatusError, token
 from crew.core.task.vocabulary import TaskStatus
-from crew.lib.clock import ago
-from crew.lib.runs import Run, read_runs
+from crew.lib.files import ago
 from crew.tui.tui_github import Facts
 from crew.tui.tui_runs import RUN_WATCHED
 from crew.tui.tui_views import TABS, Snapshot, View, build, expanded, live_text

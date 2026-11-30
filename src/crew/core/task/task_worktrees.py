@@ -14,7 +14,8 @@ from pathlib import Path
 
 from crew.core.task.task_progress import append_worktree
 from crew.lib.files import agents_setting, atomic_write
-from crew.lib.git import SLOW_TIMEOUT, GitError, base_ref, current_branch, default_branch, dirty_files, is_ancestor, output, run_git, toplevel
+from crew.lib.git import SLOW_TIMEOUT, GitError, base_ref, current_branch, dirty_files, is_ancestor, output, run_git, toplevel
+from crew.lib.github import default_branch
 
 GONE = "[gone]"
 WORKTREE_TIMEOUT = 5.0  # seconds for the local listing; the PR hook runs it inline after `gh pr create`

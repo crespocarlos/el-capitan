@@ -213,7 +213,7 @@ def test_threads_merge_every_page(box):
 
 def test_every_threads_read_starts_its_own_resolve_run(box, runs_ledger):
     """Each threads read starts a run and returns its id; a thread action passing it ends that run, not the PR's newest."""
-    from crew.lib.runs import read_runs
+    from crew.core.review.review_records import read_runs
 
     box.stub(envelope([THREAD]))
     first, second = (json.loads(threads(box).stdout)["data"]["record"]["run"] for _ in range(2))
@@ -227,7 +227,7 @@ def test_every_threads_read_starts_its_own_resolve_run(box, runs_ledger):
 
 def test_a_resolve_ends_only_once_every_thread_is_acted_on(box, runs_ledger):
     """An Ask reply completes its thread; the run gets its end line only when the last open thread is acted on."""
-    from crew.lib.runs import read_runs
+    from crew.core.review.review_records import read_runs
 
     box.stub(envelope([THREAD, {**THREAD, "id": "T_2"}]))
     run = json.loads(threads(box).stdout)["data"]["record"]["run"]

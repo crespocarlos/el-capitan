@@ -26,8 +26,8 @@ from crew.core.task.task_progress import GITHUB_PR_URL, pr_urls, read_entries
 from crew.core.task.task_state import TaskState, head, load, name
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.files import read_json_object
-from crew.lib.gh_reads import add_read_parser, read_argv
-from crew.lib.git import GitError, gh, is_ancestor, output, remote_url, slug_from_url, toplevel
+from crew.lib.git import GitError, is_ancestor, output, remote_url, slug_from_url, toplevel
+from crew.lib.github import add_read_parser, gh, read_argv
 from crew.lib.markdown import blank_fences, fenced_blocks
 
 LINE = re.compile(r"^landing_bases:[ \t]*(.*)$", re.M)

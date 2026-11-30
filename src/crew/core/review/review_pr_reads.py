@@ -2,8 +2,8 @@
 `crew_pr_read`), so a read-only agent reads GitHub without a shell.
 
 `pr_read` returns the fields asked for; `threads` is a flat object (`pageInfo`, `threads`, three counts) over every
-page; `head` writes the changed files at the head (`review_head`). A field gh did not return is absent; a failed call
-raises with gh's stderr, so empty never means failed.
+page; `head` writes the changed files at the head (`review_head`). The gh argv of one read is `lib.github.read_argv`,
+which `crew-ls` also runs. A field gh did not return is absent; a failed call raises with gh's stderr.
 """
 
 from __future__ import annotations
@@ -15,11 +15,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from crew.lib.cli import checkout_root
-from crew.lib.clock import utc_stamp
-from crew.lib.errors import ToolError
-from crew.lib.gh_reads import ALIASES, DEFAULT_FIELDS, field_list, flag, read_argv
-from crew.lib.git import gh
+from crew.lib.cli import ToolError, checkout_root
+from crew.lib.files import utc_stamp
+from crew.lib.github import ALIASES, DEFAULT_FIELDS, field_list, flag, gh, read_argv
 
 THREADS_PATH = ("data", "repository", "pullRequest", "reviewThreads")
 MAX_PAGES = 20
@@ -126,7 +124,7 @@ def review_threads(repo: str, pr: int) -> dict:
     `pageInfo.hasNextPage` says more were left). The resolver's first read, so its run starts here (`runs.jsonl`); `run`
     is its id, which `pr_thread` ends."""
     from crew.core.review.review_pr_plan import default_query, query_command, repository
-    from crew.lib.runs import append_run
+    from crew.core.review.review_records import append_run
 
     owner, name = repository(repo)
     command, cursor = query_command(default_query(), owner, name, pr, None)[1:], None

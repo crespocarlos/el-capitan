@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Repository-specific rules for the Python under `src/crew/`; Ruff owns the generic ones.
 
-`module-size`, `package-direction` (the edges in TOOLS.md `package-edges`), `direct-git` (git argv only
-in `lib/git.py`), `no-cwd-git` (no tool reads git from the process cwd), `single-owner`, `no-sibling-subprocess` and `no-systemexit-str` (exit messages through
-`lib.cli.fail`), `prose-in-code` (model-facing prose lives in templates), `one-renderer` (documents are
-`lib.markdown` Sections), `pipe-read-eof` (`evals/` too).
+`module-size` and `small-module` (a module holds 100 to 400 lines), `single-owner`, `prose-in-code` (model-facing
+prose lives in templates), `one-renderer` (documents are `lib.markdown` Sections), `pipe-read-eof` (`evals/` too),
+and the import and call rules of `lint_imports`.
 """
 
 from __future__ import annotations
@@ -13,10 +12,22 @@ import ast
 import re
 from pathlib import Path
 
-from crew.lib.markdown import fenced_blocks
 from crew.scripts.maintenance.lint_files import rel
+from crew.scripts.maintenance.lint_imports import (
+    Finding,
+    Parsed,
+    check_cli,
+    check_direct_git,
+    check_no_cwd_git,
+    check_package_direction,
+    check_sibling_subprocess,
+)
 
 MAX_MODULE_LINES = 400
+MIN_MODULE_LINES = 100
+# A module under the floor that stays its own file, and why.
+SMALL_MODULE_ALLOWED = {"core/task/vocabulary.py": "the py39 status guard loads task_status.py by path, so this cannot join it"}
+HARNESS = "harness"  # a harness adapter is `harness/<id>.py` beside its `<id>.json`: `adapters.adapter` imports it by id
 SINGLE_OWNER_FUNCTIONS = ("atomic_write", "gh", "read_json_object", "slug_from_url", "utc_stamp", "parse_stamp", "fenced_blocks", "frontmatter", "spec_field")
 # A string in code (not a docstring) only its owner may hold: the PROGRESS.md path, a remote-URL regex, and the
 # fence, frontmatter, hunk-header and spec-field patterns.
@@ -27,15 +38,7 @@ SINGLE_OWNER_TEXT = (
     ("core/task/task_progress.py", re.compile(r"^(?:.*/)?PROGRESS\.md$"), "PROGRESS.md is read and appended through task_progress"),
     ("lib/git.py", re.compile(r"\[:/\].*\(\?:\\\.git\)\?"), "owner/repo is parsed by lib.git.slug_from_url"),
 )
-GIT_LIBRARY = Path("lib") / "git.py"
-SIBLING_COMMAND = re.compile(r"^(crew-[a-z0-9-]+\.py|crew\.\w+\.crew_\w+)$")
-# A process is the point here, not a way to reach logic: the run must outlive its caller, or show as typed.
-SIBLING_PROCESS_ALLOWED = {
-    "core/task/task_verify.py": "detaches `verify --background`",
-    "tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules",
-}
-NO_CWD_PACKAGES = ("core", "tools")
-# A literal this long with two sentences is prose a model reads: it belongs in a `prompts/*.md` template (`lib.templates.fill`).
+# A literal this long with two sentences is prose a model reads: it belongs in a `prompts/*.md` template (`lib.markdown.fill`).
 PROSE_CHARS = 200
 PROSE_SENTENCES = 2
 # A phrase that addresses the model marks a prompt line at any length.
@@ -46,8 +49,6 @@ SEPARATOR = "\n" + "-" * 3 + "\n"  # a `---` line; spelled in parts so this file
 HEADING_WITH_TEXT = re.compile(r"(?:\A|\n)#{1,6} [^\n]*\n")  # a heading line ended by its newline, bare or with text after it
 HEADING_START = re.compile(r"\A#{1,6} ")
 MARKER_ONLY = re.compile(r"\A(?:#{1,6} [^\n]*|---)\Z")  # a heading line, or the separator, alone in a literal
-Finding = tuple[str, int, str, str]
-Parsed = dict[Path, tuple[str, ast.Module]]
 
 
 def module_files(root: Path) -> list[Path]:
@@ -70,86 +71,30 @@ def parse_modules(root: Path) -> Parsed:
     return parsed
 
 
+def line_count(source: str) -> int:
+    return source.count("\n") + (0 if source.endswith("\n") or not source else 1)
+
+
 def check_module_size(name: str, source: str) -> list[Finding]:
     """Every module, entry points included, stays at or under the ceiling."""
-    lines = source.count("\n") + (0 if source.endswith("\n") or not source else 1)
+    lines = line_count(source)
     if lines <= MAX_MODULE_LINES:
         return []
     return [(name, 1, "module-size", f"{lines} lines (>{MAX_MODULE_LINES}); split it by responsibility")]
 
 
-def declared_edges(root: Path) -> dict[str, set[str]] | None:
-    """`{package: packages it may import}` from the `package-edges` block of TOOLS.md, or None without one."""
-    try:
-        found = fenced_blocks((root / "src/crew/TOOLS.md").read_text(encoding="utf-8"), "package-edges")
-    except OSError:
-        return None
-    if not found:
-        return None
-    edges: dict[str, set[str]] = {}
-    for line in found[0].splitlines():
-        source, _, targets = line.partition("->")
-        if source.strip():
-            edges[source.strip()] = set(targets.split())
-    return edges
+def under_floor_allowed(path: Path, relative: Path) -> bool:
+    """An entry point (`crew_*.py`), a package `__init__.py`, a harness adapter, or a `SMALL_MODULE_ALLOWED` module."""
+    adapter = relative.parts[0] == HARNESS and path.with_name(f"{path.stem.replace('_', '-')}.json").is_file()
+    return path.stem.startswith("crew_") or path.stem == "__init__" or adapter or relative.as_posix() in SMALL_MODULE_ALLOWED
 
 
-def imported(tree: ast.AST) -> list[tuple[int, str]]:
-    """`(line, package)` of every `crew.<package>` import, those inside functions included."""
-    names = [(node.lineno, alias.name) for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
-    names += [(node.lineno, node.module) for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module]
-    return [(line, name.split(".")[1]) for line, name in names if name.startswith("crew.")]
-
-
-def check_package_direction(root: Path, parsed: Parsed) -> list[Finding]:
-    """An import into another package follows an edge `package-edges` in TOOLS.md declares."""
-    tools = root / "src/crew"
-    edges = declared_edges(root)
-    if edges is None:
-        return [("src/crew/TOOLS.md", 1, "package-direction", "no ```package-edges block declares the imports")]
-    found = []
-    for path, (_, tree) in parsed.items():
-        source = path.relative_to(tools).parts[0]
-        for line, target in imported(tree):
-            if target != source and target not in edges.get(source, set()):
-                found.append(
-                    (rel(root, path), line, "package-direction", f"{source} imports crew.{target}; TOOLS.md package-edges does not allow {source} -> {target}")
-                )
-    return found
-
-
-def is_git_argv(node: ast.AST) -> bool:
-    """True for a list or tuple literal whose first element is the string `git`."""
-    if not isinstance(node, (ast.List, ast.Tuple)) or not node.elts:
-        return False
-    first = node.elts[0]
-    return isinstance(first, ast.Constant) and first.value == "git"
-
-
-def check_direct_git(name: str, relative: Path, tree: ast.AST) -> list[Finding]:
-    """No module outside `lib/git.py` writes a git argv; one runner owns the error shape."""
-    if relative == GIT_LIBRARY:
+def check_small_module(name: str, path: Path, relative: Path, source: str) -> list[Finding]:
+    """A module under `MIN_MODULE_LINES` merges into its nearest cohesive sibling, unless `under_floor_allowed`."""
+    lines = line_count(source)
+    if lines >= MIN_MODULE_LINES or under_floor_allowed(path, relative):
         return []
-    return [(name, node.lineno, "direct-git", "build the argv in lib/git.py instead") for node in ast.walk(tree) if is_git_argv(node)]
-
-
-def cwd_spellings(tree: ast.AST) -> set[str]:
-    """The spellings that call the process cwd: `Path.cwd`, `os.getcwd`, and a `getcwd` imported by name."""
-    imported = (node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "os")
-    return {"Path.cwd", "pathlib.Path.cwd", "os.getcwd"} | {alias.asname or alias.name for node in imported for alias in node.names if alias.name == "getcwd"}
-
-
-def check_no_cwd_git(name: str, relative: Path, tree: ast.AST) -> list[Finding]:
-    """A tool reads no process cwd, so its git and gh run in the call's root: an MCP server starts wherever the session
-    did. lib/git's `root: Path` types keep a None root out; this catches the cwd read itself. The one exemption is an
-    argparse option's `default=`, where the owner's cwd is the documented default."""
-    if relative.parts[0] not in NO_CWD_PACKAGES:
-        return []
-    cwd = cwd_spellings(tree)
-    options = (node for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument")
-    defaults = {id(item.value) for option in options for item in option.keywords if item.arg == "default"}
-    calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call) and id(node) not in defaults and ast.unparse(node.func) in cwd)
-    return [(name, node.lineno, "no-cwd-git", f"{ast.unparse(node.func)}() reads the process cwd; pass the call's root") for node in calls]
+    return [(name, 1, "small-module", f"{lines} lines (<{MIN_MODULE_LINES}); merge it into its nearest cohesive sibling")]
 
 
 def docstring_ids(tree: ast.AST) -> set[int]:
@@ -191,7 +136,7 @@ def check_prose_in_code(name: str, tree: ast.AST) -> list[Finding]:
         else:
             continue
         if (len(text) > PROSE_CHARS and len(SENTENCE_END.findall(text)) >= PROSE_SENTENCES) or PROSE_PHRASES.search(text):
-            found.append((name, node.lineno, "prose-in-code", f"{len(text)}-character prose literal; move it to a prompts/*.md template (lib.templates.fill)"))
+            found.append((name, node.lineno, "prose-in-code", f"{len(text)}-character prose literal; move it to a prompts/*.md template (lib.markdown.fill)"))
     return found
 
 
@@ -258,66 +203,6 @@ def check_single_owner(root: Path, parsed: Parsed) -> list[Finding]:
         if len(defining) != 1:
             where = ", ".join(f"{rel(root, path)}:{line}" for path, line in defining) or "nowhere"
             found.append(("src/crew", 0, "single-owner", f"def {wanted} is defined {len(defining)} times ({where}); expected once"))
-    return found
-
-
-def imports_subprocess(tree: ast.AST) -> bool:
-    return any(
-        isinstance(node, ast.Import)
-        and any(alias.name == "subprocess" for alias in node.names)
-        or isinstance(node, ast.ImportFrom)
-        and node.module == "subprocess"
-        for node in ast.walk(tree)
-    )
-
-
-def sibling_command_literals(tree: ast.AST) -> list[ast.Constant]:
-    """`crew-*.py` literals used as a path or an argv element, not as prose or a `prog=` keyword."""
-    found = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-            candidates = [node.right]
-        elif isinstance(node, ast.Call):
-            candidates = list(node.args)
-        elif isinstance(node, (ast.List, ast.Tuple)):
-            candidates = list(node.elts)
-        else:
-            continue
-        found.extend(item for item in candidates if isinstance(item, ast.Constant) and isinstance(item.value, str) and SIBLING_COMMAND.match(item.value))
-    return found
-
-
-def check_sibling_subprocess(name: str, relative: Path, tree: ast.AST) -> list[Finding]:
-    """A module that runs subprocesses does not run a sibling command; it imports the logic."""
-    if relative.as_posix() in SIBLING_PROCESS_ALLOWED or not imports_subprocess(tree):
-        return []
-    return [
-        (name, node.lineno, "no-sibling-subprocess", f"{node.value} is run as a process; import the module that holds its logic")
-        for node in sibling_command_literals(tree)
-    ]
-
-
-def called_name(node: ast.Call) -> str:
-    """`SystemExit` for `builtins.SystemExit(...)` or `SystemExit(...)`, else ""."""
-    function = node.func
-    if isinstance(function, ast.Attribute):
-        return function.attr
-    return function.id if isinstance(function, ast.Name) else ""
-
-
-def check_cli(name: str, tree: ast.AST) -> list[Finding]:
-    """An exit message goes through `lib.cli.fail` (exit 2), never `raise SystemExit("message")` (exit 1)."""
-    found: list[Finding] = []
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Raise)
-            and isinstance(node.exc, ast.Call)
-            and called_name(node.exc) == "SystemExit"
-            and node.exc.args
-            and isinstance(node.exc.args[0], (ast.JoinedStr, ast.Constant))
-            and isinstance(getattr(node.exc.args[0], "value", ""), str)
-        ):
-            found.append((name, node.lineno, "no-systemexit-str", "exits 1; use lib.cli.fail(message), which exits 2"))
     return found
 
 
@@ -388,6 +273,7 @@ def lint_python(root: Path) -> list[Finding]:
     for path, (source, tree) in parsed.items():
         name, relative = rel(root, path), path.relative_to(root / "src/crew")
         found.extend(check_module_size(name, source))
+        found.extend(check_small_module(name, path, relative, source))
         found.extend(check_direct_git(name, relative, tree))
         found.extend(check_no_cwd_git(name, relative, tree))
         found.extend(check_sibling_subprocess(name, relative, tree))

@@ -1,28 +1,97 @@
 #!/usr/bin/env python3
-"""The run operations: worktrees, start, status, report, followup, stop, and stack-stop.
+"""The nightshift HTTP client and the run operations: worktrees, start, status, report, followup, stop, stack-stop.
 
-Each one is a call plus the shape printed back, kept together because they share the client and
-the same PR-key validation. Nightshift's own `error` field is often the first thing that went
-wrong (a missing build artifact) rather than the real cause, which is why `status` appends the
-dev-stack log's last FATAL line when the run failed and a worktree path was given.
+The server is `NIGHTSHIFT_URL` (default `http://localhost:3737`); `ApiError` (exit 1) carries nightshift's own `error`
+text from a rejected request, `Unreachable` (exit 3) means nothing answered. Each operation is a call plus the shape
+printed back. Nightshift's `error` field is often the first thing that went wrong rather than the real cause, so
+`status` appends the dev-stack log's last FATAL line when the run failed and a worktree path was given.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from crew.lib.output import bounded_json, rows_limit, truncate
-from crew.scripts.nightshift.client import base_url, check_key, request
 
+DEFAULT_URL = "http://localhost:3737"
+KEY = re.compile(r"^[A-Za-z0-9._-]+__[A-Za-z0-9._-]+__\d+$")
 # Nightshift's own rule (prompts/e2e-common-report.md): only these observations, on a check
 # that was not skipped, count as end-to-end. `via` is a list there; accept a bare string too.
 END_TO_END_VIA = {"ui", "api", "es", "log"}
 # The documented port of the user's own dev checkout (the skill's Known limits); a dedicated e2e worktree normally
 # runs elsewhere. A heuristic, not a fact from the API, so a match is named as risk, not as a verdict.
 DEV_KIBANA_PORT = 5601
+
+
+class ApiError(RuntimeError):
+    """The server answered and rejected the request; `message` is its own `error` field."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+class Unreachable(RuntimeError):
+    """Nothing answered on the port; the caller maps this to its own exit code."""
+
+
+def base_url() -> str:
+    return (os.environ.get("NIGHTSHIFT_URL", "").strip() or DEFAULT_URL).rstrip("/")
+
+
+def request(method: str, path: str, body: dict | None = None, timeout: float = 60.0) -> dict:
+    """One JSON call; a shaped object or one of the two errors above."""
+    url = base_url() + path
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"Content-Type": "application/json"} if data else {}
+    call = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(call, timeout=timeout) as response:
+            try:
+                payload = json.loads(response.read().decode() or "{}")
+            except json.JSONDecodeError as error:
+                raise ApiError(f"invalid JSON response from {url}") from error
+            if not isinstance(payload, dict):
+                raise ApiError(f"invalid JSON object response from {url}")
+            return payload
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode(errors="replace")
+        try:
+            parsed = json.loads(detail)
+            message = parsed.get("error") if isinstance(parsed, dict) else detail
+        except json.JSONDecodeError:
+            message = detail or error.reason
+        raise ApiError(str(message), status=error.code) from error
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        raise Unreachable(str(getattr(error, "reason", error))) from error
+
+
+def check_key(key: str) -> str:
+    """The key itself, or ValueError naming the expected shape."""
+    if not KEY.match(key):
+        raise ValueError(f"{key!r} is not a nightshift PR key (expected owner__repo__number)")
+    return key
+
+
+def agent_check(cli: str) -> tuple[bool, str]:
+    """Ask nightshift whether a harness works; a 502 carries its own install message."""
+    try:
+        payload = request("GET", f"/api/agents?cli={cli}", timeout=30)
+    except ApiError as error:
+        return False, str(error)
+    except Unreachable as error:
+        return False, f"server unreachable: {error}"
+    models = payload.get("models")
+    if not models:
+        return False, f"no {cli} models available; check its installation and sign-in"
+    return True, ""
 
 
 def tail_fatal(worktree_path: str) -> str:

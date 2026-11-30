@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.task.task_worktrees import listing, remove, worktrees
-from crew.lib.cli import checkout_root
-from crew.lib.errors import ToolError
-from crew.lib.git import SLOW_TIMEOUT, GitError, current_branch, fetch_remote, head_sha, is_ancestor, output, rev_parse, run_git
+from crew.lib.cli import ToolError, checkout_root
+from crew.lib.git import SLOW_TIMEOUT, GitError, current_branch, head_sha, is_ancestor, output, rev_parse, run_git
+from crew.lib.github import fetch_remote
 
 FETCH_EVERY = 3600  # seconds: a resolve within the hour of the last fetch skips the round trip
 

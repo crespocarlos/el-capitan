@@ -13,7 +13,8 @@ from pathlib import Path
 from crew.core.task.task_gc import TELEMETRY_NOTICE, Places, size_of
 from crew.harness import adapters
 from crew.lib.files import read_json_object
-from crew.lib.git import GitError, gh, run_git, run_unrooted
+from crew.lib.git import GitError, run_git, run_unrooted
+from crew.lib.github import gh
 from crew.scripts.maintenance.doctor_checks import RERUN, ROOT, Line
 
 REQUIRED = ("gh", "git", "jq", "uv")  # what install.sh's preflight requires

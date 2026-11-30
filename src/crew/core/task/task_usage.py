@@ -15,7 +15,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from crew.core.task.task_progress import AGENT_END, CURSOR_STOP, append_metric
-from crew.lib.clock import parse_stamp, utc_now, utc_stamp
+from crew.lib.files import parse_stamp, utc_now, utc_stamp
 
 TASK_LINE = re.compile(r"^crew-task: (\S.*?)[ \t]*$", re.M)
 USAGE = {"input": "input_tokens", "output": "output_tokens", "cache_read": "cache_read_input_tokens", "cache_write": "cache_creation_input_tokens"}

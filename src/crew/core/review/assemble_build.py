@@ -35,10 +35,9 @@ from crew.core.review.review_layers import read_layers
 from crew.core.review.review_parse import HUNK_HEADER
 from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.core.task.task_builder_report import capped
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError
 from crew.lib.git import GitError, blob_at, rev_parse
-from crew.lib.markdown import Section, fence, render_document, render_section
-from crew.lib.templates import fill
+from crew.lib.markdown import Section, fence, fill, render_document, render_section
 
 SLICED = ("product-flow", "code-quality")
 DEFINES = re.compile(

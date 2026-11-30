@@ -16,9 +16,8 @@ from crew.lib.output import DEFAULT_MAX_CHARS
 
 # Re-exported for the contract tests, which exercise the probes without a live server, and so a
 # caller reading this command keeps one import site after the split.
-from crew.scripts.nightshift.client import ApiError, Unreachable, base_url
-from crew.scripts.nightshift.commands import followup, report, stack_stop, start, status, stop, worktrees
-from crew.scripts.nightshift.doctor import doctor
+from crew.scripts.nightshift.checks import doctor
+from crew.scripts.nightshift.commands import ApiError, Unreachable, base_url, followup, report, stack_stop, start, status, stop, worktrees
 from crew.scripts.nightshift.location import dev_stack_current, duplicate_config_keys, is_canonical_remote, port_in_use
 
 __all__ = [  # the public names: re-exported for callers and tests that import this command file

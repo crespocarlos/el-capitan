@@ -38,10 +38,8 @@ from crew.core.task.task_verify_env import (
     write_result,
 )
 from crew.core.task.task_verify_sources import resolve
-from crew.lib.cli import EXIT_INVALID, ran
-from crew.lib.clock import utc_iso
-from crew.lib.errors import ToolError
-from crew.lib.files import atomic_write
+from crew.lib.cli import EXIT_INVALID, ToolError, ran
+from crew.lib.files import atomic_write, utc_iso
 from crew.lib.git import GitError, base_ref, toplevel
 
 RUNNER_DEFAULTS = {"CI": "true", "GITHUB_ACTIONS": "true"}

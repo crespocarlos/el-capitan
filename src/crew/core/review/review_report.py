@@ -15,16 +15,16 @@ from crew.core.review import review_records as records
 from crew.core.review.review_coverage import check_assessments, check_personas_present, strict_gates
 from crew.core.review.review_findings import check_strict
 from crew.core.review.review_models import Finding
+from crew.core.review.review_records import append_run
 from crew.core.review.review_render import assessment_section, capped, footer, with_banner, with_reviewers
 from crew.core.review.review_render import check as check_provenance
 from crew.core.review.review_vocabulary import CODE_MODES, METRIC_MODES, Label, Mode, Outcome, Verdict, verdict
 from crew.core.review.review_workspace import REVIEWS, record_task_review
 from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
 from crew.lib.markdown import Section, render_document
-from crew.lib.runs import append_run
 
 
 @dataclass
