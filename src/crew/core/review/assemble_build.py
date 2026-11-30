@@ -38,11 +38,14 @@ from crew.core.review.review_parse import HUNK_HEADER
 from crew.core.review.review_vocabulary import Mode
 from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.core.task.task_builder_report import capped
+from crew.core.task.task_guidance import SKILLS_HEADING, skills_section
 from crew.lib.cli import ToolError
 from crew.lib.git import GitError, blob_at, rev_parse
 from crew.lib.markdown import Section, fence, fill, render_document, render_section
 
 SLICED = ("product-flow", "code-quality")
+# The `PATH_SKILLS` a lens's package carries when the diff's files call for them; prompt-quality preloads its skill.
+PACKAGE_SKILLS = {"code-quality": ("typescript",)}
 DEFINES = re.compile(
     r"\b(?:def|class|function|const|let|var|interface|type|enum|fn|func|struct|trait)"
     r"\s+([A-Za-z_]\w{3,})"
@@ -93,6 +96,7 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
         *([prior_section(Path(prior))] if prior else []),
         Section("# Consumers of the changed contracts (unchanged files)", "".join(consumers)),
         Section("# Prompt tier: complete changed prompt and contract files", prompt_tier(repo, prompts, diff, hunks_json, narrowed)),
+        Section(SKILLS_HEADING, skills + "\n" if (skills := skills_section(changed_paths(diff), PACKAGE_SKILLS.get(persona, ()))) else ""),
         questions_block(persona, config),
     ]
 

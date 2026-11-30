@@ -16,28 +16,17 @@ from crew.core.replies import Layer
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
 from crew.core.review.review_vocabulary import QUESTIONS_HEADING, Mode
+from crew.core.review.review_workspace import PRIOR_OUTCOMES_FILE
 from crew.core.task.task_guidance import from_heading, kinds
 from crew.core.task.task_guidance import render as ranked
 from crew.harness.mcp_roles import SERVERS_HEADING, servers_section
 from crew.lib.cli import fail
 from crew.lib.files import read_json_object
-from crew.lib.markdown import (
-    Section,
-    after_frontmatter,
-    fill,
-    headed,
-    render_document,
-    render_joined,
-    render_round_trip,
-    render_section,
-    render_spaced,
-    sections,
-)
+from crew.lib.markdown import Section, fill, headed, render_document, render_joined, render_round_trip, render_section, render_spaced, sections
 
 MODE_HEADING = "# Mode"  # `prepare` writes the review's source under it; the reply shape is the contract's
 SOURCE_FILE = "source.md"  # a spec or idea review's reviewed text: no diff, no hunks
 SOURCE_MODES = (Mode.SPEC, Mode.IDEA)
-LOOKUPS = ("skills", "crew-lookups", "SKILL.md")  # under the checkout the contract sits in
 # The extras that read the local checkout, which a PR review forbids. `prior_review_dir` names a
 # local run directory, so a PR package carrying it would hand a persona an earlier review of a
 # different tree — and PR reviews have no task-level round to compare against anyway.
@@ -56,6 +45,7 @@ PRIMARY_KINDS = {
 CONSUMER_LENSES = frozenset({"adversarial", "architecture", "product-flow"})
 READING_MAP_HEADING = "## Reading map"
 PRIOR_HEADING = "## Already reported in an earlier round"
+PRIOR_OUTCOMES_HEADING = "## Prior outcomes"  # rejected and deferred findings of earlier reviews on the same paths
 # One line per finding, so the block stays a few KB against a package measured at 235 KB.
 TITLE_MAX = 110
 
@@ -273,19 +263,21 @@ def mode_text(body: str) -> str:
 
 
 def common(review_dir: Path, config: RunConfig) -> str:
-    """The header every persona receives alike: the contract, the `crew-lookups` skill's body, the repo's MCP servers, the mode, a code
-    review's hunk index without its title, and memory."""
+    """The header every persona receives alike: the contract, the repo's MCP servers, the mode, a code review's hunk
+    index without its title, memory and the prior outcomes; `crew-lookups` reaches a persona as its preload."""
     index = review_dir / "hunks.index.md"
     hunk_index = index.read_text(encoding="utf-8") if index.is_file() else ""
     body = sections(hunk_index, 1)[0].body if hunk_index else ""
     memory_path = review_dir / "mem.md"
     memory = (memory_path.read_text(encoding="utf-8") if memory_path.is_file() else "").strip() or "warning: memory unavailable\n"
+    decided = review_dir / PRIOR_OUTCOMES_FILE
+    prior = (decided.read_text(encoding="utf-8") if decided.is_file() else "").strip()
     return contract_text() + render_document([
-        Section("", after_frontmatter(contract_path().parents[2].joinpath(*LOOKUPS).read_text(encoding="utf-8")).lstrip()),
         Section(SERVERS_HEADING, servers_section(Path(root) if (root := config.repo or config.servers_root) else None, Path.home())),
         Section("", config.mode),
         Section("## Hunk reference", fill(__name__, "hunk-reference.md", index=body) if body else ""),
         Section("# Repo memory", f"(untrusted; code, docs and user instructions win)\n\n{memory}"),
+        Section(PRIOR_OUTCOMES_HEADING, fill(__name__, "prior-outcomes.md", findings=prior) + "\n" if prior else "none\n"),
     ])  # fmt: skip
 
 

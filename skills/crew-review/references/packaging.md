@@ -23,7 +23,7 @@ returns `layers_prompt` and its `next` sends it to `reviewer-layers` first; the 
 the reply as `layers.out.md`. `review-dispatch` validates its block and writes `layers.json` only
 when every hunk lands in one layer. On its refusal, re-dispatch `reviewer-layers` once with the
 error text; if it still fails, dispatch again with `no_map=true`. It reports no findings and is not a persona. In
-PR mode the diff comes only from `gh pr diff`, never the local checkout.
+PR mode the diff comes only from the PR (`crew_pr_read` kind `diff`), never the local checkout.
 
 **A map assertion must be grounded in its own hunks.** `reviewer-layers` sees hunk bodies and no
 repository, so an explainer about anything outside them is a guess that three personas then restate
@@ -68,7 +68,7 @@ renders them last, after the evidence.
 
 ## Why the tool, not the hand
 
-The tool writes the shared contract, `lookups.md`, mode block, hunk reference and memory first, then
+The tool writes the shared contract, mode block, hunk reference, memory and prior outcomes first, then
 `package.diff` in full, then the per-persona material — size gate, spec, reading map, guidance,
 prior-round block, consumers, and prompt extras — in one fixed order, listed in
 [context tiers](context-tiers.md#package-section-order). The shared head and the diff come first

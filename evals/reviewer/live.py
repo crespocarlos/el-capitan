@@ -23,6 +23,7 @@ from pathlib import Path
 from score import HERE, PATH_ANCHOR, PERSONAS, Case, load_cases, render, tally
 
 from crew.core.task.task_prepare_spec import critic_prompt
+from crew.harness.adapters import with_skills
 
 ROOT = HERE.parents[1]
 AGENTS_DIR = ROOT / "agents"
@@ -51,8 +52,9 @@ PATH_KEYS = ("file_path", "path", "notebook_path")
 
 
 def agent_definition(lens: str) -> dict:
-    """`--agents` JSON for one persona from its source file: its prompt and turn limit, the read tools only."""
-    text = (AGENTS_DIR / f"{AGENTS[lens]}.md").read_text(encoding="utf-8")
+    """`--agents` JSON for one persona from its source file: its prompt with the bodies of the skills it preloads
+    (skills are off in this eval, as in a harness that preloads none), its turn limit, the read tools only."""
+    text = with_skills((AGENTS_DIR / f"{AGENTS[lens]}.md").read_text(encoding="utf-8"), ROOT)
     _, frontmatter, body = text.split("---\n", 2)
     fields = dict(re.findall(r"^(\w+):[ \t]*(.*?)[ \t]*$", frontmatter, re.M))
     definition = {"description": fields.get("description", "").strip('"'), "prompt": body.strip(),

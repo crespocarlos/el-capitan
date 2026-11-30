@@ -93,14 +93,23 @@ def known_repositories(root: Path | None) -> set[str]:
     found: set[str] = set()
     with contextlib.suppress(GitError):  # a directory that is no checkout names no repository
         found |= {repo_key(toplevel(root))} if root else set()
-    for record in (Path.home() / ".agent" / "tasks").glob("*/.task-id"):
-        try:
-            name = repo_name_from_url(str(json.loads(record.read_text(encoding="utf-8")).get("repo_remote_url") or ""))
-        except (OSError, ValueError, AttributeError):
-            continue
-        found |= {name} if name else set()
+    found |= {name for url in task_remotes().values() if (name := repo_name_from_url(url))}
     found |= {path.name for path in (memory_root() / "repos").glob("*") if path.is_dir()}
     return found - PLACEHOLDER_SCOPES
+
+
+def task_remotes(home: Path | None = None) -> dict[Path, str]:
+    """Each task directory under `<home>/.agent/tasks` (default the user's) with the remote URL its `.task-id`
+    records; an unreadable or remote-less record is skipped."""
+    found: dict[Path, str] = {}
+    for record in sorted(((home or Path.home()) / ".agent" / "tasks").glob("*/.task-id")):
+        try:
+            url = str(json.loads(record.read_text(encoding="utf-8")).get("repo_remote_url") or "")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if url:
+            found[record.parent] = url
+    return found
 
 
 def scope_problem(scope: str, root: Path | None = None) -> str:
