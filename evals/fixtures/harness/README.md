@@ -2,7 +2,7 @@
 
 One JSON file per harness and native hook event (`<event>.json`, or `<event>-<tool>.json` for a tool event), in the
 structure the harness sends; `evals/tools/test_harness_parity.py` fills the `{placeholder}` values and runs each
-through `crew-hook.py`. A value `"<string>"` is a field whose value no rule reads, as `crew-hook.py --record` writes it.
+through crew-hook's normalize, dispatch and encode in process (the launcher's own tests run `crew-hook.py`). A value `"<string>"` is a field whose value no rule reads, as `crew-hook.py --record` writes it.
 
 | Harness | Source | Live |
 |---|---|---|
