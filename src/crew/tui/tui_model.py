@@ -16,13 +16,14 @@ from crew.core.task.ls_data import load_rows, local_remotes, repo_filter, select
 from crew.core.task.ls_report import gather as gather_report
 from crew.core.task.ls_report import stage_pairs
 from crew.core.task.task_gc import parse_scope
-from crew.core.task.task_live import Live, Seen, config_dirs, ended_at, running_agents, session_agents
+from crew.core.task.task_live import Live, Seen, ended_at, running_agents, session_agents
 from crew.core.task.task_lock import read_locks, worktree_paths
 from crew.core.task.task_progress import read_entries
 from crew.core.task.task_report import aligned, fitted
 from crew.core.task.task_state import TaskState, head, recorded_worktree
 from crew.core.task.task_status import StatusError, token
 from crew.core.task.vocabulary import TaskStatus
+from crew.harness.install_blocks import config_dirs
 from crew.lib.files import ago
 from crew.tui.tui_github import Facts
 from crew.tui.tui_runs import RUN_WATCHED
@@ -119,7 +120,7 @@ def clones_of(rows: list[TaskState]) -> dict[str, Path]:
 def read_live(watch: Watch, caches: Caches, claude_dirs: list[Path] | None = None, now: float | None = None) -> dict[Path, list[Live]]:
     """The running agents of the watched tasks and reviews, subagents and main sessions, each file read on from the
     cache's offset."""
-    dirs, moment = config_dirs() if claude_dirs is None else claude_dirs, time.time() if now is None else now
+    dirs, moment = config_dirs(Path.home()) if claude_dirs is None else claude_dirs, time.time() if now is None else now
     live = running_agents(watch.tasks + watch.reviews, dirs, watch.ended, moment, caches.agents)
     for task, agents in session_agents(watch.sessions, dirs, moment, caches.sessions).items():
         live.setdefault(task, []).extend(agents)

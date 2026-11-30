@@ -80,14 +80,6 @@ def check_links(home: Path, root: Path = ROOT) -> list[Line]:
     return lines + check_config_links(home, root)
 
 
-def config_dirs(home: Path) -> list[Path]:
-    """The Claude config dirs install recorded, ~/.claude first (only it when the manifest is unreadable)."""
-    try:
-        return install_blocks.config_dirs(home)
-    except install_blocks.ManifestError:
-        return [home / ".claude"]
-
-
 def config_dir_links(directory: Path, source_dir: Path, root: Path) -> tuple[list[str], list[str]]:
     """The `agents`/`skills` entries of one config dir that are missing, and those the user owns (kept by install)."""
     missing, kept = [], []
@@ -107,15 +99,15 @@ def config_dir_links(directory: Path, source_dir: Path, root: Path) -> tuple[lis
 
 
 def check_config_links(home: Path, root: Path = ROOT) -> list[Line]:
-    """Each other config dir links `agents` and `skills`, or each crew entry inside a real one, to ~/.claude.
+    """Each other config dir links `agents` and `skills`, or each crew entry inside a real one, to the default dir.
 
     An entry the user owns there (a link elsewhere, or a file of the same name) is kept by install: a WARN.
     """
-    lines = []
-    for directory in config_dirs(home)[1:]:
-        missing, kept = config_dir_links(directory, home / ".claude", root)
+    lines, default = [], home / claude_code.CONFIG
+    for directory in install_blocks.config_dirs(home)[1:]:
+        missing, kept = config_dir_links(directory, default, root)
         if missing:
-            text = f"{tilde(directory, home)}: not linked to ~/.claude: {capped(missing)}{RERUN}"
+            text = f"{tilde(directory, home)}: not linked to {tilde(default, home)}: {capped(missing)}{RERUN}"
             lines.append(Line("FAIL", "links", text))
         if kept:
             text = f"{tilde(directory, home)}: yours, so crew entries are not linked there: {capped(kept)}"
@@ -141,11 +133,11 @@ def registrations(hooks: object) -> set[tuple[str, str, str]]:
 
 def check_hooks(home: Path, root: Path = ROOT) -> list[Line]:
     """Each Claude config dir registers every hook the claude-code adapter renders, under its event and matcher, and no
-    registered script under ~/.claude/hooks is missing (an earlier install's, which install retires)."""
+    registered hook script is missing (an earlier install's, which install retires)."""
     lines = []
     scripts = install_blocks.hook_scripts
-    wanted = registrations(json.loads(claude_code.render(root, home)[".claude/settings.json"][1])["hooks"])
-    for directory in config_dirs(home):
+    wanted = registrations(json.loads(claude_code.render(root, home)[claude_code.SETTINGS][1])["hooks"])
+    for directory in install_blocks.config_dirs(home):
         installed, harness = directory / "settings.json", f"Claude Code ({tilde(directory, home)})"
         try:
             have = registrations(json.loads(installed.read_text(encoding="utf-8")).get("hooks"))
@@ -181,7 +173,7 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
     lines, switch = [], os.environ.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY")
     if switch == "0":
         lines.append(Line("WARN", "memory", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=0 forces Claude Code auto-memory on; crew memory is the only store"))
-    for directory in config_dirs(home):
+    for directory in install_blocks.config_dirs(home):
         name, (pending, review) = tilde(directory, home), remaining([directory])
         left = pending or review
         try:
@@ -230,6 +222,6 @@ def check_blocks(home: Path, root: Path = ROOT) -> list[Line]:
             for name, body in wanted.items()
             if install_blocks.current(text, name) != body
         ]
-    skipped = [f"~/.claude/CLAUDE.md {problem}" for problem in claude_code.import_problems(home, root)]
+    skipped = [f"~/{claude_code.INSTRUCTIONS} {problem}" for problem in claude_code.import_problems(home, root)]
     lines = [Line("FAIL", "blocks", capped(stale) + RERUN) if stale else Line("ok", "blocks", "managed blocks current")]
     return lines + ([Line("FAIL", "imports", capped(skipped) + RERUN)] if skipped else [])

@@ -18,6 +18,7 @@ ID = "cursor"
 HOOKS = ".cursor/hooks.json"
 AGENTS = ".cursor/agents"
 SKILLS = ".cursor/skills"
+MCP = ".cursor/mcp.json"  # the MCP servers, relative to HOME or to a project
 # Where an earlier install put the plugin; install removes it (named el-capitan in its plugin.json) and each link into it.
 RETIRED_PLUGIN = ".cursor/plugins/local/el-capitan"
 STOPPED = ("error", "aborted")
@@ -189,7 +190,7 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     """The hooks merged into ~/.cursor/hooks.json beside the user's own (`hooks`), the agents, the MCP servers in
     ~/.cursor/mcp.json, and the skills: one link per file into the neutral home (`adapters.SKILLS`), inside a real
     folder per skill; the app reads all of them, the CLI the hooks, the MCP servers and the skills."""
-    found = {HOOKS: ("hooks", json.dumps(hooks(checkout))), ".cursor/mcp.json": ("servers", adapters.crew_servers(home))}
+    found = {HOOKS: ("hooks", json.dumps(hooks(checkout))), MCP: ("servers", adapters.crew_servers(home))}
     found.update(adapters.agent_entries(checkout, home, AGENTS, preloads=False))
     for skill in adapters.skills(checkout):
         files = [skill / "SKILL.md", *(sorted(path for path in (skill / "references").glob("*") if path.is_file()))]
