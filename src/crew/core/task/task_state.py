@@ -15,8 +15,7 @@ from datetime import UTC, datetime
 from functools import cached_property
 from pathlib import Path
 
-from crew.core.task.task_progress import PROGRESS_FILE, Entry, append_transition, issue_url, latest, pr_urls, read_entries
-from crew.core.task.task_record import GATE_STAMP, recorded_status
+from crew.core.task.task_progress import GATE_STAMP, PROGRESS_FILE, Entry, append_transition, issue_url, latest, pr_urls, read_entries, recorded_status
 from crew.core.task.task_status import REVIEW_FILE, STATUS, StatusError, canonical, read_status, review_file, reviewed_at, spec_field, verdict_word
 from crew.core.task.task_status import head as state_head
 from crew.core.task.vocabulary import TaskStatus

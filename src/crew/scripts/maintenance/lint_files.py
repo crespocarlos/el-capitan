@@ -13,7 +13,7 @@ from pathlib import Path
 SKILLS = ".cursor/skills"  # the canonical skill sources
 # The one routing table: the on-demand `crew` skill.
 ROUTER = f"{SKILLS}/crew/SKILL.md"
-# The model-facing prose `lib.templates.fill` reads, shipped as package data: the one selector lint, budget and CI use.
+# The model-facing prose `lib.markdown.fill` reads, shipped as package data: the one selector lint, budget and CI use.
 TEMPLATES = "src/crew/**/prompts/*.md"
 PATTERNS = (
     TEMPLATES,
@@ -106,8 +106,9 @@ RULES: dict[str, tuple[str, str]] = {
     "budget": ("prompts", "the always-on set fits its token ceiling and an agent or skill file its line cap"),
     "prompt-budget": ("prompts", "each prompt file fits its byte ceiling"),
     "prompt-headroom": ("prompts", "a prompt file stays within 90% of its ceiling, the always-on set within 95%"),
-    # lint_python: repository rules for src/crew (Ruff, configured in ruff.toml, owns the generic ones)
+    # lint_python and lint_imports: repository rules for src/crew (Ruff, configured in ruff.toml, owns the generic ones)
     "module-size": ("python", "no module over 400 lines, entry points included, in src/crew"),
+    "small-module": ("python", "no module under 100 lines but an entry point, a harness adapter or a listed exception"),
     "package-direction": ("python", "an import crosses packages only along an edge TOOLS.md declares"),
     "direct-git": ("python", "no git argv outside lib/git.py"),
     "no-cwd-git": ("python", "no Path.cwd(), os.getcwd() or git call with a None root in src/crew/core and src/crew/tools, but a CLI option's default="),

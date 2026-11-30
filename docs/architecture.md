@@ -186,7 +186,7 @@ the managed block of `~/.claude/CLAUDE.md`, so neither is charged to every reque
 agents and skill files load per command, and memory is retrieved on demand.
 
 Dispatched agents get repository guidance ranked for their kind and capped
-(`src/crew/core/task/task_guidance_kinds.py`). The prompt names every section the cap dropped, with its file.
+(`src/crew/core/task/task_guidance.py`). The prompt names every section the cap dropped, with its file.
 `scripts/dev/dispatch_stats.py dispatch-bytes <dir>` prints the bytes each prepared dispatch carries, and
 `cache-report --task-dir <task>` one review run's cache counts per persona (a dev script, not installed).
 

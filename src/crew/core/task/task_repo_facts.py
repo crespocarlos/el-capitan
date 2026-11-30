@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import cached_property
 from pathlib import Path
 
-from crew.lib import git
+from crew.lib import git, github
 
 STATUS = ("branch", "head", "upstream", "staged", "changed", "staged_dirty", "untracked", "dirty")
 REMOTE = ("remote", "remote_url", "remotes", "repo", "repo_name", "origin_repo")
@@ -82,7 +82,7 @@ class Facts:
     def default_branch(self) -> str | None:
         if not self.remote:
             return None
-        return git.default_branch(self.at, self.remote) if self.network else git.symref_default(self.at, self.remote)
+        return github.default_branch(self.at, self.remote) if self.network else git.symref_default(self.at, self.remote)
 
     @cached_property
     def diff_base(self) -> str:

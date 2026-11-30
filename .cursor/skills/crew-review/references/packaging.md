@@ -50,7 +50,7 @@ prefix, …]}`, optional). `mode_kind: "pr"` refuses `consumers` and `prompt_fil
 
 Two settings keep the size honest. The prompt tier elides the regions `package.diff` already quotes
 and keeps every unchanged line, so a rule that collides with surrounding text stays visible.
-Guidance is ranked per lens and capped by default (`task_guidance_kinds.py`), and the package names
+Guidance is ranked per lens and capped by default (`task_guidance.py`), and the package names
 what the cap dropped. `guidance_keep` overrides a lens (`["*"]` keeps all); a prefix matching no section
 fails the run and lists the available ones.
 

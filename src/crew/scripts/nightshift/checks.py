@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-"""The preflight probes, as one table: what blocks a run, and what is only a note.
+"""The `doctor` preflight: its probes as one table, what blocks a run and what is only a note, and the JSON report.
 
-A failing check in `location_checks` or `server_checks` stops the skill, because `crew e2e` starts
-real runs; a note (a stack already on the port) describes a usable machine. `server_checks` also
-returns the queue payload it read, so the caller does not ask twice.
+A failing check in `location_checks` or `server_checks` stops the skill, because `crew e2e` starts real runs; a note
+(a stack already on the port) describes a usable machine. The blocking set stops at the first stage that cannot
+answer (no checkout, then no server), and `ok` is the verdict over the blocking checks only.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import shutil
 import subprocess
 from pathlib import Path
 
-from crew.lib.git import GitError, behind_count, current_branch, fetch_remote
-from crew.scripts.nightshift.client import ApiError, Unreachable, agent_check, base_url, request
+from crew.lib.git import GitError, current_branch
+from crew.lib.github import behind_count, fetch_remote
+from crew.scripts.nightshift.commands import ApiError, Unreachable, agent_check, base_url, request
 from crew.scripts.nightshift.location import (
     CANONICAL_REMOTE,
     build_is_fresh,
@@ -23,6 +25,7 @@ from crew.scripts.nightshift.location import (
     elastic_remote,
     launchd_state,
     ports_status,
+    resolve_root,
 )
 
 
@@ -203,3 +206,34 @@ def configured_cli(root: Path) -> dict | None:
         return json.loads(result.stdout.strip().splitlines()[-1])
     except (json.JSONDecodeError, IndexError):
         return None
+
+
+def report_doctor(root: Path, checks: list[dict], notes: list[dict]) -> int:
+    """Print the report; 0 when every blocking check passed, 1 otherwise."""
+    ok = all(entry["ok"] for entry in checks)
+    print(json.dumps({"root": str(root), "url": base_url(), "ok": ok, "checks": checks, "notes": notes}, indent=2))
+    return 0 if ok else 1
+
+
+def doctor(_args: argparse.Namespace) -> int:
+    """Preflight for `crew e2e`, with checks ordered by what actually blocks a run.
+
+    Nothing in `checks` is a warning: `crew e2e` starts real e2e runs, so a check that cannot pass
+    must stop the skill. `launchd` and `build_fresh` are notes, and deliberately so: a server
+    started with `npm run dev` answers and works, so gating on a LaunchAgent would reject a
+    perfectly usable machine.
+    """
+    root, source = resolve_root()
+    checks = location_checks(root, source)
+    if not root.is_dir():
+        return report_doctor(root, checks, [])
+    remote, _ = elastic_remote(root)
+    notes = machine_notes(root, remote)
+    server, queue = server_checks(root)
+    checks.extend(server)
+    if queue is None:
+        return report_doctor(root, checks, notes)
+    config, config_notes = config_checks(root)
+    checks.extend(config)
+    notes.extend(config_notes)
+    return report_doctor(root, checks, notes)

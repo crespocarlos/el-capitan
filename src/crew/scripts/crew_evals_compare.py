@@ -13,10 +13,9 @@ import argparse
 import os
 import sys
 
-from crew.scripts.evals.evals_diagnose import cmd_diagnose, sign_test_pvalue
+from crew.scripts.evals.evals_diagnose import classify_paths, cmd_diagnose, sign_test_pvalue
 from crew.scripts.evals.evals_query import fetch_scores
 from crew.scripts.evals.evals_report import cmd_compare, cmd_detail, cmd_runs, cmd_traces, common_prefix, rows
-from crew.scripts.evals.evals_sources import classify_paths
 
 __all__ = [  # the public names: re-exported for callers and tests that import this command file
     "classify_paths",

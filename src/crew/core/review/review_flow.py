@@ -13,13 +13,14 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal, TypedDict
 
-from crew.core.replies import Probe, ReplyError, parse
+from crew.core.replies import Probe, ReplyError, parse, write_expect
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from crew.core.review.review_consolidate import draft, mend_hunk_refs, rank, read_hunks, render_report
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
 from crew.core.review.review_models import check_confidence_raise, check_probe_move, to_finding
+from crew.core.review.review_records import append_run
 from crew.core.review.review_report import Persist, persist_review
 from crew.core.review.review_vocabulary import (
     ACTED_CONFIDENCE,
@@ -42,13 +43,10 @@ from crew.core.review.review_vocabulary import (
 )
 from crew.core.task.api import Step
 from crew.core.task.task_progress import append_metric
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
-from crew.lib.markdown import Section, fence, render_joined
-from crew.lib.reply_marker import write_expect
-from crew.lib.runs import append_run
-from crew.lib.templates import fill
+from crew.lib.markdown import Section, fence, fill, render_joined
 
 PROBE_STRENGTH = 4  # a confirmed probe is a measurement: `strong`
 UNPROBED = (Label.NIT, Label.CONCERN)  # a polish or a judgement call: no command settles either

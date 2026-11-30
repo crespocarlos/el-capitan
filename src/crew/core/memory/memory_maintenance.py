@@ -18,8 +18,7 @@ from crew.core.memory.memory_inbox import inbox_report
 from crew.core.memory.memory_paths import memory_root, normalized, repo_key, tokens
 from crew.core.memory.memory_search import is_stale
 from crew.core.memory.memory_store import DUPLICATE_OVERLAP, ensure_store, initialize_database, refresh, run_git, store_errors
-from crew.lib.cli import checkout_root
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError, checkout_root
 from crew.lib.files import atomic_write
 
 PROMOTE_USES = 5  # the uses, none misleading, at which consolidation proposes promoting a unit

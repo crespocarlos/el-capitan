@@ -14,13 +14,13 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.review.review_models import Finding, to_finding
+from crew.core.review.review_records import append_run, open_run, read_runs
 from crew.core.review.review_render import label_with_score
 from crew.core.review.review_vocabulary import ABSENT, Label, Mode
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write, read_json_object
-from crew.lib.git import gh
+from crew.lib.github import gh
 from crew.lib.markdown import Section, fence, fences, lines_of, render_joined, render_section, render_spaced
-from crew.lib.runs import append_run, open_run, read_runs
 
 INSTALLED_QUERY = ".agent/bin/pr-review-threads.graphql"  # under HOME, read at call time
 RESOLVE_QUERY = "mutation($threadId: ID!) { resolveReviewThread(input: {threadId: $threadId}) { thread { isResolved } } }"

@@ -16,11 +16,11 @@ from cli_runner import launcher
 from cli_runner import run as cli
 from harness_hook import run as hook
 
+from crew.core.replies import write_expect
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_layers import check_coverage
 from crew.core.review.review_render import Saver, saved_persona, store_reply
 from crew.core.review.review_report import Persist, Persisted, persist_review
-from crew.lib.reply_marker import write_expect
 
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_findings.py"
 

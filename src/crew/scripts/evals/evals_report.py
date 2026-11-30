@@ -3,7 +3,7 @@
 
 Everything a person reads on stdout lives here, so the shapes are in one place: `common_prefix`
 trims a shared experiment-name prefix, `rows` keeps one row per scored cell, and the `cmd_*`
-functions print one section each. The row record itself is `evals_rows.EvalRow`, and
+functions print one section each. The row record itself is `evals_query.EvalRow`, and
 `evals_diagnose.py` builds the JSON bundle for machine consumption.
 """
 
@@ -16,8 +16,7 @@ import re
 import statistics
 
 from crew.lib.cli import fail
-from crew.scripts.evals.evals_query import spans
-from crew.scripts.evals.evals_rows import EvalRow, to_row
+from crew.scripts.evals.evals_query import EvalRow, spans, to_row
 
 COST_NAMES = {"Input Tokens", "Output Tokens", "Tool Calls", "Latency", "reported_input_tokens", "reported_output_tokens"}
 WHOLE_FROM = 10  # a mean at least this large prints without decimals

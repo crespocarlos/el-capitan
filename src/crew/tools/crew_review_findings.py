@@ -10,16 +10,18 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from crew.core.review.review_capture import add_capture_parsers, capture
-from crew.core.review.review_cli import add_context_parsers
 from crew.core.review.review_coverage import spec_context
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Print a persona's spec context, and store persona replies.")
     commands = parser.add_subparsers(dest="command", required=True)
-    add_context_parsers(commands)
+    spec_parser = commands.add_parser("spec-context", help="print the part of SPEC.md one persona's package carries")
+    spec_parser.add_argument("--persona", required=True)
+    spec_parser.add_argument("spec", type=Path)
     add_capture_parsers(commands)
     args = parser.parse_args(argv)
     handlers = {"spec-context": spec_context, "capture": capture}

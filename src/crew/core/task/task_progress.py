@@ -1,9 +1,9 @@
-"""The one owner of a task's PROGRESS.md: append and read entries, the BLOCKED, METRIC, usage and PR views.
+"""The one owner of a task's PROGRESS.md: append and read entries, the BLOCKED, METRIC, usage, PR and status views.
 
-An entry is `[<UTC stamp>] <KIND>: <body>` (`YYYY-MM-DDTHH:MM:SSZ`, `lib.clock`); legacy local stamps still parse.
-`stage_start`, `stage_end ... tokens_reported=<n>`, `agent_end ... tokens=<n|unknown>` and `cursor_stop` are validated
-here; an `agent_end` with a count replaces its stage's `tokens_reported`. `task_usage_totals` is the one token measure;
-`task_cost` reads the per-harness views.
+An entry is `[<UTC stamp>] <KIND>: <body>` (`lib.files.utc_stamp`); legacy local stamps still parse. `stage_start`,
+`stage_end`, `agent_end` and `cursor_stop` METRICs are validated here; `task_usage_totals` is the one token measure.
+crew-task's gates end each status transition with `GATE_STAMP`; `recorded_status` is the status they last recorded
+(`task_state` marks a spec that disagrees TAMPERED), and `step_refusal` is what `task-log --step` refuses.
 """
 
 from __future__ import annotations
@@ -16,7 +16,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from crew.lib.clock import parse_stamp, utc_stamp
+from crew.core.task.task_status import ACCEPTED
+from crew.core.task.task_status import head as state_head
+from crew.lib.files import parse_stamp, utc_stamp
 from crew.lib.markdown import blank_fences
 
 STAGES = {"implement": "workers", "review": "personas"}
@@ -29,8 +31,9 @@ HARNESS_DEFAULT = "claude-code"  # an `agent_end` written before the `harness=` 
 NEW_FIELDS = ("input", "output", "cache_write")  # an agent's new tokens: every summed count but the cache reads
 UNSTAGED = "other"  # the stage of an `agent_end` with no `stage_start` before it
 BLOCKED = "BLOCKED"  # the entry `crew-task.py blocked` writes; the task's status does not change
-KILO = 1000
-ROUNDS_TO_MEGA = 999_500  # the least count `count_text` shows as `1.0M` rather than `1000k`
+GATE_STAMP = "[gate]"  # ends every status transition crew-task writes; task-log --step refuses it
+TARGET = re.compile(r"(?:→|->)\s*(\S+)")  # the state a TRANSITION body moves to (its first arrow)
+ARROW = re.compile(r"→|->")
 
 
 def fields(words: list[str]) -> dict[str, str]:
@@ -78,25 +81,6 @@ def validate(words: list[str]) -> str | None:
     return None
 
 
-def tokens_text(value: str | None) -> str:
-    if value is None or not value.isdigit():
-        return "tokens unknown"
-    count = int(value)
-    return f"{round(count / KILO)}k tokens" if count >= KILO else f"{count} tokens"
-
-
-def cost_line(given: dict[str, str]) -> str:
-    """`implement: 3 workers, 410k tokens` (`, 12k output` from `agent_end`); a missing count is left out, an
-    unreported total is `unknown`."""
-    stage = given.get("stage", "?")
-    noun = STAGES.get(stage, "workers")
-    count = given.get(noun)
-    output = given.get("output", "")
-    parts = ([f"{count} {noun}"] if count else []) + [tokens_text(given.get("tokens_reported"))]
-    parts += [tokens_text(output).replace("tokens", "output")] if output.isdigit() else []
-    return f"{stage}: " + ", ".join(parts)
-
-
 def number(value: object) -> int:
     """A count field (a digit string or an int) as an int; anything else is 0."""
     text = str(value)
@@ -106,19 +90,6 @@ def number(value: object) -> int:
 def new_tokens(counts: Mapping[str, object]) -> int:
     """An agent's new tokens: input + output + cache_write, each already summed over its calls."""
     return sum(number(counts.get(key, 0)) for key in NEW_FIELDS)
-
-
-def count_text(value: int | None, approximate: bool = False) -> str:
-    """`1.1M`, `259k` or `512`, `~` first when approximate; `-` when unknown."""
-    if value is None:
-        return "-"
-    text = f"{value / 1e6:.1f}M" if value >= ROUNDS_TO_MEGA else f"{round(value / KILO)}k" if value >= KILO else str(value)
-    return ("~" if approximate else "") + text
-
-
-def usage_text(usage: Mapping[str, object]) -> str:
-    """`new 106k, cache reads 401k` for a `task_usage_totals` result."""
-    return f"new {count_text(usage['new'], bool(usage['approximate']))}, cache reads {count_text(usage['cache_read'])}"
 
 
 def sum_usage(items: list[Mapping[str, object]]) -> dict:
@@ -341,3 +312,64 @@ def blocked_reason(task_dir: Path) -> str:
             continue
         return entry.body.strip() if entry.kind == BLOCKED else ""
     return ""
+
+
+def status_target(text: str) -> str:
+    """The status token a transition text moves to (its first arrow), or "" for a pipeline step or no arrow."""
+    found = TARGET.search(text)
+    token = state_head(found.group(1)) if found else ""
+    return token if token in ACCEPTED else ""
+
+
+def forged_transition(text: str, env: bool = False) -> str:
+    """Why `task-log --step` refuses a transition text (or, with `env`, a `CREW_WORKFLOW`/`CREW_MEMBER` value, which
+    may carry no arrow at all): the gate stamp, or a move to a status token; "" when it is a progress note."""
+    if GATE_STAMP in text:
+        return f"the {GATE_STAMP} stamp is written only by crew-task.py"
+    if env and ARROW.search(text):
+        return "an environment value carries an arrow"
+    target = status_target(text)
+    return (f"{target} is a status, and only crew-task.py's gates record a status (mark-approved, mark-implementing, mark-done)") if target else ""
+
+
+def step_refusal(step: str) -> str:
+    """Why `task-log --step` refuses this step: its text, else a `CREW_WORKFLOW`/`CREW_MEMBER` value; "" when none."""
+    found = [forged_transition(step)]
+    found += [f"{name}: {why}" for name in ("CREW_WORKFLOW", "CREW_MEMBER") if (why := forged_transition(os.environ.get(name, ""), env=True))]
+    return next((why for why in found if why), "")
+
+
+def transition_text(body: str) -> str:
+    """A TRANSITION body without the JSON suffix `CREW_WORKFLOW`/`CREW_MEMBER` add (`append_transition`)."""
+    stripped = body.rstrip()
+    start = stripped.rfind(" {")
+    if not stripped.endswith("}") or start < 0:
+        return stripped
+    try:
+        json.loads(stripped[start + 1 :])
+    except ValueError:
+        return stripped
+    return stripped[:start].rstrip()
+
+
+def stamped(entry: Entry) -> bool:
+    """A TRANSITION whose text, before any JSON suffix, ends with the gate stamp: a crew-task status move."""
+    return entry.kind == "TRANSITION" and transition_text(entry.body).endswith(GATE_STAMP)
+
+
+def recorded_status(entries: list[Entry]) -> tuple[str, bool]:
+    """`(status, legacy)`: the status crew-task last recorded, "" for none (`task_state.recorded_state`: DRAFTING).
+
+    Only a gate-stamped TRANSITION counts (`stamped`), its target read from the text before any JSON suffix. A task
+    with no stamped line is legacy, from before the stamp: its status is the newest transition line, typed or untyped
+    (as `pr_urls` reads them), that moves to a status token. `task_state.load` makes a task with a `.task-id` and no
+    PROGRESS entries strict instead, so deleting the record never makes a task lenient.
+    """
+    gated = [entry for entry in entries if stamped(entry)]
+    if gated:
+        return status_target(transition_text(gated[-1].body)), False
+    for entry in reversed(entries):
+        target = status_target(transition_text(entry.body)) if entry.kind in ("TRANSITION", "") else ""
+        if target:
+            return target, True
+    return "", True

@@ -1,7 +1,8 @@
-"""The one markdown reader and writer: CommonMark blocks (markdown-it-py), frontmatter, and documents of sections.
+"""The one markdown reader and writer: CommonMark blocks (markdown-it-py), frontmatter, documents of sections, and
+`fill`, the model-facing prose of a `<package>/prompts/*.md` template (Jinja2, `PackageLoader`, `StrictUndefined`).
 
-markdown-it-py loads on the first block parse only. A Cursor rule's frontmatter is not YAML, so a rule reads
-`frontmatter_text`; PyYAML loads only in `frontmatter`.
+markdown-it-py loads on the first block parse only, Jinja2 on the first fill. A Cursor rule's frontmatter is not YAML,
+so a rule reads `frontmatter_text`; PyYAML loads only in `frontmatter`.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from functools import cache, lru_cache
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from jinja2 import Environment
     from markdown_it import MarkdownIt
     from markdown_it.token import Token
 
@@ -229,3 +231,31 @@ def frontmatter(text: str) -> tuple[dict | None, str]:
     except yaml.YAMLError as problem:
         return None, f"frontmatter is not YAML: {str(problem).splitlines()[0]}"
     return (fields, "") if isinstance(fields, dict) else (None, "frontmatter is not a YAML map")
+
+
+@cache
+def environment(package: str) -> Environment:
+    """The Jinja2 environment over `<package>/prompts/`, shipped as package data, so an installed venv reads the same
+    bytes as the checkout."""
+    from jinja2 import Environment, PackageLoader, StrictUndefined
+
+    # No autoescape: the output is Markdown a model reads, never HTML.
+    return Environment(
+        loader=PackageLoader(package, "prompts"),
+        undefined=StrictUndefined,
+        autoescape=False,  # noqa: S701
+        keep_trailing_newline=False,
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+
+
+def fill(module: str, name: str, **values: object) -> str:
+    """The template `prompts/<name>` beside `module` (the caller's `__name__`) with every `{{ field }}` set from `values`;
+    an undefined field raises KeyError, nothing is escaped, and the file's final newline is not part of the text."""
+    from jinja2 import UndefinedError
+
+    try:
+        return environment(module.rpartition(".")[0]).get_template(name).render(values)
+    except UndefinedError as error:
+        raise KeyError(str(error)) from error

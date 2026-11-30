@@ -23,7 +23,7 @@ from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
 from crew.core.review.review_pr_plan import review_comments
 from crew.core.review.review_report import Persist, Persisted, persist_review
-from crew.lib.errors import ToolError
+from crew.lib.cli import ToolError
 
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 RENDERED = Path(__file__).resolve().parent / "fixtures" / "render"  # outputs pinned byte for byte

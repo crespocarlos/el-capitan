@@ -17,8 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from crew.lib.cli import EXIT_INVALID
-from crew.lib.clock import utc_iso
-from crew.lib.files import atomic_write
+from crew.lib.files import atomic_write, utc_iso
 from crew.lib.git import GitError, output
 
 EXIT_NOT_VERIFIED = 3  # every gate passed, but the run was partial or only prose checks exist

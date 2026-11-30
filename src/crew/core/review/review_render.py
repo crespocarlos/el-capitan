@@ -15,8 +15,7 @@ from typing import Literal
 
 from crew.core.review.review_models import Finding
 from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, LAYERS, PROBE, SPEC_AGENTS, Mode, Verdict, canonical_personas, persona_outcome
-from crew.lib.clock import utc_stamp
-from crew.lib.files import atomic_write
+from crew.lib.files import atomic_write, utc_stamp
 from crew.lib.markdown import Section, atx_headings, render_joined, render_round_trip
 from crew.lib.next_steps import next_sentence
 

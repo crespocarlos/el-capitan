@@ -18,14 +18,14 @@ from crew.core.review.review_flow import layers_prompt
 from crew.core.review.review_head import MAX_FILE_BYTES, fetch_head, pr_head, summary
 from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
 from crew.core.review.review_layers import write_one_layer
+from crew.core.review.review_records import append_run
 from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, Mode, is_prompt_path, mode_arg, selected
 from crew.core.review.review_workspace import claim, manifest, prior_review_dir, read, review_dir, unchanged_since, write
 from crew.core.task.task_guidance import collect, memory_context
-from crew.lib.cli import checkout_root
-from crew.lib.errors import StepFailed, ToolError
-from crew.lib.git import GitError, base_ref, fork_point, gh, merge_base, output, repo_slug, run_git
+from crew.lib.cli import StepFailed, ToolError, checkout_root
+from crew.lib.git import GitError, base_ref, fork_point, merge_base, output, run_git
+from crew.lib.github import gh, repo_slug
 from crew.lib.markdown import headings
-from crew.lib.runs import append_run
 
 SPINE_FILES, SPINE_LINES = 30, 1500
 HUNK_LINES, HUNKS_LINES = 40, 400  # the changed lines `Prepared.hunks` carries per hunk, and in all

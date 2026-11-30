@@ -18,14 +18,12 @@ import sys
 import time
 from pathlib import Path
 
-from crew.core.replies import problem
+from crew.core.replies import MARKER, diagnostic, problem, resolve
 from crew.core.review.review_render import Saver, provenance_path, saved_persona, store_reply
-from crew.core.review.review_transcript import diagnostic, resolve
 from crew.core.task.task_builder_report import capture_builder
 from crew.core.task.task_usage import record_usage, text_of
 from crew.lib.files import atomic_write
-from crew.lib.reply_marker import MARKER
-from crew.lib.templates import fill
+from crew.lib.markdown import fill
 
 HANDBACK = "SubagentHandback"
 TASK_LINE = re.compile(r"^crew-task: \S.*$", re.M)

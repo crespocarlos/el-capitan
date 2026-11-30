@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from crew.core.task import task_progress
-from crew.lib.clock import parse_stamp, utc_stamp
+from crew.lib.files import parse_stamp, utc_stamp
 from crew.lib.git import slug_from_url
 
 ROOT = Path(__file__).resolve().parents[2]

@@ -1,8 +1,8 @@
-"""The runs ledger's standalone runs (`lib/runs.py`, no task) as Runs and its history (`h`) show them. A run with no
-end line is `running` while an agent of it is live or its directory moved within `WINDOW`. Past that it is `stopped (no
-finish)` at once when its agents are seen (a review holding a Claude Code persona's provenance record), else (a resolve,
-a review run in Cursor) `quiet <age>` up to `LOCK_STALE_SECONDS`, then stopped. Each run's and implement stage's step
-`Progress` is here too. Own module: `tui_views` would pass the 400-line cap, and `tui_model` would form an import cycle."""
+"""Progress as the dashboard draws it: the runs ledger's standalone runs (no task) as Runs and its history (`h`) show
+them, each run's and implement stage's step `Progress`, and a spec's phases (`task_phases`) as bars, where `other`
+counts what sits outside every phase. A run with no end line is `running` while an agent of it is live or its
+directory moved within `WINDOW`; past that `stopped (no finish)` once its agents are seen, else `quiet <age>` up to
+`LOCK_STALE_SECONDS`, then stopped. Pure; apart from `tui_views`, which would pass the 400-line cap."""
 
 from __future__ import annotations
 
@@ -10,11 +10,15 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from crew.core.review.review_records import Run
 from crew.core.task.task_live import Live, Liveness, liveness
+from crew.core.task.task_phases import CRITERIA, TASKS, Phase, counted
 from crew.core.task.task_prepare import tasks
 from crew.core.task.task_progress import Entry, metric
-from crew.lib.clock import ago
-from crew.lib.runs import Run
+from crew.core.task.task_state import TaskState
+from crew.lib.files import ago
+from crew.lib.markdown import sections
+from crew.tui.tui_github import Facts, pr_cell
 
 RUN_DONE = "done"  # WHAT of a run that wrote its end line
 RUN_STOPPED = "stopped (no finish)"  # WHAT of one with no end line that is neither running nor quiet
@@ -22,6 +26,7 @@ RUN_SETTLED_KEPT = 24 * 3600  # seconds: a settled run unmoved for longer leaves
 RUN_WATCHED = 24 * 3600  # seconds: an unfinished review moved within this long has its persona transcripts read
 RUNS_SHOWN = 20  # at most this many standalone runs in the Runs tab
 STEP_NOUN = {"review": "lenses", "resolve": "threads"}  # what a run's ledgered steps are
+PARENT_BAR, PHASE_BAR = 10, 5  # the bar widths of a task row's and a phase row's PROGRESS
 
 
 @dataclass(frozen=True)
@@ -137,3 +142,64 @@ def present(rows: list[RunRow], now: float) -> list[RunRow]:
             (done if row.run.outcome else stopped).add(key)
         shown.append(row)
     return shown[:RUNS_SHOWN]
+
+
+def other(text: str, found: list[Phase]) -> tuple[int, int]:
+    """Checked and total checkboxes outside every phase, so the phases and `other` sum to every checkbox."""
+    done, total = counted(text)
+    return done - sum(p.done for p in found), total - sum(p.total for p in found)
+
+
+def split(text: str) -> tuple[tuple[int, int], tuple[int, int]]:
+    """Checked and total under `## Tasks`, then under `## Acceptance criteria`."""
+    bodies = {part.heading.strip(): part.body for part in sections(text)}
+    return counted(bodies.get(TASKS, "")), counted(bodies.get(CRITERIA, ""))
+
+
+def bar(done: int, total: int, width: int) -> str:
+    """`████░░`: full only when every item is checked."""
+    filled = min(round(width * done / total), width - (done < total)) if total else 0
+    return "█" * filled + "░" * (width - filled)
+
+
+def parent_cell(done: int, total: int) -> str:
+    """The task row's PROGRESS: `████████░░ 79%  126/160`, `-` for none."""
+    if not total:
+        return "-"
+    percent = min(round(100 * done / total), 99 if done < total else 100)
+    return f"{bar(done, total, PARENT_BAR)} {percent}%  {done}/{total}"
+
+
+def phase_cell(done: int, total: int) -> str:
+    """A phase row's PROGRESS: `███░░ 3/5`, `-` for none."""
+    return f"{bar(done, total, PHASE_BAR)} {done}/{total}" if total else "-"
+
+
+def phase_prs(r: TaskState, found: list[Phase], facts: Facts) -> list[list[str]]:
+    """Each phase's PR per branch among the task's, matched by `headRefName` in the facts; "" for none known yet."""
+    by_branch = {facts.prs[url]["head"]: url for url in r.prs if url in facts.prs}
+    return [[by_branch.get(branch, "") for branch in phase.branches] for phase in found]
+
+
+def phase_at(found: list[Phase], prs: list[list[str]], facts: Facts) -> int:
+    """The 1-based phase in progress: the first not finished (with a PR known, every branch's PR merged; with none,
+    every item checked); the last when every phase is."""
+    for index, (phase, urls) in enumerate(zip(found, prs, strict=True)):
+        known = [url for url in urls if url]
+        merged = known and len(known) == len(urls) and all(facts.prs.get(url, {}).get("state") == "MERGED" for url in known)
+        if not (merged or (not known and phase.total and phase.done == phase.total)):
+            return index + 1
+    return len(found)
+
+
+def pr_summary(r: TaskState, found: list[Phase], facts: Facts) -> str:
+    """A task row's PR cell: `phase k/n` for a spec with phases, the one PR's cell, `N PRs`, or `-`."""
+    if found:
+        return f"phase {phase_at(found, phase_prs(r, found, facts), facts)}/{len(found)}"
+    return pr_cell(r.prs[0], facts) if len(r.prs) == 1 else f"{len(r.prs)} PRs" if r.prs else "-"
+
+
+def row_progress(r: TaskState, found: list[Phase], cells: dict[str, str]) -> str:
+    """A task's PROGRESS: with phases (`found`) the bar over tasks and criteria, the sum of its phase rows and `other`;
+    else the `crew ls` cell."""
+    return parent_cell(r.done, r.done + r.open) if found else cells["PROGRESS"]

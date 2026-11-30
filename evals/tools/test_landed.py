@@ -498,9 +498,10 @@ def test_task_usage_totals(lines: tuple, usage: dict, text: str) -> None:
     """One measure: new (input + output + cache_write) and cache reads summed over each agent's latest `agent_end`;
     a stage with only `tokens_reported` adds that final context as `new`, approximate."""
     from crew.core.task import task_progress
+    from crew.core.task.task_cost import usage_text
     entries = [task_progress.parse_entry(f"[2026-11-27T10:0{i}:00Z] {line}") for i, line in enumerate(lines)]
     found = task_progress.task_usage_totals(entries)
-    check("the totals and their text", (found, task_progress.usage_text(found)) == (usage, text), found)
+    check("the totals and their text", (found, usage_text(found)) == (usage, text), found)
 
 
 def test_crew_ls_report(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
