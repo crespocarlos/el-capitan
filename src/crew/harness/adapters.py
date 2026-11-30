@@ -15,7 +15,8 @@ import shlex
 from pathlib import Path
 from types import ModuleType
 
-from crew.lib.cli import HARNESS_ENV
+from crew.lib.cli import HARNESS_ENV, MARKER_ANYWHERE
+from crew.lib.files import first_user_line
 from crew.lib.markdown import FRONTMATTER, frontmatter, skill_body
 
 HERE = Path(__file__).resolve().parent
@@ -285,6 +286,14 @@ def transcript_places(own: object, parents: list[object], ids: list[str], conver
     folders = list(dict.fromkeys(folders))
     named.extend(folder / f"{name}.jsonl" for folder in folders for name in ids)
     return [str(path) for path in dict.fromkeys(named)], [str(folder) for folder in folders]
+
+
+def dispatch_review(transcripts: list[str]) -> str:
+    """The review directory a subagent's own dispatch marker names, in the raw first user line of the first readable
+    candidate transcript; "" when that line carries no marker or no candidate is readable."""
+    line = next((found for name in transcripts if (found := first_user_line(Path(name))) is not None), "")
+    marker = MARKER_ANYWHERE.search(line)
+    return marker.group(1) if marker else ""
 
 
 def count(value: object) -> int:
