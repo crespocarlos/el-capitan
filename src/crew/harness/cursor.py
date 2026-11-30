@@ -193,7 +193,7 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     """The hooks merged into ~/.cursor/hooks.json beside the user's own (`hooks`), the agents, the MCP servers in
     ~/.cursor/mcp.json, and the skills: one link per file into the neutral home (`adapters.SKILLS`), inside a real
     folder per skill; the app reads all of them, the CLI the hooks, the MCP servers and the skills."""
-    found = {HOOKS: ("hooks", json.dumps(hooks(checkout))), MCP: ("servers", adapters.crew_servers(home))}
+    found = {HOOKS: ("hooks", json.dumps(hooks(checkout))), MCP: ("servers", adapters.crew_servers(home, ID))}
     found.update(adapters.agent_entries(checkout, home, AGENTS, preloads=False))
     for skill in adapters.skills(checkout):
         files = [skill / "SKILL.md", *(sorted(path for path in (skill / "references").glob("*") if path.is_file()))]

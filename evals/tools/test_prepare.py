@@ -312,7 +312,7 @@ def test_a_capture_note_that_cannot_be_built_leaves_the_wait_hint(tmp: Path, mon
     """A stale dispatch whose capture status cannot be read (a render or read error) keeps finish's own wait step."""
     from crew.harness import crew_hook
 
-    def broken(since: float) -> str:
+    def broken(since: float, harness: str = "") -> str:
         raise OSError("unreadable hooks file")
 
     (tmp / "adversarial.expect").write_text("nonce\n")
@@ -320,6 +320,40 @@ def test_a_capture_note_that_cannot_be_built_leaves_the_wait_hint(tmp: Path, mon
     monkeypatch.setattr(crew_hook, "capture_stalled", broken)
     why, hint = no_reply(tmp, ["adversarial"])
     assert (why, "wait for every completion notice" in hint) == ("1 dispatched (`*.expect`), 0 replies saved yet", True), (why, hint)
+
+
+@pytest.mark.parametrize("env, recorded, stamped, dead", [
+    ("codex", "codex", "claude-code", True),
+    ("codex", "codex", "codex", False),
+    ("", "", "claude-code", False),
+    ("not an id", "", "claude-code", False),
+], ids=["another harness ran", "its own harness ran", "unknown: any harness", "a malformed id is unknown"])
+def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(tmp: Path, monkeypatch: pytest.MonkeyPatch, env: str, recorded: str, stamped: str,
+                                                              dead: bool) -> None:
+    """crew-tool takes the dispatching harness from `CREW_HARNESS` (the crew server's registration) and `.expect` records
+    it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran; with
+    no harness recorded, any harness's subagent_stop counts."""
+    from crew.core.replies import DISPATCHER, expected, write_expect
+    from crew.harness.crew_hook import HEARTBEAT
+    from crew.lib.files import utc_stamp
+    from crew.tools import crew_tool
+
+    home, review = tmp / "home", tmp / "review"
+    review.mkdir()
+    (home / HEARTBEAT).parent.mkdir(parents=True)
+    (home / HEARTBEAT).write_text(json.dumps({stamped: {"subagent_stop": utc_stamp(time.time())}}))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CREW_HARNESS", env)
+    try:
+        with pytest.raises(SystemExit):  # a crew-tool run in this environment; the invalid verb ends it after the harness is read
+            crew_tool.main(["no-such-verb"])
+        write_expect(review, "adversarial")
+    finally:
+        DISPATCHER.set("")  # the next in-process test dispatches from no harness
+    os.utime(review / "adversarial.expect", (STALE, STALE))
+    why, hint = no_reply(review, ["adversarial"])
+    assert expected(review, "adversarial")[1] == recorded, (review / "adversarial.expect").read_text()
+    assert ("capture is not running (codex: " in why) == dead and ("skip the resume" in hint) == dead, (why, hint)
 
 
 @pytest.mark.parametrize("name", sorted(path.name for path in REPLAYS.iterdir()))

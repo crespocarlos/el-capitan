@@ -15,6 +15,7 @@ import shlex
 from pathlib import Path
 from types import ModuleType
 
+from crew.lib.cli import HARNESS_ENV
 from crew.lib.markdown import FRONTMATTER, frontmatter, skill_body
 
 HERE = Path(__file__).resolve().parent
@@ -183,15 +184,16 @@ def names_in(entry: object, key: str) -> set[str]:
     return {name for name in value if isinstance(name, str)} if isinstance(value, list) else set()
 
 
-def crew_servers(home: Path) -> str:
-    """The `servers` entry an adapter renders: el-capitan's two MCP servers, each the `crew-mcp.py` launcher with the
-    installed revision in its env, so an install of new code changes the entry and the harness restarts the server."""
+def crew_servers(home: Path, harness: str) -> str:
+    """The `servers` entry `harness`'s adapter renders: el-capitan's two MCP servers, each the `crew-mcp.py` launcher
+    with the installed revision in its env, so an install of new code changes the entry and the harness restarts the
+    server, and the harness id, so a dispatch records which harness's subagent_stop saves its reply."""
     command = str(home / ".agent" / "bin" / "crew-mcp.py")
     try:
         venv = json.loads((home / ".agent" / "install-manifest.json").read_text(encoding="utf-8")).get("venv") or {}
     except (OSError, ValueError, AttributeError):
         venv = {}
-    env = {REVISION_ENV: str(venv.get("revision") or "")}
+    env = {REVISION_ENV: str(venv.get("revision") or ""), HARNESS_ENV: harness}
     return json.dumps({name: {"command": command, "args": [name], "env": env} for name in CREW_SERVERS})
 
 
