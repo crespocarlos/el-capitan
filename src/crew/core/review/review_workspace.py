@@ -8,15 +8,25 @@ file records `None`, which equals only `None`.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
+from crew.core.memory.memory_paths import task_remotes
+from crew.core.review.review_records import JOURNAL, owner, read_journal
 from crew.core.review.review_vocabulary import Mode
+from crew.lib.files import parse_stamp, utc_now
+from crew.lib.git import GitError, remote_url, repo_name_from_url, slug_from_url
 
 REVIEWS = Path(".agent") / "reviews"  # under HOME: the review directories outside a task
 MANIFEST_FILE = "manifest.json"
+PRIOR_OUTCOMES_FILE = "prior-outcomes.md"  # the prior-outcome lines prepare writes and every persona package carries
+PRIOR_OUTCOMES_CAP = 10
+PRIOR_OUTCOMES_DAYS = 90  # an older decision is history, not a constraint on this round
+REPO_KEY = "repo_key"  # in `run.json`: the reviewed repository (`remote_key`), which prior outcomes match on
+PRIOR_KEPT = ("rejected", "deferred")  # the decisions a lens must not raise again without new evidence
 
 
 def _try(base: Path) -> Path | None:
@@ -180,3 +190,81 @@ def prior_review_dir(review_dir: Path) -> Path | None:
         if candidate.name < review_dir.name and (candidate / "run.json").is_file():
             return candidate
     return None
+
+
+def remote_key(url: str) -> str:
+    """A repository's identity across checkouts: OWNER/REPO of a hosted remote, a local remote's last path segment."""
+    return (slug_from_url(url) or repo_name_from_url(url) or "").casefold()
+
+
+def run_key(run: Path) -> str:
+    """The repository a review run recorded (`REPO_KEY`), else a PR run's OWNER/REPO from its target; "" when neither."""
+    try:
+        record = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(record, dict):
+        return ""
+    target = str(record.get("target") or "")
+    return str(record.get(REPO_KEY) or (target.split("#")[0] if "#" in target else "")).casefold()
+
+
+def repo_records(key: str) -> list[tuple[Path, dict]]:
+    """`(run, record)` of every outcome a review of repository `key` recorded: a run whose `run.json` names `key`
+    (`run_key`), in any task's journal or under REVIEWS; and in a task whose remote is `key`, a run that names none."""
+    tasks = task_remotes()
+    found = [
+        (run, record)
+        for directory, url in tasks.items()
+        for record in read_journal(directory / "review" / JOURNAL)
+        if (named := run_key(run := owner(directory / "review" / JOURNAL, record))) == key or (not named and remote_key(url) == key)
+    ]
+    loose = Path.home() / REVIEWS / repo_name(key) / JOURNAL
+    return found + [(run, record) for record in read_journal(loose) if run_key(run := owner(loose, record)) == key]
+
+
+def prior_outcomes(key: str, paths: list[str], skip: Path | None = None) -> list[str]:
+    """One line per finding an earlier review of repository `key` rejected or deferred on one of `paths` within
+    `PRIOR_OUTCOMES_DAYS`, newest first and capped at `PRIOR_OUTCOMES_CAP`. As in `review_records.decisions`, a
+    finding's last record wins, here across runs by its time, so a later `fixed` hides an earlier `rejected`; a
+    finding whose last record is in the run `skip` (the round `## Already reported` repeats) is left out."""
+    latest: dict[str, tuple[Path, dict, datetime]] = {}
+    for run, record in repo_records(key):
+        stamp = parse_stamp(str(record.get("ts") or ""))
+        fingerprint = str(record.get("fingerprint") or "")
+        if fingerprint and stamp is not None and (fingerprint not in latest or stamp >= latest[fingerprint][2]):
+            latest[fingerprint] = (run, record, stamp)
+    since, wanted, rows = utc_now() - timedelta(days=PRIOR_OUTCOMES_DAYS), set(paths), []
+    passed = skip.resolve() if skip else None
+    for fingerprint, (run, record, stamp) in latest.items():
+        if str(record.get("outcome") or "").lower() not in PRIOR_KEPT or stamp < since or run == passed:
+            continue
+        found = consolidated(run).get(fingerprint) or {}
+        if found.get("file") in wanted:
+            title = " ".join(str(found.get("title") or "").split())
+            rows.append((stamp, f"- [{record['outcome']}] `{found['file']}:{found.get('line') or ''}` {title}: {record.get('reason') or ''}"))
+    return [line for _, line in sorted(rows, key=lambda row: row[0], reverse=True)[:PRIOR_OUTCOMES_CAP]]
+
+
+def write_prior_outcomes(review_dir: Path, repo: str, root: Path | None, paths: list[str]) -> None:
+    """Record the run's repository in its `run.json` and write `PRIOR_OUTCOMES_FILE`, empty when no repository is known.
+    The repository is OWNER/REPO `repo` (a PR's target), else the checkout `root`'s `upstream` remote, else its `origin`:
+    upstream first, as a PR targets it, so a fork's self review and its PR review share a key."""
+    key = repo.casefold()
+    if not key and root is not None:
+        with contextlib.suppress(GitError):
+            key = next((remote_key(url) for name in ("upstream", "origin") if (url := remote_url(root, name))), "")
+    lines = []
+    if key:
+        note_run(review_dir, **{REPO_KEY: key})
+        lines = prior_outcomes(key, paths, prior_review_dir(review_dir))
+    (review_dir / PRIOR_OUTCOMES_FILE).write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+
+
+def consolidated(run: Path) -> dict[str, dict]:
+    """Fingerprint → finding from a finished run's `consolidation.json`, or {} when it has none."""
+    try:
+        items = json.loads((run / "consolidation.json").read_text(encoding="utf-8")).get("findings") or []
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {str(item.get("fingerprint")): item for item in items if isinstance(item, dict) and item.get("fingerprint")}

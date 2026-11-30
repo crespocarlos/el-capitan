@@ -42,6 +42,7 @@ normal. For any other base, print exactly this one line and ask once:
 only PRs that exist (look them up); with none, omit the clause. An autonomous run stops with that
 line at the top of the final message and opens nothing, after
 `crew_task_transition(move="block", task_dir=TASK_DIR, reason="<reason>")`. With an `upstream` remote,
+<!-- crew-lint: allow-shell-read: no crew_* verb checks a branch on a remote -->
 a non-default base must exist there: check with `gh api "repos/$TARGET_REPO/branches/$BASE" --silent`;
 if it does not, the PR cannot target upstream. Say so, and switch to `origin` only after the user
 confirms.

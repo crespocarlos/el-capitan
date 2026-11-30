@@ -4,6 +4,7 @@ description: "Spec scope and implementer critic for PR boundaries, task granular
 access: readonly
 skills:
   - crew-lookups
+  - engineering
 model: inherit
 readonly: true
 tools: Read, Grep, Glob  # {{mcp_servers}}
