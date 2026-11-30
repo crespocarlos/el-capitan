@@ -14,7 +14,7 @@ with the lens that should catch it.
 | `cases/<id>/change.diff` or `spec.md` | Generated: what the persona reviews |
 | `score.py` | Scores recorded replies; offline, no model call |
 | `live.py` | The live run (opt-in, spends): dispatches personas and records their replies |
-| `recorded/<label>/<persona>/<case>/run-<n>.md` | One reply per run, with `run-<n>.meta.json`: the exit code, the scratch root's name (`scratch`), tainted paths, paths outside the root whose call failed (`outside_failed`), every tool call (`calls`: its name, the path relative to the case root or the pattern it was given, and `error` when its result was an error) and the session's `num_turns`, so a run can be audited |
+| `recorded/<label>/<persona>/<case>/run-<n>.md` | One reply per run (`<persona>` is `plain` for the plain arm), with `run-<n>.meta.json`: the exit code, the scratch root's name (`scratch`), tainted paths, paths outside the root whose call failed (`outside_failed`), every tool call (`calls`: its name, the path relative to the case root or the pattern it was given, and `error` when its result was an error) and the session's `num_turns`, so a run can be audited |
 | `recorded/sample/` | Hand-written fixtures for the scorer's tests, not model output |
 
 **Sources.** Cases are reduced from the persisted reviews and specs under `~/.agent/tasks/` (the task
@@ -46,6 +46,16 @@ each running to the next item or `**Critical**`-style section line; the last one
 line after its `Fix:` paragraph, or at a `Verdict:` line, a heading, a `Files` line or an
 `**Unverified**` note, so closing remarks are no part of it. A pre-block review's text before its first
 item stands in for the assessment of a design case.
+
+**The plain arm** (`plain/<case>/run-<n>.md`, from `live.py --plain`) is a reference, not a persona: every
+case, answered with no persona and no `crew-reply` block (a block in its reply is never parsed). It is read
+by `file:line` items, and only it: each numbered or bulleted line (bold or not) or heading at the start of a
+line and outside fenced code, running to the next one and anchored at the first `path:line` in it. Its first
+line is also its reference, so a spec case can be located by a ref; its text before the first item stands in
+for a design case's assessment. It prints as one more row, with its mean on each lens's cases beside that
+lens's persona mean (`on adversarial cases: plain 0.67, persona 0.83`; `lenses` in `--json`); compare
+those, not its overall mean, which a partly recorded arm dilutes (every case without a reply is a miss),
+while each lens's mean is unaffected. It has no bar of its own.
 
 A persona's rate in one run is the share of its own lens's cases it caught. Its mean is over the runs,
 reported with each run's rate and the spread, so the variance is visible. A missing reply and a tainted
@@ -82,6 +92,21 @@ account; refused under `CI`; never run by the test suite):
 ```bash
 python3 evals/reviewer/live.py --yes-spend --label baseline-$(date +%F)
 ```
+
+The plain arm, under the same label, so `score.py` prints it beside the personas:
+
+```bash
+python3 evals/reviewer/live.py --yes-spend --plain --label <label>
+```
+
+It sends each case through the same isolation with no `--agents`, and only this prompt, the change summary
+and the diff (or spec): "Review this change. List each defect as a numbered item that starts with its
+file:line, and say why it is wrong." It names the shape the scorer reads, nothing of any lens.
+
+**Turn cap:** a persona runs with its frontmatter `maxTurns` (through `--agents`); the plain arm has no
+agent, and `claude --help` documents no turn-cap flag, so it runs with the harness's own turn limit. Read a
+plain catch that needed more turns than the lens's persona has (`num_turns` in `run-<n>.meta.json`) as one
+the persona could not have made within its cap.
 
 The plan line says how many replies are already recorded and how many it will dispatch: a re-run with
 the same label skips every `run-<n>.md` that holds a reply (`--redo` dispatches them again), and the run

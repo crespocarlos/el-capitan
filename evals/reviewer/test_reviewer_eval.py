@@ -187,6 +187,51 @@ def test_a_reply_without_a_block_is_scored_from_its_legacy_items() -> None:
     assert [item.text.split()[:2] for item in score.findings(blocked, "adversarial")] == [["the", "comment"]]
 
 
+PLAIN_REPLY = f"""Two defects.
+
+1. **`{HOOK}:27`** — the awk heading reader misses a carriage return
+   ```sh
+   # the reader
+   ## Status
+   ```
+   A `## Status\\r` line slips past it.
+
+**2. No test covers the hook** (`tests/hook_test.sh:3`)
+It is never installed.
+
+### 3. Otherwise fine
+"""
+
+
+def test_a_plain_reply_is_scored_by_its_file_line_items_and_printed_beside_the_personas(tmp: Path) -> None:
+    """The plain arm writes free prose: each numbered or bulleted line or heading outside fenced code is a finding
+    anchored at its first `path:line`; only the plain arm is read so. Its row gives its mean on each lens's cases next
+    to that lens's persona, and has no bar of its own."""
+    found = score.findings(PLAIN_REPLY, score.PLAIN)
+    assert [(item.file, item.line) for item in found] == [(HOOK, 27), ("tests/hook_test.sh", 3), ("", 0)]
+    assert "slips past" in found[0].text and "installed" not in found[0].text, "a fenced heading splits nothing"
+    assert score.findings(PLAIN_REPLY, "adversarial") == [], "a persona reply with no block or legacy item is a miss"
+    bullets = f"- `{HOOK}:27` — the awk misses a CR\n* **`tests/hook_test.sh:3`** — untested\n"
+    assert [(item.file, item.line) for item in score.findings(bullets, score.PLAIN)] == [(HOOK, 27), ("tests/hook_test.sh", 3)]
+    case = case_by_id("status-guard-cr-heading")
+    quoted = f"Looks fine.\n\n```markdown\n1. `{HOOK}:27` — the awk heading reader misses a carriage return\n```\n"
+    assert score.findings(quoted, score.PLAIN) == [] and not score.catches(quoted, case, score.PLAIN)
+    assert score.catches(PLAIN_REPLY + review(finding("the comment is long", HOOK, 27)), case, score.PLAIN), \
+        "a crew-reply fence in a plain reply is never parsed"
+    other = case_by_id("force-before-approval")  # the persona alone catches a second case of the lens
+    for arm, case_id, reply_text in ((score.PLAIN, case.id, PLAIN_REPLY), (case.lens, case.id, LEGACY_REVIEW),
+                                     (case.lens, other.id, reply_for(other))):
+        target = tmp / arm / case_id / "run-1.md"
+        target.parent.mkdir(parents=True)
+        target.write_text(reply_text)
+    result = score.tally(tmp, score.load_cases())
+    own = sum(item.lens == case.lens for item in score.load_cases())
+    assert result[score.PLAIN]["cases"][case.id] == [True]
+    assert result[score.PLAIN]["lenses"][case.lens] == round(1 / own, 3)
+    assert f"on {case.lens} cases: plain {1 / own:.2f}, persona {2 / own:.2f}" in score.render(result)
+    assert score.PLAIN not in score.compare(result, result)
+
+
 def test_the_bar_needs_the_runs_the_mean_and_every_always_caught_case() -> None:
     caught = {"a": [True, True, True], "b": [True, False, False]}
     baseline = {"adversarial": {"runs": [0.6] * 3, "mean": 0.6, "spread": 0.2, "cases": caught}}
@@ -345,6 +390,24 @@ def test_the_live_run_is_isolated_records_scores_and_skips_what_it_has(tmp: Path
     assert live.main([*argv, "--redo"]) == 0
     out = capsys.readouterr().out
     assert "(tainted)" in out and "mean 0.00" in out, "a run that read outside its case is a listed miss"
+
+
+def test_the_plain_arm_sends_one_generic_prompt_and_no_persona(tmp: Path, harness: Path, monkeypatch,
+                                                               capsys) -> None:
+    case = case_by_id("install-prune-user-folders")
+    path, line = case.locations[0]
+    words = " ".join(group[0].rstrip("*") for group in case.keywords)
+    (tmp / "reply.md").write_text(f"1. **{path}:{line}** — {words}\n")
+    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
+    assert live.main(["--yes-spend", "--plain", "--case", case.id, "--runs", "1", "--label", "t",
+                      "--out", str(tmp / "rec"), "--claude", str(harness)]) == 0
+    sent = json.loads((tmp / "log" / "argv.json").read_text())
+    # The isolation alone: no persona, and no turn cap (`claude --help` documents none; README "Isolation").
+    assert sent == ["-p", *live.ISOLATION]
+    prompt = (tmp / "log" / "prompt.txt").read_text()
+    assert prompt.startswith(live.PLAIN_PROMPT) and "+++ b/install.sh" in prompt and "crew-reply" not in prompt
+    assert (tmp / "rec" / "t" / score.PLAIN / case.id / "run-1.md").is_file()
+    assert re.search(r"^plain +mean 1\.00", capsys.readouterr().out, re.M)
 
 
 def test_the_live_run_records_each_tool_call_and_the_turn_count(tmp: Path, harness: Path, monkeypatch) -> None:
