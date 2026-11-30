@@ -9,6 +9,7 @@ unchanged too.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -25,6 +26,15 @@ def spec_doc(title: str, status: str | None = None, body: str = "", **keys: obje
     meta = {**keys, **({} if status is None else {"status": status})}
     front = f"---\n{yaml.safe_dump(meta, sort_keys=False, width=10**6)}---\n\n" if meta else ""
     return f"{front}# {title}\n\n{body}"
+
+
+def register_hooks(home: Path, files: dict[str, str]) -> None:
+    """Write each harness's hooks file (`files`: harness -> path under `home`), registering el-capitan's launcher for it
+    on one Stop entry, in the nested shape Claude Code and Codex use."""
+    for harness, path in files.items():
+        hooks = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": f'"$HOME/.agent/bin/crew-hook.py" {harness} Stop'}]}]}}
+        (home / path).parent.mkdir(parents=True, exist_ok=True)
+        (home / path).write_text(json.dumps(hooks), encoding="utf-8")
 
 
 def record_status(task: Path, status: str) -> Path:
