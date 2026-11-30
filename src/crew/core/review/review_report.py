@@ -16,15 +16,18 @@ from crew.core.review.review_coverage import check_assessments, check_personas_p
 from crew.core.review.review_findings import check_strict
 from crew.core.review.review_models import Finding
 from crew.core.review.review_records import append_run
-from crew.core.review.review_render import assessment_section, capped, footer, with_banner, with_reviewers
+from crew.core.review.review_render import ASSESSMENT_HEADING, assessment_section, capped, footer, with_banner, with_reviewers
 from crew.core.review.review_render import check as check_provenance
-from crew.core.review.review_vocabulary import CODE_MODES, METRIC_MODES, Label, Mode, Outcome, Verdict, verdict
-from crew.core.review.review_workspace import REVIEWS, record_task_review
+from crew.core.review.review_vocabulary import CODE_MODES, EMITTED, METRIC_MODES, OVER_CAP, AssessmentWord, Label, Lens, Mode, Outcome, Verdict, verdict
+from crew.core.review.review_workspace import MANIFEST_FILE, REVIEWS, read_run, record_task_review
 from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
 from crew.lib.markdown import Section, render_document
+
+COUNTS = ("raised", "emitted", "cut", "deferred", "refuted", "refused")
+NOT_EMITTED = {"cut": "cut past the review's cap", "deferred": "deferred as pre-existing", "refuted": "refuted by the probe", "refused": "dropped as refused"}
 
 
 @dataclass
@@ -40,6 +43,7 @@ class Persist:
     head: str = ""
     next: str = ""
     root: str = ""  # the reviewed checkout, where a non-PR head must be a commit
+    reviewers: tuple[str, ...] = ()  # `review_finish`'s `### Reviewers` lines (`reviewer_lines`)
 
 
 @dataclass
@@ -87,6 +91,59 @@ def reviewed_head(head: str, mode: str, root: str) -> str:
     return head
 
 
+def coverage(found: list[dict], lenses: list[str]) -> dict[str, dict[str, int]]:
+    """Per lens, after the caps and before consolidation merges any: the findings it raised, emitted, `cut` past the
+    caps, deferred as pre-existing, refuted by the probe and dropped as `refused`; raised is the sum of the rest."""
+    counts: dict[str, dict[str, int]] = {lens: dict.fromkeys(COUNTS, 0) for lens in lenses}
+    for finding in found:
+        count = counts.setdefault(finding["persona"], dict.fromkeys(COUNTS, 0))
+        count["raised"] += 1
+        count["emitted"] += finding["disposition"] in EMITTED
+        count["cut"] += finding.get("reason") == OVER_CAP
+        count["deferred"] += finding["disposition"] == "defer"
+        count["refuted"] += finding.get("probe") == "refuted"
+        count["refused"] += finding["disposition"] == "dropped" and str(finding.get("reason", "")).startswith("refused:")
+    return counts
+
+
+def reviewer_lines(review_dir: Path, selected: list[str], unanswered: list[str], found: list[dict]) -> tuple[str, ...]:
+    """The `### Reviewers` lines `review_finish` owns: prepare's summary, the lenses run, unanswered and skipped (each
+    with its reason), why guidance or a needed PR-head probe was withheld, and each lens's findings not emitted, every
+    count in words."""
+    run = read_run(review_dir)
+    completed = [lens for lens in selected if lens not in unanswered]
+    try:
+        manifest = json.loads((review_dir / MANIFEST_FILE).read_text(encoding="utf-8")).get("personas") or {}
+    except (OSError, ValueError):
+        manifest = {}
+    skips = {item["persona"]: item["reason"] for item in manifest.get("skipped") or []}
+    recommended = run.get("recommended") or {}
+    lines = [f"- {run['summary']}"] if run.get("summary") else []
+    lines.append(f"- lenses run: {', '.join(completed) or 'none'}")
+    lines += [f"- unanswered: {lens} (no valid crew-reply block: `{lens}.unanswered`)" for lens in unanswered]
+    for lens in (lens for lens in Lens if lens not in selected):
+        why = skips.get(lens) or (f"recommended ({recommended[lens]}) but not dispatched" if lens in recommended else "not recommended for this change")
+        lines.append(f"- skipped: {lens} ({why})")
+    lines += [f"- guidance withheld: {run['guidance_withheld']}"] if run.get("guidance_withheld") else []
+    withheld = run.get("probe_withheld")
+    lines += [f"- not probed: {withheld}"] if withheld and any(finding.get("reason") == withheld for finding in found) else []
+    for lens, count in coverage(found, completed).items():
+        unsaid = [f"{count[key]} {words}" for key, words in NOT_EMITTED.items() if count[key]]
+        if unsaid:
+            lines.append(f"- {lens}: {count['raised']} raised, {count['emitted']} emitted, {', '.join(unsaid)}")
+    return tuple(lines)
+
+
+def disagreement(assessments: dict, word: Verdict | Literal[""]) -> tuple[str, ...]:
+    """The `### Reviewers` line when the verdict and the lenses' assessments disagree, else none: a PASS or WARN some
+    lens asked to change, or a BLOCK some lens approved and none asked to change."""
+    words = {assessed for assessed, _ in (assessments.get("assessed") or {}).values()}
+    asked = AssessmentWord.REQUEST_CHANGES in words
+    if (word in (Verdict.PASS, Verdict.WARN) and asked) or (word == Verdict.BLOCK and AssessmentWord.APPROVE in words and not asked):
+        return (f"- the verdict {word} and the lenses' assessments disagree: weigh both ({ASSESSMENT_HEADING.lstrip('# ')}, below)",)
+    return ()
+
+
 def persist_review(request: Persist) -> Persisted:
     """Write the report with its generated sections, the task's REVIEW file, the deferred records and the run's end."""
     request.review_dir = request.review_dir.resolve()
@@ -98,7 +155,7 @@ def persist_review(request: Persist) -> Persisted:
     word = capped(verdict(findings), bool(trail.degraded)) if request.findings is not None else ""
     if word and word != Verdict.BLOCK and assessments["unavailable"]:  # a lens that never answered cannot pass the change
         word = Verdict.INCOMPLETE
-    body = with_reviewers(request.body, trail.reviewers)
+    body = with_reviewers(request.body, (*request.reviewers, *trail.reviewers, *disagreement(assessments, word)))
     head = reviewed_head(request.head, request.mode, request.root)
     coverage_section, coverage_gap = strict_gates(request.review_dir, request.mode, request.personas, owner, findings)
     check_strict(emitted)

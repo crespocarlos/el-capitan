@@ -14,17 +14,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from crew.core.review.assemble_inputs import SOURCE_FILE, RunConfig, mode_text
+from crew.core.review.review_context import head_listing, head_step
 from crew.core.review.review_flow import layers_prompt
-from crew.core.review.review_head import MAX_FILE_BYTES, fetch_head, pr_head, summary
+from crew.core.review.review_head import MAX_FILE_BYTES, pr_checkout, pr_head, pr_remote, probe_target
 from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
 from crew.core.review.review_layers import write_one_layer
 from crew.core.review.review_records import append_run, ledger_target
-from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, Mode, is_prompt_path, mode_arg, selected
-from crew.core.review.review_workspace import claim, manifest, prior_review_dir, read, review_dir, unchanged_since, write
+from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, Mode, architecture_lines, is_prompt_path, mode_arg, selected
+from crew.core.review.review_workspace import claim, manifest, note_run, prior_review_dir, read, review_dir, unchanged_since, write
 from crew.core.task.task_guidance import collect, memory_context
 from crew.lib.cli import StepFailed, ToolError, checkout_root
 from crew.lib.git import GitError, base_ref, fork_point, merge_base, output, run_git
-from crew.lib.github import gh, repo_slug
+from crew.lib.github import gh
 from crew.lib.markdown import headings
 
 SPINE_FILES, SPINE_LINES = 30, 1500
@@ -113,31 +114,34 @@ def size_gate(parsed: dict) -> str:
     return f"Size gate: full diff — {files} files, {lines} changed lines"
 
 
-def guidance_root(mode: str, root: Path | None, repo: str) -> tuple[Path | None, str]:
-    """The checkout guidance is read from; in PR mode only a checkout of the PR's own repository."""
+def guidance_root(mode: str, root: Path | None, repo: str) -> tuple[Path | None, str, str]:
+    """The checkout guidance is read from (in PR mode only one with a remote of the PR's repository, a fork's by name
+    included), why none, and in PR mode the remote naming that repository exactly ("" for a fork's)."""
     if root is None:
-        return None, "no local checkout: the packages carry no guidance"
-    if mode == Mode.PR:
-        try:
-            same = repo_slug(root).split("/")[1].lower() == repo.split("/")[-1].lower()
-        except GitError:
-            same = False
-        if not same:
-            return None, f"{root} is not a checkout of {repo}: the packages carry no guidance"
-    return root, ""
+        return None, "no local checkout: the packages carry no guidance", ""
+    if mode != Mode.PR:
+        return root, "", ""
+    remote, exact = pr_remote(root, repo)
+    if not remote:
+        return None, f"{root} has no remote of {repo}: the packages carry no guidance", ""
+    return root, "", remote if exact else ""
 
 
-def context_step(chosen: Path, mode: str, root: Path | None, paths: list[str], args: Request) -> tuple[list[str], str, str]:
-    """`agent-context.json` and `mem.md`; returns the notes a gap leaves, the memory text and the guidance checkout."""
+def context_step(chosen: Path, paths: list[str], args: Request, found: dict) -> tuple[list[str], str, str]:
+    """`agent-context.json`, `mem.md` and in PR mode where finish may probe (`probe_target`, from the PR `found`);
+    returns the notes a gap leaves, the memory text and the guidance checkout."""
     notes = []
-    checkout, note = guidance_root(mode, root, args.repo)
+    checkout, note, remote = guidance_root(args.mode, args.root, args.repo)
     record = {"files": {}, "targets": []}
     if checkout is not None:
         record = collect(checkout, [checkout / p for p in paths] or [checkout])
     elif note:
         notes.append(note)
+        note_run(chosen, guidance_withheld=note)
+    if args.mode == Mode.PR:
+        note_run(chosen, pr=args.pr, **probe_target(args.repo, found, str(checkout or ""), remote))
     (chosen / "agent-context.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    text, reason = memory_context("review", args.query, paths, repo=args.repo or None, root=root)
+    text, reason = memory_context("review", args.query, paths, repo=args.repo or None, root=args.root)
     if text is None:
         notes.append(f"memory unavailable ({reason})")
     else:
@@ -197,8 +201,7 @@ def layer_step(chosen: Path, parsed: dict) -> str:
 
 
 def run_steps(args: Request, root: Path | None) -> Prepared:
-    mode = args.mode
-    pr = mode == Mode.PR
+    mode, pr = args.mode, args.mode == Mode.PR
     if pr and not (args.pr and "/" in args.repo):
         raise StepFailed("arguments", "PR mode needs --pr N and --repo OWNER/REPO")
     task_dir = None if pr else (args.task_dir or None)
@@ -225,11 +228,11 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
             extra["prior"] = prior_step(chosen, root, paths, parts)
         if pr:
             step = "head"
-            parts.append("head: " + summary(fetch_head(found["head_repo"], found["sha"], paths, chosen / "head")))
+            parts += head_step(chosen / "head", args.repo, found, parsed["hunks"], paths)
         step = "context"
-        notes, memory, extra["checkout"] = context_step(chosen, mode, root, paths, args)
+        notes, memory, extra["checkout"] = context_step(chosen, paths, args, found)
         step = "select"
-        personas = sorted(selected(mode, paths, args.contract, args.compat))
+        personas = sorted(recommended := select_step(args, paths, parsed, extra["checkout"], notes))
         step = "assemble.json"
         spine, follow, source, layers_prompt = False, "", "", ""
         if mode in CODE_MODES:
@@ -247,13 +250,24 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
     except (GitError, RuntimeError, ValueError, OSError) as error:
         raise StepFailed(step, str(error)) from error
     line = "; ".join([f"prepare: {mode}", *parts[:1], f"recommended: {' '.join(personas)}", *parts[1:], *notes])
+    note_run(chosen, recommended=recommended, summary=line)
     return Prepared(str(chosen), line, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source, layers_prompt)
 
 
-def head_listing(chosen: Path) -> list[str]:
-    """PR mode: each head file as `<path> (<n> lines)`, what excerpts may span."""
-    files = chosen / "head" / "files"
-    return [f"{path.relative_to(files).as_posix()} ({len(path.read_bytes().splitlines())} lines)" for path in sorted(files.rglob("*")) if path.is_file()]
+def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, notes: list[str]) -> dict[str, str]:
+    """The lenses the change requires, each with why, by the `architecture` setting of `checkout` (else HOME's); an
+    invalid setting adds its note to `notes`."""
+    lines, invalid = architecture_lines(Path(checkout) if checkout else None, Path.home())
+    notes += [invalid] if invalid else []
+    return selected(args.mode, paths, args.contract, args.compat, changed_text(parsed), lines)
+
+
+def changed_text(parsed: dict) -> dict[str, str]:
+    """Each changed path's added and removed lines, what the lens selection reads beside the paths."""
+    text: dict[str, list[str]] = {}
+    for hunk in parsed["hunks"]:
+        text.setdefault(hunk["file"], []).extend(row["s"] for row in hunk.get("lines") or [] if row["t"] in "+-")
+    return {path: "\n".join(lines) for path, lines in text.items()}
 
 
 def source_step(chosen: Path, mode: str, args: Request) -> tuple[str, str]:
@@ -338,9 +352,9 @@ def review_prepare(
     chosen = mode_arg(mode)
     if chosen not in Mode:
         raise StepFailed("arguments", f"unknown mode {mode!r}")
-    top = None if chosen == Mode.PR else checkout_root(root)  # the one refusal without a checkout
+    top = pr_checkout(root) if chosen == Mode.PR else checkout_root(root)  # the one refusal without a checkout
     args = Request(chosen, task_dir, base, top, pr, repo, paths or [], query, contract, compat, spec, idea)
     prepared = run_steps(args, top)
-    target = ledger_target(top, repo, pr)
+    target = ledger_target(None if chosen == Mode.PR else top, repo, pr)  # PR mode has a checkout too; its key is repo#pr
     append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == Mode.PR else task_dir)
     return prepared

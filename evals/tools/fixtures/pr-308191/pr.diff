@@ -1,0 +1,30 @@
+diff --git a/x-pack/platform/plugins/shared/streams/server/plugin.ts b/x-pack/platform/plugins/shared/streams/server/plugin.ts
+--- a/x-pack/platform/plugins/shared/streams/server/plugin.ts
++++ b/x-pack/platform/plugins/shared/streams/server/plugin.ts
+@@ -3,5 +3,6 @@
+ export class StreamsPlugin {
+-  public setup(core: CoreSetup) {
++  public setup(core: CoreSetup, plugins: StreamsSetupDeps) {
++    this.container.bind(StreamsClient).toSelf();
+     return {};
+   }
+ }
+diff --git a/x-pack/platform/plugins/shared/streams/server/lib/client.ts b/x-pack/platform/plugins/shared/streams/server/lib/client.ts
+--- a/x-pack/platform/plugins/shared/streams/server/lib/client.ts
++++ b/x-pack/platform/plugins/shared/streams/server/lib/client.ts
+@@ -1,5 +1,5 @@
+ import { initializeClient } from './init';
+
+-export function createStreamsClient(esClient) {
+-  return initializeClient(esClient);
++export function createStreamsClient(esClient, dataStreamClient) {
++  return initializeClient(esClient, dataStreamClient);
+ }
+diff --git a/src/core/packages/data-streams/server/data_stream_client.ts b/src/core/packages/data-streams/server/data_stream_client.ts
+--- a/src/core/packages/data-streams/server/data_stream_client.ts
++++ b/src/core/packages/data-streams/server/data_stream_client.ts
+@@ -1,3 +1,4 @@
+ export interface DataStreamDefinition {
+   name: string;
++  version: number;
+ }

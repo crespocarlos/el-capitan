@@ -31,10 +31,12 @@ DEFAULTS = {
     "doctor": {"tasks_mb": 500, "sessions_mb": 100},
     "ls": {"repo": "here"},
     "mcp": {role: [] for role in ROLES},
+    "architecture": {},  # any label, its regex checked by `review_vocabulary.architecture_lines` (a doctor WARN)
 }  # project-agnostic: the user names their own servers
+OPEN_SECTIONS = frozenset({"architecture"})  # a section whose keys the user names
 REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 # A section's accepted values when not a number >= 0.
-RULES = {"ls": "all, here, an owner/name or a comma list of them", "mcp": NAMES_RULE}
+RULES = {"ls": "all, here, an owner/name or a comma list of them", "mcp": NAMES_RULE, "architecture": "a regular expression per label"}
 KEEP_SESSIONS = frozenset({"review-queue.jsonl"})  # the capture queue `mem-inbox drain` clears
 TELEMETRY_NOTICE = "legacy telemetry: it holds raw shell commands and nothing reads it"
 # Hook logs and the runs ledger under ~/.agent/state, each line opening with its UTC stamp: pruned line by line after `sessions_days`.
@@ -81,7 +83,8 @@ def parse_scope(text: str) -> str | frozenset[str]:
 
 
 def valid(section: str, value: object) -> bool:
-    """`ls.repo` is `all`, `here` or `owner/name`s (`parse_scope`); an `mcp` key, server names; else a number >= 0."""
+    """`ls.repo` is `all`, `here` or `owner/name`s (`parse_scope`); an `mcp` key, server names; an `architecture` label,
+    a string; else a number >= 0."""
     if section == "ls":
         try:
             scope = parse_scope(value) if isinstance(value, str) else None
@@ -90,6 +93,8 @@ def valid(section: str, value: object) -> bool:
         return isinstance(scope, str) or (scope is not None and all(REPO_NAME.match(name) for name in scope))
     if section == "mcp":
         return server_names(value)
+    if section in OPEN_SECTIONS:
+        return isinstance(value, str)
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
 
 
@@ -107,8 +112,9 @@ def load_config(agent: Path) -> dict:
         if section not in DEFAULTS or not isinstance(given, dict):
             raise ConfigError(f"{path}: {section!r} is not one of {sorted(DEFAULTS)} as an object")
         for key, value in given.items():
-            if key not in DEFAULTS[section] or not valid(section, value):
-                raise ConfigError(f"{path}: {section}.{key} must be one of {sorted(DEFAULTS[section])}, {RULES.get(section, 'a number >= 0')}")
+            if (key not in DEFAULTS[section] and section not in OPEN_SECTIONS) or not valid(section, value):
+                keys = "" if section in OPEN_SECTIONS else f"one of {sorted(DEFAULTS[section])}, "
+                raise ConfigError(f"{path}: {section}.{key} must be {keys}{RULES.get(section, 'a number >= 0')}")
             merged[section][key] = value
     return merged
 
