@@ -14,9 +14,10 @@ import re
 from pathlib import Path
 
 from crew.core.task.task_gc import shown as tilde
+from crew.harness import claude_code, cursor, install_blocks
 from crew.harness.adapters import OWNER_ONLY, REVISION_ENV
 from crew.lib.git import slug_from_url
-from crew.scripts.maintenance.doctor_checks import RERUN, Line, capped, config_dirs
+from crew.scripts.maintenance.doctor_checks import RERUN, Line, capped
 
 CAPABILITIES = (("docs", "docs server"), ("code_search", "code search"))
 MCP_HOWTO = (
@@ -36,20 +37,19 @@ def names_in(entry: dict, key: str) -> set[str]:
 
 
 def claude_files(home: Path, environ: dict[str, str]) -> list[tuple[Path, Path]]:
-    """(config dir, its `.claude.json`) for each existing config dir: the recorded ones and `$CLAUDE_CONFIG_DIR`.
+    """(config dir, its user config) for each existing config dir (`install_blocks.config_dirs`).
 
-    The dir `$CLAUDE_CONFIG_DIR` names keeps its config inside it; ~/.claude, used without the variable, keeps it
-    in ~/.claude.json.
+    The dir `$CLAUDE_CONFIG_DIR` names keeps its user config (`claude_code.USER_CONFIG`) inside it; the default dir,
+    used without the variable, keeps it beside itself under HOME.
     """
     named = environ.get("CLAUDE_CONFIG_DIR", "")
-    dirs = config_dirs(home) + ([Path(os.path.expanduser(named))] if named else [])
-    found: dict[str, Path] = {}
-    for directory in dirs:
-        if directory.is_dir():
-            found.setdefault(os.path.realpath(directory), directory)
-    chosen = os.path.realpath(os.path.expanduser(named)) if named else None
-    default = os.path.realpath(home / ".claude")
-    return [(directory, home / ".claude.json" if real == default and real != chosen else directory / ".claude.json") for real, directory in found.items()]
+    chosen = os.path.realpath(install_blocks.expand(home, named)) if named else None
+    default, user = os.path.realpath(home / claude_code.CONFIG), claude_code.USER_CONFIG
+    return [
+        (directory, home / user if real == default and real != chosen else directory / user)
+        for directory in install_blocks.config_dirs(home, environ=environ)
+        if directory.is_dir() and (real := os.path.realpath(directory))
+    ]
 
 
 def crew_remotes(home: Path) -> set[str]:
@@ -105,7 +105,7 @@ def claude_capability(where: str, names: set[str], user: set[str], reach: dict[s
 def check_crew_servers(home: Path, environ: dict[str, str]) -> list[Line]:
     """No owner-only crew tool is allowlisted, and every crew server registration carries the installed revision."""
     banned = {"mcp__crew-ops", "mcp__crew-ops__*", *(f"mcp__crew-ops__{tool}" for tool in OWNER_ONLY)}
-    lines, registered = [], [read_object(home / ".cursor" / "mcp.json")]
+    lines, registered = [], [read_object(home / cursor.MCP)]
     for directory, config_file in claude_files(home, environ):
         permissions = read_object(directory / "settings.json").get("permissions")
         allowed = sorted(banned & names_in(permissions, "allow")) if isinstance(permissions, dict) else []
@@ -144,11 +144,11 @@ def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, enviro
             claude_capability(f"Claude Code {tilde(directory, home)}: {label} ({', '.join(sorted(names))})", names, user, reach)
             for label, names in capabilities
         ]
-    cursor = set().union(*(names_in(read_object(base / ".cursor" / "mcp.json"), "mcpServers") for base in (home, repo) if base))
-    sources = "~/.cursor/mcp.json" + (" or the repo's .cursor/mcp.json" if repo else "")
+    reachable = set().union(*(names_in(read_object(base / cursor.MCP), "mcpServers") for base in (home, repo) if base))
+    sources = f"~/{cursor.MCP}" + (f" or the repo's {cursor.MCP}" if repo else "")
     lines += [
-        Line("ok", "mcp", f"Cursor: {label} ({', '.join(sorted(cursor & names))})")
-        if cursor & names
+        Line("ok", "mcp", f"Cursor: {label} ({', '.join(sorted(reachable & names))})")
+        if reachable & names
         else Line("WARN", "mcp", f"Cursor: {label} missing: none of {', '.join(sorted(names))} in {sources}")
         for label, names in capabilities
     ]
@@ -216,9 +216,10 @@ def plugin_installs(directory: Path, names: set[str]) -> list[tuple[str, str | N
 
 def enabled_plugins(settings: dict, project: Path | None) -> dict:
     """`enabledPlugins` for one place: the config dir's settings, overridden for a project by its
-    `.claude/settings.json`, then its `.claude/settings.local.json`. A plugin absent from every one is enabled."""
+    project settings (`settings.json`, then `settings.local.json`, in its `claude_code.CONFIG` folder). A plugin absent
+    from every one is enabled."""
     local = ("settings.json", "settings.local.json")
-    layers = [settings] + ([read_object(project / ".claude" / name) for name in local] if project else [])
+    layers = [settings] + ([read_object(project / claude_code.CONFIG / name) for name in local] if project else [])
     merged: dict = {}
     for layer in layers:
         value = layer.get("enabledPlugins")

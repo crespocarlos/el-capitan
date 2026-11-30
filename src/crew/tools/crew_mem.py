@@ -81,7 +81,9 @@ def add_maintenance_parsers(commands) -> None:
     import_parser.add_argument("--dry-run", action="store_true")
     claude_parser = commands.add_parser("import-claude", help="draft Claude Code auto-memory entries into the inbox, one per entry")
     claude_parser.add_argument("--dry-run", action="store_true", help="print what would be drafted or archived")
-    claude_parser.add_argument("--config-dir", action="append", default=[], help="a Claude config dir (repeatable); default: ~/.claude and $CLAUDE_CONFIG_DIR")
+    claude_parser.add_argument(
+        "--config-dir", action="append", default=[], help="a Claude config dir (repeatable); default: ~/.claude, install's and $CLAUDE_CONFIG_DIR"
+    )
     claude_mode = claude_parser.add_mutually_exclusive_group()
     claude_mode.add_argument(
         "--archive",

@@ -88,9 +88,7 @@ command (a command costs always-on router budget). What the hardening work added
   (`assemble_inputs.py` decides, `assemble_build.py` slices and writes).
 - New prose for these stages lives in `references/` files linked in one line (`stage-rules.md`,
   `worker-dispatch.md`), so the main prompt files stay under `MAX_PROMPT_FILE_BYTES`.
-- `.github/workflows/validate.yml` runs `bash evals/test.sh -n auto` (pytest collects every
-  `evals/tools/test_*.py` and `evals/reviewer/test_*.py`, `pytest.ini`) on ubuntu and macOS, so a
-  new suite there runs in CI with no workflow change.
+- CI (`validate.yml`) runs `bash evals/test.sh -n auto` on ubuntu and macOS.
 
 ## Settings a repository declares in its AGENTS.md
 

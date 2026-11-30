@@ -107,22 +107,6 @@ def running_stage(r: TaskState, entries: list[Entry], locks: list[Lock], now: fl
     return None if state is Liveness.INTERRUPTED else Running(stage, state, at, given)
 
 
-def config_dirs(home: Path | None = None) -> list[Path]:
-    """`~/.claude`, `$CLAUDE_CONFIG_DIR` and the install manifest's `config_dirs`, each real directory once."""
-    home = Path.home() if home is None else home
-    named = os.environ.get("CLAUDE_CONFIG_DIR", "")
-    try:
-        manifest = json.loads((home / ".agent" / "install-manifest.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        manifest = {}
-    recorded = manifest.get("config_dirs", []) if isinstance(manifest, dict) else []
-    found: dict[str, Path] = {}
-    for directory in [home / ".claude", *([named] if named else []), *(i for i in recorded if isinstance(i, str))]:
-        path = Path(directory).expanduser()
-        found.setdefault(os.path.realpath(path), path)
-    return list(found.values())
-
-
 def real(path: str | Path) -> str:
     return os.path.realpath(os.path.expanduser(str(path)))
 
