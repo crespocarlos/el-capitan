@@ -404,4 +404,7 @@ echo "Done. Installed el-capitan for the harnesses listed above."
 echo "  Claude config dirs: ${CONFIG_DIRS[*]}"
 echo "  Journal:  ~/.agent/journal/ (monthly files, not tracked by git)"
 echo "~/.agent/tasks/ is ready for per-repo/branch task state."
+if command -v codex >/dev/null 2>&1; then
+  echo "  Codex: its hooks run only after you review them once in the Codex CLI's /hooks (open \`codex\` in a terminal)."
+fi
 COMPLETED=1

@@ -95,8 +95,8 @@ after.
 - **One maintainer.** One person builds the project and reviews it, mostly with the tool itself.
 - **Self-reported numbers.** The agent records the outcomes, and the probe-backed share is close
   to 0%.
-- **Harness coverage.** Claude Code and Cursor are the verified harnesses; Codex and the Cursor CLI
-  are partial. [The harness table](docs/hooks.md#harness-adapters) says what each one runs.
+- **Harness coverage.** Claude Code, Cursor and Codex are the verified harnesses; the Cursor CLI is
+  partial. [The harness table](docs/hooks.md#harness-adapters) says what each one runs.
 - **Ceremony on small changes.** Every change goes through a spec and a review; there is no light
   mode yet.
 

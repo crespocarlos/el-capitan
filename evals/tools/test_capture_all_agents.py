@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every crew agent's reply and usage is captured, in Cursor and in Claude Code.
+"""Every crew agent's reply and usage is captured, in Cursor, in Claude Code and in Codex (its rollout file).
 
 Each payload goes through `crew-hook.py`, as the harness sends it: `capture-reply.sh` reads Cursor's normalised
 `subagentStop` (a transcript of `role` lines, `subagent_id`, `subagent_type`, the counts but no tokens) as it reads
@@ -480,6 +480,72 @@ def test_a_malformed_transcript_is_skipped_and_logged(tmp: Path, body: str) -> N
     assert (done.returncode, done.stdout) == (0, "{}\n"), done
     assert f"malformed transcript {path}: no message line; skipped" in state(home, "capture-reply.log")
     assert progress(task) == ""
+
+
+def codex_rollout(path: Path, values: dict[str, str], drop: tuple[str, ...] = (), forked: bool = True) -> Path:
+    """The recorded Codex rollout fixture (a forked subagent: its dispatch only in the history it inherits, its own task
+    encrypted; with `forked` false nothing is inherited) with `{name}` filled from `values`, without the lines whose
+    payload type or role is in `drop`."""
+    text = (ROOT / "evals" / "fixtures" / "harness" / "codex" / "rollout-subagent.jsonl").read_text(encoding="utf-8")
+    text = text if forked else text.replace('"subagent_history_start_ordinal": 6', '"subagent_history_start_ordinal": 0')
+    for name, value in values.items():
+        text = text.replace("{" + name + "}", json.dumps(value)[1:-1])
+    lines = [line for line in text.splitlines() if not {json.loads(line)["payload"].get(key) for key in ("type", "role")} & set(drop)]
+    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+    return path
+
+
+FINAL_ANSWER = persona("the final message the turn streamed")
+CODEX_DROPS = {"the last assistant message": ("task_complete",), "no assistant message": ("assistant", "task_complete")}
+CODEX_SAVED = {"the last assistant message": FINAL_ANSWER, "no assistant message": None, "a marker mismatch": None}
+
+
+@pytest.mark.parametrize("case", ["task_complete's last_agent_message", "the last assistant message", "an answered dispatch of its role after it",
+                                  "two pending dispatches of its role", "no assistant message", "a marker mismatch", "not forked", "a builder"])
+def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
+    """Codex's SubagentStop names the subagent's rollout: the reply is the newest `task_complete`'s `last_agent_message`,
+    else the last assistant message, saved with provenance. A fork's dispatch is in the history it inherited, a marker
+    filling a whole JSON string value: the newest review directory's dispatch of its role still waiting on a reply
+    (another persona's marker after it and an answered dispatch are not taken); a builder's is its last task line. A
+    subagent that is no fork has its marker in its own first user message. With no assistant message the dispatch stays
+    pending (`.unanswered`); a marker whose nonce is not `.expect`'s saves nothing."""
+    home, task = world(tmp)
+    directory, other = task / "review" / "1", task / "review" / "2"
+    line = marker(directory, "adversarial", home)
+    line = line.rsplit(" ", 1)[0] + " " + "a" * 32 if case == "a marker mismatch" else line
+    same_role = case in ("an answered dispatch of its role after it", "two pending dispatches of its role")
+    later = marker(other, "adversarial", home) if same_role else marker(directory, "architecture", home)
+    os.utime(directory, (time.time() - 100, time.time() - 100))  # the other review directory is the newer one
+    if case == "an answered dispatch of its role after it":
+        (other / "adversarial.out.md").write_text("answered\n", encoding="utf-8")
+        (other / "adversarial.provenance.json").write_text(json.dumps({"nonce": later.split()[-1]}), encoding="utf-8")
+    # the dispatch tool's output as Codex records it, a JSON document: the marker alone in one string value
+    dispatch = json.dumps({"message": line, "prompts": f"## next\n\n{later}\nReview.\n"})
+    agent, user, reply = "reviewer-adversarial", "Review the pull request.", PERSONA_REPLY
+    if case == "not forked":
+        dispatch, user = json.dumps({"message": "nothing dispatched here"}), f"{line}\ncrew-task: {task}\n\nReview."
+    if case == "a builder":
+        agent, reply = "crew-builder", REPORT
+        dispatch = json.dumps({"message": f"crew-task: {tmp / 'another-task'}", "prompts": f"crew-task: {task}\n\nImplement T1."})
+    values = {"agent_type": agent, "agent_path": "a1", "dispatch": dispatch, "user": user, "reply": reply, "assistant": FINAL_ANSWER}
+    rollout = codex_rollout(tmp / "rollout.jsonl", values, CODEX_DROPS.get(case, ()), forked=case != "not forked")
+    done = hook(home, {"hook_event_name": "SubagentStop", "session_id": "s", "agent_id": "c1", "agent_type": agent,
+                       "agent_transcript_path": str(rollout)}, "codex")
+    assert done.returncode == 0, done
+    if case == "a builder":
+        assert (task / "REPORT.md").read_text(encoding="utf-8") == REPORT, state(home, "capture-reply.log")
+        return
+    target = other if case == "two pending dispatches of its role" else directory
+    saved, nonce = CODEX_SAVED.get(case, PERSONA_REPLY), (later if target == other else line).split()[-1]
+    out = target / "adversarial.out.md"
+    assert out.exists() == bool(saved) and not (directory / "architecture.out.md").exists(), state(home, "capture-reply.log")
+    assert target == other or not (other / "adversarial.out.md").exists() or (other / "adversarial.out.md").read_text(encoding="utf-8") == "answered\n"
+    if saved:
+        record = json.loads((target / "adversarial.provenance.json").read_text(encoding="utf-8"))
+        assert out.read_text(encoding="utf-8") == saved and (record["harness"], record["nonce"]) == ("codex", nonce), record
+        assert "capture-reply: saved" in done.stdout, done
+    else:
+        assert (directory / "adversarial.unanswered").exists() == (case != "a marker mismatch"), state(home, "capture-reply.log")
 
 
 def test_the_claude_format_copy_in_cursor_never_processes(tmp: Path) -> None:

@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-from crew.harness import adapters, codex, cursor, mcp_roles
+from crew.harness import adapters, claude_code, codex, cursor, mcp_roles
 from crew.harness.hooks_retirement import retired
 from crew.lib.files import REAL, Writes, atomic_write
 
@@ -374,7 +374,7 @@ def main(argv: list[str]) -> int:
                 print(adapters.adapter(harness).render(Path(checkout), Path(home))[path][1], end="")
                 return 0
             case ["servers", file, home, *flag] if flag in ([], ["--remove"]):  # <dir>/.claude.json
-                servers = json.loads(adapters.crew_servers(Path(home)))
+                servers = json.loads(adapters.crew_servers(Path(home), claude_code.ID))
                 set_servers(Path(file), servers, remove=flag == ["--remove"], fs=fs)
                 return 0
             case ["refresh", home] if not fs.dry:

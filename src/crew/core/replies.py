@@ -1,21 +1,21 @@
 """A subagent's reply: the dispatch marker tying it to the directory that expects it, the transcript holding it, and
 its record, the last fenced `crew-reply` block of JSON, validated against its kind (prose around it is for people).
 
-`write_expect` stores a nonce in `<name>.expect` and returns the marker line a dispatch prompt opens with (`MARKER`
-parses it back); `resolve` finds a stopped subagent's transcript among the hook event's `transcripts`, then by a nonce
-scan of its `transcript_dirs`. Each kind is a typed record below, and `parse` is generated from it.
+`write_expect` stores a nonce (and the dispatching harness) in `<name>.expect` and returns the marker line a dispatch
+prompt opens with (`lib.cli.MARKER` parses it back); `resolve` finds a stopped subagent's transcript among the hook
+event's `transcripts`, then by a nonce scan of its `transcript_dirs`. Each kind is a typed record, `parse` built from it.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import json
-import re
 import secrets
 import time
 import types
 import typing
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -27,9 +27,10 @@ from crew.lib.markdown import fences
 
 Score = Literal[1, 2, 3, 4, 5]
 BLOCK_INFO = "crew-reply"
-MARKER = re.compile(r"^crew-review-out: (.+) (\S+) ([0-9a-f]{32})[ \t]*$", re.M)
 WAIT = 3.0  # seconds `resolve` polls a candidate transcript that has no user line yet
 STEP = 0.2
+# The harness this call dispatches in: the tool layer sets it from its process environment (`lib.cli.HARNESS_ENV`).
+DISPATCHER: ContextVar[str] = ContextVar("dispatcher", default="")
 
 
 @dataclass
@@ -283,14 +284,22 @@ def problem(text: str, agent: str) -> str:
     return ""
 
 
-def write_expect(directory: Path, name: str) -> str:
-    """Write a fresh nonce to `<directory>/<name>.expect` and return the marker line for the dispatch prompt; the
-    subagent-stop hook saves a reply only when the nonce in its marker equals that one."""
+def write_expect(directory: Path, name: str, harness: str | None = None) -> str:
+    """Write a fresh nonce to `<directory>/<name>.expect`, then the dispatching `harness` when one is known (by default
+    `DISPATCHER`, which the tool layer sets), and return the marker line for the dispatch prompt; the subagent-stop hook
+    saves a reply only when the nonce in its marker equals that one."""
     if not directory.is_dir():
         raise ValueError(f"no such review directory: {directory}")
-    nonce = secrets.token_hex(16)
-    atomic_write(directory / f"{name}.expect", nonce + "\n")
+    nonce, harness = secrets.token_hex(16), DISPATCHER.get() if harness is None else harness
+    atomic_write(directory / f"{name}.expect", nonce + "\n" + (harness + "\n" if harness else ""))
     return f"crew-review-out: {directory.resolve()} {name} {nonce}"
+
+
+def expected(directory: Path, name: str) -> tuple[str, str]:
+    """The nonce `<directory>/<name>.expect` holds and the harness that dispatched it, each "" when absent."""
+    path = directory / f"{name}.expect"
+    words = path.read_text(encoding="utf-8").split() if path.is_file() else []
+    return (words[0] if words else "", words[1] if len(words) > 1 else "")
 
 
 def first_user_line(path: Path) -> str | None:
