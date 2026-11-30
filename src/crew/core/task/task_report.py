@@ -25,17 +25,18 @@ from crew.core.task.task_lock import Lock, read_locks, worktree_paths
 from crew.core.task.task_progress import Entry, append_pr, blocked_reason, count_text, read_entries, task_usage_totals
 from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, recorded_worktree, set_status, tampered
 from crew.core.task.task_status import STATUS, StatusError, token
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.git import GitError, current_branch
 from crew.lib.next_steps import load_table, resolve, state_steps
 from crew.lib.output import json_envelope, print_lines, rows_limit
 
-OPEN_ORDER = ["IMPLEMENTING", "APPROVED", "DRAFTING", "ON-HOLD"]
+OPEN_ORDER: list[str] = [TaskStatus.IMPLEMENTING, TaskStatus.APPROVED, TaskStatus.DRAFTING, TaskStatus.ON_HOLD]
 CLOSED_OUTSIDE = "closed outside crew-task"  # the note of a `task_state.closed_outside` DONE task
 
 
 def held_from(r: TaskState) -> str:
     """The state an ON-HOLD task was in (`was APPROVED` in its status), or ""."""
-    was = re.search(r"was ([A-Za-z-]+)", r.status) if head(r) == "ON-HOLD" else None
+    was = re.search(r"was ([A-Za-z-]+)", r.status) if head(r) == TaskStatus.ON_HOLD else None
     return was.group(1) if was else ""
 
 
@@ -54,8 +55,8 @@ def ordered_rows(rows: list[TaskState], show_done: bool) -> list[TaskState]:
     def rank(r: TaskState) -> int:
         return OPEN_ORDER.index(head(r)) if head(r) in OPEN_ORDER else len(OPEN_ORDER)
 
-    open_rows = sorted([r for r in rows if head(r) != "DONE"], key=lambda r: (rank(r), r.activity))
-    done_rows = sorted([r for r in rows if head(r) == "DONE"], key=lambda r: r.activity)
+    open_rows = sorted([r for r in rows if head(r) != TaskStatus.DONE], key=lambda r: (rank(r), r.activity))
+    done_rows = sorted([r for r in rows if head(r) == TaskStatus.DONE], key=lambda r: r.activity)
     return open_rows + (done_rows if show_done else [])
 
 
@@ -71,7 +72,7 @@ def number_cell(url: str) -> str:
 
 def pr_cell(r: TaskState) -> str:
     """`#n` for one PR, `N PRs` for several, `-` for none."""
-    return number_cell(r.prs[-1] if r.prs else "") if len(r.prs) < 2 else f"{len(r.prs)} PRs"
+    return number_cell(r.prs[-1] if r.prs else "") if len(r.prs) < 2 else f"{len(r.prs)} PRs"  # noqa: PLR2004 - one PR or several
 
 
 def progress_cell(r: TaskState) -> str:
@@ -168,7 +169,7 @@ def table_lines(rows: list[TaskState], show_done: bool, markdown: bool, limit: i
         rendered.append(
             f"stale: {len(folded)} IMPLEMENTING with no activity for {STALE_DAYS}+ days (`--status implementing` lists them; `crew-task.py reconcile` reports them)"
         )
-    open_count = sum(1 for r in rows if head(r) != "DONE")
+    open_count = sum(1 for r in rows if head(r) != TaskStatus.DONE)
     done_count = len(rows) - open_count
     rendered.append("")
     rendered.append(f"{len(rows)} tasks: {open_count} open, {done_count} done" + ("" if show_done or not done_count else " (--all lists them)"))
@@ -219,17 +220,17 @@ def print_listing(rows: list[TaskState], args, root: Path, landed=None, scope: s
     if getattr(args, "json", False):
         locks, now = read_locks(worktree_paths(tree for r in rows if (tree := recorded_worktree(r)))), time.time()
         entries = {r.task: read_entries(r.task) for r in rows}
-        running = [r.task for r in rows if head(r) != "DONE"]
+        running = [r.task for r in rows if head(r) != TaskStatus.DONE]
         live = running_agents(running, config_dirs(), {agent: at for task in running for agent, at in ended_at(entries[task]).items()}, now)
         records = [json_row(r, entries[r.task], locks, now, bool(live.get(r.task))) for r in rows]
         if args.all:
-            kept = [(record, r) for record, r in list(zip(records, rows))[: args.limit] if head(r) == "DONE"]
+            kept = [(record, r) for record, r in list(zip(records, rows))[: args.limit] if head(r) == TaskStatus.DONE]
             for (record, _), found in zip(kept, landed_rows([r.task for _, r in kept], root=root)):
                 record.update(found)
         print(json.dumps(json_envelope(records, args.limit, args.max_chars, what="tasks"), indent=2))
         return
     states = [state.upper() for state in getattr(args, "status", None) or []]
-    show_done = args.all or "DONE" in states
+    show_done = args.all or TaskStatus.DONE in states
     folded = [] if states else [r for r in rows if stale(r)]
     data = snapshot(rows, show_done, landed or (lambda done: landed_lines(done, root=root)), args.limit)
     print_lines(
@@ -288,7 +289,7 @@ def next_step(r: TaskState) -> dict[str, str]:
         state = ""
     if not state:
         return {"slug": name(r), "status": "", "next": ""}
-    key = implementing_step(r) if state == "IMPLEMENTING" else state_steps().get(state, "")
+    key = implementing_step(r) if state == TaskStatus.IMPLEMENTING else state_steps().get(state, "")
     step = resolve(load_table(), key) if key and not tampered(r) else {}
     return {"slug": name(r), "status": state_label(r), "next": f"`{step['command']}`" if step.get("command") else step.get("human", "")}
 

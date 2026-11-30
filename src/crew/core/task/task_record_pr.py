@@ -19,6 +19,7 @@ from crew.core.task.task_progress import GITHUB_PR_URL, append_pr
 from crew.core.task.task_prs import Reader, gh_read, parsed
 from crew.core.task.task_state import TaskState, head, load, recorded_worktree, spec_branch
 from crew.core.task.task_worktrees import worktrees
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.clock import utc_stamp
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
@@ -29,7 +30,7 @@ PR_CREATE = re.compile(r"(?:^|[\s;&|(])gh\s+(?:\S+\s+)*?pr\s+create\b")  # the s
 PR_URL = re.compile(GITHUB_PR_URL.pattern + r"(?![\d#/])")  # a whole PR URL: never the PR of a comment or a file link
 VIEW_FIELDS = "headRefName,headRepositoryOwner,headRepository,title"
 VIEW_TIMEOUT = 8.0
-CLOSED = ("DONE", "ABANDONED")
+CLOSED = (TaskStatus.DONE, TaskStatus.ABANDONED)
 MARK_DONE = "~/.agent/bin/crew-tool.py task-transition --move done --task-dir {dir} --pr-url {url}"
 DEFAULT_NAMES = ("main", "master")  # the hook has no checkout of the task to read its default branch from
 
@@ -169,7 +170,7 @@ def place(found: Pull, tasks_dir: Path, here: Path | None = None) -> list[str]:
         for r in held:
             lines += (
                 close(r, found.url, found.branch, here)
-                if head(r) == "IMPLEMENTING"
+                if head(r) == TaskStatus.IMPLEMENTING
                 else [f"record-pr: {r.slug} ({head(r) or 'no status'}): already has {found.url}"]
             )
         return lines
@@ -179,7 +180,7 @@ def place(found: Pull, tasks_dir: Path, here: Path | None = None) -> list[str]:
         return candidates(f"{len(chosen)} tasks match {found.repos[0]} {found.branch}", chosen, found.url)
     if chosen:
         r = chosen[0]
-        if head(r) == "IMPLEMENTING":
+        if head(r) == TaskStatus.IMPLEMENTING:
             return close(r, found.url, found.branch, here)
         done = "recorded PR" if append_pr(r.task, found.url) else "already has"
         return [f"record-pr: {r.slug} ({head(r) or 'no status'}): {done} {found.url}"]
@@ -187,7 +188,7 @@ def place(found: Pull, tasks_dir: Path, here: Path | None = None) -> list[str]:
     if drafted:
         names = ", ".join(r.slug for r in drafted)
         return candidates(f"{found.branch} is the spec branch of {names}", drafted, found.url)
-    specced = [r for r in scoped if head(r) == "IMPLEMENTING" and spec_branch(r.text) == found.branch and unmoved(r)]
+    specced = [r for r in scoped if head(r) == TaskStatus.IMPLEMENTING and spec_branch(r.text) == found.branch and unmoved(r)]
     if len(specced) > 1:
         return candidates(f"{len(specced)} tasks name {found.branch} in their spec", specced, found.url)
     if specced:

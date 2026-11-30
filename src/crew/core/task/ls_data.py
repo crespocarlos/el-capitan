@@ -24,6 +24,7 @@ from crew.core.task.task_gc import Places, load_config, parse_scope
 from crew.core.task.task_lock import blocked_lines
 from crew.core.task.task_progress import GITHUB_PR_URL, pr_urls, read_entries
 from crew.core.task.task_state import TaskState, head, load, name
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.files import read_json_object
 from crew.lib.gh_reads import add_read_parser, read_argv
 from crew.lib.git import GitError, gh, is_ancestor, output, remote_url, slug_from_url, toplevel
@@ -327,22 +328,21 @@ def select(rows: list[TaskState], repos: set[str] | None, states: list[str] | No
 
 def stale(r: TaskState) -> bool:
     """IMPLEMENTING with no PROGRESS activity for `STALE_DAYS`: `crew ls` folds these into one line."""
-    return head(r) == "IMPLEMENTING" and r.activity >= STALE_DAYS
+    return head(r) == TaskStatus.IMPLEMENTING and r.activity >= STALE_DAYS
 
 
 def shown_done(rows: list[TaskState], limit: int | None) -> list[TaskState]:
     """The DONE rows the table will show: open rows come first and count against `--limit`, done ones by age."""
-    done = sorted((r for r in rows if head(r) == "DONE"), key=lambda r: r.age)
-    return done if limit is None else done[: max(0, limit - sum(1 for r in rows if head(r) != "DONE"))]
+    done = sorted((r for r in rows if head(r) == TaskStatus.DONE), key=lambda r: r.age)
+    return done if limit is None else done[: max(0, limit - sum(1 for r in rows if head(r) != TaskStatus.DONE))]
 
 
 def snapshot(rows: list[TaskState], show_done: bool, landed: LandedReader, limit: int | None = None) -> Snapshot:
-    """The BLOCKED and `landed` lines for already-loaded rows; `landed` reads GitHub, so only when asked.
-
-    `limit` (`--limit`) is applied first: only the DONE rows the table shows are read.
-    """
+    """The BLOCKED and `landed` lines for already-loaded rows; `landed` reads GitHub, so only when asked, and only for
+    the DONE rows the table shows after `limit` (`--limit`)."""
     done = [(name(r), r.task) for r in shown_done(rows, limit)]
-    return Snapshot(rows=rows, blocked=blocked_lines([(name(r), r.task) for r in rows if head(r) != "DONE"]), landed=landed(done) if show_done and done else [])
+    blocked = blocked_lines([(name(r), r.task) for r in rows if head(r) != TaskStatus.DONE])
+    return Snapshot(rows=rows, blocked=blocked, landed=landed(done) if show_done and done else [])
 
 
 def gather(tasks_dir: Path, show_done: bool, landed: LandedReader, limit: int | None = None) -> Snapshot:

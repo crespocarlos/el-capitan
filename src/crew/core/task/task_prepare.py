@@ -23,6 +23,7 @@ from crew.core.task.task_progress import append_metric
 from crew.core.task.task_state import LABEL, head, spec_branch, unresolved
 from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.errors import StepFailed
 from crew.lib.git import SLOW_TIMEOUT, GitError, base_ref, fetch_remote, output, run_git
 from crew.lib.markdown import Section, render_joined, sections
@@ -288,7 +289,7 @@ def task_steps(plan: list[Batch]) -> list[Step]:
 def spec_gate(task_dir: Path) -> tuple[str, str]:
     """`(spec text, title)`; StepFailed unless the spec is APPROVED or IMPLEMENTING."""
     state = load_task(task_dir)
-    if head(state) not in ("APPROVED", "IMPLEMENTING") or (head(state) == "APPROVED" and unresolved(state.text)):
+    if head(state) not in (TaskStatus.APPROVED, TaskStatus.IMPLEMENTING) or (head(state) == TaskStatus.APPROVED and unresolved(state.text)):
         raise StepFailed("spec", f"status is {head(state) or 'unset'}; expected APPROVED or IMPLEMENTING, with no [NEEDS CLARIFICATION] left", 1)
     title = state.text.splitlines()[0].lstrip("#").strip() if state.text else ""
     return state.text, title

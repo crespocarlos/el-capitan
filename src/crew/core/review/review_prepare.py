@@ -80,14 +80,14 @@ def self_diff(root: Path, base: str) -> tuple[str, list[str]]:
 
 
 def read_diff(mode: str, root: Path | None, args: Request) -> tuple[str, list[str]]:
-    if mode == "pr":
+    if mode == Mode.PR:
         result = gh("pr", "diff", str(args.pr), "--repo", args.repo, cwd=None)
         if result.returncode:
             raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
         return result.stdout, []
     if root is None:
         raise ValueError("not in a git checkout; pass --root <checkout>")
-    return self_diff(root, args.base) if mode == "self" else (output(root, ["diff", "--cached"]), [])
+    return self_diff(root, args.base) if mode == Mode.SELF else (output(root, ["diff", "--cached"]), [])
 
 
 def diff_step(chosen: Path, mode: str, root: Path | None, args: Request, parts: list[str]) -> dict:
@@ -117,7 +117,7 @@ def guidance_root(mode: str, root: Path | None, repo: str) -> tuple[Path | None,
     """The checkout guidance is read from; in PR mode only a checkout of the PR's own repository."""
     if root is None:
         return None, "no local checkout: the packages carry no guidance"
-    if mode == "pr":
+    if mode == Mode.PR:
         try:
             same = repo_slug(root).split("/")[1].lower() == repo.split("/")[-1].lower()
         except GitError:
@@ -147,18 +147,18 @@ def context_step(chosen: Path, mode: str, root: Path | None, paths: list[str], a
 
 def mode_block(mode: str, root: Path | None, args: Request, head: str) -> str:
     start = f"the merge base with {args.base}" if args.base else "the fork point"
-    source = {
-        "self": f"Self review of {root}: {start} against the working tree, untracked files included.",
-        "changes": f"Changes review of {root}: the staged diff.",
-        "pr": f"PR review of #{args.pr} in {args.repo} at head {head[:7]}, read only at that SHA.",
-    }[mode]
-    return mode_text(f"{source}\n\n")
+    sources: dict[str, str] = {
+        Mode.SELF: f"Self review of {root}: {start} against the working tree, untracked files included.",
+        Mode.CHANGES: f"Changes review of {root}: the staged diff.",
+        Mode.PR: f"PR review of #{args.pr} in {args.repo} at head {head[:7]}, read only at that SHA.",
+    }
+    return mode_text(f"{sources[mode]}\n\n")
 
 
 def skeleton(mode: str, root: Path | None, parsed: dict, extra: dict) -> RunConfig:
     """`assemble.json` as prepared: the facts; `review_dispatch` adds the lenses, their questions and a spine size gate."""
     config = RunConfig(mode=extra["mode"], mode_kind=mode, size_gate=size_gate(parsed))
-    if mode == "pr":
+    if mode == Mode.PR:
         return config
     config.repo = str(root)
     config.prompt_files = [e["path"] for e in parsed["files"] if is_prompt_path(e["path"]) and (Path(str(root)) / e["path"]).is_file()]
@@ -197,7 +197,7 @@ def layer_step(chosen: Path, parsed: dict) -> str:
 
 def run_steps(args: Request, root: Path | None) -> Prepared:
     mode = args.mode
-    pr = mode == "pr"
+    pr = mode == Mode.PR
     if pr and not (args.pr and "/" in args.repo):
         raise StepFailed("arguments", "PR mode needs --pr N and --repo OWNER/REPO")
     task_dir = None if pr else (args.task_dir or None)
@@ -219,7 +219,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
             if moved != found["sha"]:
                 raise StepFailed(step, f"the PR moved from {found['sha'][:7]} to {moved[:7]} during prepare; rerun")
         paths = [e["path"] for e in parsed["files"]] or list(args.paths)
-        if mode in ("self", "changes"):
+        if mode in (Mode.SELF, Mode.CHANGES):
             step = "prior-review"
             extra["prior"] = prior_step(chosen, root, paths, parts)
         if pr:
@@ -258,7 +258,7 @@ def head_listing(chosen: Path) -> list[str]:
 def source_step(chosen: Path, mode: str, args: Request) -> tuple[str, str]:
     """Write the reviewed spec or idea to `SOURCE_FILE`; the mode line, and what the questions are written from (the
     spec's headings, or the idea text)."""
-    if mode == "idea":
+    if mode == Mode.IDEA:
         if not args.idea.strip():
             raise StepFailed("arguments", "idea mode needs idea=<the idea text>")
         text, mode_line = args.idea.strip() + "\n", "Idea review: the idea under review is below."
@@ -268,7 +268,7 @@ def source_step(chosen: Path, mode: str, args: Request) -> tuple[str, str]:
             raise StepFailed("arguments", "spec mode needs spec=<the spec's path>, or a task_dir holding SPEC.md")
         text, mode_line = path.read_text(encoding="utf-8"), f"Spec review of {path}: the whole spec is below."
     (chosen / SOURCE_FILE).write_text(text, encoding="utf-8")
-    return mode_line, text.strip() if mode == "idea" else "\n".join(headings(text))
+    return mode_line, text.strip() if mode == Mode.IDEA else "\n".join(headings(text))
 
 
 def hunk_records(parsed: dict) -> tuple[list[dict], bool]:
@@ -335,11 +335,11 @@ def review_prepare(
         idea: idea mode: the idea text under review
     """
     chosen = mode_arg(mode)
-    if chosen not in CODE_MODES | {"spec", "idea"}:
+    if chosen not in Mode:
         raise StepFailed("arguments", f"unknown mode {mode!r}")
-    top = None if chosen == "pr" else checkout_root(root)  # the one refusal without a checkout
+    top = None if chosen == Mode.PR else checkout_root(root)  # the one refusal without a checkout
     args = Request(chosen, task_dir, base, top, pr, repo, paths or [], query, contract, compat, spec, idea)
     prepared = run_steps(args, top)
     target = top.name if top else f"{repo}#{pr}"
-    append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == "pr" else task_dir)
+    append_run(str(Path(prepared.review_dir).resolve()), "start", kind="review", mode=args.mode, target=target, task="" if args.mode == Mode.PR else task_dir)
     return prepared

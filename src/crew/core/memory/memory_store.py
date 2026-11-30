@@ -38,6 +38,7 @@ from crew.lib.git import run_git as _run_git
 
 SCHEMA_VERSION = 1
 UNAVAILABLE_HINT = "set CREW_MEMORY_DIR to a writable store, or run install.sh"
+DUPLICATE_OVERLAP = 0.6  # the body-token Jaccard overlap at which two units of one scope and type are duplicates
 
 
 @contextmanager
@@ -287,6 +288,6 @@ def duplicate_candidates(conn, unit: dict) -> list[str]:
         title_match = normalized(candidate["title"]) == normalized(unit["title"])
         existing = set(tokens(candidate["body"]))
         overlap = len(wanted & existing) / len(wanted | existing) if wanted or existing else 0
-        if title_match or overlap >= 0.6:
+        if title_match or overlap >= DUPLICATE_OVERLAP:
             matches.append(candidate["id"])
     return matches

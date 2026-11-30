@@ -23,6 +23,7 @@ USAGE = {"input": "input_tokens", "output": "output_tokens", "cache_read": "cach
 STATS = ("duration_ms", "tool_calls", "messages")
 # A stop's `usage`, recorded as `<name>=<n>` on the `cursor_stop` line.
 STOP_FIELDS = ("input", "output", "cache_read", "cache_write")
+CONVERSATION_FIELDS = 3  # a `conversations_file` line: `<stamp> <session> <task dir>`
 NO_TASK = "no task for this workspace; nothing recorded"  # the common case: usage.sh does not log it
 
 
@@ -149,8 +150,8 @@ def bound_task(conversation: str) -> Path | None:
         lines = conversations_file().read_text(encoding="utf-8").splitlines()
     except OSError:
         return None
-    found = [line.split(" ", 2) for line in lines]
-    return next((Path(parts[2]) for parts in found if len(parts) == 3 and parts[1] == conversation), None)
+    found = [line.split(" ", CONVERSATION_FIELDS - 1) for line in lines]
+    return next((Path(parts[2]) for parts in found if len(parts) == CONVERSATION_FIELDS and parts[1] == conversation), None)
 
 
 def bind_task(conversation: str, task: Path) -> None:

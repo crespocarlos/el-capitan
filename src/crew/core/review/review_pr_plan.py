@@ -15,7 +15,7 @@ from typing import Literal
 
 from crew.core.review.review_models import Finding, to_finding
 from crew.core.review.review_render import label_with_score
-from crew.core.review.review_vocabulary import ABSENT
+from crew.core.review.review_vocabulary import ABSENT, Label, Mode
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write, read_json_object
 from crew.lib.git import gh
@@ -105,7 +105,7 @@ def pr_thread(
     return ThreadAction(action, command, True, result.stdout.strip(), [thread_id])
 
 
-COMMENTED_LABELS = frozenset({"blocking", "attention", "needs more info", "nit"})  # every emitted label, nits too
+COMMENTED_LABELS = frozenset({Label.BLOCKING, Label.ATTENTION, Label.NEEDS_MORE_INFO, Label.NIT})  # every emitted label, nits too
 COMMENTS_HEADING = "# Review comments"
 COMMENTS_INTRO = (
     "One body per anchor, in the order of `report.md`. Paste each under its own line; nothing "
@@ -143,7 +143,7 @@ def suggestion_block(finding: Finding) -> str:
 
 def missing_comments(findings: list[Finding], mode: str) -> list[str]:
     """Titles of a PR review's emitted findings that still need a comment body, in report order."""
-    if mode != "pr":
+    if mode != Mode.PR:
         return []
     return [f.title for f in findings if f.is_emitted() and f.label in COMMENTED_LABELS and not comment_body(f)]
 
@@ -169,7 +169,7 @@ def render(findings: list[Finding], head: str = "") -> str:
 
 def write_for_mode(review_dir: Path, findings: list[Finding], mode: str, head: str = "") -> Path | None:
     """Write `comments.md` for a PR review, a clean one included; None when an emitted finding has no body."""
-    if mode != "pr":
+    if mode != Mode.PR:
         return None
     pending = missing_comments(findings, mode)
     if pending:
@@ -216,7 +216,7 @@ def review_comments(review_dir: Path, bodies: dict[str, str] | None = None, head
     if bodies:
         atomic_write(path, json.dumps(payload, indent=2) + "\n")
     findings = [to_finding(item, index) for index, item in enumerate(payload["findings"], 1)]
-    pending = missing_comments(findings, "pr")
+    pending = missing_comments(findings, Mode.PR)
     if pending:
         raise ToolError("refused", "no comment drafted for: " + "; ".join(pending), "comments", "pass each one's body in bodies, by fingerprint")
     return Commented(str(write(path.parent, findings, head)), sum(1 for f in findings if f.is_emitted() and comment_body(f)))

@@ -8,8 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.task.task_gates import CLOSABLE
+from crew.core.task.task_progress import BLOCKED
 from crew.core.task.task_report import number_cell
 from crew.core.task.task_state import TaskState, head, recorded_state
+from crew.core.task.vocabulary import TaskStatus
 
 CREW_TASK = (sys.executable, "-m", "crew.scripts.crew_task")  # what ~/.agent/bin/crew-task.py runs
 
@@ -46,29 +48,30 @@ def moves(state: str, task: Path, prs: list[str], branch: str = "") -> list[Move
     for a state the CLI does not close, come back unavailable with the reason. The CLI still checks every gate."""
     t = str(task)
     found = []
-    if state == "DRAFTING":
-        found.append(Move("a", "Approve", state, "APPROVED", ("mark-approved", t)))
-    elif state == "APPROVED":
+    if state == TaskStatus.DRAFTING:
+        found.append(Move("a", "Approve", state, TaskStatus.APPROVED, ("mark-approved", t)))
+    elif state == TaskStatus.APPROVED:
         why = "" if branch else "SPEC.md names no `## Branch:`; run crew-task.py mark-implementing <TASK_DIR> from its checkout"
-        found.append(Move("i", f"Start on {branch}" if branch else "Start", state, "IMPLEMENTING", ("mark-implementing", t, "--branch", branch), why=why))
-    elif state == "IMPLEMENTING":
+        start = ("mark-implementing", t, "--branch", branch)
+        found.append(Move("i", f"Start on {branch}" if branch else "Start", state, TaskStatus.IMPLEMENTING, start, why=why))
+    elif state == TaskStatus.IMPLEMENTING:
         pr = prs[-1] if prs else ""
         found.append(
             Move(
                 "d",
                 f"Mark done with PR {number_cell(pr)}" if pr else "Mark done with its PR",
                 state,
-                "DONE",
+                TaskStatus.DONE,
                 ("mark-done", t, "--pr-url", pr),
                 why="" if pr else "no PR recorded",
             )
         )
-    if state == "DONE":
+    if state == TaskStatus.DONE:
         return found
-    found.append(Move("b", "Block, with a reason", state, "BLOCKED", ("blocked", t), ask="reason"))
-    note = (prs[-1] if prs else SHIPPED_NOTE) if state == "IMPLEMENTING" else STALE_NOTE
+    found.append(Move("b", "Block, with a reason", state, BLOCKED, ("blocked", t), ask="reason"))
+    note = (prs[-1] if prs else SHIPPED_NOTE) if state == TaskStatus.IMPLEMENTING else STALE_NOTE
     why = "" if state in CLOSABLE else f"crew-task.py does not close {state or 'an unset status'}"
-    found.append(Move("c", "Close as done (--force), with a note", state, "DONE", ("mark-done", t, "--force", "--pr-url"), "note", note, why))
+    found.append(Move("c", "Close as done (--force), with a note", state, TaskStatus.DONE, ("mark-done", t, "--force", "--pr-url"), "note", note, why))
     return found
 
 

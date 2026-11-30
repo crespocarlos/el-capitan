@@ -3,6 +3,7 @@ functions run (worker tree, credentials), driven both directly and through the C
 move."""
 from __future__ import annotations
 
+import ast
 import inspect
 import json
 import os
@@ -10,11 +11,13 @@ import subprocess
 import sys
 import time
 import typing
+from enum import StrEnum
 from pathlib import Path
 
 import pytest
 from cli_runner import run as cli
 
+from crew.core.review.review_vocabulary import Label, Mode
 from crew.lib.errors import Code, ToolError
 from crew.tools.crew_tool import READ, VERBS, function
 
@@ -73,6 +76,45 @@ def test_error_paths(verb: str, tmp: Path) -> None:
     assert refused.returncode in (1, 2, 3) and envelope["v"] == 1 and envelope["ok"] is False, refused
     assert set(envelope["error"]) == {"code", "step", "message", "hint"} and envelope["error"]["message"], envelope
     assert envelope["error"]["code"] in typing.get_args(Code), envelope
+
+
+@pytest.mark.parametrize(("verb", "flag", "closed"), [("review-record-outcome", "--label", Label), ("review-prepare", "--mode", Mode)])
+def test_a_closed_set_parameter_offers_its_choices(verb: str, flag: str, closed: type[StrEnum], tmp: Path) -> None:
+    """A StrEnum parameter is a CLI choice: `--help` lists its values and a bad value names them."""
+    assert all(value in tool(tmp, verb, "--help").stdout for value in closed), verb
+    bad = tool(tmp, verb, flag, "bogus")
+    assert bad.returncode == 2 and all(repr(str(value)) in bad.stderr for value in closed), bad.stderr
+
+
+def enum_get_args(sources: list[str]) -> list[str]:
+    """Each `get_args(X)` or `get_args(module.X)` whose `X` is an Enum class defined in `sources`: it answers `()`, so
+    the set reads empty. A parameter's runtime type is not static: `described` is pinned by its signature test instead."""
+    trees = [ast.parse(source) for source in sources]
+    enums = {node.name for tree in trees for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
+             and any(getattr(base, "id", getattr(base, "attr", "")).endswith("Enum") for base in node.bases)}
+    return [ast.unparse(node) for tree in trees for node in ast.walk(tree) if isinstance(node, ast.Call)
+            and getattr(node.func, "id", getattr(node.func, "attr", "")) == "get_args"
+            and node.args and getattr(node.args[0], "id", getattr(node.args[0], "attr", "")) in enums]
+
+
+def test_no_get_args_reads_an_enum() -> None:
+    seeded = ("from enum import StrEnum\nfrom typing import get_args\n\nclass Size(StrEnum):\n    S = 's'\n\n"
+              "SIZES = set(get_args(Size))\nALSO = get_args(sizes.Size)\n")
+    assert sorted(enum_get_args([seeded])) == ["get_args(Size)", "get_args(sizes.Size)"]
+    tree = ROOT / "src" / "crew"
+    assert enum_get_args([path.read_text(encoding="utf-8") for path in tree.rglob("*.py")]) == []
+
+
+def test_an_enum_parameter_signs_its_members() -> None:
+    """Adding a member to a closed-set parameter changes the verb's signature, so a stale MCP server is refused."""
+    from crew.tools.crew_tool import signature
+
+    def verb_over(*values: str) -> typing.Callable[..., object]:
+        def verb(size: str) -> None: ...
+        verb.__annotations__ = {"size": StrEnum("Size", {value.upper(): value for value in values}), "return": None}
+        return verb
+
+    assert signature(verb_over("s")) != signature(verb_over("s", "m"))
 
 
 def test_only_print_based_commands_answer_in_captured_lines() -> None:

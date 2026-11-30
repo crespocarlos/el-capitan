@@ -19,6 +19,7 @@ from pathlib import Path
 
 from crew.core.task.task_progress import GITHUB_PR_URL
 from crew.core.task.task_state import TaskState, head
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.files import atomic_write
 from crew.lib.git import gh
 
@@ -102,7 +103,7 @@ def due(rows: list[TaskState], cache: dict, now: float) -> list[TaskState]:
     return [
         r
         for r in rows
-        if head(r) == "IMPLEMENTING" and r.repo and isinstance(r.meta.get("branch"), str) and r.meta["branch"] and not r.prs and now - stamp(r) >= TTL
+        if head(r) == TaskStatus.IMPLEMENTING and r.repo and isinstance(r.meta.get("branch"), str) and r.meta["branch"] and not r.prs and now - stamp(r) >= TTL
     ]
 
 
@@ -134,13 +135,13 @@ def branch_prs(
     facts: dict[str, Future] = {}
     asked: list[str] = []
     for repo in sorted({r.repo for r in wanted}):  # queued first, so a task job never waits behind its own repo
-        hit = cache["repos"].get(repo)
-        if isinstance(hit, list) and len(hit) == 3 and isinstance(hit[0], (int, float)) and moment - hit[0] < TTL:
-            facts[repo] = Future()
-            facts[repo].set_result((str(hit[1]), str(hit[2])))
-        else:
-            facts[repo] = pool.submit(lambda name: repo_facts(read, name, timeout()), repo)  # timeout() at run time
-            asked.append(repo)
+        match cache["repos"].get(repo):
+            case [int() | float() as stamp, first, second] if moment - stamp < TTL:
+                facts[repo] = Future()
+                facts[repo].set_result((str(first), str(second)))
+            case _:
+                facts[repo] = pool.submit(lambda name: repo_facts(read, name, timeout()), repo)  # timeout() at run time
+                asked.append(repo)
 
     def lookup(r: TaskState) -> list[str] | None:
         known, branch = facts[r.repo].result(), r.meta["branch"]

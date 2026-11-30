@@ -16,44 +16,52 @@ import re
 import sys
 import types
 import typing
+from enum import Enum, StrEnum
 from pathlib import Path
 
 from crew.lib.errors import ToolError
 from crew.tools.envelope import Parser, failed, ok, text
 
-Access = typing.Literal["read", "ops"]  # the MCP split (`crew-mcp.py`): a read-only agent is granted `crew`, never `crew-ops`
+
+class Access(StrEnum):
+    """The MCP split (`crew-mcp.py`): a read-only agent is granted `crew`, never `crew-ops`."""
+
+    READ = "read"
+    OPS = "ops"
+
+
 VERBS: dict[str, tuple[str, Access]] = {
-    "task-context": ("crew.core.task.api:task_context", "read"),
-    "task-list": ("crew.core.task.api:task_list", "read"),
-    "repo-facts": ("crew.core.task.api:repo_facts", "read"),
-    "guidance": ("crew.core.task.api:guidance", "read"),
-    "pr-read": ("crew.core.review.review_pr_reads:pr_read", "read"),
-    "mem-recall": ("crew.core.memory.memory_search:mem_recall", "read"),
-    "task-stats": ("crew.core.task.ls_report:task_stats", "read"),
-    "review-outcomes": ("crew.core.review.review_report:review_outcomes", "read"),
-    "review-prepare": ("crew.core.review.review_prepare:review_prepare", "ops"),
-    "task-transition": ("crew.core.task.api:task_transition", "ops"),
-    "task-log": ("crew.core.task.api:task_log", "ops"),
-    "task-prepare": ("crew.core.task.api:task_prepare", "ops"),
-    "task-lock": ("crew.core.task.api:task_lock", "ops"),
-    "task-ship": ("crew.core.task.api:task_ship", "ops"),
-    "task-verify": ("crew.core.task.task_verify:task_verify", "ops"),
-    "task-report": ("crew.core.task.task_builder_report:task_report", "ops"),
-    "task-worktree": ("crew.core.task.task_worktree_cli:task_worktree", "ops"),
-    "spec-agents": ("crew.core.task.task_prepare_spec:spec_agents", "ops"),
-    "review-dispatch": ("crew.core.review.review_flow:review_dispatch", "ops"),
-    "review-finish": ("crew.core.review.review_flow:review_finish", "ops"),
-    "review-record-outcome": ("crew.core.review.review_report:review_record_outcome", "ops"),
-    "review-comments": ("crew.core.review.review_pr_plan:review_comments", "ops"),
-    "pr-thread": ("crew.core.review.review_pr_plan:pr_thread", "ops"),
-    "mem-write": ("crew.core.memory.memory_add:mem_write", "ops"),
-    "mem-journal": ("crew.core.memory.memory_journal:mem_journal", "ops"),
-    "mem-inbox": ("crew.core.memory.memory_inbox:mem_inbox", "ops"),
-    "mem-cite": ("crew.core.memory.memory_add:mem_cite", "ops"),
-    "mem-consolidate": ("crew.core.memory.memory_maintenance:mem_consolidate", "ops"),
+    "task-context": ("crew.core.task.api:task_context", Access.READ),
+    "task-list": ("crew.core.task.api:task_list", Access.READ),
+    "repo-facts": ("crew.core.task.api:repo_facts", Access.READ),
+    "guidance": ("crew.core.task.api:guidance", Access.READ),
+    "pr-read": ("crew.core.review.review_pr_reads:pr_read", Access.READ),
+    "mem-recall": ("crew.core.memory.memory_search:mem_recall", Access.READ),
+    "task-stats": ("crew.core.task.ls_report:task_stats", Access.READ),
+    "review-outcomes": ("crew.core.review.review_report:review_outcomes", Access.READ),
+    "review-prepare": ("crew.core.review.review_prepare:review_prepare", Access.OPS),
+    "task-transition": ("crew.core.task.api:task_transition", Access.OPS),
+    "task-log": ("crew.core.task.api:task_log", Access.OPS),
+    "task-prepare": ("crew.core.task.api:task_prepare", Access.OPS),
+    "task-lock": ("crew.core.task.api:task_lock", Access.OPS),
+    "task-ship": ("crew.core.task.api:task_ship", Access.OPS),
+    "task-verify": ("crew.core.task.task_verify:task_verify", Access.OPS),
+    "task-report": ("crew.core.task.task_builder_report:task_report", Access.OPS),
+    "task-worktree": ("crew.core.task.task_worktree_cli:task_worktree", Access.OPS),
+    "spec-agents": ("crew.core.task.task_prepare_spec:spec_agents", Access.OPS),
+    "review-dispatch": ("crew.core.review.review_flow:review_dispatch", Access.OPS),
+    "review-finish": ("crew.core.review.review_flow:review_finish", Access.OPS),
+    "review-record-outcome": ("crew.core.review.review_report:review_record_outcome", Access.OPS),
+    "review-comments": ("crew.core.review.review_pr_plan:review_comments", Access.OPS),
+    "pr-thread": ("crew.core.review.review_pr_plan:pr_thread", Access.OPS),
+    "mem-write": ("crew.core.memory.memory_add:mem_write", Access.OPS),
+    "mem-journal": ("crew.core.memory.memory_journal:mem_journal", Access.OPS),
+    "mem-inbox": ("crew.core.memory.memory_inbox:mem_inbox", Access.OPS),
+    "mem-cite": ("crew.core.memory.memory_add:mem_cite", Access.OPS),
+    "mem-consolidate": ("crew.core.memory.memory_maintenance:mem_consolidate", Access.OPS),
 }
-READ = tuple(verb for verb, (_, access) in VERBS.items() if access == "read")
-OPS = tuple(verb for verb, (_, access) in VERBS.items() if access == "ops")
+READ = tuple(verb for verb, (_, access) in VERBS.items() if access == Access.READ)
+OPS = tuple(verb for verb, (_, access) in VERBS.items() if access == Access.OPS)
 ARG = re.compile(r"^\s+(\w+): (.+)$", re.M)
 REQUIRED = object()  # a parameter with no default: a required option
 CALL = "--call"  # the MCP server's child: one JSON request on stdin, one envelope on stdout
@@ -85,6 +93,8 @@ def add_arguments(parser: Parser, verb: typing.Callable[..., object]) -> None:
         options: dict = {"help": helps.get(name)}
         if typing.get_origin(kind) is typing.Literal:
             options["choices"] = [choice for choice in typing.get_args(kind) if choice]
+        elif isinstance(kind, type) and issubclass(kind, StrEnum):  # a closed set: its values, so a bad one names them
+            options["choices"] = [member.value for member in kind]
         elif kind is bool:
             options["action"] = "store_true"
         elif typing.get_origin(kind) is list:
@@ -118,7 +128,9 @@ def field_text(value: object) -> str:
 
 
 def described(kind: object) -> str:
-    """A type's text with each TypedDict's fields spelled out, recursively."""
+    """A type's text with each TypedDict's fields and each Enum's member values spelled out, recursively."""
+    if isinstance(kind, type) and issubclass(kind, Enum):
+        return f"{kind.__name__}{[member.value for member in kind]}"
     if typing.is_typeddict(kind):
         return f"{getattr(kind, '__name__', '')}{{{', '.join(f'{name}: {described(part)}' for name, part in typing.get_type_hints(kind).items())}}}"
     parts = typing.get_args(kind)

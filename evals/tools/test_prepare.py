@@ -14,7 +14,6 @@ import sys
 import tempfile
 from functools import partial
 from pathlib import Path
-from typing import get_args
 
 import pytest
 from cli_runner import run as cli
@@ -175,7 +174,7 @@ def test_prepare_carries_each_hunks_text_within_its_caps() -> None:
 
 
 def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_or_adversarial_attention_finding(tmp: Path) -> None:
-    assert set(DISPOSITION) == set(get_args(Label))
+    assert set(DISPOSITION) == set(Label)
     labels = ["blocking"] * (MAX_FINDINGS + 2) + ["attention"]
     found = [{**finding(f"t{n}", 4, "correctness"), "label": label, "disposition": "patch", "uncapped": label == "blocking"} for n, label in enumerate(labels)]
     cap(found)

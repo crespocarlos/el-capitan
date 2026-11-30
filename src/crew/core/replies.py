@@ -12,9 +12,10 @@ import json
 import types
 import typing
 from dataclasses import dataclass, field
-from typing import Literal, get_args
+from enum import StrEnum
+from typing import Literal
 
-from crew.core.review.review_vocabulary import AssessmentWord, Kind, Label, Lens, ProbeOutcome
+from crew.core.review.review_vocabulary import EXPLORER, AssessmentWord, Kind, Label, Lens, ProbeOutcome
 from crew.lib.markdown import fences
 
 Score = Literal[1, 2, 3, 4, 5]
@@ -177,8 +178,8 @@ class ResolvePlan:
 
 
 KINDS: dict[str, type] = {
-    **dict.fromkeys(get_args(Lens), Review),
-    **dict.fromkeys(("explorer", "specwriter-explorer"), Exploration),
+    **dict.fromkeys(Lens, Review),
+    **dict.fromkeys((EXPLORER, "specwriter-explorer"), Exploration),
     **dict.fromkeys(("specwriter-scope", "specwriter-adversarial"), Critique),
     "layers": LayerMap,
     "probe": Probe,
@@ -227,6 +228,8 @@ def build(kind: object, value: object, where: str) -> object:
     origin, args = typing.get_origin(kind), typing.get_args(kind)
     if isinstance(kind, type) and dataclasses.is_dataclass(kind):
         return record(kind, value, where)
+    if isinstance(kind, type) and issubclass(kind, StrEnum):  # a closed set, checked as a Literal's
+        origin, args = Literal, tuple(member.value for member in kind)
     if origin is Literal:
         if value not in args or isinstance(value, bool):
             raise ReplyError("invalid", f"{where} is {value!r}, not one of {', '.join(map(repr, args))}")

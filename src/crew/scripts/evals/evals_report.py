@@ -20,6 +20,7 @@ from crew.scripts.evals.evals_query import spans
 from crew.scripts.evals.evals_rows import EvalRow, to_row
 
 COST_NAMES = {"Input Tokens", "Output Tokens", "Tool Calls", "Latency", "reported_input_tokens", "reported_output_tokens"}
+WHOLE_FROM = 10  # a mean at least this large prints without decimals
 
 
 def common_prefix(values: list[str]) -> str:
@@ -55,7 +56,7 @@ def fmt(values: list[float], name: str) -> str:
     if not values:
         return "-"
     mean = statistics.mean(values)
-    text = f"{mean:,.0f}" if abs(mean) >= 10 else f"{mean:.2f}".rstrip("0").rstrip(".")
+    text = f"{mean:,.0f}" if abs(mean) >= WHOLE_FROM else f"{mean:.2f}".rstrip("0").rstrip(".")
     return f"{text or '0'}({len(values)})"
 
 

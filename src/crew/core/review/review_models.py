@@ -13,6 +13,7 @@ from dataclasses import dataclass, field, fields
 from crew.core.review.review_vocabulary import (
     ABSENT,
     ACTED_CONFIDENCE,
+    ACTED_LABELS,
     DISPOSITIONS,
     EMITTED,
     KINDS,
@@ -23,8 +24,6 @@ from crew.core.review.review_vocabulary import (
     confidence_value,
     normalized_title,
 )
-
-ACTED_LABELS = {"blocking", "attention"}
 
 
 def probe_value(finding: dict, index: int) -> object:

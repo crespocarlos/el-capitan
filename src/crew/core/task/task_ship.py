@@ -26,6 +26,7 @@ from crew.core.task.task_prs import branch_urls, gh_read
 from crew.core.task.task_ship_checks import index_refusals, leaks, untracked, untracked_refusals
 from crew.core.task.task_state import TaskState, head, load, name, recorded_worktree, tampered
 from crew.core.task.task_status import named_review_dir, review_file, reviewed_at, spec_field, typed_test_commands
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.errors import ToolError
 from crew.lib.git import (
     SLOW_TIMEOUT,
@@ -52,7 +53,6 @@ STEPS = ("stage", "commit", "merge", "test", "push", "pr", "done")
 COMMAND_LIMIT = 600.0  # seconds for one `## Tests` command
 TOTAL_LIMIT = 1200.0  # seconds for all of them
 ATTRIBUTION = "Co-Authored-By: Claude <noreply@anthropic.com>"
-
 PUSH_TIMEOUT = 120
 PR_TIMEOUT = 60.0
 
@@ -264,7 +264,7 @@ def done(ship: Ship) -> str:
 
 
 def done_holds(ship: Ship, _: str) -> bool:
-    return ship.task is not None and head(load(ship.task.task)) == "DONE"
+    return ship.task is not None and head(load(ship.task.task)) == TaskStatus.DONE
 
 
 STEP_RUNS: dict[str, Callable[[Ship], str]] = {"stage": stage, "commit": commit, "merge": merge, "test": test, "push": push, "pr": open_pr, "done": done}
@@ -284,9 +284,9 @@ def recorded_steps(task: Path, branch: str) -> dict[str, str]:
     never stand for the next phase's on a new branch."""
     found = {}
     for entry in read_entries(task):
-        words = entry.body.strip().split(" ", 2)
-        if entry.kind == "SHIP" and len(words) >= 2 and words[0] == branch:
-            found[words[1]] = words[2].strip() if len(words) == 3 else ""
+        match entry.body.strip().split(" ", 2):
+            case [on, step, *value] if entry.kind == "SHIP" and on == branch:
+                found[step] = "".join(value).strip()
     return found
 
 
@@ -302,7 +302,7 @@ def refusal(task: TaskState, tree: Path, phase: bool) -> str:
         commit = reviewed_at(review_file(task.task))
         problems = [problem for problem in [ancestry_problem(commit, tree) if commit else None] if problem]
         return f"{name(task)}: {problems[0]}" if problems else ""
-    problems = done_problems(task, tree) if head(task) != "DONE" else []
+    problems = done_problems(task, tree) if head(task) != TaskStatus.DONE else []
     return f"{name(task)}: mark-done would refuse it: {'; '.join(problems)}" if problems else ""
 
 
@@ -317,7 +317,7 @@ def checkout(task_dir: Path | None, root: Path | None) -> tuple[TaskState | None
     task = load(task_dir)
     if tampered(task):
         return f"{name(task)}: {tampered(task)} (crew-task.py restore-status {task.task} [--accept <note>] clears it)"
-    if head(task) not in ("IMPLEMENTING", "DONE"):
+    if head(task) not in (TaskStatus.IMPLEMENTING, TaskStatus.DONE):
         return f"{name(task)} is {head(task) or 'unset'}, not IMPLEMENTING"
     branch, tree = task.meta.get("branch") or "", recorded_worktree(task)
     if tree is None:
@@ -354,7 +354,7 @@ def prepare(
             return found
         task, tree = found
         worker_tree(tree, task.task.name if task is not None else "")
-        if phase and (task is None or head(task) != "IMPLEMENTING"):
+        if phase and (task is None or head(task) != TaskStatus.IMPLEMENTING):
             return "--phase needs an IMPLEMENTING task" + (f"; {name(task)} is {head(task)}" if task else "")
         branch = current_branch(tree)
         if branch == base:

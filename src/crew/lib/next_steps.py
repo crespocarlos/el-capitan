@@ -49,9 +49,10 @@ def validated_rules(path: Path, rules: object) -> dict:
     if not isinstance(rules, dict) or not rules:
         raise ValueError(f"{path.name} needs a non-empty `rules` object")
     for key, rule in rules.items():
-        if len(key.split(".")) != 3:
-            raise ValueError(f"{key}: a rule key is <workflow>.<stage>.<outcome>")
-        workflow, stage, outcome = key.split(".")
+        try:
+            workflow, stage, outcome = key.split(".")
+        except ValueError:
+            raise ValueError(f"{key}: a rule key is <workflow>.<stage>.<outcome>") from None
         if workflow not in WORKFLOWS:
             raise ValueError(f"{key}: workflow must be one of {', '.join(WORKFLOWS)}")
         if not stage or not outcome:

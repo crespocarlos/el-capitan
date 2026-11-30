@@ -26,6 +26,7 @@ from crew.core.task.task_progress import (
     sum_usage,
     usage_text,
 )
+from crew.lib.clock import MINUTE
 
 
 def cursor_session_usage(entries: list[Entry], start: datetime | None = None) -> dict | None:
@@ -91,7 +92,7 @@ def kind_text(name: tuple[str, str], data: Mapping[str, object]) -> str:
         parts.append(f"{number(data['tool_calls'])} tool calls")
     seconds = float(str(data["seconds"]))
     if seconds:
-        parts.append(f"{round(seconds / 60)}m" if seconds >= 60 else f"{round(seconds)}s")
+        parts.append(f"{round(seconds / MINUTE)}m" if seconds >= MINUTE else f"{round(seconds)}s")
     return ", ".join(parts)
 
 

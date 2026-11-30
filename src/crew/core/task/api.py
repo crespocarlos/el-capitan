@@ -1,5 +1,4 @@
-"""The task verbs as typed functions: context, list, repository facts, guidance, a move, a log entry, a stage's setup,
-the worker lock and ship.
+"""The task verbs as typed functions: context, list, repository facts, guidance, a move, a log entry, a stage's setup, the worker lock and ship.
 
 Each takes typed parameters with defaults, returns a dataclass and raises `ToolError` with an enumerated code;
 `crew-tool.py` builds its command line from these signatures, and an MCP server can register them unchanged.
@@ -150,6 +149,7 @@ def task_list(root: str, repo: str = "", status: list[str] | None = None, all: b
     from crew.core.task.ls_data import load_rows, repo_filter, select
     from crew.core.task.task_gc import ConfigError
     from crew.core.task.task_state import head
+    from crew.core.task.vocabulary import TaskStatus
 
     tasks_dir = Path.home() / ".agent" / "tasks"
     if not tasks_dir.is_dir():  # "no tasks" must not be read from a store that is not there
@@ -159,7 +159,7 @@ def task_list(root: str, repo: str = "", status: list[str] | None = None, all: b
         rows = select(load_rows(tasks_dir), repos, status)
     except ConfigError as error:
         raise ToolError("config", str(error), "scope", "fix ls.repo in ~/.agent/config.json or pass --repo", 2) from error
-    rows = sorted((row for row in rows if all or status or head(row) != "DONE"), key=lambda row: row.activity)
+    rows = sorted((row for row in rows if all or status or head(row) != TaskStatus.DONE), key=lambda row: row.activity)
     return collection([TaskItem(row.uuid, row.status, row.slug, row.repo, row.activity, f"{row.done}/{row.done + row.open}") for row in rows], limit)
 
 
