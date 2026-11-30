@@ -27,16 +27,18 @@ Its final message is the plan: show it unchanged. A reply without the plan table
 question:
 
 **"Apply the plan? (1) apply the edits, push, and reply to every thread / (2) apply the edits only /
-(3) choose: name the edit and thread numbers. Add `+ journal` to store the journal draft."**
+(3) choose: name the edit and thread numbers / (4) defer: post nothing. Add `+ journal` to store the
+journal draft."**
 
-Option 1 is the only blanket authorization of the push. Option 2 applies and verifies the edits, posts
+Option 4 changes and posts nothing. Option 1 is the only blanket authorization of the push. Option 2
+applies and verifies the edits, posts
 nothing, and the handoff names the commit, push and replies as still owed. Under option 3 the chosen
 edits are pushed before any chosen reply posts, and a chosen thread tied to an unchosen edit gets no
 reply: there is no change to describe. Without `+ journal` the draft is not stored.
 
 Progress steps: one per approved plan row, keyed by its `thread_id` and titled by its `file:line`. A
 resolve's `completed` closes it; a thread left open (`Ask`, `Decide`, a reply only) closes when its
-reply posts. Under option 2 the steps stay pending, named in the handoff; an option-3 thread whose
+reply posts. Under options 2 and 4 the steps stay pending, named in the handoff; an option-3 thread whose
 edit was not chosen owes no reply and is removed.
 
 ## Step 3: Act on the answer
@@ -48,4 +50,5 @@ only. Every reply follows the `voice` skill. An `Ask` or `Decide` thread gets th
 reply alone and stays open, never resolved. An unsettled thread's named probe runs here, with the
 user's approval, as the `crew-probing` skill says.
 
-> Next: run `crew review` to check the pushed fixes.
+A run whose push succeeded ends with the trailer ``> Next: run `crew review` to check the pushed
+fixes.``; any other run ends with no trailer.

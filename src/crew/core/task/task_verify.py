@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from crew.core.task.spec_meta import lenient_meta, runnable
 from crew.core.task.task_verify_env import (
     EXIT_NOT_VERIFIED,
     cache_get,
@@ -37,7 +38,7 @@ from crew.core.task.task_verify_env import (
     write_failed,
     write_result,
 )
-from crew.core.task.task_verify_sources import resolve
+from crew.core.task.task_verify_sources import resolve, slug, unique
 from crew.lib.cli import EXIT_INVALID, ToolError, ran
 from crew.lib.files import atomic_write, utc_iso
 from crew.lib.git import GitError, base_ref, toplevel
@@ -47,6 +48,7 @@ Verdict = Literal["pass", "failed", "not_verified", "running", "error"]
 VERDICTS: dict[int, Verdict] = {0: "pass", 1: "failed", 2: "not_verified", 3: "not_verified", 4: "running"}  # by exit code
 NO_PID_GRACE = 30  # seconds a payload may go without a recorded pid before --wait calls the run failed
 EXIT_STILL_RUNNING = 4
+NO_GATES = "verify: NOT VERIFIED: no gates declared (CI workflow, AGENTS.md gates block, .agent/gates.json, the spec's tests). This is not a pass."
 
 
 @dataclass
@@ -101,9 +103,24 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def task_of(args: argparse.Namespace) -> Path | None:
+    return args.task_dir or (Path(os.environ["CREW_TASK_DIR"]) if os.environ.get("CREW_TASK_DIR") else None)
+
+
 def out_path(args: argparse.Namespace) -> Path | None:
-    directory = args.task_dir or (Path(os.environ["CREW_TASK_DIR"]) if os.environ.get("CREW_TASK_DIR") else None)
+    directory = task_of(args)
     return args.out or (directory / "gates.json" if directory else None)
+
+
+def spec_gates(task_dir: Path | None) -> list[dict]:
+    """The task's SPEC.md `tests` commands as gates named by layer (`unit`, `unit-2`), or none without a readable spec."""
+    try:
+        meta = lenient_meta((task_dir / "SPEC.md").read_text(encoding="utf-8")) if task_dir else None
+    except OSError:
+        return []
+    layers = meta.tests.items() if meta else []
+    named = [(layer, command) for layer, commands in layers for command in commands if runnable(command)]
+    return unique([{"name": slug(layer), "job": "", "command": command, "cwd": "", "env": {}} for layer, command in named])
 
 
 def run_command(gate: dict, root: Path, env: dict, timeout: int, log: Path) -> tuple[int, float]:
@@ -133,7 +150,7 @@ def declaration(args: argparse.Namespace) -> tuple[Path, str, dict] | None:
     except GitError as error:
         print(f"verify: {error}", file=sys.stderr)
         return None
-    declared = resolve(root, None if base == "HEAD~1" else base)
+    declared = resolve(root, None if base == "HEAD~1" else base, spec_gates(task_of(args)))
     wanted = {n for n in args.only.split(",") if n}
     declared["gates"] = [g for g in declared["gates"] if not wanted or g["name"] in wanted]
     print("\n".join([*declared["notes"], f"source: {declared['source']}", *note_lines(declared)]))
@@ -166,7 +183,7 @@ def unverified(args: argparse.Namespace, root: Path, base: str, declared: dict, 
     node, _ = node_env(declared["pin"])
     for item in declared["prose_checks"]:
         print(f"repo-declared check, run this: {item['command']}  [from {item['from']}]")
-    print("verify: NOT VERIFIED: no gates declared (CI workflow, AGENTS.md gates block, .agent/gates.json). This is not a pass.")
+    print(NO_GATES)
     code = EXIT_INVALID if args.strict or not declared["prose_checks"] else EXIT_NOT_VERIFIED
     write_result(out, {**new_payload(base, declared, node, tree_key(root), "done"), "verdict_exit": code})
     return code
@@ -286,7 +303,7 @@ def answer(result: dict, path: Path) -> int | None:
     if result.get("verified", True):
         return 0 if all(g["exit"] == 0 for g in result["gates"]) else 1
     if not result["gates"]:
-        print("verify: NOT VERIFIED: no gates declared (CI workflow, AGENTS.md gates block, .agent/gates.json). This is not a pass.")
+        print(NO_GATES)
     return int(result.get("verdict_exit", 3))
 
 

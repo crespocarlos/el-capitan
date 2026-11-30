@@ -1,10 +1,10 @@
 """The case tables `test_harness_parity.py` runs through `crew-hook.py`, in every adapter's payload shape.
 
 A shell case is `(command, cwd, by)`: `cwd` names a fixture tree from `test_hook_cases.fixture()`, and
-`by` is the guard that must deny (deny table) or `None` (allow table). `{name}` in a command is
-replaced by that fixture tree's path. A file case is `(fields, cwd, by)` sent to the `Write|Edit`
-hooks; `{home}`, `{tmp}`, `{tasks}` and `{review}` are filled in as well. `PAYLOADS` are raw
-envelopes for the cases a command cannot express.
+`by` is the guard that must deny (deny table) or `None` (allow table). A file case is `(fields, cwd, by)` sent to the
+`Write|Edit` hooks, a read case `(fields, agent, cwd, by)` to the `Read|Grep|Glob` hook. In any case `{name}` is
+filled with the path of every fixture tree (`{clean}`, `{source}`, `{staged}`, ...) and of `{home}`, `{tmp}`,
+`{tasks}` and `{review}`. `PAYLOADS` are raw envelopes for the cases a command cannot express.
 """
 from __future__ import annotations
 
@@ -375,6 +375,7 @@ MESSAGES = {
     "worker-tree": (("ask the user before removing the lock", " min old)"), ("T-1", "lock remove")),
     "owner-only": (("Owner only", "own terminal"), ()),
     "crew-scripts": (("use the crew_* tool",), ("manual",)),
+    "pr-review-reads": (("/head/", "needs more info"), ()),
 }
 
 # The SPEC.md on disk in the fixture's `DDD-status` task.
@@ -382,6 +383,9 @@ STATUS_SPEC = "---\ntype: feature\nstatus: DRAFTING\n---\n\n# Spec: Status guard
 SPEC = "{tasks}/DDD-status/SPEC.md"
 TICK = {"old_string": "- [ ] T1: a", "new_string": "- [x] T1: a"}
 APPROVE = {"old_string": "DRAFTING", "new_string": "APPROVED"}
+# The SPEC.md on disk in the fixture's `EEE-tests` task: past DRAFTING, with the `tests:` commands verify may run.
+TESTS_SPEC = STATUS_SPEC.replace("status: DRAFTING\n", "status: IMPLEMENTING\ntests:\n  unit: '[command]'\n").replace("Status guard", "Tests guard")
+TESTS = "{tasks}/EEE-tests/SPEC.md"
 
 # `(fields, cwd, by)` sent to the `Write|Edit` hook: a spec titled for one task is never written over another task's
 # spec past DRAFTING, while a DRAFTING spec's own title may change.
@@ -444,6 +448,29 @@ FILES = [
     # Evidence files are the TAMPERED check's: an edit passes.
     ({"file_path": "{tasks}/DDD-status/PROGRESS.md", "content": "x\n"}, "clean", None),
     ({"file_path": "{tasks}/DDD-status/review/1/adversarial.in.md", "content": "brief"}, "clean", None),
+    # A spec's `tests:` commands are fixed past DRAFTING (they become verify gates); the rest of it stays editable.
+    ({"file_path": TESTS, "old_string": "unit: '[command]'", "new_string": "unit: 'true'"}, "clean", "spec-tests"),
+    ({"file_path": TESTS, "content": TESTS_SPEC.replace("tests:\n  unit: '[command]'\n", "")}, "clean", "spec-tests"),
+    ({"file_path": TESTS, **TICK}, "clean", None),
+    ({"file_path": SPEC, "old_string": "status: DRAFTING\n", "new_string": "status: DRAFTING\ntests:\n  unit: 'true'\n"}, "clean", None),
+]
+
+# `(fields, agent, cwd, by)` sent to the `Read|Grep|Glob` hook as the subagent `agent` (none: the main session). The
+# fixture's ledger holds an open PR review of the `clean` checkout, its review directory `{review}`; an ended one of
+# `source`; one of `staged` a later self review's start superseded; and one of `addable` started 7 hours ago, past
+# `OPEN_HOURS`: a reviewer persona reads the package and `head/`, never the open review's checkout.
+READS = [
+    ({"tool_name": "Grep", "pattern": "add\\(", "path": "{clean}"}, "reviewer-adversarial", "clean", "pr-review-reads"),
+    ({"tool_name": "Grep", "pattern": "add\\("}, "reviewer-code-quality", "clean", "pr-review-reads"),
+    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-adversarial", "nogit", "pr-review-reads"),
+    ({"tool_name": "Glob", "pattern": "{clean}/**/*.txt"}, "reviewer-architecture", "nogit", "pr-review-reads"),
+    ({"tool_name": "Read", "file_path": "{review}/head/files/base.txt"}, "reviewer-adversarial", "clean", None),
+    ({"tool_name": "Grep", "pattern": "x", "path": "{review}/head"}, "reviewer-adversarial", "clean", None),
+    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "", "clean", None),
+    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-probe", "clean", None),
+    ({"tool_name": "Grep", "pattern": "x", "path": "{source}"}, "reviewer-adversarial", "source", None),
+    ({"tool_name": "Read", "file_path": "{staged}/base.txt"}, "reviewer-adversarial", "staged", None),
+    ({"tool_name": "Read", "file_path": "{addable}/base.txt"}, "reviewer-adversarial", "addable", None),
 ]
 
 # Raw envelopes `(label, claude payload, cursor payload)` with no usable command.

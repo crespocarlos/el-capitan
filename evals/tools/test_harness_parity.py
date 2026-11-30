@@ -32,7 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, SAYS, SECRET, SILENT, STATUS_SPEC
+from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, READS, SAYS, SECRET, SILENT, STATUS_SPEC, TESTS_SPEC
 from task_fixture import record_status, spec_doc
 
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install
@@ -40,7 +40,7 @@ from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harnes
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"
 FIXTURES = ROOT / "evals" / "fixtures" / "harness"
-FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh"]
+FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh", HOOKS / "pr-review-reads.sh"]
 GUARDS = [HOOKS / "guard" / "shell.sh"]
 # The rules a harness with a deny capability holds with its own deny and ask rules (docs/hooks.md).
 DEMOTED = {"local-pr-ref", "pr-repo"}
@@ -157,6 +157,9 @@ def fixture(home: Path) -> dict[str, Path]:
     (tasks / "DDD-status").mkdir()
     (tasks / "DDD-status" / ".task-id").write_text(json.dumps({"slug": "status-guard"}), encoding="utf-8")
     (tasks / "DDD-status" / "SPEC.md").write_text(STATUS_SPEC, encoding="utf-8")
+    (tasks / "EEE-tests").mkdir()
+    (tasks / "EEE-tests" / ".task-id").write_text(json.dumps({"slug": "tests-guard"}), encoding="utf-8")
+    (tasks / "EEE-tests" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
     (home / "linked-task").symlink_to(tasks / "DDD-status")
     (home / ".agent" / "hooks").symlink_to(HOOKS)
     return trees
@@ -276,6 +279,20 @@ def file_rows(places: dict[str, Path]) -> list[dict]:
     return rows
 
 
+def read_rows(places: dict[str, Path]) -> list[dict]:
+    """Each read row in each harness's `pre_read` shape, as the row's subagent."""
+    rows = []
+    for fields, agent, tree, by in READS:
+        filled = {key: expand(value, places) for key, value in fields.items()}
+        tool = filled.pop("tool_name")
+        for harness in [h for h in adapters.IDS if adapters.manifest(h)["events"]["pre_read"].get("native")]:
+            native, payload = fixture_for(harness, "pre_read")
+            payload = {**fill(payload, {"fields": filled, "cwd": str(places[tree]), "session": "s", "agent_type": agent}), "tool_name": tool}
+            rows.append({"label": f"read {fields} as {agent or 'the session'}", "harness": harness, "native": native, "cwd": places[tree], "env": {},
+                         "payload": payload, "by": by})
+    return rows
+
+
 def cases(places: dict[str, Path]) -> list[dict]:
     """One row per table entry and harness: what to send, where, and what must come back."""
     every = shell_harnesses()
@@ -287,7 +304,7 @@ def cases(places: dict[str, Path]) -> list[dict]:
     for label, *payloads in PAYLOADS:
         rows += [{"label": f"allow payload {label}", "harness": "cursor" if payload["hook_event_name"][:1].islower() else "claude-code",
                   "native": payload["hook_event_name"], "payload": payload, "cwd": places["nogit"], "by": None, "env": {}} for payload in payloads]
-    return rows + file_rows(places)
+    return rows + file_rows(places) + read_rows(places)
 
 
 def path_without(home: Path, *tools: str) -> str:
@@ -363,6 +380,23 @@ def jobs_for(rows: list[dict], home: Path) -> list[list[tuple]]:
     return list(groups.values())
 
 
+def pr_reviews(home: Path, places: dict[str, Path]) -> None:
+    """The runs ledger `READS` judges against: an open PR review of `clean` (its directory `review`, with a head file) and
+    an ended one of `source`."""
+    (places["review"] / "head" / "files").mkdir(parents=True)
+    (places["review"] / "head" / "files" / "base.txt").write_text("base\n", encoding="utf-8")
+    now, old = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age)) for age in (0, 7 * 3600))
+    pr = {"event": "start", "kind": "review", "mode": "pr"}
+    lines = [{"at": now, "id": str(places["review"]), **pr, "checkout": str(places["clean"])},
+             {"at": now, "id": "ended", **pr, "checkout": str(places["source"])},
+             {"at": now, "id": "ended", "event": "end", "outcome": "PASS"},
+             {"at": now, "id": "died", **pr, "checkout": str(places["staged"])},  # superseded by the self review below
+             {"at": now, "id": "self", "event": "start", "kind": "review", "mode": "self", "target": str(places["staged"])},
+             {"at": old, "id": "stale", **pr, "checkout": str(places["addable"])}]  # past OPEN_HOURS
+    (home / ".agent" / "state").mkdir(parents=True, exist_ok=True)
+    (home / ".agent" / "state" / "runs.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+
 def fixture_home() -> Path:
     """A home outside /tmp (a bare `mkdtemp` lands there on Linux), as the guards' fixtures expect."""
     base, temp, slash_tmp = None, Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()
@@ -391,6 +425,7 @@ def world() -> Iterator[tuple[dict, dict[str, Path], list[dict]]]:
         review = subprocess.run([sys.executable, "-c", made], capture_output=True, text=True, env=env)
         places["review"] = Path(review.stdout.strip())
         assert review.returncode == 0 and places["review"].is_absolute(), review
+        pr_reviews(home, places)
         rows = cases(places)
         for missing in {row.get("missing", ()) for row in rows if row.get("missing")}:
             path_without(home, *missing)

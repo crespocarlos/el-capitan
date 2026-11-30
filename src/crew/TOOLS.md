@@ -215,7 +215,8 @@ DI anchored on a container, so `fn.bind(this)` does not match:
 `crew-verify.py` runs the repository's CI as its CI runs it, read from the BASE branch, by mirroring its `run:`
 steps (PyYAML, every scalar kept as written). The `AGENTS.md` `gates` block is the fallback for a repository with no
 CI; the repository's optional `gates.json` (in its `.agent` directory) adds gates, never changes a CI one (a clash warns, naming both
-commands), and stands alone only as the sole source. Node is pinned from the first of `.nvmrc`, `.node-version`,
+commands), and stands alone only as the sole source. With none of the three, the task's SPEC.md `tests` commands are
+the gates (`source: spec tests`). Node is pinned from the first of `.nvmrc`, `.node-version`,
 `.tool-versions` (its `nodejs` line), `package.json` `engines.node` (none: "no Node pin found, using PATH", the PATH
 left alone). CI it cannot read (`.buildkite/`, `.circleci/`, ...) is named ("CI not readable here (buildkite)") and
 skipped; the nearest `AGENTS.md` of each touched path may describe checks in prose, which it prints as

@@ -14,6 +14,8 @@ never loads the Status reader:
   status      an Edit, MultiEdit or Write that changes the frontmatter `status:` value of an existing task SPEC.md as
               `task_status` reads it, leaves a second `status:` key, or cannot be applied exactly; a new SPEC.md
               whose Status is anything but empty or DRAFTING.
+  spec-tests  a write that changes the frontmatter `tests:` block (its key line and indented lines) of an existing task
+              SPEC.md past DRAFTING: those commands are the verify gates of a repository with no CI, fixed at Gate 1.
 
 `spec_guard.py --shell <tasks root>`: NUL-separated `cwd`, `path` pairs on stdin (what an `rm`, `unlink` or
 `find -delete` removes), one `deny <message>` line for the first task record, task directory, tasks root or directory
@@ -141,7 +143,22 @@ def status_verdict(path: str, tool: str, fields: dict, status: ModuleType, disk:
         return f"deny status Task spec guard: a new spec starts as DRAFTING, not '{now}' ({path}). The status moves only through {MOVES}."
     if exists and before != now:
         return f"deny status Task spec guard: this changes the Status of {path} from '{before or 'none'}' to '{now or 'none'}'. The status moves only through {MOVES}; edit the rest of the spec freely."
+    if exists and status.head(before) not in ("", status.STATES[0]) and tests_block(disk, status) != tests_block(after, status):
+        return (
+            f"deny spec-tests Task spec guard: this changes the `tests:` commands of {path}, which is past DRAFTING. "
+            "They are the verify gates fixed at Gate 1; edit the rest of the spec freely."
+        )
     return "skip"
+
+
+def tests_block(text: str, status: ModuleType) -> list[str]:
+    """The frontmatter's top-level `tests:` line and the indented lines under it, as written."""
+    front = status.front_lines(text)[0] or []
+    start = next((index for index, line in enumerate(front) if re.match(r"tests\s*:", line)), None)
+    if start is None:
+        return []
+    end = next((index for index in range(start + 1, len(front)) if front[index] and not front[index][0].isspace()), len(front))
+    return front[start:end]
 
 
 def verdict(payload: dict, tasks_root: str) -> str:

@@ -192,8 +192,8 @@ def test_a_checkout_read_runs_in_root_never_the_process_cwd(box, tmp_path, monke
     check("gh ran in the checkout named by root", read.returncode == 0 and ran_in == [str(ROOT.resolve())], (read.stdout, ran_in))
 
 
-def threads(box, pr="42"):
-    return box.read("threads", "--repo", "owner/repo", "--pr", pr)
+def threads(box, pr="42", *flags):
+    return box.read("threads", "--repo", "owner/repo", "--pr", pr, *flags)
 
 
 def test_threads_merge_every_page(box):
@@ -211,12 +211,18 @@ def test_threads_merge_every_page(box):
     check("the second request carries the end cursor", "cursor=PAGE2" in box.calls()[1], box.calls())
 
 
-def test_every_threads_read_starts_its_own_resolve_run(box, runs_ledger):
-    """Each threads read starts a run and returns its id; a thread action passing it ends that run, not the PR's newest."""
+def test_every_resolver_read_starts_its_own_resolve_run(box, runs_ledger):
+    """Each `start_run` threads read starts a run and returns its id; a thread action passing it ends that run, not the
+    PR's newest. A read without it (the address round's) starts none, and one with no unresolved thread ends its run."""
     from crew.core.review.review_records import read_runs
 
+    box.stub(envelope([]))
+    check("an address round's read starts no run", "run" not in json.loads(threads(box).stdout)["data"]["record"] and not read_runs())
+    json.loads(threads(box, "42", "--start-run").stdout)
+    check("a resolve that finds no thread ends the run it opened", [r.outcome for r in read_runs()] == ["no unresolved threads"], read_runs())
+    runs_ledger.unlink()
     box.stub(envelope([THREAD]))
-    first, second = (json.loads(threads(box).stdout)["data"]["record"]["run"] for _ in range(2))
+    first, second = (json.loads(threads(box, "42", "--start-run").stdout)["data"]["record"]["run"] for _ in range(2))
     check("every threads read starts its own resolve run", first != second and len(read_runs()) == 2, read_runs())
     for run in (first, second):
         box.run("pr-thread", "--action", "resolve", "--repo", "owner/repo", "--pr", "42", "--thread-id", "T_1", "--run", run, "--execute")
@@ -230,7 +236,7 @@ def test_a_resolve_ends_only_once_every_thread_is_acted_on(box, runs_ledger):
     from crew.core.review.review_records import read_runs
 
     box.stub(envelope([THREAD, {**THREAD, "id": "T_2"}]))
-    run = json.loads(threads(box).stdout)["data"]["record"]["run"]
+    run = json.loads(threads(box, "42", "--start-run").stdout)["data"]["record"]["run"]
     for thread, expected in (("T_1", (("T_1",), "")), ("T_2", (("T_1", "T_2"), "done"))):
         box.run("pr-thread", "--action", "reply", "--repo", "owner/repo", "--pr", "42", "--thread-id", thread, "--comment-id", "9",
                 "--body", "Which one?", "--run", run, "--execute")

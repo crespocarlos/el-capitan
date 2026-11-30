@@ -129,7 +129,7 @@ def test_lens_questions_come_last_and_a_spine_diff_needs_its_size_gate(tmp: Path
     section = text[text.index("## Questions for this lens"):]
     assert text.index("# Prompt tier") < text.index("## Questions for this lens"), "questions follow the evidence"
     assert f"1. {ASKED[0]}" in section and f"2. {ASKED[1]}" in section
-    assert "## Questions for this lens" not in read(run, "architecture"), "a lens not asked gets no section"
+    assert not (run / "architecture.in.md").exists(), "a lens not asked gets no package"
     config = json.loads((run / "assemble.json").read_text())
     assert config["selected"] == list(asked), "the selection is the questions' keys"
     (run / "assemble.json").write_text(json.dumps({key: value for key, value in config.items() if key != "size_gate"}))
@@ -308,21 +308,17 @@ CODE_FILES = {"web/App.tsx": "const total = computeTotal(rows)", "core/engine.ts
 CODE_LAYERS = [("ui", ["web/App.tsx"]), ("core", ["core/engine.ts", "core/other.ts"]), ("docs", ["docs/guide.md"])]
 
 
-def test_a_persona_that_cannot_apply_is_skipped_as_a_recorded_decision(tmp: Path) -> None:
+def test_only_the_dispatched_lenses_are_packaged_and_sized(tmp: Path) -> None:
+    """A lens the dispatch did not ask gets no package, no size line and no skip line."""
     run, out = custom_run(tmp, CODE_FILES, CODE_LAYERS)
     assert not (run / "prompt-quality.in.md").exists() and (run / "adversarial.in.md").exists()
-    assert "skipped: prompt-quality: no prompt" in out, out
+    assert "prompt-quality" not in out and "skipped:" not in out, out
     manifest = json.loads((run / "manifest.json").read_text())["personas"]
-    assert manifest["schema_version"] == 1 and "prompt-quality" not in manifest["packaged"]
-    assert manifest["skipped"] == [{"persona": "prompt-quality",
-                                    "reason": "no prompt, agent, skill, rule or embedded prompt path in the diff"}]
+    assert manifest["schema_version"] == 1 and manifest["packaged"] == list(LENSES[:4]) and manifest["skipped"] == []
     assert "size: adversarial" in out, "the per-persona size report is printed"
 
 
-def test_a_prompt_embedded_in_code_keeps_prompt_quality(tmp: Path) -> None:
-    run, out = custom_run(tmp, {"src/prompts/system.md": "be careful", "src/a.ts": "const x = 1"},
-                          [("prompts", ["src/prompts/system.md"]), ("core", ["src/a.ts"])])
-    assert (run / "prompt-quality.in.md").exists() and "skipped:" not in out, out
+def test_an_explicit_skip_is_recorded_and_gets_no_step(tmp: Path) -> None:
     run2, out2 = custom_run(tmp / "forced", {"src/a.ts": "const x = 1"}, [("core", ["src/a.ts"])],
                             {"skip_personas": {"architecture": "no contract changed"}})
     assert not (run2 / "architecture.in.md").exists() and "skipped: architecture: no contract changed" in out2
