@@ -202,6 +202,9 @@ def test_fallback_order(tmp: Path) -> None:
     code, out, data = verify(bare, home, "--task-dir", str(task))
     check("no CI, no block, no gates.json: the spec's runnable tests are the gates",
           code == 0 and data.get("source") == "spec tests" and "source: spec tests" in out and [g["name"] for g in data["gates"]] == ["unit"], out)
+    _, out, data = verify(fixture(tmp / "ci"), home, "--task-dir", str(task))
+    check("a CI workflow keeps its gates: the spec's tests never replace them",
+          data.get("source", "").startswith("ci-workflow") and [g["name"] for g in data["gates"]] == ["unit-tests", "lint"], out)
     write(task, "SPEC.md", "---\nstatus: IMPLEMENTING\n---\n\n# Spec: x\n")
     code, out, _ = verify(bare, home, "--task-dir", str(task))
     check("a spec with no tests is still NOT VERIFIED", code == 2 and "no gates declared" in out, out)
