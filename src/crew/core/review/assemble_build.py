@@ -31,6 +31,7 @@ from crew.core.review.assemble_inputs import (
     reading_map,
 )
 from crew.core.review.review_coverage import spec_for
+from crew.core.review.review_hunks import numbered
 from crew.core.review.review_layers import read_layers
 from crew.core.review.review_parse import HUNK_HEADER
 from crew.core.review.review_workspace import MANIFEST_FILE
@@ -101,7 +102,7 @@ def build(persona: str, review_dir: Path, config: RunConfig, shared: str, hunks_
         scope = f"sliced to {sliced['files']} of {sliced['of']} files for this lens; the rest are with the lenses that read the whole diff"
     shown, narrowed = diff if sliced is None else sliced["text"], Narrowed({})
     after = sections(persona, review_dir, config, diff, hunks_json, narrowed)
-    return shared + render_document([Section(f"# Diff (package.diff — {scope})", fence(shown, "diff") + "\n"), *after]), narrowed
+    return shared + render_document([Section(f"# Diff (package.diff — {scope})", fence(numbered(shown), "diff") + "\n"), *after]), narrowed
 
 
 def write_packages(review_dir: Path, assembled: list[tuple]) -> list[str]:

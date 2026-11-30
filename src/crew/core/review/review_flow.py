@@ -1,9 +1,9 @@
 """The review's sequence in code: `review-dispatch` writes the layer map from `layers.out.md`, then writes, checks and
 returns each persona's prompt; `review-finish` keeps each valid `crew-reply` block's findings (no block: `.unanswered`,
-named in the report; none at all: refused), probes once what a read could not settle (self and changes, never a nit or
-a concern: confirmed raises, refuted drops, else `[needs more info]`), mends a refused record and keeps it (as
-`[needs more info]` when only its label is refused) or lists it, cuts past the caps by label then score (never a
-blocking or adversarial attention finding; the cut ones are listed), then consolidates, normalizes, renders, persists and records the verdict.
+named in the report; none at all: refused), keeps each anchor a file line (`check_anchors`), probes once what a read
+could not settle (self and changes, never a nit or a concern: confirmed raises, refuted drops, else `[needs more info]`),
+mends a refused record and keeps it (as `[needs more info]` when only its label is refused) or lists it, cuts past the
+caps by label then score (never a blocking or adversarial attention finding; cut ones listed), consolidates, normalizes, renders, persists, records the verdict.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import Literal, TypedDict
 from crew.core.replies import Probe, ReplyError, parse, write_expect
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
-from crew.core.review.review_consolidate import draft, mend_hunk_refs, rank, read_hunks, render_report
+from crew.core.review.review_consolidate import check_anchors, draft, head_lines, mend_hunk_refs, rank, read_hunks, render_report
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
 from crew.core.review.review_models import check_confidence_raise, check_probe_move, to_finding
@@ -217,13 +217,6 @@ def candidates(review_dir: Path, personas: list[str]) -> tuple[list[dict], list[
     return found, unanswered
 
 
-def head_lines(review_dir: Path, path: str, line: int) -> str:
-    """Lines `line - 1` to `line + 1` of `path` as prepare fetched it at the PR head (`head/files`)."""
-    source = review_dir / "head" / "files" / path
-    lines = source.read_text(encoding="utf-8").splitlines() if source.is_file() else []
-    return "\n".join(lines[max(line - 2, 0) : line + 1])
-
-
 def probe_prompt(review_dir: Path, unsettled: list[dict]) -> str:
     """The marker, then each claim a read could not settle, numbered from 1, for reviewer-probe."""
     fields = ("title", "file", "line", "comment", "validation")
@@ -353,6 +346,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         found, unanswered = candidates(review_dir, personas)
         if personas and len(unanswered) == len(personas):
             raise ToolError("review", f"no persona answered with a valid crew-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
+        check_anchors(review_dir, found, read_hunks(review_dir), config.repo, pr=mode == Mode.PR)
         unsettled = [f for f in found if f["confidence"] < ACTED_CONFIDENCE and f["label"] not in UNPROBED]
         reply, probe = review_dir / f"{PROBE}.out.md", None
         if unsettled and mode in (Mode.SELF, Mode.CHANGES) and not probe_skipped:
