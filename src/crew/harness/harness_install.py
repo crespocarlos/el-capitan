@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-from crew.harness import adapters, cursor, mcp_roles
+from crew.harness import adapters, codex, cursor, mcp_roles
 from crew.harness.hooks_retirement import retired
 from crew.lib.files import REAL, Writes, atomic_write
 
@@ -103,24 +103,31 @@ def registered(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8")).get("mcpServers", {})
 
 
+def comparable(server: object, toml: bool) -> object:
+    """A registered server as install compares it: TOML (Codex keeps the owner's keys) its el-capitan keys, JSON whole."""
+    return codex.el_capitan_keys(server) if toml else server
+
+
 def set_servers(path: Path, servers: dict, remove: bool = False, fs: Writes = REAL) -> bool:
     """Register (with `remove`, unregister) el-capitan's servers in a harness's config, keeping every other entry;
-    True when the file changed. A TOML table is el-capitan's by its header, up to the next header."""
-    have, wanted = registered(path), {} if remove else servers
-    if all(have.get(name) == wanted.get(name) for name in servers):
+    True when the file changed. A TOML config is rewritten by `codex.with_servers`, and left as it is when the result
+    would not parse (ValueError naming the line)."""
+    # Routed by suffix: the one TOML config is Codex's; a harness id here would mean threading it through every caller.
+    toml, wanted = path.suffix == ".toml", {} if remove else servers
+    try:
+        have = registered(path)
+    except ValueError as error:
+        if not toml:
+            raise ValueError(f"{path} does not parse: {error}") from error
+        have = None  # a TOML config that does not parse is rewritten, when removing el-capitan's tables repairs it
+    if have is not None and all((have.get(name) if remove else comparable(have.get(name), toml)) == wanted.get(name) for name in servers):
         return False
     fs.mkdir(path.parent)
-    if path.suffix == ".toml":
-        names = "|".join(re.escape(name) for name in servers)
-        ours = re.compile(rf'^\[mcp_servers\.("?)(?:{names})\1\][ \t]*$.*?(?=^\[|\Z)', re.M | re.S)
-        env = {name: ", ".join(f"{key} = {json.dumps(value)}" for key, value in (s.get("env") or {}).items()) for name, s in wanted.items()}
-        tables = [
-            f"[mcp_servers.{json.dumps(name)}]\ncommand = {json.dumps(s['command'])}\nargs = {json.dumps(s['args'])}"
-            + (f"\nenv = {{ {env[name]} }}" if env[name] else "")
-            for name, s in wanted.items()
-        ]
-        kept = ours.sub("", path.read_text(encoding="utf-8") if path.is_file() else "").strip("\n")
-        text = "\n\n".join(part for part in [kept, *tables] if part) + "\n"
+    if toml:
+        try:
+            text = codex.with_servers(path.read_text(encoding="utf-8") if path.is_file() else "", set(servers), wanted, remove)
+        except ValueError as error:
+            raise ValueError(f"{path} is left as it is: {error}") from error
     else:
         data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
         table = data.setdefault("mcpServers", {})
@@ -287,7 +294,10 @@ def apply(checkout: Path, home: Path, fs: Writes = REAL) -> list[str]:
         if kind == "deny":
             add_tokens(home / rel, json.loads(value), fs)
         elif kind == "servers":
-            set_servers(home / rel, json.loads(value), fs=fs)
+            try:
+                set_servers(home / rel, json.loads(value), fs=fs)
+            except ValueError as error:
+                lines.append(f"  WARNING: {error}: el-capitan's MCP servers are not registered there; fix it and re-run install.sh")
         elif kind == "hooks":
             path, rendered = home / rel, json.loads(value)
             try:
@@ -341,8 +351,14 @@ def diff(checkout: Path, home: Path) -> list[str]:
             problems.append(f"~/{rel} is not a link to {value}")
         elif kind == "file" and not (path.is_file() and path.read_text(encoding="utf-8") == value):
             problems.append(f"~/{rel} differs from its render")
-        elif kind == "servers" and any(registered(path).get(name) != server for name, server in json.loads(value).items()):
-            problems.append(f"~/{rel} does not register el-capitan's MCP servers (crew, crew-ops) as rendered")
+        elif kind == "servers":
+            try:
+                have = registered(path)
+            except ValueError as error:
+                problems.append(f"~/{rel} does not parse: {error}")
+                continue
+            if any(comparable(have.get(name), path.suffix == ".toml") != server for name, server in json.loads(value).items()):
+                problems.append(f"~/{rel} does not register el-capitan's MCP servers (crew, crew-ops) as rendered")
         elif kind == "hooks" and cursor.our_hooks(path) != json.loads(value)["hooks"]:
             problems.append(f"~/{rel} does not register el-capitan's hooks as rendered")
     stale = sorted(set(load(home).get("rendered", [])) - set(wanted))
