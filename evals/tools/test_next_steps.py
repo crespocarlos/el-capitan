@@ -15,11 +15,13 @@ import pytest
 from task_fixture import ANSWERED, record_status, spec_doc
 
 from crew.core.review.review_models import to_finding
+from crew.core.review.review_plan import KeptPlan, write_plan
 from crew.core.review.review_report import Persist, persist_review
 from crew.core.task import task_prs
 from crew.core.task.task_next import close_answer, next_step, session_step, stage_keys
 from crew.core.task.task_state import load
 from crew.lib.files import utc_stamp
+from crew.lib.git import head_sha
 from crew.lib.next_steps import known_stages, load_table, resolve, sentence, state_steps
 from crew.scripts.maintenance import lint_files
 from crew.scripts.maintenance.lint_references import routing_commands
@@ -117,15 +119,49 @@ def test_a_review_with_no_task_answers_the_same_in_both_channels(repo: Path, mod
     assert next_step(str(repo)).next == footer
 
 
-@pytest.mark.parametrize(("push", "expected"), [("", "none: nothing was pushed"), ("pushed", "run `crew review` to continue")])
+@pytest.mark.parametrize(("push", "expected"), [("", "none: nothing was pushed"), ("pushed", "none: the fixes are pushed")])
 def test_a_resolve_close_answers_by_whether_it_pushed(repo: Path, push: str, expected: str) -> None:
-    """matrix-cc-13: a crew-resolve close that pushed nothing has no next step; review-close's `next` and
-    `crew_next_step` read the same close record."""
+    """matrix-cc-13: a crew-resolve close ends the respond workflow, since its edits were reviewed before the push;
+    review-close's `next` and `crew_next_step` read the same close record."""
     pr_review(repo, repo)
     close(repo, "o/r#5", push)
     answer = close_answer("o/r#5").next
     assert answer.startswith(expected), answer
     assert next_step(str(repo)).next == answer
+
+
+@pytest.mark.parametrize(
+    ("findings", "addressed", "expected"),
+    [([], "", "run `crew resolve PR o/r#5` to continue"), ([finding("attention")], "", "run `crew review address` to continue"),
+     ([finding("attention")], "rejected", "run `crew resolve PR o/r#5` to continue"),
+     ([finding("attention")], "fixed", "run `crew review changes` to continue")],
+)
+def test_a_changes_review_of_a_kept_resolve_plan_stays_in_the_respond_lane(repo: Path, findings: list, addressed: str, expected: str) -> None:
+    """With a current resolve plan kept for this worktree, its edits' review hands on to the PR's close (clean, or once
+    addressed with no fix), to `crew review address` (findings), or to a new review of a fix; never to `crew open pr`."""
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c"], check=True)
+    reviews = repo.parent / "home" / ".agent" / "reviews" / "r"
+    write_plan(reviews / "resolve-5.json", KeptPlan("o/r#5", str(repo), head_sha(repo), "run", {}, ("a.ts",), False))
+    directory = reviews / "20260101000000000001"
+    footer = review(directory, "changes", findings, target=str(repo))
+    assert footer == (expected if not addressed else "run `crew review address` to continue"), footer
+    if addressed:
+        record = {"review_dir": str(directory), "fingerprint": to_finding(findings[0], 1).fingerprint, "outcome": addressed}
+        (reviews / "outcomes.jsonl").write_text(json.dumps(record) + "\n")
+    assert next_step(str(repo), stage="address" if addressed else None).next == expected
+
+
+def test_implement_chains_into_review_which_stops_at_its_verdict(repo: Path) -> None:
+    """Once every task and verify passed, `crew review` runs at once; a review's verdict is a stop, and no `chain`
+    rule names a command behind a gate."""
+    task = make_task(repo.parent / "home", "IMPLEMENTING", "## Tasks\n\n- [x] T1: a\n")
+    step = next_step(str(repo), str(task), "implement")
+    assert (step.next, step.chain) == ("run `crew review` to continue", True), step
+    review(task / "review" / "20260101000000000001", "self", [], task_dir=str(task), target=str(repo))
+    stopped = next_step(str(repo), str(task))
+    assert stopped.next.startswith("run `crew open pr`") and not stopped.chain, stopped
+    chained = [rule["command"] for rules in table().values() for rule in rules if rule.get("chain")]
+    assert chained and "crew open pr" not in chained, chained
 
 
 def pr_review(repo: Path, checkout: Path, target: str = "o/r#5") -> None:
@@ -339,6 +375,8 @@ def test_every_outcome_kind_renders_a_sentence() -> None:
         ({"rules": {"build.review.pass": [RULE, {**RULE, "when": {"status": "DONE"}}, {**RULE, "when": {"pr_open": True, "fixed": True}}]}},
          "neither is more specific"),
         ({"rules": {"build.review.pass": [RULE, {**RULE, "when": {"fixed": True}}, {**RULE, "when": {"fixed": True}}]}}, "neither is more specific"),
+        ({"rules": {"build.review.pass": {"command": "crew open pr", "chain": True, "why": "x"}}}, "never names a gated one"),
+        ({"rules": {"build.review.pass": {"human": "approve", "chain": True, "why": "x"}}}, "never names a gated one or another outcome"),
         ({"rules": {"build.review.pass": RULE, "build.review.warn": {"same_as": "build.review.gone"}}}, "`same_as` names build.review.gone"),
         ({"rules": {"build.review.pass": RULE, "build.review.warn": {"same_as": "build.review.pass"},
                     "build.review.block": {"same_as": "build.review.warn"}}}, "`same_as` names build.review.warn"),

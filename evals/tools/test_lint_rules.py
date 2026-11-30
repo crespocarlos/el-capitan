@@ -355,6 +355,17 @@ def test_a_stage_key_with_no_rule_is_a_gap(tmp: Path) -> None:
     assert lint_next_steps(ROOT) == []
 
 
+@pytest.mark.parametrize(("arrow", "flagged"), [
+    ('a -->|"build.review.pass"| b', False), ('a -->|"Gate 2"| b', False), ('a -.-|"recall"| b', False),
+    ('a -->|"auto"| b', True), ("a --> b", True), ('a -.->|"build.review.gone"| b', True),
+])
+def test_a_diagram_arrow_names_a_rule_key_or_a_gate(tmp: Path, arrow: str, flagged: bool) -> None:
+    """The architecture diagram and `next-steps.json` cannot drift: an arrow names a rule key or a gate; a link with no
+    arrowhead (memory recall) is no step."""
+    write(tmp, {NEXT_STEPS: (ROOT / NEXT_STEPS).read_text(), "docs/architecture.md": f"# A\n\n```mermaid\nflowchart TB\n    {arrow}\n```\n"})
+    assert [(path, line, rule) for path, line, rule, _ in lint_next_steps(tmp)] == ([("docs/architecture.md", 5, "diagram-label")] if flagged else [])
+
+
 def test_findings_are_located(tmp: Path) -> None:
     located = lint_handoff(write(tmp / "located", {SKILL.format("crew-commit"): "Prose.\n\n> Next: run `crew frobnicate` to continue.\n"}))
     write(tmp / "fixture-0", {"src/crew/tools.json": json.dumps(CATALOG), **dict([agent("lens-a", "tools: Read\n")])})

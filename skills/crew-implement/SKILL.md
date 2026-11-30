@@ -101,6 +101,8 @@ implement` to resume."
    was the rest of this PR's tasks. Otherwise opening the PR now would ship part of it: end with a
    `next:` line naming the scoped command (`crew implement` with `tasks=` the open ids this PR still
    needs), then the trailer at the end of this file.
+4. **Chain.** When the trailer's `crew_next_step` answer has `chain: true`, invoke that command's
+   skill at once instead of printing the trailer; the chained skill ends with its own trailer.
 
 **Some tasks failed:**
 
@@ -117,7 +119,7 @@ implement` to resume."
 - Surface worker failures to the user with options.
 - Tests the run adds follow the `crew-testing` skill.
 - **Stop after all tasks pass.** Never commit, push, or create a PR; output the Step 6 handoff
-  before stopping (a run `crew review address` started returns to it instead). Committing and opening the PR belong to `crew open pr` (`crew_task_ship`), after
+  (or its chain) before stopping (a run `crew review address` started returns to it instead). Committing and opening the PR belong to `crew open pr` (`crew_task_ship`), after
   the owner approves the PR.
 - **Code changes follow crew-builder's protocol**, through the subagent, never ad hoc. The
   orchestrator handles setup and verification.

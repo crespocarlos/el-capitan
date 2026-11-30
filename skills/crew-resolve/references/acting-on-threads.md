@@ -1,7 +1,7 @@
 # Acting on approved threads
 
 Step 3 detail, run inline by the main session, never by the read-only analysis subagent. Loaded after
-the user answers the approval question; nothing here runs before that.
+the user answers the approval question (a kept plan is that answer); nothing here runs before that.
 
 ## The order is fixed
 
@@ -69,7 +69,11 @@ body, resolve}}, attribution, threads_only=true, run, paths=[<the approved files
 `comment_id` and `run` come from the plan's block, `repo` and `pr` from its opening lines; `run` lands
 each reply on this resolve's own run, and `paths` are the approved edits' files, relative to the
 worktree. The title is one line in the `crew-commit` skill's format, naming what the review asked for
-when that fits.
+when that fits. `--no-review` adds `no_review=true`; the defer answer is `discard_plan=true` alone.
+
+The call keeps the plan; a later call without `replies`, `run` and `paths` resumes it. A refusal with
+step `review` is a hold (`src/crew/TOOLS.md` → "Respond's review"): on a `crew review changes` hint,
+run that review now, then the close again, as the approval covers both; on `crew review address`, stop.
 
 With nothing to commit it posts the replies only; the rest of its contract is `src/crew/TOOLS.md` →
 "The close". After an error, report it: the handoff names what is still owed, and the
