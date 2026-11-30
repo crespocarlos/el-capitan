@@ -87,8 +87,35 @@ another. A read-only agent is granted `crew` only.
   takes `root: Path`; `run_unrooted` alone runs outside a checkout. crew-lint `no-cwd-git` flags a cwd read under
   `core/` and `tools/` but an argparse option's `default=`.
 - **GitHub mutations stay literal `gh`** in prompts (`gh pr create`, `gh pr comment`, `gh issue create`), because
-  the deny rules and the shell guard decide on the command text; `pr-thread` is the one verb that mutates GitHub,
-  and only with `execute`.
+  the deny rules and the shell guard decide on the command text. Two verbs mutate GitHub, both owner-only:
+  `pr-thread`, only with `execute`, and `review-close`, which pushes the owner's PR fixes and answers the PR (the
+  review loop's close and crew-resolve's Act step).
+
+## The close
+
+`review-close` (`core/review/review_close.py`) is the one contract the owner's PR loop and crew-resolve's Act step
+point to.
+
+- **Refusals post nothing.** It refuses (`usage`) unless `root` is on the PR's head branch, origin is the head
+  repository and the `gh` user is the author (`review-rounds` returns this check as `owner`); refuses (`review`) a
+  loop close with no PR review or an unreadable one; refuses (`refused`) staged files other than `paths`, and a
+  reply or summary claiming a fix in `{commit}` when no commit may be named. A failed commit or push (`failed`)
+  posts nothing either.
+- **Order.** Commit after the credential scan, push (never forced); once the named commit is on origin, move the
+  checkout's IMPLEMENTING task of the PR to DONE when `done_problems` finds nothing (else its problems join `open`),
+  reply to and resolve each thread, post the summary, then list what stays open: findings with no fixed or rejected
+  outcome, threads left open or unanswered, a `warning` when the last threads read failed or left pages unread.
+- **Bodies.** `{commit}` becomes HEAD's short SHA when this close committed, HEAD is unpushed, or HEAD differs from
+  the commit the last earlier close pushed. The summary reports the findings of the reviews `review-rounds` lists:
+  each fixed or rejected decision no earlier close reported, and every open one.
+- **Records.** The reviews are found by their `run.json` (`mode`, `target`). Each close appends lines to
+  `closes.jsonl` beside the repository's PR reviews, which gc never prunes: `repo#pr`, its id and `mode` (`pr`, or
+  `threads` for crew-resolve), `replies_hash`, the named commit and its push state, each thread replied to, and an
+  end line with the fingerprints the summary reported. Every write before the posts refuses on failure; a failed end
+  line is a `warning`. The runs ledger gets the same close as telemetry only.
+- **Re-run.** After an error, run the same close again with the same replies: it resumes the last unfinished close
+  when its `replies_hash` and mode match, skipping the threads already answered. Any other unfinished close is ended
+  `abandoned`, and a new one starts. A `gh` error names what was done; a `warning` means every post is done.
 
 ## Record formats
 

@@ -17,6 +17,7 @@ from crew.core.task.task_prepare import tasks
 from crew.core.task.task_progress import Entry, metric
 from crew.core.task.task_state import TaskState
 from crew.lib.files import ago
+from crew.lib.github import pr_url
 from crew.lib.markdown import sections
 from crew.tui.tui_github import Facts, pr_cell
 
@@ -92,8 +93,11 @@ def agents_seen(run: Run) -> bool:
 
 
 def run_target(run: Run) -> str:
-    """TARGET of a run: the recorded one, or its review directory's repository for one written from a cwd of HOME."""
-    return Path(run.id).parent.name if run.target == Path.home().name else run.target
+    """TARGET of a run: a PR's `repo#pr`, a self review's checkout name, or its review directory's repository for one
+    run from HOME."""
+    if not Path(run.target).is_absolute():
+        return run.target
+    return Path(run.id).parent.name if Path(run.target) == Path.home() else Path(run.target).name
 
 
 @dataclass(frozen=True)
@@ -115,7 +119,7 @@ class RunRow:
 def run_row(run: Run, now: float, live: dict[Path, list[Live]]) -> RunRow:
     """A run's row; NOTE is its outcome and its own report, else its PR, which `links` carries too."""
     repo, _, number = run.target.partition("#")
-    pr, home = f"https://github.com/{repo}/pull/{number}" if number else "", str(Path.home())
+    pr, home = pr_url(repo, number) if number else "", str(Path.home())
     report = Path(run.report)
     own = report if report.is_absolute() and report.parent == Path(run.id) else None  # an older end line named a shared copy
     note = " · ".join(filter(None, [run.outcome, (str(own) if own else pr).replace(home, "~")]))

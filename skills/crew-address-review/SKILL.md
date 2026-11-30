@@ -1,28 +1,24 @@
 ---
 name: crew-address-review
-description: "Only when the message starts with 'crew review address': work through findings from the most recent crew review inline."
+description: "Only when the message starts with 'crew review address' or 'crew review close': work through the last crew review's findings; close answers the owner's PR."
 ---
 
 **Workflow**: build | **Stage**: post-review
 
-> **Not for PR review thread comments.** To fetch and action unresolved GitHub PR review comments, use
-> `crew resolve PR <#X or URL>` (crew-pr-resolver) instead.
+> `crew review close`: run only [PR loop](references/pr-loop.md) "Close", plus Step 3b when its
+> outcome check asks for it. Threads alone: `crew resolve PR`.
 
 # Address Review
 
 ## Execution model
 
-**Two modes; Step 1 selects one:**
+**Two modes; Step 1 selects one for the whole run:**
 
 - **Code mode** (self-review, changes review, PR review): silent file-check → verdict table → apply
   edits, or spec tasks `crew implement` applies (task route). 3 turns plus that run.
 - **Idea mode** (`## Review: Idea` or `## Review: Spec` in context): the artifact is a plan, not code.
   Findings are conceptual: evaluate inline → present acceptance table → synthesize the revision if
-  approved. The revision edits the spec file when the artifact is one, and is emitted text when pasted.
-  3 turns.
-
-Never mix modes: the mode Step 1 detects holds throughout.
-
+  approved (the spec file when the artifact is one, else emitted text). 3 turns.
 ### Step 1: Locate findings and detect mode
 
 **Detect mode now, before any other step.** Check the `## Review: <mode>` heading (case-insensitive):
@@ -40,6 +36,9 @@ If no review is visible in context (new session or context reset), call
 review exists, stop:
 
 > "No review found. Run `crew review` first, then `crew review address`."
+
+**A PR or self review:** check [PR loop](references/pr-loop.md) "Whose PR"; in the owner's loop,
+each round follows its "Rounds", with its `PR_TREE` as `root` in every later step.
 
 ### Step 2: Evaluate findings (silent pass)
 
@@ -93,12 +92,12 @@ sources the findings cite. If you are about to edit without the table on screen,
 
 Code mode table:
 
-| #   | Label             | Finding | Verdict  | Proposed Fix                     |
-| --- | ----------------- | ------- | -------- | -------------------------------- |
-| 1   | [blocking · 4]    | Title   | Apply    | Change X to Y in file.ts:42      |
-| 2   | [attention · 3]   | Title   | Reject   | Already uses the correct pattern |
-| 3   | [needs more info · 2] | Title | Answered | Intent is X — no change needed |
-| 4   | [nit · 5]         | Title   | Apply    | Rename variable                  |
+| # | Label | Finding | Verdict | Proposed Fix |
+| --- | --- | --- | --- | --- |
+| 1 | [blocking · 4] | Title | Apply | Change X to Y in file.ts:42 |
+| 2 | [attention · 3] | Title | Reject | Already uses the correct pattern |
+| 3 | [needs more info · 2] | Title | Answered | Intent is X — no change needed |
+| 4 | [nit · 5] | Title | Apply | Rename variable |
 
 Each label carries its score, so the table shows what the reviewer doubted before the user approves
 anything. A `Needs Input` row keeps its original score.
@@ -114,12 +113,12 @@ When Step 2 chose the task route, it adds: the approved rows become spec tasks t
 
 Idea mode table:
 
-| #   | Label       | Finding | Verdict     | What changes in the idea                        |
-| --- | ----------- | ------- | ----------- | ----------------------------------------------- |
-| 1   | [blocking · 4] | Title | Accept      | Reframe caching layer as opt-in, not required   |
-| 2   | [concern · 3]  | Title | Reject      | Reviewer misread — proposal already handles it  |
-| 3   | [concern · 2]  | Title | Needs Input | Scope unclear — does this cover async flows?    |
-| 4   | [nit · 5]      | Title | Nit         | Rename "pipeline" → "workflow" for clarity      |
+| # | Label | Finding | Verdict | What changes in the idea |
+| --- | --- | --- | --- | --- |
+| 1 | [blocking · 4] | Title | Accept | Reframe caching layer as opt-in, not required |
+| 2 | [concern · 3] | Title | Reject | Reviewer misread — proposal already handles it |
+| 3 | [concern · 2] | Title | Needs Input | Scope unclear — does this cover async flows? |
+| 4 | [nit · 5] | Title | Nit | Rename "pipeline" → "workflow" for clarity |
 
 Summary counts: N accept / N reject / N needs-input / N nit. Then ask:
 
@@ -147,8 +146,7 @@ Never reach the summary with a decision unrecorded.
 
 **Idea mode with a file target:** the same edit hygiene applies — read the file immediately before
 writing, and log the write with the Step 3b call and `outcome="fixed"`. The write happens once, at
-step 8 of [idea synthesis](references/idea-synthesis.md), after verification and self-review. Synthesis
-does not touch the code the spec describes, but it does write the spec.
+step 8 of [idea synthesis](references/idea-synthesis.md), after verification and self-review.
 
 **Idea mode:** follow [idea synthesis](references/idea-synthesis.md) for the revision, verification,
 sibling check, decisions section, and self-review.
@@ -194,6 +192,9 @@ Detect the review mode from the `## Review: <mode>` heading (case-insensitive):
     idea, or \`crew review idea\` for a full multi-reviewer pass first.`
   - Either, user chose none: keep the artifact as it is and say so; for a spec review the next step is
     Gate 1 or another `crew review spec`, for an idea it is `crew review idea` again.
+- **Any round of the owner's PR loop**, whatever the heading (a PR review of the owner's PR, or a
+  self review run in `PR_TREE`): `> Next: run \`crew review close\``, never `crew commit`: the close
+  commits.
 - **Changes**: `> Next: run \`crew review\` to verify the fixes are clean.`
 - **Self-review or anything else**: `> Next: run \`crew review\` to verify, or \`crew commit\` if
   satisfied.`

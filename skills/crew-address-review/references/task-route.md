@@ -1,7 +1,8 @@
 # Task route
 
-Step 4, code mode, for a self or changes review inside a task. The builder applies the approved fixes
-with its own verification and report, which an inline edit does not give.
+Step 4, code mode, for a self or changes review inside a task, and a PR review of the owner's PR with
+`root` its worktree ([PR loop](pr-loop.md)). The builder applies the approved fixes with its own
+verification and report, which an inline edit does not give.
 
 ## When it applies
 
@@ -10,13 +11,15 @@ approved rows become spec tasks. Call `crew_task_context(root, task_dir=TASK_DIR
 `crew_task_context(root)` when Step 1 set no `TASK_DIR` (its `task_dir` then becomes `TASK_DIR`). The
 route applies only when both hold:
 
-- its `status` is `APPROVED` or `IMPLEMENTING`;
+- its `status` is `APPROVED`, `IMPLEMENTING`, or `DONE` with a PR recorded (a `PR: <url>` line in
+  its `progress` artifact). That last is the usual owner's PR, shipped by `crew open pr`: `crew
+  implement` reopens the task to `IMPLEMENTING` for the new lines, and `crew review close` moves it
+  back to `DONE` once nothing in it is unchecked;
 - its `branch` (the task's recorded branch) is the checked-out branch
   (`crew_repo_facts(root, field="branch")`).
 
-Anything else edits directly, as SKILL.md Step 4 says: no task (`state: none`), another branch, a PR
-review, `DRAFTING` or `DONE`. A `DONE` task already has its PR open, and `crew implement` refuses a
-`DRAFTING` one, so a task line added there would never run.
+Anything else edits inline, as SKILL.md Step 4 says: no task (`state: none`), another branch,
+someone else's PR, `DRAFTING`, or a `DONE` task closed with no PR.
 
 ## Task lines
 
