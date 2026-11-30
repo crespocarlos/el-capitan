@@ -21,10 +21,11 @@ from typing import TYPE_CHECKING
 import pytest
 from task_fixture import record_status
 
+from crew.core.memory.memory_claude import default_config_dirs
 from crew.core.review.review_records import append_run, open_run, read_runs
 from crew.core.task.task_gc import old_lines
-from crew.core.task.task_live import config_dirs
 from crew.core.task.task_progress import append_metric
+from crew.harness.install_blocks import config_dirs
 from crew.scripts import crew_task
 from crew.tui import tui_model, tui_runs, tui_views
 from crew.tui.tui_github import Facts, fetch, landed, pr_cell, query
@@ -582,16 +583,21 @@ def test_live_agent_end_in_the_same_second_as_the_last_message(home: Path, later
     assert bool(found) is running, found
 
 
-def test_live_config_dirs_count_each_real_dir_once(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`~/.claude`, `$CLAUDE_CONFIG_DIR` (here a symlink to it) and the manifest's `config_dirs` (a `~/` entry
-    expanded): each real directory once."""
+@pytest.mark.parametrize(
+    "manifest,expected",
+    [(None, [".claude"]), ("{not json", [".claude"]), (json.dumps({"config_dirs": ["~/other", "~/.claude"]}), [".claude", "other"])],
+    ids=["no manifest", "unreadable manifest", "recorded second dir"],
+)
+def test_live_scan_and_memory_read_one_config_dir_list(home: Path, monkeypatch: pytest.MonkeyPatch, manifest: str | None, expected: list[str]) -> None:
+    """The live scan and `import-claude`'s default read one list: the default dir first whatever the manifest, each
+    recorded one (`~/` expanded), then `$CLAUDE_CONFIG_DIR` (here a symlink to the default): each real directory once."""
     (home / ".claude").mkdir()
     (home / "other").mkdir()
     (home / "alias").symlink_to(home / ".claude")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "alias"))
-    manifest = {"config_dirs": ["~/other", str(home / ".claude")]}
-    (home / ".agent" / "install-manifest.json").write_text(json.dumps(manifest))
-    assert config_dirs(home) == [home / ".claude", home / "other"]
+    if manifest is not None:
+        (home / ".agent" / "install-manifest.json").write_text(manifest)
+    assert config_dirs(home) == default_config_dirs() == [home / name for name in expected]
 
 
 @pytest.mark.parametrize("hours_ago,activity", [(None, "idle 0d"), (0.1, "running review"), (1, "quiet review")])

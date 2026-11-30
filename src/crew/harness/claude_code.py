@@ -12,10 +12,14 @@ import json
 import re
 from pathlib import Path
 
-from crew.harness import adapters, cursor, install_blocks
+from crew.harness import adapters, cursor
 
 ID = "claude-code"
-AGENTS = ".claude/agents"
+CONFIG = ".claude"  # the default config dir under HOME, and a project's settings folder
+USER_CONFIG = ".claude.json"  # the default dir's user-scope config, beside it; any other dir keeps it inside
+SETTINGS = f"{CONFIG}/settings.json"
+INSTRUCTIONS = f"{CONFIG}/CLAUDE.md"
+AGENTS = f"{CONFIG}/agents"
 
 
 def subagent_fields(payload: dict) -> dict:
@@ -92,10 +96,10 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     (`merge`), the user-scope MCP servers (`servers`, in ~/.claude.json), the rules the imports name, the agents and the
     skills."""
     fragment = {"permissions": adapters.manifest(ID)["permissions"], "hooks": hooks(checkout)}
-    found = {".claude/settings.json": ("merge", json.dumps(fragment, indent=2) + "\n"), ".claude.json": ("servers", adapters.crew_servers(home))}
-    found.update({f".claude/el-capitan/{rule.stem}.md": ("link", str(rule)) for rule in adapters.rules(checkout)})
+    found = {SETTINGS: ("merge", json.dumps(fragment, indent=2) + "\n"), USER_CONFIG: ("servers", adapters.crew_servers(home))}
+    found.update({f"{CONFIG}/el-capitan/{rule.stem}.md": ("link", str(rule)) for rule in adapters.rules(checkout)})
     found.update(adapters.agent_entries(checkout, home, AGENTS))
-    found.update(adapters.skill_links(checkout, home, ".claude/skills"))
+    found.update(adapters.skill_links(checkout, home, f"{CONFIG}/skills"))
     return found
 
 
@@ -118,7 +122,9 @@ def code_lines(text: str) -> set[int]:
 
 def import_problems(home: Path, source: Path) -> list[str]:
     """Why a managed `@` import in ~/.claude/CLAUDE.md would not load: inside code (every copy), or a missing file."""
-    path = home / ".claude" / "CLAUDE.md"
+    from crew.harness import install_blocks  # deferred: install_blocks imports this module
+
+    path = home / INSTRUCTIONS
     targets = re.findall(r"^@(\S+)$", install_blocks.global_rule_imports(source), re.M)
     if not targets or not path.is_file():
         return []
