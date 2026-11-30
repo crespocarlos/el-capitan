@@ -27,12 +27,13 @@ from cli_runner import run as cli
 
 from crew.harness import adapters, claude_code, harness_install, install_blocks, mcp_roles, uninstall
 from crew.harness.claude_code import import_problems
-from crew.tools.crew_tool import OPS
+from crew.tools.crew_tool import VERBS, Access
 
 # The fixture installs into a fake HOME: more than the suite's 60 s per test on a loaded runner.
 pytestmark = pytest.mark.timeout(300)
 PROJECT = Path(__file__).resolve().parents[2]
 INSTALL = PROJECT / "install.sh"
+OUTWARD = ("git push", "gh pr create")  # each push and PR creation asks the owner (crew_task_ship, crew_review_close)
 MERGE = [sys.executable, "-m", "crew.harness.merge_claude_settings"]
 # The install record's unmerge of one settings file (argv: the file, the manifest, the fragment), as uninstall runs it.
 UNMERGE = ("import json, sys; from crew.harness import settings_record as m; d = json.load(open(sys.argv[1])); "
@@ -164,6 +165,20 @@ def command_of(rule: str) -> str | None:
     return body[:-2] if body.endswith(" *") else body.rstrip(":*")
 
 
+def pre_approves_outward(command: str) -> bool:
+    """A rule's command covers a push or a PR creation: it names one, or a prefix of one (`git`, `gh pr`)."""
+    return any(outward.startswith(command) or command.startswith(outward) for outward in OUTWARD)
+
+
+@pytest.mark.parametrize("rule, outward", [
+    ("Bash(git push *)", True), ("Bash(gh pr create --repo *)", True),
+    ("Bash(git *)", True), ("Bash(gh *)", True), ("Bash(gh pr *)", True),
+    ("Bash(git commit *)", False), ("Bash(gh pr view *)", False),
+])
+def test_outward_rule_detection(rule: str, outward: bool) -> None:
+    assert pre_approves_outward(command_of(rule) or "") is outward
+
+
 def test_permission_rules() -> None:
     permissions = adapters.manifest("claude-code")["permissions"]
     allow_rules, ask_rules = permissions.get("allow", []), permissions.get("ask", [])
@@ -176,11 +191,13 @@ def test_permission_rules() -> None:
     check("an ask rule on a task directory targets a file, not its whole tree",
           all(not r.endswith("/**") for r in ask_rules if ".agent/tasks" in r), ask_rules)
     ops = {rule.removeprefix("mcp__crew-ops__") for rule in allow_rules if rule.startswith("mcp__crew-ops")}
-    named = {f"crew_{verb.replace('-', '_')}" for verb in OPS} - set(adapters.OWNER_ONLY)
-    check("no crew script is allowed: the read server and named ops tools are, never an owner-only one or the whole ops server",
-          not [c for c in allow if "agent/bin" in c] and "mcp__crew" in allow_rules and ops and ops <= named, allow_rules)
-    repo_allow = set(json.loads((PROJECT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"])
-    check("the repo's own settings allow the same crew tools", repo_allow >= {r for r in allow_rules if "mcp__crew" in r})
+    check("no crew script is allowed: the read server and named ops tools are, never the whole ops server",
+          not [c for c in allow if "agent/bin" in c] and "mcp__crew" in allow_rules and "mcp__crew-ops" not in allow_rules, allow_rules)
+    tier = {access: {f"crew_{verb.replace('-', '_')}" for verb, (_, given) in VERBS.items() if given == access} for access in Access}
+    check("every ops verb is classified: the allowlist names the routine tier, OWNER_ONLY the gated one",
+          (ops, set(adapters.OWNER_ONLY)) == (tier[Access.ROUTINE], tier[Access.GATED]), (ops, adapters.OWNER_ONLY))
+    outward = [c for c in allow if pre_approves_outward(c)]
+    check("nothing that pushes or opens a PR is pre-approved", not outward, outward)
     check("hook fixtures are allowed without elevation", any("fixtures" in c for c in allow), allow)
     broad = {"Bash(~/.agent/bin/*)", "Bash(python3 *)", "Bash(node *)", "Bash(npx *)", "Bash(chmod *)"}
     broad &= set(allow_rules)

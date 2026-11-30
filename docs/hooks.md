@@ -53,11 +53,11 @@ probe shows theirs hold. In Claude Code the permission rules of its manifest hol
 hold unattended:
 
 - `deny`: `gh pr checkout`;
-- `gh pr create` is allowed only as `gh pr create --repo ...`, so an implied target prompts;
+- no rule pre-approves `git push` or `gh pr create`, so every push and every PR creation asks;
 - `zsh-equals` is gone: `personal.mdc`'s edit-tool rule says to quote a `===` separator.
 
-The allowlist is narrow: git reads plus `add`, `commit`, `fetch`, `switch -c` and `push` (its force forms are the shell guard's),
-`gh pr view|diff`, `gh pr create --repo`, `gh api -X GET`; no blanket `git`, `gh`, `sed`, `cp`, `mv`, `curl` or
+The allowlist is narrow: git reads plus `add`, `commit`, `fetch` and `switch -c` (a push's force forms are the shell guard's),
+`gh pr view|diff`, `gh api -X GET`; no blanket `git`, `gh`, `sed`, `cp`, `mv`, `curl` or
 `source`. `install.sh --sandbox` also turns on Claude Code's sandbox for Bash and its child processes. The Cursor CLI
 gets its own deny tokens (`deny_tokens` in `cursor-cli.json`) in `~/.cursor/cli-config.json` when that file exists,
 and Codex its `prefix_rule(decision = "forbidden")` rules in `~/.codex/rules/el-capitan.rules` (both unverified live).
