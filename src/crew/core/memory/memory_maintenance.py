@@ -17,10 +17,12 @@ from crew.core.memory.memory_add import archive_unit
 from crew.core.memory.memory_inbox import inbox_report
 from crew.core.memory.memory_paths import memory_root, normalized, repo_key, tokens
 from crew.core.memory.memory_search import is_stale
-from crew.core.memory.memory_store import ensure_store, initialize_database, refresh, run_git, store_errors
+from crew.core.memory.memory_store import DUPLICATE_OVERLAP, ensure_store, initialize_database, refresh, run_git, store_errors
 from crew.lib.cli import checkout_root
 from crew.lib.errors import ToolError
 from crew.lib.files import atomic_write
+
+PROMOTE_USES = 5  # the uses, none misleading, at which consolidation proposes promoting a unit
 
 
 def init_store() -> int:
@@ -53,7 +55,7 @@ def duplicate_report(rows: list) -> list[str]:
             if (
                 unit["scope"] == candidate["scope"]
                 and unit["type"] == candidate["type"]
-                and (normalized(unit["title"]) == normalized(candidate["title"]) or overlap >= 0.6)
+                and (normalized(unit["title"]) == normalized(candidate["title"]) or overlap >= DUPLICATE_OVERLAP)
             ):
                 report.append(f"near-duplicate: {row['id']} {other['id']}")
     return report
@@ -78,7 +80,7 @@ def proposals(root: Path) -> tuple[list[str], list[str]]:
         if is_stale(row["review_by"]) and row["uses"] == 0:
             report.append(f"archive: {row['id']}")
             archives.append(row["id"])
-        if row["uses"] >= 5 and row["misled"] == 0:
+        if row["uses"] >= PROMOTE_USES and row["misled"] == 0:
             report.append(f"promote: {row['id']}")
     report.extend(duplicate_report(rows))
     for source in sorted((memory_root() / ".inbox").glob("*.md")):

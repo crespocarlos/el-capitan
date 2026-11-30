@@ -31,6 +31,7 @@ from task_fixture import record_status
 
 from crew.core.review import review_workspace
 from crew.core.task import task_gates, task_state, task_status
+from crew.core.task.vocabulary import TaskStatus
 
 ROOT = Path(__file__).resolve().parents[2]
 REVIEW_TOOLS = ROOT / "src" / "crew" / "core" / "review"
@@ -93,6 +94,7 @@ def test_status_contract(tmp: Path) -> None:
     check("every spelling of done normalizes to one token", tokens == {"DONE"}, tokens)
     check("surrounding whitespace is not a state", task_status.head(status_of(spec(tmp / "sp", "  IMPLEMENTING  "))) == "IMPLEMENTING")
     check("each contract state is unchanged by canonicalization", all(task_status.canonical(s) == s for s in STATES))
+    check("TaskStatus spells the py39 reader's states", tuple(TaskStatus) == task_status.ACCEPTED, tuple(TaskStatus))
     check("a suffixed status keeps its suffix", task_status.canonical(HOLD.format("APPROVED")) == HOLD.format("APPROVED"))
     try:
         task_status.token("SHIPPED")

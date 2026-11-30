@@ -19,11 +19,12 @@ from crew.core.task.task_progress import PROGRESS_FILE, Entry, append_transition
 from crew.core.task.task_record import GATE_STAMP, recorded_status
 from crew.core.task.task_status import REVIEW_FILE, STATUS, StatusError, canonical, read_status, review_file, reviewed_at, spec_field, verdict_word
 from crew.core.task.task_status import head as state_head
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, is_ancestor, slug_from_url
 from crew.lib.markdown import blank_fences
 
-BORN = "DRAFTING"  # the recorded status of a spec no transition has moved
+BORN = TaskStatus.DRAFTING  # the recorded status of a spec no transition has moved
 TASK_ID = r"T\d+(?:\.\d+)*[a-z]?"  # `T4`, `T4.6`, `T5.6c`: the ids `tasks` scopes to and TASK_RANGE names
 LABEL = re.compile(rf"^- \[[ xX]\] \**({TASK_ID})\b")  # a task line's label
 
@@ -108,7 +109,7 @@ def recorded_state(r: TaskState) -> str:
 def closed_outside(r: TaskState) -> bool:
     """A legacy task (no gate stamp) whose DONE spec is recorded IMPLEMENTING or nothing: closed by hand before the
     gates stamped their transitions. Not TAMPERED; a stamped task must reach DONE through `mark-done`."""
-    return r.legacy and head(r) == "DONE" and r.recorded in ("IMPLEMENTING", "")
+    return r.legacy and head(r) == TaskStatus.DONE and r.recorded in (TaskStatus.IMPLEMENTING, "")
 
 
 def tampered(r: TaskState) -> str:

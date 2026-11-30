@@ -95,7 +95,7 @@ def scope_from_path(path: Path) -> str:
     relative = path.relative_to(memory_root())
     if relative.parts[0] == "global":
         return "global"
-    if len(relative.parts) >= 2 and relative.parts[0] in {"repos", "observations"}:
+    if len(relative.parts) >= 2 and relative.parts[0] in {"repos", "observations"}:  # noqa: PLR2004 - a directory and its scope
         return relative.parts[1]
     raise ValueError(f"{path} names no scope: it is under neither global/, repos/ nor observations/")
 

@@ -17,13 +17,12 @@ from pathlib import Path
 from crew.core.review.review_findings import is_path_prefix, mark_outside, read_findings
 from crew.core.review.review_models import Finding, to_finding
 from crew.core.review.review_render import CLAUSE_DISPLAY_MAX, label_with_score
-from crew.core.review.review_vocabulary import DISPOSITION, OVER_CAP
+from crew.core.review.review_vocabulary import ACTED_LABELS, DISPOSITION, EMITTED, OVER_CAP, Label
 from crew.lib.files import atomic_write
 from crew.lib.markdown import Section, blank_fences, fence, plural, render_document, render_section
 
 SCHEMA_VERSION = 1
-SEVERITY_ORDER = ("blocking", "attention", "concern", "needs more info", "nit")
-EMITTED = ("patch", "decide")
+SEVERITY_ORDER = (Label.BLOCKING, Label.ATTENTION, Label.CONCERN, Label.NEEDS_MORE_INFO, Label.NIT)
 
 
 def rank(finding: dict) -> tuple[int, int]:
@@ -99,9 +98,9 @@ def mend_hunk_refs(found: list[dict], hunks: list[dict], files: list[str], pr: b
         record = to_finding(finding, index)
         if files:
             mark_outside([record], files, pr)
-        if finding["label"] in ("blocking", "attention") and not record.outside_diff:
+        if finding["label"] in ACTED_LABELS and not record.outside_diff:
             why = f"{finding['label']} finding {finding['title']!r} cites no hunk inside the diff"
-            finding.update(label="needs more info", disposition=DISPOSITION["needs more info"], reason=f"refused: {why}")
+            finding.update(label=Label.NEEDS_MORE_INFO, disposition=DISPOSITION[Label.NEEDS_MORE_INFO], reason=f"refused: {why}")
 
 
 def group_all(findings: list[dict]) -> list[dict]:
@@ -189,7 +188,7 @@ def body_text(finding: Finding) -> str:
 def excerpt_block(finding: Finding) -> list[str]:
     """A `[blocking]` finding's `excerpt` as an indented fence (finding formats: its anchored snippet), else []."""
     excerpt = finding.text("excerpt").strip("\n")
-    if finding.label != "blocking" or not excerpt.strip():
+    if finding.label != Label.BLOCKING or not excerpt.strip():
         return []
     return [f"   {line}" for line in fence(excerpt).splitlines()]
 

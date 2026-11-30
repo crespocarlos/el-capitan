@@ -21,6 +21,7 @@ from crew.core.task.task_progress import read_entries
 from crew.core.task.task_report import aligned, fitted
 from crew.core.task.task_state import TaskState, head, recorded_worktree
 from crew.core.task.task_status import StatusError, token
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.clock import ago
 from crew.lib.runs import Run, read_runs
 from crew.tui.tui_github import Facts
@@ -97,7 +98,7 @@ class Caches:
 def watch_of(rows: list[TaskState], entries: dict[Path, list], runs: list[Run], now: float) -> Watch:
     """The `Watch` of the open tasks and of each unfinished standalone review (no task) that moved within
     `RUN_WATCHED`, by its directory: the key its personas' transcripts name."""
-    running = [r.task for r in rows if head(r) != "DONE"]
+    running = [r.task for r in rows if head(r) != TaskStatus.DONE]
     reviews = [Path(run.id) for run in runs if not (run.task or run.outcome) and Path(run.id).is_absolute() and now - run.last_moved < RUN_WATCHED]
     ended = {agent: at for task in running for agent, at in ended_at(entries[task]).items()}
     opened = sorted(
@@ -145,7 +146,7 @@ def load(tasks_dir: Path, filters: Filters, here: Callable[[], dict[str, str]] |
 
 def task_trees(rows: list[TaskState]) -> list[Path]:
     """Where worker locks can be: the cwd's repository and each open task's recorded checkout (`.task-id` worktree)."""
-    recorded = {tree for r in rows if head(r) != "DONE" and (tree := recorded_worktree(r)) is not None}
+    recorded = {tree for r in rows if head(r) != TaskStatus.DONE and (tree := recorded_worktree(r)) is not None}
     return [Path.cwd(), *sorted(recorded)]
 
 

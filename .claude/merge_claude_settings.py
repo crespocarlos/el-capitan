@@ -374,12 +374,15 @@ def parse_arguments(argv: list[str]) -> tuple[str, str, str | None, dict, Writes
     flags = {"--auto-memory-off": AUTO_MEMORY_OFF, "--sandbox": SANDBOX}
     opt_in = {key: value for flag, keys in flags.items() if flag in argv for key, value in keys.items()}
     arguments = [argument for argument in argv if argument not in flags and argument != "--dry-run"]
-    manifest_home = None
-    if arguments[2:3] == ["--manifest"] and len(arguments) == 4:
-        manifest_home, arguments = arguments[3], arguments[:2]
-    if len(arguments) != 2:
-        raise MergeError("usage: merge_claude_settings.py <src> <dest> [--manifest <home>] [--auto-memory-off] [--sandbox] [--dry-run]")
-    return arguments[0], arguments[1], manifest_home, opt_in, Writes(dry="--dry-run" in argv)
+    usage = MergeError("usage: merge_claude_settings.py <src> <dest> [--manifest <home>] [--auto-memory-off] [--sandbox] [--dry-run]")
+    try:
+        src, dest, *manifest = arguments
+    except ValueError:
+        raise usage from None
+    manifest_home = manifest[-1] if manifest else None
+    if manifest not in ([], ["--manifest", manifest_home]):
+        raise usage
+    return src, dest, manifest_home, opt_in, Writes(dry="--dry-run" in argv)
 
 
 def read_destination(dest_path: str) -> tuple[dict, str]:

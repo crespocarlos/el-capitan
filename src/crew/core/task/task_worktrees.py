@@ -204,8 +204,9 @@ def pref_main(argv: list[str]) -> int:
         choice, source = choose(root)
         print(json.dumps({"choice": choice, "source": source}, indent=2) if args.json else choice)
         return 0
-    if len(args.rest) != 2 or args.rest[0] not in CHOICES or not Path(args.rest[1]).is_dir():
-        print("worktree: record needs <worktree|here> <TASK_DIR>", file=sys.stderr)
-        return 2
-    print(record(root, args.rest[0], Path(args.rest[1])))
-    return 0
+    match args.rest:
+        case [choice, task] if choice in CHOICES and Path(task).is_dir():
+            print(record(root, choice, Path(task)))
+            return 0
+    print("worktree: record needs <worktree|here> <TASK_DIR>", file=sys.stderr)
+    return 2

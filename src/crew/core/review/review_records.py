@@ -15,7 +15,7 @@ from pathlib import Path
 
 from crew.core.review.review_models import Finding, score_move
 from crew.core.review.review_render import label_with_score
-from crew.core.review.review_vocabulary import EMITTED, LABELS, OUTCOMES, PERSONAS, PROBE_OUTCOMES, canonical_personas
+from crew.core.review.review_vocabulary import ACTED_LABELS, EMITTED, LABELS, OUTCOMES, PERSONAS, PROBE_OUTCOMES, canonical_personas
 from crew.core.task.task_progress import append_metric, has_metric
 from crew.lib.clock import utc_date, utc_iso
 
@@ -83,7 +83,7 @@ def shared_prefix(review_dir: Path, personas: list[str]) -> int:
 
 def common_prefix(texts: list[bytes]) -> int:
     """The length of the longest byte prefix common to every text, or 0 with fewer than two."""
-    return len(os.path.commonprefix(texts)) if len(texts) >= 2 else 0
+    return len(os.path.commonprefix(texts)) if len(texts) >= 2 else 0  # noqa: PLR2004 - a prefix is shared by two
 
 
 def cost_line(review_dir: Path, personas: list[str], mapped: bool) -> str:
@@ -216,7 +216,7 @@ def unhandled(review_dir: Path) -> list[str]:
         f"{f.get('title')} [{f.get('fingerprint')}]"
         for f in findings
         if "adversarial" in f.get("persona", [])
-        and (f.get("uncapped") or f.get("label") in ("blocking", "attention"))
+        and (f.get("uncapped") or f.get("label") in ACTED_LABELS)
         and f.get("disposition") not in (*EMITTED, "merged", "defer")
         and f.get("probe") != "refuted"
         and f.get("fingerprint") not in outcomes

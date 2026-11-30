@@ -19,6 +19,9 @@ SUPPRESS_LINES = 5000
 SUPPRESS_CHARS = 500_000
 LARGE_LINES = 400
 MAX_LINE_CHARS = 5000
+# Minified or machine-written content: a line this long, or this many characters per changed line on average.
+GENERATED_LINE_CHARS = 2000
+GENERATED_CHARS_PER_LINE = 400
 
 
 def new_file(path: str, old_path: str) -> dict:
@@ -44,7 +47,7 @@ def apply_limits(files: list[dict], hunks: list[dict]) -> None:
         chars = sum(len(line["s"]) for h in owned for line in h["lines"])
         longest = max((len(line["s"]) for h in owned for line in h["lines"]), default=0)
         # Minified or machine-written content counts as generated even with a plain name.
-        if longest > 2000 or (chars and chars / max(total, 1) > 400):
+        if longest > GENERATED_LINE_CHARS or (chars and chars / max(total, 1) > GENERATED_CHARS_PER_LINE):
             entry["generated"] = True
         if total > SUPPRESS_LINES or chars > SUPPRESS_CHARS:
             entry["suppressed"] = True
@@ -71,7 +74,7 @@ C_ESCAPES = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, '"': 34
 
 def unquote(token: str) -> str:
     """Decode git's C-style path quoting (`"caf\\303\\251.md"`), used for non-ASCII and control characters."""
-    if len(token) < 2 or not (token.startswith('"') and token.endswith('"')):
+    if len(token) < 2 or not (token.startswith('"') and token.endswith('"')):  # noqa: PLR2004 - an opening and a closing quote
         return token
     body, out, index = token[1:-1], bytearray(), 0
     while index < len(body):

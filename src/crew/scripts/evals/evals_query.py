@@ -13,6 +13,8 @@ import json
 import os
 import urllib.request
 
+PAGE_SIZE = 5000  # score documents per search; a shorter page is the last
+
 
 def es_url() -> str:
     """`ES_URL`, read at call time so a caller's environment for this call is the one used."""
@@ -37,7 +39,7 @@ def fetch_scores(since: str | None) -> list[dict]:
     out, after = [], None
     while True:
         body = {
-            "size": 5000,
+            "size": PAGE_SIZE,
             "query": query,
             "sort": [{"@timestamp": "asc"}, {"_doc": "asc"}],
             "_source": [
@@ -63,7 +65,7 @@ def fetch_scores(since: str | None) -> list[dict]:
             return out
         out += [hit["_source"] for hit in hits]
         after = hits[-1]["sort"]
-        if len(hits) < 5000:
+        if len(hits) < PAGE_SIZE:
             return out
 
 

@@ -22,6 +22,7 @@ MANIFEST = Path(".agent") / "install-manifest.json"
 # Where the layout before the adapters linked rule and hook files (each a directory under HOME); the cursor adapter
 # renders ~/.cursor/agents now, and retires only the links into its old plugin there.
 LEGACY_LINKS = (".cursor/rules", ".claude/hooks")
+KEPT_DEPTH = 2  # `remove` never empties `<home>/<a>/<b>` or above: a harness directory and its kind (`.claude/agents`)
 
 
 def entries(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
@@ -59,7 +60,7 @@ def remove(path: Path, home: Path, fs: Writes = REAL) -> None:
     """Unlink `path`, then each parent it left empty, never above `<home>/<a>/<b>`."""
     fs.unlink(path)
     parent = path.parent
-    while len(parent.relative_to(home).parts) > 2 and fs.empty(parent):
+    while len(parent.relative_to(home).parts) > KEPT_DEPTH and fs.empty(parent):
         fs.rmdir(parent)
         parent = parent.parent
 
@@ -332,26 +333,25 @@ def main(argv: list[str]) -> int:
     # `--dry-run` at any position; `refresh`, which writes through no sink, refuses it
     fs, argv = Writes(dry="--dry-run" in argv), [argument for argument in argv if argument != "--dry-run"]
     try:
-        if argv[:1] == ["show"] and len(argv) == 5:
-            print(adapters.adapter(argv[1]).render(Path(argv[4]), Path(argv[3]))[argv[2]][1], end="")
-            return 0
-        if argv[:1] == ["servers"] and len(argv) in (3, 4) and argv[3:] in ([], ["--remove"]):  # <dir>/.claude.json
-            servers = json.loads(adapters.crew_servers(Path(argv[2])))
-            set_servers(Path(argv[1]), servers, remove=argv[3:] == ["--remove"], fs=fs)
-            return 0
-        if argv[:1] == ["refresh"] and len(argv) == 2 and not fs.dry:
-            changed = refresh(Path(argv[1]))
-            print(f"crew: re-rendered {changed} stale file(s) (agents, always-on rules)" if changed else "", end="\n" if changed else "")
-            return 0
-        if argv[:1] in (["apply"], ["diff"]) and len(argv) == 3:
-            home, checkout = Path(argv[1]), Path(argv[2])
-            if argv[0] == "apply":
-                print("\n".join(apply(checkout, home, fs)))
-            else:
-                problems = diff(checkout, home)
+        match argv:
+            case ["show", harness, path, home, checkout]:
+                print(adapters.adapter(harness).render(Path(checkout), Path(home))[path][1], end="")
+                return 0
+            case ["servers", file, home, *flag] if flag in ([], ["--remove"]):  # <dir>/.claude.json
+                servers = json.loads(adapters.crew_servers(Path(home)))
+                set_servers(Path(file), servers, remove=flag == ["--remove"], fs=fs)
+                return 0
+            case ["refresh", home] if not fs.dry:
+                changed = refresh(Path(home))
+                print(f"crew: re-rendered {changed} stale file(s) (agents, always-on rules)" if changed else "", end="\n" if changed else "")
+                return 0
+            case ["apply", home, checkout]:
+                print("\n".join(apply(Path(checkout), Path(home), fs)))
+                return 0
+            case ["diff", home, checkout]:
+                problems = diff(Path(checkout), Path(home))
                 print("\n".join(problems), end="\n" if problems else "")
                 return 1 if problems else 0
-            return 0
     except (OSError, ValueError, KeyError) as error:
         print(f"harness_install: {error}", file=sys.stderr)
         return 2
