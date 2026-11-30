@@ -292,10 +292,19 @@ hook_git_added() {
       *) paths+=("$word") ;;
     esac
   done
-  git -C "$dir" diff -U0 -- ${paths[@]+"${paths[@]}"} | hook_plus_lines
+  hook_git_read "$dir" diff -U0 -- ${paths[@]+"${paths[@]}"} | hook_plus_lines || return
   [ "$untracked" = yes ] || return 0
-  git -C "$dir" ls-files -z -o --exclude-standard -- ${paths[@]+"${paths[@]}"} \
+  hook_git_read "$dir" ls-files -z -o --exclude-standard -- ${paths[@]+"${paths[@]}"} \
     | while IFS= read -r -d '' file; do head -c 1048576 "$dir/$file"; printf '\n'; done
+}
+
+# `git -C $1 ARGS...`, its stdout on stdout; when git fails, one stderr line names the command and git's first error
+# line, and the status is git's.
+hook_git_read() {
+  local err rc=0
+  { err=$(git -C "$@" 2>&1 >&3 3>&-); } 3>&1 || rc=$?
+  [ "$rc" = 0 ] || printf '`git -C %s` exited %s: %s\n' "$*" "$rc" "${err%%$'\n'*}" >&2
+  return "$rc"
 }
 
 # True when an argument of the loaded git segment before `--` matches the extended regex $1.
