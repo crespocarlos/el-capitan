@@ -173,8 +173,11 @@ def remove_rendered(checkout: Path, home: Path, manifest: dict, roots: set[str],
     for rel, (kind, value) in harness_install.entries(checkout, home).items():
         targets = [home / rel, *(d / ".claude.json" for d in install_blocks.config_dirs(home)[1:])] if rel == ".claude.json" else [home / rel]
         for target in targets:
-            if kind == "servers" and harness_install.set_servers(target, json.loads(value), remove=True):
-                print(f"  removed the el-capitan MCP servers from {tilde(target, home)}")
+            try:
+                if kind == "servers" and harness_install.set_servers(target, json.loads(value), remove=True):
+                    print(f"  removed the el-capitan MCP servers from {tilde(target, home)}")
+            except ValueError as error:
+                print(f"  WARNING: {error}: el-capitan's MCP servers are still registered there; fix it and re-run install.sh --uninstall")
             if kind == "hooks" and cursor.merge_hooks(target, json.loads(value), remove=True, created=created):
                 print(f"  removed el-capitan's hooks from {tilde(target, home)}")
     for path in dict.fromkeys([*removing, *rendered]):
