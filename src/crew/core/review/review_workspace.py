@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -122,18 +123,23 @@ def repo_reviews(repo: str) -> Path:
     return Path.home() / REVIEWS / repo_name(repo)
 
 
-def claimed(target: str, mode: str) -> list[Path]:
-    """The review directories whose `run.json` records `target` and `mode`, under REVIEWS or in a task of
-    `~/.agent/tasks`, oldest first by name (the creation stamp); an unreadable `run.json` is not one."""
+def claimed_by(keep: Callable[[dict], bool], *also: Path) -> list[Path]:
+    """The review directories whose `run.json` record `keep` accepts, under REVIEWS, in a task of `~/.agent/tasks` or
+    among the `also` run.json paths, oldest first by name (the creation stamp); an unreadable `run.json` is not one."""
     home, found = Path.home(), set()
-    for path in [*(home / REVIEWS).glob("*/*/run.json"), *(home / ".agent" / "tasks").glob("*/review/*/run.json")]:
+    for path in [*(home / REVIEWS).glob("*/*/run.json"), *(home / ".agent" / "tasks").glob("*/review/*/run.json"), *also]:
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if isinstance(record, dict) and (record.get("target"), record.get("mode")) == (target, mode):
+        if isinstance(record, dict) and keep(record):
             found.add(path.parent.resolve())
     return sorted(found, key=lambda directory: directory.name)
+
+
+def claimed(target: str, mode: str) -> list[Path]:
+    """The review directories whose `run.json` records `target` and `mode` (`claimed_by`)."""
+    return claimed_by(lambda record: (record.get("target"), record.get("mode")) == (target, mode))
 
 
 def blob_id(path: Path) -> str | None:

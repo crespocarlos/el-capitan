@@ -30,7 +30,7 @@ from harness_hook import run as hook
 from task_fixture import record_status, spec_doc
 
 from crew.core.review import review_workspace
-from crew.core.task import spec_meta, task_gates, task_state, task_status
+from crew.core.task import spec_meta, task_gates, task_review, task_state, task_status
 from crew.core.task.vocabulary import TaskStatus
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -854,7 +854,7 @@ def test_reviewed_at(tmp: Path) -> None:
         resolved = task_status.review_file(directory)
         check(f"{name}: the recorded review is read and its footer commit is the one",
               resolved is not None and resolved.resolve() == (recorded / "REVIEW.md").resolve()
-              and task_status.reviewed_at(resolved) == "0123456789abcdef" and str(resolved) in task_gates.review_location(directory), resolved)
+              and task_status.reviewed_at(resolved) == "0123456789abcdef" and str(resolved) in task_review.review_location(directory, task_review.checked_review(directory, None)), resolved)
 
 
 def test_force_closes_any_open_state(tmp: Path) -> None:
