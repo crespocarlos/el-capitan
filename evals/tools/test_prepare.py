@@ -555,6 +555,10 @@ def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Pat
     started = [json.loads(line) for line in runs_ledger.read_text().splitlines() if '"start"' in line]
     assert run["target"] == "acme/widgets#7" and [line["target"] for line in started] == ["acme/widgets#7"], (
         "a PR review from a checkout keeps the PR's key, so `crew review close` finds it", run, started)
+    read = {"agent_type": "reviewer-adversarial", "cwd": str(tmp), "input": {"file_path": str(tree / "AGENTS.md")}}
+    guard = subprocess.run([sys.executable, "-I", str(ROOT / "hooks" / "lib" / "pr_reads.py"), str(runs_ledger)], input=json.dumps(read),
+                           capture_output=True, text=True, check=True)
+    assert guard.stdout.startswith("deny ") and str(tree.resolve()) in guard.stdout, "the read guard denies the checkout prepare recorded"
     assert str(tree.resolve() / "AGENTS.md") in json.loads((review / "agent-context.json").read_text())["files"]
     assert prepared["recommended"] == ["adversarial", "architecture", "code-quality"] and run["recommended"]["architecture"].startswith("spans packages")
     context, caller, past = review / "head" / "context", f"{PR_ROUTES}/ingest.ts", f"{PR_ROUTES}/bulk.ts"
@@ -567,6 +571,7 @@ def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Pat
     package = (review / "architecture.in.md").read_text()
     assert f"`{caller}:4@aaaaaaa`" in package and "4: " + "  const client = createStreamsClient(esClient);" in package, package
     assert f"skipped at the 300-byte cap: `{past}`" in package
+    assert f"under `{review}/head/`" in package and "## What a PR review reads" in package, "the package states the read rule the hook enforces"
     probe = finish_with_an_unsettled_claim(review, prepared["recommended"], env, tree)
     assert probe["status"] == "probe" and "fetch upstream pull/7/head" in probe["prompt"], probe
     assert f"--detach <a new temporary directory> {'a' * 40}" in probe["prompt"], "the probe runs in a throwaway worktree at the PR head"
@@ -830,12 +835,17 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     (expect,) = task.glob("spec-agents/*/specwriter-explorer.expect")
     assert text.splitlines()[0].endswith(f" specwriter-explorer {expect.read_text().strip()}") and f"crew-task: {task}" in text
     assert "Keep it small." in text and "3. Which tests cover the client?" in text and "Likely modules: src/client" in text
+    (expect.parent / "specwriter-explorer.out.md").write_text("explorer summary\n", encoding="utf-8")  # read before SPEC.md exists
+    early = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]
+    assert early["agents"] == {"specwriter-explorer": "explorer summary\n"}
+    (expect.parent / "specwriter-explorer.out.md").unlink()
     (task / "SPEC.md").write_text("# Spec: add retry\n", encoding="utf-8")
     (agent / "config.json").write_text(json.dumps({"mcp": {"docs": ["d1"]}}), encoding="utf-8")  # set after prepare
     critics = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "dispatch", "--json", env=env).stdout)["data"]["agents"]
     assert sorted(critics) == ["specwriter-adversarial", "specwriter-scope"]
     assert all("# Spec: add retry" in prompt and "## Critic contract" in prompt for prompt in critics.values())
     assert all("## MCP servers" in prompt and "- docs: `d1`" in prompt for prompt in critics.values())
+    assert all(f"checkout at `{repo}`" in prompt for prompt in [*critics.values(), text])
     pending = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]["pending"]
     assert len(pending) == 3 and all(line.endswith("no reply yet") for line in pending), pending
     from crew.core.task import task_prepare_spec

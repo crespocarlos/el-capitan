@@ -8,13 +8,17 @@ one store; when git cannot answer, `repo_key` falls back to the directory name.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import json
 import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
 
 from crew.lib.git import GitError, remote_url, remotes, repo_name_from_url, toplevel
+
+PLACEHOLDER_SCOPES = {"repo", "project"}  # template words written as a scope, never a repository's name
 
 
 class MemoryStoreError(Exception):
@@ -81,6 +85,31 @@ def canonical_scope(value: str) -> str:
 def scope_directory(scope: str) -> Path:
     scope = canonical_scope(scope)
     return memory_root() / ("global" if scope == "global" else f"repos/{scope}")
+
+
+def known_repositories(root: Path | None) -> set[str]:
+    """The repository names a scope may take: `root`'s when it is a checkout, each task's recorded remote, and each
+    stored repository scope, the placeholders aside."""
+    found: set[str] = set()
+    with contextlib.suppress(GitError):  # a directory that is no checkout names no repository
+        found |= {repo_key(toplevel(root))} if root else set()
+    for record in (Path.home() / ".agent" / "tasks").glob("*/.task-id"):
+        try:
+            name = repo_name_from_url(str(json.loads(record.read_text(encoding="utf-8")).get("repo_remote_url") or ""))
+        except (OSError, ValueError, AttributeError):
+            continue
+        found |= {name} if name else set()
+    found |= {path.name for path in (memory_root() / "repos").glob("*") if path.is_dir()}
+    return found - PLACEHOLDER_SCOPES
+
+
+def scope_problem(scope: str, root: Path | None = None) -> str:
+    """Why `scope` is not one a unit may take, naming the fix, or "" for `global` and a known repository."""
+    name = canonical_scope(scope)
+    known = known_repositories(root)
+    if name == "global" or name in known:
+        return ""
+    return f"scope {scope!r} names no repository: pass global or a repository's name ({', '.join(sorted(known)) or 'none known yet'})"
 
 
 def observation_directory(scope: str) -> Path:

@@ -67,6 +67,7 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
         "failure": native.endswith("Failure"),
         "output": output_of(payload.get("tool_response")),
         "prompt": adapters.text(payload.get("prompt")),
+        **({"agent_type": adapters.text(payload["agent_type"])} if payload.get("agent_type") else {}),  # a subagent's call
     }
     return {**event, **subagent_fields(payload)} if native == "SubagentStop" else event
 

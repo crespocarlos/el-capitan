@@ -183,7 +183,9 @@ Almost everything is a link into your clone, so `git pull` updates it. The read-
 exception: they are copies rendered with your `mcp` servers, and the next Claude Code session
 re-renders any copy a pull or a config change made stale. Run `bash install.sh` again after a pull
 so new commands, skill reference files and agent `references/` directories are linked and removed
-ones unlinked; a prompt that moved text into a new reference finds it only after that run.
+ones unlinked; a prompt that moved text into a new reference finds it only after that run. A running
+session keeps the `crew_*` tools its MCP servers listed at start, so a verb the pull added (or a
+changed signature) reaches it only after a reconnect: `/mcp` in Claude Code, or a new session.
 
 **It registers hooks that can block your commands**: a shell guard (secret scanning with gitleaks,
 the worker tree, the owner-only override, destructive git) and a file guard for task specs, plus a

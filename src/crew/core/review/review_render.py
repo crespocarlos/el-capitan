@@ -17,7 +17,7 @@ from crew.core.review.review_models import Finding
 from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, LAYERS, PROBE, SPEC_AGENTS, Mode, Verdict, canonical_personas, persona_outcome
 from crew.lib.files import atomic_write, utc_stamp
 from crew.lib.markdown import Section, atx_headings, render_joined, render_round_trip
-from crew.lib.next_steps import next_sentence
+from crew.lib.next_steps import next_sentence, review_step
 
 CAP_NOTE = "The lenses were not independent agents, so the verdict is capped at WARN."
 ASSESSMENT_HEADING = "### Assessment of the change"
@@ -130,10 +130,11 @@ def label_with_score(finding: Finding) -> str:
     return f"[{finding.label}{score_suffix(finding)}]"
 
 
-def footer(word: Verdict | Literal[""], head: str, mode: str, next_step: str = "") -> str:
+def footer(word: Verdict | Literal[""], head: str, mode: str, next_step: str = "", status: str = "") -> str:
     """The decision block persisted last: the verdict (none for a review without findings), the next step from
-    `next-steps.json` unless `next_step` overrides it, and the reviewed commit when there is one."""
-    step = next_step or next_sentence(stage_key(mode, word))
+    `next-steps.json` for the reviewed task's `status` unless `next_step` overrides it, and the reviewed commit when
+    there is one."""
+    step = next_step or next_sentence(review_step(stage_key(mode, word), status))
     lines = [f"> Next: {step}"]
     if word:
         lines.insert(0, f"Verdict: {word}")

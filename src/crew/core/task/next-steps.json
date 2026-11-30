@@ -1,5 +1,5 @@
 {
-  "_comment": "The next command each completed stage hands to. Read by `review_render.footer` and the session-start line (`crew-task.py next-step`), so a stage's successor is data rather than a sentence in fourteen files. Keys are `<workflow>.<stage>.<outcome>`; `lib/next_steps.resolve` also accepts a bare `<stage>.<outcome>` for a stage that belongs to one workflow. `outcome` is `any` when the stage has one successor whatever the verdict. A value is `{command, why}`: `command` is what the reader runs next, or `null` when the stage hands off to a person (`human`) or to a decision (`decide`). Fields `human` and `decide` carry the sentence a report prints instead of a command. Nothing here calls a tool: it is the table the `crew` skill routes and sequences. `state` names the rule the session-start line prints for each task state; an IMPLEMENTING task is mapped in `task_report.next_step` from its transition kind.",
+  "_comment": "The next command each completed stage hands to. Read by `review_render.footer` and the session-start line (`crew-task.py next-step`), so a stage's successor is data rather than a sentence in fourteen files. Keys are `<workflow>.<stage>.<outcome>`; `lib/next_steps.resolve` also accepts a bare `<stage>.<outcome>` for a stage that belongs to one workflow. `outcome` is `any` when the stage has one successor whatever the verdict. A value is `{command, why}`: `command` is what the reader runs next, or `null` when the stage hands off to a person (`human`) or to a decision (`decide`). Fields `human` and `decide` carry the sentence a report prints instead of a command. Nothing here calls a tool: it is the table the `crew` skill routes and sequences. `state` names the rule the session-start line prints for each task state; an IMPLEMENTING task is mapped in `task_report.next_step` from its transition kind. `after_review` replaces a review's own rule by the reviewed task's status, so a review never names a stage the task has already passed.",
   "rules": {
     "build.spec.drafted": {
       "human": "approve the spec (Gate 1), or `crew review spec`",
@@ -64,6 +64,19 @@
     "respond.push.pushed": {
       "command": "crew review",
       "why": "the pushed fixes are reviewed; the resolver cannot dispatch the inline-only reviewer"
+    }
+  },
+  "after_review": {
+    "build.review.spec": {
+      "APPROVED": "build.spec.approved",
+      "IMPLEMENTING": "build.spec.approved",
+      "DONE": "build.open-pr.opened"
+    },
+    "build.review.pass": {
+      "DONE": "build.open-pr.opened"
+    },
+    "build.review.warn": {
+      "DONE": "build.open-pr.opened"
     }
   },
   "state": {

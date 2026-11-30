@@ -10,15 +10,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from crew.core.memory.memory_add import archive_unit
+from crew.core.memory.memory_add import archive_reason
 from crew.core.memory.memory_inbox import inbox_report
-from crew.core.memory.memory_paths import memory_root, normalized, repo_key, tokens
+from crew.core.memory.memory_paths import MemoryStoreError, memory_root, normalized, repo_key, tokens
 from crew.core.memory.memory_search import is_stale
 from crew.core.memory.memory_store import DUPLICATE_OVERLAP, ensure_store, initialize_database, refresh, run_git, store_errors
-from crew.lib.cli import ToolError, checkout_root
+from crew.lib.cli import checkout_root
 from crew.lib.files import atomic_write
 
 PROMOTE_USES = 5  # the uses, none misleading, at which consolidation proposes promoting a unit
@@ -60,8 +61,9 @@ def duplicate_report(rows: list) -> list[str]:
     return report
 
 
-def proposals(root: Path) -> tuple[list[str], list[str]]:
-    """What consolidation would do from the checkout `root`, one line each, and the ids it would archive."""
+def proposals(root: Path) -> tuple[list[str], list[tuple[str, str]]]:
+    """What consolidation would do from the checkout `root`, one line each, and the `(id, scope)` of each unit it would
+    archive, from any scope."""
     ensure_store()
     conn = refresh()
     report, archives = [], []
@@ -78,7 +80,7 @@ def proposals(root: Path) -> tuple[list[str], list[str]]:
                 report.append(f"missing path: {row['id']} ({', '.join(missing[:2])})")
         if is_stale(row["review_by"]) and row["uses"] == 0:
             report.append(f"archive: {row['id']}")
-            archives.append(row["id"])
+            archives.append((row["id"], row["scope"]))
         if row["uses"] >= PROMOTE_USES and row["misled"] == 0:
             report.append(f"promote: {row['id']}")
     report.extend(duplicate_report(rows))
@@ -93,20 +95,35 @@ def consolidate(args: argparse.Namespace) -> int:
     print("\n".join(report) if report else "no proposals")
     if args.dry_run or not archives or input("Archive proposed units? [y/N] ").strip().lower() != "y":
         return 0
-    for ident in archives:
-        result = archive_unit(ident, args.root)
-        if result:
-            return result
+    _, failed = archive_all(archives, args.root)
+    for line in failed:
+        print(f"could not archive {line}", file=sys.stderr)
     print(run_git(["diff", "--stat"], check=False).stdout, end="")
-    return 0
+    return 1 if failed else 0
+
+
+def archive_all(archives: list[tuple[str, str]], root: Path) -> tuple[list[str], list[str]]:
+    """Archive each `(id, scope)` in its own scope, past any failure: the ids archived, and `id: reason` per failure."""
+    archived, failed = [], []
+    for ident, scope in archives:
+        try:
+            reason = archive_reason(ident, root, scope)
+        except MemoryStoreError as error:
+            reason = str(error)
+        if reason:
+            failed.append(f"{ident}: {reason}")
+        else:
+            archived.append(ident)
+    return archived, failed
 
 
 @dataclass
 class Consolidation:
-    """Consolidation's proposals, and the units archived when applied."""
+    """Consolidation's proposals, the units archived when applied, and each unit that could not be, with why."""
 
     proposals: list[str]
     archived: list[str]
+    failed: list[str]
 
 
 def mem_consolidate(root: str, apply: bool = False) -> Consolidation:
@@ -114,12 +131,10 @@ def mem_consolidate(root: str, apply: bool = False) -> Consolidation:
 
     Args:
         root: the checkout whose units' paths are checked
-        apply: archive the units proposed for archiving, after the owner's go
+        apply: archive the units proposed for archiving, each in its own scope, after the owner's go
     """
     top = checkout_root(root)
     with store_errors("consolidate"):
         report, archives = proposals(top)
-        for ident in archives if apply else []:
-            if archive_unit(ident, top):
-                raise ToolError("failed", f"could not archive {ident}", "consolidate")
-    return Consolidation(report, archives if apply else [])
+        archived, failed = archive_all(archives, top) if apply else ([], [])
+    return Consolidation(report, archived, failed)
