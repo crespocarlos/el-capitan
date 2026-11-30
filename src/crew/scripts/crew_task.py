@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The owner's and the hooks' task commands: the moves the TUI offers, restore-status, reconcile, record-pr, status
-migration, gc, and the hook rules `usage` and `next-step`.
+and spec-format migrations, gc, and the hook rules `usage` and `next-step`.
 
-Agents use the crew tools (a move is `task-transition`); `mark-done --force`, `restore-status --accept`, `gc` and
-`normalize-status` are the owner's. `crew-ls.py` only reads task state. `worktree` and `usage` parse their
+Agents use the crew tools (a move is `task-transition`); `mark-done --force`, `restore-status --accept`, `gc`,
+`normalize-status` and `migrate-specs` are the owner's. `crew-ls.py` only reads task state. `worktree` and `usage` parse their
 own arguments (`task_worktrees.py`, `task_usage.py`).
 """
 
@@ -105,12 +105,22 @@ def next_step_of(args: argparse.Namespace) -> int:
 
 def normalize(args: argparse.Namespace) -> int:
     """Rewrite legacy lowercase status tokens to their canonical spelling (a preview without --apply)."""
-    from crew.core.task.task_state import normalize_all
+    from crew.core.task.spec_migrate import normalize_all
 
     if not args.tasks_dir.is_dir():
         print(f"error: no tasks directory: {args.tasks_dir}", file=sys.stderr)
         return 2
     return 0 if normalize_all(args.tasks_dir, args.apply) >= 0 else 1
+
+
+def migrate(args: argparse.Namespace) -> int:
+    """Move each spec's heading fields into its YAML frontmatter, once (a preview without --apply; `spec_migrate.py`)."""
+    from crew.core.task.spec_migrate import migrate_all
+
+    if not args.tasks_dir.is_dir():
+        print(f"error: no tasks directory: {args.tasks_dir}", file=sys.stderr)
+        return 2
+    return 0 if migrate_all(args.tasks_dir, args.apply) >= 0 else 1
 
 
 def record_pr(args: argparse.Namespace) -> int:
@@ -152,6 +162,7 @@ def make_parser() -> argparse.ArgumentParser:
     for name, run, text in (
         ("reconcile", reconcile_tasks, "report ready, stalled and idle specs; record branch PRs"),
         ("normalize-status", normalize, "rewrite legacy lowercase status tokens"),
+        ("migrate-specs", migrate, "move each spec's ## Type/Branch/Base/Issue/Status and ## Tests Commands into its frontmatter (SPEC.md.bak kept)"),
     ):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("--apply", action="store_true", help="write the changes (default: report only)")

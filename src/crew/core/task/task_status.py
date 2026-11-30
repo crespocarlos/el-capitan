@@ -1,8 +1,9 @@
-"""What a task's records say: the `## Status` contract, the review location, the typed `## Tests` rule.
+"""What a task's records say: the spec's `status:` key, its title line, and the review location. Stdlib only (py39).
 
-Usage: task_status.py [--head] <SPEC.md>. The status is the first line after a column-0 `## Status`
-heading (canonical uppercase token). The review is `REVIEW.md` beside the task or the directory
-`run.json` records. Gate 1 requires every `## Tests` layer to carry a Command or a bare `none`.
+Usage: task_status.py [--head] <SPEC.md>. The status is the `status:` line of the frontmatter that opens the spec (the
+block `lib.markdown` accepts; a plain or quoted one-line scalar), read and written by line, without PyYAML, so the py39
+guard and the hook paths share it; `spec_meta` refuses a status this reader reads differently. The review is
+`REVIEW.md` beside the task or the directory `run.json` records.
 """
 
 from __future__ import annotations
@@ -17,13 +18,13 @@ REVIEW_FILE = "REVIEW.md"  # a review's report, in its task and in its own revie
 # The one reader of a review's `Verdict:` word: `##` and bold allowed, any case. The word is the whole token after
 # it, so `pass-with-nits` is no code verdict.
 VERDICT_LINE = re.compile(r"^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?Verdict:(?:\*\*)?[ \t]*([\w-]*)", re.M | re.I)
-TYPED_LAYERS = ("Unit", "Integration", "E2E", "Validation")
-TYPED_COMMAND = re.compile(
-    r"^\s*-\s*\*\*Command\*\*:\s*(.+)$|^\s*\*\*Command\*\*:\s*(.+)$|^\s*-\s*Command:\s*(.+)$"
-    r"|^\s*Command:\s*(.+)$",
-    re.M | re.IGNORECASE,
-)
-STATUS = re.compile(r"^(## Status[ \t]*\r?\n)([^\n#][^\n]*?)[ \t]*$", re.M)
+FENCE = "---"  # a frontmatter boundary line, exactly: the first line of the text, then the first such line after it
+LEGACY_STATUS = re.compile(r"^## Status[ \t]*$", re.M)  # the heading format `migrate-specs` moves into the frontmatter
+MIGRATE = "run crew-task.py migrate-specs --apply"
+STATUS_KEY = re.compile(r"^status:(?:[ \t]+(.*?))?[ \t]*$")
+NULLS = ("", "~", "null", "Null", "NULL")
+SINGLE_QUOTED = re.compile(r"'((?:[^']|'')*)'(?:[ \t]+#.*)?$")
+DOUBLE_QUOTED = re.compile(r'("(?:[^"\\]|\\.)*")(?:[ \t]+#.*)?$')
 STATES = ("DRAFTING", "APPROVED", "IMPLEMENTING", "ON-HOLD", "DONE")
 # A user-only side state from the orchestrator rules: it is not a transition, but it is a value the
 # store legitimately holds, so a rewrite reports it rather than rejecting the task outright.
@@ -87,75 +88,6 @@ def reviewed_at(review: Path | None) -> str:
     return matches[-1] if matches else ""
 
 
-def layer_block(block: str, layer: str) -> str | None:
-    """The failure message for one typed layer heading, or None when it has a runnable Command.
-
-    Specs in the wild write `### unit` and `### E2E tests`, so headings match case-insensitively: a
-    case-sensitive pattern skipped both the layer and its Command check, making an unapprovable
-    block pass vacuously.
-    """
-    for match in re.finditer(rf"^### {layer}\b[^\n]*$", block, re.MULTILINE | re.IGNORECASE):
-        tail = block[match.end() :]
-        next_heading = re.search(r"^### ", tail, re.MULTILINE)
-        sub = tail[: next_heading.start()] if next_heading else tail
-        command = TYPED_COMMAND.search(sub)
-        if not command:
-            return f"[fail] spec-typed-tests: ### {layer} missing Command line"
-        value = next((group for group in command.groups() if group), "").strip()
-        if not value or value.lower() == "none" or value == '<test command or "none">':
-            return f"[fail] spec-typed-tests: ### {layer} Command empty or none-only"
-    return None
-
-
-def typed_tests_block_problem(text: str) -> str:
-    """Return the [fail] message when a typed ## Tests block has no runnable Command, else ''."""
-    match = re.search(r"^## Tests", text, re.MULTILINE)
-    if not match:
-        return ""
-    rest = text[match.end() :]
-    next_section = re.search(r"^## [^#\s]", rest, re.MULTILINE)
-    block = rest[: next_section.start()] if next_section else rest
-    seen = 0
-    for layer in TYPED_LAYERS:
-        found = list(re.finditer(rf"^### {layer}\b[^\n]*$", block, re.MULTILINE | re.IGNORECASE))
-        if not found:
-            continue
-        seen += len(found)
-        problem = layer_block(block, layer)
-        if problem:
-            return problem
-    if not seen:
-        return "[fail] spec-typed-tests: ## Tests has no recognized layer heading"
-    return ""
-
-
-def typed_test_commands(text: str) -> list[str]:
-    """Every runnable Command of the `## Tests` block, in file order, backticks stripped; none-only ones left out."""
-    match = re.search(r"^## Tests", text, re.MULTILINE)
-    if not match:
-        return []
-    rest = text[match.end() :]
-    next_section = re.search(r"^## [^#\s]", rest, re.MULTILINE)
-    commands = []
-    for found in TYPED_COMMAND.finditer(rest[: next_section.start()] if next_section else rest):
-        value = next((group for group in found.groups() if group), "").strip().strip("`").strip()
-        if value and value.lower() != "none" and not value.startswith("<"):
-            commands.append(value)
-    return commands
-
-
-def typed_tests_problem(spec_path: Path) -> str:
-    """Return the check's message when a typed ## Tests block has no runnable Command.
-
-    A spec with no ## Tests section passes: it has no commands to run, which is a documented
-    outcome, not an error.
-    """
-    try:
-        return typed_tests_block_problem(Path(spec_path).read_text(encoding="utf-8"))
-    except OSError as error:
-        return f"validator could not run: {error}"
-
-
 class StatusError(ValueError):
     """A status value outside the contract; the message names every allowed token."""
 
@@ -169,16 +101,81 @@ def spec_text(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def spec_field(text: str, name: str) -> str:
-    """The SPEC.md `## <name>:` value (`Branch`, `Base`), or "" when absent or still the template's `[...]` placeholder."""
-    found = re.search(rf"^## {name}:[ \t]*`?([^`\s]+)`?[ \t\r]*$", text, re.M)
-    return found.group(1) if found and not found.group(1).startswith("[") else ""
+def closing(lines: list[str]) -> int | None:
+    """The index of the frontmatter's closing `---` line, or None when the lines open no closed block: the boundary
+    `lib.markdown.FRONTMATTER` accepts (a first line of exactly `---`, nothing before it, no `----` or trailing space)."""
+    if lines[0] != FENCE:
+        return None
+    return next((index for index in range(1, len(lines)) if lines[index] == FENCE), None)
+
+
+def front_lines(text: str) -> tuple[list[str] | None, list[str]]:
+    """`(frontmatter lines, body lines)`, or `(None, every line)` when the text opens no closed frontmatter block."""
+    lines = spec_text(text).split("\n")
+    end = closing(lines)
+    return (None, lines) if end is None else (lines[1:end], lines[end + 1 :])
+
+
+def unmigrated(text: str) -> bool:
+    """A spec in the heading format: no frontmatter, and a `## Status` heading (`MIGRATE` moves it)."""
+    return front_lines(text)[0] is None and bool(LEGACY_STATUS.search(spec_text(text)))
+
+
+def with_status(text: str, value: str) -> str:
+    """The spec text with its one top-level `status:` line set to `value` (a canonical token plain, anything else
+    single-quoted), or the line added after the frontmatter's last key; every other line stays as written. Raises
+    `StatusError` for a text with no frontmatter or with more than one `status:` line."""
+    lines = spec_text(text).split("\n")
+    end = closing(lines)
+    if end is None:
+        raise StatusError(f"SPEC.md has no frontmatter; {MIGRATE}" if unmigrated(text) else "SPEC.md has no frontmatter")
+    found = [index for index in range(1, end) if STATUS_KEY.match(lines[index])]
+    if len(found) > 1:
+        raise StatusError(f"SPEC.md has {len(found)} status: lines; a spec has one")
+    quoted = "'" + value.replace("'", "''") + "'"
+    line = f"status: {value if value in ACCEPTED else quoted}"
+    if found:
+        lines[found[0]] = line
+    else:
+        last = max((index for index in range(1, end) if lines[index].strip() and not lines[index].lstrip().startswith("#")), default=0)
+        lines.insert(last + 1, line)
+    return "\n".join(lines)
+
+
+def scalar(raw: str) -> str:
+    """A one-line YAML scalar as a string: single-quoted (`''` is a quote), double-quoted, or plain, a ` #` comment cut;
+    a quote left open is returned as written."""
+    single, double = SINGLE_QUOTED.match(raw), DOUBLE_QUOTED.match(raw)
+    if single:
+        return single.group(1).replace("''", "'").strip()
+    if double:
+        try:
+            return json.loads(double.group(1)).strip()
+        except ValueError:  # a YAML escape JSON lacks: as written, which `spec_meta` then refuses
+            return raw
+    if raw[:1] in "'\"" and raw:
+        return raw
+    plain = re.split(r"[ \t]#", raw, maxsplit=1)[0].strip()
+    return "" if plain in NULLS else plain
+
+
+def status_lines(text: str) -> list[str]:
+    """Each top-level `status:` value of the opening frontmatter, in order (YAML keeps the last)."""
+    block, _ = front_lines(text)
+    return [scalar((found.group(1) or "").strip()) for line in block or [] if (found := STATUS_KEY.match(line))]
 
 
 def status_of(text: str) -> str:
-    """The status value of a spec's text (after `spec_text`), "" when unset."""
-    match = STATUS.search(spec_text(text))
-    return match.group(2).strip() if match else ""
+    """The status value of a spec's text, "" when unset."""
+    values = status_lines(text)
+    return values[-1] if values else ""
+
+
+def title_line(text: str) -> str:
+    """The spec's `# ` title: the first non-blank line after its frontmatter, "" when that is no level-1 heading."""
+    _, body = front_lines(text)
+    first = next((line for line in body if line.strip()), "")
+    return first if first.startswith("# ") else ""
 
 
 def title_slug(title: str) -> str:

@@ -54,7 +54,7 @@
       "why": "the draft PR is open and review comments arrive there; a PR merged into a base other than the default branch is merged but not landed there, and `crew ls --all` shows it as `landed: no`"
     },
     "build.hold.any": {
-      "human": "set `## Status` back to its `was` value",
+      "human": "set `status:` back to its `was` value",
       "why": "no tool resumes an ON-HOLD task; the owner restores the state it was in"
     },
     "respond.address-pr.applied": {

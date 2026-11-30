@@ -26,6 +26,17 @@ QUESTIONS_MIN, QUESTIONS_MAX = 3, 6  # the explorer's research questions, the ra
 EXPLORER = "specwriter-explorer"
 CRITICS = ("specwriter-scope", "specwriter-adversarial")
 CRITIC_CONTRACT = "critic-contract.md"  # beside the reviewer contract
+TEMPLATES = Path("skills") / "spec-writing" / "references"
+
+
+def template_path(name: str) -> Path:
+    """A spec template in the `spec-writing` skill's `references/`: the checkout's when run from it, else the installed
+    neutral home's (`~/.agent/skills`)."""
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / TEMPLATES / name
+        if candidate.is_file():
+            return candidate
+    return Path.home() / ".agent" / TEMPLATES / name
 
 
 def guidance_text(record: dict, paths: list[str]) -> str:
@@ -90,7 +101,7 @@ def prepare_spec(root: Path, slug: str, questions: list[str], bug: bool = False,
     paths, questions = paths or [], research_questions(questions)
     step = "template"
     try:
-        template = Path.home() / ".agent" / ("_BUG_SPEC_TEMPLATE.md" if bug else "_SPEC_TEMPLATE.md")
+        template = template_path("bug-spec-template.md" if bug else "spec-template.md")
         if not template.is_file():
             raise StepFailed(step, f"{template} is missing; run install.sh")
         step = ".task-id"

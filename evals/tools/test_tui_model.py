@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from task_fixture import record_status
+from task_fixture import record_status, spec_doc
 
 from crew.core.review.review_records import append_run, open_run, read_runs
 from crew.core.task.task_gc import old_lines
@@ -65,7 +65,7 @@ def seed(home: Path) -> Path:
          [(5, "METRIC: stage_start stage=review"), (4.5, agent_end("a1", 259_000, 401_000)),
           (4, "METRIC: stage_end stage=review"),
           (2, f"PR: {PR.format(9)}"), (0.1, "METRIC: stage_start stage=implement workers=2")]),
-        ("T2", "blocked", "APPROVED", "acme/gadgets", "## Branch: feat/gadgets\n\n",
+        ("T2", "blocked", "APPROVED", "acme/gadgets", "",
          [(8, "METRIC: stage_start stage=review"), (1, "BLOCKED: waiting for keys")]),
         ("T3", "idle", "IMPLEMENTING", "acme/widgets", "",
          [(20 * 24 + 1, "METRIC: stage_end stage=implement workers=1 tokens_reported=259000"),
@@ -77,7 +77,7 @@ def seed(home: Path) -> Path:
     for uuid, slug, status, repo, body, progress in specs:
         task = tasks / uuid
         task.mkdir(parents=True)
-        (task / "SPEC.md").write_text(f"# {slug}\n\n## Status\n{status}\n\n{body}")
+        (task / "SPEC.md").write_text(spec_doc(slug, status, body, **({"branch": "feat/gadgets"} if uuid == "T2" else {})))
         (task / ".task-id").write_text(json.dumps({"slug": slug, "repo_remote_url": f"git@github.com:{repo}.git"}))
         (task / "PROGRESS.md").write_text("".join(f"[{stamp(h)}] {line}\n" for h, line in progress))
         record_status(task, status)
@@ -182,10 +182,11 @@ def test_summary_rows_and_pr_children(home: Path) -> None:
     assert views(home, Filters())["summary"].rows[shipped][4] == "#8 …  #7 …"
 
 
-PROGRAM = """# program
+PROGRAM = """---
+status: IMPLEMENTING
+---
 
-## Status
-IMPLEMENTING
+# program
 
 ## Acceptance criteria
 ### Closing
@@ -267,7 +268,7 @@ def test_phase_rows_on_edge_specs(home: Path, tasks: str, progress: str, rows: l
     heading in `## Tasks` counts once and `other` stays empty; a phased spec with no checkbox reads `-`."""
     task = home / ".agent" / "tasks" / "T6"
     task.mkdir()
-    (task / "SPEC.md").write_text(f"# edge\n\n## Status\nIMPLEMENTING\n\n## Acceptance criteria\n### Phase 1: core (`feat/core`)\n\n## Tasks\n{tasks}")
+    (task / "SPEC.md").write_text(f"---\nstatus: IMPLEMENTING\n---\n\n# edge\n\n## Acceptance criteria\n### Phase 1: core (`feat/core`)\n\n## Tasks\n{tasks}")
     (task / ".task-id").write_text(json.dumps({"slug": "edge", "repo_remote_url": "git@github.com:acme/widgets.git"}))
     record_status(task, "IMPLEMENTING")
     view = views(home, Filters())["ongoing"]
@@ -616,7 +617,7 @@ def test_progress_counts_saved_lenses_and_spec_ticks_while_a_run_works(home: Pat
         append_run(str(review), "start", kind="review", mode="self", target="widgets", task=task)
         append_run(str(review), "steps", steps=["adversarial", "architecture"])
         (review / "adversarial.out.md").write_text("reply\n")
-    (tasks / "T1" / "SPEC.md").write_text("# running\n\n## Status\nIMPLEMENTING\n\n## Tasks\n- [x] T1.1: a\n- [ ] T1.2: b\n- [x] T1.3: c\n")
+    (tasks / "T1" / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# running\n\n## Tasks\n- [x] T1.1: a\n- [ ] T1.2: b\n- [x] T1.3: c\n")
     with (tasks / "T1" / "PROGRESS.md").open("a") as progress:
         progress.write(f"[{stamp(0.1)}] METRIC: implement_start {started}\n")
     with (tasks / "T2" / "PROGRESS.md").open("a") as progress:
@@ -683,7 +684,7 @@ def test_moves_per_state(tmp: Path, state: str, prs: list[str], expected: list[t
 
 def test_a_move_runs_crew_task_for_real(home: Path) -> None:
     """The app's default runner on a temp task: APPROVED to IMPLEMENTING in SPEC.md through crew-task.py, the spec's
-    `## Branch:` recorded and, run outside any checkout of the task, no `worktree`."""
+    `branch:` recorded and, run outside any checkout of the task, no `worktree`."""
     from crew.tui.tui_widgets import run_command
 
     task = home / ".agent" / "tasks" / "T2"
@@ -691,7 +692,7 @@ def test_a_move_runs_crew_task_for_real(home: Path) -> None:
     code, _, err = run_command(start.argv())
     assert code == 0, err
     meta = json.loads((task / ".task-id").read_text())
-    assert "## Status\nIMPLEMENTING" in (task / "SPEC.md").read_text()
+    assert "status: IMPLEMENTING\n" in (task / "SPEC.md").read_text()
     assert meta["branch"] == "feat/gadgets" and "worktree" not in meta, meta
 
 
@@ -701,27 +702,33 @@ def test_a_tampered_task_offers_only_restore_moves(home: Path) -> None:
     from crew.tui.tui_widgets import run_command
 
     spec = home / ".agent" / "tasks" / "T2" / "SPEC.md"
-    spec.write_text(spec.read_text().replace("## Status\nAPPROVED", "## Status\nIMPLEMENTING"))
+    spec.write_text(spec.read_text().replace("status: APPROVED", "status: IMPLEMENTING"))
     view = views(home, Filters(repo="all"))["ongoing"]
     row = next(i for i, cells in enumerate(view.rows) if cells[1].startswith("blocked"))
     assert view.rows[row][0] == "! TAMPERED (spec says IMPLEMENTING, crew-task recorded APPROVED)", view.rows[row]
     assert [(move.args[0], *move.args[2:], move.ask) for move in view.moves[row]] == [
         ("restore-status", ""), ("restore-status", "--accept", "note")], view.moves[row]
     code, _, err = run_command(view.moves[row][0].argv())
-    assert code == 0 and "## Status\nAPPROVED" in spec.read_text(), err
+    assert code == 0 and "status: APPROVED\n" in spec.read_text(), err
 
 
-@pytest.mark.parametrize("spec_line", ["", "## Branch: [type/short-description — e.g. feat/x]\n\n"])
-def test_no_start_move_without_a_spec_branch(home: Path, spec_line: str) -> None:
-    """An APPROVED task whose SPEC.md has no `## Branch:`, or only the template's placeholder, gets its start move
-    unavailable, saying to start it from its checkout (only `blocked` and close as done run)."""
+@pytest.mark.parametrize(("spec_line", "why"), [
+    ("", "names no `branch:`"),
+    ("branch: '[type/short-description, e.g. feat/x]'\n", "names no `branch:`"),
+    ("branch: 12\n", "`branch` must be a string"),
+])
+def test_no_start_move_without_a_spec_branch(home: Path, spec_line: str, why: str) -> None:
+    """An APPROVED task whose SPEC.md has no `branch:`, only the template's placeholder, or one its frontmatter cannot
+    read, gets its start move unavailable, naming why and saying to start it from its checkout (only `blocked` and close
+    as done run); the invalid frontmatter is the row's state note."""
     spec = home / ".agent" / "tasks" / "T2" / "SPEC.md"
-    spec.write_text(spec.read_text().replace("## Branch: feat/gadgets\n\n", spec_line))
+    spec.write_text(spec.read_text().replace("branch: feat/gadgets\n", spec_line))
     view = views(home, Filters(repo="all"))["ongoing"]
     row = next(i for i, cells in enumerate(view.rows) if cells[1].startswith("blocked"))
     found = [(move.args[0], *move.args[2:3]) for move in view.moves[row] if not move.why]
     assert found == [("blocked",), ("mark-done", "--force")], view.moves[row]
-    assert "from its checkout" in view.moves[row][0].why, view.moves[row]
+    assert why in view.moves[row][0].why and "from its checkout" in view.moves[row][0].why, view.moves[row]
+    assert ("INVALID FRONTMATTER" in view.rows[row][0]) == spec_line.startswith("branch: 12"), view.rows[row]
 
 
 @pytest.mark.parametrize("text,base,expected", [
@@ -741,13 +748,15 @@ def test_parse_filter(text: str, base: Filters | None, expected: object) -> None
 @pytest.mark.timeout(300)  # a nested run allowed 60 s
 def test_once_prints_every_view_without_textual(home: Path) -> None:
     """`-S` leaves site-packages off the path, so Textual cannot be imported even where it is installed; the runtime
-    markdown parser (markdown-it-py and mdurl) is linked in on its own."""
+    markdown and frontmatter parsers (markdown-it-py, mdurl, python-frontmatter, PyYAML) are linked in on their own."""
+    import frontmatter
     import markdown_it
     import mdurl
+    import yaml
 
     runtime = home / "runtime"
     runtime.mkdir()
-    for module in (markdown_it, mdurl):
+    for module in (markdown_it, mdurl, frontmatter, yaml):
         (runtime / module.__name__).symlink_to(Path(module.__file__).parent)
     argv = [sys.executable, "-S", "-m", "crew.tui.crew_tui", "--once", "--repo", "all", "--tasks-dir", str(home / ".agent" / "tasks")]
     done = subprocess.run(argv, capture_output=True, text=True, env={**os.environ, "TERM": "dumb", "PYTHONPATH": f"{SRC}{os.pathsep}{runtime}"},
@@ -771,7 +780,7 @@ def test_once_fits_120_columns_keeping_the_task_readable(home: Path) -> None:
     progress.write_text(progress.read_text() + f"[{stamp(0.5)}] BLOCKED: {'waiting for the keys ' * 12}\n")
     held = tasks / "T5"
     held.mkdir()
-    (held / "SPEC.md").write_text("# held\n\n## Status\nON-HOLD (auto-hold: idle 15d; was APPROVED)\n")
+    (held / "SPEC.md").write_text(spec_doc("held", "ON-HOLD (auto-hold: idle 15d; was APPROVED)"))
     (held / ".task-id").write_text(json.dumps({"slug": "tokens-of-running-agents",
                                                "repo_remote_url": "git@github.com:acme/el-capitan.git"}))
     (held / "PROGRESS.md").write_text(f"[{stamp(1)}] TRANSITION: APPROVED → ON-HOLD\n")

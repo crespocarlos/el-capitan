@@ -18,13 +18,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from crew.core.task.api import Shipped
+from crew.core.task.spec_meta import SpecMetaError, spec_meta
 from crew.core.task.task_gates import mark_done
 from crew.core.task.task_lock import worker_tree
 from crew.core.task.task_progress import GITHUB_PR_URL, append_entry, append_pr, read_entries
 from crew.core.task.task_prs import branch_urls, gh_read
 from crew.core.task.task_ship_checks import destination, index_refusals, leaks, refusal, ship_checkout, untracked, untracked_refusals
 from crew.core.task.task_state import TaskState, head, load, name
-from crew.core.task.task_status import typed_test_commands
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import ToolError
 from crew.lib.git import (
@@ -44,7 +44,7 @@ from crew.lib.git import (
 from crew.lib.github import fetch_remote, gh
 
 STEPS = ("stage", "commit", "merge", "test", "push", "pr", "done")
-COMMAND_LIMIT = 600.0  # seconds for one `## Tests` command
+COMMAND_LIMIT = 600.0  # seconds for one `tests` command
 TOTAL_LIMIT = 1200.0  # seconds for all of them
 ATTRIBUTION = "Co-Authored-By: Claude <noreply@anthropic.com>"
 PUSH_TIMEOUT = 120
@@ -168,7 +168,10 @@ def run_command(command: str, tree: Path, limit: float, log: Path) -> int | None
 def test(ship: Ship) -> str:
     if ship.task is None:
         return head_sha(ship.tree)
-    commands = typed_test_commands((ship.task.task / "SPEC.md").read_text(encoding="utf-8"))
+    try:
+        commands = spec_meta((ship.task.task / "SPEC.md").read_text(encoding="utf-8")).test_commands
+    except SpecMetaError as error:
+        raise Stop(f"SPEC.md's frontmatter: {error}") from error
     logs = ship.task.task / "artifacts" / "ship"
     logs.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + TOTAL_LIMIT

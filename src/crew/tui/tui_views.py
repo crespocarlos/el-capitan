@@ -23,7 +23,7 @@ from crew.core.task.task_lock import LOCK_STALE_SECONDS, Lock
 from crew.core.task.task_phases import Phase, phases
 from crew.core.task.task_progress import BLOCKED, blocked_reason, sum_usage, task_usage_totals
 from crew.core.task.task_report import CLOSED_OUTSIDE, held_from, number_cell, ordered_rows, task_cells
-from crew.core.task.task_state import TaskState, closed_outside, head, name, recorded_state, spec_branch, tampered
+from crew.core.task.task_state import TaskState, closed_outside, head, name, recorded_state, state_note, tampered
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.files import ago
 from crew.tui.tui_github import Facts, issue_cell, pr_cell
@@ -60,18 +60,19 @@ class Move:
         return [*CREW_TASK, *self.args, *([text] if self.ask else [])]
 
 
-def moves(state: str, task: Path, prs: list[str], branch: str = "") -> list[Move]:
-    """The calls `crew-task.py` accepts from `state`: its gate (start on the spec's `## Branch:`, mark done with the newest
+def moves(state: str, task: Path, prs: list[str], branch: str = "", problem: str = "") -> list[Move]:
+    """The calls `crew-task.py` accepts from `state`: its gate (start on the spec's `branch:`, mark done with the newest
     PR), then `blocked` with a reason for any task not DONE, and close as done (`mark-done --force` with a note) for a
     state the CLI closes (`CLOSABLE`); an IMPLEMENTING task's note is its newest PR, so a task whose gate refuses (open
-    owner checks) still closes with it recorded. A gate the task cannot pass yet, and close
-    for a state the CLI does not close, come back unavailable with the reason. The CLI still checks every gate."""
+    owner checks) still closes with it recorded. A gate the task cannot pass yet (with no `branch`, the frontmatter's
+    `problem` when it has one), and close for a state the CLI does not close, come back unavailable with the reason."""
     t = str(task)
     found = []
     if state == TaskStatus.DRAFTING:
         found.append(Move("a", "Approve", state, TaskStatus.APPROVED, ("mark-approved", t)))
     elif state == TaskStatus.APPROVED:
-        why = "" if branch else "SPEC.md names no `## Branch:`; run crew-task.py mark-implementing <TASK_DIR> from its checkout"
+        unset = f"SPEC.md's frontmatter is invalid: {problem}" if problem else "SPEC.md names no `branch:`"
+        why = "" if branch else f"{unset}; run crew-task.py mark-implementing <TASK_DIR> from its checkout"
         start = ("mark-implementing", t, "--branch", branch)
         found.append(Move("i", f"Start on {branch}" if branch else "Start", state, TaskStatus.IMPLEMENTING, start, why=why))
     elif state == TaskStatus.IMPLEMENTING:
@@ -103,6 +104,11 @@ def restore_moves(r: TaskState) -> list[Move]:
         Move("r", "Restore the recorded status", "TAMPERED", recorded_state(r), ("restore-status", t)),
         Move("k", "Keep the spec's status (--accept), with a note", "TAMPERED", head(r) or "?", ("restore-status", t, "--accept"), ask="note"),
     ]
+
+
+def task_moves(r: TaskState) -> list[Move]:
+    """A row's moves: `restore_moves` for a TAMPERED task, else `moves` on its spec's cached `branch` and `problem`."""
+    return restore_moves(r) if tampered(r) else moves(head(r), r.task, r.prs, r.spec.branch, r.spec.problem)
 
 
 @dataclass(frozen=True)
@@ -197,7 +203,7 @@ def row_links(r: TaskState) -> dict[str, str]:
 
 
 def needs_you(r: TaskState) -> bool:
-    return bool(tampered(r) or blocked_reason(r.task))
+    return bool(state_note(r) or blocked_reason(r.task))
 
 
 def details(r: TaskState, seen: Snapshot) -> list[str]:
@@ -205,14 +211,14 @@ def details(r: TaskState, seen: Snapshot) -> list[str]:
     PROGRESS entries, the moves and the paths."""
     facts, home, entries = seen.facts, str(Path.home()), seen.entries.get(r.task, [])
     cells = task_cells(r, entries, seen.locks, seen.now, task_usage_totals(entries), bool(seen.live.get(r.task)))
-    lines = [f"{name(r)} · {tampered(r) or head(r) or '?'} · {r.repo or '-'}"]
+    lines = [f"{name(r)} · {state_note(r) or head(r) or '?'} · {r.repo or '-'}"]
     if r.issue:
         lines.append(f"issue {issue_cell(r.issue, facts)} {facts.issues.get(r.issue, {}).get('title', '')}".rstrip())
     for url in reversed(r.prs):
         record = facts.prs.get(url, {})
         branches = f" · {record['head']} → {record['base']}" if record else ""
         lines.append(f"PR {pr_cell(url, facts)}{branches} {record.get('title', '')}".rstrip())
-    lines.append(f"branch: {spec_branch(r.text) or r.meta.get('branch') or '-'}")
+    lines.append(f"branch: {r.spec.branch or r.meta.get('branch') or '-'}")
     (tasks_done, tasks), (criteria_done, total) = split(r.text)
     open_criteria = [item.splitlines()[0].strip() for item, _, _ in criteria(r.text)[0]]
     lines.append(f"progress {row_progress(r, phases(r.text), cells)}: tasks {tasks_done}/{tasks}, criteria {criteria_done}/{total}")
@@ -220,7 +226,7 @@ def details(r: TaskState, seen: Snapshot) -> list[str]:
     lines += [f"  {line[:100]}" for line in open_criteria[:5]]
     lines.append(f"tokens: recorded {cells['TOKENS']}, live {live_text(seen.live.get(r.task, []))}")
     lines += ["recent:", *(f"  {entry.text[:100]}" for entry in entries[-5:])]
-    available = [m for m in (restore_moves(r) if tampered(r) else moves(head(r), r.task, r.prs, spec_branch(r.text))) if not m.why]
+    available = [m for m in task_moves(r) if not m.why]
     lines.append("moves: " + (", ".join(f"[{m.key}] {m.label}" for m in available) or "none"))
     worktree = r.meta.get("worktree")
     lines.append(f"task: {r.task}" + (f"\nworktree: {worktree}" if worktree else ""))
@@ -246,13 +252,13 @@ def ongoing_view(rows: list[TaskState], scope: str, seen: Snapshot) -> View:
         found = phases(r.text)
         cells.update(LIVE=live_text(seen.live.get(r.task, [])), ISSUE=issue_cell(r.issue, seen.facts), PR=pr_summary(r, found, seen.facts))
         cells["PROGRESS"] = row_progress(r, found, cells)
-        state = (NEEDS_YOU if r in pinned else "") + (tampered(r) or head(r) or "?")
+        state = (NEEDS_YOU if r in pinned else "") + (state_note(r) or head(r) or "?")
         view.rows.append((state, name(r), repo(r), *(cells[key] for key in view.header[3:9]), note))
         key = str(r.task)
         view.keys.append(key)
         view.links.append(row_links(r))
         view.copies.append({})
-        view.moves.append(restore_moves(r) if tampered(r) else moves(head(r), r.task, r.prs, spec_branch(r.text)))
+        view.moves.append(task_moves(r))
         view.children[key] = pr_children(r, found, seen.facts, view.header)
     view.count = len(shown)
     view.notes.append(f"{len(shown)} open tasks ({len(pinned)} need you); scope: {scope}")
@@ -270,7 +276,7 @@ def summary_view(rows: list[TaskState], seen: Snapshot) -> View:
     shown = sorted(rows, key=lambda r: (r.activity, name(r)))
     repo = short_repo(shown)
     for r in shown:
-        state = f"DONE ({CLOSED_OUTSIDE})" if closed_outside(r) else tampered(r) or head(r) or "?"
+        state = f"DONE ({CLOSED_OUTSIDE})" if closed_outside(r) else state_note(r) or head(r) or "?"
         prs = "  ".join(pr_cell(url, seen.facts) for url in reversed(r.prs)) or "-"
         view.rows.append((name(r), repo(r), state, issue_cell(r.issue, seen.facts), prs))
         key = str(r.task)

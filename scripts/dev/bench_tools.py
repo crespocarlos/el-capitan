@@ -34,7 +34,7 @@ def list_bytes(tool: Path) -> int:
         for n in range(30):
             task = tasks / f"{n:08X}-0000-4000-8000-000000000000"
             task.mkdir(parents=True)
-            (task / "SPEC.md").write_text(f"# Spec: task {n}\n\n## Status\nIMPLEMENTING\n\n- [ ] a\n- [x] b\n", encoding="utf-8")
+            (task / "SPEC.md").write_text(f"---\nstatus: IMPLEMENTING\n---\n\n# Spec: task {n}\n\n- [ ] a\n- [x] b\n", encoding="utf-8")
             meta = {"slug": f"a-fairly-long-task-slug-number-{n}", "repo_remote_url": "git@github.com:owner/repository.git", "branch": f"feat/{n}"}
             (task / ".task-id").write_text(json.dumps(meta), encoding="utf-8")
         done = subprocess.run([str(tool), "task-list", "--repo", "all"], capture_output=True, check=True, env={"HOME": home, "PATH": ""})

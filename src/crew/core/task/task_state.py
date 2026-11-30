@@ -1,8 +1,8 @@
-"""Task state: the SPEC record, the status write, the reconcile rule matching and the status migration.
+"""Task state: the SPEC record, its state note (a migration it needs, TAMPERED, an invalid frontmatter), the status
+write and the reconcile rule matching.
 
-`task_report.py` renders this record, `task_gates.py` applies the transitions, `task_resolve.py`
-finds it; the `## Status` contract is `task_status.py`. `normalize-status` rewrites only a legacy
-token (`done` to `DONE`), keeps any suffix and reports each file; a second run finds nothing.
+`task_report.py` renders this record, `task_gates.py` applies the transitions, `task_resolve.py` finds it; the
+`status:` contract is `task_status.py`, the other keys `spec_meta.py`, the migrations `spec_migrate.py`.
 """
 
 from __future__ import annotations
@@ -15,8 +15,9 @@ from datetime import UTC, datetime
 from functools import cached_property
 from pathlib import Path
 
+from crew.core.task.spec_meta import SpecMeta, lenient_meta
 from crew.core.task.task_progress import GATE_STAMP, PROGRESS_FILE, Entry, append_transition, issue_url, latest, pr_urls, read_entries, recorded_status
-from crew.core.task.task_status import REVIEW_FILE, STATUS, StatusError, canonical, read_status, review_file, reviewed_at, spec_field, verdict_word
+from crew.core.task.task_status import MIGRATE, REVIEW_FILE, StatusError, review_file, reviewed_at, status_lines, unmigrated, verdict_word, with_status
 from crew.core.task.task_status import head as state_head
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.files import atomic_write
@@ -83,10 +84,15 @@ class TaskState:
         return (slug_from_url(url) or "") if isinstance(url, str) else ""
 
     @cached_property
+    def spec(self) -> SpecMeta:
+        """The spec's frontmatter (`lenient_meta`), read on first use, so a hook that never shows it never loads YAML."""
+        return lenient_meta(self.text)
+
+    @cached_property
     def issue(self) -> str:
         """The GitHub issue URL the spec names (`issue_url`), or "": read on first use, so a hook that never shows it
         never parses the spec."""
-        return issue_url(self.text, self.repo)
+        return issue_url(self.text, self.repo, self.spec.issue)
 
     def to_json(self) -> dict:
         """The record as JSON, in the key order the loader has always produced."""
@@ -121,23 +127,29 @@ def closed_outside(r: TaskState) -> bool:
 def tampered(r: TaskState) -> str:
     """`TAMPERED (spec says X, crew-task recorded Y)` when the spec's Status is not the recorded one, else "". Not
     tampered: a spec with no Status yet and no transition (a draft being written, as the Status guard lets a spec be
-    born), and `closed_outside`; a DONE spec recorded DRAFTING, APPROVED or ON-HOLD skipped implementation and is."""
+    born), a heading-format spec (`unmigrated`), and `closed_outside`; a DONE spec recorded DRAFTING, APPROVED or
+    ON-HOLD skipped implementation and is."""
     spec, want = head(r), recorded_state(r)
-    if spec == want or (not spec and want == BORN) or closed_outside(r):
+    if spec == want or (not spec and want == BORN) or closed_outside(r) or unmigrated(r.text):
         return ""
     return f"TAMPERED (spec says {spec or 'unset'}, crew-task recorded {want})"
 
 
+def state_note(r: TaskState) -> str:
+    """What a listing shows in place of the state, or "": a heading-format spec's migration, TAMPERED, else the
+    frontmatter error `lenient_meta` set aside. It parses the frontmatter, so a hook path reads `tampered` alone."""
+    if unmigrated(r.text):
+        return f"NEEDS MIGRATION ({MIGRATE})"
+    return tampered(r) or (f"INVALID FRONTMATTER ({r.spec.problem})" if r.spec.problem else "")
+
+
 def tamper_refusal(r: TaskState) -> str:
-    """The words every gate refuses a tampered task with, or ""."""
+    """The words every gate refuses a tampered or heading-format task with, or ""."""
+    if unmigrated(r.text):
+        return f"error: {name(r)}: SPEC.md is in the heading format; nothing written ({MIGRATE})"
     found = tampered(r)
-    return (
-        (
-            f"error: {name(r)}: {found}; nothing written (crew-task.py restore-status {r.task} writes the recorded status back; --accept <note> records the spec's)"
-        )
-        if found
-        else ""
-    )
+    restore = f"crew-task.py restore-status {r.task} writes the recorded status back; --accept <note> records the spec's"
+    return f"error: {name(r)}: {found}; nothing written ({restore})" if found else ""
 
 
 def recorded_worktree(r: TaskState) -> Path | None:
@@ -188,7 +200,8 @@ def unresolved(spec_text: str) -> bool:
 
 
 def spec_branch(spec_text: str) -> str:
-    return spec_field(spec_text, "Branch")
+    """The frontmatter's `branch`, "" when unset or invalid."""
+    return lenient_meta(spec_text).branch
 
 
 class RulesError(ValueError):
@@ -250,7 +263,7 @@ def load(task: Path) -> TaskState:
     meta = json.loads(metadata.read_text(encoding="utf-8")) if metadata.exists() else {}
     if not isinstance(meta, dict):
         meta = {}
-    status = STATUS.search(text)
+    statuses = status_lines(text)
     review = review_file(task)
     verdict = verdict_word(review.read_text(encoding="utf-8")) if review else None
     entries = read_entries(task)
@@ -258,7 +271,7 @@ def load(task: Path) -> TaskState:
         task=task,
         text=text,
         meta=meta,
-        status=status.group(2).strip() if status else None,
+        status=statuses[-1] if statuses else None,
         verdict=verdict or "?",
         age=days_since(newest_mtime(task)),
         open=len(OPEN_ITEM.findall(text)),
@@ -281,7 +294,7 @@ def decide(r: TaskState, rules: dict) -> dict | None:
 
 
 def set_status(r: TaskState, value: str, transition: str) -> bool:
-    """Write the new `## Status` value and record `transition`, refusing a tampered task (`tampered`) and a spec that
+    """Write the new `status:` value and record `transition`, refusing a tampered task (`tampered`) and a spec that
     changed since it was read."""
     refusal = tamper_refusal(r)
     if refusal:
@@ -306,11 +319,9 @@ def write_status(r: TaskState, value: str, transition: str) -> bool:
         current = spec.read_text(encoding="utf-8")
         if current != r.text:
             raise OSError("SPEC.md changed since it was read")
-        updated, count = STATUS.subn(lambda m: m.group(1) + value, current, count=1)
-        if count != 1:
-            raise OSError("no Status value found")
+        updated = with_status(current, value)
         record_transition(r, transition)
-    except OSError as error:
+    except (OSError, StatusError) as error:
         print(f"error: {name(r)}: {error}; nothing written", file=sys.stderr)
         return False
     try:
@@ -323,73 +334,3 @@ def write_status(r: TaskState, value: str, transition: str) -> bool:
             print(f"error: {name(r)}: PROGRESS.md not reverted: {again}", file=sys.stderr)
         return False
     return True
-
-
-def rewritten(path: Path) -> str:
-    """The SPEC.md text with a canonical status, or "" when the file needs no change.
-
-    Returns "" for an unreadable file, an unset status, an already-canonical value, and an unknown
-    token: a migration reports what it cannot fix rather than guessing a state for it.
-    """
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return ""
-    match = STATUS.search(text)
-    if not match:
-        return ""
-    value = match.group(2).strip()
-    try:
-        if canonical(value) == value:
-            return ""
-    except StatusError:
-        return ""
-    return STATUS.sub(lambda m: m.group(1) + canonical(m.group(2).strip()), text, count=1)
-
-
-def unknown_status(path: Path) -> str:
-    """The status value of a spec that cannot be normalized because its token is not in the set."""
-    value = read_status(path)
-    if not value:
-        return ""
-    try:
-        canonical(value)
-    except StatusError as error:
-        return str(error)
-    return ""
-
-
-def normalize_all(tasks_dir: Path, apply: bool, out=None) -> int:
-    """Report, and with `apply` rewrite, every spec whose status is not canonical.
-
-    The return value counts the files changed (or, in a dry run, would change), so a caller can
-    assert idempotence: the second run returns 0 and prints the same "already canonical" summary.
-    """
-    sink = out or sys.stdout
-    changed = 0
-    failed = 0
-    specs = sorted(tasks_dir.glob("*/SPEC.md"))
-    for spec in specs:
-        problem = unknown_status(spec)
-        if problem:
-            print(f"skip: {spec.parent.name}: {problem}", file=sys.stderr)
-            continue
-        updated = rewritten(spec)
-        if not updated:
-            continue
-        before = read_status(spec) or ""
-        if apply:
-            try:
-                atomic_write(spec, updated)
-            except OSError as error:
-                failed += 1
-                print(f"error: {spec}: {error}", file=sys.stderr)
-                continue
-        changed += 1
-        print(f"{'normalized' if apply else 'would normalize'}: {spec}: {before} -> {canonical(before)}", file=sink)
-    verb = "normalized" if apply else "would normalize"
-    print(f"{verb} {changed} of {len(specs)} spec(s)" + ("" if changed else ": already canonical"), file=sink)
-    if failed:
-        print(f"error: {failed} spec(s) not written", file=sys.stderr)
-        return -1
-    return changed

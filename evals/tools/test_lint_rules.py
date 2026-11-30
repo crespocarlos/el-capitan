@@ -366,14 +366,13 @@ def test_findings_are_located(tmp: Path) -> None:
 
 
 def test_tracked_state(tmp: Path) -> None:
-    """Per-run state under `.agent/` is reported when tracked; tools and templates are not."""
-    scratch = write(tmp / "state", {"src/crew/keep.py": "x\n", ".agent/_SPEC_TEMPLATE.md": "t\n", ".agent/tasks/abc/SPEC.md": "leaked\n",
-                                     ".agent/reviews/note.md": "leaked\n"})
+    """Anything tracked under `.agent/` is reported; the tool tree is not."""
+    scratch = write(tmp / "state", {"src/crew/keep.py": "x\n", ".agent/tasks/abc/SPEC.md": "leaked\n", ".agent/reviews/note.md": "leaked\n"})
     env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e.invalid"}
     subprocess.run(["git", "init", "-q", str(scratch)], check=True, env=env)
     subprocess.run(["git", "-C", str(scratch), "add", "-f", ".agent"], check=True, env=env)
     found = sorted(path for path, _, kind, _ in lint_local_state_tracked(scratch) if kind == "tracked-local-state")
-    check("tracked task and review state is reported, tools and templates are not",
+    check("tracked task and review state is reported, the tool tree is not",
           [p.split(".agent/")[-1].split("/")[0] for p in found] == ["reviews", "tasks"], found)
     subprocess.run(["git", "-C", str(scratch), "rm", "-r", "--cached", "-q", ".agent/tasks", ".agent/reviews"], check=True, env=env)
     check("untracked state passes", lint_local_state_tracked(scratch) == [])

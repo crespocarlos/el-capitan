@@ -241,10 +241,9 @@ def lint_local_state_tracked(root: Path) -> Findings:
     listed = run_git(root, ["ls-files", ".agent"], check=False)
     if listed.returncode != 0:
         return []
-    allowed = {"src/crew", ".agent/_SPEC_TEMPLATE.md", ".agent/_BUG_SPEC_TEMPLATE.md", ".agent/_MEMORY_TEMPLATE.md", ".agent/_JOURNAL_TEMPLATE.md"}
     findings: Findings = []
     for line in listed.stdout.splitlines():
-        if not line.startswith(".agent/") or line in allowed or line.startswith("src/crew/"):
+        if not line.startswith(".agent/"):
             continue
         findings.append(
             (line, 1, "tracked-local-state", "per-run state under .agent/ is being version-controlled; add it to .gitignore and run git rm --cached")

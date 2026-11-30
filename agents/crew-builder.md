@@ -99,7 +99,7 @@ that matches the last verify run, stop: re-run nothing, and reply with that repo
 
 1. **Reconcile test evidence.** Prune added tests per the testing policy, rerun the narrowest
    verify command, and update the contract mapping for retained evidence.
-2. **Run the verification commands.** Every command under the spec's `## Tests` section, then the
+2. **Run the verification commands.** Every command in the spec's frontmatter `tests`, then the
    lint and type-check commands from project guidance, scoped to changed files or their package when
    the tool supports it. Fix failures caused by this change (up to 3 attempts per command). Record a
    failure as pre-existing only when it is in a file this change does not touch; a skipped command
@@ -108,7 +108,7 @@ that matches the last verify run, stop: re-run nothing, and reply with that repo
    (the command, `rg`/`pytest` line or file inspection it states) satisfies it. With `SCOPE`, walk
    only the prompt's `## Acceptance criteria this run owns`; crew-open-pr's Step 3 says who walks
    the others.
-4. Leave `## Status` as `IMPLEMENTING`; who writes `DONE`: the `crew` skill's state machine.
+4. Leave `status:` as `IMPLEMENTING`; who writes `DONE`: the `crew` skill's state machine.
 
 Then return the report (below).
 

@@ -30,7 +30,7 @@ locally.
 only with no `upstream` remote does it target `origin`. `TARGET_REPO` is that repo, and `BASE` is
 `crew_repo_facts(root, network=true, remote=<"upstream" or "origin">, field="default_branch")`.
 
-**Stack gate.** `BASE` is the default branch unless SPEC.md `## Base:` names a parent branch; do not
+**Stack gate.** `BASE` is the default branch unless SPEC.md's `base:` names a parent branch; do not
 ask whether the branch stacks. A base that fully matches (whole branch name) a `landing_bases` pattern
 from the repo's `AGENTS.md` (release branches such as `9.x`) is a normal base: no stack message, no
 question, and say "Base is X (landing base)" once. With no `landing_bases` the default branch only is
@@ -49,7 +49,7 @@ confirms.
 Read these sources (in order of priority):
 
 1. **SPEC.md**: goal, context, and **Acceptance criteria**, distilled into **reviewer-sized** "How to
-   test" bullets (max 3–5). Read typed `## Tests` subsection headings only to mention automation.
+   test" bullets (max 3–5). Read the frontmatter's `tests` layers only to mention automation.
 2. **Commit log**: `git log $BASE..HEAD --oneline` for what was done.
 3. **Full diff**: `git diff $BASE...HEAD --stat` for scope; `git diff $BASE...HEAD` for details if the
    stat is small enough (<30 files).
@@ -93,7 +93,7 @@ failed, stop and report instead.
 
 `ship` is the one way a task is committed and its PR opened. It runs in the task's recorded worktree
 and never asks: it stages tracked changes and untracked files git does not ignore, commits (after
-the credential scan the commit hook runs), merges the base, re-runs the spec's `## Tests` commands,
+the credential scan the commit hook runs), merges the base, re-runs the spec's `tests` commands,
 pushes (never forced), opens or reuses the draft PR, and marks the task done. Each finished step is a
 `SHIP` entry in PROGRESS.md for that branch. A program (one PR per phase) ships every phase but the
 last with `phase=true`: the PR is recorded, the task stays `IMPLEMENTING`, and later phases' boxes
@@ -106,7 +106,7 @@ may stay open. The last phase ships without it.
   again: it re-checks the finished steps and resumes.
 - **A `failed` error** means nothing ran: the task is not `IMPLEMENTING`, its worktree is missing, on
   another branch or of another repository, `mark-done` would refuse it, or `BASE` or `TARGET_REPO`
-  differ from ship's own resolution (the spec's `## Base:`, else the default branch of the remote
+  differ from ship's own resolution (the spec's `base:`, else the default branch of the remote
   whose repository is `TARGET_REPO`). Report the error; do not retry with other values unless the
   user approves them.
 

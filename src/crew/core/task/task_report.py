@@ -24,8 +24,20 @@ from crew.core.task.task_gates import task_checkout
 from crew.core.task.task_live import config_dirs, ended_at, running_agents, running_stage
 from crew.core.task.task_lock import Lock, read_locks, worktree_paths
 from crew.core.task.task_progress import Entry, append_pr, blocked_reason, read_entries, task_usage_totals
-from crew.core.task.task_state import TaskState, closed_outside, decide, done_blockers, head, load_rules, name, recorded_worktree, set_status, tampered
-from crew.core.task.task_status import STATUS, StatusError, token
+from crew.core.task.task_state import (
+    TaskState,
+    closed_outside,
+    decide,
+    done_blockers,
+    head,
+    load_rules,
+    name,
+    recorded_worktree,
+    set_status,
+    state_note,
+    tampered,
+)
+from crew.core.task.task_status import StatusError, status_of, token
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.git import GitError, current_branch
 from crew.lib.next_steps import load_table, resolve, state_steps
@@ -42,8 +54,8 @@ def held_from(r: TaskState) -> str:
 
 
 def state_label(r: TaskState) -> str:
-    """The STATE cell: `TAMPERED (spec says X, crew-task recorded Y)` first, else the state (an ON-HOLD's prior, a
-    DONE task's `closed outside crew-task`)."""
+    """The session-start state: `TAMPERED (spec says X, crew-task recorded Y)` first, else the state (an ON-HOLD's prior,
+    a DONE task's `closed outside crew-task`). The listing's STATE cell puts `state_note` before it."""
     was = held_from(r)
     if closed_outside(r):
         return f"DONE ({CLOSED_OUTSIDE})"
@@ -136,7 +148,7 @@ def table_rows(rows: list[TaskState], show_done: bool, markdown: bool) -> list[t
     """The table header plus one row per displayed spec, longest-lived first within each state."""
     return [("STATE", "TASK", "REPO", "BRANCH", "REVIEW", "AGE")] + [
         (
-            state_label(r),
+            state_note(r) or state_label(r),
             name(r) if markdown else cut(name(r), 50),
             r.repo or "-" if markdown else cut(r.repo or "-", 28),
             r.branch if markdown else cut(r.branch, 32),
@@ -243,7 +255,7 @@ def print_listing(rows: list[TaskState], args, root: Path, landed=None, scope: s
 
 
 def print_status_file(path: str) -> int:
-    """The one reader for the `## Status` contract: hooks and tools must not re-implement it.
+    """The one reader for the `status:` contract: hooks and tools must not re-implement it.
 
     A value outside the contract is still printed, so a hook can render a malformed task, but the
     command exits 2 and names the allowed set: a token no transition rule matches is a bug in
@@ -254,8 +266,7 @@ def print_status_file(path: str) -> int:
     except OSError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    match = STATUS.search(text)
-    value = match.group(2).strip() if match else ""
+    value = status_of(text)
     print(value)
     try:
         token(value)

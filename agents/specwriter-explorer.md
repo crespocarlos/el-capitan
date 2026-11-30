@@ -34,7 +34,7 @@ file for a dropped section you need; search for no other guidance file. If the s
 in your output. Extract: bootstrap command, test commands, deploy/validate commands, validation
 commands (pre-commit checks), forbidden patterns, and project-specific conventions. Include a `##
 Project context` section in your output. Flag the validation commands clearly: the spec writer copies
-them into `### Validation`, and a spec without them ships unchecked. Costs 0 tool calls.
+them into `tests.validation`, and a spec without them ships unchecked. Costs 0 tool calls.
 
 **1. Involved files and modules** — the files and modules each research question points to, and what
 each does today.
@@ -76,7 +76,7 @@ lines). These show shape — item 2 shows standards.
 ## Project context
 - **bootstrap**: `<command from AGENTS.md, or "not found">`
 - **test command**: `<command, or "not found">`
-- **validation commands** (copy into SPEC `### Validation`): <ordered list of pre-commit check commands from AGENTS.md, or "none stated">
+- **validation commands** (copy into SPEC `tests.validation`): <ordered list of pre-commit check commands from AGENTS.md, or "none stated">
 - **forbidden patterns**: <list or "none stated">
 - **other constraints**: <any project-specific notes, or omit section if nothing relevant>
 

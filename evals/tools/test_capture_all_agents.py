@@ -70,7 +70,7 @@ def world(tmp: Path) -> tuple[Path, Path]:
         (home / ".agent" / "bin" / name).symlink_to(launcher(name))
     task = home / ".agent" / "tasks" / "T"
     task.mkdir(parents=True)
-    (task / "SPEC.md").write_text("# T\n\n## Status\nIMPLEMENTING\n", encoding="utf-8")
+    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# T\n", encoding="utf-8")
     (task / "gates.json").write_text(json.dumps({"schema_version": 1, "gates": [{"name": "test", "exit": 0}]}),
                                      encoding="utf-8")
     return home, task
@@ -557,7 +557,7 @@ def test_a_conversation_stays_on_its_first_task_across_a_branch_switch(tmp: Path
     home, task, repo = usage_world(tmp)
     other = task.parent / "U"
     other.mkdir()
-    (other / "SPEC.md").write_text("# U\n\n## Status\nIMPLEMENTING\n", encoding="utf-8")
+    (other / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# U\n", encoding="utf-8")
     (other / ".task-id").write_text(json.dumps({"repo_remote_url": "git@example.invalid:o/r.git", "branch": "feat/y",
                                                 "slug": "u", "created_at": "2026-11-28T00:00:00Z"}), encoding="utf-8")
     usage_stop(home, stop_payload(repo, "g0", (1000, 100, 0, 0)))

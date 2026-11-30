@@ -88,14 +88,15 @@ public contract. Wait for answers before drafting.
 
 If `$TASK_DIR/SPEC.md` already exists (any status, including DRAFTING), output: "SPEC.md exists with
 status [STATUS]. Overwrite and reset to DRAFTING? (yes/no)" If no → stop, do not write. If yes →
-write the new spec with Status: DRAFTING.
+write the new spec with `status: DRAFTING`.
 
 Draft `$TASK_DIR/SPEC.md` from the `spec-writing` skill's template following its Step 3, then run its
-Step 4 self-check before dispatching critics. Populate `## Branch:` with a conventional branch name
-derived from the type and goal (`<type>/<goal>`, e.g. `fix/<goal>` for a bug), under 50 characters,
-lowercase, hyphen-separated. Copy the explorer's validation commands into `### Validation`. The user
-can change the branch before approving. Given an issue, write `## Issue:
-https://github.com/<owner>/<repo>/issues/<n>` (a full URL, also for `#X`); otherwise delete the line.
+Step 4 self-check before dispatching critics. Set the frontmatter's `branch:` to a conventional branch
+name derived from the type and goal (`<type>/<goal>`, e.g. `fix/<goal>` for a bug), under 50
+characters, lowercase, hyphen-separated. Copy the explorer's validation commands into `tests.validation`.
+The user can change the branch before approving.
+Given an issue, set `issue: https://github.com/<owner>/<repo>/issues/<n>` (a full URL, also for `#X`);
+otherwise delete the key.
 `crew ls` and the TUI read it.
 
 ### Step 4: Self-critique

@@ -333,7 +333,7 @@ def task_prepare(
         root: the checkout the spec is drafted in
         task_dir: implement: the task
         where: implement: worktree or here, where the worker runs
-        branch: implement: default the spec's `## Branch:`
+        branch: implement: default the spec's `branch:`
         slug: spec: lowercase, hyphens
         bug: spec: the bug template
         paths: spec: files the request names

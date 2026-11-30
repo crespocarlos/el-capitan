@@ -21,7 +21,7 @@ Both critics read the same spec, so each shared concern has one owner and the ot
 - **specwriter-adversarial** owns whether the approach and the criteria prove the goal: a wrong
   premise, a missing criterion, regression, compatibility and security risk, edge cases.
 - **specwriter-scope** owns whether the builder can carry it out and check it: task size and order,
-  how each criterion and task is verified, the `## Tests` section and its layers, scope creep, and
+  how each criterion and task is verified, the frontmatter's `tests` layers, scope creep, and
   any split into smaller specs.
 
 ## Budget

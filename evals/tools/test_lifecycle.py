@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A task's life through `crew-task.py`: the status contract, the gates, reconcile, the close-out, the lock, gc.
 
-`## Status` holds one token per state and the migration settles legacy spellings once. Gate 1
+`status:` holds one token per state and the migration settles legacy spellings once. Gate 1
 (`mark-approved`) and Gate 2 (`mark-done`) refuse what they must and write one PROGRESS line when they
 pass; `reconcile --apply` holds idle specs and reports its write failures in its exit code; the
 session-start hook prints what reconcile did. A PR-mode review persists outside the task, so the
@@ -27,10 +27,10 @@ import pytest
 from cli_runner import launcher
 from cli_runner import run as cli
 from harness_hook import run as hook
-from task_fixture import record_status
+from task_fixture import record_status, spec_doc
 
 from crew.core.review import review_workspace
-from crew.core.task import task_gates, task_state, task_status
+from crew.core.task import spec_meta, spec_migrate, task_gates, task_progress, task_state, task_status
 from crew.core.task.vocabulary import TaskStatus
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,7 +40,7 @@ TASK = ROOT / "src" / "crew" / "scripts" / "crew_task.py"
 TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
 
 
-SPEC = "# Probe task\n\n## Status\nIMPLEMENTING\n\n- [x] one criterion\n"
+SPEC = spec_doc("Probe task", "IMPLEMENTING", "- [x] one criterion\n")
 STATES = ("DRAFTING", "APPROVED", "IMPLEMENTING", "ON-HOLD", "DONE")
 HOLD = "ON-HOLD (auto-hold: no activity 14d; was {})"
 OLD = 1790812800  # 2026-10-01, far past the 14-day idle window
@@ -63,9 +63,9 @@ def ls(tasks: Path, *arguments: str) -> str:
     return cli(LS, "--tasks-dir", str(tasks), *arguments).stdout
 
 
-def spec(directory: Path, status: str, boxes: str = "- [x] a", review: str | None = None, old: bool = False, extra: str = "") -> Path:
+def spec(directory: Path, status: str, boxes: str = "- [x] a", review: str | None = None, old: bool = False, extra: str = "", **keys: object) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "SPEC.md").write_text(f"# T\n\n## Status\n{status}\n\n{extra}{boxes}\n", encoding="utf-8")
+    (directory / "SPEC.md").write_text(spec_doc("T", status, f"{extra}{boxes}\n", **keys), encoding="utf-8")
     record_status(directory, status)
     if review is not None:
         (directory / "REVIEW.md").write_text(review + "\n", encoding="utf-8")
@@ -113,34 +113,124 @@ def test_status_contract(tmp: Path) -> None:
     for name, value in (("one", "done"), ("two", "done (PR opened: https://example.test/pr/1)"), ("canon", "DONE"), ("open", "IMPLEMENTING")):
         spec(store / name, value)
     check("a dry run reports every legacy spec and writes nothing",
-          task_state.normalize_all(store, False, out=io.StringIO()) == 2 and status_of(store / "one") == "done")
+          spec_migrate.normalize_all(store, False, out=io.StringIO()) == 2 and status_of(store / "one") == "done")
     check("the applied run rewrites them, suffix kept, open status untouched",
-          task_state.normalize_all(store, True, out=io.StringIO()) == 2 and status_of(store / "one") == "DONE"
+          spec_migrate.normalize_all(store, True, out=io.StringIO()) == 2 and status_of(store / "one") == "DONE"
           and status_of(store / "two") == "DONE (PR opened: https://example.test/pr/1)" and status_of(store / "open") == "IMPLEMENTING")
     second = io.StringIO()
-    check("a second run changes nothing and says so", task_state.normalize_all(store, True, out=second) == 0 and "already canonical" in second.getvalue())
+    check("a second run changes nothing and says so", spec_migrate.normalize_all(store, True, out=second) == 0 and "already canonical" in second.getvalue())
     spec(tmp / "listing" / "legacy", "done")
     spec(tmp / "listing" / "canonical", "DONE")
     check("the listing counts both spellings as done", "2 done" in ls(tmp / "listing"), ls(tmp / "listing"))
 
 
+@pytest.mark.parametrize("value", ["DRAFTING", HOLD.format("APPROVED"), "DONE (it's: 'done')", "DONE # not a comment",
+                                   "DONE (PR opened: https://example.test/pr/1)", "ON-HOLD (" + "idle " * 40 + ")"])
+def test_the_guard_reads_the_status_yaml_writes(value: str) -> None:
+    """Every status the line writer emits (single-quoted unless a bare token) reads the same to the stdlib reader the
+    py39 guard shares and to `SpecMeta`, and a rewrite of it changes only that key."""
+    text = task_status.with_status(spec_doc("T", "DRAFTING", "## Tasks\n- [ ] a\n", type="feature", branch="feat/x"), value)
+    check("one value to both readers", task_status.status_of(text) == spec_meta.spec_meta(text).status == value.strip(), text)
+    check("a rewrite keeps the other keys and the body", task_status.with_status(text, "DRAFTING") == spec_doc(
+        "T", "DRAFTING", "## Tasks\n- [ ] a\n", type="feature", branch="feat/x"), text)
+
+
+def test_a_lenient_read_keeps_each_valid_key() -> None:
+    """One invalid key blanks only itself: the listing still has the branch, and the error is named."""
+    meta = spec_meta.lenient_meta(spec_doc("T", "DRAFTING", branch="feat/x", issue=123))
+    assert (meta.branch, meta.issue, "`issue` must be a string" in meta.problem) == ("feat/x", "", True), meta
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ("---\n# why\ntype: feature  # kept\nbranch: 'feat/x'\nstatus: DRAFTING\ntests:\n  unit: pytest  # one\n---\n\n# T\n",
+     "---\n# why\ntype: feature  # kept\nbranch: 'feat/x'\nstatus: APPROVED\ntests:\n  unit: pytest  # one\n---\n\n# T\n"),
+    ("---\nbranch: \"feat/x\"\ntests:\n  unit: pytest\n# trailing note\n---\nbody\n",
+     "---\nbranch: \"feat/x\"\ntests:\n  unit: pytest\nstatus: APPROVED\n# trailing note\n---\nbody\n"),
+])
+def test_a_status_write_replaces_only_its_line(before: str, after: str) -> None:
+    """`with_status` rewrites the one `status:` line, or adds it after the last key; comments, quoting, order and the
+    body stay byte for byte."""
+    assert task_status.with_status(before, "APPROVED") == after
+
+
+@pytest.mark.parametrize("text", [
+    "\n---\nstatus: DONE\n---\n# T\n",  # a leading blank line
+    "----\nstatus: DONE\n----\n# T\n",
+    "--- \nstatus: DONE\n--- \n# T\n",  # a trailing space
+    "---\nstatus: DONE\n---\n# T\n\n---\n\nmore\n",  # a body `---` rule
+])
+def test_the_stdlib_reader_takes_the_frontmatter_lib_markdown_takes(text: str) -> None:
+    """The py39 reader (`front_lines`) and the frontmatter owner (`lib.markdown`) find the same block, or none."""
+    from crew.lib.markdown import frontmatter_text
+
+    block, owner = task_status.front_lines(text)[0], frontmatter_text(text)[0]
+    assert (None if block is None else "".join(f"{line}\n" for line in block)) == owner, (block, owner)
+
+
+LEGACY = ("# Spec: Legacy\n\n## Type: feature\n## Branch: feat/legacy\n## Base: `main`\n## Issue: https://github.com/acme/widgets/issues/3\n"
+          "## Status\nDONE\n\n## Summary\nWhy.\n\n## Tests\n### Unit\n- **Command**: `pytest a`\n- **Command**: `pytest b`\n"
+          "### Integration\nCommand: \"none\"\n\n### Validation\n- **Command**: `ruff check .`\n\nNo E2E layer: a CLI change.\n\n"
+          "## Tasks\n- [x] T1: a\n")
+
+
+PHASES = "# Spec: Phases\n\n- **Issue:** #45\n\n## Status\nAPPROVED\n\n## Plan\n\n### Phase 2\n### Task 2.1\nWork.\n\n## Tasks\n- [ ] a\n"
+
+
+def test_migrate_specs(tmp: Path) -> None:
+    """`migrate-specs` lists every task in its dry run and writes nothing; `--apply` keeps `SPEC.md.bak` and moves the
+    heading fields and `## Tests` Commands into frontmatter that reads back as written, leaving the prose; a Branch the
+    heading reader ignored stays in the body, named; a second run changes nothing."""
+    tasks = tmp / "tasks"
+    for name, text in (("legacy", LEGACY), ("prose-branch", "# P\n\n## Branch: split/x (after the classifier)\n## Status\nIMPLEMENTING\n"),
+                       ("migrated", spec_doc("M", "DONE")), ("plain", "# No fields\n"), ("phases", PHASES)):
+        (tasks / name).mkdir(parents=True)
+        (tasks / name / "SPEC.md").write_text(text, encoding="utf-8")
+    dry = task("migrate-specs", "--tasks-dir", str(tasks))
+    check("the dry run names every task and writes nothing",
+          dry.returncode == 0 and all(f": {name}:" in dry.stdout for name in ("legacy", "prose-branch", "migrated", "plain", "phases"))
+          and "would migrate 3 of 5" in dry.stdout and (tasks / "legacy" / "SPEC.md").read_text() == LEGACY, dry.stdout)
+    applied = task("migrate-specs", "--tasks-dir", str(tasks), "--apply")
+    moved = (tasks / "legacy" / "SPEC.md").read_text()
+    meta = spec_meta.spec_meta(moved)
+    check("--apply keeps the original beside it", applied.returncode == 0 and (tasks / "legacy" / "SPEC.md.bak").read_text() == LEGACY, applied)
+    check("the fields and the commands are frontmatter", (meta.type, meta.branch, meta.base, meta.issue, meta.status, meta.tests) == (
+        "feature", "feat/legacy", "main", "https://github.com/acme/widgets/issues/3", "DONE",
+        {"unit": ("pytest a", "pytest b"), "validation": ("ruff check .",)}), meta)
+    check("the body keeps its prose, without the heading fields or the emptied layers",
+          "## Type" not in moved and "Command" not in moved and "### Integration" not in moved and "No E2E layer" in moved
+          and moved.index("---\n\n# Spec: Legacy\n\n## Summary\nWhy.") > 0, moved)
+    check("a Branch the heading reader ignored stays, named", "kept in the body (not one token): ## Branch: split/x" in applied.stdout
+          and "## Branch: split/x" in (tasks / "prose-branch" / "SPEC.md").read_text()
+          and task_status.read_status(tasks / "prose-branch" / "SPEC.md") == "IMPLEMENTING", applied.stdout)
+    phases = (tasks / "phases" / "SPEC.md").read_text()
+    check("an empty ### heading outside ## Tests stays, and a **Issue:** #n moves and resolves through the task's repo",
+          "### Phase 2\n### Task 2.1\n" in phases and "Issue" not in phases.split("---\n", 2)[2]
+          and task_progress.issue_url(phases, "acme/widgets", spec_meta.spec_meta(phases).issue) == "https://github.com/acme/widgets/issues/45", phases)
+    again = task("migrate-specs", "--tasks-dir", str(tasks), "--apply")
+    check("a second run changes nothing", "migrated 0 of 5" in again.stdout and (tasks / "legacy" / "SPEC.md").read_text() == moved, again.stdout)
+
+
 ISSUE = "https://github.com/acme/widgets/issues/{}"
 
 
-@pytest.mark.parametrize("text, expected", [
-    ("## Issue: " + ISSUE.format(4) + "\n", ISSUE.format(4)),
-    ("Issue: " + ISSUE.format(5) + " (`bug`, `workstream:detection`).\n", ISSUE.format(5)),
-    ("**Issue:** " + ISSUE.format(6) + "\n", ISSUE.format(6)),
-    ("See [#3](" + ISSUE.format(3) + ").\n\nIssue: #7\n", ISSUE.format(7)),
-    ("Issue: other/repo#8\n", "https://github.com/other/repo/issues/8"),
-    ("Tracked by " + ISSUE.format(9) + " and " + ISSUE.format(10) + "\n", ISSUE.format(9)),
-    ("Phase 1 of [Issue #11](" + ISSUE.format(11) + ").\n", ISSUE.format(11)),
-    ("```\nIssue: " + ISSUE.format(1) + "\n```\nPR: https://github.com/acme/widgets/pull/2\n", ""),
-    ("## Issue: [the GitHub issue URL when the spec starts from one]\n", ""),
+@pytest.mark.parametrize("issue, body, expected", [
+    (ISSUE.format(4), "See " + ISSUE.format(3) + "\n", ISSUE.format(4)),
+    ("#7", "See [#3](" + ISSUE.format(3) + ").\n", ISSUE.format(7)),
+    ("other/repo#8", "", "https://github.com/other/repo/issues/8"),
+    ("[the GitHub issue URL when the spec starts from one]", "", ""),
+    (None, "Issue: " + ISSUE.format(5) + " (`bug`, `workstream:detection`).\n", ISSUE.format(5)),
+    (None, "Tracked by " + ISSUE.format(9) + " and " + ISSUE.format(10) + "\n", ISSUE.format(9)),
+    (None, "Phase 1 of [Issue #11](" + ISSUE.format(11) + ").\n", ISSUE.format(11)),
+    (None, "```\nIssue: " + ISSUE.format(1) + "\n```\nPR: https://github.com/acme/widgets/pull/2\n", ""),
+    (None, "Issue: #12\n", ""),
 ])
-def test_issue_spellings(text: str, expected: str) -> None:
-    """The `Issue:` line wins, else the first issue URL outside a fence; `#n` takes the task's repository."""
-    check(repr(text), task_state.issue_url(text, "acme/widgets") == expected, task_state.issue_url(text, "acme/widgets"))
+def test_issue_spellings(tmp: Path, issue: str | None, body: str, expected: str) -> None:
+    """The frontmatter's `issue:` wins (`#n` takes the task's repository), else the first issue URL outside a fence; a body
+    `Issue:` line with no URL is prose."""
+    spec(tmp / "t", "DRAFTING", body, **({} if issue is None else {"issue": issue}))
+    (tmp / "t" / ".task-id").write_text('{"repo_remote_url": "git@github.com:acme/widgets.git"}', encoding="utf-8")
+    found = task_state.load(tmp / "t").issue
+    check(repr((issue, body)), found == expected, found)
 
 
 def test_reconcile(tmp: Path) -> None:
@@ -164,7 +254,7 @@ def test_reconcile(tmp: Path) -> None:
     for name, (status, boxes, review, old, _) in cases.items():
         spec(tasks / name, status, boxes, review, old)
     (tasks / "empty-status").mkdir()
-    (tasks / "empty-status" / "SPEC.md").write_text("# T\n\n## Status\n\n## Summary\n\n- [x] a\n", encoding="utf-8")
+    (tasks / "empty-status" / "SPEC.md").write_text("---\nstatus:\n---\n\n# T\n\n## Summary\n\n- [x] a\n", encoding="utf-8")
     applied = task("reconcile", "--tasks-dir", str(tasks), "--apply")
     wrong = {name: status_of(tasks / name) for name, case in cases.items() if status_of(tasks / name) != case[4]}
     check("reconcile --apply sets every expected status", applied.returncode == 0 and not wrong, (applied.stderr, wrong))
@@ -212,7 +302,7 @@ def test_gates(tmp: Path) -> None:
     task("mark-implementing", str(approved), "--branch", "feat/a")
     check("APPROVED → IMPLEMENTING is written and logged", status_of(approved) == "IMPLEMENTING" and "APPROVED → IMPLEMENTING" in progress_text(approved))
     check("a second mark-implementing says already implementing", "already implementing" in task("mark-implementing", str(approved), "--branch", "feat/a").stdout)
-    branch = spec(tasks / "branch", "IMPLEMENTING", review="Verdict: BLOCK", extra="Issue: #12\n\n")
+    branch = spec(tasks / "branch", "IMPLEMENTING", review="Verdict: BLOCK", issue="#12")
     (branch / ".task-id").write_text('{"slug":"branch","branch":"feature/x","repo_remote_url":"git@github.com:acme/widgets.git"}', encoding="utf-8")
     first = task("mark-done", str(branch), "--pr-url", PR_ONE, cwd=ROOT)
     check("another branch and a blocking verdict still close: IMPLEMENTING → DONE is written with the PR",
@@ -252,20 +342,57 @@ def test_gates(tmp: Path) -> None:
     task("mark-approved", str(gate1))
     check("DRAFTING → APPROVED, then already approved", status_of(gate1) == "APPROVED" and "already approved" in task("mark-approved", str(gate1)).stdout)
     check("mark-approved refuses another state", refuses(task("mark-approved", str(branch)), "not DRAFTING"))
-    for name, words, extra in (("clarification", "NEEDS CLARIFICATION", "## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n"),
-                               ("unclosed-fence", "NEEDS CLARIFICATION", "```\nstray opener\n\n## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n"),
-                               ("typed-tests", "spec-typed-tests", "## Tests\n### Unit\n- **Command**: none\n\n")):
-        directory = spec(tasks / name, "DRAFTING", "- [ ] a", extra=extra)
+    for name, words, extra, keys in (("clarification", "NEEDS CLARIFICATION", "## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n", {}),
+                                     ("unclosed-fence", "NEEDS CLARIFICATION", "```\nstray opener\n\n## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n", {}),
+                                     ("typed-tests", "spec-typed-tests", "", {"tests": {"unit": "none", "validation": "ruff check ."}}),
+                                     ("placeholder", "spec-typed-tests", "", {"tests": {"unit": ["[command]"]}}),
+                                     ("unknown-key", "spec-frontmatter", "", {"owner": "x"}),
+                                     ("numeric-base", "spec-frontmatter", "", {"base": 8.1}),
+                                     ("folded-status", "spec-frontmatter", "", {"status_line": "status: DRAFTING\n  on two lines"}),
+                                     ("invalid-yaml", "spec-frontmatter", "", {"status_line": "status: DRAFTING\nbranch: [unclosed"})):
+        line = keys.pop("status_line", None)
+        directory = spec(tasks / name, "DRAFTING", "- [ ] a", extra=extra, **keys)
+        if line:  # YAML reads the status differently from the guard's line reader (the cross-check), or not at all
+            (directory / "SPEC.md").write_text((directory / "SPEC.md").read_text().replace("status: DRAFTING", line), encoding="utf-8")
         check(f"mark-approved refuses: {name}", refuses(task("mark-approved", str(directory)), words) and status_of(directory) == "DRAFTING")
-    typed = spec(tasks / "typed", "DRAFTING", "- [ ] a", extra="## Tests\n### Unit\n- **Command**: `pytest`\n\n")
+    typed = spec(tasks / "typed", "DRAFTING", "- [ ] a", tests={"unit": "pytest", "validation": ["ruff check .", "none"]})
     task("mark-approved", str(typed))
-    check("a typed Tests block with a command is approvable", status_of(typed) == "APPROVED")
+    check("a tests map whose every layer has a command is approvable", status_of(typed) == "APPROVED")
     blocked = spec(tasks / "blocked", "APPROVED", "- [ ] a", extra="## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n")
     check("an APPROVED spec with an open clarification cannot be implemented", refuses(task("mark-implementing", str(blocked)), "NEEDS CLARIFICATION"))
     recorded = spec(tasks / "recorded", "APPROVED", "- [ ] a")
     (recorded / ".task-id").write_text('{"slug":"recorded","branch":"main"}', encoding="utf-8")
     task("mark-implementing", str(recorded), "--branch", "feat/worktree")
     check(".task-id records the implementing branch", '"branch": "feat/worktree"' in (recorded / ".task-id").read_text())
+
+
+def test_a_heading_format_spec_names_the_migration(tmp: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """A spec still in the heading format (no frontmatter, a `## Status` heading) reads as NEEDS MIGRATION in `crew ls`
+    and the doctor, never TAMPERED, and every write path refuses it naming `migrate-specs --apply`: a gate, the spec
+    gate, `restore-status` and its `--accept`, and the status write; nothing is written."""
+    from crew.core.task.task_gc import Places
+    from crew.core.task.task_prepare import spec_gate
+    from crew.lib.cli import ToolError
+    from crew.scripts.maintenance.doctor_env import check_state
+
+    legacy = tmp / "tasks" / "legacy"
+    legacy.mkdir(parents=True)
+    (legacy / "SPEC.md").write_text("# Spec: Legacy\n\n## Status\nIMPLEMENTING\n\n## Tasks\n- [ ] a\n", encoding="utf-8")
+    record_status(legacy, "IMPLEMENTING")
+    before = (legacy / "SPEC.md").read_text(), progress_text(legacy)
+    listing = ls(tmp / "tasks", "--repo", "all")
+    check("crew ls shows the migration, not TAMPERED", "NEEDS MIGRATION" in listing and "TAMPERED" not in listing, listing)
+    doctor = check_state(Places(tmp, tmp / "tasks", tmp / "memory"), {"tasks_mb": 100, "sessions_mb": 100})
+    check("the doctor names it", any(line.level == "FAIL" and task_status.MIGRATE in line.text for line in doctor), doctor)
+    for gate, extra in (("mark-done", ("--pr-url", PR_ONE)), ("restore-status", ())):
+        refused = task(gate, str(legacy), *extra)
+        check(f"{gate} names the migration", refuses(refused, task_status.MIGRATE), refused.stderr)
+    monkeypatch.setattr(task_gates, "owner", lambda: True)
+    for refusal in (lambda: task_gates.restore_status(legacy, accept="keep it"), lambda: spec_gate(legacy)):
+        with pytest.raises(ToolError, match="migrate-specs --apply"):
+            refusal()
+    check("the status write names it", not task_state.write_status(task_state.load(legacy), "DONE", "x") and task_status.MIGRATE in capsys.readouterr().err)
+    check("nothing is written", ((legacy / "SPEC.md").read_text(), progress_text(legacy)) == before)
 
 
 def test_a_status_written_outside_crew_task_is_tampered(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -344,7 +471,7 @@ def test_a_task_with_its_record_deleted_is_strict(tmp: Path, label: str, status:
     not make a DONE spec `closed outside crew-task`; only DRAFTING or no Status passes."""
     directory = tmp / "t"
     directory.mkdir()
-    (directory / "SPEC.md").write_text(f"# T\n\n## Status\n{status}\n\n- [x] a\n", encoding="utf-8")
+    (directory / "SPEC.md").write_text(spec_doc("T", status or None, "- [x] a\n"), encoding="utf-8")
     (directory / ".task-id").write_text('{"slug": "t"}', encoding="utf-8")
     if progress == "empty":
         (directory / "PROGRESS.md").write_text("", encoding="utf-8")
@@ -367,7 +494,7 @@ def test_only_the_gates_record_a_status(tmp: Path) -> None:
           and "TAMPERED" not in ls(tasks, "--repo", "all"))
     legacy = tasks / "legacy"
     legacy.mkdir()
-    (legacy / "SPEC.md").write_text("# T\n\n## Status\nDRAFTING\n\n- [ ] a\n", encoding="utf-8")
+    (legacy / "SPEC.md").write_text(spec_doc("T", "DRAFTING", "- [ ] a\n"), encoding="utf-8")
     (legacy / "PROGRESS.md").write_text("[2026-01-01T00:00:00Z] TRANSITION: DRAFTING → APPROVED\n", encoding="utf-8")
     refused = task("restore-status", str(legacy))
     check("restore-status does not write a status no gate stamped", refused.returncode == 2 and "no gate stamped" in refused.stderr
@@ -414,7 +541,7 @@ def test_a_done_spec_closed_outside_crew_task(tmp: Path, label: str, progress: s
     tasks = tmp / "done"
     directory = tasks / "t"
     directory.mkdir(parents=True)
-    (directory / "SPEC.md").write_text("# T\n\n## Status\nDONE\n\n- [x] a\n", encoding="utf-8")
+    (directory / "SPEC.md").write_text(spec_doc("T", "DONE", "- [x] a\n"), encoding="utf-8")
     if progress:
         (directory / "PROGRESS.md").write_text(progress, encoding="utf-8")
     row = json.loads(ls(tasks, "--all", "--json", "--repo", "all"))["items"][0]
@@ -1023,11 +1150,11 @@ def test_record_pr_reports_a_failure_in_one_line(tmp: Path) -> None:
 
 
 def extra_tasks(*rows: tuple[str, str, str, str, bool]) -> Callable[[Path], None]:
-    """A `prepare` that adds tasks of acme/widgets: (name, status, `.task-id` branch, SPEC.md `## Branch:` with a CRLF ending,
-    whether PR_NEW is already in its PR list)."""
+    """A `prepare` that adds tasks of acme/widgets: (name, status, `.task-id` branch, SPEC.md `branch:`, whether PR_NEW is
+    already in its PR list)."""
     def prepare(tasks: Path) -> None:
         for name, status, branch, spec_branch, holds in rows:
-            directory = spec(tasks / name, status, extra=f"## Branch: {spec_branch}\r\n\n")
+            directory = spec(tasks / name, status, branch=spec_branch)
             meta = {"slug": name, "branch": branch, "repo_remote_url": "git@github.com:acme/widgets.git"}
             (directory / ".task-id").write_text(json.dumps(meta), encoding="utf-8")
             if holds:
@@ -1051,9 +1178,11 @@ def extra_tasks(*rows: tuple[str, str, str, str, bool]) -> Callable[[Path], None
      "feat/late", {"draft": ("DRAFTING", "main"), "ok": ("APPROVED", "main")}, "no task for feat/late", 1),
     ("a task started on another branch is never matched by its spec", [("moved", "IMPLEMENTING", "feat/real", "feat/late", False)],
      "feat/late", {"moved": ("IMPLEMENTING", "feat/real")}, "no task for feat/late", 1),
+    ("a spec whose branch its frontmatter cannot read is named", [("bad", "IMPLEMENTING", "main", 12, False)],
+     "feat/late", {"bad": ("IMPLEMENTING", "main")}, "no task for feat/late; skipped bad (its SPEC.md frontmatter: `branch` must be a string", 1),
 ])
 def test_record_pr_without_a_branch_match(tmp: Path, label: str, rows: list, branch: str, after: dict, words: str, created: int) -> None:
-    """A task holding the URL is the match; else the single IMPLEMENTING task whose SPEC.md `## Branch:` is the head branch,
+    """A task holding the URL is the match; else the single IMPLEMENTING task whose SPEC.md `branch:` is the head branch,
     its `.task-id` branch updated; DRAFTING and APPROVED specs are never matched that way."""
     done = record_hook(tmp, "claude", "gh pr create --fill", PR_NEW, branch, prepare=extra_tasks(*rows))
     tasks = tmp / "home" / ".agent" / "tasks"
