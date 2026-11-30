@@ -39,7 +39,9 @@ SKILLS = ".agent/skills"
 REFERENCES = ".agent/references"
 ACCESS = ("readonly", "probe", "worker")  # an agent's frontmatter `access:`, which `lint_prompts` checks
 REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the installed revision
-OWNER_ONLY = ("crew_pr_thread", "crew_review_close", "crew_task_ship")  # crew-ops tools no harness allowlists: each call waits for the owner
+# crew-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
+# (harness may not import tools; `test_install_blocks` holds the two equal).
+OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_pr_thread", "crew_review_close", "crew_task_ship")
 
 
 def manifest(harness: str) -> dict:

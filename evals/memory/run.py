@@ -94,7 +94,7 @@ approval gate.
             '--repo', 'acme/acme-gamma', journal_dir=journal, input='Owner scoped.\n',
         )
         manual_observation = subprocess.run(
-            [sys.executable, '-m', 'crew.tools.crew_tool', 'mem-write', '--type', 'observation', '--scope', 'global', '--title', 'immutable observation', '--body', 'Manual raw evidence.\n', '--field', 'id'],
+            [sys.executable, '-m', 'crew.tools.crew_tool', 'mem-write', '--type', 'observation', '--scope', 'global', '--title', 'immutable observation', '--body', 'Manual raw evidence.\n', '--no-draft', '--field', 'id'],
             text=True, capture_output=True, env={**os.environ, 'CREW_MEMORY_DIR': str(store)},
         )
         supersede_observation = command(store, 'supersede', manual_observation.stdout.strip(), manual_observation.stdout.strip())
