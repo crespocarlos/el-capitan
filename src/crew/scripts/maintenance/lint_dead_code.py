@@ -13,19 +13,10 @@ import json
 import tokenize
 from pathlib import Path
 
-from crew.scripts.maintenance.lint_files import SKILLS
+from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS
 
-PROMPT_PATTERNS = (
-    "rules/*.mdc",
-    ".cursor/rules/*.mdc",
-    ".cursor/agents/**/*.md",
-    f"{SKILLS}/**/*.md",
-    ".agent/_*TEMPLATE.md",
-    "AGENTS.md",
-    "CLAUDE.md",
-    ".claude/CLAUDE.md",
-)
-HOOK_PATTERNS = (".claude/hooks/**/*.sh",)
+PROMPT_PATTERNS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md", ".agent/_*TEMPLATE.md", "AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md")
+HOOK_PATTERNS = (f"{HOOKS}/**/*.sh",)
 TOOL_PATTERNS = ("src/crew/**/*.py", "src/crew/**/*.sh", ".github/workflows/*.yml")
 TEST_PATTERNS = ("evals/**/*.py",)
 # The catalog page names every command, so it cannot be a caller; the README describes the surface

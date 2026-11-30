@@ -93,7 +93,7 @@ claude -p --restricted --strict-mcp-config --disable-slash-commands --tools Read
 # environment: CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
 ```
 
-The persona is defined from its source file in `.cursor/agents/`, not the installed copy, so it gets no
+The persona is defined from its source file in `agents/`, not the installed copy, so it gets no
 MCP servers. The package is the one a real run sends (the reviewer contract and the mode, or the critic
 dispatch and contract), except that the lookups paragraph is replaced by one line: no code index or docs
 server in this eval; use Read, Grep and Glob on the case files.

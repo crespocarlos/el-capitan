@@ -26,7 +26,10 @@ from crew.scripts.maintenance.lint_imports import (
 MAX_MODULE_LINES = 400
 MIN_MODULE_LINES = 100
 # A module under the floor that stays its own file, and why.
-SMALL_MODULE_ALLOWED = {"core/task/vocabulary.py": "the py39 status guard loads task_status.py by path, so this cannot join it"}
+SMALL_MODULE_ALLOWED = {
+    "core/task/vocabulary.py": "the py39 status guard loads task_status.py by path, so this cannot join it",
+    "harness/hooks_retirement.py": "the removed-command-form exemption (`lint_writing.RETIRED_LIST`) covers this list and nothing else",
+}
 HARNESS = "harness"  # a harness adapter is `harness/<id>.py` beside its `<id>.json`: `adapters.adapter` imports it by id
 SINGLE_OWNER_FUNCTIONS = ("atomic_write", "gh", "read_json_object", "slug_from_url", "utc_stamp", "parse_stamp", "fenced_blocks", "frontmatter", "spec_field")
 # A string in code (not a docstring) only its owner may hold: the PROGRESS.md path, a remote-URL regex, and the

@@ -1,1 +1,1 @@
-../.cursor/skills/spec-writing/references/bug-spec-template.md
+../skills/spec-writing/references/bug-spec-template.md

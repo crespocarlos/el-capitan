@@ -1,17 +1,9 @@
-#!/usr/bin/env python3
-"""`install.sh --uninstall`: remove what install created, unregistering before deleting.
-
-Usage: uninstall.py <home> <checkout> [--dry-run]
-
-Order: every file is read and checked first, and an unreadable one stops the run (exit 2) before
-anything changes. Then the settings entries install recorded as added (`~/.agent/install-manifest.json`)
-and the managed blocks go, and only then the links. The links are found by the install layout
-(`install_blocks.LINKS`) and removed when they point into the recorded checkout, by real path; each recorded Claude
-config dir loses its settings entries, blocks and `agents`/`skills` links into ~/.claude; every file the adapters
-rendered (`rendered` in the manifest) and what the layout before the adapters registered
-(`harness_install.retire_legacy`) go with the links; the directories install created go when empty, and
-~/.agent/venv goes once nothing else is left. Exit 0 when nothing of the install is left, 1 when links remain (each
-is reported), 2 when the run refused before changing anything. ~/.agent data stays.
+"""`install.sh --uninstall` (`python -m crew.harness.uninstall <home> <checkout> [--dry-run]`): every file is read
+first, and an unreadable one stops the run (exit 2) before any change. Then the settings entries install recorded as
+added and the managed blocks go, then the links into a recorded checkout under the install layout (`LINKS`), the
+rendered files and the earlier layouts' (`harness_install.retire_legacy`), the directories install created once empty,
+and ~/.agent/venv once nothing else is left. Exit 0 when nothing of the install is left, 1 when links remain (each
+reported). ~/.agent data stays.
 """
 
 from __future__ import annotations
@@ -23,16 +15,15 @@ import shutil
 import sys
 from pathlib import Path
 
-import install_blocks
-import merge_claude_settings
-from install_blocks import MANIFEST, commands_in, inside, layout_links, target_of, write_json
-
-from crew.harness import claude_code, cursor, harness_install
+from crew.harness import claude_code, cursor, harness_install, install_blocks, merge_claude_settings, settings_record
+from crew.harness.install_blocks import MANIFEST, commands_in, inside, layout_links, target_of, write_json
 
 SHOWN = 5
-# A dangling link whose target ends in a path the install layout links from: an install from a checkout
-# that was moved or deleted. A user's own dangling link names some other path.
-STRAY = re.compile(r"/(src/crew/|\.agent/_\w+\.md$|\.cursor/(agents|skills)/|rules/[^/]+\.mdc$|\.claude/hooks)")
+# A dangling link into an el-capitan layout, from an install whose checkout was moved or deleted: the earlier layout's
+# `.cursor/agents|skills` and `.claude/hooks`, the neutral home `~/.agent/skills|references`, a checkout's tools and
+# templates (`STRAY`), and a checkout's `agents/`, `skills/` or `rules/` entry while `src/crew` is beside it (`BESIDE`).
+STRAY = re.compile(r"/(\.cursor/(agents|skills)/|\.claude/hooks(/|$)|\.agent/(skills|references)(/|$)|src/crew/|\.agent/_\w+\.md$)")
+BESIDE = re.compile(r"^(.+)/(agents/[^/]+\.md|agents/references|skills/[^/]+|rules/[^/]+\.mdc)$")
 
 
 class Refused(Exception):
@@ -50,6 +41,15 @@ def checkout_of(path: str) -> str | None:
         if (parent / "install.sh").is_file() and (parent / "src" / "crew" / "tools.json").is_file():
             return str(parent)
     return None
+
+
+def stray(link: Path) -> bool:
+    """A dangling link into an el-capitan layout (`STRAY`, `BESIDE`); a user's own dangling link names some other path."""
+    if os.path.exists(link):
+        return False
+    target = os.path.normpath(os.path.join(os.path.dirname(link), os.readlink(link)))
+    beside = BESIDE.match(target)
+    return bool(STRAY.search(target)) or bool(beside and checkout_of(target) == beside.group(1))
 
 
 def settings_files(home: Path) -> dict[str, Path]:
@@ -120,7 +120,7 @@ def capped(items: list[str]) -> str:
 
 def entry_ids(data: dict) -> tuple[set[str], set[tuple[str, str]]]:
     """The rules and (event, command) registrations a settings document holds."""
-    return merge_claude_settings.held_rules(data), merge_claude_settings.hook_ids(data.get("hooks"))
+    return settings_record.held_rules(data), settings_record.hook_ids(data.get("hooks"))
 
 
 def plan_settings(home: Path, checkout: Path, manifest: dict | None, current: dict, roots: set[str]) -> tuple[dict, list[str]]:
@@ -153,7 +153,7 @@ def plan_settings(home: Path, checkout: Path, manifest: dict | None, current: di
             def warn(text: str, name: str = name) -> None:
                 print(f"  warning: {name}: {text}")
 
-            left = merge_claude_settings.unmerge(left, recorded, template, warn)
+            left = settings_record.unmerge(left, recorded, template, warn)
         after[section] = left
     return after, notes
 
@@ -198,7 +198,7 @@ def uninstall(home: Path, checkout: Path, dry_run: bool) -> int:
     # The venv's launchers belong to whichever checkout installed last; they never show which one.
     launchers = {link for link in links if inside(target_of(link), {os.path.realpath(venv)})}
     if others and all(link.parent == home / ".claude" or link in in_config | launchers for link in links):
-        other = max(others, key=others.get)
+        other = max(others, key=lambda name: others[name])
         raise Refused(f"installed from {other}; run {other}/install.sh --uninstall")
     current = read_settings(home)
     after, review = plan_settings(home, checkout, manifest, current, roots)
@@ -237,13 +237,13 @@ def report_leftovers(home: Path, roots: set[str], others: dict[str, int], dry_ru
     """Say which links remain and why; exit 1 while any does, else drop the manifest and exit 0."""
     for other, count in sorted(others.items()):
         print(f"  {count} link(s) point into another checkout, {other}; run {other}/install.sh --uninstall")
-    stray = [link for link in layout_links(home) if not os.path.exists(link) and STRAY.search(os.readlink(link)) and not inside(target_of(link), roots)]
-    if stray:
-        names = ", ".join(f"{tilde(link, home)} -> {os.readlink(link)}" for link in stray[:SHOWN])
-        print(f"  {len(stray)} dangling link(s) into a checkout that no longer exists (moved?): {names}")
+    strays = [link for link in layout_links(home) if stray(link) and not inside(target_of(link), roots)]
+    if strays:
+        names = ", ".join(f"{tilde(link, home)} -> {os.readlink(link)}" for link in strays[:SHOWN])
+        print(f"  {len(strays)} dangling link(s) into a checkout that no longer exists (moved?): {names}")
     if dry_run:
         return 0
-    left = len(owned_links(home, roots)[0]) + sum(others.values()) + len(stray)
+    left = len(owned_links(home, roots)[0]) + sum(others.values()) + len(strays)
     venv = home / ".agent" / "venv"
     if left:
         print(f"  {left} link(s) left; not fully uninstalled")
@@ -257,7 +257,7 @@ def report_leftovers(home: Path, roots: set[str], others: dict[str, int], dry_ru
 
 def main(argv: list[str]) -> int:
     if len(argv) not in (2, 3) or argv[2:] not in ([], ["--dry-run"]):
-        print("usage: uninstall.py <home> <checkout> [--dry-run]", file=sys.stderr)
+        print("usage: python -m crew.harness.uninstall <home> <checkout> [--dry-run]", file=sys.stderr)
         return 2
     try:
         return uninstall(Path(argv[0]), Path(argv[1]), argv[2:] == ["--dry-run"])

@@ -45,7 +45,7 @@ new id is added here in the same change.
 2. Keep `--help` within 40 lines: purpose, one line per flag, one example when the invocation is not obvious.
 3. Add `json_smoke` when it prints JSON. `help_flags` names each bound (`--limit`, `--max-chars`) and `--json` when
    the command takes one; `agent_shell` names the owning skill when a skill's prompts run it in a shell.
-4. For a command a `crew` verb fronts, add its `routes` entry and the verb's row in `.cursor/skills/crew/SKILL.md`.
+4. For a command a `crew` verb fronts, add its `routes` entry and the verb's row in `skills/crew/SKILL.md`.
 5. A feature that fits an existing command is a subcommand or a flag, never a new command (`src/crew/AGENTS.md`).
 6. Run `uv run crew-lint.py` and `bash evals/test.sh evals/tools/test_command_names.py`.
 

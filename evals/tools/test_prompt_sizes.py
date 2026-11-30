@@ -41,7 +41,7 @@ def test_each_kind_keeps_its_must_hold_rules_here_and_stays_under_its_cap() -> N
     assert all(rule in builder for rule in ("## Run it, do not guess", "## Editing and tests", "## Tests", "## Hooks"))
     assert "## Editing\n" in builder
     for kind in ("builder", "resolver", "explorer"):
-        assert "## Authoring agent and skill files\n" in kept(kind, [*tools, ".cursor/agents/crew-builder.md"]), \
+        assert "## Authoring agent and skill files\n" in kept(kind, [*tools, "agents/crew-builder.md"]), \
             f"{kind}: a prompt path ranks the authoring rules second"
     files = collect(ROOT, [ROOT / tools[0]])["files"]
     for kind, (_, cap) in KINDS.items():

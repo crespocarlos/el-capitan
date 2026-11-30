@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What install.sh writes into the harness config, and `crew-doctor.py`'s check of it.
 
-The block helpers are `.claude/install_blocks.py`, the module install.sh runs, so a change that breaks
+The block helpers are `crew.harness.install_blocks`, the module install.sh runs, so a change that breaks
 idempotency, removal or user prose fails here first. The permission rules (the claude-code manifest's) must not let an
 allow rule shadow an ask rule (the outcome would depend on evaluation order), gate commands must prompt, and the
 settings merge of the claude-code adapter's fragment retires a rule an earlier install added and the fragment dropped
@@ -11,7 +11,6 @@ PATH.
 from __future__ import annotations
 
 import fcntl
-import importlib.util
 import json
 import os
 import re
@@ -26,15 +25,18 @@ import pytest
 from cli_runner import load as cli_load
 from cli_runner import run as cli
 
-from crew.harness import adapters, claude_code
+from crew.harness import adapters, claude_code, harness_install, install_blocks, uninstall
+from crew.harness.claude_code import import_problems
 from crew.tools.crew_tool import OPS
 
 # The fixture installs into a fake HOME: more than the suite's 60 s per test on a loaded runner.
 pytestmark = pytest.mark.timeout(300)
 PROJECT = Path(__file__).resolve().parents[2]
 INSTALL = PROJECT / "install.sh"
-MERGE = PROJECT / ".claude" / "merge_claude_settings.py"
-BLOCKS = PROJECT / ".claude" / "install_blocks.py"
+MERGE = [sys.executable, "-m", "crew.harness.merge_claude_settings"]
+# The install record's unmerge of one settings file (argv: the file, the manifest, the fragment), as uninstall runs it.
+UNMERGE = ("import json, sys; from crew.harness import settings_record as m; d = json.load(open(sys.argv[1])); "
+           "r = next(v for k, v in json.load(open(sys.argv[2])).items() if k.startswith('claude_settings')); ")
 DOCTOR = PROJECT / "src" / "crew" / "scripts" / "crew_doctor.py"
 MEMORY = "<!-- el-capitan:memory -->\nMEMORY\n<!-- /el-capitan:memory -->"
 IMPORTS = "<!-- el-capitan:imports -->\n@~/.claude/el-capitan/x.md\n<!-- /el-capitan:imports -->"
@@ -52,16 +54,8 @@ def fragment(tmp: Path) -> Path:
     return path
 
 
-def load_blocks() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("install_blocks", BLOCKS)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def test_managed_blocks() -> None:
-    blocks = load_blocks()
+    blocks = install_blocks
     upsert, remove = blocks.upsert, blocks.remove
     once = upsert("# notes\n", "memory", MEMORY)
     check("a block is appended to a file without one, keeping its text",
@@ -94,7 +88,7 @@ def broken_claude_md(blocks: ModuleType) -> str:
 
 def test_block_marker_in_prose(tmp: Path) -> None:
     """A marker counts only at the start of a line; install repairs the older mid-line block once, with a backup."""
-    blocks, home = load_blocks(), tmp / "home"
+    blocks, home = install_blocks, tmp / "home"
     prose = "Install writes the `<!-- el-capitan:memory -->` block.\n"
     check("a marker in prose is not a block, so the block is appended after it",
           blocks.upsert(prose, "memory", MEMORY) == prose + "\n" + MEMORY + "\n")
@@ -109,20 +103,20 @@ def test_block_marker_in_prose(tmp: Path) -> None:
     backups = list(claude.parent.glob("CLAUDE.md.bak.*"))
     check("install repairs it with one backup of the original, and its imports load",
           len(backups) == 1 and backups[0].read_text() == broken_claude_md(blocks)
-          and "Rule imports are managed" in repaired and blocks.import_problems(home, PROJECT) == [], repaired)
+          and "Rule imports are managed" in repaired and import_problems(home, PROJECT) == [], repaired)
     blocks.install(home, PROJECT)
     check("a second install changes nothing and writes no backup",
           claude.read_text() == repaired and len(list(claude.parent.glob("CLAUDE.md.bak.*"))) == 1)
     (home / ".claude/el-capitan/personal.md").unlink()
     check("an import naming a missing file is reported",
-          blocks.import_problems(home, PROJECT) == ["@~/.claude/el-capitan/personal.md names a missing file"])
+          import_problems(home, PROJECT) == ["@~/.claude/el-capitan/personal.md names a missing file"])
 
 
 def test_install_backups_keep_the_original_and_the_newest(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Install prunes only its own epoch backups, ordered by epoch, to the oldest (the pre-install original) and the
     newest, saying so; every other `.bak.` file stays; the new one is stamped above a future epoch (clock skew) and
     survives; a reinstall that would back up the newest backup's text writes none."""
-    blocks = load_blocks()
+    blocks = install_blocks
 
     def names(directory: Path) -> set[str]:
         return {old.name for old in directory.glob("settings.json.bak.*")}
@@ -221,13 +215,13 @@ def test_settings_merge(tmp: Path) -> None:
     manifest = {"version": 1, section: {"rules": {"ask": spec_rules}}}
     (home / ".agent/install-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     files = {path: path.read_text(encoding="utf-8") for path in (dest, home / ".agent/install-manifest.json")}
-    dry = subprocess.run([sys.executable, str(MERGE), str(fragment(tmp)), "--dry-run", str(dest), "--manifest", str(home)],
+    dry = subprocess.run([*MERGE, str(fragment(tmp)), "--dry-run", str(dest), "--manifest", str(home)],
                          capture_output=True, text=True)
     check("a dry run, its flag anywhere, says what it would retire and write, and changes nothing",
           dry.returncode == 0 and "would retire ask rule" in dry.stdout and f"[dry-run] write {dest}" in dry.stdout
           and all(path.read_text(encoding="utf-8") == text for path, text in files.items())
           and not any(dest.parent.glob("*.bak.*")), (dry.stdout[-300:], dry.stderr[-200:]))
-    result = subprocess.run([sys.executable, str(MERGE), str(fragment(tmp)), str(dest), "--manifest", str(home)],
+    result = subprocess.run([*MERGE, str(fragment(tmp)), str(dest), "--manifest", str(home)],
                             capture_output=True, text=True)
     merged = json.loads(dest.read_text(encoding="utf-8"))["permissions"]
     recorded = json.loads((home / ".agent/install-manifest.json").read_text(encoding="utf-8"))[section]
@@ -244,14 +238,12 @@ def test_settings_merge_task_directory(tmp: Path) -> None:
     dest.parent.mkdir(parents=True)
     before = {"permissions": {"allow": ["Bash(my-own *)"], "additionalDirectories": ["~/mine"]}}
     dest.write_text(json.dumps(before), encoding="utf-8")
-    merged = subprocess.run([sys.executable, str(MERGE), str(fragment(tmp)), str(dest), "--manifest", str(home)],
+    merged = subprocess.run([*MERGE, str(fragment(tmp)), str(dest), "--manifest", str(home)],
                             capture_output=True, text=True, env={**os.environ, "HOME": str(home)})
     permissions = json.loads(dest.read_text(encoding="utf-8"))["permissions"]
-    unmerge = ("import json, sys, merge_claude_settings as m; d = json.load(open(sys.argv[1])); "
-               "r = next(v for k, v in json.load(open(sys.argv[2])).items() if k.startswith('claude_settings')); "
-               "print(json.dumps(m.unmerge(d, r, json.load(open(sys.argv[3])), print)['permissions']))")
+    unmerge = UNMERGE + "print(json.dumps(m.unmerge(d, r, json.load(open(sys.argv[3])), print)['permissions']))"
     undone = subprocess.run([sys.executable, "-c", unmerge, str(dest), str(home / ".agent/install-manifest.json"),
-                             str(fragment(tmp))], capture_output=True, text=True, cwd=MERGE.parent)
+                             str(fragment(tmp))], capture_output=True, text=True)
     check("both keys merged beside the user's directory, and uninstall leaves only the user's",
           merged.returncode == 0 and permissions["additionalDirectories"] == ["~/mine", f"{home}/.agent/tasks", f"{home}/.agent/reviews"]
           and "Edit(~/.agent/tasks/**)" in permissions["allow"] and undone.returncode == 0
@@ -272,14 +264,12 @@ def test_settings_merge_auto_memory(tmp: Path, case: str, before: dict, flag: bo
     dest.parent.mkdir(parents=True)
     dest.write_text(json.dumps(before), encoding="utf-8")
     flags = ["--auto-memory-off"] if flag else []
-    merged = subprocess.run([sys.executable, str(MERGE), str(fragment(tmp)), str(dest), "--manifest", str(home), *flags],
+    merged = subprocess.run([*MERGE, str(fragment(tmp)), str(dest), "--manifest", str(home), *flags],
                             capture_output=True, text=True)
     value = json.loads(dest.read_text(encoding="utf-8")).get("autoMemoryEnabled")
-    unmerge = ("import json, sys, merge_claude_settings as m; d = json.load(open(sys.argv[1])); "
-               "r = next(v for k, v in json.load(open(sys.argv[2])).items() if k.startswith('claude_settings')); "
-               "print(json.dumps(m.unmerge(d, r, json.load(open(sys.argv[3])), print).get('autoMemoryEnabled')))")
+    unmerge = UNMERGE + "print(json.dumps(m.unmerge(d, r, json.load(open(sys.argv[3])), print).get('autoMemoryEnabled')))"
     undone = subprocess.run([sys.executable, "-c", unmerge, str(dest), str(home / ".agent/install-manifest.json"),
-                             str(fragment(tmp))], capture_output=True, text=True, cwd=MERGE.parent)
+                             str(fragment(tmp))], capture_output=True, text=True)
     check(f"{case}: merged as expected, and uninstall leaves the user's value",
           (merged.returncode, value, undone.returncode) == (0, after, 0)
           and json.loads(undone.stdout.splitlines()[-1]) == before.get("autoMemoryEnabled"),
@@ -379,7 +369,7 @@ BAD_CONFIG = '{"gc": {"artifact_days": 1}}'
      "links", "gone.md"),
     ("edited block", lambda home: (home / ".claude/CLAUDE.md").write_text(STALE_BLOCK),
      "blocks", "CLAUDE.md memory block stale"),
-    ("imports in a code span", lambda home: (home / ".claude/CLAUDE.md").write_text(broken_claude_md(load_blocks())),
+    ("imports in a code span", lambda home: (home / ".claude/CLAUDE.md").write_text(broken_claude_md(install_blocks)),
      "imports", "inside a code span or fence"),
     ("a hook rule edited after install", lambda home: (home / ".agent/hooks/guard/shell.sh").write_text("exit 0\n"),
      "harness", "~/.agent/hooks/guard/shell.sh differs from its render"),
@@ -615,7 +605,7 @@ def test_rendered_agents(tmp: Path) -> None:
     home = tmp / "home"
     install_with_config(home, {"docs": ["docs-a", "docs-b"], "code_search": ["search-x"]})
     config, env = home / ".agent" / "config.json", home_env(home)
-    templated = sorted(path.name for path in (PROJECT / ".cursor" / "agents").glob("*.md") if "{{mcp_servers}}" in path.read_text())
+    templated = sorted(path.name for path in (PROJECT / "agents").glob("*.md") if "{{mcp_servers}}" in path.read_text())
     servers_part = ", mcp__crew__*, mcp__docs-a__*, mcp__docs-b__*, mcp__search-x__*"  # the read server, never crew-ops
     done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
     recorded = json.loads((home / ".agent/install-manifest.json").read_text())["rendered"]
@@ -631,7 +621,7 @@ def test_rendered_agents(tmp: Path) -> None:
     config.write_text(json.dumps({"mcp": {"docs": ["docs-a"]}}), encoding="utf-8")
     always_on = home / adapters.ALWAYS_ON
     always_on.write_text("rules before a pull\n", encoding="utf-8")
-    hook = PROJECT / ".claude" / "hooks" / "agents-refresh.sh"
+    hook = PROJECT / "hooks" / "agents-refresh.sh"
     first, second = (subprocess.run(["bash", str(hook)], capture_output=True, text=True, env=env, timeout=60) for _ in range(2))
     check("the session-start refresh re-renders every stale file, the always-on copy included, once, in one line, and exits 0",
           first.returncode == second.returncode == 0 and second.stdout == "" and first.stderr == ""
@@ -673,7 +663,7 @@ def test_doctor_fails_on_an_unreadable_catalog(tmp: Path, catalog: str | None) -
 
     root = tmp / "checkout"
     (root / "src" / "crew").mkdir(parents=True)
-    for name in (".claude", ".cursor"):
+    for name in (".claude", "agents", "skills"):
         (root / name).symlink_to(PROJECT / name)
     if catalog is not None:
         (root / "src" / "crew" / "tools.json").write_text(catalog, encoding="utf-8")
@@ -812,3 +802,38 @@ def test_installed_venv_carries_the_prompt_templates(installed: Path) -> None:
                "print(*sorted(p.relative_to(root).as_posix() for p in root.glob('**/prompts/*.md')))")
     done = subprocess.run([str(installed / ".agent" / "venv" / "bin" / "python"), "-I", "-c", listing], capture_output=True, text=True)
     check("the installed package lists the checkout's templates", bool(wanted) and done.stdout.split() == wanted, (wanted, done))
+
+
+@pytest.mark.parametrize("case, link, target, left", [
+    ("a user's own dangling skill link", ".claude/skills/mine", "{tmp}/dotfiles/skills/mine", 0),
+    ("an old-layout hook link", ".claude/hooks/guard.sh", "{tmp}/moved/.claude/hooks/guard.sh", 1),
+    ("a new-layout skill link into the neutral home", ".claude/skills/crew", "{home}/.agent/skills/crew", 1),
+    ("a skill link into an unrecorded checkout's skills/", ".agent/skills/crew", "{tmp}/other/skills/crew", 1),
+])
+def test_uninstall_counts_only_el_capitan_dangling_links(tmp: Path, case: str, link: str, target: str, left: int) -> None:
+    """Uninstall's leftover report counts a dangling link into an el-capitan layout, old or new, and exits 1 for it; a
+    user's own dangling link is not counted, so uninstall still finishes."""
+    home = tmp / "home"
+    (tmp / "other" / "src" / "crew").mkdir(parents=True)
+    (tmp / "other" / "install.sh").write_text("", encoding="utf-8")
+    (tmp / "other" / "src" / "crew" / "tools.json").write_text("{}", encoding="utf-8")
+    (home / link).parent.mkdir(parents=True)
+    (home / link).symlink_to(target.format(tmp=tmp, home=home))
+    check(case, uninstall.report_leftovers(home, set(), {}, dry_run=False) == left)
+
+
+@pytest.mark.parametrize("case, link, target, keep, removed", [
+    ("a dangling link into a moved hooks path", ".claude/lib", "{checkout}/.claude/hooks/lib", frozenset(), True),
+    ("a dangling link that the render keeps", ".claude/lib", "{checkout}/.claude/hooks/lib", frozenset({".claude/lib"}), False),
+    ("a user's own dangling link outside the checkout", ".claude/mine", "{tmp}/elsewhere/mine", frozenset(), False),
+    ("a user's own dangling link into a checkout path the layout never used", ".agent/notes", "{checkout}/notes/old", frozenset(), False),
+])
+def test_retire_dangling_removes_only_moved_source_links(tmp: Path, case: str, link: str, target: str, keep: frozenset[str], removed: bool) -> None:
+    """Install retires a dangling link directly under ~/.claude, ~/.cursor or ~/.agent only when it pointed at a source
+    path the layout moved (`.claude/hooks`, `.cursor/agents|skills`) and no adapter renders it now."""
+    home, checkout = tmp / "home", tmp / "checkout"
+    checkout.mkdir()
+    (home / link).parent.mkdir(parents=True)
+    (home / link).symlink_to(target.format(tmp=tmp, checkout=checkout))
+    harness_install.retire_dangling(home, harness_install.roots_of(checkout, {}), keep)
+    check(case, (home / link).is_symlink() != removed)

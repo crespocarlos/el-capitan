@@ -11,24 +11,24 @@ import re
 from pathlib import Path
 
 from crew.lib.markdown import fence_lines, frontmatter, lines_of
-from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, line_no, rel
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
 MEMORY_COMMANDS = ("crew-mem.py",)
-REPO_PATH = re.compile(r"`((?:\.agent|\.cursor|\.claude|rules|evals)/[^`\s]*)`")
+REPO_PATH = re.compile(r"`((?:\.agent|\.claude|agents|skills|hooks|rules|evals)/[^`\s]*)`")
 INSTALLED = re.compile(r"~/.agent/bin/([\w.-]+)")
 RULE_FILE = re.compile(r"([\w-]+\.mdc)")
 AGENT_REF = re.compile(r"(?:subagent_type:\s*|@)([\w-]+)")
 ROUTING_ROW = re.compile(r"\|\s*`crew ")
 # A prompt asks a command for repo facts instead of running git: a failing `git rev-parse` prints
 # nothing and the prompt then acts on an empty variable. Mutations and diff reads stay raw.
-# `.claude/hooks/` is exempt as a tree: a hook is not a prompt, it inspects the exact tree the tool
+# `hooks/` is exempt as a tree: a hook is not a prompt, it inspects the exact tree the tool
 # call names rather than the session's, and it already handles a failure on every one of those calls.
 GIT_FACT = re.compile(
     r"`?git\s+(?:-\S+\s+)*(?:rev-parse|branch\s+--show-current|branch\s+-vv|branch\s+--merged"
     r"|remote\s+get-url|worktree\s+list)|\$\(git\s+(?:-\S+\s+)*(?:rev-parse|branch|remote)"
 )
-GIT_FACT_EXEMPT_PREFIX = ".claude/hooks/"
+GIT_FACT_EXEMPT_PREFIX = f"{HOOKS}/"
 TRAILER = re.compile(r"^\s*> Next: (?P<body>.*)$")
 ANY_NEXT = re.compile(r"Next:")
 CREW_COMMAND = re.compile(r"`(crew [^`]+)`")
@@ -99,7 +99,7 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
     for match in AGENT_REF.finditer(text):
         agent = match.group(1)
         if agent.startswith("crew-") and agent not in agents:
-            findings.append((name, line_no(text, match.start()), "missing-agent", f"{agent} is not in .cursor/agents"))
+            findings.append((name, line_no(text, match.start()), "missing-agent", f"{agent} is not in {AGENTS}"))
     if path != router:
         for line, value in enumerate(text.splitlines(), 1):
             for command in re.findall(r"\bcrew\s+([a-z-]+)", value):
@@ -108,7 +108,7 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
                 if command not in routed_commands:
                     findings.append((name, line, "unrouted-command", f"crew {command} has no routing row"))
     findings.extend(lint_swallowed_calls(name, text.splitlines()))
-    if path.suffix == ".md" and ("/agents/" in name or path.name == "SKILL.md"):
+    if path.suffix == ".md" and (name.startswith(f"{AGENTS}/") or path.name == "SKILL.md"):
         if text.startswith("---"):
             fields = frontmatter(text)[0] or {}
             for key in ("name", "description"):
@@ -126,7 +126,7 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
 def lint_documents(root: Path, all_files: list[Path], installed_names: set[str], rules: set[str], router: Path) -> Findings:
     """The per-document checks over every in-scope file, plus the installed-name sweep."""
     findings: Findings = []
-    agents = {path.stem for path in (root / ".cursor/agents").glob("*.md")}
+    agents = {path.stem for path in (root / AGENTS).glob("*.md")}
     routed_commands = routing_commands(router.read_text(encoding="utf-8") if router.exists() else "")
     findings.extend(lint_installed_names(root, all_files, installed_names))
     for path in all_files:
@@ -161,16 +161,13 @@ def handoff_files(root: Path) -> list[Path]:
     """Every file the grammar governs: skills, agents and their references, and rules."""
     paths: list[Path] = []
     paths.extend(sorted((root / SKILLS).glob("*/SKILL.md")))
-    paths.extend(sorted((root / ".cursor/agents").glob("*.md")))
-    paths.extend(sorted((root / ".cursor/agents").glob("*/references/*.md")))
+    paths.extend(sorted((root / AGENTS).glob("*.md")))
+    paths.extend(sorted((root / AGENTS).glob("*/references/*.md")))
     # The shared references load beside every agent, so the grammar governs them too: a trailer rule
     # stated in `dispatch.md` and a stray `Next:` beside it belong to the same contract.
-    paths.extend(sorted((root / ".cursor/agents/references").glob("*.md")))
+    paths.extend(sorted((root / AGENTS / "references").glob("*.md")))
     paths.extend(sorted((root / SKILLS).glob("*/references/*.md")))
-    for rule_dir in (root / "rules", root / ".cursor/rules"):
-        if rule_dir.is_dir():
-            paths.extend(sorted(rule_dir.glob("*.mdc")))
-            break
+    paths.extend(sorted((root / "rules").glob("*.mdc")))
     return [path for path in paths if path.is_file()]
 
 

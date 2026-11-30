@@ -41,7 +41,7 @@ FIELDS = set().union(*OWN.values())
 def reader() -> ModuleType:
     """`task_status` (stdlib only), loaded by path: the copy install wrote beside this file, else the checkout's."""
     here = Path(__file__).resolve()
-    source = next(path for path in (here.parent / "task_status.py", here.parents[3] / "src" / "crew" / "core" / "task" / "task_status.py") if path.is_file())
+    source = next(path for path in (here.parent / "task_status.py", here.parents[2] / "src" / "crew" / "core" / "task" / "task_status.py") if path.is_file())
     spec = importlib.util.spec_from_file_location("task_status", source)
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {source}")

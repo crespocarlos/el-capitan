@@ -1,9 +1,9 @@
 # Hooks
 
 Every harness registration runs one command, `crew-hook.py <harness> <event>`: the harness's adapter
-(`src/crew/harness/`) normalises the payload, the rules `.claude/hooks/contract.json` names for each canonical event
+(`src/crew/harness/`) normalises the payload, the rules `hooks/contract.json` names for each canonical event
 run from `~/.agent/hooks` (install's copy), and the adapter encodes the answer ([Harness adapters](#harness-adapters)). Each rule is
-one small file under `.claude/hooks/`; read any of them before you install. Two of them are guards, one process each
+one small file under `hooks/`; read any of them before you install. Two of them are guards, one process each
 per tool call: the shell guard and the file guard. The guards are a security boundary:
 [SECURITY.md](../SECURITY.md) says what they protect and how to report a bypass.
 
@@ -170,10 +170,14 @@ version, and `crew doctor` warns when the installed version differs; `live` is o
 
 | Harness | Live | Registers | Rules, agents, skills |
 |---|---|---|---|
-| `claude-code` | verified | `~/.claude/settings.json` (merged per config dir) | imports of `~/.claude/el-capitan`, `~/.claude/agents`, `~/.claude/skills` |
-| `cursor` | verified | `~/.cursor/hooks.json` (merged beside the user's entries) | always-on rules in the `sessionStart` answer (`~/.agent/always-on.md`); `~/.cursor/agents`, `~/.cursor/skills` |
+| `claude-code` | verified | `~/.claude/settings.json` (merged per config dir) | imports of `~/.claude/el-capitan`, `~/.claude/agents`, `~/.claude/skills` (links into `~/.agent/skills`) |
+| `cursor` | verified | `~/.cursor/hooks.json` (merged beside the user's entries) | always-on rules in the `sessionStart` answer (`~/.agent/always-on.md`); `~/.cursor/agents`, `~/.cursor/skills` (file links into `~/.agent/skills`) |
 | `cursor-cli` | unverified | the same `~/.cursor/hooks.json` | the cursor adapter's; deny tokens in `~/.cursor/cli-config.json` |
-| `codex` | unverified | `~/.codex/hooks.json` (Claude-shaped) | `~/.codex/agents/*.toml`, `~/.agents/skills`, `~/.codex/rules/el-capitan.rules` |
+| `codex` | unverified | `~/.codex/hooks.json` (Claude-shaped) | `~/.codex/agents/*.toml`, `~/.agents/skills` (links into `~/.agent/skills`), `~/.codex/rules/el-capitan.rules` |
+
+The skills and the review contracts install once, to a neutral home: `~/.agent/skills/<skill>` and
+`~/.agent/references`, links into the checkout's `skills/` and `agents/references/`. Each adapter links its harness's
+folders from there, so no harness path points into the checkout but the rules and the agents.
 
 Cursor uses no local plugin: an Enterprise admin can turn local plugins off (its log says `userLocal=false`), while
 the user-level files always load. Install removes the plugin an earlier install wrote.
@@ -191,7 +195,9 @@ failed command and, except Cursor's `failClosed` guards, lets the call through; 
 missing launcher would block every command, the fix included. `crew doctor` names a missing launcher. Install retires
 the layout before the adapters, registrations before scripts: el-capitan's entries in `~/.cursor/hooks.json` (by the
 settings merger's own match, `hooks_retirement.retired`), then the links in `~/.cursor/rules`, `~/.cursor/agents` and
-`~/.claude/hooks`.
+`~/.claude/hooks`, and a dangling link directly under `~/.claude`, `~/.cursor` or `~/.agent` into a checkout source
+path the layout moved (the checkout's old hooks, Cursor agents and skills folders, such as an earlier layout's
+`~/.claude/lib`). A link a harness renders is rewritten in place.
 
 To probe a harness, `~/.agent/bin/crew-hook.py --record <dir>` saves each payload's structure (values replaced) until
 `crew-hook.py --record off`; the parity suite's fixtures (`evals/fixtures/harness/`) come from those files.
@@ -241,8 +247,8 @@ A rule reads the normalised event on stdin and answers in no harness's format: a
 objection is exit `0` and no output, context is plain text, a stop's request to go on is `{"followup": TEXT}`, and a
 rule that cannot read its input reports one line and exits `0`. Within a guard, a rule that fails is skipped with one
 stderr line; the credentials rule denies the commands it scans instead. Each contract rule names its fail mode and
-timeout (`.claude/hooks/contract.json`); the adapter turns them into the harness's registration. The shared preamble
-is `.claude/hooks/lib/hook.sh`. The adapter encodes each answer:
+timeout (`hooks/contract.json`); the adapter turns them into the harness's registration. The shared preamble
+is `hooks/lib/hook.sh`. The adapter encodes each answer:
 
 | Outcome | A rule prints | Claude Code and Codex get | Cursor gets |
 | --- | --- | --- | --- |
@@ -256,7 +262,7 @@ A Claude allow is never a `permissionDecision: "allow"` payload, which would ski
 ## How a guard reads a command
 
 The shell guards read a command the way the shell runs it, through one normaliser in
-`.claude/hooks/lib/hook.sh`: quotes are removed with their content kept, `sh|bash|zsh -c` payloads,
+`hooks/lib/hook.sh`: quotes are removed with their content kept, `sh|bash|zsh -c` payloads,
 `eval` and `$(...)` are read as commands of their own, the command is split on `;`, `&&`, `||` and
 `|`, each segment is judged in its own tree (`cd`, `git -C`), and git's global options (`--no-pager`,
 `-c k=v`, `-C`) are skipped. `git` behind a runner (`timeout`, `xargs`, `find -exec`, `nice -n 5`,

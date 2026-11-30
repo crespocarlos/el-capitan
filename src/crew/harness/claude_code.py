@@ -2,15 +2,17 @@
 ~/.claude/el-capitan, ~/.claude/agents and ~/.claude/skills. Payloads carry `tool_input` and `tool_response`;
 a deny is exit 2 with the reason on stderr, context is stdout (`additionalContext` after a tool call), a stop goes on
 with `decision: block`. Cursor also runs the Claude-format hooks it finds (`cursor_version` in the payload): while
-~/.cursor/hooks.json registers el-capitan's hooks, that copy does nothing here.
+~/.cursor/hooks.json registers el-capitan's hooks, that copy does nothing here. `import_problems` says why a managed
+`@` import in ~/.claude/CLAUDE.md would not load.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
-from crew.harness import adapters, cursor
+from crew.harness import adapters, cursor, install_blocks
 
 ID = "claude-code"
 AGENTS = ".claude/agents"
@@ -93,5 +95,40 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     found = {".claude/settings.json": ("merge", json.dumps(fragment, indent=2) + "\n"), ".claude.json": ("servers", adapters.crew_servers(home))}
     found.update({f".claude/el-capitan/{rule.stem}.md": ("link", str(rule)) for rule in adapters.rules(checkout)})
     found.update(adapters.agent_entries(checkout, home, AGENTS))
-    found.update({f".claude/skills/{skill.name}": ("link", str(skill)) for skill in adapters.skills(checkout)})
+    found.update(adapters.skill_links(checkout, home, ".claude/skills"))
     return found
+
+
+def code_lines(text: str) -> set[int]:
+    """Indexes of the lines that start inside a code fence, or inside an inline code span: a backtick run closed by
+    one of the same length within its paragraph (CommonMark). Claude Code's import parsing skips both."""
+    starts, inside, fence = [0] + [m.end() for m in re.finditer("\n", text)], set(), ""
+    for index, line in enumerate(text.split("\n")):
+        mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if fence or mark:
+            inside.add(index)
+            opened = mark.group(1) if mark else ""
+            fence = "" if fence and opened.startswith(fence) else fence or opened
+    for paragraph in re.finditer(r"(?:^[ \t]*\S.*\n?)+", text, re.M):
+        for code in re.finditer(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", paragraph.group(), re.S):
+            first, last = paragraph.start() + code.start(), paragraph.start() + code.end()
+            inside.update(index for index, start in enumerate(starts) if first < start < last)
+    return inside
+
+
+def import_problems(home: Path, source: Path) -> list[str]:
+    """Why a managed `@` import in ~/.claude/CLAUDE.md would not load: inside code (every copy), or a missing file."""
+    path = home / ".claude" / "CLAUDE.md"
+    targets = re.findall(r"^@(\S+)$", install_blocks.global_rule_imports(source), re.M)
+    if not targets or not path.is_file():
+        return []
+    text = path.read_text(encoding="utf-8", errors="replace")
+    lines, code, problems = text.split("\n"), code_lines(text), []
+    for target in targets:
+        found = [index for index, line in enumerate(lines) if line.strip() == f"@{target}"]
+        resolved = home / target[2:] if target.startswith("~/") else path.parent / Path(target).expanduser()
+        if found and all(index in code for index in found):
+            problems.append(f"@{target} sits inside a code span or fence, so Claude Code skips it")
+        elif found and not resolved.exists():
+            problems.append(f"@{target} names a missing file")
+    return problems

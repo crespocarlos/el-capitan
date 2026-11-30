@@ -3,7 +3,7 @@
   "name": "Cursor app",
   "live": "~/.cursor/hooks.json's subagentStop fired on 2026-11-28 (capture-reply.log); local plugins are off on the owner's Enterprise account, so none is installed",
   "tested": {"version": "3.32.10", "on": "2026-11-28", "command": ["cursor", "--version"]},
-  "paths": [".cursor/hooks.json", ".cursor/agents/", ".cursor/mcp.json"],
+  "paths": [".cursor/hooks.json", ".cursor/agents/", ".cursor/mcp.json", ".cursor/skills/"],
   "events": {
     "session_start": {"native": "sessionStart"},
     "prompt_submit": {"fallback": "none: beforeSubmitPrompt cannot add context, so the per-turn anchor is not shown"},
@@ -21,8 +21,8 @@
   },
   "always_on": {"value": "sessionStart additional_context: the always-on rules' bodies install copies to ~/.agent/always-on.md (cursor.encode); Cursor reads no user-level rules file, and a plugin does not load where local plugins are off"},
   "rules": {"value": "every rule is always-on, so each arrives at session start (always_on)"},
-  "agents": {"value": "~/.cursor/agents/<agent>.md"},
-  "skills": {"value": "~/.cursor/skills/<skill>, which Cursor loads natively and every prompt reads by path"},
+  "agents": {"value": "~/.cursor/agents/<agent>.md, and references, a link to ~/.agent/references"},
+  "skills": {"value": "~/.cursor/skills/<skill>/<file>, each a link into ~/.agent/skills, which Cursor loads natively"},
   "access": {
     "readonly": "frontmatter readonly: true",
     "probe": "frontmatter tools: with Write and Bash",

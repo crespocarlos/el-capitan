@@ -113,7 +113,7 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_readme(root))
     findings.extend(lint_release_files(root))
     if budget:
-        findings.extend(lint_budget(root, all_files, rules))
+        findings.extend(lint_budget(root, all_files))
     return findings
 
 

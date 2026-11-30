@@ -104,7 +104,7 @@ READONLY = f"readonly: true\ntools: Read, Grep, Glob{MCP_PLACEHOLDER}\n"
 
 def agent(name: str, frontmatter: str, body: str = "Body.\n") -> tuple[str, str]:
     access = "" if "access:" in frontmatter else "access: readonly\n"
-    return f".cursor/agents/{name}.md", f"---\nname: {name}\ndescription: \"Fixture agent.\"\n{access}{frontmatter}---\n{body}"
+    return f"agents/{name}.md", f"---\nname: {name}\ndescription: \"Fixture agent.\"\n{access}{frontmatter}---\n{body}"
 
 
 def classed(name: str, tools: str | None, readonly: bool) -> tuple[str, str]:
@@ -136,7 +136,7 @@ def cataloged(entry: dict, launcher: bool = True) -> dict[str, str]:
             "pyproject.toml": f'[project]\nname = "x"\n\n[project.scripts]\n{scripts}'}
 
 
-SKILL = ".cursor/skills/{}/SKILL.md"
+SKILL = "skills/{}/SKILL.md"
 RULE, RULE_HEAD = "rules/fixture.mdc", "---\ndescription: \"Fixture rule\"\nalwaysApply: false\n---\n"
 PASSAGE = "The reviewer reads every changed file once and records the anchor it used for each finding.\n"
 # (case, files, {rule: findings expected}): a rule absent from the map must not fire at all.
@@ -174,7 +174,7 @@ FIXTURES = (
     ("a budget the text does not state", dict([agent("reviewer-code-quality", READONLY + "maxTurns: 10\ntool_budget: 8\n",
                                                     "Stop calling tools at 6 and write the review.\n")]), {"persona-turn-budget": 1}),
     ("a broken frontmatter is its own finding, not a missing flag",
-     {".cursor/agents/reviewer-broken.md": "---\nname: reviewer-broken\ndescription: \"Fixture agent.\"\nBody.\n"}, {"invalid-agent-frontmatter": 1}),
+     {"agents/reviewer-broken.md": "---\nname: reviewer-broken\ndescription: \"Fixture agent.\"\nBody.\n"}, {"invalid-agent-frontmatter": 1}),
     ("an unprefixed command", {"src/crew/tools/task-progress.py": "#!/usr/bin/env python3\n", "src/crew/tools.json": json.dumps({**CATALOG, "tools": [
         {"name": "task-progress.py", "dir": "tools"}]})},
      {"command-name": 1, "cataloged-tool-unavailable": 1}),
@@ -187,8 +187,8 @@ FIXTURES = (
     ("a non-string agent_shell", cataloged({"name": "crew-x.py", "dir": "tools", "agent_shell": 1}), {"invalid-tool-catalog": 1}),
     ("removed forms in the settings, the hook contract and three removed paths",
      {".claude/settings.json": '{"hooks": {"SessionEnd": [{"command": "bash ~/.claude/hooks/session-event.sh end"}]}}\n',
-      ".claude/hooks/contract.json": '{"rules": [{"name": "x", "run": "crew-prune.py --tasks-dir x", "timeout": 10}]}\n',
-      "src/crew/TOOLS.md": "Run `bash .claude/hooks/fixtures/run.sh` and `python3 evals/tools/test_hooks_contract.py`.\n"},
+      "hooks/contract.json": '{"rules": [{"name": "x", "run": "crew-prune.py --tasks-dir x", "timeout": 10}]}\n',
+      "src/crew/TOOLS.md": "Run `bash hooks/fixtures/run.sh` and `python3 evals/tools/test_hooks_contract.py`.\n"},
      {"removed-command-form": 4}),
     ("a harness's payload key outside src/crew/harness; inside it is the adapter's",
      {"src/crew/task/task_x.py": 'CURSOR = "cursor_version"\n', "src/crew/harness/cursor.py": 'CURSOR = "cursor_version"\n'},
@@ -201,8 +201,8 @@ FIXTURES = (
     ("a four-backtick code span opens no fence", {RULE: RULE_HEAD + "```` ```suggestion ```` is a block.\n\nThis used to crash.\n\n```bash\nx=1\n```\n"},
      {"no-incident-narration": 1}),
     ("a 12-word passage in two prompt files; the spec templates share by design",
-     {SKILL.format("a"): PASSAGE, SKILL.format("b"): PASSAGE, ".cursor/skills/spec-writing/references/spec-template.md": PASSAGE,
-      ".cursor/skills/spec-writing/references/bug-spec-template.md": PASSAGE},
+     {SKILL.format("a"): PASSAGE, SKILL.format("b"): PASSAGE, "skills/spec-writing/references/spec-template.md": PASSAGE,
+      "skills/spec-writing/references/bug-spec-template.md": PASSAGE},
      {"duplicate-passages": 5}),
     ("a glossary missing a term",
      {"src/crew/AGENTS.md": "## Glossary\n\n| Term | Meaning |\n| --- | --- |\n"
@@ -221,9 +221,9 @@ FIXTURES = (
       "src/crew/tools/crew_tool.py": '    "task-ship": ("crew.core.task.api:task_ship", "ops"),\n'},
      {"tools-not-scripts": 2, "unknown-tool": 1, "harness-path": 2, "foreign-reference": 1, "crew-file-read": 1, "uncataloged-tool": 1}),
     ("a journal write or draft import outside the closing confirmation, the resolver and the memory commands",
-     {SKILL.format("a"): "Then save a journal entry: `crew_mem_journal(title=x)`.\n", ".claude/hooks/stop.sh": "crew_mem_inbox(action=\"import\")\n",
-      ".cursor/skills/crew-open-pr/references/closing-confirmation.md": "Call `crew_mem_journal`.\n",
-      ".cursor/skills/crew-resolve/references/acting-on-threads.md": "Call `crew_mem_journal`.\n",
+     {SKILL.format("a"): "Then save a journal entry: `crew_mem_journal(title=x)`.\n", "hooks/stop.sh": "crew_mem_inbox(action=\"import\")\n",
+      "skills/crew-open-pr/references/closing-confirmation.md": "Call `crew_mem_journal`.\n",
+      "skills/crew-resolve/references/acting-on-threads.md": "Call `crew_mem_journal`.\n",
       SKILL.format("crew-log"): "Call `crew_mem_inbox(action=\"import\", files=[x])`.\n"}, {"one-closing-confirmation": 2}),
     ("a workflow skill whose trigger trails its description, and two that lead with it",
      {SKILL.format("a"): "---\nname: a\ndescription: \"Commit it. Trigger: 'crew a'.\"\n---\n",
@@ -258,21 +258,21 @@ HANDOFFS = (
      "handoff-trailer-not-last"),
     ("quoted per-outcome lines", {SKILL.format("crew-check"): "- If PASS: print `> Next: run \\`crew review\\` to continue.`\n"
                                   + "".join(f"- Branch {i}: `> Next: run \\`crew review\\` to verify.`\n" for i in range(4))}, None),
-    ("a bare Next: in a trailerless file", {".cursor/agents/reviewer-adversarial.md": "## Method\n\n1. Read.\n2. Next: check the error paths.\n"},
+    ("a bare Next: in a trailerless file", {"agents/reviewer-adversarial.md": "## Method\n\n1. Read.\n2. Next: check the error paths.\n"},
      "handoff-stray-next"),
     ("the PR paste exception", {SKILL.format("crew-review"): "Prose.\n\n> Next: paste the bodies from `comments.md` onto PR #12; nothing was posted.\n"}, None),
     ("a non-crew next step", {SKILL.format("crew-commit"): "Prose.\n\n> Next: ask the user what they think.\n"}, "handoff-no-command"),
     ("trailerless files and a fenced example", {SKILL.format("crew-log"): "Print this:\n\n```text\n> Next: run `crew commit` to continue.\n```\n",
-                                                ".cursor/agents/reviewer-architecture.md": "## Method\n\nJudge the boundaries.\n"}, None),
-    ("a reason beside the command", {".cursor/agents/crew-reviewer/references/output-formats.md":
+                                                "agents/reviewer-architecture.md": "## Method\n\nJudge the boundaries.\n"}, None),
+    ("a reason beside the command", {"agents/crew-reviewer/references/output-formats.md":
                                      "- A self-review ends with `Next: run \\`crew commit\\` to continue.`\n"}, None),
     ("an indented second handoff", {SKILL.format("crew-implement"): "3. Tell the user:\n   > Next: run `crew review` to verify.\n\n" + NEXT.format("commit")},
      "handoff-multiple-trailers"),
     ("a stray Next: beside a trailer", {SKILL.format("crew-log"): "Print: Next: run `crew commit` to continue.\n\n" + NEXT.format("commit")},
      "handoff-stray-next"),
 ) + tuple((f"an unrouted verb in {path}", {path: NEXT.format("nowhere")}, "handoff-unrouted-command")
-          for path in (".cursor/agents/crew-specwriter.md", ".cursor/agents/crew-reviewer/references/auto-apply.md",
-                       ".cursor/agents/references/dispatch.md", ".cursor/skills/crew-x/references/detail.md", SKILL.format("crew-commit")))
+          for path in ("agents/crew-specwriter.md", "agents/crew-reviewer/references/auto-apply.md",
+                       "agents/references/dispatch.md", "skills/crew-x/references/detail.md", SKILL.format("crew-commit")))
 
 
 def check(name: str, condition: bool, detail: object = "") -> None:
@@ -338,11 +338,11 @@ def test_contract_phrases_are_flagged_outside_their_owners(tmp: Path) -> None:
              "Load the", "`prompt-authoring` skill before writing or editing a prompt file.")
     root = write(tmp, {"src/crew/tools.json": json.dumps(CATALOG), SKILL.format("a"): "\n".join(lines) + "\n",
                        SKILL.format("crew-dispatch"): "Continue it with `deliver now`.\n",
-                       ".cursor/agents/references/critic-contract.md": "Zero findings is a valid outcome.\n"})
+                       "agents/references/critic-contract.md": "Zero findings is a valid outcome.\n"})
     (root / "rules").mkdir(exist_ok=True)
     found = [item for item in LINT.lint(root, False) if item[2] == "single-contract-owner"]
     assert sorted((path, line) for path, line, _, _ in found) == [(SKILL.format("a"), line) for line in range(1, 11)], found
-    assert any("reviewer-contract.md or .cursor/agents/references/critic-contract.md" in message for _, line, _, message in found if line == 4), found
+    assert any("reviewer-contract.md or agents/references/critic-contract.md" in message for _, line, _, message in found if line == 4), found
 
 
 @pytest.mark.parametrize("case,files,rule", HANDOFFS, ids=[case for case, _, _ in HANDOFFS])
@@ -359,7 +359,7 @@ def test_findings_are_located(tmp: Path) -> None:
     (tmp / "fixture-0" / "rules").mkdir()
     printed = cli(LINT_PATH, "--root", str(tmp / "fixture-0"))
     check("the text report prints `path:line: rule: message` and exits 1",
-          printed.returncode == 1 and ".cursor/agents/lens-a.md:1: missing-readonly: " in printed.stdout, printed.stdout)
+          printed.returncode == 1 and "agents/lens-a.md:1: missing-readonly: " in printed.stdout, printed.stdout)
     check("an unrouted verb is reported at its file and line, naming the verb",
           [(p, line, rule) for p, line, rule, _ in located] == [(SKILL.format("crew-commit"), 3, "handoff-unrouted-command")]
           and "crew frobnicate" in located[0][3], located)
@@ -478,7 +478,7 @@ ALWAYS_RULE = "---\ndescription: \"r\"\nalwaysApply: true\n---\n"
 HEADROOM = (
     ("a prompt file at 90%", {SKILL.format("crew-x"): "x" * 10_350}, []),
     ("a prompt file one byte above 90%", {SKILL.format("crew-x"): "x" * 10_351}, ["prompt-headroom"]),
-    ("a prompt file at its ceiling", {".cursor/agents/references/r.md": "x" * 11_500}, ["prompt-headroom"]),
+    ("a prompt file at its ceiling", {"agents/references/r.md": "x" * 11_500}, ["prompt-headroom"]),
     ("a prompt file above its ceiling", {SKILL.format("crew-x"): "x" * 11_501}, ["prompt-budget"]),
     ("a code template above its ceiling", {"src/crew/core/x/prompts/t.md": "x" * 11_501}, ["prompt-budget"]),
     ("the always-on set at 95%", {"AGENTS.md": "x" * 4 * ALWAYS_AT_95}, []),
@@ -492,7 +492,7 @@ HEADROOM = (
 @pytest.mark.parametrize("case,files,expected", HEADROOM, ids=[case for case, _, _ in HEADROOM])
 def test_budget_headroom(case: str, files: dict[str, str], expected: list[str], tmp: Path, registered: set[str]) -> None:
     root = write(tmp, files)
-    found = LINT_PROMPTS.lint_budget(root, [], set())
+    found = LINT_PROMPTS.lint_budget(root, [])
     assert [rule for _, _, rule, _ in found] == expected, found
     assert all(message.startswith("headroom exceeded, fails --budget") for _, _, rule, message in found
                if rule == "prompt-headroom"), found
@@ -500,13 +500,13 @@ def test_budget_headroom(case: str, files: dict[str, str], expected: list[str], 
 
 
 def test_prompt_byte_delta_counts_added_changed_and_removed_prompt_files_only(tmp: Path) -> None:
-    root = write(tmp, {SKILL.format("crew-x"): "x" * 10, ".cursor/agents/references/new.md": "y" * 4, "rules/r.mdc": "z" * 3,
-                       "AGENTS.md": "a" * 5, ".cursor/skills/crew-x/tool.py": "p" * 50, "src/crew/core/x/prompts/t.md": "t" * 6,
+    root = write(tmp, {SKILL.format("crew-x"): "x" * 10, "agents/references/new.md": "y" * 4, "rules/r.mdc": "z" * 3,
+                       "AGENTS.md": "a" * 5, "skills/crew-x/tool.py": "p" * 50, "src/crew/core/x/prompts/t.md": "t" * 6,
                        "src/crew/AGENTS.md": "g" * 8})
-    base = {SKILL.format("crew-x"): 12, "rules/r.mdc": 3, "AGENTS.md": 2, ".cursor/agents/references/gone.md": 7,
-            ".cursor/skills/crew-x/tool.py": 1, "README.md": 99, "src/crew/AGENTS.md": 1}
+    base = {SKILL.format("crew-x"): 12, "rules/r.mdc": 3, "AGENTS.md": 2, "agents/references/gone.md": 7,
+            "skills/crew-x/tool.py": 1, "README.md": 99, "src/crew/AGENTS.md": 1}
     assert LINT_PROMPTS.prompt_byte_delta(root, base) == [
-        (".cursor/agents/references/gone.md", -7), (".cursor/agents/references/new.md", 4), (SKILL.format("crew-x"), -2), ("AGENTS.md", 3),
+        ("AGENTS.md", 3), ("agents/references/gone.md", -7), ("agents/references/new.md", 4), (SKILL.format("crew-x"), -2),
         ("src/crew/core/x/prompts/t.md", 6)]
 
 

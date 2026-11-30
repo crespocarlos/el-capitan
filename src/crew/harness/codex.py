@@ -26,7 +26,7 @@ def agent_toml(agent: Path, sandbox: str) -> str:
     valid TOML basic strings."""
     from crew.lib.markdown import after_frontmatter, frontmatter
 
-    text = adapters.with_skills(agent.read_text(encoding="utf-8"), agent.parents[2])
+    text = adapters.with_skills(agent.read_text(encoding="utf-8"), agent.parents[1])
     meta, _ = frontmatter(text)
     body = after_frontmatter(text).lstrip("\n")
     fields = {"name": agent.stem, "description": str((meta or {}).get("description") or ""), "sandbox_mode": sandbox, "developer_instructions": body}
@@ -48,5 +48,5 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
         kind = adapters.access(agent)
         if kind in sandbox:
             found[f".codex/agents/{agent.stem}.toml"] = ("file", agent_toml(agent, sandbox[kind]))
-    found.update({f".agents/skills/{skill.name}": ("link", str(skill)) for skill in adapters.skills(checkout)})
+    found.update(adapters.skill_links(checkout, home, ".agents/skills"))
     return found

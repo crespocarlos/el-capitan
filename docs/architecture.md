@@ -49,10 +49,10 @@ review`, `crew commit`, `crew open pr`) or let the pipeline guide you.
 | Layer | File | Job |
 |---|---|---|
 | Trigger | `rules/crew-router.mdc` | Always-on: a `crew` message loads the `crew` skill; the plain-request route to `crew implement` |
-| Router and state machine | `.cursor/skills/crew/SKILL.md` | Maps `crew <command>` to its handler (the README command table is generated from it), the workflows, states and gates |
+| Router and state machine | `skills/crew/SKILL.md` | Maps `crew <command>` to its handler (the README command table is generated from it), the workflows, states and gates |
 | Session start | `spec-status-reconcile.sh` (`session_start` hook) | Names the active task, its state and its next command |
-| Crew agents | `.cursor/agents/crew-*.md` | Orchestrate multi-persona workflows (spec, review, build) |
-| Runtime | `.claude/hooks/`, `src/crew/` | Guards, telemetry, and the commands the prompts call |
+| Crew agents | `agents/crew-*.md` | Orchestrate multi-persona workflows (spec, review, build) |
+| Runtime | `hooks/`, `src/crew/` | Guards, telemetry, and the commands the prompts call |
 
 ### `build`: build anything
 
@@ -137,14 +137,13 @@ el-capitan/
 ├── README.md, docs/         # This documentation; README blocks are generated (crew-lint.py --write-readme)
 ├── VERSION, CHANGELOG.md    # Owned by release-please (release-please-config.json)
 ├── SECURITY.md, CONTRIBUTING.md
-├── rules/                   # Canonical rules (.mdc), linked into ~/.cursor/rules/
-├── .cursor/
-│   ├── agents/              # Agent protocols: crew-*.md orchestrators and workers, reviewer-*.md and specwriter-*.md personas
-│   └── skills/              # Inline skill protocols: crew-<name>/SKILL.md, spec-writing/, prompt-authoring/
+├── rules/                   # Canonical rules (.mdc), linked into ~/.claude/el-capitan/
+├── agents/                  # Agent protocols: crew-*.md workers, reviewer-*.md and specwriter-*.md personas; references/
+├── skills/                  # Skill protocols: crew-<name>/SKILL.md, spec-writing/, prompt-authoring/ (~/.agent/skills)
+├── hooks/                   # Hook rules and contract.json, copied to ~/.agent/hooks (docs/hooks.md)
 ├── .claude/
 │   ├── CLAUDE.md            # Claude Code project context
-│   ├── hooks/               # Guard, telemetry, session, and memory-context hooks (docs/hooks.md)
-│   ├── settings.template.json  # Hook configuration, merged into ~/.claude/settings.json by install
+│   ├── skills               # Link to ../skills, for a Claude Code session in this checkout
 │   └── settings.json        # This checkout's project settings: permissions, no hooks
 ├── .agent/
 │   ├── tools/               # Commands grouped by responsibility: task/, review/, memory/, evals/, maintenance/, lib/
@@ -240,7 +239,7 @@ snapshots of refs, so a review of a branch should pass `git_ref` and confirm tha
 ## Extending el-capitan
 
 **A custom skill**: create `~/.cursor/skills/<name>/SKILL.md` with a `## Protocol` section and add a
-routing row to the `crew` skill (`.cursor/skills/crew/SKILL.md`). **A custom agent**: create `~/.cursor/agents/<name>.md` with
+routing row to the `crew` skill (`skills/crew/SKILL.md`). **A custom agent**: create `~/.cursor/agents/<name>.md` with
 YAML frontmatter (`name`, and a `description` that names the trigger), then add a routing row.
 Regular files (not symlinks) under `~/.cursor/` are add-ons: `install.sh` never overwrites them, and
 the router matches a trigger to an add-on's `description`. To list your add-ons:

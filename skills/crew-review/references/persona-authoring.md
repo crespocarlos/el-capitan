@@ -3,7 +3,7 @@
 Four changes, two of them in code (steps 2 and 4). Miss one and the persona is dispatched with
 no package, or never dispatched at all.
 
-1. **Persona file** — `.cursor/agents/reviewer-<name>.md` with YAML frontmatter (`name`,
+1. **Persona file** — `agents/reviewer-<name>.md` with YAML frontmatter (`name`,
    `description`, `tools: Read, Grep, Glob  # {{mcp_servers}}`, `readonly: true`, `maxTurns: 12`,
    `tool_budget: 10`) and a persona prompt: identity, the line "Stop calling tools at 10 and write the
    review", scope boundaries, an `## Attacks` list (the inputs and sequences to try against the
