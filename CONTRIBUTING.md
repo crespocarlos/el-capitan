@@ -64,10 +64,9 @@ Write [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fi
 written by hand: `feat` lands under Added, `fix` under Fixed, `refactor` and `perf` under Changed.
 `docs`, `test`, `chore` and `ci` stay out of the changelog.
 
-`release-please-config.json` sets `bootstrap-sha` to `cf843d2`, the last commit on `main` before
-the release setup and the work it first releases. Without it, and with no tag yet, release-please
-would read the whole history, older non-conventional messages included, into the first release.
-After the first release its tag is the starting point and the setting no longer matters.
+Until the first release is tagged, `bootstrap-sha` in `release-please-config.json` is where
+release-please starts reading history, so the older non-conventional commits stay out of the first
+release.
 
 The release pull request is opened with the workflow's `GITHUB_TOKEN`, and GitHub does not start
 other workflows for a pull request opened that way, so `validate.yml` does not run on it by itself.

@@ -27,12 +27,13 @@ from cli_runner import run as cli
 
 from crew.harness import adapters, claude_code, harness_install, install_blocks, mcp_roles, uninstall
 from crew.harness.claude_code import import_problems
-from crew.tools.crew_tool import OPS
+from crew.tools.crew_tool import VERBS, Access
 
 # The fixture installs into a fake HOME: more than the suite's 60 s per test on a loaded runner.
 pytestmark = pytest.mark.timeout(300)
 PROJECT = Path(__file__).resolve().parents[2]
 INSTALL = PROJECT / "install.sh"
+OUTWARD = ("git push", "gh pr create")  # each push and PR creation asks the owner (crew_task_ship, crew_review_close)
 MERGE = [sys.executable, "-m", "crew.harness.merge_claude_settings"]
 # The install record's unmerge of one settings file (argv: the file, the manifest, the fragment), as uninstall runs it.
 UNMERGE = ("import json, sys; from crew.harness import settings_record as m; d = json.load(open(sys.argv[1])); "
@@ -71,13 +72,32 @@ def test_managed_blocks() -> None:
           and upsert(upsert(both, "memory", MEMORY), "imports", IMPORTS) == both)
     removed = remove(remove(both, "memory"), "imports")
     check("removing both blocks gives back the text around them", removed == "# a\n\n# b", repr(removed))
-    generated = blocks.global_rule_imports(PROJECT)
-    expected: list[str] = []
-    for target in re.findall(r"^@(\S+\.mdc?)$", (PROJECT / ".claude/CLAUDE.md").read_text(), re.M):
-        expected += [] if target in expected else [target]
-    check("the generated imports block is fenced and imports exactly the project file's rules",
-          re.findall(r"^@(\S+)$", generated, re.M) == expected and generated.startswith("<!-- el-capitan:imports -->")
-          and generated.rstrip().endswith("<!-- /el-capitan:imports -->"), generated)
+
+
+def test_rule_imports_follow_always_apply(tmp: Path) -> None:
+    """The global imports block lists the rules marked `alwaysApply: true`, `personal` first and the rest sorted; the
+    project CLAUDE.md is not read."""
+    rule_dir = tmp / "rules"
+    rule_dir.mkdir()
+    for stem, always in (("b-on", "true"), ("personal", "true"), ("a-on", "true"), ("off", "false")):
+        (rule_dir / f"{stem}.mdc").write_text(f"---\ndescription: \"r\"\nalwaysApply: {always}\n---\n", encoding="utf-8")
+    (tmp / ".claude").mkdir()
+    (tmp / ".claude/CLAUDE.md").write_text("@~/.claude/el-capitan/off.md\n", encoding="utf-8")
+
+    def imported() -> list[str]:
+        generated = install_blocks.global_rule_imports(tmp)
+        check("the block is fenced", not generated or (generated.startswith("<!-- el-capitan:imports -->")
+                                                       and generated.endswith("<!-- /el-capitan:imports -->")), generated)
+        return re.findall(r"^@(\S+)$", generated, re.M)
+
+    check("only the always-on rules are imported, personal first, whatever the project file names",
+          imported() == ["~/.claude/el-capitan/personal.md", "~/.claude/el-capitan/a-on.md", "~/.claude/el-capitan/b-on.md"], imported())
+    (rule_dir / "off.mdc").write_text("---\ndescription: \"r\"\nalwaysApply: true\n---\n", encoding="utf-8")
+    (rule_dir / "a-on.mdc").write_text("---\ndescription: \"r\"\nalwaysApply: false\n---\n", encoding="utf-8")
+    after = ["~/.claude/el-capitan/personal.md", "~/.claude/el-capitan/b-on.md", "~/.claude/el-capitan/off.md"]
+    check("flipping alwaysApply adds and removes an import", imported() == after, imported())
+    (tmp / ".claude/CLAUDE.md").unlink()
+    check("the project file's absence changes nothing", imported() == after, imported())
 
 
 def broken_claude_md(blocks: ModuleType) -> str:
@@ -164,6 +184,20 @@ def command_of(rule: str) -> str | None:
     return body[:-2] if body.endswith(" *") else body.rstrip(":*")
 
 
+def pre_approves_outward(command: str) -> bool:
+    """A rule's command covers a push or a PR creation: it names one, or a prefix of one (`git`, `gh pr`)."""
+    return any(outward.startswith(command) or command.startswith(outward) for outward in OUTWARD)
+
+
+@pytest.mark.parametrize("rule, outward", [
+    ("Bash(git push *)", True), ("Bash(gh pr create --repo *)", True),
+    ("Bash(git *)", True), ("Bash(gh *)", True), ("Bash(gh pr *)", True),
+    ("Bash(git commit *)", False), ("Bash(gh pr view *)", False),
+])
+def test_outward_rule_detection(rule: str, outward: bool) -> None:
+    assert pre_approves_outward(command_of(rule) or "") is outward
+
+
 def test_permission_rules() -> None:
     permissions = adapters.manifest("claude-code")["permissions"]
     allow_rules, ask_rules = permissions.get("allow", []), permissions.get("ask", [])
@@ -176,11 +210,13 @@ def test_permission_rules() -> None:
     check("an ask rule on a task directory targets a file, not its whole tree",
           all(not r.endswith("/**") for r in ask_rules if ".agent/tasks" in r), ask_rules)
     ops = {rule.removeprefix("mcp__crew-ops__") for rule in allow_rules if rule.startswith("mcp__crew-ops")}
-    named = {f"crew_{verb.replace('-', '_')}" for verb in OPS} - set(adapters.OWNER_ONLY)
-    check("no crew script is allowed: the read server and named ops tools are, never an owner-only one or the whole ops server",
-          not [c for c in allow if "agent/bin" in c] and "mcp__crew" in allow_rules and ops and ops <= named, allow_rules)
-    repo_allow = set(json.loads((PROJECT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"])
-    check("the repo's own settings allow the same crew tools", repo_allow >= {r for r in allow_rules if "mcp__crew" in r})
+    check("no crew script is allowed: the read server and named ops tools are, never the whole ops server",
+          not [c for c in allow if "agent/bin" in c] and "mcp__crew" in allow_rules and "mcp__crew-ops" not in allow_rules, allow_rules)
+    tier = {access: {f"crew_{verb.replace('-', '_')}" for verb, (_, given) in VERBS.items() if given == access} for access in Access}
+    check("every ops verb is classified: the allowlist names the routine tier, OWNER_ONLY the gated one",
+          (ops, set(adapters.OWNER_ONLY)) == (tier[Access.ROUTINE], tier[Access.GATED]), (ops, adapters.OWNER_ONLY))
+    outward = [c for c in allow if pre_approves_outward(c)]
+    check("nothing that pushes or opens a PR is pre-approved", not outward, outward)
     check("hook fixtures are allowed without elevation", any("fixtures" in c for c in allow), allow)
     broad = {"Bash(~/.agent/bin/*)", "Bash(python3 *)", "Bash(node *)", "Bash(npx *)", "Bash(chmod *)"}
     broad &= set(allow_rules)
@@ -740,19 +776,69 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
     assert ran["codex"] == "ok" and capture["codex"].level == "WARN" and "cause" not in capture["codex"].text, lines
 
 
-def test_codex_servers_are_replaced_and_removed_by_header(tmp: Path) -> None:
-    """A user's own `[mcp_servers.crew]` and a registration whose installed revision changed are both replaced whole,
-    so the harness restarts the server; uninstall removes our tables by header and keeps every other table."""
+APPROVAL = '[mcp_servers.crew-ops.tools.crew_review_prepare]\napproval_mode = "approve"\n'
+# Codex's own rewrite of an install (a header with the owner's `enabled`, an `.env` subtable, the owner's `.tools`
+# approvals); a bare table with an inline `env`; a header whose comment holds `]`; the quoted form an earlier install
+# wrote; and the file that stopped Codex: orphaned `.env` tables, then quoted tables with inline `env`.
+CODEX_FORMS = {
+    "codex-rewrite": '[mcp_servers.crew]\ncommand = "old"\nargs = ["crew"]\nenabled = false\n\n[mcp_servers.crew.env]\nCREW_REVISION = "a"\n\n'
+    '[mcp_servers.crew-ops]\ncommand = "old"\nargs = ["crew-ops"]\n\n[mcp_servers.crew-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL,
+    "bare-inline-env": '[mcp_servers.crew]\ncommand = "old"\nargs = ["x"]\nenv = { A = "1" }\n',
+    "commented-header": '[mcp_servers.crew] # el-capitan [managed]\ncommand = "old"\nargs = ["crew"]\n',
+    "quoted": '[mcp_servers."crew"]\ncommand = "old"\nargs = ["crew"]\nenv = { CREW_REVISION = "a" }\n\n'
+    "[mcp_servers.'crew-ops']\ncommand = \"old\"\nargs = [\"crew-ops\"]\n\n" + APPROVAL,
+    "duplicate-env": '[mcp_servers.crew.env]\nCREW_REVISION = "a"\n\n[mcp_servers.crew-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL
+    + '\n[mcp_servers."crew"]\ncommand = "old"\nargs = ["crew"]\nenv = { CREW_REVISION = "b" }\n\n'
+    '[mcp_servers."crew-ops"]\ncommand = "old"\nargs = ["crew-ops"]\nenv = { CREW_REVISION = "b" }\n',
+}
+
+
+@pytest.mark.parametrize("form", CODEX_FORMS)
+def test_codex_config_is_rewritten_in_codex_form(tmp: Path, form: str) -> None:
+    """Install over each form writes valid TOML in the form Codex writes (so its rewrite changes nothing), where the
+    first of el-capitan's tables was, keeps the owner's keys, tables and approvals (a following header whose comment
+    holds `]` too), and is idempotent; uninstall takes el-capitan's servers with their subtables."""
+    import tomllib
+
+    from crew.harness.codex import el_capitan_keys
     from crew.harness.harness_install import registered, set_servers
 
-    config = tmp / "config.toml"
-    config.write_text('model = "m"\n\n[mcp_servers.crew]\ncommand = "old"\nargs = ["x"]\nenv = { A = "1" }\n\n[mcp_servers.docs]\ncommand = "d"\n')
-    servers = {"crew": {"command": "/py", "args": ["crew"]}, "crew-ops": {"command": "/py", "args": ["crew-ops"]}}
-    assert set_servers(config, servers) and registered(config) == {**servers, "docs": {"command": "d"}}
-    changed = {name: {**server, "env": {"CREW_REVISION": "new"}} for name, server in servers.items()}
-    assert set_servers(config, changed) and not set_servers(config, changed) and registered(config) == {**changed, "docs": {"command": "d"}}
-    assert set_servers(config, changed, remove=True) and registered(config) == {"docs": {"command": "d"}}
-    assert config.read_text().startswith('model = "m"\n\n[mcp_servers.docs]')
+    config, docs = tmp / "config.toml", '[mcp_servers.docs] # see [docs]\ncommand = "d"\n'
+    config.write_text(f'model = "m"\n\n{CODEX_FORMS[form]}\n{docs}')
+    servers = {name: {"command": "/py", "args": [name], "env": {"CREW_REVISION": "r"}} for name in ("crew", "crew-ops")}
+    assert set_servers(config, servers) and not set_servers(config, servers)
+    text = config.read_text()
+    assert text.startswith('model = "m"\n\n[mcp_servers.crew]\n') and "[mcp_servers.crew-ops.env]\n" in text and '[mcp_servers."' not in text
+    have = tomllib.loads(text)["mcp_servers"]
+    assert {name: el_capitan_keys(have[name]) for name in servers} == servers and have["docs"] == {"command": "d"}
+    if APPROVAL in CODEX_FORMS[form]:
+        assert have["crew-ops"]["tools"] == {"crew_review_prepare": {"approval_mode": "approve"}}
+    if "enabled = false" in CODEX_FORMS[form]:
+        assert have["crew"]["enabled"] is False
+    assert set_servers(config, servers, remove=True) and registered(config) == {"docs": {"command": "d"}}
+    assert config.read_text() == f'model = "m"\n\n{docs}'
+
+
+def test_mcp_config_that_stays_invalid_is_refused(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A Codex config broken outside el-capitan's tables, and a Cursor mcp.json that does not parse, are left byte for
+    byte; the doctor names the TOML line, and install and uninstall warn naming each file and carry on."""
+    from crew.harness.harness_install import apply, diff, set_servers
+
+    config, cursor_mcp = tmp / ".codex" / "config.toml", tmp / ".cursor" / "mcp.json"
+    broken = {config: 'model = "m"\nmodel = "n"\n\n[mcp_servers.crew]\ncommand = "old"\n', cursor_mcp: '{"mcpServers": '}
+    for path, text in broken.items():
+        path.parent.mkdir()
+        path.write_text(text)
+    with pytest.raises(ValueError, match="line 2"):
+        set_servers(config, {"crew": {"command": "/py", "args": ["crew"]}})
+    assert any("config.toml" in line and "line 2" in line for line in diff(PROJECT, tmp))
+    installed = [line for line in apply(PROJECT, tmp) if line.startswith("  WARNING:")]
+    uninstall.remove_rendered(PROJECT, tmp, {}, set(), [], "removed", dry_run=False)
+    removed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("  WARNING:")]
+    for warned in (installed, removed):
+        assert any(f"{config} is left as it is" in line and "line 2" in line for line in warned), warned
+        assert any(f"{cursor_mcp} does not parse" in line for line in warned), warned
+    assert all(path.read_text() == text for path, text in broken.items())
 
 
 def test_render_rules(tmp: Path) -> None:

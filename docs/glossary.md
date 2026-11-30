@@ -1,9 +1,7 @@
 # Glossary
 
-Terms used in the README, these docs, and what the agents say to you. The terms the prompts
-themselves must use, one per concept, are defined once in the glossary of
-[`src/crew/AGENTS.md`](../src/crew/AGENTS.md); this page explains the same vocabulary to a
-person.
+The words the docs and the agents use. The prompts' own glossary, one term per concept, is in
+[`src/crew/AGENTS.md`](../src/crew/AGENTS.md#glossary).
 
 | Term | Meaning |
 |---|---|
