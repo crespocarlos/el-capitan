@@ -1,4 +1,5 @@
-"""Filesystem helpers and the on-disk stamp shared by every tool: one durable write, one JSON read, one AGENTS.md
+"""Filesystem helpers and the on-disk stamp shared by every tool: one durable write, one JSON read, one transcript's
+first user line, one AGENTS.md
 setting read, the install's write sink (`Writes`), and the one UTC stamp tools write (PROGRESS.md, locks and run
 records), with the parser that also reads legacy local stamps."""
 
@@ -128,6 +129,23 @@ def installed_venv() -> dict:
         return read_json_object(Path.home() / ".agent" / "install-manifest.json").get("venv") or {}
     except ValueError:
         return {}
+
+
+def first_user_line(path: Path) -> str | None:
+    """The raw first user line of a transcript (`type` or `role` `user`), "" when the file has none yet, None when it
+    cannot be read."""
+    try:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(item, dict) and "user" in (item.get("type"), item.get("role")):
+                    return line
+    except OSError:
+        return None
+    return ""
 
 
 def read_json_object(path: Path, key: str | None = None) -> dict:
