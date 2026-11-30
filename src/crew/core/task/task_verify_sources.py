@@ -2,8 +2,8 @@
 
 Order of trust: GitHub Actions `run:` steps from the base ref; then the `AGENTS.md` gates block;
 `.agent/gates.json` may only add; with none of them, the task's spec `tests` commands. Setup and `if:` steps are skipped and listed; a release workflow or
-publish command is never mirrored and makes the run partial. With no runnable gate, prose checks from
-the nearest `AGENTS.md` are surfaced for the builder, never run; unreadable CI (Buildkite) is named.
+publish command is never mirrored and makes the run partial. With no gate the repository declares, prose checks from
+the nearest `AGENTS.md` are surfaced for the builder (beside any spec tests), never run; unreadable CI (Buildkite) is named.
 """
 
 from __future__ import annotations
@@ -291,7 +291,7 @@ def override_gates(text: str) -> list[dict]:
 
 def resolve(root: Path, base: str | None, spec: list[dict] | None = None) -> dict:
     """`{source, gates, skipped, pin, notes, ci_unreadable, prose_checks}` from the base ref (or the tree); the task's
-    `spec` tests gates stand in only when the repository declares none."""
+    `spec` tests gates stand in only when the repository declares none, and its prose checks are kept beside them."""
     notes: list[str] = []
     ref = base if base and base_has(root, base) else None
     if base and ref is None:
@@ -315,7 +315,8 @@ def resolve(root: Path, base: str | None, spec: list[dict] | None = None) -> dic
             gates, source = gates + added, f"{source} + .agent/gates.json additions{where}"
     elif extra:
         gates, source = extra, f".agent/gates.json only{where}"
-    elif spec and not gates:
+    checks = [] if gates else prose_checks(root, ref)
+    if not gates and spec:  # the repository declares no gate: the spec's tests stand in, beside its prose checks
         gates, source = spec, "spec tests"
     source_pin, required = node_pin(lambda path: read_at(root, ref, path))
     return {
@@ -325,7 +326,7 @@ def resolve(root: Path, base: str | None, spec: list[dict] | None = None) -> dic
         "notes": notes,
         "ci_unreadable": unreadable,
         "pin": {"source": source_pin, "required": required},
-        "prose_checks": [] if gates else prose_checks(root, ref),
+        "prose_checks": checks,
     }
 
 

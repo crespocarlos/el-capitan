@@ -91,24 +91,24 @@ with `attribution` the commit attribution line your harness gives (omitted when 
 `task_dir` with no task (it ships the branch of `root`, no `mark-done`). If `crew_task_context`
 failed, stop and report instead.
 
-`ship` is the one way a task is committed and its PR opened. It runs in the task's recorded worktree
-and never asks: it stages tracked changes and untracked files git does not ignore, commits (after
-the credential scan the commit hook runs), merges the base, re-runs the spec's `tests` commands,
+`ship` is the one way a task is committed and its PR opened. It runs no tests, because verification
+is `crew_task_verify`'s during implement and the PR's CI after. It runs in the task's recorded worktree and never asks: it stages tracked changes and untracked files
+git does not ignore, commits (after the credential scan the commit hook runs), merges the base once,
 pushes (never forced), opens or reuses the draft PR, and marks the task done. Each finished step is a
 `SHIP` entry in PROGRESS.md for that branch. A program (one PR per phase) ships every phase but the
 last with `phase=true`: the PR is recorded, the task stays `IMPLEMENTING`, and later phases' boxes
 may stay open. The last phase ships without it.
 
 - **Success** returns `shipped`, the PR URL and the steps; keep the URL for Step 4.
-- **A `refused` error** names the step it stopped at: a risky file or a credential, a merge conflict,
-  a failing or hanging test, files the tests wrote, a push or `gh` failure, or a `mark-done`
-  refusal. Show it in full. Once the cause is fixed (a fix is a new commit, never an amend), call it
-  again: it re-checks the finished steps and resumes.
-- **A `failed` error** means nothing ran: the task is not `IMPLEMENTING`, its worktree is missing, on
-  another branch or of another repository, `mark-done` would refuse it, or `BASE` or `TARGET_REPO`
-  differ from ship's own resolution (the spec's `base:`, else the default branch of the remote
-  whose repository is `TARGET_REPO`). Report the error; do not retry with other values unless the
-  user approves them.
+- **A `failed` error** names the step it stopped at: a risky file or a credential, a merge conflict,
+  a push or `gh` failure, or a `mark-done` refusal. Show it in full. Once the cause is fixed (a fix
+  is a new commit, never an amend), call it again: it re-checks the finished steps and resumes, and
+  a merge already in HEAD is not repeated.
+- **A `refused` error** means nothing ran: the task is not `IMPLEMENTING`, its worktree is missing, on
+  another branch or of another repository, `root` is not that worktree, `mark-done` would refuse it,
+  or `BASE` or `TARGET_REPO` differ from ship's own resolution (the spec's `base:`, else the default
+  branch of the remote whose repository is `TARGET_REPO`). Report the error; do not retry with other
+  values unless the user approves them.
 
 PRs are always opened as drafts; the user marks them ready. Do not publish review comments, inline
 findings, or review summaries before `ship` has pushed.

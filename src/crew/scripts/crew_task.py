@@ -2,14 +2,15 @@
 """The owner's and the hooks' task commands: the moves the TUI offers, restore-status, reconcile, record-pr, gc,
 and the hook rules `usage` and `next-step`.
 
-Agents use the crew tools (a move is `task-transition`); `mark-done --force`, `restore-status --accept` and `gc` are
-the owner's. `crew-ls.py` only reads task state. `worktree` and `usage` parse their
+Agents use the crew tools (a move is `task-transition`); `mark-done --force`, `restore-status --accept`,
+`amend-tests` and `gc` are the owner's. `crew-ls.py` only reads task state. `worktree` and `usage` parse their
 own arguments (`task_worktrees.py`, `task_usage.py`).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -67,6 +68,13 @@ def restore(args: argparse.Namespace) -> int:
     from crew.core.task.task_gates import restore_status
 
     return said(lambda: restore_status(args.task_dir, args.accept))
+
+
+def amend(args: argparse.Namespace) -> int:
+    """The owner's rewrite of a frozen `tests:` block (`task_gates.amend_tests`)."""
+    from crew.core.task.task_gates import amend_tests
+
+    return said(lambda: amend_tests(args.task_dir, args.tests, args.reason))
 
 
 def reconcile_tasks(args: argparse.Namespace) -> int:
@@ -139,6 +147,11 @@ def make_parser() -> argparse.ArgumentParser:
         "--accept", metavar="NOTE", help="the owner only, in their own terminal (refused in an agent shell): keep the spec's status, recorded with this note"
     )
     restorer.set_defaults(run=restore)
+    amender = commands.add_parser("amend-tests", help="the owner only, in their own terminal: rewrite a frozen `tests:` block, with a TESTS record")
+    amender.add_argument("--task-dir", required=True)
+    amender.add_argument("--tests", required=True, type=json.loads, help='the new block as JSON: {"unit": ["pytest"]}')
+    amender.add_argument("--reason", required=True, help="why the owner changes them, recorded in PROGRESS.md")
+    amender.set_defaults(run=amend)
     reconciler = commands.add_parser("reconcile", help="report ready, stalled and idle specs; record branch PRs")
     reconciler.add_argument("--apply", action="store_true", help="write the changes (default: report only)")
     reconciler.add_argument("--tasks-dir", type=Path, default=Path.home() / ".agent/tasks")

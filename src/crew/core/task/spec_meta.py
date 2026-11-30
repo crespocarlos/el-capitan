@@ -7,14 +7,18 @@ the two readers read differently.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
-from crew.core.task.task_status import StatusError, front_lines, spec_text, status_of, token
+from crew.core.task.task_status import StatusError, closing, front_lines, spec_text, status_of, token
 from crew.lib.markdown import frontmatter
 
 TEXT_FIELDS = ("type", "branch", "base", "issue", "status")
 FIELDS = (*TEXT_FIELDS, "tests")
 NOT_RUNNABLE = ("none", '"none"')
+# A standalone `<words>` or `[words]` token: not `[ -f x ]`, `.[test]`, `t[json]`, `[a-z]*` or a `<file` redirect.
+PLACEHOLDER = re.compile(r"(?<!\S)<[A-Za-z][\w -]*>(?!\S)|(?<![\w.:])\[[A-Za-z][\w -]*\](?!\S)")
+WRITES = re.compile(r"(?<!\S)--(?:fix|write)(?![\w-])")
 
 
 class SpecMetaError(ValueError):
@@ -34,14 +38,17 @@ class SpecMeta:
     tests: dict[str, tuple[str, ...]] = field(default_factory=dict)
     problem: str = ""
 
-    @property
-    def test_commands(self) -> list[str]:
-        """Every runnable command, layer by layer: what `crew-task.py ship` runs."""
-        return [command for commands in self.tests.values() for command in commands if runnable(command)]
-
 
 def runnable(command: str) -> bool:
-    return bool(command) and command.lower() not in NOT_RUNNABLE and command[0] not in "[<"
+    return bool(command) and command.lower() not in NOT_RUNNABLE and not PLACEHOLDER.fullmatch(command)
+
+
+def command_problem(command: str) -> str:
+    """Why Gate 1 refuses a `tests` command, "" when none: a placeholder token (`<files>`, `[command]`) in it, or a
+    flag that writes files (`--fix`, `--write`). `tests:` is frozen past DRAFTING, so it is caught here."""
+    if PLACEHOLDER.search(command):
+        return "holds a placeholder"
+    return "writes files" if WRITES.search(command) else ""
 
 
 def text_value(key: str, value: object) -> str:
@@ -121,11 +128,32 @@ def lenient_meta(text: str) -> SpecMeta:
 
 
 def tests_problem(text: str) -> str:
-    """Gate 1's check: the `[fail]` message when the frontmatter is invalid or a `tests` layer has no runnable command,
-    else "". A spec with no `tests` passes: it has no commands to run."""
+    """Gate 1's check: the `[fail]` message when the frontmatter is invalid, a `tests` layer has no runnable command, or
+    a `tests` command holds a placeholder or writes files (`command_problem`), else "". A spec with no `tests` passes."""
     try:
         meta = spec_meta(text)
     except SpecMetaError as error:
         return f"[fail] spec-frontmatter: {error}"
     empty = next((layer for layer, commands in meta.tests.items() if not any(map(runnable, commands))), None)
-    return f"[fail] spec-typed-tests: tests.{empty} has no runnable command" if empty is not None else ""
+    if empty is not None:
+        return f"[fail] spec-typed-tests: tests.{empty} has no runnable command"
+    named = ((layer, command, command_problem(command)) for layer, commands in meta.tests.items() for command in commands)
+    found = next(((layer, command, why) for layer, command, why in named if why), None)
+    return f"[fail] spec-typed-tests: tests.{found[0]} `{found[1]}` {found[2]}" if found else ""
+
+
+def with_tests(text: str, tests: dict[str, list[str]]) -> str:
+    """The spec text with its frontmatter's top-level `tests:` block (the key line and the lines indented under it, a
+    column-0 `#` comment among them included) replaced by `tests`, or added before the closing `---`; every other line
+    stays as written."""
+    import yaml  # only an amend writes YAML; a read never loads it here
+
+    lines = spec_text(text).split("\n")
+    end = closing(lines)
+    if end is None:
+        raise SpecMetaError("SPEC.md has no frontmatter")
+    start = next((index for index in range(1, end) if re.match(r"tests\s*:", lines[index])), end)
+    key = (index for index in range(start + 1, end) if lines[index] and not lines[index][0].isspace() and not lines[index].startswith("#"))
+    stop = next(key, end) if start < end else end
+    block = yaml.safe_dump({"tests": tests}, sort_keys=False, default_flow_style=False, width=1 << 16).rstrip("\n").split("\n")
+    return "\n".join(lines[:start] + block + lines[stop:])
