@@ -48,6 +48,7 @@ LINKS = (
 MANIFEST = Path(".agent") / "install-manifest.json"
 KEEP_BACKUPS = 3  # the `<file>.bak.<epoch>` install keeps per file: the oldest (the original) and the newest two
 EPOCH_DIGITS = range(9, 12)  # install's own `<file>.bak.<epoch>`; another writer's date stamps are longer
+OPERANDS = 2  # `<home> <checkout>`: all `upsert` takes, and what `prepare` starts with
 # A hook command's script under the managed hooks directory: `$HOME/`, `${HOME}/`, `~/` or an absolute
 # prefix (which `hook_scripts` keeps only when it is this HOME), as `hooks_retirement.MANAGED_PATH` reads it.
 HOOK_SCRIPT = re.compile(r"""(\$HOME|\$\{HOME\}|~|/[^\s"';]*)/(\.claude/hooks/\S+?\.sh)""")
@@ -397,13 +398,13 @@ def main(argv: list[str]) -> int:
     # at any position, and never a config dir; `config-dirs` only reads
     fs, argv = Writes(dry="--dry-run" in argv), [argument for argument in argv if argument != "--dry-run"]
     try:
-        if len(argv) == 3 and argv[0] == "upsert":
+        if argv[:1] == ["upsert"] and len(argv[1:]) == OPERANDS:
             install(Path(argv[1]), Path(argv[2]), fs)
             return 0
-        if len(argv) >= 3 and argv[0] == "prepare":
+        if argv[:1] == ["prepare"] and len(argv[1:]) >= OPERANDS:
             prepare(Path(argv[1]), Path(argv[2]), argv[3:], fs)
             return 0
-        if len(argv) >= 2 and argv[0] == "config-dirs":
+        if argv[:1] == ["config-dirs"] and argv[1:]:
             print("\n".join(str(directory) for directory in config_dirs(Path(argv[1]), argv[2:])))
             return 0
     except (OSError, ManifestError) as error:

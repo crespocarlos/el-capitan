@@ -34,7 +34,7 @@ class Persist:
     review_dir: Path
     body: str
     findings: list[Finding] | None
-    mode: Mode = "self"
+    mode: Mode = Mode.SELF
     files: list[str] = field(default_factory=list)
     personas: list[str] = field(default_factory=list)
     head: str = ""
@@ -62,11 +62,11 @@ def owner_of(request: Persist) -> Path:
     if not in_task and request.review_dir.resolve().parent.parent != (Path.home() / REVIEWS).resolve():
         raise ValueError(f"--review-dir must be <task>/review/<timestamp> or ~/{REVIEWS}/<repo>/<timestamp>, got {request.review_dir}")
     owner = request.review_dir.parent.parent if in_task else request.review_dir.parent
-    if request.mode in ("self", "changes") and request.findings is None:
+    if request.mode in (Mode.SELF, Mode.CHANGES) and request.findings is None:
         raise ValueError(f"--mode {request.mode} requires --findings: the report and probe gates read it")
-    if request.mode == "pr" and not request.head.strip():
+    if request.mode == Mode.PR and not request.head.strip():
         raise ValueError("--mode pr requires --head with the reviewed GitHub SHA")
-    if request.mode == "pr" and (owner / "SPEC.md").is_file():
+    if request.mode == Mode.PR and (owner / "SPEC.md").is_file():
         raise ValueError(f"PR reviews must persist outside task state; use ~/{REVIEWS}/<repo>/<timestamp>")
     return owner
 
@@ -77,7 +77,7 @@ def reviewed_head(head: str, mode: str, root: str) -> str:
     head = head.strip()
     if head and not re.fullmatch(r"[0-9a-f]{7,40}", head):
         raise ValueError(f"--head must be a commit SHA, got {head!r}")
-    if head and mode != "pr":
+    if head and mode != Mode.PR:
         if not root:
             raise ValueError("the review records no checkout to check --head in; pass the reviewed checkout")
         try:
@@ -96,8 +96,8 @@ def persist_review(request: Persist) -> Persisted:
     trail = check_provenance(request.review_dir, request.personas)
     assessments = check_assessments(request.review_dir, request.personas)
     word = capped(verdict(findings), bool(trail.degraded)) if request.findings is not None else ""
-    if word and word != "BLOCK" and assessments["unavailable"]:  # a lens that never answered cannot pass the change
-        word = "INCOMPLETE"
+    if word and word != Verdict.BLOCK and assessments["unavailable"]:  # a lens that never answered cannot pass the change
+        word = Verdict.INCOMPLETE
     body = with_reviewers(request.body, trail.reviewers)
     head = reviewed_head(request.head, request.mode, request.root)
     coverage_section, coverage_gap = strict_gates(request.review_dir, request.mode, request.personas, owner, findings)
@@ -131,7 +131,7 @@ def persist_review(request: Persist) -> Persisted:
         counts.get("DEFERRED.md", 0) + counts.get("DROPPED.md", 0),
         trail.degraded,
         str(drafted or ""),
-        request.mode == "pr" and not drafted,
+        request.mode == Mode.PR and not drafted,
     )
 
 

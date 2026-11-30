@@ -21,8 +21,9 @@ from crew.core.task.task_cost import agent_kinds, cursor_session_usage, kind_tex
 from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
 from crew.core.task.task_progress import count_text, metric, read_entries, stage_usage, sum_usage, task_usage_totals, usage_text
 from crew.core.task.task_state import TaskState, head
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import checkout_root
-from crew.lib.clock import parse_stamp
+from crew.lib.clock import HOUR_MINUTES, MINUTE, parse_stamp
 from crew.lib.errors import ToolError
 
 SINCE = re.compile(r"^(\d+)d$")
@@ -299,7 +300,7 @@ def gather(rows: list[TaskState], days: int, memory: Path | None = None, now: da
         else "",
         "opened": sum(1 for r in rows if in_window(opened_at(r, entries[r.task]), start)),
         "closed": sum(1 for r in rows if in_window(closed_at(entries[r.task]), start)),
-        "open_now": sum(1 for r in rows if head(r) != "DONE"),
+        "open_now": sum(1 for r in rows if head(r) != TaskStatus.DONE),
         "verdicts": dict(Counter(r.verdict.lower() if r.verdict != "?" else "none" for r in active).most_common()),
         "findings": {label: dict(counts) for label, counts in sorted(labels.items())},
         "tokens": sum_usage([used for usage in usages.values() for used in usage.values()]),  # = task_usage_totals
@@ -319,8 +320,8 @@ def gather(rows: list[TaskState], days: int, memory: Path | None = None, now: da
 def duration(seconds: float | None) -> str:
     if seconds is None:
         return "duration unknown"
-    minutes = round(seconds / 60)
-    return f"{minutes // 60}h {minutes % 60}m" if minutes >= 60 else f"{minutes}m"
+    minutes = round(seconds / MINUTE)
+    return f"{minutes // HOUR_MINUTES}h {minutes % HOUR_MINUTES}m" if minutes >= HOUR_MINUTES else f"{minutes}m"
 
 
 def rate(fixed: int, total: int) -> str:

@@ -14,7 +14,7 @@ from pathlib import Path
 from crew.core.replies import Layer, LayerMap, ReplyError, build, parse
 from crew.core.review.review_models import Finding
 from crew.core.review.review_render import COVERAGE_HEADING, label_with_score
-from crew.core.review.review_vocabulary import ABSENT, LAYERS
+from crew.core.review.review_vocabulary import ABSENT, ACTED_LABELS, LAYERS
 from crew.lib.files import atomic_write, read_json_object
 from crew.lib.markdown import Section, render_round_trip
 
@@ -143,7 +143,7 @@ def check_hunk_refs(findings: list[Finding], known: list[str]) -> None:
         unknown = [ref for ref in refs if ref not in known_set]
         if unknown:
             raise ValueError(f"finding {f.title!r} cites unknown hunk(s): {', '.join(unknown)}")
-        if f.label in {"blocking", "attention"} and not refs and not f.outside_diff:
+        if f.label in ACTED_LABELS and not refs and not f.outside_diff:
             raise ValueError(f"{f.label} finding {f.title!r} cites no hunk; name the hunk(s) whose change causes it, or route it to defer")
 
 

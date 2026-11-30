@@ -25,6 +25,7 @@ from crew.lib.output import json_payload, print_lines, rows_limit
 
 CONTEXT_MIN_SCORE = 0.35  # a ranked unit below this is noise for `context`
 CONTEXT_BUDGET_TOKENS = 1500  # the word-cost ceiling of one `context` answer
+CONTEXT_MAX_UNITS = 5  # the most units one `context` answer carries
 
 
 def sanitized_query(query: str) -> str:
@@ -216,10 +217,10 @@ def context(args: argparse.Namespace) -> int:
 
 
 def ranked_units(conn: sqlite3.Connection, query: str, paths: list[str], mode: str, scopes: list[str]) -> list[dict]:
-    """At most five units above `CONTEXT_MIN_SCORE` within the word budget, best first."""
+    """At most `CONTEXT_MAX_UNITS` units above `CONTEXT_MIN_SCORE` within the word budget, best first."""
     chosen, token_total = [], 0
     for item in rank_context(fts_rows(conn, query, scopes, include_observations=True), query, paths, mode):
-        if item["score"] < CONTEXT_MIN_SCORE or len(chosen) == 5:
+        if item["score"] < CONTEXT_MIN_SCORE or len(chosen) == CONTEXT_MAX_UNITS:
             continue
         cost = max(1, len(item["claim"].split()) * 2)
         if chosen and token_total + cost > CONTEXT_BUDGET_TOKENS:

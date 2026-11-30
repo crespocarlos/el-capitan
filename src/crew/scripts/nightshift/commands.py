@@ -20,6 +20,9 @@ from crew.scripts.nightshift.client import base_url, check_key, request
 # Nightshift's own rule (prompts/e2e-common-report.md): only these observations, on a check
 # that was not skipped, count as end-to-end. `via` is a list there; accept a bare string too.
 END_TO_END_VIA = {"ui", "api", "es", "log"}
+# The documented port of the user's own dev checkout (the skill's Known limits); a dedicated e2e worktree normally
+# runs elsewhere. A heuristic, not a fact from the API, so a match is named as risk, not as a verdict.
+DEV_KIBANA_PORT = 5601
 
 
 def tail_fatal(worktree_path: str) -> str:
@@ -53,10 +56,7 @@ def worktrees(args: argparse.Namespace) -> int:
         dirty = item.get("dirty")
         entry["dirty"] = dirty if isinstance(dirty, list) else []
         entry["dirtyCount"] = len(entry["dirty"])
-        # Port 5601 is the documented convention for the user's own dev checkout (this skill's
-        # Known limits say so); a dedicated e2e worktree normally runs elsewhere. A heuristic,
-        # not a fact from the API, so it is named as risk, not as a verdict.
-        entry["mainRepoRisk"] = entry.get("kibanaPort") == 5601
+        entry["mainRepoRisk"] = entry.get("kibanaPort") == DEV_KIBANA_PORT
         result.append(entry)
     shown, marker = rows_limit(result, args.limit)
     text = json.dumps({"worktrees": shown}, indent=2)

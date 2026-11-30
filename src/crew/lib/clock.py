@@ -10,6 +10,9 @@ from datetime import UTC, datetime
 UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # Local time, written before the UTC stamp (with seconds by tools, without by hand); read, never written.
 LEGACY_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M")
+MINUTE = 60  # seconds in a minute
+HOUR_MINUTES = 60
+DAY_MINUTES = 24 * HOUR_MINUTES
 
 
 def utc_now() -> datetime:
@@ -36,10 +39,10 @@ def utc_date() -> str:
 
 def ago(seconds: float) -> str:
     """A duration as `5m`, `3h` or `2d`."""
-    minutes = max(0, int(seconds // 60))
-    if minutes < 60:
+    minutes = max(0, int(seconds // MINUTE))
+    if minutes < HOUR_MINUTES:
         return f"{minutes}m"
-    return f"{minutes // 60}h" if minutes < 24 * 60 else f"{minutes // (24 * 60)}d"
+    return f"{minutes // HOUR_MINUTES}h" if minutes < DAY_MINUTES else f"{minutes // DAY_MINUTES}d"
 
 
 def parse_stamp(text: str) -> datetime | None:

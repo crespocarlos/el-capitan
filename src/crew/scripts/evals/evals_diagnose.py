@@ -20,6 +20,9 @@ from crew.scripts.evals.evals_report import commit_order, match, summarize_trace
 from crew.scripts.evals.evals_rows import EvalRow
 from crew.scripts.evals.evals_sources import classify_paths, evaluator_sources, git, locate_suite
 
+MIN_PAIRED = 3  # fewer paired examples than this is insufficient evidence for a verdict
+SIGNIFICANCE = 0.05  # the sign-test p-value a change must fall below
+
 
 def sign_test_pvalue(baseline: list[float], candidate: list[float]) -> tuple[float, int]:
     """Exact two-sided sign-test p-value; ties are excluded."""
@@ -71,13 +74,12 @@ def paired_rows(rows_: list[EvalRow], baseline: str, candidate: str) -> tuple[li
 
 def verdict_for(p_value: float, paired: int, comparable: bool, delta: float | None, direction: str) -> tuple[str, str | None]:
     """The verdict and its reason, in the order the thresholds apply."""
-    threshold = 0.05
     if not comparable:
         return "not_comparable", "evaluator or dataset source changed between commits"
-    if paired < 3:
-        return "insufficient_evidence", "fewer than three paired examples"
-    if p_value >= threshold:
-        return "insufficient_evidence", f"sign-test p={p_value:.3g} is not below {threshold}"
+    if paired < MIN_PAIRED:
+        return "insufficient_evidence", f"fewer than {MIN_PAIRED} paired examples"
+    if p_value >= SIGNIFICANCE:
+        return "insufficient_evidence", f"sign-test p={p_value:.3g} is not below {SIGNIFICANCE}"
     improved = delta > 0 if direction != "minimize" else delta < 0
     return ("improved" if improved else "regressed"), None
 

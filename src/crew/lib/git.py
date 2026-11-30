@@ -193,9 +193,9 @@ def tree_sizes(root: Path, ref: str, paths: list[str]) -> dict[str, int]:
     sizes: dict[str, int] = {}
     for record in output(root, ["ls-tree", "-r", "-l", "-z", ref, "--", *paths]).split("\0"):
         meta, _, path = record.partition("\t")
-        fields = meta.split()
-        if len(fields) == 4 and fields[1] == "blob" and fields[3].isdigit():
-            sizes[path] = int(fields[3])
+        match meta.split():
+            case [_, "blob", _, size] if size.isdigit():
+                sizes[path] = int(size)
     return sizes
 
 

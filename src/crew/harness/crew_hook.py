@@ -112,18 +112,19 @@ def main(argv: list[str] | None = None) -> int:
     if args[:1] in (["-h"], ["--help"]):
         print(USAGE)
         return 0
-    if args[:1] == ["--record"] and len(args) == 2:
-        if args[1] == "off":
+    match args:
+        case ["--record", "off"]:
             RECORD.unlink(missing_ok=True)
-        else:
+            return 0
+        case ["--record", target]:
             RECORD.parent.mkdir(parents=True, exist_ok=True)
-            RECORD.write_text(f"{Path(args[1]).resolve()}\n", encoding="utf-8")
-        return 0
-    if len(args) != 2 or args[0] not in adapters.IDS:
-        print(USAGE, file=sys.stderr)
-        return 0
-    harness, native = args
-    adapter, errors = adapters.adapter(harness), []
+            RECORD.write_text(f"{Path(target).resolve()}\n", encoding="utf-8")
+            return 0
+        case [harness, native] if harness in adapters.IDS:
+            adapter, errors = adapters.adapter(harness), []
+        case _:
+            print(USAGE, file=sys.stderr)
+            return 0
     result: dict = {}
     try:
         payload = json.loads(sys.stdin.read() or "{}")

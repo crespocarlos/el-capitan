@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.review.review_models import Finding
-from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, LAYERS, PROBE, SPEC_AGENTS, Verdict, canonical_personas, persona_outcome
+from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, LAYERS, PROBE, SPEC_AGENTS, Mode, Verdict, canonical_personas, persona_outcome
 from crew.lib.clock import utc_stamp
 from crew.lib.files import atomic_write
 from crew.lib.markdown import Section, atx_headings, render_joined, render_round_trip
@@ -25,7 +25,7 @@ CAP_NOTE = "The lenses were not independent agents, so the verdict is capped at 
 
 def capped(verdict: Verdict, degraded: bool) -> Verdict:
     """`WARN` for a degraded `PASS`; every other verdict, and every non-degraded one, unchanged."""
-    return "WARN" if degraded and verdict == "PASS" else verdict
+    return Verdict.WARN if degraded and verdict == Verdict.PASS else verdict
 
 
 def banner(agents: int, lenses: int) -> str:
@@ -108,7 +108,7 @@ def clause_text(persona: str, clause: str, limit: int = CLAUSE_DISPLAY_MAX) -> s
 # it. A code review branches on the verdict it just derived — `BLOCK` resolves findings first, `PASS`
 # and `WARN` commit — and the other three modes each have one successor. `pr` is the one entry that
 # names a person's action, because a PR review's findings go to `comments.md` and nothing is posted.
-STAGE_BY_MODE = {"self": "review", "changes": "review", "pr": "review.pr", "spec": "review.spec", "idea": "review.idea"}
+STAGE_BY_MODE: dict[str, str] = {Mode.SELF: "review", Mode.CHANGES: "review", Mode.PR: "review.pr", Mode.SPEC: "review.spec", Mode.IDEA: "review.idea"}
 
 
 def stage_key(mode: str, word: Verdict | Literal[""]) -> str:

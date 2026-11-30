@@ -34,11 +34,12 @@ from crew.core.task.task_state import (
 )
 from crew.core.task.task_status import ACCEPTED, review_file, reviewed_at, title_slug, typed_tests_problem
 from crew.core.task.task_worktrees import default_names
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.errors import Code, ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, current_branch, head_sha, is_ancestor, remote_url, slug_from_url, toplevel
 
-CLOSABLE = ("DRAFTING", "APPROVED", "IMPLEMENTING", "ON-HOLD")  # the states `mark-done --force` closes; not ABANDONED
+CLOSABLE = (TaskStatus.DRAFTING, TaskStatus.APPROVED, TaskStatus.IMPLEMENTING, TaskStatus.ON_HOLD)  # the states `mark-done --force` closes; not ABANDONED
 
 
 def refuse(message: str, exit: int = 1, code: Code = "refused") -> NoReturn:
@@ -102,16 +103,16 @@ def restore_status(task_dir: str | Path, accept: str | None = None) -> str:
 def mark_approved(task_dir: str | Path) -> str:
     """Gate 1: the user approved the spec. Only DRAFTING can be approved."""
     r = load_task(task_dir)
-    if head(r) == "APPROVED":
+    if head(r) == TaskStatus.APPROVED:
         return f"already approved: {name(r)}"
-    if head(r) != "DRAFTING":
+    if head(r) != TaskStatus.DRAFTING:
         refuse(f"{name(r)} is {head(r) or 'unset'}, not DRAFTING; nothing written")
     if unresolved(r.text):
         refuse(f"{name(r)} still has [NEEDS CLARIFICATION] items; a spec with open items cannot be approved")
     problem = typed_tests_problem(r.task / "SPEC.md")
     if problem:
         refuse(f"{name(r)}: {problem}; fix the ## Tests block before approving")
-    said = written(set_status(r, "APPROVED", "DRAFTING → APPROVED"), r, "APPROVED")
+    said = written(set_status(r, TaskStatus.APPROVED, "DRAFTING → APPROVED"), r, TaskStatus.APPROVED)
     # The approved title's slug becomes the task's, so the spec-owner guard accepts a title changed while drafting.
     title = re.match(r"# +(?:Spec: *)?(.+)", r.text)
     if title and r.meta.get("slug") not in (None, title_slug(title.group(1))):
@@ -215,15 +216,15 @@ def started(r: TaskState, root: Path) -> bool:
     recorded = r.meta.get("branch") or ""
     top, _ = task_checkout(r, root)
     defaults = default_names(top) if top is not None else {"main", "master"}
-    return head(r) == "IMPLEMENTING" and bool(recorded) and recorded not in defaults
+    return head(r) == TaskStatus.IMPLEMENTING and bool(recorded) and recorded not in defaults
 
 
 def mark_implementing(task_dir: str | Path, branch: str, root: Path) -> str:
     """APPROVED to IMPLEMENTING, recording the branch and its checkout `root`; another task's live worker in `root` refuses."""
     r = load_task(task_dir)
-    if head(r) not in ("APPROVED", "IMPLEMENTING"):
+    if head(r) not in (TaskStatus.APPROVED, TaskStatus.IMPLEMENTING):
         refuse(f"{name(r)} is {head(r) or 'unset'}, not APPROVED; nothing written")
-    if head(r) == "APPROVED" and unresolved(r.text):
+    if head(r) == TaskStatus.APPROVED and unresolved(r.text):
         refuse(f"{name(r)} still has [NEEDS CLARIFICATION] items; resolve them before implementing")
     if not branch and started(r, root):
         return f"already implementing: {name(r)}"
@@ -234,9 +235,9 @@ def mark_implementing(task_dir: str | Path, branch: str, root: Path) -> str:
     # status would leave an interrupt with the status advanced and no branch.
     if not update_task_branch(r, *target):
         refuse(f"{name(r)}: .task-id not updated")
-    if head(r) == "IMPLEMENTING":
+    if head(r) == TaskStatus.IMPLEMENTING:
         return f"already implementing: {name(r)}"
-    return written(set_status(r, "IMPLEMENTING", "APPROVED → IMPLEMENTING"), r, "IMPLEMENTING")
+    return written(set_status(r, TaskStatus.IMPLEMENTING, "APPROVED → IMPLEMENTING"), r, TaskStatus.IMPLEMENTING)
 
 
 def review_location(task: Path) -> str:
@@ -313,15 +314,15 @@ def mark_done(task_dir: str | Path, pr_url: str, force: bool = False, root: Path
     if not note:
         refuse("--pr-url is empty; nothing written (give a PR URL or a note)", 2)
     state = head(r) or "unset"
-    if state == "DONE":
+    if state == TaskStatus.DONE:
         return "\n".join(filter(None, (f"already done: {name(r)}", record_pr(r, pr_url))))
-    if state != "IMPLEMENTING" and not (force and state in CLOSABLE):
+    if state != TaskStatus.IMPLEMENTING and not (force and state in CLOSABLE):
         refuse(f"{name(r)} is {state}, not IMPLEMENTING; nothing written{' (--force closes it)' if state in CLOSABLE else ''}")
-    if is_pr and state in ("DRAFTING", "APPROVED"):
+    if is_pr and state in (TaskStatus.DRAFTING, TaskStatus.APPROVED):
         refuse(f"{name(r)} is {state}: a PR needs an approved spec; nothing written (approve the spec first with mark-approved, or close it with a note)")
     problems = done_problems(r, root or recorded_worktree(r))
     if problems and not force:
         said = (f"{name(r)}: {'; '.join(problems)}; status not changed (--force overrides)", record_pr(r, pr_url), f"note: {review_location(r.task)}")
         refuse("\n".join(filter(None, said)))
     reason = f"PR opened: {pr_url}" if is_pr else f"closed: {note}"
-    return written(set_status(r, "DONE", f"{state} → DONE ({reason})"), r, "DONE", f"done: {review_location(r.task)}")
+    return written(set_status(r, TaskStatus.DONE, f"{state} → DONE ({reason})"), r, TaskStatus.DONE, f"done: {review_location(r.task)}")

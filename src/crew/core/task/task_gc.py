@@ -22,6 +22,7 @@ from pathlib import Path
 from crew.core.task.task_lock import LOCK_NAME
 from crew.core.task.task_state import last_activity
 from crew.core.task.task_status import head, read_status
+from crew.core.task.vocabulary import TaskStatus
 from crew.lib.clock import utc_stamp
 from crew.lib.files import atomic_write, read_json_object
 
@@ -128,7 +129,7 @@ def done_tasks(tasks: Path) -> list[Path]:
     found = []
     for task in sorted(tasks.glob("*")) if tasks.is_dir() else []:
         spec = task / "SPEC.md"
-        if task.is_dir() and not task.is_symlink() and spec.is_file() and head(read_status(spec)) == "DONE":
+        if task.is_dir() and not task.is_symlink() and spec.is_file() and head(read_status(spec)) == TaskStatus.DONE:
             found.append(task)
     return found
 
