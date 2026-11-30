@@ -171,8 +171,8 @@ def test_a_record_line_names_every_number(tmp: Path) -> None:
         recorded = ["--fingerprint", fingerprint, "--persona", "adversarial", "--label", "nit", "--outcome", outcome, "--reason", "r"]
         assert tool(tmp, "review-record-outcome", "--review-dir", str(review), *recorded).returncode == 0
     outcomes = tool(tmp, "review-outcomes", "--review-dir", str(review)).stdout
-    assert "fixed=2 rejected=1" in outcomes and "idle_days=" in listed, (outcomes, listed)
-    bare = [line for line in (listed + outcomes).splitlines() if re.search(r"(^|\s)\d+(\s|$)", line)]
+    assert "fixed=2 rejected=1" in outcomes and "idle_days=" in listed and "criteria=0/1" in listed, (outcomes, listed)
+    bare = [line for line in (listed + outcomes).splitlines() if re.search(r"(^|\s)\d+(/\d+)?(\s|$)", line)]
     assert not bare, f"an unexplained numeric field: {bare}"
 
 
