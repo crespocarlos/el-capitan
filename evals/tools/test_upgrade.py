@@ -38,8 +38,7 @@ pytestmark = pytest.mark.timeout(600)
 ROOT = Path(__file__).resolve().parents[2]
 PREVIOUS = os.environ.get("UPGRADE_FROM_REF", "origin/main")
 # Bare programs in the allow-list that el-capitan does not install; each needs a reason.
-EXTERNAL = {"agent-builder": "a user tool the allow-list pre-approves; not shipped here",
-            "uuidgen": "optional (absent on ubuntu-latest); crew-spec falls back to python3 uuid"}
+EXTERNAL = {"uuidgen": "optional (absent on ubuntu-latest); crew-spec falls back to python3 uuid"}
 # Rules the always-on block must not charge every request for: each is a skill now.
 FORBIDDEN_IMPORTS = {"typescript.md": "~/.claude/el-capitan/typescript.md",
                      "prompt-engineering.mdc": "~/.cursor/skills/prompt-authoring/SKILL.md"}
