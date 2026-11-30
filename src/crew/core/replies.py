@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.review.review_vocabulary import EXPLORER, AssessmentWord, Kind, Label, Lens, ProbeOutcome
-from crew.lib.files import atomic_write
+from crew.lib.files import atomic_write, first_user_line
 from crew.lib.markdown import fences
 
 Score = Literal[1, 2, 3, 4, 5]
@@ -302,22 +302,6 @@ def expected(directory: Path, name: str) -> tuple[str, str]:
     path = directory / f"{name}.expect"
     words = path.read_text(encoding="utf-8").split() if path.is_file() else []
     return (words[0] if words else "", words[1] if len(words) > 1 else "")
-
-
-def first_user_line(path: Path) -> str | None:
-    """The raw first user line of a transcript, "" when the file has none yet, None when it cannot be read."""
-    try:
-        with path.open(encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                try:
-                    item = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(item, dict) and "user" in (item.get("type"), item.get("role")):
-                    return line
-    except OSError:
-        return None
-    return ""
 
 
 def candidates(event: dict) -> tuple[list[Path], list[Path]]:
