@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The owner's and the hooks' task commands: the moves the TUI offers, restore-status, reconcile, record-pr, status
-and spec-format migrations, gc, and the hook rules `usage` and `next-step`.
+"""The owner's and the hooks' task commands: the moves the TUI offers, restore-status, reconcile, record-pr, gc,
+and the hook rules `usage` and `next-step`.
 
-Agents use the crew tools (a move is `task-transition`); `mark-done --force`, `restore-status --accept`, `gc`,
-`normalize-status` and `migrate-specs` are the owner's. `crew-ls.py` only reads task state. `worktree` and `usage` parse their
+Agents use the crew tools (a move is `task-transition`); `mark-done --force`, `restore-status --accept` and `gc` are
+the owner's. `crew-ls.py` only reads task state. `worktree` and `usage` parse their
 own arguments (`task_worktrees.py`, `task_usage.py`).
 """
 
@@ -103,26 +103,6 @@ def next_step_of(args: argparse.Namespace) -> int:
     return 0
 
 
-def normalize(args: argparse.Namespace) -> int:
-    """Rewrite legacy lowercase status tokens to their canonical spelling (a preview without --apply)."""
-    from crew.core.task.spec_migrate import normalize_all
-
-    if not args.tasks_dir.is_dir():
-        print(f"error: no tasks directory: {args.tasks_dir}", file=sys.stderr)
-        return 2
-    return 0 if normalize_all(args.tasks_dir, args.apply) >= 0 else 1
-
-
-def migrate(args: argparse.Namespace) -> int:
-    """Move each spec's heading fields into its YAML frontmatter, once (a preview without --apply; `spec_migrate.py`)."""
-    from crew.core.task.spec_migrate import migrate_all
-
-    if not args.tasks_dir.is_dir():
-        print(f"error: no tasks directory: {args.tasks_dir}", file=sys.stderr)
-        return 2
-    return 0 if migrate_all(args.tasks_dir, args.apply) >= 0 else 1
-
-
 def record_pr(args: argparse.Namespace) -> int:
     """The PR hook: record the PR a `gh pr create` opened on its task (`task_record_pr.py`)."""
     from crew.core.task.task_record_pr import main as record
@@ -159,19 +139,13 @@ def make_parser() -> argparse.ArgumentParser:
         "--accept", metavar="NOTE", help="the owner only, in their own terminal (refused in an agent shell): keep the spec's status, recorded with this note"
     )
     restorer.set_defaults(run=restore)
-    for name, run, text in (
-        ("reconcile", reconcile_tasks, "report ready, stalled and idle specs; record branch PRs"),
-        ("normalize-status", normalize, "rewrite legacy lowercase status tokens"),
-        ("migrate-specs", migrate, "move each spec's ## Type/Branch/Base/Issue/Status and ## Tests Commands into its frontmatter (SPEC.md.bak kept)"),
-    ):
-        sub = commands.add_parser(name, help=text)
-        sub.add_argument("--apply", action="store_true", help="write the changes (default: report only)")
-        sub.add_argument("--tasks-dir", type=Path, default=Path.home() / ".agent/tasks")
-        sub.set_defaults(run=run)
-        if name == "reconcile":
-            sub.add_argument(
-                "--pr-budget", type=float, default=None, metavar="SECONDS", help="stop asking GitHub for branch PRs after SECONDS (the session-start hook: 3)"
-            )
+    reconciler = commands.add_parser("reconcile", help="report ready, stalled and idle specs; record branch PRs")
+    reconciler.add_argument("--apply", action="store_true", help="write the changes (default: report only)")
+    reconciler.add_argument("--tasks-dir", type=Path, default=Path.home() / ".agent/tasks")
+    reconciler.add_argument(
+        "--pr-budget", type=float, default=None, metavar="SECONDS", help="stop asking GitHub for branch PRs after SECONDS (the session-start hook: 3)"
+    )
+    reconciler.set_defaults(run=reconcile_tasks)
     stepper = commands.add_parser("next-step", help="the session-start hook: one task's slug, status and next step, as JSON")
     stepper.add_argument("task_dir", metavar="TASK_DIR")
     stepper.set_defaults(run=next_step_of)
