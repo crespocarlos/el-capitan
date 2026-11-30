@@ -140,7 +140,7 @@ def output_cases(tmp: Path, texts: dict[str, str]) -> None:
     tasks = tmp / "tasks"
     for index in range(6):
         (tasks / f"task-{index}").mkdir(parents=True)
-        (tasks / f"task-{index}" / "SPEC.md").write_text(f"# Task {index}\n\n## Status\nDRAFTING\n\n- [ ] a\n", encoding="utf-8")
+        (tasks / f"task-{index}" / "SPEC.md").write_text(f"---\nstatus: DRAFTING\n---\n\n# Task {index}\n\n- [ ] a\n", encoding="utf-8")
     limited = command(by_name["crew-ls.py"], "--tasks-dir", str(tasks), "--limit", "2").stdout
     clipped = command(by_name["crew-ls.py"], "--tasks-dir", str(tasks), "--max-chars", "120").stdout
     check("crew-ls.py: --limit and --max-chars print a marker naming the bound",

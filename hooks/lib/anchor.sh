@@ -18,8 +18,12 @@ anchor_line() {
   task=$(~/.agent/bin/crew-tool.py task-context --field task_dir 2>"${ANCHOR_ERRORS:-/dev/null}") || return 0   # crew-lint: allow-swallow
   [ -n "$task" ] || return 0
   [ -f "$task/SPEC.md" ] || return 0
-  title=$(head -1 "$task/SPEC.md" | sed 's/^#* *//' | tr -d '"\]\n[:cntrl:]')
-  # Single reader for `## Status` (crew-ls owns the contract). An empty value means the spec has no
+  # The title: the first non-blank line after the frontmatter, whose boundary is `task_status.front_lines`'s (a first
+  # line of exactly `---`, closed by the next such line).
+  title=$(awk '{ sub(/\r$/, ""); line[NR] = $0 }
+    END { start = 1; if (line[1] == "---") for (i = 2; i <= NR; i++) if (line[i] == "---") { start = i + 1; break }
+          for (i = start; i <= NR; i++) if (line[i] ~ /[^ \t]/) { print line[i]; exit } }' "$task/SPEC.md" | sed 's/^#* *//' | tr -d '"\]\n[:cntrl:]')
+  # Single reader for `status:` (crew-ls owns the contract). An empty value means the spec has no
   # status set — the anchor says so rather than silently emitting nothing.
   status=$(~/.agent/bin/crew-ls.py --status-file "$task/SPEC.md" 2>/dev/null | tr -d '[:space:]"\][:cntrl:]')   # crew-lint: allow-swallow
   [ -n "$status" ] || status=unset

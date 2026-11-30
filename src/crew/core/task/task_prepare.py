@@ -15,11 +15,13 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.task.api import Prepared, Step
+from crew.core.task.spec_meta import SpecMetaError, spec_meta
 from crew.core.task.task_artifacts import owned_criteria
 from crew.core.task.task_gates import load_task, mark_implementing
 from crew.core.task.task_guidance import collect, memory_context, render
 from crew.core.task.task_progress import append_metric
 from crew.core.task.task_state import LABEL, head, spec_branch, unresolved
+from crew.core.task.task_status import title_line
 from crew.core.task.task_worktree_cli import create, existing_worktree
 from crew.core.task.task_worktrees import check, choose, record
 from crew.core.task.vocabulary import TaskStatus
@@ -134,7 +136,7 @@ def place(root: Path, where: str, branch: str, explicit: bool, task_dir: Path) -
     base = base_ref(root)
     if where == "worktree":
         if not branch:
-            raise StepFailed("branch", "the spec has no `## Branch:`; pass --branch")
+            raise StepFailed("branch", "the spec has no `branch:`; pass --branch")
         found = existing_worktree(branch, root)
         if found:
             return Path(found), branch
@@ -154,7 +156,7 @@ def place(root: Path, where: str, branch: str, explicit: bool, task_dir: Path) -
     if state == "dirty":
         raise StepFailed("worktree check", f"dirty ({detail}); ask the user: commit, stash, --where worktree, or stop", 1)
     if not branch:
-        raise StepFailed("branch", "the spec has no `## Branch:`; pass --branch")
+        raise StepFailed("branch", "the spec has no `branch:`; pass --branch")
     if "/" in base:
         fetch_remote(root, base.split("/", 1)[0], base.split("/", 1)[1])
     exists = run_git(root, ["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], check=False).returncode == 0
@@ -290,8 +292,11 @@ def spec_gate(task_dir: Path) -> tuple[str, str]:
     state = load_task(task_dir)
     if head(state) not in (TaskStatus.APPROVED, TaskStatus.IMPLEMENTING) or (head(state) == TaskStatus.APPROVED and unresolved(state.text)):
         raise StepFailed("spec", f"status is {head(state) or 'unset'}; expected APPROVED or IMPLEMENTING, with no [NEEDS CLARIFICATION] left", 1)
-    title = state.text.splitlines()[0].lstrip("#").strip() if state.text else ""
-    return state.text, title
+    try:
+        spec_meta(state.text)
+    except SpecMetaError as error:
+        raise StepFailed("spec", f"SPEC.md's frontmatter: {error}", 1) from error
+    return state.text, title_line(state.text).lstrip("#").strip()
 
 
 def prepare_implement(root: Path, task_dir: Path, where: Literal["", "worktree", "here"] = "", branch: str = "", scope: list[str] | None = None) -> Prepared:

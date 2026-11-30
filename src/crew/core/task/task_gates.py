@@ -2,7 +2,7 @@
 """The status transitions and their evidence gates: approve, implement, close out, and `restore-status`.
 
 Each gate first refuses a TAMPERED task (`task_state.tampered`) until `restore-status` clears it. DRAFTING→APPROVED
-refuses an open clarification and an unapprovable `## Tests` block. IMPLEMENTING→DONE means a PR is open: `mark-done`
+refuses an open clarification, an invalid frontmatter and a `tests` layer with no runnable command. IMPLEMENTING→DONE means a PR is open: `mark-done`
 records it in the PR list and refuses an unchecked criterion or a reviewed commit not an ancestor of HEAD; the verdict
 and the PR's branch do not decide it. The messages are the contract hooks and skills read.
 """
@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
+from crew.core.task.spec_meta import tests_problem
 from crew.core.task.task_lock import worker_tree
 from crew.core.task.task_progress import GITHUB_PR_URL, append_pr
 from crew.core.task.task_state import (
@@ -32,7 +33,7 @@ from crew.core.task.task_state import (
     unresolved,
     write_status,
 )
-from crew.core.task.task_status import ACCEPTED, review_file, reviewed_at, title_slug, typed_tests_problem
+from crew.core.task.task_status import ACCEPTED, review_file, reviewed_at, title_line, title_slug, unmigrated
 from crew.core.task.task_worktrees import default_names
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import Code, ToolError
@@ -74,11 +75,13 @@ def restore_status(task_dir: str | Path, accept: str | None = None) -> str:
     """Clear a TAMPERED task: write the recorded status back into the spec, or with `accept` (the owner's note, in the
     owner's own terminal: `owner()` refuses it anywhere else, as the shell guard's owner-only rule does) record the
     spec's status as a stamped transition. Only a gate-stamped status is restored, or DRAFTING for a task nothing
-    recorded; an untampered task is left as it is."""
+    recorded; an untampered task is left as it is, and a heading-format spec is refused until it is migrated."""
     if accept is not None and not owner():
         refuse("restore-status --accept is the owner's: run it in your own terminal; nothing written", 2)
     r = load_task(task_dir, check=False)
     want = recorded_state(r)
+    if unmigrated(r.text):
+        refuse(tamper_refusal(r).removeprefix("error: "), 2)
     if not tampered(r):
         return f"not tampered: {name(r)} is {head(r) or 'unset'}, recorded {want}"
     if accept is None:
@@ -109,12 +112,12 @@ def mark_approved(task_dir: str | Path) -> str:
         refuse(f"{name(r)} is {head(r) or 'unset'}, not DRAFTING; nothing written")
     if unresolved(r.text):
         refuse(f"{name(r)} still has [NEEDS CLARIFICATION] items; a spec with open items cannot be approved")
-    problem = typed_tests_problem(r.task / "SPEC.md")
+    problem = tests_problem(r.text)
     if problem:
-        refuse(f"{name(r)}: {problem}; fix the ## Tests block before approving")
+        refuse(f"{name(r)}: {problem}; fix the frontmatter before approving")
     said = written(set_status(r, TaskStatus.APPROVED, "DRAFTING → APPROVED"), r, TaskStatus.APPROVED)
     # The approved title's slug becomes the task's, so the spec-owner guard accepts a title changed while drafting.
-    title = re.match(r"# +(?:Spec: *)?(.+)", r.text)
+    title = re.match(r"# +(?:Spec: *)?(.+)", title_line(r.text))
     if title and r.meta.get("slug") not in (None, title_slug(title.group(1))):
         try:
             atomic_write(r.task / ".task-id", json.dumps({**r.meta, "slug": title_slug(title.group(1))}, indent=2) + "\n")

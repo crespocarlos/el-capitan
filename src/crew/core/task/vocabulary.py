@@ -1,4 +1,4 @@
-"""The task vocabulary: the `## Status` states, spelled as `task_status.STATES` spells them for the py39 guard."""
+"""The task vocabulary: the `status:` states, spelled as `task_status.STATES` spells them for the py39 guard."""
 
 from __future__ import annotations
 

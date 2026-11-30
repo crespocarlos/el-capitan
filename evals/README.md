@@ -12,14 +12,14 @@ Three-arm eval harness for measuring whether the SPEC.md template format improve
 |-----|--------------|-------|
 | `baseline` | None | Raw task description only |
 | `terse` | "Be specific. List acceptance criteria." | Generic brevity prompt |
-| `crew-spec` | Full `_SPEC_TEMPLATE.md` (symlink to `spec-writing/references/spec-template.md`) | El-capitan structured spec template |
+| `crew-spec` | Full `skills/spec-writing/references/spec-template.md` | El-capitan structured spec template |
 
 **Why three arms, not two:** Comparing `crew-spec` vs `baseline` conflates the template with generic conciseness. `crew-spec` vs `terse` is the honest delta — it isolates the value of the structure, not just the instruction to be specific.
 
 ## Metrics
 
 - **`output_tokens_api`** — primary signal: how many tokens the model emits
-- **`structure_score`** — secondary: count of `## Summary`, `## Acceptance criteria`, `WHEN `, `**Command**`, `Verify:`, etc. present in the output
+- **`structure_score`** — secondary: count of `## Summary`, `## Acceptance criteria`, `WHEN `, `tests:`, `Verify:`, etc. present in the output
 - **`input_tokens_api`** — cost signal: `crew-spec` will have higher input tokens due to the template
 
 ## Usage

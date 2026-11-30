@@ -2,7 +2,7 @@
 
 One payload on stdin; exactly one distinct PR URL in the output, else nothing is written. A task of the PR's repos
 (`gh pr view`: base, or the fork its head owner names) already holding the URL is the match; else head `branch`, the
-open match first; else the one IMPLEMENTING task whose SPEC.md `## Branch:` names it. IMPLEMENTING goes through
+open match first; else the one IMPLEMENTING task whose SPEC.md `branch:` names it. IMPLEMENTING goes through
 `mark_done`, any other match gains the PR; several, or a `spec_branch`: nothing; none: a minimal DONE task.
 """
 
@@ -17,13 +17,14 @@ from pathlib import Path
 from crew.core.task.task_gates import mark_done, on_branch, task_checkout, update_task_branch
 from crew.core.task.task_progress import GITHUB_PR_URL, append_pr
 from crew.core.task.task_prs import Reader, gh_read, parsed
-from crew.core.task.task_state import TaskState, head, load, recorded_worktree, spec_branch
+from crew.core.task.task_state import TaskState, head, load, recorded_worktree
+from crew.core.task.task_status import with_status
 from crew.core.task.task_worktrees import worktrees
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write, utc_stamp
 from crew.lib.git import GitError
-from crew.lib.markdown import Section, render_round_trip
+from crew.lib.markdown import Section, render_round_trip, with_frontmatter
 
 PR_CREATE = re.compile(r"(?:^|[\s;&|(])gh\s+(?:\S+\s+)*?pr\s+create\b")  # the shell hook checks the real segment
 PR_URL = re.compile(GITHUB_PR_URL.pattern + r"(?![\d#/])")  # a whole PR URL: never the PR of a comment or a file link
@@ -137,14 +138,16 @@ def minimal_task(tasks_dir: Path, found: Pull, scoped: list[TaskState]) -> str:
     }
     atomic_write(directory / ".task-id", json.dumps(meta, indent=2) + "\n")
     title = found.title or found.url
-    spec = [
-        Section(f"# {title}", "\n"),
-        Section("## Status", "DONE\n\n"),
-        Section("## Summary", f"Recorded by the PR hook: {found.url} was opened with no spec.\n"),
-    ]
-    atomic_write(directory / "SPEC.md", render_round_trip(spec))
+    spec = [Section(f"# {title}", "\n"), Section("## Summary", f"Recorded by the PR hook: {found.url} was opened with no spec.\n")]
+    atomic_write(directory / "SPEC.md", with_status(with_frontmatter("", "\n" + render_round_trip(spec)), TaskStatus.DONE))
     append_pr(directory, found.url)
-    return f"record-pr: no task for {found.branch}; recorded {found.url} as DONE task {directory} (no spec)"
+    unread = [
+        f"{r.slug} (its SPEC.md frontmatter: {r.spec.problem})"
+        for r in scoped
+        if head(r) == TaskStatus.IMPLEMENTING and unmoved(r) and r.spec.problem and not r.spec.branch
+    ]
+    skipped = f"; skipped {', '.join(unread)}" if unread else ""
+    return f"record-pr: no task for {found.branch}{skipped}; recorded {found.url} as DONE task {directory} (no spec)"
 
 
 def candidates(what: str, tasks: list[TaskState], url: str) -> list[str]:
@@ -187,7 +190,7 @@ def place(found: Pull, tasks_dir: Path, here: Path | None = None) -> list[str]:
     if drafted:
         names = ", ".join(r.slug for r in drafted)
         return candidates(f"{found.branch} is the spec branch of {names}", drafted, found.url)
-    specced = [r for r in scoped if head(r) == TaskStatus.IMPLEMENTING and spec_branch(r.text) == found.branch and unmoved(r)]
+    specced = [r for r in scoped if head(r) == TaskStatus.IMPLEMENTING and r.spec.branch == found.branch and unmoved(r)]
     if len(specced) > 1:
         return candidates(f"{len(specced)} tasks name {found.branch} in their spec", specced, found.url)
     if specced:

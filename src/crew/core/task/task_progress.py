@@ -41,7 +41,6 @@ NEUTRAL = ("METRIC", "WORKTREE", "PR", "WARN", "SHIP")
 # The one PR URL shape: read into a PR list, accepted by `mark-done`, kept from a `gh pr list` answer.
 GITHUB_PR_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
 ISSUE_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")  # no `[` or `]`: a TUI link carries it
-ISSUE_LINE = re.compile(r"^[#>*\s-]*Issue\**:\**[ \t]*(.*)$", re.M)
 ISSUE_REF = re.compile(r"(?<![\w/])(?:([\w.-]+/[\w.-]+))?#(\d+)\b")
 
 
@@ -177,18 +176,16 @@ def agent_ends(entries: list[Entry], unknown: bool = False) -> list[tuple[Entry,
     return list(latest.values())
 
 
-def issue_url(spec_text: str, repo: str) -> str:
-    """The issue a spec names outside fences: its `Issue:` line (a URL, `#n` in `repo`, or `owner/repo#n`), else the
-    first issue URL."""
-    text = blank_fences(spec_text)
-    for line in ISSUE_LINE.findall(text):
-        found = ISSUE_URL.search(line)
-        if found:
-            return found.group(0)
-        ref = ISSUE_REF.search(line)
-        if ref and (ref.group(1) or repo):
-            return f"https://github.com/{ref.group(1) or repo}/issues/{ref.group(2)}"
-    found = ISSUE_URL.search(text)
+def issue_url(spec_text: str, repo: str, named: str = "") -> str:
+    """The issue a spec names: its frontmatter `issue` (`named`: a URL, `#n` in `repo`, or `owner/repo#n`), else the
+    first issue URL outside fences."""
+    found = ISSUE_URL.search(named)
+    if found:
+        return found.group(0)
+    ref = ISSUE_REF.search(named)
+    if ref and (ref.group(1) or repo):
+        return f"https://github.com/{ref.group(1) or repo}/issues/{ref.group(2)}"
+    found = ISSUE_URL.search(blank_fences(spec_text))
     return found.group(0) if found else ""
 
 

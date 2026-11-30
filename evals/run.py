@@ -48,7 +48,7 @@ except ImportError:
 # Spec template (crew-spec arm system prompt)
 # ---------------------------------------------------------------------------
 
-SPEC_TEMPLATE_PATH = pathlib.Path(__file__).parent.parent / ".agent" / "_SPEC_TEMPLATE.md"
+SPEC_TEMPLATE_PATH = pathlib.Path(__file__).parent.parent / "skills" / "spec-writing" / "references" / "spec-template.md"
 
 def load_spec_template() -> str:
     if SPEC_TEMPLATE_PATH.exists():
@@ -56,8 +56,7 @@ def load_spec_template() -> str:
     # A missing template would silently measure a hand-typed stub and still report a
     # structure delta, so fail loudly instead of substituting a different prompt.
     raise SystemExit(
-        f"spec template missing: {SPEC_TEMPLATE_PATH} "
-        "(run install.sh; .agent/_SPEC_TEMPLATE.md is a symlink into the spec-writing skill)"
+        f"spec template missing: {SPEC_TEMPLATE_PATH}"
     )
 
 # ---------------------------------------------------------------------------
@@ -91,8 +90,8 @@ STRUCTURE_KEYS = [
     "Out of scope:",
     "## Acceptance criteria",
     "WHEN ",           # EARS-style criteria
-    "## Tests",
-    "**Command**",     # runnable test layers
+    "status:",         # the frontmatter's metadata
+    "tests:",          # runnable test layers
     "## Tasks",
     "Verify:",         # per-task verification
 ]

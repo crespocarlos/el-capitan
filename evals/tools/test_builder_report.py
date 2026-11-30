@@ -38,7 +38,7 @@ def world(tmp: Path) -> tuple[Path, Path]:
     (home / ".agent" / "bin" / "crew-review-findings.py").symlink_to(launcher("crew-review-findings.py"))
     task_dir = home / ".agent" / "tasks" / "built"
     task_dir.mkdir(parents=True)
-    (task_dir / "SPEC.md").write_text("# Built\n\n## Status\nIMPLEMENTING\n\n## Tasks\n- [x] T6.13: a\n- [ ] b\n- [x] T6.13b: c\n", encoding="utf-8")
+    (task_dir / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# Built\n\n## Tasks\n- [x] T6.13: a\n- [ ] b\n- [x] T6.13b: c\n", encoding="utf-8")
     (task_dir / "gates.json").write_text(json.dumps(GATES), encoding="utf-8")
     return home, task_dir
 
