@@ -1,8 +1,8 @@
 """Reference integrity in documents, and the handoff trailer grammar.
 
 A backticked repo path, an installed `~/.agent/bin/<name>`, an `.mdc` or agent, and a `crew <verb>`
-must resolve; a failure hidden by `2>/dev/null` is reported. A trailer is one `> Next:` line, last,
-naming a command the router recognizes (none is required; one inside backticks does not count).
+must resolve; a failure hidden by `2>/dev/null` is reported. A trailer is one `> Next:` line, last, printing a
+tool's `next`; a hard-coded `> Next: run` sentence fails, and so does a stage key `next-steps.json` has no rule for.
 """
 
 from __future__ import annotations
@@ -31,9 +31,12 @@ GIT_FACT = re.compile(
 GIT_FACT_EXEMPT_PREFIX = f"{HOOKS}/"
 TRAILER = re.compile(r"^\s*> Next: (?P<body>.*)$")
 ANY_NEXT = re.compile(r"Next:")
-CREW_COMMAND = re.compile(r"`(crew [^`]+)`")
-# `output-formats.md:12`: a PR review's findings are pasted by a person, not handed to a command.
-HUMAN_HANDOFF = "paste the bodies from"
+# The tools whose `next` a trailer prints: the stage tools and `crew_next_step` (`core/task/task_next.py`).
+NEXT_TOOLS = ("crew_next_step", "crew_review_finish", "crew_review_close", "crew_task_ship", "crew_task_prepare")
+NEXT_TOOL = re.compile(rf"`next`.*`({'|'.join(NEXT_TOOLS)})\b")
+HARD_CODED = re.compile(r"> Next:(?P<body>.*)")
+CREW_COMMAND = re.compile(r"`crew [a-z]")
+NEXT_STEPS = "src/crew/core/task/next-steps.json"
 Findings = list[tuple[str, int, str, str]]
 
 
@@ -201,8 +204,8 @@ def prose_lines(text: str) -> list[tuple[int, str]]:
     return kept
 
 
-def trailer_problems(name: str, text: str, verbs: set[str]) -> Findings:
-    """The rules for a file that emits a trailer: exactly one, last, and every verb resolvable."""
+def trailer_problems(name: str, text: str) -> Findings:
+    """The rules for a file that emits a trailer: exactly one, last, and printing a tool's `next`."""
     lines = unfenced_lines(text)
     trailers = [(number, line) for number, line in lines if TRAILER.match(line)]
     if not trailers:
@@ -217,18 +220,19 @@ def trailer_problems(name: str, text: str, verbs: set[str]) -> Findings:
     last = next((candidate for candidate, value in reversed(lines) if value.strip()), 0)
     if last != number:
         return [(name, number, "handoff-trailer-not-last", "the trailer must be the file's last non-empty line, or nothing after it runs")]
-    body = TRAILER.match(line).group("body")
-    named = CREW_COMMAND.findall(body)
-    problems: Findings = []
-    for command in named:
-        verb = command.split()[1]
-        if verb not in verbs:
-            problems.append((name, number, "handoff-unrouted-command", f"`{command}` has no row in the crew skill's routing table"))
-    if not named and HUMAN_HANDOFF not in body:
-        problems.append(
-            (name, number, "handoff-no-command", f"a trailer names a `crew <verb>` command, or the documented `{HUMAN_HANDOFF}` action for a PR review")
-        )
-    return problems
+    if not NEXT_TOOL.search(line):
+        return [(name, number, "handoff-no-tool", f"a trailer prints the `next` of one of {', '.join(NEXT_TOOLS)}, never its own step")]
+    return []
+
+
+def hard_coded_problems(name: str, text: str) -> Findings:
+    """A `> Next:` anywhere, quoted or fenced, naming a `crew <verb>` without printing a tool's `next`: the step is
+    `next-steps.json`'s."""
+    return [
+        (name, number, "handoff-hard-coded", "the next step comes from a tool's `next` (`next-steps.json`); print it instead")
+        for number, line in enumerate(lines_of(text), 1)
+        if (found := HARD_CODED.search(line)) and CREW_COMMAND.search(found.group("body")) and not NEXT_TOOL.search(found.group("body"))
+    ]
 
 
 def stray_next_problems(name: str, text: str, claimed: set[int] | None = None) -> Findings:
@@ -246,15 +250,30 @@ def stray_next_problems(name: str, text: str, claimed: set[int] | None = None) -
     ]
 
 
-def lint_handoff(root: Path, router: Path) -> Findings:
-    """Check every governed file: trailers are well formed, and no stray `Next:` claims to be one."""
-    verbs = routing_commands(router.read_text(encoding="utf-8")) if router.exists() else set()
+def lint_handoff(root: Path) -> Findings:
+    """Check every governed file: trailers print a tool's `next`, none is hard-coded, no stray `Next:` claims to be one."""
     findings: Findings = []
     for path in handoff_files(root):
         name = rel(root, path)
         text = path.read_text(encoding="utf-8", errors="replace")
         trailers = [number for number, line in unfenced_lines(text) if TRAILER.match(line)]
         if trailers:
-            findings.extend(trailer_problems(name, text, verbs))
+            findings.extend(trailer_problems(name, text))
+        findings.extend(hard_coded_problems(name, text))
         findings.extend(stray_next_problems(name, text, set(trailers)))
     return findings
+
+
+def lint_next_steps(root: Path) -> Findings:
+    """Every key a stage tool can emit (`task_next.stage_keys`) has a rule in the root's `next-steps.json`."""
+    from crew.core.task.task_next import stage_keys
+    from crew.lib.next_steps import load_table
+
+    table = root / NEXT_STEPS
+    if not table.is_file():
+        return []
+    try:
+        rules = load_table(table)
+    except ValueError as error:
+        return [(NEXT_STEPS, 1, "next-step-gap", str(error))]
+    return [(NEXT_STEPS, 1, "next-step-gap", f"no next step defined for {key}: add its rule") for key in stage_keys() if key not in rules]

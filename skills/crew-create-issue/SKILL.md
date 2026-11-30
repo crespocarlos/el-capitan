@@ -139,7 +139,7 @@ Filed/Updated: https://github.com/OWNER/REPO/issues/N
 the one the issue was filed for:
 
 ```
-> Next: run `crew spec OWNER/REPO#N` to turn this into a spec.
+> Next: <the `next` of `crew_next_step(root, stage="issue", subject="OWNER/REPO#N")`>
 ```
 
 **Update mode** suggests the next step based on context (implement, review, or done) in prose.

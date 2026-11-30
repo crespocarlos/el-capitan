@@ -39,6 +39,7 @@ VERBS: dict[str, tuple[str, Access]] = {
     "task-stats": ("crew.core.task.ls_report:task_stats", Access.READ),
     "review-outcomes": ("crew.core.review.review_report:review_outcomes", Access.READ),
     "review-rounds": ("crew.core.review.review_close:review_rounds", Access.READ),
+    "next-step": ("crew.core.task.task_next:next_step", Access.READ),
     "review-prepare": ("crew.core.review.review_prepare:review_prepare", Access.OPS),
     "task-transition": ("crew.core.task.api:task_transition", Access.OPS),
     "task-log": ("crew.core.task.api:task_log", Access.OPS),

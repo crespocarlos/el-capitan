@@ -548,22 +548,22 @@
                 }
             }
         ],
-        "./src/crew/scripts/maintenance/lint_prompts.py": [
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 71,
-                    "endColumn": 76,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/crew/scripts/maintenance/lint_imports.py": [
             {
                 "code": "reportAttributeAccessIssue",
                 "range": {
                     "startColumn": 24,
                     "endColumn": 30,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./src/crew/scripts/maintenance/lint_prompts.py": [
+            {
+                "code": "reportOptionalMemberAccess",
+                "range": {
+                    "startColumn": 71,
+                    "endColumn": 76,
                     "lineCount": 1
                 }
             }
@@ -582,16 +582,6 @@
                 "range": {
                     "startColumn": 25,
                     "endColumn": 35,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./src/crew/scripts/maintenance/lint_references.py": [
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 31,
-                    "endColumn": 36,
                     "lineCount": 1
                 }
             }

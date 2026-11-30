@@ -100,9 +100,7 @@ implement` to resume."
    left in `## Tasks`. The PR is ready only when none is left, or the spec is a program and this scope
    was the rest of this PR's tasks. Otherwise opening the PR now would ship part of it: end with a
    `next:` line naming the scoped command (`crew implement` with `tasks=` the open ids this PR still
-   needs), then the trailer `> Next: run \`crew implement\``.
-
-   When the PR is ready, the handoff is the trailer at the end of this file; do not repeat it here.
+   needs), then the trailer at the end of this file.
 
 **Some tasks failed:**
 
@@ -133,4 +131,4 @@ Use plain language, without compressed summaries, at each gate checkpoint:
 
 Continue once the user provides direction.
 
-> Next: run `crew review` to verify the change, then `crew open pr` to ship it.
+> Next: <the `next` of `crew_next_step(root=WORK_DIR, task_dir=TASK_DIR, stage="implement")`; with failed tasks, `stage="implement-failed"`>

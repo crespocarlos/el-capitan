@@ -44,4 +44,5 @@ change describes is touched, but a spec review does write its SPEC.md.
    nothing is on disk yet, so the answer shapes one write rather than requiring a revert.
 8. **Write or emit the verified revision.** For a file target, write the draft in one pass, log each
    landing with Step 3b `--outcome fixed`, and show a diff of the changed sections rather than pasting
-   the whole file. For pasted text, emit it inline under `## Revised Idea`.
+   the whole file. For pasted text, emit it inline under `## Revised Idea` and log each incorporated row
+   with Step 3b `--outcome fixed`.

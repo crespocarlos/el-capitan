@@ -66,9 +66,9 @@ def test_finish_defaults_to_the_head_of_the_recorded_checkout(tmp: Path, monkeyp
         reviewed_head(tmp, "self", "", str(tmp / "gone"))
 
 
-def test_a_run_without_head_omits_the_reviewed_line_and_next_overrides_the_default(tmp: Path) -> None:
-    text = persist(tmp, [], next="run `crew log`.")
-    assert "Verdict: PASS" in text and "> Next: run `crew log`." in text and "Reviewed at:" not in text
+def test_a_run_without_head_omits_the_reviewed_line(tmp: Path) -> None:
+    text = persist(tmp, [])
+    assert "Verdict: PASS" in text and "> Next: run `crew open pr` to continue" in text and "Reviewed at:" not in text
 
 
 def test_a_head_that_is_not_a_commit_is_rejected(tmp: Path) -> None:

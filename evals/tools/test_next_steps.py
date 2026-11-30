@@ -1,92 +1,306 @@
 #!/usr/bin/env python3
-"""The next-step table: every completed stage answers with one step, and no key is a dead end.
+"""The next-step table and its resolver: every stage a tool emits has a rule, every rule is well formed, and a stage
+tool's `next` and `crew_next_step` give one answer, read from the facts.
 
-The table exists because the answer to "what runs next" was prose in fourteen files and had drifted
-into six shapes. A table only fixes that if it is complete and every command in it is one the router
-knows, so this suite pins both directions: a missing key fails as loudly as a wrong command, and a
-skill's trailer must name something the table also answers.
-
-The fixture trees are written on disk rather than passed as strings, so each case exercises the same
-load-and-resolve path `review_render.footer` takes.
+The traced instances (T5.13 matrix) run through both channels: the review footer `persist_review` writes (finish's
+`next`) or the close record (review-close's `next`), and `next_step` read afterwards from the same checkout.
 """
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
+from task_fixture import ANSWERED, record_status, spec_doc
+
+from crew.core.review.review_models import to_finding
+from crew.core.review.review_report import Persist, persist_review
+from crew.core.task import task_prs
+from crew.core.task.task_next import close_answer, next_step, session_step, stage_keys
+from crew.core.task.task_state import load
+from crew.lib.files import utc_stamp
+from crew.lib.next_steps import known_stages, load_table, resolve, sentence, state_steps
+from crew.scripts.maintenance import lint_files
+from crew.scripts.maintenance.lint_references import routing_commands
 
 ROOT = Path(__file__).resolve().parents[2]
-
-from crew.lib.next_steps import known_stages, load_table, resolve, sentence, state_steps  # noqa: E402
-from crew.scripts.maintenance import lint_files  # noqa: E402
-from crew.scripts.maintenance.lint_references import routing_commands  # noqa: E402
-
 TABLE = ROOT / "src" / "crew" / "core" / "task" / "next-steps.json"
 ROUTER = ROOT / lint_files.ROUTER
+ONE_TASK = "## Tasks\n\n- [ ] T1: a\n"
+PROGRAM = (
+    "## Acceptance criteria\n\n### Phase 1: one (`p1`)\n\n- [x] a\n\n### Phase 2: two (`p2`)\n\n- [ ] b\n\n"
+    "## Tasks\n\n**Phase 1** (PR `p1`)\n\n- [x] T1: a\n\n**Phase 2** (PR `p2`)\n\n- [ ] T2: b\n"
+)
+RULE = {"command": "crew commit", "why": "x"}
 
 
 def table() -> dict:
     return load_table(TABLE)
 
 
+def finding(label: str) -> dict:
+    return {"title": "Guard missing", "label": label, "file": "a.ts", "line": 3, "disposition": "patch", "kind": "correctness",
+            "confidence": 4, "verified": True, "evidence": "a.ts:3", "validation": "read a.ts:1-9; the guard is absent"}
+
+
+@pytest.fixture
+def repo(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A checkout with an origin of o/r, HOME a scratch directory, and gh unable to say a PR's state."""
+    monkeypatch.setenv("HOME", str(tmp / "home"))
+    monkeypatch.setattr(task_prs, "pr_state", lambda url: "unknown")
+    checkout = tmp / "r"
+    for argv in (["init", "-q", "-b", "feat", str(checkout)], ["-C", str(checkout), "remote", "add", "origin", "https://github.com/o/r.git"]):
+        subprocess.run(["git", *argv], check=True, capture_output=True)
+    return checkout.resolve()
+
+
+def make_task(home: Path, status: str, body: str = ONE_TASK, pr: str = "") -> Path:
+    task = home / ".agent" / "tasks" / "T"
+    task.mkdir(parents=True)
+    (task / ".task-id").write_text(json.dumps({"uuid": "T", "repo_remote_url": "https://github.com/o/r.git", "branch": "feat", "slug": "t"}))
+    (task / "SPEC.md").write_text(spec_doc("t", status, body))
+    (task / "PROGRESS.md").write_text(f"[2026-01-01T00:00:00Z] PR: {pr}\n" if pr else "")
+    return record_status(task, status)
+
+
+def review(directory: Path, mode: str, findings: list[dict] | None, **run: object) -> str:
+    """Persist one review in `directory` and return its `next`, checked to be the step its footer names."""
+    directory.mkdir(parents=True)
+    (directory / "run.json").write_text(json.dumps({"mode": mode, **run}))
+    (directory / "adversarial.in.md").write_text("in")
+    (directory / "adversarial.out.md").write_text(ANSWERED)
+    parsed = None if findings is None else [to_finding(item, index) for index, item in enumerate(findings, 1)]
+    extra = {"head": "a" * 40} if mode == "pr" else {}
+    done = persist_review(Persist(directory, f"## Review: {mode}\n", parsed, mode, ["a.ts"], ["adversarial"], **extra))  # type: ignore[arg-type]
+    footer = next(line for line in Path(done.review).read_text().splitlines() if line.startswith("> Next: "))
+    assert footer == f"> Next: {done.next}", footer
+    return done.next
+
+
+@pytest.mark.parametrize(
+    ("status", "mode", "findings", "pr", "expected"),
+    [
+        ("APPROVED", "spec", None, "", "run `crew implement` to continue"),  # matrix-cc-02
+        ("DRAFTING", "spec", None, "", "approve SPEC.md (Gate 1)"),
+        ("DONE", "self", [], "https://github.com/o/r/pull/2", "none: the task is done"),  # matrix-cc-10
+        # review 20261130171342329512 (architecture): a program's WARN self review
+        ("IMPLEMENTING", "self", [finding("attention")], "", "decide: run `crew implement` for the next phase"),
+        ("DRAFTING", "idea", [finding("blocking")], "", "run `crew review address` to continue"),  # matrix-cc-15
+        ("DRAFTING", "idea", [finding("attention")], "", "run `crew spec` to continue"),
+    ],
+)
+def test_a_task_reviews_next_step_follows_the_facts_in_both_channels(
+    repo: Path, status: str, mode: str, findings: list[dict] | None, pr: str, expected: str
+) -> None:
+    """Finish's footer and `crew_next_step` name the same step, from the task's status, its phases and the verdict; a
+    program never gets a bare `crew open pr`."""
+    task = make_task(repo.parent / "home", status, PROGRAM if status == "IMPLEMENTING" else ONE_TASK, pr)
+    footer = review(task / "review" / "20260101000000000001", mode, findings, task_dir=str(task), target=str(repo))
+    assert footer.startswith(expected), footer
+    assert "`crew open pr` to continue" not in footer
+    assert next_step(str(repo), str(task)).next == footer
+
+
+@pytest.mark.parametrize(
+    ("mode", "run", "expected"),
+    [
+        ("self", {"target": "{repo}"}, "run `crew open pr` to continue"),
+        ("pr", {"repo": "r", "target": "o/r#5", "checkout": "{repo}"}, "on your own PR run `crew review address`"),
+    ],
+)
+def test_a_review_with_no_task_answers_the_same_in_both_channels(repo: Path, mode: str, run: dict, expected: str) -> None:
+    """A standalone review and a PR review are found from the checkout they record, with no task."""
+    found = {key: value.format(repo=repo) for key, value in run.items()}
+    footer = review(repo.parent / "home" / ".agent" / "reviews" / "r" / "20260101000000000001", mode, [], **found)
+    assert footer.startswith(expected), footer
+    assert next_step(str(repo)).next == footer
+
+
+@pytest.mark.parametrize(("push", "expected"), [("", "none: nothing was pushed"), ("pushed", "run `crew review` to continue")])
+def test_a_resolve_close_answers_by_whether_it_pushed(repo: Path, push: str, expected: str) -> None:
+    """matrix-cc-13: a crew-resolve close that pushed nothing has no next step; review-close's `next` and
+    `crew_next_step` read the same close record."""
+    pr_review(repo, repo)
+    close(repo, "o/r#5", push)
+    answer = close_answer("o/r#5").next
+    assert answer.startswith(expected), answer
+    assert next_step(str(repo)).next == answer
+
+
+def pr_review(repo: Path, checkout: Path, target: str = "o/r#5") -> None:
+    """A finished PR review of `target` whose run records `checkout`."""
+    review(repo.parent / "home" / ".agent" / "reviews" / "r" / "20260101000000000001", "pr", [], repo="r", target=target, checkout=str(checkout))
+
+
+def close(repo: Path, target: str, push: str = "") -> None:
+    """A finished crew-resolve close of `target` in the repository's close records."""
+    records = repo.parent / "home" / ".agent" / "reviews" / "r"
+    records.mkdir(parents=True, exist_ok=True)
+    at = utc_stamp()  # after the review it answers, as a close always is
+    lines = [{"at": at, "id": target, "target": target, "mode": "threads", "replies_hash": "h"}]
+    lines += [{"at": at, "id": target, "target": target, "commit": "abc", "push": push}] if push else []
+    lines += [{"at": at, "id": target, "target": target, "end": "done"}]
+    (records / "closes.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+
+def test_with_no_task_only_this_checkouts_pr_reviews_and_their_closes_count(repo: Path) -> None:
+    """Another checkout's PR review and another PR's close never answer for this checkout."""
+    pr_review(repo, repo.parent / "elsewhere", "o/r#6")
+    close(repo, "o/r#6")
+    assert next_step(str(repo)).next == "run `crew spec` to continue"
+
+
+@pytest.mark.parametrize(
+    ("stage", "subject", "expected"),
+    [
+        ("issue", "o/r#9", "run `crew spec o/r#9` to continue"),
+        ("commit", "", "run `crew open pr` to continue"),
+        ("resolve", "", "none: every thread deferred; nothing posted"),
+        ("implement-failed", "", "decide: retry the failed tasks, skip them, or stop here"),
+    ],
+)
+def test_a_named_stage_answers_its_own_key_with_no_task(repo: Path, stage: str, subject: str, expected: str) -> None:
+    assert next_step(str(repo), stage=stage, subject=subject).next == expected  # type: ignore[arg-type]
+
+
+def fixed_review(repo: Path, task: Path, label: str = "attention") -> None:
+    """A self review of `task` whose address recorded one fix."""
+    directory = task / "review" / "20260101000000000001"
+    review(directory, "self", [finding(label)], task_dir=str(task), target=str(repo))
+    (task / "review" / "outcomes.jsonl").write_text(json.dumps({"review_dir": str(directory), "fingerprint": "f", "outcome": "fixed"}) + "\n")
+
+
+@pytest.mark.parametrize(("state", "expected"), [("OPEN", "run `crew review close` to continue"), ("MERGED", "run `crew review` to verify")])
+def test_an_addressed_self_review_in_the_owners_pr_loop_closes_never_commits(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, state: str, expected: str
+) -> None:
+    """A decided self review of a task whose PR is open is a round of the PR loop (`crew review close`); once the PR
+    is merged it is not."""
+    monkeypatch.setattr(task_prs, "pr_state", lambda url: state)
+    task = make_task(repo.parent / "home", "IMPLEMENTING", pr="https://github.com/o/r/pull/2/files")
+    fixed_review(repo, task)
+    assert next_step(str(repo), str(task), "address").next.startswith(expected)
+
+
+def test_a_task_whose_block_review_was_fixed_hands_on_to_a_new_review(repo: Path) -> None:
+    """The task path reads the recorded review's outcomes too: the session line and `crew_next_step` see the fix."""
+    task = make_task(repo.parent / "home", "IMPLEMENTING")
+    fixed_review(repo, task, "blocking")
+    expected = "run `crew review` to verify, or `crew commit` if satisfied"
+    assert session_step(load(task))["next"] == expected
+    assert next_step(str(repo), str(task)).next == expected
+
+
+def test_a_phase_pr_of_a_program_hands_on_to_the_next_phase(repo: Path) -> None:
+    """A program shipped with `phase=true` stays IMPLEMENTING with its PR open; its later phases are implemented next."""
+    task = make_task(repo.parent / "home", "IMPLEMENTING", PROGRAM, pr="https://github.com/o/r/pull/2")
+    assert next_step(str(repo), str(task), "implement").next == "run `crew implement` to continue"
+    assert session_step(load(task))["next"] == "`crew implement`"
+
+
+def test_a_close_written_for_a_mixed_case_repo_is_read_back(repo: Path) -> None:
+    """The writer and the reader share one directory name, whatever the case of `--repo`."""
+    from crew.core.review.review_close_records import begin, closes_file, write_close
+
+    target = "Acme/Widgets#7".casefold()
+    started = begin("Acme/Widgets", target, [], None, "h", "threads")
+    write_close("Acme/Widgets", started, end="done")
+    assert closes_file("Acme/Widgets") == closes_file("acme/widgets")
+    assert close_answer(target).next == "none: nothing was pushed, so there is nothing to review"
+
+
+def test_a_tasks_pr_urls_become_close_targets(repo: Path) -> None:
+    from crew.core.task.task_next import pr_targets
+
+    task = make_task(repo.parent / "home", "DONE", pr="https://github.com/Acme/Widgets/pull/5/files")
+    assert pr_targets(task) == {"acme/widgets#5"}
+
+
+def test_an_unreadable_close_record_is_a_warning(repo: Path) -> None:
+    pr_review(repo, repo)
+    (repo.parent / "home" / ".agent" / "reviews" / "r" / "closes.jsonl").mkdir(parents=True)
+    found = next_step(str(repo))
+    assert found.warning.startswith("close records not read: "), found
+
+
+def test_an_address_that_fixed_nothing_keeps_the_change(repo: Path) -> None:
+    task = make_task(repo.parent / "home", "IMPLEMENTING")
+    review(task / "review" / "20260101000000000001", "self", [finding("attention")], task_dir=str(task), target=str(repo))
+    assert next_step(str(repo), str(task), "address").next.startswith("none: no finding was fixed")
+
+
+def test_a_lookup_failure_still_persists_the_review(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A gap in the table is a warning on a finished review, never a lost one."""
+    from crew.core.review import review_report
+
+    def gap(*_: object) -> object:
+        raise ValueError("no next step defined for build.review.pass")
+
+    monkeypatch.setattr(review_report, "review_answer", gap)
+    directory = repo.parent / "home" / ".agent" / "reviews" / "r" / "20260101000000000001"
+    directory.mkdir(parents=True)
+    (directory / "adversarial.in.md").write_text("in")
+    (directory / "adversarial.out.md").write_text(ANSWERED)
+    done = persist_review(Persist(directory, "## Review: self\n", [], files=["a.ts"], personas=["adversarial"]))
+    assert done.next == "" and done.warning.startswith("no next step: no next step defined"), done
+    assert f"> Next: {done.warning}" in Path(done.review).read_text()
+
+
+def test_an_addressed_review_hands_on_to_the_revision(repo: Path) -> None:
+    """Once address records an outcome, `crew_next_step` answers for the addressed idea, not for its BLOCK again."""
+    task = make_task(repo.parent / "home", "DRAFTING")
+    directory = task / "review" / "20260101000000000001"
+    review(directory, "idea", [finding("blocking")], task_dir=str(task), target=str(repo))
+    (task / "review" / "outcomes.jsonl").write_text(json.dumps({"review_dir": str(directory), "fingerprint": "f", "outcome": "fixed"}) + "\n")
+    assert next_step(str(repo), str(task)).next.startswith("run `crew spec` on the revised idea")
+
+
+def test_a_checkout_with_nothing_recorded_starts_with_a_spec(repo: Path) -> None:
+    assert next_step(str(repo)).next == "run `crew spec` to continue"
+
+
+@pytest.mark.parametrize(("status", "expected"), [("APPROVED", "`crew implement`"), ("DONE", "none: the build is done; the draft PR is open")])
+def test_the_session_line_reads_the_same_table(repo: Path, status: str, expected: str) -> None:
+    """The session-start line backticks a command; `crew open pr` is fire and forget, so a DONE task has none."""
+    assert session_step(load(make_task(repo.parent / "home", status)))["next"] == expected
+
+
+def test_every_emitted_stage_has_a_rule_and_every_rule_is_emitted() -> None:
+    """No gap (crew-lint `next-step-gap` holds the same) and no dead rule."""
+    assert set(stage_keys()) == set(table())
+
+
 def test_every_rule_states_one_outcome_and_a_reason() -> None:
     """A rule with no reason is unreviewable, and one with two outcomes is ambiguous."""
-    for key, rule in table().items():
-        outcomes = [name for name in ("command", "human", "decide") if rule.get(name)]
-        assert len(outcomes) == 1, f"{key} names {outcomes}"
-        assert rule["why"].strip(), f"{key} has no reason"
+    for key, rules in table().items():
+        for rule in rules:
+            outcomes = [name for name in ("command", "human", "decide", "none") if rule.get(name)]
+            assert len(outcomes) == 1, f"{key} names {outcomes}"
+            assert rule["why"].strip(), f"{key} has no reason"
 
 
 def test_every_command_is_one_the_router_knows() -> None:
     """A next step naming a command the router cannot route sends a session into a dead end."""
     verbs = routing_commands(ROUTER.read_text(encoding="utf-8"))
-    for key, rule in table().items():
-        command = rule.get("command")
-        if not command:
-            continue
-        verb = command.split()[1]
-        assert verb in verbs, f"{key} names `{command}`, which the crew skill does not route"
-
-
-def test_every_key_has_three_parts_and_a_known_workflow() -> None:
-    for key in table():
-        assert len(key.split(".")) == 3, key
-        assert key.split(".")[0] in ("build", "respond"), key
+    for key, rules in table().items():
+        for command in (rule["command"] for rule in rules if rule.get("command")):
+            assert command.split()[1] in verbs, f"{key} names `{command}`, which the crew skill does not route"
 
 
 def test_a_bare_stage_resolves_when_one_workflow_holds_it() -> None:
-    assert sentence(resolve(table(), "review.block")) == "run `crew review address` to continue"
+    assert sentence(resolve(table(), "review.block")[0]) == "run `crew review address` to continue"
 
 
 def test_an_ambiguous_stage_names_the_candidates() -> None:
     """A stage two workflows both answer must refuse the short form rather than pick one."""
-    rules = dict(table())
-    rules["respond.review.block"] = {"command": "crew commit", "why": "test fixture"}
-    try:
-        resolve(rules, "review.block")
-    except ValueError as error:
-        assert "ambiguous" in str(error), error
-    else:
-        raise AssertionError("an ambiguous short key resolved instead of failing")
+    with pytest.raises(ValueError, match="ambiguous"):
+        resolve({**table(), "respond.review.block": [RULE]}, "review.block")
 
 
-def test_an_unknown_stage_lists_what_the_table_answers() -> None:
-    try:
+def test_an_unknown_stage_is_a_named_gap() -> None:
+    with pytest.raises(ValueError, match=r"no next step defined for deploy\.done; known stages: .*review\.block"):
         resolve(table(), "deploy.done")
-    except ValueError as error:
-        message = str(error)
-        assert "no rule for deploy.done" in message, message
-        assert "review.block" in message, message
-    else:
-        raise AssertionError("an unknown key resolved")
-
-
-def test_the_review_stage_answers_every_derived_verdict() -> None:
-    """The footer keys on the verdict it derived, so every verdict needs a row."""
-    keys = set(table())
-    for verdict in ("pass", "warn", "block"):
-        assert f"build.review.{verdict}" in keys, f"no next step for a {verdict.upper()} review"
 
 
 def test_every_state_but_implementing_has_a_session_start_step() -> None:
@@ -94,68 +308,49 @@ def test_every_state_but_implementing_has_a_session_start_step() -> None:
     assert set(state_steps(TABLE)) == {"DRAFTING", "APPROVED", "ON-HOLD", "DONE"}
 
 
-def test_the_pr_stage_is_a_human_action_not_a_command() -> None:
-    """A PR review posts nothing, so its next step must not read as a crew command."""
-    rule = table()["build.review.pr"]
-    assert rule.get("human"), rule
-    assert "command" not in rule, rule
-
-
 def test_a_pr_review_routes_the_owners_pr_to_the_review_loop() -> None:
-    """The PR review's next step names `crew review address`, and the routing table has a row for it."""
-    assert "`crew review address`" in sentence(resolve(table(), "review.pr"))
+    """A PR review posts nothing: its step is a person's action naming `crew review address`, which the router routes."""
+    (rule,) = table()["build.review.pr"]
+    assert "command" not in rule and "`crew review address`" in sentence(rule)
     assert "| `crew review address`" in ROUTER.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize(
-    ("mode", "word", "status", "expected"),
-    [
-        ("spec", "", "", "approve the revised SPEC.md"),
-        ("spec", "", "DRAFTING", "approve the revised SPEC.md"),
-        ("spec", "", "APPROVED", "`crew implement`"),
-        ("spec", "", "IMPLEMENTING", "`crew implement`"),
-        ("spec", "", "DONE", "`crew resolve PR`"),
-        ("self", "PASS", "IMPLEMENTING", "`crew open pr`"),
-        ("self", "WARN", "DONE", "`crew resolve PR`"),
-        ("self", "PASS", "DONE", "`crew resolve PR`"),
-        ("self", "BLOCK", "DONE", "`crew review address`"),
-    ],
-)
-def test_a_reviews_next_step_follows_the_task_status(mode: str, word: str, status: str, expected: str) -> None:
-    """A review never names a stage its task has passed: an APPROVED spec implements, a DONE task's PR is resolved."""
-    from crew.core.review.review_render import footer
-
-    assert expected in footer(word, "", mode, status=status)
-
-
-def test_all_three_outcome_kinds_render_sentences() -> None:
-    assert sentence({"command": "crew commit", "why": "x"}) == "run `crew commit` to continue"
+def test_every_outcome_kind_renders_a_sentence() -> None:
+    assert sentence(RULE) == "run `crew commit` to continue"
     assert sentence({"human": "paste it", "why": "x"}) == "paste it"
     assert sentence({"decide": "retry or stop", "why": "x"}) == "decide: retry or stop"
+    assert sentence({"none": "nothing was pushed", "why": "x"}) == "none: nothing was pushed"
 
 
-def test_a_malformed_table_is_refused_with_the_offending_key(tmp: Path) -> None:
-    """A table error must name its key, or the fixer has to diff the whole file to find it."""
-    for broken, needle in (
-        ({"rules": {"review": {"command": "crew commit", "why": "x"}}}, "<workflow>.<stage>.<outcome>"),
-        ({"rules": {"build.review.pass": {"command": "crew commit"}}}, "why"),
-        ({"rules": {"build.review.pass": {"command": "crew commit", "why": "x",
-                                          "human": "also this"}}}, "one of"),
-        ({"rules": {"deploy.review.pass": {"command": "crew commit", "why": "x"}}}, "workflow"),
+@pytest.mark.parametrize(
+    ("broken", "needle"),
+    [
+        ({"rules": {"review": RULE}}, "<workflow>.<stage>.<outcome>"),
+        ({"rules": {"build.review.pass": {"command": "crew commit"}}}, "needs a `why`"),
+        ({"rules": {"build.review.pass": {**RULE, "human": "also this"}}}, "keep one of"),
+        ({"rules": {"deploy.review.pass": RULE}}, "workflow must be"),
         ({"rules": {}}, "non-empty"),
-        ({"rules": {"build.review.pass": {"command": "crew commit", "why": "x"}}, "state": {"DRAFTING": "build.spec.drafted"}},
-         "state.DRAFTING"),
-        ({"rules": {"build.review.pass": {"command": "crew commit", "why": "x"}}, "after_review": {"build.review.pass": {"DONE": "build.x.y"}}},
-         "after_review.build.review.pass.DONE"),
-    ):
-        path = tmp / "next-steps.json"
-        path.write_text(json.dumps(broken))
-        try:
-            load_table(path)
-        except ValueError as error:
-            assert needle in str(error), (needle, error)
-        else:
-            raise AssertionError(f"{broken} was accepted")
+        ({"rules": {"build.review.pass": RULE}, "state": {"DRAFTING": "build.spec.drafted"}}, "state.DRAFTING"),
+        ({"rules": {"build.review.pass": [RULE, {**RULE, "when": {"mood": "good"}}]}}, "`when` tests only"),
+        ({"rules": {"build.review.pass": [{**RULE, "when": {"status": "DONE"}}]}}, "exactly one rule has no `when`"),
+        ({"rules": {"build.review.pass": [RULE, RULE]}}, "exactly one rule has no `when`"),
+        ({"rules": {"build.review.pass": [RULE, {**RULE, "when": {"status": "DONE"}}, {**RULE, "when": {"pr_open": True}}]}},
+         "neither is more specific"),
+        ({"rules": {"build.review.pass": [RULE, {**RULE, "when": {"status": "DONE"}}, {**RULE, "when": {"pr_open": True, "fixed": True}}]}},
+         "neither is more specific"),
+        ({"rules": {"build.review.pass": [RULE, {**RULE, "when": {"fixed": True}}, {**RULE, "when": {"fixed": True}}]}}, "neither is more specific"),
+        ({"rules": {"build.review.pass": RULE, "build.review.warn": {"same_as": "build.review.gone"}}}, "`same_as` names build.review.gone"),
+        ({"rules": {"build.review.pass": RULE, "build.review.warn": {"same_as": "build.review.pass"},
+                    "build.review.block": {"same_as": "build.review.warn"}}}, "`same_as` names build.review.warn"),
+    ],
+)
+def test_a_malformed_table_is_refused_with_the_offending_key(tmp: Path, broken: dict, needle: str) -> None:
+    """A table error names its key and rule, or the fixer has to diff the whole file to find it."""
+    path = tmp / "next-steps.json"
+    path.write_text(json.dumps(broken))
+    with pytest.raises(ValueError) as refused:
+        load_table(path)
+    assert needle in str(refused.value), refused.value
 
 
 def test_known_stages_are_short_keys_a_skill_can_quote() -> None:

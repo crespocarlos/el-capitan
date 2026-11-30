@@ -46,6 +46,7 @@ REFUSED = {
     "task-stats": ["--root", "{tmp}"],
     "review-outcomes": ["--review-dir", "{tmp}/none"],
     "review-rounds": ["--root", "{tmp}", "--repo", "o/r", "--pr", "1"],
+    "next-step": ["--root", "{tmp}", "--task-dir", "{tmp}/none"],
     "task-verify": ["--repo", "{tmp}/none"],
     "task-report": ["--task-dir", "{tmp}/none", "--action", "check"],
     "task-worktree": ["--branch", "b", "--root", "{tmp}"],

@@ -101,9 +101,15 @@ def read_run(path: Path) -> dict:
     return record if isinstance(record, dict) else {}
 
 
+def repo_name(repo: str) -> str:
+    """The directory name of OWNER/REPO under REVIEWS, case-folded as a close's or a review's target is, so a
+    writer and a reader agree on a case-sensitive file system."""
+    return repo.split("/")[-1].casefold()
+
+
 def repo_reviews(repo: str) -> Path:
     """`REVIEWS/<name>` of OWNER/REPO: its PR reviews, their `outcomes.jsonl`, and the closes' records."""
-    return Path.home() / REVIEWS / repo.split("/")[-1]
+    return Path.home() / REVIEWS / repo_name(repo)
 
 
 def claimed(target: str, mode: str) -> list[Path]:
