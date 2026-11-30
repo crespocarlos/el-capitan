@@ -33,7 +33,7 @@ from crew.core.task.task_state import (
     unresolved,
     write_status,
 )
-from crew.core.task.task_status import ACCEPTED, review_file, reviewed_at, title_line, title_slug, unmigrated
+from crew.core.task.task_status import ACCEPTED, review_file, reviewed_at, title_line, title_slug
 from crew.core.task.task_worktrees import default_names
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import Code, ToolError
@@ -75,13 +75,11 @@ def restore_status(task_dir: str | Path, accept: str | None = None) -> str:
     """Clear a TAMPERED task: write the recorded status back into the spec, or with `accept` (the owner's note, in the
     owner's own terminal: `owner()` refuses it anywhere else, as the shell guard's owner-only rule does) record the
     spec's status as a stamped transition. Only a gate-stamped status is restored, or DRAFTING for a task nothing
-    recorded; an untampered task is left as it is, and a heading-format spec is refused until it is migrated."""
+    recorded; an untampered task is left as it is."""
     if accept is not None and not owner():
         refuse("restore-status --accept is the owner's: run it in your own terminal; nothing written", 2)
     r = load_task(task_dir, check=False)
     want = recorded_state(r)
-    if unmigrated(r.text):
-        refuse(tamper_refusal(r).removeprefix("error: "), 2)
     if not tampered(r):
         return f"not tampered: {name(r)} is {head(r) or 'unset'}, recorded {want}"
     if accept is None:

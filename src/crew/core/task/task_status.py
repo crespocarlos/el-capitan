@@ -19,8 +19,6 @@ REVIEW_FILE = "REVIEW.md"  # a review's report, in its task and in its own revie
 # it, so `pass-with-nits` is no code verdict.
 VERDICT_LINE = re.compile(r"^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?Verdict:(?:\*\*)?[ \t]*([\w-]*)", re.M | re.I)
 FENCE = "---"  # a frontmatter boundary line, exactly: the first line of the text, then the first such line after it
-LEGACY_STATUS = re.compile(r"^## Status[ \t]*$", re.M)  # the heading format `migrate-specs` moves into the frontmatter
-MIGRATE = "run crew-task.py migrate-specs --apply"
 STATUS_KEY = re.compile(r"^status:(?:[ \t]+(.*?))?[ \t]*$")
 NULLS = ("", "~", "null", "Null", "NULL")
 SINGLE_QUOTED = re.compile(r"'((?:[^']|'')*)'(?:[ \t]+#.*)?$")
@@ -116,11 +114,6 @@ def front_lines(text: str) -> tuple[list[str] | None, list[str]]:
     return (None, lines) if end is None else (lines[1:end], lines[end + 1 :])
 
 
-def unmigrated(text: str) -> bool:
-    """A spec in the heading format: no frontmatter, and a `## Status` heading (`MIGRATE` moves it)."""
-    return front_lines(text)[0] is None and bool(LEGACY_STATUS.search(spec_text(text)))
-
-
 def with_status(text: str, value: str) -> str:
     """The spec text with its one top-level `status:` line set to `value` (a canonical token plain, anything else
     single-quoted), or the line added after the frontmatter's last key; every other line stays as written. Raises
@@ -128,7 +121,7 @@ def with_status(text: str, value: str) -> str:
     lines = spec_text(text).split("\n")
     end = closing(lines)
     if end is None:
-        raise StatusError(f"SPEC.md has no frontmatter; {MIGRATE}" if unmigrated(text) else "SPEC.md has no frontmatter")
+        raise StatusError("SPEC.md has no frontmatter")
     found = [index for index in range(1, end) if STATUS_KEY.match(lines[index])]
     if len(found) > 1:
         raise StatusError(f"SPEC.md has {len(found)} status: lines; a spec has one")
@@ -212,16 +205,6 @@ def token(value: str | None) -> str:
     if candidate and candidate not in ACCEPTED:
         raise StatusError(f"status {value.strip()!r} is not one of {', '.join(ACCEPTED)}")
     return candidate
-
-
-def canonical(value: str | None) -> str:
-    """The value with its token in the one allowed spelling and any suffix kept verbatim."""
-    stripped = (value or "").strip()
-    if not stripped:
-        return ""
-    word, _, rest = stripped.partition(" ")
-    token(value)
-    return word.upper().rstrip("(:.,;") + (f" {rest}" if rest else "")
 
 
 def main(argv: list[str]) -> int:

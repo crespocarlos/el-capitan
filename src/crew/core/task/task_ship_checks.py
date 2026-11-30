@@ -14,8 +14,8 @@ from pathlib import Path
 from crew.core.review.review_records import ship_hold
 from crew.core.task.spec_meta import SpecMetaError, spec_meta
 from crew.core.task.task_gates import ancestry_problem, done_problems, task_checkout
-from crew.core.task.task_state import TaskState, head, load, name, recorded_worktree, tamper_refusal, tampered
-from crew.core.task.task_status import named_review_dir, review_file, reviewed_at, unmigrated
+from crew.core.task.task_state import TaskState, head, load, name, recorded_worktree, tampered
+from crew.core.task.task_status import named_review_dir, review_file, reviewed_at
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import ToolError
 from crew.lib.files import checkout
@@ -117,8 +117,6 @@ def ship_checkout(task_dir: Path | None, root: Path | None) -> tuple[TaskState |
     if not (task_dir / "SPEC.md").is_file():
         return f"no SPEC.md in {task_dir}"
     task = load(task_dir)
-    if unmigrated(task.text):
-        return tamper_refusal(task).removeprefix("error: ")
     if tampered(task):
         return f"{name(task)}: {tampered(task)} (crew-task.py restore-status {task.task} [--accept <note>] clears it)"
     if head(task) not in (TaskStatus.IMPLEMENTING, TaskStatus.DONE):
