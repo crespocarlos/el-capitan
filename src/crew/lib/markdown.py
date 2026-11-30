@@ -2,7 +2,7 @@
 `fill`, the model-facing prose of a `<package>/prompts/*.md` template (Jinja2, `PackageLoader`, `StrictUndefined`).
 
 markdown-it-py loads on the first block parse only, Jinja2 on the first fill. A Cursor rule's frontmatter is not YAML,
-so a rule reads `frontmatter_text`; python-frontmatter's YAML handler loads only in `frontmatter` and `frontmatter_block`.
+so a rule reads `frontmatter_text`; python-frontmatter's YAML handler loads only in `frontmatter`.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 FRONTMATTER = re.compile(r"\A---\n(.*?\n)?---(?:\n|\Z)", re.S)
 FRONTMATTER_FENCE = "---\n"
-FRONTMATTER_WIDTH = 1_000_000
 RULE = "\n---\n\n"  # what separates a package's sections
 FENCE_MARKS = ("```", "~~~")
 LINE_END = re.compile(r"(?<=\n)")
@@ -233,14 +232,6 @@ def frontmatter(text: str) -> tuple[dict | None, str]:
     except yaml.YAMLError as problem:
         return None, f"frontmatter is not YAML: {str(problem).splitlines()[0]}"
     return (fields, "") if isinstance(fields, dict) else (None, "frontmatter is not a YAML map")
-
-
-def frontmatter_block(fields: dict) -> str:
-    """`fields` as the block `with_frontmatter` takes: python-frontmatter's safe dump, keys in their order, one line
-    per scalar (`FRONTMATTER_WIDTH`), so `task_status.status_of` reads the `status:` it wrote."""
-    from frontmatter.default_handlers import YAMLHandler
-
-    return YAMLHandler().export(fields, sort_keys=False, width=FRONTMATTER_WIDTH) + "\n"
 
 
 @cache

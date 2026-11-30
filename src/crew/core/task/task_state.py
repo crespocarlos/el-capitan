@@ -1,8 +1,8 @@
-"""Task state: the SPEC record, its state note (a migration it needs, TAMPERED, an invalid frontmatter), the status
-write and the reconcile rule matching.
+"""Task state: the SPEC record, its state note (TAMPERED, an invalid frontmatter), the status write and the reconcile
+rule matching.
 
 `task_report.py` renders this record, `task_gates.py` applies the transitions, `task_resolve.py` finds it; the
-`status:` contract is `task_status.py`, the other keys `spec_meta.py`, the migrations `spec_migrate.py`.
+`status:` contract is `task_status.py`, the other keys `spec_meta.py`.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from crew.core.task.spec_meta import SpecMeta, lenient_meta
 from crew.core.task.task_progress import GATE_STAMP, PROGRESS_FILE, Entry, append_transition, issue_url, latest, pr_urls, read_entries, recorded_status
-from crew.core.task.task_status import MIGRATE, REVIEW_FILE, StatusError, review_file, reviewed_at, status_lines, unmigrated, verdict_word, with_status
+from crew.core.task.task_status import REVIEW_FILE, StatusError, front_lines, review_file, reviewed_at, status_lines, verdict_word, with_status
 from crew.core.task.task_status import head as state_head
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.files import atomic_write
@@ -127,27 +127,25 @@ def closed_outside(r: TaskState) -> bool:
 def tampered(r: TaskState) -> str:
     """`TAMPERED (spec says X, crew-task recorded Y)` when the spec's Status is not the recorded one, else "". Not
     tampered: a spec with no Status yet and no transition (a draft being written, as the Status guard lets a spec be
-    born), a heading-format spec (`unmigrated`), and `closed_outside`; a DONE spec recorded DRAFTING, APPROVED or
-    ON-HOLD skipped implementation and is."""
+    born), and `closed_outside`; a DONE spec recorded DRAFTING, APPROVED or ON-HOLD skipped implementation and is."""
     spec, want = head(r), recorded_state(r)
-    if spec == want or (not spec and want == BORN) or closed_outside(r) or unmigrated(r.text):
+    if spec == want or (not spec and want == BORN) or closed_outside(r):
         return ""
     return f"TAMPERED (spec says {spec or 'unset'}, crew-task recorded {want})"
 
 
 def state_note(r: TaskState) -> str:
-    """What a listing shows in place of the state, or "": a heading-format spec's migration, TAMPERED, else the
-    frontmatter error `lenient_meta` set aside. It parses the frontmatter, so a hook path reads `tampered` alone."""
-    if unmigrated(r.text):
-        return f"NEEDS MIGRATION ({MIGRATE})"
+    """What a listing shows in place of the state, or "": TAMPERED, else the frontmatter error `lenient_meta` set
+    aside. It parses the frontmatter, so a hook path reads `tampered` alone."""
     return tampered(r) or (f"INVALID FRONTMATTER ({r.spec.problem})" if r.spec.problem else "")
 
 
 def tamper_refusal(r: TaskState) -> str:
-    """The words every gate refuses a tampered or heading-format task with, or ""."""
-    if unmigrated(r.text):
-        return f"error: {name(r)}: SPEC.md is in the heading format; nothing written ({MIGRATE})"
+    """The words every gate refuses a tampered task with, or ""; a spec with no frontmatter is named as such, since no
+    status can be written into it."""
     found = tampered(r)
+    if found and front_lines(r.text)[0] is None:
+        return f"error: {name(r)}: SPEC.md has no frontmatter; nothing written (add one: skills/spec-writing/references/spec-template.md)"
     restore = f"crew-task.py restore-status {r.task} writes the recorded status back; --accept <note> records the spec's"
     return f"error: {name(r)}: {found}; nothing written ({restore})" if found else ""
 
