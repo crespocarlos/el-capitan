@@ -35,9 +35,9 @@ GATE_STAMP = "[gate]"  # ends every status transition crew-task writes; task-log
 TARGET = re.compile(r"(?:→|->)\s*(\S+)")  # the state a TRANSITION body moves to (its first arrow)
 ARROW = re.compile(r"→|->")
 PROGRESS_FILE = "PROGRESS.md"
-KINDS = ("TRANSITION", "METRIC", BLOCKED, "WORKTREE", "PR", "WARN", "SHIP")
-# Audit, preference, PR, warning and ship-step lines never end a block (a stage_start does).
-NEUTRAL = ("METRIC", "WORKTREE", "PR", "WARN", "SHIP")
+KINDS = ("TRANSITION", "METRIC", BLOCKED, "WORKTREE", "PR", "WARN", "SHIP", "TESTS")
+# Audit, preference, PR, warning, ship-step and tests-amend lines never end a block (a stage_start does).
+NEUTRAL = ("METRIC", "WORKTREE", "PR", "WARN", "SHIP", "TESTS")
 # The one PR URL shape: read into a PR list, accepted by `mark-done`, kept from a `gh pr list` answer.
 GITHUB_PR_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
 ISSUE_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")  # no `[` or `]`: a TUI link carries it

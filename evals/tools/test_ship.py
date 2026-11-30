@@ -2,7 +2,7 @@
 re-run that resumes.
 
 Every world is a bare repository served as `git@github.com:acme/widgets.git` through a fake ssh, a main checkout and
-a worktree on the task's branch with one change; the spec's `## Tests` commands are chosen per test. Nothing reaches
+a worktree on the task's branch with one change; the spec's `tests` commands are chosen per test (ship runs none). Nothing reaches
 GitHub: `gh pr create` prints a fixed PR URL, `pr list` answers it once `GH_OPEN` exists, `pr view` says CLOSED once
 `GH_CLOSED` exists (with `--json ...author`, the PR in `GH_VIEW`), `api user` is `me`, the threads read answers
 `GH_THREADS`, a thread reply or resolve and `pr comment` succeed (a reply to comment 10 fails while `GH_FAIL` exists).
@@ -118,7 +118,8 @@ def calls(tmp: Path) -> str:
 
 
 def test_happy_path_rerun_and_a_closed_pr(tmp: Path) -> None:
-    task, tree, env = world(tmp, "test -f a.txt")
+    """The spec's tests fail, and ship still opens the PR: it runs none, verification is task-verify's and CI's."""
+    task, tree, env = world(tmp, "false")
     result = ship(tmp, env, str(task))
     assert result.returncode == 0, result
     assert steps(task) == list(task_ship.STEPS) and status(task) == "DONE", (steps(task), result)
@@ -179,35 +180,38 @@ def test_stops_on_a_conflict(tmp: Path) -> None:
     assert steps(task) == ["stage", "commit"] and status(task) == "IMPLEMENTING", steps(task)
 
 
-@pytest.mark.parametrize("label,commands,limits,words", [
-    ("a hanging command", ("sleep 5",), {"COMMAND_LIMIT": 0.1}, "`sleep 5` ran past 0.1 s and was stopped"),
-    # The total caps the first command below its own limit, whatever the runner's speed: `sleep 5` always outlasts it.
-    ("the total limit", ("sleep 5", "true"), {"TOTAL_LIMIT": 0.3}, "`sleep 5` ran past 0.3 s"),
-    ("a file the tests wrote", ("touch out.txt",), {}, "tests changed files: out.txt"),
-])
-def test_test_step_stops(tmp: Path, monkeypatch: pytest.MonkeyPatch, label: str, commands: tuple, limits: dict,
-                         words: str) -> None:
-    for constant, value in limits.items():
-        monkeypatch.setattr(task_ship, constant, value)
-    task, _, env = world(tmp, *commands)
-    result = ship(tmp, env, str(task))
-    assert result.returncode == 1 and words in result.stderr and "pr create" not in calls(tmp), (label, result)
+def test_root_other_than_the_recorded_worktree_is_refused(tmp: Path) -> None:
+    task, tree, env = world(tmp, "true")
+    result = ship(tmp, env, str(task), f"--root={tmp / 'main'}")
+    assert result.returncode == 2 and f"root {tmp / 'main'} is not the task's recorded worktree {tree}" in result.stderr, result
+    assert steps(task) == [] and "pr " not in calls(tmp), "nothing shipped from either tree"
 
 
-def test_failing_tests_stop_and_a_rerun_resumes_reusing_the_open_pr(tmp: Path) -> None:
-    marker = tmp / "broken"
-    marker.touch()
-    task, tree, env = world(tmp, f'test ! -e {marker} && test -z "$CLAUDE_JOB_DIR$CLAUDECODE"')
-    env.update(CLAUDE_JOB_DIR=str(tmp), CLAUDECODE="1")
+def advance_base(tmp: Path, env: dict, name: str) -> None:
+    (tmp / "main" / name).write_text("base\n", encoding="utf-8")
+    git(tmp / "main", "add", name, env=env)
+    git(tmp / "main", "commit", "-q", "-m", f"base adds {name}", env=env)
+    git(tmp / "main", "push", "-q", "origin", "HEAD:main", env=env)
+
+
+def test_a_rerun_merges_the_base_once_and_reuses_the_open_pr(tmp: Path) -> None:
+    task, tree, env = world(tmp, "true")
+    refused = tmp / "refuse-push"
+    executable(tmp / "remote" / "acme" / "widgets.git" / "hooks" / "pre-receive",
+               f'#!/bin/sh\nwhile read -r _ _ ref; do [ "$ref" = refs/heads/feat/x ] && [ -e {refused} ] && exit 1; done\nexit 0\n')
+    refused.touch()
+    advance_base(tmp, env, "b.txt")
     result = ship(tmp, env, str(task))
-    assert result.returncode == 1 and "failed with exit 1" in result.stderr, result
+    assert result.returncode == 1 and "git push failed" in result.stderr, result
     assert steps(task) == ["stage", "commit", "merge"] and "pr " not in calls(tmp), steps(task)
-    marker.unlink()
+    advance_base(tmp, env, "c.txt")
+    refused.unlink()
     (tmp / "open").touch()
     resumed = ship(tmp, env, str(task))
     assert resumed.returncode == 0 and status(task) == "DONE" and "pr create" not in calls(tmp), resumed
     assert all(f"{step} already done" in resumed.stdout for step in ("stage", "commit", "merge")), resumed.stdout
-    assert git(tree, "rev-list", "--count", "origin/main..HEAD", env=env) == "1", "one commit, never amended"
+    files = git(tree, "ls-tree", "--name-only", "HEAD", env=env).split()
+    assert git(tree, "rev-list", "--merges", "--count", "HEAD", env=env) == "1" and "b.txt" in files and "c.txt" not in files, files
 
 
 def test_no_task_ships_the_checkout_named_by_root(tmp: Path) -> None:

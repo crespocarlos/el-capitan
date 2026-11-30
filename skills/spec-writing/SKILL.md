@@ -83,6 +83,8 @@ Fix every failure before presenting:
    dependency is explicit.
 7. API, UI, or cross-layer changes have an `integration` or `e2e` layer in `tests`, or the Summary
    says why not.
+8. Every `tests` command runs as written: no placeholder (`<files>`, `[command]`) and no flag that
+   writes files (`--fix`, `--write`). Gate 1 refuses either, and the block is frozen after it.
 
 ## Step 5: Present
 
