@@ -12,7 +12,7 @@ from typing import Literal
 
 from crew.core.review import review_pr_plan as comments
 from crew.core.review import review_records as records
-from crew.core.review.review_coverage import check_assessments, check_personas_present, strict_gates
+from crew.core.review.review_coverage import assessment_fingerprint, check_assessments, check_personas_present, requested_changes, requesting, strict_gates
 from crew.core.review.review_findings import check_strict
 from crew.core.review.review_models import Finding
 from crew.core.review.review_records import append_run
@@ -21,7 +21,7 @@ from crew.core.review.review_render import check as check_provenance
 from crew.core.review.review_vocabulary import CODE_MODES, EMITTED, METRIC_MODES, OVER_CAP, AssessmentWord, Label, Lens, Mode, Outcome, Verdict, verdict
 from crew.core.review.review_workspace import MANIFEST_FILE, REVIEWS, read_run, record_task_review
 from crew.core.task.task_next import review_answer
-from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir
+from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir, verdict_word
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
@@ -136,14 +136,17 @@ def reviewer_lines(review_dir: Path, selected: list[str], unanswered: list[str],
     return tuple(lines)
 
 
-def disagreement(assessments: dict, word: Verdict | Literal[""]) -> tuple[str, ...]:
-    """The `### Reviewers` line when the verdict and the lenses' assessments disagree, else none: a PASS or WARN some
-    lens asked to change, or a BLOCK some lens approved and none asked to change."""
-    words = {assessed for assessed, _ in (assessments.get("assessed") or {}).values()}
-    asked = AssessmentWord.REQUEST_CHANGES in words
-    if (word in (Verdict.PASS, Verdict.WARN) and asked) or (word == Verdict.BLOCK and AssessmentWord.APPROVE in words and not asked):
-        return (f"- the verdict {word} and the lenses' assessments disagree: weigh both ({ASSESSMENT_HEADING.lstrip('# ')}, below)",)
-    return ()
+def assessed_verdict(assessments: dict, word: Verdict | Literal[""]) -> tuple[Verdict | Literal[""], tuple[str, ...]]:
+    """The verdict the lenses' assessments allow, with its `### Reviewers` line: any lens requesting changes holds it
+    at BLOCK, whatever relabelling left of the findings; a BLOCK some lens approved and none asked to change is said."""
+    assessed, below = assessments.get("assessed") or {}, f"({ASSESSMENT_HEADING.lstrip('# ')}, below)"
+    asking = requesting(assessments)
+    if asking and word != Verdict.BLOCK:
+        was = f", not {word}" if word else ""
+        return Verdict.BLOCK, (f"- the verdict is BLOCK{was}: {', '.join(asking)} requested changes {below}",)
+    if word == Verdict.BLOCK and not asking and any(said == AssessmentWord.APPROVE for said, _ in assessed.values()):
+        return word, (f"- the verdict {word} and the lenses' assessments disagree: weigh both {below}",)
+    return word, ()
 
 
 def persist_review(request: Persist) -> Persisted:
@@ -157,7 +160,8 @@ def persist_review(request: Persist) -> Persisted:
     word = capped(verdict(findings), bool(trail.degraded)) if request.findings is not None else ""
     if word and word != Verdict.BLOCK and assessments["unavailable"]:  # a lens that never answered cannot pass the change
         word = Verdict.INCOMPLETE
-    body = with_reviewers(request.body, (*request.reviewers, *trail.reviewers, *disagreement(assessments, word)))
+    word, said = assessed_verdict(assessments, word)
+    body = with_reviewers(request.body, (*request.reviewers, *trail.reviewers, *said))
     head = reviewed_head(request.head, request.mode, request.root)
     coverage_section, coverage_gap = strict_gates(request.review_dir, request.mode, request.personas, owner, findings)
     check_strict(emitted)
@@ -211,6 +215,7 @@ class Reviewed:
 
 def review_outcomes(review_dir: str = "", task_dir: str = "", acted: list[str] | None = None) -> Reviewed:
     """A review's findings with their fingerprints and its recorded outcomes; refuses while an acted finding has none.
+    At BLOCK, each lens requesting changes is listed too, as an `assessment:<lens>` entry to decide.
 
     Args:
         review_dir: the review run's directory (default: the one the task's run.json records)
@@ -223,6 +228,15 @@ def review_outcomes(review_dir: str = "", task_dir: str = "", acted: list[str] |
     items = json.loads((found / "consolidation.json").read_text(encoding="utf-8")).get("findings", [])
     keys = ("fingerprint", "persona", "label", "confidence", "title", "file", "line")
     findings = [{key: item.get(key) for key in keys if item.get(key) not in (None, "", [])} for item in items if isinstance(item, dict)]
+    try:
+        blocked = (verdict_word((found / REVIEW_FILE).read_text(encoding="utf-8")) or "").upper() == Verdict.BLOCK
+    except OSError:
+        blocked = False
+    asked = requested_changes(found) if blocked else {}  # a BLOCK a lens holds: one outcome per lens, as for a finding
+    findings += [
+        {"fingerprint": assessment_fingerprint(lens), "persona": lens, "label": Label.BLOCKING, "title": f"{lens} requested changes: {clause}"}
+        for lens, clause in asked.items()
+    ]
     missing = records.missing(found, acted or [])
     if missing:
         raise ToolError("refused", f"no recorded outcome for: {', '.join(missing)}", "outcomes", "record each with review-record-outcome")

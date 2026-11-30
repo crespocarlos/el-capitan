@@ -9,7 +9,8 @@ logging and say so; never invent a fingerprint.
 Run it after the user responds and before any edit. Every finding this run decides on gets one
 record: applied, adapted, and rejected alike. A finding it leaves alone gets none. Recording is part
 of making the decision, not a report on it, because the answer is only known at that moment: a later
-pass that reconstructs it either guesses or skips.
+pass that reconstructs it either guesses or skips. A lens requesting changes is listed as
+`assessment:<lens>` and decided like a finding.
 
 **Record a raised score with the decision that raised it.** Step 2 may raise a 1-2 finding's
 `confidence` when the read settles what it doubted, and the raise is only evidence while it stays

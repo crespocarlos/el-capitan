@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from crew.core.review.review_close_records import review_findings
+from crew.core.review.review_coverage import assessment_fingerprint, requested_changes
 from crew.core.review.review_models import to_finding
 from crew.core.review.review_records import decided, ledger_target
 from crew.core.review.review_vocabulary import Mode, Verdict
@@ -136,7 +137,8 @@ def settled_plan(repo: str, pr: int, tree: Path, replies: dict, run: str, paths:
 
 def unreviewed(tree: Path, plan: KeptPlan) -> tuple[str, str]:
     """Why the plan's staged edits are not committed yet, with the rule key naming the step; ("", "") when the newest
-    `changes` review of `tree` whose manifest is their current bytes passed, or has an outcome for each finding."""
+    `changes` review of `tree` whose manifest is their current bytes passed, or has an outcome for each finding and, at
+    BLOCK, for each lens that requested changes (`assessment_fingerprint`)."""
     staged = manifest(tree, list(plan.paths))["files"]
     matching = [review for review in claimed(str(tree), Mode.CHANGES) if (read(review) or {}).get("files") == staged]
     if not matching:
@@ -153,4 +155,10 @@ def unreviewed(tree: Path, plan: KeptPlan) -> tuple[str, str]:
     outcomes = decided(review)
     emitted = [finding for finding in (to_finding(item, n) for n, item in enumerate(review_findings([review])[0][1], 1)) if finding.is_emitted()]
     undecided = [finding for finding in emitted if finding.fingerprint not in outcomes]
-    return (FINDINGS, f"the changes review {review.name} has {len(undecided)} findings with no outcome") if undecided else ("", "")
+    if undecided:
+        return FINDINGS, f"the changes review {review.name} has {len(undecided)} findings with no outcome"
+    asking = [lens for lens in requested_changes(review) if assessment_fingerprint(lens) not in outcomes] if verdict == Verdict.BLOCK else []
+    if asking:
+        record = ", ".join(f"`{assessment_fingerprint(lens)}`" for lens in asking)
+        return FINDINGS, f"the changes review {review.name} is BLOCK: {', '.join(asking)} requested changes with no outcome (record one against {record})"
+    return "", ""
