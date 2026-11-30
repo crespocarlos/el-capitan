@@ -29,6 +29,13 @@ STATS = {"duration_ms": "duration_ms", "tool_calls": "tool_call_count", "message
 FOLLOWS_UP = ("stop", "subagentStop")
 
 
+def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, names: frozenset[str]) -> set[str]:
+    """The MCP servers ~/.cursor/mcp.json and the repository's own `.cursor/mcp.json` register, el-capitan's own aside
+    (the CLI reads the same files)."""
+    found = set().union(*(adapters.names_in(adapters.read_object(base / MCP), "mcpServers") for base in (home, repo) if base))
+    return found - set(adapters.CREW_SERVERS)
+
+
 def tool_of(native: str, payload: dict) -> str:
     return "Shell" if native.endswith("ShellExecution") else adapters.text(payload.get("tool_name"))
 

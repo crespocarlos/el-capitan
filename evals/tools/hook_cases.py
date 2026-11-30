@@ -196,6 +196,9 @@ DENY = [
     ("~/.agent/bin/crew-task.py restore-status {tasks}/DDD-status --accept 'owner approved'", "clean", "owner-only"),
     ("python3 ~/.agent/bin/crew-task.py restore-status {tasks}/DDD-status --accept=ok", "clean", "owner-only"),
     ("bash -c '~/.agent/bin/crew-task.py restore-status /x --accept ok'", "clean", "owner-only"),
+    # The MCP role map is the owner's too: from the checkout, through a wrapper, abbreviated.
+    ("python3 src/crew/scripts/crew_doctor.py --mcp docs=d1", "clean", "owner-only"),
+    ("bash -c '~/.agent/bin/crew-doctor.py --mc=docs=d1 --allow-unregistered'", "clean", "owner-only"),
 ]
 
 # Ordinary work: both guards stay silent (the harness's empty answer).
@@ -206,6 +209,7 @@ ALLOW = [
     ("git log main..HEAD -- src/pull/", "source"),
     ("git show HEAD:src/pull/handler.ts", "source"),
     ("git -C {clean} status", "locked"),
+    ("python3 src/crew/scripts/crew_doctor.py --offline", "clean"),
     ("git -C {clean} checkout main", "locked"),
     ("cd {clean} && git switch main", "locked"),
     ("git status", "locked"),
