@@ -1,5 +1,5 @@
 {
-  "_comment": "The step that follows each completed stage, the one owner of every `> Next:` line: the stage tools' `next` (review-finish and its footer, review-close, task-ship, task-prepare) and `crew_next_step` (given the stage that ended, or for a session the newest stage recorded) resolve here through `core/task/task_next.py`, which reads the facts itself. Keys are `<workflow>.<stage>.<outcome>`; `task_next.stage_keys` lists every key a tool can emit, and crew-lint fails a key with no rule. A value is one rule, a list, or `{same_as: <key>}` (a key with rules of its own). A rule names one outcome, `command` (what the reader runs; a caller's `subject` is its argument), `human` (a person's action), `decide` (a choice) or `none` (nothing follows, and why), and a `why`. All but one rule of a key carry `when`, conditions on the facts `status`, `pr_open`, `verdict`, `no_task`, `phases_open` and `fixed`; two guards that can both match must nest, the one with more conditions winning, and the unguarded rule answers otherwise. `state` names the rule for each task state; an IMPLEMENTING task's key comes from its transition kind in `task_next.implementing_step`.",
+  "_comment": "The step that follows each completed stage, the one owner of every `> Next:` line: the stage tools' `next` (review-finish and its footer, review-close, task-ship, task-prepare) and `crew_next_step` (given the stage that ended, or for a session the newest stage recorded) resolve here through `core/task/task_next.py`, which reads the facts itself. Keys are `<workflow>.<stage>.<outcome>`; `task_next.stage_keys` lists every key a tool can emit, and crew-lint fails a key with no rule. A value is one rule, a list, or `{same_as: <key>}` (a key with rules of its own). A rule names one outcome, `command` (what the reader runs; a caller's `subject` is its argument), `human` (a person's action), `decide` (a choice) or `none` (nothing follows, and why), and a `why`; `chain: true`: the command runs at once. All but one rule of a key carry `when`, conditions on the facts `status`, `pr_open`, `verdict`, `no_task`, `phases_open` and `fixed`; two guards that can both match must nest, the one with more conditions winning, and the unguarded rule answers otherwise. `state` names the rule for each task state; an IMPLEMENTING task's key comes from its transition kind in `task_next.implementing_step`.",
   "rules": {
     "build.start.none": {
       "command": "crew spec",
@@ -19,7 +19,8 @@
     },
     "build.implement.all_passed": {
       "command": "crew review",
-      "why": "every task passed, so the change is reviewed before it is committed"
+      "chain": true,
+      "why": "every task passed and verify passed, so the change is reviewed at once; the review stops at its verdict"
     },
     "build.implement.failed": {
       "decide": "retry the failed tasks, skip them, or stop here",
@@ -169,9 +170,35 @@
       "human": "set `status:` back to its `was` value",
       "why": "no tool resumes an ON-HOLD task; the owner restores the state it was in"
     },
+    "respond.close.unreviewed": {
+      "command": "crew review changes",
+      "why": "the approved edits are staged; the close pushes only after a review of exactly those files"
+    },
+    "respond.close.findings": {
+      "command": "crew review address",
+      "why": "the review of the approved edits found what the owner decides before the close pushes"
+    },
+    "respond.changes.pass": {
+      "command": "crew resolve PR",
+      "why": "the approved edits reviewed clean; the kept plan's close commits, pushes and replies"
+    },
+    "respond.changes.warn": {"same_as": "respond.close.findings"},
+    "respond.changes.block": {"same_as": "respond.close.findings"},
+    "respond.changes.incomplete": {"same_as": "respond.close.unreviewed"},
+    "respond.address.any": [
+      {
+        "command": "crew resolve PR",
+        "why": "no finding changed the approved edits; the kept plan's close resumes with its replies"
+      },
+      {
+        "when": {"fixed": true},
+        "command": "crew review changes",
+        "why": "the fixes changed the staged bytes, and the close pushes only bytes a review covered"
+      }
+    ],
     "respond.push.pushed": {
-      "command": "crew review",
-      "why": "the pushed fixes are reviewed; the resolver cannot dispatch the inline-only reviewer"
+      "none": "the fixes are pushed and the threads answered",
+      "why": "the edits were reviewed before the push, unless the owner answered `--no-review`; the PR's reviewers answer next"
     },
     "respond.push.none": {
       "none": "nothing was pushed, so there is nothing to review",

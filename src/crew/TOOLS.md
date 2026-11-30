@@ -118,6 +118,15 @@ point to.
 - **Re-run.** After an error, run the same close again with the same replies: it resumes the last unfinished close
   when its `replies_hash` and mode match, skipping the threads already answered. Any other unfinished close is ended
   `abandoned`, and a new one starts. A `gh` error names what was done; a `warning` means every post is done.
+- **Respond's review** (`core/review/review_plan.py`). With `threads_only`, given replies or paths are kept, with
+  `run`, `no_review`, the worktree and its HEAD, as the resolve run's plan (`resolve-<pr>.json` beside `closes.jsonl`,
+  versioned); a call with neither resumes it, its `no_review` winning over the kept one. A plan for another worktree,
+  or kept at a HEAD that moved since, refuses; an unreadable one refuses naming the file. `review-rounds` returns
+  only a current plan as `plan`; a finished close and `discard_plan` (the defer answer) remove it. With `paths` and
+  no `no_review`, the close refuses (`refused`, step `review`) before the commit until the newest `changes` review
+  of `root` whose manifest is the staged bytes of `paths` is PASS, or WARN or BLOCK with an outcome for every emitted
+  finding; a fix changes the bytes, so it is reviewed again. The hint is the table's `respond.close.unreviewed` or
+  `respond.close.findings` step, and the message names the resume and the way out.
 
 ## Record formats
 
