@@ -1,5 +1,5 @@
-"""The doctor's environment checks: the interpreter and the lock, the required tools, the harness versions, the state
-sizes, the review `architecture` setting."""
+"""The doctor's environment checks: the interpreter and the lock, the required tools, the harness versions, the hooks
+that never ran, the state sizes, the review `architecture` setting."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 from crew.core.review.review_vocabulary import architecture_lines
-from crew.core.task.task_gc import TELEMETRY_NOTICE, Places, size_of
-from crew.harness import adapters
+from crew.core.task.task_gc import TELEMETRY_NOTICE, Places, shown, size_of
+from crew.harness import adapters, crew_hook
 from crew.lib.files import read_json_object
 from crew.lib.git import GitError, run_git, run_unrooted
 from crew.lib.github import gh
@@ -121,6 +121,28 @@ def check_harnesses() -> list[Line]:
             lines.append(Line("WARN", "harness", text))
         else:
             lines.append(Line("ok", "harness", text))
+    return lines
+
+
+def check_hooks_ran(home: Path, root: Path = ROOT) -> list[Line]:
+    """Per registered harness: whether any hook, and whether `subagent_stop`, ran since install (`crew_hook.HEARTBEAT`)."""
+    manifest = home / ".agent" / "install-manifest.json"
+    seen = crew_hook.seen_since(home, manifest.stat().st_mtime if manifest.is_file() else 0.0)
+    lines = []
+    for harness, path in crew_hook.hooks_registered(root, home).items():
+        ran = seen.get(harness, [])
+        # A hook that ran proves the harness runs them, so the manifest's cause for silent hooks applies only when none did.
+        cause = "" if ran else adapters.manifest(harness).get("hooks_silent_until")
+        why = f"; cause: {cause}" if cause else ""
+        if ran:
+            lines.append(Line("ok", "hooks", f"{harness}: hooks ran since install ({', '.join(sorted(ran))})"))
+        else:
+            lines.append(Line("WARN", "hooks", f"{harness}: hooks registered in {shown(path, home)} never ran since install (~/{crew_hook.HEARTBEAT}){why}"))
+        status = crew_hook.capture_status(harness)
+        if "subagent_stop" in ran:
+            lines.append(Line("ok", "hooks", f"{status}; ran since install"))
+        else:
+            lines.append(Line("WARN", "hooks", f"{status}; never ran since install, so dispatched replies are not saved{why}"))
     return lines
 
 

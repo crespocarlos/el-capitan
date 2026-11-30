@@ -22,6 +22,12 @@ SIBLING_PROCESS_ALLOWED = {
     "tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules",
 }
 NO_CWD_PACKAGES = ("core", "tools")
+# The names `core` may import from each harness module (`package-direction`): core reads no adapter or HOME itself.
+CORE_HARNESS_NAMES = {
+    "install_blocks": {"config_dirs"},
+    "crew_hook": {"capture_stalled"},
+    "mcp_roles": {"NAMES_RULE", "ROLES", "SERVERS_HEADING", "repo_roles", "server_names", "servers_section"},
+}
 Finding = tuple[str, int, str, str]
 Parsed = dict[Path, tuple[str, ast.Module]]
 
@@ -42,27 +48,66 @@ def declared_edges(root: Path) -> dict[str, set[str]] | None:
     return edges
 
 
-def imported(tree: ast.AST) -> list[tuple[int, str]]:
-    """`(line, package)` of every `crew.<package>` import, those inside functions included."""
-    names = [(node.lineno, alias.name) for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
-    names += [(node.lineno, node.module) for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module]
-    return [(line, name.split(".")[1]) for line, name in names if name.startswith("crew.")]
+def absolute(tree: ast.AST, package: tuple[str, ...]) -> list[tuple[int, str, str]]:
+    """`(line, module, name)` of every import, those inside functions included, a relative one resolved against the
+    module's `package` (`("crew", "core", "review")`); `import a.b` has the name ""."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found += [(node.lineno, alias.name, "") for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = list(package[: len(package) - node.level + 1]) if node.level else []
+            module = ".".join([*base, *(node.module.split(".") if node.module else [])])
+            found += [(node.lineno, module, alias.name) for alias in node.names]
+    return found
+
+
+def imported(tree: ast.AST, package: tuple[str, ...]) -> list[tuple[int, str]]:
+    """`(line, package)` of every `crew.<package>` import."""
+    return [(line, module.split(".")[1]) for line, module, _ in absolute(tree, package) if module.startswith("crew.")]
+
+
+def harness_names(tree: ast.AST, package: tuple[str, ...]) -> list[tuple[int, str, str]]:
+    """`(line, harness module, name)` of every `crew.harness` import; a whole module has the name "", and `import
+    crew.harness` the module "" too."""
+    found = []
+    for line, module, name in absolute(tree, package):
+        parts = module.split(".")
+        if parts[:2] == ["crew", "harness"]:
+            found.append((line, name, "") if len(parts) == 2 else (line, parts[2], name))  # noqa: PLR2004 - `crew.harness` itself
+    return found
+
+
+def core_harness_names(name: str, tree: ast.AST, package: tuple[str, ...]) -> list[Finding]:
+    """`core` imports from `harness` only the names `CORE_HARNESS_NAMES` lists."""
+    found = []
+    for line, module, imported_name in harness_names(tree, package):
+        allowed = CORE_HARNESS_NAMES.get(module, set())
+        if imported_name not in allowed:
+            what, source = imported_name or "the whole module", ".".join(["crew.harness", module] if module else ["crew.harness"])
+            only = ", ".join(sorted(allowed)) or "nothing"
+            found.append((name, line, "package-direction", f"core imports {what} from {source}; CORE_HARNESS_NAMES allows {only}"))
+    return found
 
 
 def check_package_direction(root: Path, parsed: Parsed) -> list[Finding]:
-    """An import into another package follows an edge `package-edges` in TOOLS.md declares."""
+    """An import into another package follows an edge `package-edges` in TOOLS.md declares; `core` takes from `harness`
+    only the names `CORE_HARNESS_NAMES` lists."""
     tools = root / "src/crew"
     edges = declared_edges(root)
     if edges is None:
         return [("src/crew/TOOLS.md", 1, "package-direction", "no ```package-edges block declares the imports")]
     found = []
     for path, (_, tree) in parsed.items():
-        source = path.relative_to(tools).parts[0]
-        for line, target in imported(tree):
+        parts = path.relative_to(tools).parts
+        source, package = parts[0], ("crew", *parts[:-1])
+        for line, target in imported(tree, package):
             if target != source and target not in edges.get(source, set()):
                 found.append(
                     (rel(root, path), line, "package-direction", f"{source} imports crew.{target}; TOOLS.md package-edges does not allow {source} -> {target}")
                 )
+        if source == "core":
+            found += core_harness_names(rel(root, path), tree, package)
     return found
 
 

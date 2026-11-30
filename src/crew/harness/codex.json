@@ -3,6 +3,7 @@
   "name": "Codex",
   "live": "built from the Codex docs only (Claude-shaped hooks, TOML agents, Starlark prefix rules)",
   "tested": {"version": null, "command": ["codex", "--version"]},
+  "hooks_silent_until": "hooks run only once reviewed in the Codex CLI's /hooks: open `codex` in a terminal and review el-capitan's hooks there (the desktop app sends /hooks to the model)",
   "paths": [".codex/", ".agents/skills/"],
   "events": {
     "session_start": {"native": "SessionStart"},

@@ -2,8 +2,8 @@
 payload, each canonical event it serves runs its `contract.json` rules from ~/.agent/hooks (the event on stdin), and
 the adapter encodes the first deny, else the first followup, else the context. A `fail: closed` rule that is missing,
 fails or times out denies; an open one is skipped with one stderr line; an internal error denies an event with a
-closed rule and allows the rest. `--record <dir>|off` saves each payload's structure, values replaced, as
-`<dir>/<harness>/<event>.json` for the owner's probe (copied into evals/fixtures/harness).
+closed rule and allows the rest. Each served event is first stamped in the heartbeat that crew-doctor and
+`capture_stalled` read. `--record <dir>|off` saves each payload's structure, values replaced, for the owner's probe.
 """
 
 from __future__ import annotations
@@ -15,10 +15,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 from crew.harness import adapters
+from crew.lib.files import atomic_write, checkout, parse_stamp, read_json_object, utc_now, utc_stamp
 
 Runner = Callable[..., subprocess.CompletedProcess]
 
 RECORD = Path.home() / ".agent" / "state" / "hook-record"
+# Under HOME: per harness and canonical event, the UTC time crew-hook last ran for it (`utc_stamp`).
+HEARTBEAT = ".agent/state/hooks-seen.json"
+FRESH = 60.0  # seconds: a stamp this young is not rewritten, so most hook calls skip the write
 USAGE = "usage: crew-hook.py <harness> <event> < payload | crew-hook.py --record <dir>|off"
 
 
@@ -136,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         record(harness, native, payload)
         event = adapter.normalize(native, payload)
         if event is not None:
+            heartbeat(Path.home(), harness, event["events"])
             result = dispatch(event, adapters.hooks_dir(), errors)
     except Exception as error:  # the harness must get an answer whatever failed here
         result = {"deny": f"crew-hook could not judge this {native} call ({error}); run crew doctor"} if guarded(harness, native) else {}
@@ -150,6 +155,95 @@ def answer(harness: str, native: str, result: dict, errors: list[str]) -> tuple[
     """What the launcher writes for a dispatched answer: the adapter's encoding, and its stderr, else the dispatch errors."""
     stdout, stderr, code = adapters.adapter(harness).encode(native, result)
     return stdout, stderr or "".join(line + "\n" for line in errors), code
+
+
+def hooks_seen(home: Path) -> dict:
+    """The heartbeat, else {} when it is missing or unreadable."""
+    try:
+        return read_json_object(home / HEARTBEAT)
+    except ValueError:
+        return {}
+
+
+def stamped_at(stamp: object) -> float | None:
+    """A heartbeat stamp as epoch seconds, else None."""
+    when = parse_stamp(stamp) if isinstance(stamp, str) else None
+    return when.timestamp() if when else None
+
+
+def heartbeat(home: Path, harness: str, events: list[str]) -> None:
+    """Stamp each event this call serves as seen now, unless all were stamped under FRESH seconds ago; never raises."""
+    try:
+        seen, now = hooks_seen(home), utc_now()
+        stamped = known if isinstance(known := seen.get(harness), dict) else {}
+        if all((when := stamped_at(stamped.get(event))) is not None and now.timestamp() - when < FRESH for event in events):
+            return
+        seen[harness] = {**stamped, **dict.fromkeys(events, utc_stamp(now))}
+        atomic_write(home / HEARTBEAT, json.dumps(seen, indent=2, sort_keys=True) + "\n")
+    except Exception:  # a heartbeat is evidence, never a reason to deny or skip a rule
+        return
+
+
+def seen_since(home: Path, since: float) -> dict[str, list[str]]:
+    """Per harness, the canonical events the heartbeat stamped at or after `since` (epoch seconds)."""
+    found: dict[str, list[str]] = {}
+    for harness, events in hooks_seen(home).items():
+        if not isinstance(events, dict):
+            continue
+        if ran := [event for event, stamp in events.items() if (when := stamped_at(stamp)) is not None and when >= since]:
+            found[harness] = ran
+    return found
+
+
+def commands(value: object) -> list[object]:
+    """Every `command` value anywhere in a parsed hooks file."""
+    if isinstance(value, dict):
+        return [found for key, item in value.items() for found in ([item] if key == "command" else commands(item))]
+    return [found for item in value for found in commands(item)] if isinstance(value, list) else []
+
+
+def hooks_registered(root: Path, home: Path) -> dict[str, Path]:
+    """Each harness one of whose installed hooks files (`adapters.hook_files`) registers el-capitan's launcher for it,
+    and the first such file."""
+    found = {}
+    for harness in adapters.IDS:
+        for path in adapters.hook_files(harness, root, home):
+            try:
+                registered = any(adapters.ours(command, harness) for command in commands(read_json_object(path)))
+            except ValueError:
+                continue
+            if registered:
+                found[harness] = path
+                break
+    return found
+
+
+def capture_status(harness: str) -> str:
+    """A line naming this harness's `subagent_stop` (what saves a dispatched agent's reply) verified live, unverified
+    or a fallback."""
+    spec = adapters.manifest(harness)
+    event, tested = spec["events"].get("subagent_stop") or {}, spec["tested"]
+    if "fallback" in event:
+        return f"{harness}: subagent_stop is a fallback ({event['fallback']})"
+    if not tested.get("version"):
+        return f"{harness}: subagent_stop is unverified (never tested live)"
+    return f"{harness}: subagent_stop verified live on {tested['on']} ({tested['version']})"
+
+
+def capture_note(root: Path, home: Path) -> str:
+    """The subagent_stop status of every harness registered under HOME."""
+    return (
+        "; ".join(capture_status(harness) for harness in hooks_registered(root, home))
+        or "no harness registers el-capitan's hooks under HOME (re-run install.sh)"
+    )
+
+
+def capture_stalled(since: float) -> str:
+    """Empty when a harness here ran subagent_stop at or after `since`, else each registered harness's capture status."""
+    home = Path.home()
+    if any("subagent_stop" in events for events in seen_since(home, since).values()):
+        return ""
+    return capture_note(checkout(), home)
 
 
 if __name__ == "__main__":
