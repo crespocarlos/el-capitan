@@ -189,8 +189,14 @@ under `### Over the cap` (with `file:line` and `[fingerprint]`) and every other 
 under `### Not emitted`.
 
 `task-ship` fails closed, the backstop for a review written before adversarial findings were exempt from the caps: it
-refuses while the task's latest review has no `consolidation.json`, or an adversarial finding of it stamped `uncapped`
-(an unstamped `blocking` or `attention` one in an older review) is neither emitted, deferred as pre-existing, nor given an outcome (`fixed`, `deferred` or `rejected`), naming
+checks the task's newest finished code review (`self` or `changes`, with `consolidation.json`) whose manifest records the
+shipped worktree, or, with no recorded root, whose `Reviewed at:` is an ancestor of its HEAD (`task_review.branch_review`,
+which `mark-done` reads too), and names it as the first entry of `steps`. When reviews exist and none fits, it refuses
+naming every candidate and why it was passed over; a newer unfinished review of the shipped worktree, or of none
+recorded yet, holds it ("finish that review or run a new one"). A task with no review at all is unchanged.
+`review-close` runs in the PR's checkout, so with no review of it, it takes the newest finished code review whose
+`Reviewed at:` is an ancestor of its HEAD (`close_review`). It refuses while an adversarial finding of that
+review stamped `uncapped` (an unstamped `blocking` or `attention` one in a review written before the stamp) is neither emitted, deferred as pre-existing, nor given an outcome (`fixed`, `deferred` or `rejected`), naming
 each as `title [fingerprint]` on its own line with the review directory.
 
 ### Review directory

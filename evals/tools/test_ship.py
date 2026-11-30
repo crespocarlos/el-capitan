@@ -20,7 +20,7 @@ from task_fixture import record_status, spec_doc
 
 from crew.core.review import review_records, review_workspace
 from crew.core.review.review_models import to_finding
-from crew.core.task import task_progress, task_ship
+from crew.core.task import task_progress, task_review, task_ship, task_state
 from crew.core.task.task_ship_checks import MAX_BYTES
 from crew.core.task.task_status import read_status
 
@@ -247,15 +247,16 @@ def test_the_review_gate_reads_the_task_worktree_not_the_cwd(tmp: Path) -> None:
 
 
 def test_refuses_while_an_adversarial_finding_is_neither_emitted_nor_given_an_outcome(tmp: Path) -> None:
-    task, _, env = world(tmp, "true")
-    review = task / "review" / "r1"
+    task, tree, env = world(tmp, "true")
+    code_review(task, "r0", "self", tree)
+    review = code_review(task, "r1", "self", tree, finished=False)
     (task / "run.json").write_text(json.dumps({"review_dir": str(review)}), encoding="utf-8")
-    gone = ship(tmp, env, str(task))
-    assert gone.returncode == 2 and f"{review} has no consolidation.json" in gone.stderr and not steps(task), "fails closed"
-    review.mkdir(parents=True)
+    held = ship(tmp, env, str(task))
+    assert held.returncode == 2 and f"the review {review} of" in held.stderr and "finish that review or run a new one" in held.stderr, held
+    assert not steps(task), "the worktree's own unfinished review holds ship; it never falls back to the older r0"
     (review / "consolidation.json").write_text("{", encoding="utf-8")
     corrupt = ship(tmp, env, str(task))
-    assert corrupt.returncode == 2 and "cannot read the latest review's findings" in corrupt.stderr and "Traceback" not in corrupt.stderr, corrupt
+    assert corrupt.returncode == 2 and f"cannot read the findings of {review}" in corrupt.stderr and "Traceback" not in corrupt.stderr, corrupt
     cut = {"title": "Gate fails open", "label": "attention", "persona": ["adversarial"], "disposition": "dropped",
            "reason": "past the review's cap", "fingerprint": "f1"}
     other = {**cut, "title": "Polish", "persona": ["code-quality"], "fingerprint": "f2"}
@@ -290,6 +291,78 @@ def test_phases_keep_the_task_implementing_and_start_fresh_on_a_new_branch(tmp: 
     second = ship(tmp, env, str(task), "--phase")
     assert second.returncode == 0 and "already done" not in second.stdout, second
     assert steps(task, "feat/y") == list(task_ship.STEPS[:-1]) and calls(tmp).count("pr create") == 2, progress(task)
+
+
+def code_review(task: Path, stamp: str, mode: str, root: Path | None, commit: str = "", finished: bool = True) -> Path:
+    """A review run of `task` under its `review/<stamp>`: `root` its manifest's checkout (None: a legacy run with none),
+    `commit` its `Reviewed at:`, and `finished` whether it wrote `consolidation.json`."""
+    review = task / "review" / stamp
+    review.mkdir(parents=True)
+    (review / "run.json").write_text(json.dumps({"mode": mode, "task_dir": str(task)}), encoding="utf-8")
+    if root is not None:
+        (review / "manifest.json").write_text(json.dumps({"root": str(root.resolve()), "files": {}}), encoding="utf-8")
+    if finished:
+        (review / "consolidation.json").write_text(json.dumps({"findings": []}), encoding="utf-8")
+        (review / "REVIEW.md").write_text(f"Verdict: PASS\n\nReviewed at: {commit}\n" if commit else "Verdict: PASS\n", encoding="utf-8")
+    return review.resolve()
+
+
+def test_each_worktree_ships_against_its_own_review(tmp: Path) -> None:
+    """One task, branches in parallel worktrees: ship and the done move take the newest finished code review recorded
+    for the shipped worktree (with no recorded root, one reviewed at an ancestor of its HEAD), past newer reviews of
+    other worktrees, a running one and an idea review; a worktree no review fits is refused with every candidate named."""
+    task, first, env = world(tmp, "true")
+    trees, heads = {"feat/x": first, "feat/y": tmp / "wt2", "feat/z": tmp / "wt3"}, {}
+    for branch, tree in trees.items():  # feat/z starts from feat/x: the review of feat/x reviewed an ancestor of it
+        if branch != "feat/x":
+            git(tmp / "main", "worktree", "add", "-q", "-b", branch, str(tree), *(["feat/x"] if branch == "feat/z" else []), env=env)
+        (tree / f"{branch[-1]}.txt").write_text("reviewed\n", encoding="utf-8")
+        git(tree, "add", ".", env=env)
+        git(tree, "commit", "-q", "-m", f"work on {branch}", env=env)
+        heads[branch] = git(tree, "rev-parse", "HEAD", env=env)
+    reviews = {branch: code_review(task, f"2026113000000{n}", mode, trees[branch], heads[branch])
+               for n, (branch, mode) in enumerate((("feat/x", "self"), ("feat/y", "changes")), 1)}
+    running = code_review(task, "20261130000003", "self", tmp / "another-worktree", finished=False)
+    idea = code_review(task, "20261130000004", "idea", None, git(tmp / "main", "rev-parse", "HEAD", env=env))
+    (task / "run.json").write_text(json.dumps({"review_dir": str(idea)}), encoding="utf-8")
+    meta = json.loads((task / ".task-id").read_text(encoding="utf-8"))
+
+    def on(branch: str, *extra: str) -> subprocess.CompletedProcess:
+        (task / ".task-id").write_text(json.dumps({**meta, "branch": branch, "worktree": str(trees[branch])}), encoding="utf-8")
+        return ship(tmp, env, str(task), *extra)
+
+    refused = on("feat/z")
+    assert refused.returncode == 2 and not steps(task, "feat/z") and str(idea) not in refused.stderr, refused
+    assert f"{running}: unfinished (no consolidation.json)" in refused.stderr, refused.stderr
+    assert all(f"{reviews[branch]}: a review of {trees[branch].resolve()}" in refused.stderr for branch in reviews), refused.stderr
+    legacy = code_review(task, "20261130000005", "self", None, heads["feat/z"])
+    shipped = {branch: on(branch, "--phase", "--json") for branch in ("feat/z", "feat/x")} | {"feat/y": on("feat/y", "--json")}
+    assert all(result.returncode == 0 for result in shipped.values()) and status(task) == "DONE", shipped
+    data = {branch: json.loads(result.stdout)["data"]["steps"][0] for branch, result in shipped.items()}
+    assert data["feat/z"] == f"review read from {legacy}", data
+    assert all(data[branch].startswith(f"review read from {reviews[branch]}; passed over {legacy}: Reviewed at") for branch in reviews), data
+
+
+def test_close_takes_an_ancestor_review_of_another_worktree_and_a_stopped_run_holds(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`crew review close` runs in the PR's checkout: with no review of it, the review of the worktree its HEAD descends
+    from closes the task, where ship stays strict; a newer run that stopped before recording its checkout holds both."""
+    task, tree, env = world(tmp, "true")
+    monkeypatch.setenv("HOME", str(tmp))
+    git(tree, "add", ".", env=env)
+    git(tree, "commit", "-q", "-m", "reviewed", env=env)
+    reviewed = code_review(task, "20261130000001", "self", tree, git(tree, "rev-parse", "HEAD", env=env))
+    pr_tree = tmp / "pr"
+    git(tmp / "main", "worktree", "add", "-q", "-b", "pr-head", str(pr_tree), "feat/x", env=env)
+    (pr_tree / "p.txt").write_text("answered\n", encoding="utf-8")
+    git(pr_tree, "add", ".", env=env)
+    git(pr_tree, "commit", "-q", "-m", "answer the review", env=env)
+    strict = task_review.branch_review(task, pr_tree)
+    assert strict.missing and f"{reviewed}: a review of {tree.resolve()}" in strict.problem(pr_tree), "ship stays strict"
+    chosen = task_review.close_review(task, pr_tree)
+    assert chosen.directory == reviewed and task_review.done_problems(task_state.load(task), pr_tree, chosen) == [], chosen
+    stopped = code_review(task, "20261130000002", "self", None, finished=False)
+    for held in (task_review.branch_review(task, tree), task_review.close_review(task, pr_tree)):
+        assert held.held == stopped and "finish that review or run a new one" in held.problem(tree), held
 
 
 OWN_PR = {"headRefName": "feat/x", "headRepository": {"name": "widgets"}, "headRepositoryOwner": {"login": "acme"}, "author": {"login": "me"}}

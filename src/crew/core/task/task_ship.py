@@ -73,6 +73,7 @@ class Ship:
     body_file: Path
     phase: bool = False  # one PR of a program: the PR is recorded and the task stays IMPLEMENTING
     recorded: dict[str, str] = field(default_factory=dict)
+    review: str = ""  # which review the close-out checked (`task_review.review_location`)
 
     @property
     def tree(self) -> Path:
@@ -269,14 +270,15 @@ def prepare(
         where = destination(task, tree, base, repo)
         if isinstance(where, str):
             return where
-        refused = refusal(task, tree, phase) if task is not None else ""
+        refused, review = refusal(task, tree, phase) if task is not None else ("", "")
         if refused:
             return refused
     except GitError as error:
         return str(error)
     recorded = recorded_steps(task.task, branch) if task is not None else {}
     git = Commit(tree=tree, branch=branch, remote="origin", title=title.strip(), attribution=attribution.strip() or ATTRIBUTION)
-    return Ship(task, git, base_remote=where[0], base=base, target=repo, owner=where[1], body_file=body_file.resolve(), phase=phase, recorded=recorded)
+    target = {"base_remote": where[0], "base": base, "target": repo, "owner": where[1]}
+    return Ship(task, git, **target, body_file=body_file.resolve(), phase=phase, recorded=recorded, review=review)
 
 
 def ship_task(
@@ -286,7 +288,7 @@ def ship_task(
     ship = prepare(task_dir, title, body_file, base, repo, attribution, phase, root)
     if isinstance(ship, str):
         raise ToolError("refused", f"{ship}; nothing done", "start", exit=2)
-    resumed, steps = False, []
+    resumed, steps = False, [ship.review] if ship.review else []  # first, the review the close-out checked
     for step in STEPS if ship.task is not None and not phase else STEPS[:-1]:
         try:
             if not resumed and step in ship.recorded and STEP_HOLDS[step](ship, ship.recorded[step]):
