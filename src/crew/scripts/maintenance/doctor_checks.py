@@ -2,21 +2,19 @@
 
 Each check returns `Line`s; a `FAIL` line is a problem the command's exit code counts, `ok`, `note` and
 `WARN` are not. The checkout is the one this file resolves into, so a doctor run through `~/.agent/bin`
-checks the install against the tree it links to. The block text is `.claude/install_blocks.py`'s.
+checks the install against the tree it links to. The block text is `crew.harness.install_blocks`'s.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from types import ModuleType
 
 from crew.core.memory.memory_claude import remaining
 from crew.core.task.task_gc import shown as tilde
-from crew.harness import adapters, claude_code, harness_install
+from crew.harness import adapters, claude_code, harness_install, install_blocks
 from crew.lib.files import checkout
 from crew.scripts.maintenance.lint_catalog import installed_tool_names
 
@@ -59,7 +57,7 @@ def check_links(home: Path, root: Path = ROOT) -> list[Line]:
     commands = {name: home / ".agent" / "venv" / "bin" / name for name in sorted(names)}
     bin_dir = home / ".agent" / "bin"
     unlinked = [name for name in commands if not (bin_dir / name).is_symlink()]
-    layout = install_blocks(root).LINKS
+    layout = install_blocks.LINKS
     broken = sorted({link for directory, depth in layout for link in links_under(home / directory, depth) if not link.exists()})
     elsewhere = sorted(
         os.path.realpath(bin_dir / name)
@@ -82,12 +80,11 @@ def check_links(home: Path, root: Path = ROOT) -> list[Line]:
     return lines + check_config_links(home, root)
 
 
-def config_dirs(home: Path, root: Path = ROOT) -> list[Path]:
+def config_dirs(home: Path) -> list[Path]:
     """The Claude config dirs install recorded, ~/.claude first (only it when the manifest is unreadable)."""
-    blocks = install_blocks(root)
     try:
-        return blocks.config_dirs(home)
-    except blocks.ManifestError:
+        return install_blocks.config_dirs(home)
+    except install_blocks.ManifestError:
         return [home / ".claude"]
 
 
@@ -99,7 +96,7 @@ def config_dir_links(directory: Path, source_dir: Path, root: Path) -> tuple[lis
         if path.is_symlink() and os.path.realpath(path) != os.path.realpath(source):
             kept.append(name)
         elif path.is_dir() and not path.is_symlink():
-            for entry in sorted(p.name for p in (root / ".cursor" / name).iterdir() if not p.name.startswith(".")):
+            for entry in sorted(p.name for p in (root / name).iterdir() if not p.name.startswith(".")):
                 link = path / entry
                 if os.path.realpath(link) == os.path.realpath(source / entry):
                     continue
@@ -115,7 +112,7 @@ def check_config_links(home: Path, root: Path = ROOT) -> list[Line]:
     An entry the user owns there (a link elsewhere, or a file of the same name) is kept by install: a WARN.
     """
     lines = []
-    for directory in config_dirs(home, root)[1:]:
+    for directory in config_dirs(home)[1:]:
         missing, kept = config_dir_links(directory, home / ".claude", root)
         if missing:
             text = f"{tilde(directory, home)}: not linked to ~/.claude: {capped(missing)}{RERUN}"
@@ -146,9 +143,9 @@ def check_hooks(home: Path, root: Path = ROOT) -> list[Line]:
     """Each Claude config dir registers every hook the claude-code adapter renders, under its event and matcher, and no
     registered script under ~/.claude/hooks is missing (an earlier install's, which install retires)."""
     lines = []
-    scripts = install_blocks(root).hook_scripts
+    scripts = install_blocks.hook_scripts
     wanted = registrations(json.loads(claude_code.render(root, home)[".claude/settings.json"][1])["hooks"])
-    for directory in config_dirs(home, root):
+    for directory in config_dirs(home):
         installed, harness = directory / "settings.json", f"Claude Code ({tilde(directory, home)})"
         try:
             have = registrations(json.loads(installed.read_text(encoding="utf-8")).get("hooks"))
@@ -184,7 +181,7 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
     lines, switch = [], os.environ.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY")
     if switch == "0":
         lines.append(Line("WARN", "memory", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=0 forces Claude Code auto-memory on; crew memory is the only store"))
-    for directory in config_dirs(home, root):
+    for directory in config_dirs(home):
         name, (pending, review) = tilde(directory, home), remaining([directory])
         left = pending or review
         try:
@@ -219,31 +216,20 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
     return lines
 
 
-def install_blocks(root: Path = ROOT) -> ModuleType:
-    """`.claude/install_blocks.py` of the checkout, loaded by path: the one writer of the block text."""
-    spec = importlib.util.spec_from_file_location("install_blocks", root / ".claude" / "install_blocks.py")
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {root / '.claude' / 'install_blocks.py'}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def check_blocks(home: Path, root: Path = ROOT) -> list[Line]:
     """Each managed block equals what install.sh would write today; each managed `@` import loads."""
-    blocks = install_blocks(root)
     stale = []
     try:
-        wanted_blocks = blocks.expected(root, home)
-    except blocks.ManifestError as error:
+        wanted_blocks = install_blocks.expected(root, home)
+    except install_blocks.ManifestError as error:
         return [Line("FAIL", "blocks", f"{error}{RERUN}")]
     for path, wanted in wanted_blocks.items():
         text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
         stale += [
-            f"{tilde(path, home)} {name} block {'missing' if blocks.current(text, name) is None else 'stale'}"
+            f"{tilde(path, home)} {name} block {'missing' if install_blocks.current(text, name) is None else 'stale'}"
             for name, body in wanted.items()
-            if blocks.current(text, name) != body
+            if install_blocks.current(text, name) != body
         ]
-    skipped = [f"~/.claude/CLAUDE.md {problem}" for problem in blocks.import_problems(home, root)]
+    skipped = [f"~/.claude/CLAUDE.md {problem}" for problem in claude_code.import_problems(home, root)]
     lines = [Line("FAIL", "blocks", capped(stale) + RERUN) if stale else Line("ok", "blocks", "managed blocks current")]
     return lines + ([Line("FAIL", "imports", capped(skipped) + RERUN)] if skipped else [])

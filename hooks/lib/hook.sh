@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one rule contract, shared by every hook rule under `.claude/hooks/` (each listed in `contract.json`).
+# The one rule contract, shared by every hook rule under `hooks/` (each listed in `contract.json`).
 #
 # A rule reads one normalised event on stdin, which `crew-hook.py` built from the harness's payload (`event`,
 # `harness`, `deny_rules`, `cwd`, `session`, `tool`, `input`, ...), and answers on stdout in no harness's format; the

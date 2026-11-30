@@ -447,7 +447,7 @@ def test_every_package_opens_with_both_contract_parts_as_one_text(tmp: Path) -> 
     """The contract is two files for the prompt budget; a persona still reads them whole, in order, one blank line
     apart, with the one lookups pointer the second part carries."""
     review, _ = layout(tmp)
-    references = Path(__file__).resolve().parents[2] / ".cursor" / "agents" / "references"
+    references = Path(__file__).resolve().parents[2] / "agents" / "references"
     first, second = ((references / name).read_text(encoding="utf-8") for name in ("reviewer-contract.md", "reviewer-reads.md"))
     assert first.endswith("\n") and not first.endswith("\n\n") and second.startswith("## "), "the join would not leave one blank line"
     for persona in PERSONAS:

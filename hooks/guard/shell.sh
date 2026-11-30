@@ -293,7 +293,7 @@ rule_credentials() {
 rule_crew_scripts() {
   case "$cmd" in *crew-* | *crew.*) ;; *) return 0 ;; esac
   local i=0 j word path open
-  open=$(cat "$HOOK_LIB/agent-shell.txt" 2>/dev/null || jq -er '.tools[] | select(.agent_shell) | .name' "$HOOK_LIB/../../../src/crew/tools.json")
+  open=$(cat "$HOOK_LIB/agent-shell.txt" 2>/dev/null || jq -er '.tools[] | select(.agent_shell) | .name' "$HOOK_LIB/../../src/crew/tools.json")
   while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
     hook_seg "$i"
     i=$((i + 1))

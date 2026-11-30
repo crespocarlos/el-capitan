@@ -584,7 +584,7 @@ def written(dispatch: str) -> str:
 
 def test_no_prepared_prompt_leaves_a_hand_filled_entry() -> None:
     """Review and spec take their questions at the call: no prompt or code names a hand-filled entry."""
-    grep = ["git", "grep", "--untracked", "-lF", "TODO(prepare)", "--", ".cursor", "rules", "src"]
+    grep = ["git", "grep", "--untracked", "-lF", "TODO(prepare)", "--", "agents", "skills", "rules", "src"]
     found = subprocess.run(grep, cwd=ROOT, capture_output=True, text=True, check=False)
     assert found.stdout == "", found.stdout
 

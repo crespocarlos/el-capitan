@@ -163,7 +163,7 @@ class StatusError(ValueError):
 def spec_text(text: str) -> str:
     """`text` as a spec reader sees it: universal newlines, so a lone `\\r` or `\\r\\n` is a `\\n`.
 
-    `Path.read_text` does the same on disk; the Status guard (`.claude/hooks/lib/spec_guard.py`) applies
+    `Path.read_text` does the same on disk; the Status guard (`hooks/lib/spec_guard.py`) applies
     it to the text a write would leave, so both read one Status.
     """
     return text.replace("\r\n", "\n").replace("\r", "\n")

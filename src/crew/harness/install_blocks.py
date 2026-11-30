@@ -1,17 +1,9 @@
-#!/usr/bin/env python3
-"""What install.sh writes outside the checkout: managed blocks, link destinations, and the install manifest.
-
-Usage: install_blocks.py upsert <home> <checkout> | prepare <home> <checkout> [config dir ...] [--dry-run]
-       install_blocks.py config-dirs <home> [config dir ...]
-`--dry-run`, at any position, prints each write, backup and deletion (`crew.lib.files.Writes`) instead of making it.
-`upsert` writes the memory block into ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md and the imports block,
-generated from the checkout's `.claude/CLAUDE.md`, into CLAUDE.md (never into another config
-dir's CLAUDE.md); `expected(checkout, home)` is what `crew-doctor.py` compares an install against.
-`prepare` creates the top directories install writes into and records the ones it created,
-the checkout and the Claude config dirs (`config_dirs`) in `~/.agent/install-manifest.json`; the
-settings merger adds the entries it added there (`record`). `config-dirs` prints the config dirs,
-~/.claude first. `LINKS` is where install writes links (each adapter's render, and the layout before the
-adapters), read by `uninstall.py` and `crew-doctor.py`.
+"""What install.sh writes outside the checkout: `python -m crew.harness.install_blocks upsert|prepare <home> <checkout>
+[config dir ...] [--dry-run] | config-dirs <home> [config dir ...]`. `upsert` writes the managed blocks (`expected`, what
+crew-doctor compares against) into ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md; `prepare` creates the top directories and
+records them, the checkout and the Claude config dirs in the install manifest, where the settings merger adds its own
+(`record`); `config-dirs` prints the config dirs, ~/.claude first. `LINKS` is where install writes links. `--dry-run`, at
+any position, prints each write, backup and deletion (`crew.lib.files.Writes`) instead of making it.
 """
 
 from __future__ import annotations
@@ -19,7 +11,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import time
@@ -27,13 +18,16 @@ from pathlib import Path
 
 # install.sh runs this on the venv's Python, or with the checkout's `src` on PYTHONPATH (a dry run)
 from crew.lib.files import REAL, Writes
+from crew.lib.git import GitError, head_sha
 
-# (directory under HOME, depth): where install.sh writes links: the adapters' render (crew.harness), and the layout
-# before the adapters (`.cursor/rules`, `.cursor/agents`, `.claude/hooks`, `.claude`'s agents and skills links), which
-# install retires and uninstall still finds. The `.agent` directories are data and are never removed.
+# (directory under HOME, depth): where install.sh writes links: the adapters' render (crew.harness) and the neutral home
+# they link from (~/.agent/skills, ~/.agent/references), and the layout before the adapters (`.cursor/rules`,
+# `.cursor/agents`, `.claude/hooks`, `.claude`'s agents and skills links), which install retires and uninstall still
+# finds. The `.agent` directories are data and are never removed.
 LINKS = (
     (".agent", 1),
     (".agent/bin", 1),
+    (".agent/skills", 1),
     (".cursor/rules", 1),
     (".cursor/agents", 1),
     (".cursor/skills", 3),
@@ -158,40 +152,6 @@ def remove(text: str, name: str) -> str:
         return text
     before, after = text[: found[0]].rstrip("\n"), text[found[1] :].lstrip("\n")
     return before + "\n\n" + after if before and after else before or after
-
-
-def code_lines(text: str) -> set[int]:
-    """Indexes of the lines that start inside a code fence, or inside an inline code span: a backtick run closed by
-    one of the same length within its paragraph (CommonMark). Claude Code's import parsing skips both."""
-    starts, inside, fence = [0] + [m.end() for m in re.finditer("\n", text)], set(), ""
-    for index, line in enumerate(text.split("\n")):
-        mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
-        if fence or mark:
-            inside.add(index)
-            fence = "" if fence and mark and mark.group(1).startswith(fence) else fence or mark.group(1)
-    for paragraph in re.finditer(r"(?:^[ \t]*\S.*\n?)+", text, re.M):
-        for code in re.finditer(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", paragraph.group(), re.S):
-            first, last = paragraph.start() + code.start(), paragraph.start() + code.end()
-            inside.update(index for index, start in enumerate(starts) if first < start < last)
-    return inside
-
-
-def import_problems(home: Path, source: Path) -> list[str]:
-    """Why a managed `@` import in ~/.claude/CLAUDE.md would not load: inside code (every copy), or a missing file."""
-    path = home / ".claude" / "CLAUDE.md"
-    targets = re.findall(r"^@(\S+)$", global_rule_imports(source), re.M)
-    if not targets or not path.is_file():
-        return []
-    text = path.read_text(encoding="utf-8", errors="replace")
-    lines, code, problems = text.split("\n"), code_lines(text), []
-    for target in targets:
-        found = [index for index, line in enumerate(lines) if line.strip() == f"@{target}"]
-        resolved = home / target[2:] if target.startswith("~/") else path.parent / os.path.expanduser(target)
-        if found and all(index in code for index in found):
-            problems.append(f"@{target} sits inside a code span or fence, so Claude Code skips it")
-        elif found and not resolved.exists():
-            problems.append(f"@{target} names a missing file")
-    return problems
 
 
 def write_atomically(target: Path, text: str, fs: Writes = REAL) -> None:
@@ -369,8 +329,11 @@ def prepare(home: Path, source: Path, extra: tuple[str, ...] | list[str] = (), f
     manifest["created_config_dirs"] = union(manifest.get("created_config_dirs"), made)
     manifest["checkouts"] = union(manifest.get("checkouts"), [real, str(source)])
     # What ~/.agent/venv was built from: crew-doctor compares the revision with the checkout's HEAD.
-    head = subprocess.run(["git", "-C", real, "rev-parse", "HEAD"], capture_output=True, text=True)
-    manifest["venv"] = {"checkout": real, "revision": head.stdout.strip() if head.returncode == 0 else ""}
+    try:
+        revision = head_sha(Path(real))
+    except GitError:
+        revision = ""
+    manifest["venv"] = {"checkout": real, "revision": revision}
     manifest["config_dirs"] = [str(directory) for directory in dirs]
     write_json(manifest, home / MANIFEST, fs)
 
@@ -410,7 +373,8 @@ def main(argv: list[str]) -> int:
     except (OSError, ManifestError) as error:
         print(f"install_blocks: {error}", file=sys.stderr)
         return 2
-    print("usage: install_blocks.py upsert|prepare <home> <checkout> [config dir ...] [--dry-run] | config-dirs <home> [config dir ...]", file=sys.stderr)
+    usage = "upsert|prepare <home> <checkout> [config dir ...] [--dry-run] | config-dirs <home> [config dir ...]"
+    print(f"usage: python -m crew.harness.install_blocks {usage}", file=sys.stderr)
     return 2
 
 

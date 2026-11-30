@@ -13,12 +13,12 @@ import re
 from pathlib import Path
 
 from crew.lib.markdown import FRONTMATTER, atx_headings, blank, blank_fences, headed
-from crew.scripts.maintenance.lint_files import SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, line_no, rel
 from crew.scripts.maintenance.lint_files import TEMPLATES as CODE_TEMPLATES
 from crew.scripts.maintenance.lint_writing import narration
 
 Findings = list[tuple[str, int, str, str]]
-PROMPT_GLOBS = ("rules/*.mdc", ".cursor/agents/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md", CODE_TEMPLATES)
+PROMPT_GLOBS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md", CODE_TEMPLATES)
 PASSAGE_WORDS = 12
 TEMPLATES = f"{SKILLS}/spec-writing/references/"
 # File pairs that share passages by design, each with its reason.
@@ -51,10 +51,10 @@ MEMORY_WRITERS = (
     f"{SKILLS}/crew-memory/",
     "rules/memory-capture.mdc",
     "src/crew/AGENTS.md",
-    ".claude/hooks/spec-status-reconcile.sh",
+    f"{HOOKS}/spec-status-reconcile.sh",
 )
-REVIEWER_CONTRACT = ".cursor/agents/references/reviewer-contract.md"
-CRITIC_CONTRACT = ".cursor/agents/references/critic-contract.md"
+REVIEWER_CONTRACT = f"{AGENTS}/references/reviewer-contract.md"
+CRITIC_CONTRACT = f"{AGENTS}/references/critic-contract.md"
 # (contract, owned phrase, the files that may state it): any other prompt file links the owner instead.
 OWNED_PHRASES = (
     ("the no-reply retry", re.compile(r"(?i)\bdeliver\s+now\b|\bresumed\s+once\b"), (DISPATCH_SKILL, DELIVER_NOW)),
@@ -97,7 +97,7 @@ def lint_style(root: Path) -> Findings:
     for name, text in texts.items():
         found += narration(name, mask(text)) + vendor_terms(name, text)
         found += placeholders(name, text) + memory_writes(name, text) + contract_owners(name, text)
-    for hook in sorted((root / ".claude/hooks").glob("*.sh")):
+    for hook in sorted((root / HOOKS).glob("*.sh")):
         found += memory_writes(rel(root, hook), hook.read_text(encoding="utf-8", errors="replace"))
     return found + duplicate_passages(texts) + glossary_defined(root, texts)
 
@@ -147,7 +147,7 @@ def vendor_terms(name: str, text: str) -> Findings:
 
 def placeholders(name: str, text: str) -> Findings:
     """A `$NAME` in an agent or skill is assigned, read, sourced or named in backticks before first use."""
-    if not name.startswith((".cursor/agents/", f"{SKILLS}/")):
+    if not name.startswith((f"{AGENTS}/", f"{SKILLS}/")):
         return []
     found, seen = [], set()
     for match in PLACEHOLDER.finditer(text):

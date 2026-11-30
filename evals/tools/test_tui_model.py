@@ -637,7 +637,7 @@ def test_runs_view_lists_running_stages_and_locks(home: Path) -> None:
         ("lock", "T9", "~/old", "stale: the guard ignores it"),
         ("lock", "idle", "~/fresh", "live"),
     ]
-    hook = (ROOT / ".claude" / "hooks" / "guard" / "shell.sh").read_text()
+    hook = (ROOT / "hooks" / "guard" / "shell.sh").read_text()
     assert f"\nSTALE_SECONDS={tui_views.LOCK_STALE_SECONDS}\n" in hook, "the lock threshold follows guard/shell.sh"
 
 

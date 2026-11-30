@@ -38,7 +38,7 @@ from task_fixture import record_status
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install
 
 ROOT = Path(__file__).resolve().parents[2]
-HOOKS = ROOT / ".claude" / "hooks"
+HOOKS = ROOT / "hooks"
 FIXTURES = ROOT / "evals" / "fixtures" / "harness"
 FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh"]
 GUARDS = [HOOKS / "guard" / "shell.sh"]
@@ -760,7 +760,14 @@ def test_access_classes_are_mapped(tmp: Path) -> None:
         toml = rendered.get(f".codex/agents/{name}.toml")
         assert f".claude/agents/{name}.md" in claude and f"{cursor.AGENTS}/{name}.md" in cursors and toml, (name, kind)
         assert f'sandbox_mode = "{sandbox[kind]}"' in toml[1], (name, kind)
-    assert ".claude/skills/crew-review" in claude and ".agents/skills/crew-spec" in rendered
+    # The skills and references install once, to the neutral home; each harness links its folders from there.
+    shared = adapters.shared(ROOT)
+    assert shared[f"{adapters.SKILLS}/crew-review"][1] == str(ROOT / "skills" / "crew-review")
+    assert shared[adapters.REFERENCES][1] == str(ROOT / "agents" / "references")
+    neutral = str(tmp / adapters.SKILLS / "crew-review")
+    assert claude[".claude/skills/crew-review"][1] == neutral and rendered[".agents/skills/crew-review"][1] == neutral
+    assert cursors[f"{cursor.SKILLS}/crew-review/SKILL.md"][1] == f"{neutral}/SKILL.md"
+    assert claude[".claude/agents/references"][1] == cursors[f"{cursor.AGENTS}/references"][1] == str(tmp / adapters.REFERENCES)
     assert 'prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden")' in rendered[".codex/rules/el-capitan.rules"][1]
 
 

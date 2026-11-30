@@ -18,13 +18,13 @@ permission run: `src/crew/AGENTS.md`.
 | Path | Contents |
 |---|---|
 | `rules/` | Always-loaded rules; `crew-router.mdc` is the `crew` trigger |
-| `.cursor/agents/`, `.cursor/skills/` | Canonical agent and skill sources — edit only here |
-| `.claude/` | `CLAUDE.md`, guard hooks, and the `.cursor/skills` link; no agents link (install renders them) |
+| `agents/`, `skills/`, `hooks/` | Canonical agent, skill and hook rule sources — edit only here |
+| `.claude/` | This repo's Claude Code settings, `CLAUDE.md` and `skills` link; no agents link (install renders them) |
 | `src/crew/` | Every command and module; catalog in `tools.json`, prose in `TOOLS.md` |
 | `.agent/_*TEMPLATE.md` | Spec and journal templates, symlinked from skill `references/` |
 | `evals/` | Hermetic suites, one file per tool or family |
 | `tui/` | Dashboard over `crew ls` data (Textual, a dev dependency); `s` runs a confirmed `crew-task.py` move, nothing else writes; not catalogued or installed |
-| `install.sh` | Links `~/.cursor/`, `~/.claude/`, `~/.agent/bin/` from the catalog |
+| `install.sh` | Links skills and references into `~/.agent/`, and each harness from there |
 
 Tool-tree layout, module naming, exit codes, output contracts, and the glossary:
 `src/crew/AGENTS.md`.
@@ -42,12 +42,12 @@ anchor into a silent no-op; shell heredocs are for scratch files (temp, `artifac
   net growth in its PR body; `crew-lint --budget` prints the byte delta since the merge base with
   `origin/main`, and fails a file above 90% of its ceiling.
 - **Routing and state** — the `crew` skill owns the routing table, the state machine and autopilot.
-- **Templates** — edit `.cursor/skills/spec-writing/references/`; `.agent/_*SPEC_TEMPLATE.md` are
+- **Templates** — edit `skills/spec-writing/references/`; `.agent/_*SPEC_TEMPLATE.md` are
   symlinks, so a change affects every future spec.
-- **Guards are hooks, not prose** — a rule that must hold every time lives in `.claude/hooks/`,
-  named in `.claude/hooks/contract.json` with an allow and a deny case in `evals/tools/hook_cases.py`.
+- **Guards are hooks, not prose** — a rule that must hold every time lives in `hooks/`,
+  named in `hooks/contract.json` with an allow and a deny case in `evals/tools/hook_cases.py`.
 - **Reviewer personas** — the procedure is
-  [persona authoring](.cursor/skills/crew-review/references/persona-authoring.md).
+  [persona authoring](skills/crew-review/references/persona-authoring.md).
 
 The pipeline improves itself through its own `crew` commands. Persistent memory (`crew-mem.py`):
 `src/crew/AGENTS.md`.

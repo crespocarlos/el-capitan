@@ -13,7 +13,7 @@ from pathlib import Path
 
 from crew.harness.adapters import ACCESS
 from crew.lib.markdown import after_frontmatter, frontmatter, frontmatter_text
-from crew.scripts.maintenance.lint_files import SKILLS, TEMPLATES, is_template, line_no, rel
+from crew.scripts.maintenance.lint_files import AGENTS, SKILLS, TEMPLATES, is_template, line_no, rel
 from crew.scripts.maintenance.lint_writing import VERB_ENTRY
 
 # The always-on total plus 300 tokens of headroom; raise it only with a new measurement.
@@ -29,14 +29,14 @@ MAX_PROMPT_FILE_LINES = 500
 PROMPT_HEADROOM = 0.90
 ALWAYS_HEADROOM = 0.95
 ALWAYS_LOADED_PROJECT_FILES = ("AGENTS.md", ".claude/CLAUDE.md")
-PROMPT_ROOTS = (".cursor/agents", SKILLS)
+PROMPT_ROOTS = (AGENTS, SKILLS)
 # The default ref whose merge base with HEAD the `--budget` report measures prompt growth from (`--delta-base`
 # overrides it); information only, never a finding.
 DELTA_BASE = "origin/main"
 # What `prompt_byte_delta` measures: agent and skill Markdown, the templates, the rules, and the always-loaded files.
 DELTA_ROOTS = (*PROMPT_ROOTS, "src/crew", "rules", *ALWAYS_LOADED_PROJECT_FILES)
 # A dispatched agent's `tools:` line is an allowlist: its class's native tools, then the placeholder install
-# fills with one `mcp__<server>__*` per server in `mcp` of ~/.agent/config.json (.claude/install_blocks.py).
+# fills with one `mcp__<server>__*` per server in `mcp` of ~/.agent/config.json (crew.harness.adapters.render_agent).
 # A deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later; an
 # allowlist names exactly what the agent reaches. Agents that inherit (the writer and the inline
 # orchestrators) carry no `tools:` line, and no agent carries `disallowedTools`.
@@ -142,8 +142,8 @@ def headroom(size: float, ceiling: int, share: float) -> bool:
     return ceiling * share < size <= ceiling
 
 
-def lint_budget(root: Path, all_files: list[Path], rules: set[str]) -> Findings:
-    """The always-on token estimate, the per-file size caps with their headroom, and the duplicate-rule layout."""
+def lint_budget(root: Path, all_files: list[Path]) -> Findings:
+    """The always-on token estimate and the per-file size caps with their headroom."""
     findings: Findings = []
     sizes = always_on_files(root)
     always = sum(size // 4 for _, size in sizes)
@@ -169,7 +169,7 @@ def lint_budget(root: Path, all_files: list[Path], rules: set[str]) -> Findings:
     for path in all_files:
         name = rel(root, path)
         lines = path.read_text(errors="replace").count("\n") + 1
-        if ("/agents/" in name or "/skills/" in name) and lines > MAX_PROMPT_FILE_LINES:
+        if name.startswith((f"{AGENTS}/", f"{SKILLS}/")) and lines > MAX_PROMPT_FILE_LINES:
             findings.append((name, 1, "budget", f"{lines} lines (>{MAX_PROMPT_FILE_LINES})"))
     for path in prompt_files(root):
         size = path.stat().st_size
@@ -191,9 +191,6 @@ def lint_budget(root: Path, all_files: list[Path], rules: set[str]) -> Findings:
                     f"headroom exceeded, fails --budget: {size} bytes, above {PROMPT_HEADROOM:.0%} of {MAX_PROMPT_FILE_BYTES}; cut text or move it to a references/ file",
                 )
             )
-    for rule in rules:
-        if (root / "rules" / rule).exists() and (root / ".cursor/rules" / rule).exists():
-            findings.append((f"rules/{rule}", 1, "budget", "rule exists under rules and .cursor/rules"))
     return findings
 
 
@@ -262,7 +259,7 @@ def lint_agent_readonly(root: Path) -> Findings:
     class says (Cursor), and in Claude Code either exactly its class's `tools:` line with the placeholder
     or, for an inheriting agent, none; no agent carries `disallowedTools`."""
     findings: Findings = []
-    agent_dir = root / ".cursor/agents"
+    agent_dir = root / AGENTS
     if not agent_dir.is_dir():
         return findings
     for path in sorted(agent_dir.glob("*.md")):
@@ -309,7 +306,7 @@ def lint_turn_budget(root: Path) -> Findings:
     """Each persona (`BUDGETED_PREFIXES`, less `BUDGET_EXEMPT`) declares `tool_budget: N` with `maxTurns` at least
     N + 2 and states "stop calling tools at N" once in its text; any agent that declares a budget gets both checks."""
     findings: Findings = []
-    for path in sorted((root / ".cursor/agents").glob("*.md")):
+    for path in sorted((root / AGENTS).glob("*.md")):
         text = path.read_text(errors="replace")
         fields, _ = frontmatter(text)
         if fields is None:
@@ -338,7 +335,7 @@ def lint_native_tool_ids(root: Path, native: set[str]) -> Findings:
             for tool in tools or ()
             if tool not in native
         ]
-    for path in sorted((root / ".cursor/agents").glob("*.md")):
+    for path in sorted((root / AGENTS).glob("*.md")):
         text = path.read_text(errors="replace")
         block = frontmatter_text(text)[0] or ""
         match = TOOLS_LINE.search(block)

@@ -8,7 +8,6 @@ recorded agent files and the always-on copy; `diff` (crew doctor) names each mis
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
@@ -16,12 +15,17 @@ import sys
 from pathlib import Path
 
 from crew.harness import adapters, cursor
+from crew.harness.hooks_retirement import retired
 from crew.lib.files import REAL, Writes, atomic_write
 
 MANIFEST = Path(".agent") / "install-manifest.json"
 # Where the layout before the adapters linked rule and hook files (each a directory under HOME); the cursor adapter
 # renders ~/.cursor/agents now, and retires only the links into its old plugin there.
 LEGACY_LINKS = (".cursor/rules", ".claude/hooks")
+# Where an earlier layout linked a checkout path that has since moved (`~/.claude/lib` into `.claude/hooks/lib`): a
+# dangling link there into one of the checkout's `MOVED` source paths is retired.
+DANGLING = (".claude", ".cursor", ".agent")
+MOVED = re.compile(r"(\.claude/hooks|\.cursor/(agents|skills))(/|$)")
 KEPT_DEPTH = 2  # `remove` never empties `<home>/<a>/<b>` or above: a harness directory and its kind (`.claude/agents`)
 
 
@@ -50,6 +54,12 @@ def into(link: Path, roots: set[str]) -> bool:
     """True for a link whose target, existing or not, lies in an install checkout."""
     target = os.path.realpath(link)
     return any(target == root or target.startswith(root + os.sep) for root in roots)
+
+
+def moved(link: Path, roots: set[str]) -> bool:
+    """True for a link whose target lies in an install checkout at a source path the layout moved (`MOVED`)."""
+    target = os.path.realpath(link)
+    return any(target.startswith(root + os.sep) and MOVED.match(target[len(root) + 1 :]) for root in roots)
 
 
 def tilde(path: Path, home: Path) -> str:
@@ -149,7 +159,7 @@ def write(rel: str, kind: str, value: str, home: Path, ours: bool, roots: set[st
 def retire_legacy(checkout: Path, home: Path, roots: set[str], manifest: dict, keep: frozenset[str] = frozenset(), fs: Writes = REAL) -> list[str]:
     """Remove what earlier layouts registered, so no harness loads a rule, agent or hook twice: the registrations before
     the scripts they run. A path in `keep` (relative to HOME) is rendered now and stays."""
-    lines, gone = retire_cursor_hooks(checkout, home, manifest, fs), 0
+    lines, gone = retire_cursor_hooks(home, manifest, fs), 0
     for name in LEGACY_LINKS:
         directory = home / name
         links = [directory] if directory.is_symlink() else sorted(directory.iterdir()) if directory.is_dir() else []
@@ -168,13 +178,7 @@ def retire_legacy(checkout: Path, home: Path, roots: set[str], manifest: dict, k
         if link.is_symlink() and (stale or os.path.normpath(link.parent / link.readlink()).startswith(plugin)):
             fs.unlink(link)
             gone += 1
-    gone += retire_plugin(home, fs)
-    # A skill or reference deleted from the checkout leaves a dangling link (and the folders it alone filled).
-    for top, _, names in os.walk(home / ".cursor" / "skills"):
-        for link in (Path(top) / name for name in names):
-            if link.is_symlink() and not link.exists() and into(link, roots):
-                remove(link, home, fs)
-                gone += 1
+    gone += retire_plugin(home, fs) + retire_dangling(home, roots, keep, fs)
     for name in manifest.pop("rendered_agents", []):
         path = home / name
         if path.is_file() and not path.is_symlink():
@@ -188,8 +192,24 @@ def retire_legacy(checkout: Path, home: Path, roots: set[str], manifest: dict, k
             gone += 1
     if gone:
         verb = "would retire" if fs.dry else "retired"
-        lines.append(f"  {verb} {gone} link(s) and copies of earlier layouts (~/.cursor/rules, ~/.cursor/agents, ~/.claude/hooks, the Cursor plugin)")
+        earlier = "~/.cursor/rules, ~/.cursor/agents, ~/.claude/hooks, the Cursor plugin, dangling links into the checkout"
+        lines.append(f"  {verb} {gone} link(s) and copies of earlier layouts ({earlier})")
     return lines
+
+
+def retire_dangling(home: Path, roots: set[str], keep: frozenset[str], fs: Writes = REAL) -> int:
+    """Remove each dangling link into an install checkout that no adapter renders now: in ~/.cursor/skills at any depth (a
+    skill or reference deleted from the checkout, with the folders it alone filled), and directly under `DANGLING` when
+    it points at a source path the layout moved (`MOVED`)."""
+    deep = [Path(top) / name for top, _, names in os.walk(home / cursor.SKILLS) for name in names]
+    flat = [link for name in DANGLING if (home / name).is_dir() for link in sorted((home / name).iterdir()) if moved(link, roots)]
+    stale = [link for link in [*deep, *flat] if link.is_symlink() and not link.exists() and into(link, roots) and str(link.relative_to(home)) not in keep]
+    for link in stale:
+        if link in deep:
+            remove(link, home, fs)
+        else:
+            fs.unlink(link)
+    return len(stale)
 
 
 def retire_plugin(home: Path, fs: Writes = REAL) -> int:
@@ -210,25 +230,22 @@ def retire_plugin(home: Path, fs: Writes = REAL) -> int:
     return 1
 
 
-def retire_cursor_hooks(checkout: Path, home: Path, manifest: dict, fs: Writes = REAL) -> list[str]:
+def retire_cursor_hooks(home: Path, manifest: dict, fs: Writes = REAL) -> list[str]:
     """el-capitan's entries in ~/.cursor/hooks.json, by the settings merger's own match (`hooks_retirement.retired`); the
     file goes when install created it and nothing else is left. A file that is not JSON is left as it is: the merge of
     the cursor adapter's `hooks` entry warns about it once."""
     hooks = home / ".cursor" / "hooks.json"
-    spec = importlib.util.spec_from_file_location("hooks_retirement", checkout / ".claude" / "hooks_retirement.py")
-    if not hooks.is_file() or spec is None or spec.loader is None:
+    if not hooks.is_file():
         return []
     try:
         data = json.loads(hooks.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    retirement = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(retirement)
     lines: list[str] = []
     recorded = manifest.get("cursor_hooks") or {}
     if isinstance(data, dict) and isinstance(data.get("hooks"), dict):
         before = json.dumps(data)
-        cursor.drop(data["hooks"], retirement.retired)
+        cursor.drop(data["hooks"], retired)
         if json.dumps(data) != before:
             if not data["hooks"] and recorded.get("created") and not hooks.is_symlink():
                 fs.unlink(hooks)
