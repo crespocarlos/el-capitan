@@ -19,36 +19,56 @@ import pytest
 from cli_runner import run as cli
 from task_fixture import record_status
 
+from crew.core.review import review_context
 from crew.core.review.review_consolidate import draft, render_report
 from crew.core.review.review_findings import normalize_findings, read_findings
-from crew.core.review.review_flow import candidates, cap, coverage, head_excerpts, settle
+from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
 from crew.core.review.review_records import read_runs
-from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label
-from crew.lib.cli import ToolError
+from crew.core.review.review_report import coverage, reviewer_lines
+from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
+from crew.core.task.task_gc import load_config
+from crew.lib.cli import ToolError, text
+from crew.scripts.maintenance.doctor_env import check_architecture
 
 ROOT = Path(__file__).resolve().parents[2]
 FINDINGS = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
 TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
 UNCHANGED = "c\n" * 10  # below the edited line 2: line 9 is in the file and outside every hunk
 REPLAYS = Path(__file__).resolve().parent / "fixtures" / "review-replay"  # raw-candidates.json of three real reviews
+PR_308191 = Path(__file__).resolve().parent / "fixtures" / "pr-308191"  # a PR shaped like elastic/kibana#308191
+PR_LIB = "x-pack/platform/plugins/shared/streams/server/lib"
+PR_ROUTES = "x-pack/platform/plugins/shared/streams/server/routes"
+PR_PLUGIN = "x-pack/platform/plugins/shared/streams/server/plugin.ts"
+PR_CORE = "src/core/packages/data-streams/server/data_stream_client.ts"
 
 
 def lines(done: subprocess.CompletedProcess) -> list[str]:
     """A prepare verb's text answer: its directory, then its summary line."""
     return [line.split(": ", 1)[1] for line in done.stdout.splitlines()[:2]]
 
-# `GH_MOVE` set: the second `pr view` reports another head, as a push during `prepare` would.
+# `GH_MOVE` set: the second `pr view` reports another head, as a push during `prepare` would. The `gh` user is `me`, the
+# PR's author too unless `GH_AUTHOR` names another; its head is in acme/widgets unless `GH_HEAD_OWNER` names a fork's owner.
 GH_STUB = r'''
 import json, os, sys
 argv = sys.argv[1:]
 with open(os.environ["GH_LOG"], "a") as log:
     log.write(json.dumps(argv) + "\n")
 files = json.load(open(os.environ["GH_FILES"]))
-if argv[:2] == ["pr", "view"]:
+unchanged = json.load(open(os.environ["GH_UNCHANGED"])) if os.environ.get("GH_UNCHANGED") else {}
+diff = open(os.environ["GH_DIFF"]).read() if os.environ.get("GH_DIFF") else None
+if argv[:2] == ["pr", "diff"] and diff is not None:
+    names = "".join(line[6:] + "\n" for line in diff.splitlines() if line.startswith("+++ b/"))
+    sys.stdout.write(names if "--name-only" in argv else diff)
+elif argv[:4] == ["api", "-X", "GET", "search/code"]:
+    name = next(item for item in argv if item.startswith("q=")).split("=", 1)[1].split()[0]
+    print(json.dumps({"items": [{"path": path} for path, body in {**files, **unchanged}.items() if body and name in body]}))
+elif argv[:2] == ["pr", "view"]:
     views = sum(1 for line in open(os.environ["GH_LOG"]) if line.startswith('["pr", "view"'))
     sha = "b" * 40 if os.environ.get("GH_MOVE") and views > 1 else "a" * 40
-    print(json.dumps({"headRefOid": sha, "headRepository": {"name": "widgets"},
-                      "headRepositoryOwner": {"login": "acme"}}))
+    print(json.dumps({"headRefOid": sha, "headRepository": {"name": "widgets"}, "author": {"login": os.environ.get("GH_AUTHOR") or "me"},
+                      "headRepositoryOwner": {"login": os.environ.get("GH_HEAD_OWNER") or "acme"}}))
+elif argv[:2] == ["api", "user"]:
+    print("me")
 elif argv[:2] == ["pr", "diff"]:
     for path in files:
         sys.stdout.write(f"{path}\n" if "--name-only" in argv else
@@ -59,7 +79,7 @@ elif argv[:2] == ["api", "graphql"]:
     for key, value in pairs.items():
         if key.startswith("e"):
             path = value.split(":", 1)[1]
-            body = files.get(path)
+            body = {**unchanged, **files}.get(path)
             repo["f" + key[1:]] = None if body is None else (
                 {"byteSize": 9, "isBinary": True, "isTruncated": False, "text": None} if body == "<binary>"
                 else {"byteSize": len(body), "isBinary": False, "isTruncated": False, "text": body})
@@ -95,18 +115,21 @@ def repository(tmp: Path) -> Path:
     return repo
 
 
-def environment(tmp: Path, files: dict | None = None) -> dict:
-    """HOME under `tmp` and a stub `gh` first on PATH (it fails every call it does not know)."""
+def environment(tmp: Path, files: dict | None = None, unchanged: dict | None = None, diff: Path | None = None) -> dict:
+    """HOME under `tmp` and a stub `gh` first on PATH (it fails every call it does not know); `unchanged` files are at
+    the head but not in the diff, which is `diff` when given."""
     stub = tmp / "bin"
     stub.mkdir(exist_ok=True)
     (stub / "gh_stub.py").write_text(GH_STUB)
     (stub / "gh").write_text(f'#!/bin/sh\nexec {sys.executable} "{stub / "gh_stub.py"}" "$@"\n')
     (stub / "gh").chmod(0o755)
     (tmp / "files.json").write_text(json.dumps(files or {}))
+    (tmp / "unchanged.json").write_text(json.dumps(unchanged or {}))
     home = tmp / "home"
     home.mkdir(exist_ok=True)
-    return {"HOME": str(home), "PATH": f"{stub}:/usr/bin:/bin", "GH_LOG": str(tmp / "gh.log"),
-            "GH_FILES": str(tmp / "files.json"), "CREW_MEMORY_DIR": None, "GH_MOVE": None}
+    return {"HOME": str(home), "PATH": f"{stub}:/usr/bin:/bin", "GH_LOG": str(tmp / "gh.log"), "GH_FILES": str(tmp / "files.json"),
+            "GH_UNCHANGED": str(tmp / "unchanged.json"), "GH_DIFF": str(diff) if diff else None, "CREW_MEMORY_DIR": None, "GH_MOVE": None,
+            "GH_AUTHOR": None, "GH_HEAD_OWNER": None}
 
 
 def own_temp(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -152,9 +175,13 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert done["ok"] and done["data"]["status"] == "done", done
     assert done["data"]["completed"] == ["adversarial", "prompt-quality"], "only `done` names the finished lens steps"
-    counts = {"cut": 0, "deferred": 0, "refuted": 0, "refused": 0}
-    assert done["data"]["coverage"] == {"adversarial": {"raised": 6, "emitted": 6, **counts}, "prompt-quality": {"raised": 2, "emitted": 2, **counts}}, done
     report = done["data"]["report"]
+    reviewers = [line for line in report.split("### Reviewers", 1)[1].split("###", 1)[0].splitlines() if line.strip()]
+    assert reviewers[0].startswith("- prepare: self; ") and reviewers[1:] == [
+        "- lenses run: adversarial, prompt-quality", "- unanswered: code-quality (no valid crew-reply block: `code-quality.unanswered`)",
+        "- skipped: architecture (not recommended for this change)", "- skipped: product-flow (not recommended for this change)",
+    ], "finish owns the whole reply: no count of a finding not emitted, as every one was emitted"
+    assert not any(re.fullmatch(r"([\w-]+: )?[\d ]+", line) for line in text(done).splitlines()), "no unexplained numeric line"
     assert all(f"— {title}" in report for title in ("C is never closed", "D is unused")), report
     assert "[attention · 4] — Cites a hunk nobody wrote" in report, "an unknown hunk id is dropped, the finding kept"
     assert "[needs more info · 4] — Nothing changed here" in report and "Relabelled: refused: attention finding 'Nothing changed here' cites no hunk" in report
@@ -281,9 +308,11 @@ def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> N
     merged = sum(f.disposition == "merged" for f in normalized.findings) + len(normalized.duplicates)
     listed_once = len(over.strip().splitlines())
     assert len(not_emitted) == len(found) - sum(f.is_emitted() for f in normalized.findings) - merged - listed_once, report
+    said = reviewer_lines(tmp, [], [], found)
     for lens, count in coverage(found, []).items():
         assert count["raised"] == sum(count.values()) - count["raised"], (lens, count)
         assert count["cut"] == sum(line.startswith(f"- {lens}:") for line in over.strip().splitlines()), (lens, report)
+        assert not count["cut"] or any(line.startswith(f"- {lens}: ") and f"{count['cut']} cut past the review's cap" in line for line in said), said
 
 
 def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Path, monkeypatch) -> None:
@@ -413,6 +442,168 @@ def test_a_pr_review_records_nothing_on_a_task(tmp: Path) -> None:
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)
     assert done["ok"] and done["data"]["status"] == "done", done
     assert not list((tmp / "home" / ".agent" / "tasks").rglob("PROGRESS.md")), "a PR review logs no METRIC on any task"
+    withheld = json.loads((review / "run.json").read_text())["guidance_withheld"]
+    assert withheld.startswith("no local checkout") and f"- guidance withheld: {withheld}" in done["data"]["report"], "run.json and the report say why"
+
+
+@pytest.mark.parametrize(("changed", "why"), [
+    ({PR_PLUGIN: "  public setup(core: CoreSetup, plugins: StreamsSetupDeps) {"}, f"plugin setup: {PR_PLUGIN}"),
+    ({"x-pack/platform/plugins/shared/streams/server/lib/di.ts": "    this.container.bind(StreamsClient).toSelf();"},
+     "dependency-injection wiring: x-pack/platform/plugins/shared/streams/server/lib/di.ts"),
+    ({PR_CORE: "  version: number;\nexport interface DataStreamDefinition {"}, f"a cross-service contract: {PR_CORE}"),
+    ({"x-pack/plugins/foo/common/types.ts": "export type Foo = string;"}, "public types: x-pack/plugins/foo/common/types.ts"),
+    ({"x-pack/plugins/foo/server/a.ts": "const value = 1;", "x-pack/plugins/foo/server/a.test.ts": "it('works')", "docs/a.md": "x"}, ""),
+    ({"x-pack/plugins/foo/server/a.ts": "    this.onClick = this.onClick.bind(this);"}, ""),
+    ({"x-pack/plugins/foo/server/a.ts": "  const dataStreams = [];"}, ""),
+    ({PR_PLUGIN: "return {};", PR_CORE: "name: string;"}, "spans packages: src/core/packages/data-streams, x-pack/platform/plugins/shared/streams"),
+    ({"src/a.ts": "const a = 1;", "package.json": "{}"}, ""),
+    ({".github/workflows/ci.yml": "on: push", "src/x": "x"}, ""),
+    ({"hooks/x.py": "x = 1", "src/crew/y.py": "y = 1"}, ""),
+])
+def test_architecture_is_recommended_from_the_paths_and_the_changed_lines(tmp: Path, changed: dict, why: str) -> None:
+    """With the Kibana example setting of src/crew/TOOLS.md, #308191's three signals each select architecture alone,
+    as public types do; one package with its tests, a bound handler or a local list named for data streams does not.
+    Without a setting, only the generic signals remain."""
+    example = re.search(r"^`architecture: (.+?)`$", (ROOT / "src" / "crew" / "TOOLS.md").read_text(), re.M)
+    assert example, "src/crew/TOOLS.md ships the Kibana example"
+    (tmp / "AGENTS.md").write_text(f"architecture: {example.group(1)}\n")
+    kibana, invalid = architecture_lines(tmp, tmp)
+    assert structural(list(changed), changed, kibana) == why and not invalid
+    assert structural(list(changed), changed, {}) == (why if why.startswith(("spans packages", "public types")) else "")
+
+
+def test_a_repository_sets_its_architecture_patterns_and_an_invalid_one_falls_back(tmp: Path) -> None:
+    """A repository's `architecture:` line names its own idioms; an invalid one falls back to the home config's, which
+    the config loader accepts, and the doctor WARNs."""
+    repo, agent = tmp / "repo", tmp / "home" / ".agent"
+    repo.mkdir()
+    agent.mkdir(parents=True)
+    (agent / "config.json").write_text(json.dumps({"architecture": {"service wiring": r"\bprovide\("}}))
+    changed = {"src/a.ts": "routes.add(handler);\nprovide(Service);"}
+    (repo / "AGENTS.md").write_text("# Guide\n\narchitecture: route table=\\broutes\\.add\\(\n")
+    lines, invalid = architecture_lines(repo, tmp / "home")
+    assert (structural(list(changed), changed, lines), invalid) == ("route table: src/a.ts", "")
+    (repo / "AGENTS.md").write_text("architecture: route table=routes.add(\n")
+    lines, invalid = architecture_lines(repo, tmp / "home")
+    assert structural(list(changed), changed, lines) == "service wiring: src/a.ts" and load_config(agent)["architecture"] == {"service wiring": r"\bprovide\("}
+    warned = check_architecture(tmp / "home", repo)
+    assert [(line.level, line.area) for line in warned] == [("WARN", "review")] and warned[0].text == invalid and "config.json's applies" in invalid
+
+
+def pr_from_a_worktree(tmp: Path, env: dict, origin: str, upstream: str = "") -> tuple[dict, Path, Path]:
+    """`review-prepare` of acme/widgets#7 from a subdirectory of a worktree whose `origin` is `origin` (and `upstream`,
+    when given): the prepared data, the review directory and the worktree."""
+    repo, tree = repository(tmp), tmp / "worktree"
+    git(repo, "remote", "set-url", "origin", origin)
+    if upstream:
+        git(repo, "remote", "add", "upstream", upstream)
+    git(repo, "worktree", "add", "-q", "--detach", str(tree))
+    (tree / "deep").mkdir()
+    pr = ["--mode", "pr", "--root", str(tree / "deep"), "--pr", "7", "--repo", "acme/widgets", "--json"]
+    prepared = json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tree / "deep").stdout)["data"]
+    return prepared, Path(prepared["review_dir"]), tree
+
+
+def finish_with_an_unsettled_claim(review: Path, lenses: list[str], env: dict, cwd: Path) -> dict:
+    """Every lens answers, adversarial with one claim scored too low to act on; finish's data."""
+    low = {**finding("A caller passes one argument", 2, "correctness"), "file": f"{PR_LIB}/client.ts", "line": 3, "evidence": f"{PR_LIB}/client.ts:3@aaaaaaa"}
+    for lens in lenses:
+        found = [low] if lens == "adversarial" else []
+        (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "comment", "clause": "a caller"}, "findings": found}))
+    return json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=cwd).stdout)["data"]
+
+
+FORK, UPSTREAM = "https://github.com/me/widgets-fork.git", "https://github.com/acme/widgets.git"
+
+
+@pytest.mark.parametrize(("origin", "upstream", "gh", "why"), [
+    ("https://github.com/me/widgets.git", "", {}, "no local checkout with a remote naming acme/widgets exactly"),
+    (FORK, UPSTREAM, {"GH_HEAD_OWNER": "me"}, "the head is in the fork me/widgets"),
+    (FORK, UPSTREAM, {"GH_AUTHOR": "colleague"}, "the author colleague is not the gh user me"),
+])
+def test_a_pr_head_probe_runs_only_the_owners_own_branch(tmp: Path, origin: str, upstream: str, gh: dict, why: str) -> None:
+    """A fork's remote matched by name keeps the guidance but never the probe; a fork's PR and a colleague's PR are
+    never probed either: their unsettled claims stay unprobed and `### Reviewers` says why."""
+    head = json.loads((PR_308191 / "head.json").read_text())
+    env = {**environment(tmp, head["changed"], head["unchanged"], PR_308191 / "pr.diff"), **gh}
+    prepared, review, tree = pr_from_a_worktree(tmp, env, origin, upstream)
+    run = json.loads((review / "run.json").read_text())
+    assert ("checkout" in run, "remote" in run, "guidance_withheld" in run, run["probe_withheld"].startswith(why)) == (False, False, False, True), run
+    asked = json.dumps(dict.fromkeys(prepared["recommended"], ["Who calls createStreamsClient?", "What does initializeClient return?"]))
+    assert json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--no-map", "--json", env=env, cwd=tree).stdout)["ok"]
+    done = finish_with_an_unsettled_claim(review, prepared["recommended"], env, tree)
+    assert done["status"] == "done" and f"- not probed: {run['probe_withheld']}" in done["report"], done
+
+
+def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Path, monkeypatch) -> None:
+    """A diff shaped like #308191 (plugin setup, DI, a Core data-stream contract), reviewed from a worktree's
+    subdirectory whose `origin` is a fork: guidance comes from the checkout through `upstream`, architecture is
+    recommended, the changed function's and method's callers are searched, the unchanged caller lands in
+    `head/context/` and its excerpt in a package, the caller past the byte cap is named in every package, and the
+    owner's own PR is probed in a throwaway worktree at the PR head."""
+    head = json.loads((PR_308191 / "head.json").read_text())
+    env = environment(tmp, head["changed"], head["unchanged"], PR_308191 / "pr.diff")
+    monkeypatch.setattr(review_context, "CONTEXT_BYTES", 300)
+    prepared, review, tree = pr_from_a_worktree(tmp, env, FORK, UPSTREAM)
+    run = json.loads((review / "run.json").read_text())
+    searched = [json.loads(line) for line in (tmp / "gh.log").read_text().splitlines() if "search/code" in line]
+    assert {"q=setup", "q=createStreamsClient"} <= {item.split()[0] for call in searched for item in call if item.startswith("q=")}, searched
+    assert (Path(run["checkout"]), run["remote"], "guidance_withheld" in run) == (tree.resolve(), "upstream", False), run
+    assert str(tree.resolve() / "AGENTS.md") in json.loads((review / "agent-context.json").read_text())["files"]
+    assert prepared["recommended"] == ["adversarial", "architecture", "code-quality"] and run["recommended"]["architecture"].startswith("spans packages")
+    context, caller, past = review / "head" / "context", f"{PR_ROUTES}/ingest.ts", f"{PR_ROUTES}/bulk.ts"
+    assert (context / caller).is_file() and (context / PR_LIB / "init.ts").is_file() and not (context / past).exists(), prepared["summary"]
+    assert f"{caller} (6 lines, unchanged: calls createStreamsClient, whose signature changed)" in prepared["head_files"], prepared["head_files"]
+    asked = json.dumps(dict.fromkeys(prepared["recommended"], ["Who calls createStreamsClient?", "What does initializeClient return?"]))
+    excerpt = json.dumps({"path": caller, "start": 4, "end": 4, "reason": "a caller passes one argument"})
+    sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--excerpts", excerpt, "--no-map", "--json", env=env, cwd=tree)
+    assert json.loads(sent.stdout)["ok"], sent.stdout
+    package = (review / "architecture.in.md").read_text()
+    assert f"`{caller}:4@aaaaaaa`" in package and "4: " + "  const client = createStreamsClient(esClient);" in package, package
+    assert f"skipped at the 300-byte cap: `{past}`" in package
+    probe = finish_with_an_unsettled_claim(review, prepared["recommended"], env, tree)
+    assert probe["status"] == "probe" and "fetch upstream pull/7/head" in probe["prompt"], probe
+    assert f"--detach <a new temporary directory> {'a' * 40}" in probe["prompt"], "the probe runs in a throwaway worktree at the PR head"
+
+
+def test_context_fetching_notes_every_limit_and_failure_and_never_aborts(tmp: Path, monkeypatch) -> None:
+    """A search at its hit limit, callers past the per-signature limit, and a GraphQL batch that times out each leave a
+    note in `context.json`; prepare goes on."""
+    name, callers = "createStreamsClient", [f"routes/c{index}.ts" for index in range(review_context.SEARCH_HITS)]
+    hunks = [{"file": "lib/client.ts", "lines": [{"t": "-", "s": f"export function {name}(a) {{"}, {"t": "+", "s": f"export function {name}(a, b) {{"}]}]
+
+    def ask(_repo: str, _sha: str, paths: list[str]) -> dict:
+        if paths[0] != callers[0]:
+            raise subprocess.TimeoutExpired("gh", 120)
+        blob = {"byteSize": 9, "isBinary": False, "isTruncated": False, "text": f"{name}()"}
+        return {f"f{index}": None if path == moved else blob for index, path in enumerate(paths)}
+
+    moved = callers[1]  # on the default branch, where code search looks, but not at the head
+    monkeypatch.setattr(review_context, "search", lambda _repo, _name: callers)
+    monkeypatch.setattr(review_context, "ask", ask)
+    monkeypatch.setattr(review_context, "BATCH", 10)
+    record = review_context.fetch_context("acme/widgets", "acme/widgets", "a" * 40, hunks, ["lib/client.ts"], tmp)
+    kept = [path for path in callers if path != moved][:review_context.CALLERS]
+    assert sorted(record["files"]) == kept and record["notes"] == [
+        f"code search for {name} kept its first {review_context.SEARCH_HITS} hits: other files may use it",
+        "10 unchanged files not fetched: Command 'gh' timed out after 120 seconds",
+        f"callers of {name} past the first {review_context.CALLERS} not fetched: {', '.join(callers[review_context.CALLERS + 1:10])}",
+        f"callers of {name} code search found but not fetched at the head: {moved} (absent)",
+    ] == json.loads((tmp / "context.json").read_text())["notes"], record
+
+
+@pytest.mark.parametrize(("path", "module", "paths"), [
+    ("pkg/mod.py", ".util", ["pkg/util.py", "pkg/util/__init__.py"]),
+    ("pkg/sub/mod.py", "..util", ["pkg/util.py", "pkg/util/__init__.py"]),
+])
+def test_a_python_relative_import_resolves_from_its_own_package(path: str, module: str, paths: list[str]) -> None:
+    assert review_context.resolved(path, module) == paths
+
+
+def test_a_call_taking_a_callback_is_not_a_changed_signature() -> None:
+    lines = [{"t": "-", "s": "  setTimeout(function () {"}, {"t": "+", "s": "  setTimeout(async function () {"},
+             {"t": "-", "s": "  setup(core) {"}, {"t": "+", "s": "  setup(core, plugins: () => void): void {"}]
+    assert review_context.changed_signatures([{"file": "a.ts", "lines": lines}]) == ["setup"]
 
 
 def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, monkeypatch) -> None:

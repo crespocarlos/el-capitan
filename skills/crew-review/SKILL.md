@@ -40,7 +40,8 @@ Produce one consolidated response, no narration.
 `mode` is the base mode lowercased without `auto` or `auto-loop` (`PR` → `pr`). For spec review, take
 `task_dir` from `crew_task_context` (`state: none` outside a task). Then set the run up in one call:
 `crew_review_prepare(mode, root, task_dir, base, pr, repo, paths, query, contract, compat, spec,
-idea)`, passing only what applies. `root` (always) is the reviewed checkout; `base` the parent branch of a
+idea)`, passing only what applies. `root` (always) is the reviewed checkout, in PR mode, the session's own checkout of the PR's repository
+([PR review mode](references/pr-mode.md) says when its guidance and the probe apply); `base` the parent branch of a
 stacked branch; `pr` and `repo` (`owner/repo`) a PR; `spec` the spec's path (default: the task's
 SPEC.md); `idea` the idea text (the supplied idea or the current topic); `paths` the related files;
 `contract` when a spec or PR contract supplies acceptance criteria; `compat` when the change alters
@@ -49,7 +50,7 @@ behavior of an existing consumer. PR mode ignores `task_dir` and never falls bac
 It writes the review directory and its inputs and returns `review_dir`, what the questions are
 written from (`paths`, `hunks` with id, file, header and changed text, `memory`, `recommended`, `spine`;
 in spec and idea mode `source`, the spec's headings or the idea), a
-`summary` line for `### Reviewers`, and the `next` call ([packaging](references/packaging.md)). Error `nothing_to_review`: say there is
+`summary` line, and the `next` call ([packaging](references/packaging.md)). Error `nothing_to_review`: say there is
 nothing to review and stop. Any other error: report its step and message and stop; never assemble
 packages by hand.
 
@@ -63,7 +64,8 @@ for dispatch.
 
 The lenses you dispatch are the keys of the dispatch `questions`. Include every lens in
 `recommended`: Code Quality and Adversarial for code modes (dispatch refuses without them),
-Prompt Quality and Architecture from path patterns, Product Flow under `--contract` or for spec and
+Prompt Quality from path patterns, Architecture from path patterns or a structural change (more
+than one package, public types, a repository pattern), Product Flow under `--contract` or for spec and
 idea reviews. Add a lens when the change touches prompt or eval files (Prompt Quality), routing,
 installation or cross-harness behavior (Architecture), or a user-visible flow (Product Flow).
 Explorer is never a key: dispatch it yourself, only when a lens cannot ground a claim from its
@@ -76,7 +78,7 @@ rules](references/stage-rules.md)).
 Write each lens's questions from prepare's result (the hunks' text is the change) and the spec's
 risks: no shell command or file read for them. Follow [context tiers](references/context-tiers.md)
 and [packaging](references/packaging.md) for the layer map and "Questions for each lens". In PR mode
-read only `head/files/` and choose the `excerpts` ([PR review mode](references/pr-mode.md)).
+read only `head/files/` and `head/context/` and choose the `excerpts` ([PR review mode](references/pr-mode.md)).
 
 ## Step 6: dispatch, then finish
 
@@ -92,15 +94,13 @@ each step.
    names the lenses without one, and either returns `status: probe` with a `prompt` for
    `reviewer-probe` and its `next` call (a probe that cannot run here: the `crew-probing` skill,
    "Saving the reply") or persists the review and
-   returns its `report`, `completed` (the lens steps done) and `coverage` (per lens; step 3 reports
-   `cut`, `deferred`, `refuted` and `refused`, and `src/crew/TOOLS.md` → Findings has their sum). A
+   returns its `report` and `completed` (the lens steps done). The `report` is the complete reply: its
+   `### Reviewers` section already names the lenses run, unanswered and skipped (each with its reason),
+   withheld guidance, every finding not emitted, and a verdict the assessments contradict. A
    review that never reaches finish has no verdict and no report: it is not done, even with one reviewer.
-3. Reply with that `report` verbatim, never a rewrite from your own notes. In PR mode also report the
-   `comments` path and say that nothing was posted. End with a `### Reviewers` section naming any lens
-   in `unanswered`, and each lens whose `cut`, `deferred`, `refuted` or `refused` count is above 0, with
-   each such count under its own name (never merge one count into another), so a finding not
-   emitted is never silent; an answered lens with all four at 0 is not named for coverage. Where the assessment tally and the
-   verdict disagree, say so there for the reader who acts on it.
+3. Reply with that `report` verbatim: no rewrite, no shortened finding, no section of your own. After
+   it come only the e2e line of [stage rules](references/stage-rules.md) and, in PR mode, the
+   `comments` line: its path, saying that nothing was posted.
    Then [auto-apply](references/auto-apply.md) in an auto mode.
 
 **Routing and stops.** A user message during a persona run: the routing line in `crew-dispatch`. An

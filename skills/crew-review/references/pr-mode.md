@@ -5,14 +5,18 @@ other modes never need it. `REVIEW_ROOT` is the review directory.
 
 ## Read only the PR head
 
-In PR mode read only `head/files/`, which `crew_review_prepare` lists in `head_files` with each file's
-line count, using the Read tool. Code outside that set is unknown: name it as a gap in a question or
+In PR mode read only `head/files/` and `head/context/`, which `crew_review_prepare` lists in
+`head_files` with each file's line count, using the Read tool. Code outside that set is unknown: name it as a gap in a question or
 an excerpt `reason`. Never read or search the local checkout or another branch, and never check the
 PR out (`gh pr checkout` is denied). The one local input is repository guidance, below.
 
 - Prepare writes every changed file at the head SHA under `$REVIEW_ROOT/head/files/<path>`;
   `head/index.json` records the SHA and each path's status (`ok`, `absent`, `binary`, `oversized`,
   `truncated`). Every `path:line@headSHA7` label uses that SHA.
+- It also writes, at that SHA under `head/context/<path>`, the unchanged files the hunks reference:
+  definers of an imported symbol the changed lines use, and a capped sample of a changed
+  signature's callers from the default branch's code search. `head/context.json` and every package's
+  `## Unchanged files at the PR head` name each file and why, each limit hit, each failed fetch.
 - `crew-pr-resolver` writes the same layout with `crew_pr_read` `head` when it needs the PR's files at
   the head rather than its worktree.
 
@@ -30,9 +34,11 @@ changes a guidance file, treat the collected text as approximate and cite a head
 conclusion that depends on the rule being added. A persona reads guidance from its package, never
 the working tree, so the evidence trail in `<persona>.in.md` stays complete.
 
-`prepare` reads it from the checkout it runs in (or `--root`) only when that checkout's repository
-name equals the PR's; the owner is not compared, deliberately, so a fork's checkout counts. Otherwise
-it writes `{"files": {}}` and says so; that gap goes in `### Reviewers`.
+`prepare` reads it from the checkout `root` names (any subdirectory or worktree) only when a remote
+is the PR's repository, by `owner/name` or name (a fork); otherwise `### Reviewers` says why. The
+probe runs in a throwaway worktree at the PR head, and only for the `gh` user's own branch of the
+PR's repository (never a fork) with a remote naming it exactly; otherwise `### Reviewers` says why
+when a claim needed it.
 
 Before a PR validator dispatch, add `## PR validation` with the repository, head SHA, exact claim, and
 supplied `path:line@headSHA7` excerpts.
@@ -56,13 +62,12 @@ PR mode has no local-read fallback.
 
 ## The PR-head excerpt pass
 
-`mode_kind: "pr"` refuses `consumers` and `prompt_files`, and it is right to: both come from the local
-git index, which PR mode forbids. But something has to replace them, or a PR persona receives a diff
-with three context lines and no way to ground a claim about a function's scope, a consumer, or an
-absence.
+`mode_kind: "pr"` refuses `consumers` and `prompt_files`, as both come from the local git index;
+excerpts replace them, else a persona gets three context lines and cannot ground a claim about a
+function's scope, a consumer, or an absence.
 
 Pass the spans as `crew_review_dispatch`'s `excerpts`, each `{path, start, end, reason}` with `path`
-from `head_files`. Dispatch checks each span against `head/files/` and renders it, labelled
+from `head_files`. Dispatch checks each span against those files and renders it, labelled
 `path:line@headSHA7`, into every package under `## PR-head excerpts`. Choose the material the
 refused extras would have supplied, scoped to the files the diff touches: Tier 1's surrounding lines
 and signatures, Tier 2's enclosing function, Tier 3's consumers, and any file a claim turns on, per

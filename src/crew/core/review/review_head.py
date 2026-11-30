@@ -1,9 +1,9 @@
-"""Every changed file of a PR at its head SHA, in one GraphQL call per `BATCH` paths, under `head/`.
+"""Every changed file of a PR at its head SHA under `head/`, and the local checkout that may probe that head.
 
-`fetch_head` asks `repository.object(expression: "<sha>:<path>")` for all paths at once and writes each text
-blob to `head/files/<path>`; `head/index.json` records each path's status: `ok`, `absent` (deleted at the head),
-`binary`, `oversized` (over `MAX_FILE_BYTES`) or `truncated`, the last two with the single `gh api` read that
-fetches one file by hand. GraphQL, not the head tarball: it is bounded to the changed paths.
+`fetch_head` asks `repository.object(expression: "<sha>:<path>")` for `BATCH` paths per GraphQL call (bounded to the
+changed paths, unlike the tarball) and writes each text blob to `head/files/<path>`; `head/index.json` records each
+status: `ok`, `absent`, `binary`, `oversized` or `truncated`, the last two with the one-file `gh api` read. `pr_remote`
+finds the checkout's remote of the PR's repository; `probe_target` allows a probe only of the owner's own branch.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 from pathlib import Path, PurePosixPath
 
+from crew.lib.cli import ToolError, checkout_root
+from crew.lib.git import GitError, remote_urls, slug_from_url
 from crew.lib.github import gh
 
 BATCH = 100
@@ -114,9 +116,9 @@ def changed_paths(repo: str, pr: int) -> list[str]:
 
 
 def pr_head(repo: str, pr: int) -> dict:
-    """`{"sha", "head_repo"}` from one `gh pr view`: the immutable head and the repository holding it (a fork's
-    own). RuntimeError with gh's message when the read fails."""
-    result = gh("pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,headRepository,headRepositoryOwner", cwd=None)
+    """`{"sha", "head_repo", "author"}` from one `gh pr view`: the immutable head, the repository holding it (a fork's
+    own) and the author's login. RuntimeError with gh's message when the read fails."""
+    result = gh("pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,headRepository,headRepositoryOwner,author", cwd=None)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
     try:
@@ -128,7 +130,55 @@ def pr_head(repo: str, pr: int) -> dict:
         raise RuntimeError(f"PR {pr} of {repo} has no headRefOid")
     owner = (record.get("headRepositoryOwner") or {}).get("login")
     name = (record.get("headRepository") or {}).get("name")
-    return {"sha": sha, "head_repo": f"{owner}/{name}" if owner and name else repo}
+    author = str((record.get("author") or {}).get("login") or "")
+    return {"sha": sha, "head_repo": f"{owner}/{name}" if owner and name else repo, "author": author}
+
+
+def pr_checkout(root: str) -> Path | None:
+    """PR mode: the top level of the checkout `root` names, or None when it is not a checkout."""
+    try:
+        return checkout_root(root)
+    except ToolError:
+        return None
+
+
+def pr_remote(root: Path, repo: str) -> tuple[str, bool]:
+    """The remote of `root` that is the PR's repository, and whether it names `owner/name` exactly (else it shares only
+    the name: a fork); ("", False) for none."""
+    try:
+        slugs = {name: (slug_from_url(url) or "").lower() for name, url in remote_urls(root).items()}
+    except GitError:
+        return "", False
+    wanted = repo.lower()
+    exact = [name for name, slug in slugs.items() if slug == wanted]
+    named = [name for name, slug in slugs.items() if slug.split("/")[-1] == wanted.split("/")[-1]]
+    return (exact[0], True) if exact else (named[0], False) if named else ("", False)
+
+
+def gh_user() -> str:
+    """The authenticated `gh` user's login; RuntimeError with gh's message when the read fails."""
+    result = gh("api", "user", "--jq", ".login", cwd=None)
+    if result.returncode or not result.stdout.strip():
+        raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
+    return result.stdout.strip()
+
+
+def probe_target(repo: str, found: dict, checkout: str, remote: str) -> dict[str, str]:
+    """Where finish may probe the PR's unsettled claims: `checkout` and `remote` (naming `repo` exactly) only for a
+    branch of `repo` itself, never a fork's, by the `gh` user; else `probe_withheld`, why the claims stay unprobed."""
+    if not checkout or not remote:
+        why = f"no local checkout with a remote naming {repo} exactly"
+    elif found["head_repo"].lower() != repo.lower():
+        why = f"the head is in the fork {found['head_repo']}"
+    else:
+        try:
+            user = gh_user()
+            why = "" if user.lower() == found["author"].lower() else f"the author {found['author'] or 'unknown'} is not the gh user {user}"
+        except RuntimeError as error:
+            why = f"the gh user is unknown ({error})"
+    if why:
+        return {"probe_withheld": f"{why}: the PR-head probe runs only the owner's own branch"}
+    return {"checkout": checkout, "remote": remote}
 
 
 def summary(index: dict) -> str:

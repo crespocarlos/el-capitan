@@ -20,7 +20,8 @@ from crew.core.replies import write_expect
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_layers import check_coverage
 from crew.core.review.review_render import Saver, saved_persona, store_reply
-from crew.core.review.review_report import Persist, Persisted, persist_review
+from crew.core.review.review_report import Persist, Persisted, disagreement, persist_review
+from crew.core.review.review_vocabulary import Verdict
 
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_findings.py"
 
@@ -1045,7 +1046,8 @@ def test_consolidate_groups_overlap_only_and_never_rewrites_a_label(tmp: Path) -
 
 def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
     """`report.md` carries each finding's body (its comment's first paragraph) and a blocking finding's excerpt, so
-    it is the reply verbatim; persist accepts it with no `### Reviewers` line for a hook-saved reply."""
+    it is the reply verbatim; persist accepts it with no `### Reviewers` line for a hook-saved reply, only the one saying
+    that the BLOCK verdict and the approving lens disagree."""
     body = "Could `row` be null here? The caller passes `None` on an empty page.\n\nSecond paragraph stays out."
     rows = [candidate("Missing null guard", 3, "blocking", "adversarial", comment=body,
                       excerpt="const value = row.data;"),
@@ -1066,7 +1068,20 @@ def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
     save_out(out_dir, "adversarial", RAW_REPLY)
     persist(out_dir, review_dir / "report.md", consolidation, mode="changes", personas=["adversarial"], files=["a.ts"])
     review = (out_dir / "REVIEW.md").read_text()
-    assert "Verdict: BLOCK" in review and "### Reviewers" not in review, review
+    reviewers = [line for line in review.split("### Reviewers", 1)[1].split("###", 1)[0].splitlines() if line.strip()]
+    assert "Verdict: BLOCK" in review and reviewers == [
+        "- the verdict BLOCK and the lenses' assessments disagree: weigh both (Assessment of the change, below)"], review
+
+
+@pytest.mark.parametrize(("verdict", "word", "disagrees"), [
+    ("WARN", "request-changes", True), ("PASS", "request-changes", True), ("BLOCK", "approve", True),
+    ("WARN", "approve", False), ("BLOCK", "request-changes", False), ("BLOCK", "comment", False), ("BLOCK", "", False),
+])
+def test_a_verdict_the_assessments_contradict_gets_the_disagreement_line(verdict: str, word: str, disagrees: bool) -> None:
+    """A lens asking for changes behind a PASS or WARN verdict, or an approval and no request behind a BLOCK, is said;
+    `word` "" is a review with no assessment."""
+    assessed = {"adversarial": (word, "why")} if word else {}
+    assert bool(disagreement({"assessed": assessed}, Verdict(verdict))) is disagrees
 
 
 def test_two_groups_with_one_title_keep_their_own_originals(tmp: Path) -> None:
