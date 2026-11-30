@@ -985,13 +985,15 @@ def test_a_hovered_child_row_keeps_the_column_widths(home: Path) -> None:
     assert hovered == before and "arguments  fix/b" in before[4], before
 
 
-def test_a_live_tick_draws_the_main_screen_under_a_dialog(home: Path) -> None:
+def test_a_live_tick_draws_the_main_screen_under_a_dialog(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A tick's result while a dialog is on top updates the dashboard beneath it."""
+    from crew.tui import tui_app
     from crew.tui.tui_app import CrewApp
     from crew.tui.tui_widgets import Lines
 
     tasks = home / ".agent" / "tasks"
     key = str(tasks / "T1")
+    monkeypatch.setattr(tui_app, "LIVE_TICK", 3600)  # no real tick lands during the test; only the explicit show_live writes LIVE
     app = CrewApp(tasks, Filters(repo="all"), interval=600, gh=github(SEEDED, []), clock=lambda: NOW)
 
     async def drive() -> tuple[bool, str]:

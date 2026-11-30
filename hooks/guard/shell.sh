@@ -239,10 +239,53 @@ rule_task_files() {
   case "$verdict" in "deny "*) deny "${verdict#deny }" ;; esac
 }
 
+# The commits the loaded `git push` publishes, as gitleaks `--log-opts`, in REVS: every local branch and tag for
+# `--all`, `--branches`, `--tags`, `--mirror`, the matching refspec `:`, a glob refspec, and a push naming no refspec in
+# a repo whose config pushes more than the current branch (`push.default=matching`, a `remote.<name>.push`); else the
+# local side of each refspec after the remote (`tag <name>` is that tag; `:dst` and `--delete` publish nothing), or the
+# current branch when none is named; minus what any remote has. A local side that names no commit denies.
+push_revs() {
+  local word only=0 skip=0 remote=0 tag=0 named=0 src sha wide="--branches --tags --not --remotes"
+  REVS=""
+  for word in ${GIT_ARGS[@]+"${GIT_ARGS[@]}"}; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case "$only$word" in
+      0--) only=1; continue ;;
+      0--all | 0--branches | 0--tags | 0--mirror) REVS=$wide; return 0 ;;
+      0-d | 0--delete) REVS=""; return 0 ;;
+      0-o | 0--push-option | 0--repo | 0--receive-pack | 0--exec) skip=1; continue ;;
+      0-*) continue ;;
+    esac
+    if [ "$remote" = 0 ]; then remote=1; continue; fi
+    if [ "$tag" = 0 ] && [ "$word" = tag ]; then tag=1; continue; fi
+    src=${word#+}
+    case "$src" in : | *'*'*) REVS=$wide; return 0 ;; esac  # the matching refspec and a glob publish many branches
+    if [ "$tag" = 1 ]; then src=refs/tags/$word tag=0; else src=${src%%:*}; fi
+    named=1
+    [ -n "$src" ] || continue
+    sha=$(git -C "$REPO" rev-parse --verify -q "$src^{commit}") \
+      || deny "Push blocked: '$word' names no local branch, tag or commit in $REPO, so the secret scan cannot tell what this push publishes. Push a local ref by name."
+    REVS=${REVS:+$REVS }$sha  # gitleaks splits on each space: an empty word makes its git fail, and it exits 0
+  done
+  if [ "$named" = 0 ]; then
+    case "$(git -C "$REPO" config --get push.default 2>/dev/null)" in matching) REVS=$wide; return 0 ;; esac
+    if git -C "$REPO" config --get-regexp '^remote\..*\.push$' >/dev/null 2>&1; then REVS=$wide; return 0; fi
+    REVS=HEAD
+  fi
+  [ -z "$REVS" ] || REVS+=" --not --remotes"
+}
+
+# `hook_git_added ARGS...` failed: deny the commit with the git command and git's message, read by running it again.
+deny_unread() {
+  local said
+  said=$(hook_git_added "$@" 2>&1 >/dev/null) || :
+  deny "Commit blocked: the secret scan could not read what this command commits, so it was not checked: ${said%%$'\n'*}. Stage only paths inside this repository, then commit."
+}
+
 # A secret in what `git commit` records (the index, the working tree with `-a`, what a `git add` in the same command
-# stages), or in the commits `git push` and `gh pr create` publish (every branch's and tag's commits on no remote),
-# scanned by gitleaks.
-# Without gitleaks, or when a scan cannot run, only those commands are denied.
+# stages, resolved in that segment's directory), or in the commits `git push` and `gh pr create` publish
+# (`push_revs`; the current branch for `gh pr create`), scanned by gitleaks.
+# Without gitleaks, or when a scan cannot run, only those commands are denied; a failed git read names git's message.
 rule_credentials() {
   local i=0 k commits="" adds="" pushes="" added="" staged gitleaks rc
   while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
@@ -259,11 +302,12 @@ rule_credentials() {
   # git cannot read is not scanned (one stderr line): the push scan still runs before anything is published.
   for k in $pushes; do
     hook_seg "$k"
-    if hook_git; then hook_repo "$GIT_TREE"; else hook_repo "$SEG_DIR"; fi
-    [ -n "$REPO" ] || continue
+    REVS="HEAD --not --remotes"
+    if hook_git; then hook_repo "$GIT_TREE"; [ -z "$REPO" ] || push_revs; else hook_repo "$SEG_DIR"; fi
+    [ -n "$REPO" ] && [ -n "$REVS" ] || continue
     rc=0
-    "$gitleaks" git --no-banner --exit-code 3 -l error --log-opts="--branches --tags --not --remotes" "$REPO" >/dev/null 2>&1 || rc=$?
-    [ "$rc" != 3 ] || deny 'Push blocked: a commit not yet on any remote contains a credential-like token or private key (gitleaks). Remove it from history; rotate it if it was real.'
+    "$gitleaks" git --no-banner --exit-code 3 -l error --log-opts="$REVS" "$REPO" >/dev/null 2>&1 || rc=$?
+    [ "$rc" != 3 ] || deny 'Push blocked: a commit this push publishes, not yet on any remote, contains a credential-like token or private key (gitleaks). Remove it from history; rotate it if it was real.'
     [ "$rc" = 0 ] || return 1
   done
   [ -n "$commits" ] || return 0
@@ -272,13 +316,16 @@ rule_credentials() {
     hook_git
     hook_repo "$GIT_TREE"
     [ -n "$REPO" ] || continue
-    if [ "$GIT_SUB" = add ]; then added+=$'\n'$(hook_git_added "$REPO" yes ${GIT_ARGS[@]+"${GIT_ARGS[@]}"}); continue; fi
+    if [ "$GIT_SUB" = add ]; then
+      added+=$'\n'$(hook_git_added "$REPO" yes ${GIT_ARGS[@]+"${GIT_ARGS[@]}"}) || deny_unread "$REPO" yes ${GIT_ARGS[@]+"${GIT_ARGS[@]}"}
+      continue
+    fi
     if ! staged=$(git -C "$REPO" diff --cached -U0 2>/dev/null); then
       printf 'shell: credentials: cannot read the git index in %s; this commit is not scanned\n' "$REPO" >&3
       continue
     fi
     added+=$'\n'$(hook_plus_lines <<<"$staged")
-    if hook_git_arg '^(--all|-[A-Za-z]*a[A-Za-z]*)$'; then added+=$'\n'$(hook_git_added "$REPO" no); fi
+    if hook_git_arg '^(--all|-[A-Za-z]*a[A-Za-z]*)$'; then added+=$'\n'$(hook_git_added "$REPO" no) || deny_unread "$REPO" no; fi
   done
   rc=0
   printf '%s\n' "$added" | "$gitleaks" stdin --no-banner --exit-code 3 -l error >/dev/null 2>&1 || rc=$?
