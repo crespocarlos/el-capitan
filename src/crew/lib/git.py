@@ -27,7 +27,7 @@ class GitError(RuntimeError):
     """git could not answer; the payload is git's own stderr or its exit status."""
 
 
-class GitTimeout(GitError, ToolError, subprocess.TimeoutExpired):
+class GitTimeout(ToolError, GitError, subprocess.TimeoutExpired):  # ToolError first: its __init__ must precede RuntimeError's
     """A git command past its timeout: a `git` ToolError naming it, still the GitError and SubprocessError callers catch; only `str()`."""
 
 

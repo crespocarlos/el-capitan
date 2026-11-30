@@ -25,6 +25,11 @@ def gh(*arguments: str, cwd: Path | None, timeout: float = NETWORK_TIMEOUT) -> s
     return subprocess.run(["gh", *arguments], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), timeout=timeout, cwd=cwd)
 
 
+def pr_url(repo: str, number: int | str) -> str:
+    """The web URL of PR `number` of `repo` (OWNER/REPO)."""
+    return f"https://github.com/{repo}/pull/{number}"
+
+
 # Remote questions: a remote's default branch, its tip, a fetch, and how far behind HEAD is. Each tries
 # `gh` first (it carries the authentication) and falls back to git; when both fail the error names both,
 # because a blocked api.github.com and an absent SSH key look the same from here.

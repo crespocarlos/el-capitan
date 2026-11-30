@@ -8,6 +8,7 @@ completes a step (the TUI's Runs tab); lines of one run share an `id`, and a lat
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -163,21 +164,26 @@ def owner(path: Path, record: dict) -> Path:
     return named.resolve() if named.is_absolute() else (path.parent / named).resolve()
 
 
-def decided(review_dir: Path) -> dict[str, str]:
-    """Fingerprint → outcome for one review directory, the last record winning.
+def decisions(review_dir: Path) -> dict[str, dict]:
+    """Fingerprint → its record for one review directory, the last record winning.
 
     Last wins because append-only position encodes sequence and an outcome can change: a `deferred`
     fix applied in a later pass is `fixed`, and the earlier line is history rather than truth. The
     task-level journal holds every review of the task, so a record counts only for the review it names.
     """
     target = review_dir.resolve()
-    found: dict[str, str] = {}
+    found: dict[str, dict] = {}
     for path in journals(review_dir):
         for record in read_journal(path):
             value = str(record.get("outcome") or "").strip().lower()
             if value and owner(path, record) == target:
-                found[record["fingerprint"]] = value
+                found[record["fingerprint"]] = {**record, "outcome": value}
     return found
+
+
+def decided(review_dir: Path) -> dict[str, str]:
+    """Fingerprint → outcome for one review directory."""
+    return {fingerprint: record["outcome"] for fingerprint, record in decisions(review_dir).items()}
 
 
 def summary(review_dir: Path) -> dict:
@@ -282,7 +288,8 @@ def append_outcome(args: Outcome) -> dict:
 class Run:
     """One run of the ledger, its lines merged; times in POSIX seconds, `outcome` and `report` empty until it ends;
     `steps` its step ids and `completed` those done, in the order they were. A review's `id` is its directory, a
-    resolve's the `resolve owner/repo#N@<stamp>-<hex>` a threads read returns."""
+    resolve's the `resolve owner/repo#N@<stamp>-<hex>` a threads read returns, a close's its `closes.jsonl` id, with
+    the threads it replied to (`completed`) and its summary comment (`report`)."""
 
     id: str
     started: float
@@ -303,14 +310,12 @@ def ledger() -> Path:
 
 def append_run(run_id: str, event: str, **values: str | list[str]) -> None:
     """Append one line (`event` is `start`, `steps` or `end`); a write that fails never fails the run it records.
-    `task_gc` prunes lines by their `at` stamp after `sessions_days`."""
+    `task_gc` prunes lines by their `at` stamp after `sessions_days`: telemetry, never a record a command depends on."""
     line, path = json.dumps({"at": utc_stamp(), "id": run_id, "event": event, **values}, separators=(",", ":")), ledger()
-    try:
+    with contextlib.suppress(OSError):
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as handle:
             handle.write(line + "\n")
-    except OSError:
-        pass
 
 
 def read_runs(path: Path | None = None) -> list[Run]:
@@ -330,6 +335,12 @@ def read_runs(path: Path | None = None) -> list[Run]:
             done = run["completed"] + [step for step in ids(record.pop("completed", [])) if step not in run["completed"]]
             run.update(record, completed=done)
     return [run_of(record) for record in merged.values()]
+
+
+def ledger_target(top: Path | None, repo: str = "", pr: int = 0) -> str:
+    """The target key of a review (its ledger line and `run.json`) or a close: a self review's resolved checkout path;
+    a PR's `repo#pr`, case-folded."""
+    return str(top.resolve()) if top is not None else f"{repo}#{pr}".casefold()
 
 
 def ids(value: object) -> list[str]:

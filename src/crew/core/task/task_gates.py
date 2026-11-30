@@ -18,6 +18,7 @@ from typing import NoReturn
 from crew.core.task.spec_meta import tests_problem
 from crew.core.task.task_lock import worker_tree
 from crew.core.task.task_progress import GITHUB_PR_URL, append_pr
+from crew.core.task.task_prs import pr_state
 from crew.core.task.task_state import (
     PREDICATES,
     TaskState,
@@ -220,9 +221,37 @@ def started(r: TaskState, root: Path) -> bool:
     return head(r) == TaskStatus.IMPLEMENTING and bool(recorded) and recorded not in defaults
 
 
+def shipped(r: TaskState) -> bool:
+    """A DONE task with a PR: new task lines on that PR (the owner's PR review loop) reopen it to IMPLEMENTING."""
+    return head(r) == TaskStatus.DONE and bool(r.prs)
+
+
+def closed_pr(r: TaskState) -> str:
+    """Why a `shipped` task takes no follow-up lines: its last PR is not OPEN (`pr_state`); "" when it is."""
+    state = pr_state(r.prs[-1])
+    return "" if state == "OPEN" else f"{name(r)}'s PR {r.prs[-1]} is {state}, not OPEN: only an open PR takes follow-up lines"
+
+
+def reopen(r: TaskState, branch: str, root: Path) -> str:
+    """A `shipped` task back to IMPLEMENTING, its PR kept; refused for another task's live worker in `root`, another
+    branch than the recorded one, or a `closed_pr`. `review_close` closes it again."""
+    worker_tree(root, r.task.name)
+    recorded, pr = r.meta.get("branch") or "", r.prs[-1]
+    if branch and branch != recorded:
+        refuse(f"{name(r)} shipped {pr} from {recorded or 'no recorded branch'}, not {branch}; nothing written")
+    closed = closed_pr(r)
+    if closed:
+        refuse(f"{closed}; nothing written")
+    follow_up = f"follow-up on {pr}"
+    return written(set_status(r, TaskStatus.IMPLEMENTING, f"DONE → IMPLEMENTING ({follow_up})"), r, TaskStatus.IMPLEMENTING, f"reopened: {follow_up}")
+
+
 def mark_implementing(task_dir: str | Path, branch: str, root: Path) -> str:
-    """APPROVED to IMPLEMENTING, recording the branch and its checkout `root`; another task's live worker in `root` refuses."""
+    """APPROVED to IMPLEMENTING, recording the branch and its checkout `root`; another task's live worker in `root` refuses.
+    A `shipped` task `reopen`s."""
     r = load_task(task_dir)
+    if shipped(r):
+        return reopen(r, branch, root)
     if head(r) not in (TaskStatus.APPROVED, TaskStatus.IMPLEMENTING):
         refuse(f"{name(r)} is {head(r) or 'unset'}, not APPROVED; nothing written")
     if head(r) == TaskStatus.APPROVED and unresolved(r.text):

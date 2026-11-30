@@ -71,12 +71,13 @@ def record_task_review(task_dir: str | Path | None, review_dir_path: Path, mode:
     (task / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
 
-def claim(path: Path, mode: str, repo: str | None, task_dir: str | None) -> None:
-    """Write the run's `run.json`: its mode, repository, task and creation time."""
+def claim(path: Path, mode: str, repo: str | None, task_dir: str | None, target: str = "") -> None:
+    """Write the run's `run.json`: its mode, repository, task, creation time and `target` (`ledger_target`'s key)."""
     record = {
         "mode": mode,
         "repo": repo or None,
         "task_dir": task_dir or None,
+        "target": target or None,
         "created": datetime.now().isoformat(timespec="seconds"),
         "tool": "crew-review-findings.py review-dir",
     }
@@ -98,6 +99,25 @@ def read_run(path: Path) -> dict:
     except (OSError, ValueError):
         return {}
     return record if isinstance(record, dict) else {}
+
+
+def repo_reviews(repo: str) -> Path:
+    """`REVIEWS/<name>` of OWNER/REPO: its PR reviews, their `outcomes.jsonl`, and the closes' records."""
+    return Path.home() / REVIEWS / repo.split("/")[-1]
+
+
+def claimed(target: str, mode: str) -> list[Path]:
+    """The review directories whose `run.json` records `target` and `mode`, under REVIEWS or in a task of
+    `~/.agent/tasks`, oldest first by name (the creation stamp); an unreadable `run.json` is not one."""
+    home, found = Path.home(), set()
+    for path in [*(home / REVIEWS).glob("*/*/run.json"), *(home / ".agent" / "tasks").glob("*/review/*/run.json")]:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and (record.get("target"), record.get("mode")) == (target, mode):
+            found.add(path.parent.resolve())
+    return sorted(found, key=lambda directory: directory.name)
 
 
 def blob_id(path: Path) -> str | None:
