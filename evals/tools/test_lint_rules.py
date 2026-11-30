@@ -78,6 +78,8 @@ SEEDED = (
     ("sibling-run", "no-sibling-subprocess", "core/task/task_seeded_sibling.py", "import subprocess\n\nsubprocess.run(['python3', 'crew-ls.py'])\n"),
     ("sibling-path", "no-sibling-subprocess", "core/review/review_seeded_sibling.py",
      "import subprocess\nfrom pathlib import Path\n\nTOOL = Path(__file__).with_name('crew-pr-actions.py')\nsubprocess.run([TOOL, 'pr'])\n"),
+    ("constant-after-a-def", "constants-at-top", "core/task/task_seeded_late.py", "def first() -> int:\n    return LIMIT\n\n\nLIMIT = 3\n"),
+    ("constant-after-a-class", "constants-at-top", "core/task/task_seeded_late_class.py", "class Row:\n    pass\n\n\nLIMIT = 3\n"),
 )
 # (case, rule, file under src/crew, text appended to it): seeded beside SEEDED, and the rule must stay quiet there.
 SEEDED_CLEAN = (
@@ -89,6 +91,10 @@ SEEDED_CLEAN = (
     ("the-renderer-itself", "one-renderer", "lib/markdown.py", "\n\ndef seeded(body: str) -> str:\n    return '\\n'.join(['## Tasks', body, '---'])\n"),
     ("a-short-entry-point", "small-module", "scripts/crew_seeded_short.py", "def main() -> int:\n    return 0\n"),
     ("a-module-at-the-floor", "small-module", "core/task/task_seeded_floor.py", "X = 1\n" * 100),
+    ("a-constant-built-from-a-late-import", "constants-at-top", "core/task/task_seeded_late_import.py",
+     "def first() -> int:\n    return 1\n\n\nimport json\n\nDECODER = json.JSONDecoder\n\n\nclass Row:\n    pass\n\n\nROWS: dict[str, Row] = {}\n"),
+    ("constants-after-an-enum-or-built-from-a-class", "constants-at-top", "core/task/task_seeded_constants.py",
+     "from enum import StrEnum\n\n\nclass Kind(StrEnum):\n    A = 'a'\n\n\nLIMIT = 3\n\n\nclass Row:\n    pass\n\n\nEMPTY = Row()\n"),
 )
 CATALOG = {"schema_version": 2, "tools": [],
            "mcp_servers": {"sourcerer": ["sourcerer_code_search", "sourcerer_code_grep"]},

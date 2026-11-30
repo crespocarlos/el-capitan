@@ -21,6 +21,15 @@ from crew.lib.files import atomic_write, utc_iso
 from crew.lib.git import GitError, output
 
 EXIT_NOT_VERIFIED = 3  # every gate passed, but the run was partial or only prose checks exist
+NODE_HOMES = (
+    ".nvm/versions/node",
+    ".local/share/fnm/node-versions",
+    "Library/Application Support/fnm/node-versions",
+    ".volta/tools/image/node",
+    ".asdf/installs/nodejs",
+)
+NONE = ("none", "")
+VERSION = re.compile(r"\d+(?:\.\d+){0,2}")
 
 
 def run_argv(argv: list[str], cwd: Path, env: dict, timeout: int, log: Path) -> tuple[int, float]:
@@ -97,15 +106,6 @@ def partial_exit(skipped: list[str], gates_ok: bool, strict: bool) -> int:
     if not gates_ok:
         return 1
     return (EXIT_INVALID if strict else EXIT_NOT_VERIFIED) if is_partial(skipped) else 0
-
-
-NODE_HOMES = (
-    ".nvm/versions/node",
-    ".local/share/fnm/node-versions",
-    "Library/Application Support/fnm/node-versions",
-    ".volta/tools/image/node",
-    ".asdf/installs/nodejs",
-)
 
 
 def required_node(nvmrc: str) -> str:
@@ -198,10 +198,6 @@ def cache_put(root: Path, key: str, result: dict) -> None:
         (directory / f"{key}.json").write_text(json.dumps(result), encoding="utf-8")
     except OSError:
         pass
-
-
-NONE = ("none", "")
-VERSION = re.compile(r"\d+(?:\.\d+){0,2}")
 
 
 def tool_versions_pin(text: str) -> str:

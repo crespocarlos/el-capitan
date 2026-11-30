@@ -29,6 +29,11 @@ GIT_FACT = re.compile(
     r"|remote\s+get-url|worktree\s+list)|\$\(git\s+(?:-\S+\s+)*(?:rev-parse|branch|remote)"
 )
 GIT_FACT_EXEMPT_PREFIX = ".claude/hooks/"
+TRAILER = re.compile(r"^\s*> Next: (?P<body>.*)$")
+ANY_NEXT = re.compile(r"Next:")
+CREW_COMMAND = re.compile(r"`(crew [^`]+)`")
+# `output-formats.md:12`: a PR review's findings are pasted by a person, not handed to a command.
+HUMAN_HANDOFF = "paste the bodies from"
 Findings = list[tuple[str, int, str, str]]
 
 
@@ -150,13 +155,6 @@ def lint_git_facts(name: str, text: str) -> Findings:
         (name, line_no(text, match.start()), "git-fact-in-prompt", "ask crew_repo_facts (or crew_task_worktree for worktrees) instead of running git")
         for match in GIT_FACT.finditer(text)
     ]
-
-
-TRAILER = re.compile(r"^\s*> Next: (?P<body>.*)$")
-ANY_NEXT = re.compile(r"Next:")
-CREW_COMMAND = re.compile(r"`(crew [^`]+)`")
-# `output-formats.md:12`: a PR review's findings are pasted by a person, not handed to a command.
-HUMAN_HANDOFF = "paste the bodies from"
 
 
 def handoff_files(root: Path) -> list[Path]:

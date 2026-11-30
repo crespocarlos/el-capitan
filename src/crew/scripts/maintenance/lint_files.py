@@ -29,29 +29,6 @@ PATTERNS = (
     ".claude/hooks/*.sh",
     ".claude/hooks/guard/*.sh",
 )
-
-
-def files(root: Path) -> list[Path]:
-    """Every in-scope document under `root`, deduplicated and sorted."""
-    result: set[Path] = set()
-    for pattern in PATTERNS:
-        result.update(path for path in root.glob(pattern) if path.is_file())
-    return sorted(result)
-
-
-def rel(root: Path, path: Path) -> str:
-    return str(path.relative_to(root))
-
-
-def is_template(name: str) -> bool:
-    """A repository-relative path `TEMPLATES` selects."""
-    return fnmatchcase(name, TEMPLATES)
-
-
-def line_no(text: str, offset: int) -> int:
-    return text.count("\n", 0, offset) + 1
-
-
 RULES: dict[str, tuple[str, str]] = {
     # lint_catalog: the command catalog and basenames
     "missing-tool-catalog": ("catalog", "tools.json exists"),
@@ -109,6 +86,7 @@ RULES: dict[str, tuple[str, str]] = {
     # lint_python and lint_imports: repository rules for src/crew (Ruff, configured in ruff.toml, owns the generic ones)
     "module-size": ("python", "no module over 400 lines, entry points included, in src/crew"),
     "small-module": ("python", "no module under 100 lines but an entry point, a harness adapter or a listed exception"),
+    "constants-at-top": ("python", "no UPPER_CASE module constant after the first def or non-Enum class, unless built from a name bound after that one"),
     "package-direction": ("python", "an import crosses packages only along an edge TOOLS.md declares"),
     "direct-git": ("python", "no git argv outside lib/git.py"),
     "no-cwd-git": ("python", "no Path.cwd(), os.getcwd() or git call with a None root in src/crew/core and src/crew/tools, but a CLI option's default="),
@@ -144,6 +122,27 @@ RULES: dict[str, tuple[str, str]] = {
     "undefined-placeholder": ("style", "a $PLACEHOLDER in an agent or skill is defined before use"),
     "one-closing-confirmation": ("style", "journal writes and draft imports only in closing confirmation or resolver"),
 }
+
+
+def files(root: Path) -> list[Path]:
+    """Every in-scope document under `root`, deduplicated and sorted."""
+    result: set[Path] = set()
+    for pattern in PATTERNS:
+        result.update(path for path in root.glob(pattern) if path.is_file())
+    return sorted(result)
+
+
+def rel(root: Path, path: Path) -> str:
+    return str(path.relative_to(root))
+
+
+def is_template(name: str) -> bool:
+    """A repository-relative path `TEMPLATES` selects."""
+    return fnmatchcase(name, TEMPLATES)
+
+
+def line_no(text: str, offset: int) -> int:
+    return text.count("\n", 0, offset) + 1
 
 
 def rule_table() -> list[str]:

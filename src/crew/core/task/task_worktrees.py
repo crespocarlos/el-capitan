@@ -19,6 +19,12 @@ from crew.lib.github import default_branch
 
 GONE = "[gone]"
 WORKTREE_TIMEOUT = 5.0  # seconds for the local listing; the PR hook runs it inline after `gh pr create`
+EXIT_ON_FEATURE_BRANCH = 4
+EXIT_DIRTY = 5
+EXIT = {"ok": 0, "on-feature-branch": EXIT_ON_FEATURE_BRANCH, "dirty": EXIT_DIRTY}
+OWN_FILES = (".crew-worker.lock",)
+CHOICES = ("worktree", "here")
+MARKER = "crew-worktree"
 
 
 def worktrees(root: Path) -> list[tuple[Path, str | None]]:
@@ -85,12 +91,6 @@ def remove(root: Path, path: Path, delete_branch: str | None = None) -> tuple[in
     return 0, f"removed worktree {path} and branch {delete_branch}"
 
 
-EXIT_ON_FEATURE_BRANCH = 4
-EXIT_DIRTY = 5
-EXIT = {"ok": 0, "on-feature-branch": EXIT_ON_FEATURE_BRANCH, "dirty": EXIT_DIRTY}
-OWN_FILES = (".crew-worker.lock",)
-
-
 def default_names(root: Path) -> set[str]:
     """The default branch's name from the local remote HEAD, plus `main` and `master`."""
     base = base_ref(root)
@@ -140,10 +140,6 @@ def check_main(argv: list[str]) -> int:
         return 2
     print(json.dumps({"state": state, "detail": detail}) if args.json else state)
     return EXIT[state]
-
-
-CHOICES = ("worktree", "here")
-MARKER = "crew-worktree"
 
 
 def marker_path(root: Path) -> Path:

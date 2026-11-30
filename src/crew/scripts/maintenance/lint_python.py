@@ -49,6 +49,8 @@ SEPARATOR = "\n" + "-" * 3 + "\n"  # a `---` line; spelled in parts so this file
 HEADING_WITH_TEXT = re.compile(r"(?:\A|\n)#{1,6} [^\n]*\n")  # a heading line ended by its newline, bare or with text after it
 HEADING_START = re.compile(r"\A#{1,6} ")
 MARKER_ONLY = re.compile(r"\A(?:#{1,6} [^\n]*|---)\Z")  # a heading line, or the separator, alone in a literal
+CONSTANT_NAME = re.compile(r"\A_?[A-Z][A-Z0-9_]*\Z")
+ENUM_BASE = re.compile(r"(?:Enum|Flag)\Z")  # an Enum class is a declaration, so it does not end the constants block
 
 
 def module_files(root: Path) -> list[Path]:
@@ -95,6 +97,39 @@ def check_small_module(name: str, path: Path, relative: Path, source: str) -> li
     if lines >= MIN_MODULE_LINES or under_floor_allowed(path, relative):
         return []
     return [(name, 1, "small-module", f"{lines} lines (<{MIN_MODULE_LINES}); merge it into its nearest cohesive sibling")]
+
+
+def bound_names(node: ast.stmt) -> set[str]:
+    """The module-level names a statement binds; a compound statement (`if`, `try`, `with`, `for`) binds every name its body
+    binds."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return {node.name}
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return {alias.asname or alias.name.split(".")[0] for alias in node.names}
+    if isinstance(node, (ast.If, ast.Try, ast.With, ast.For)):
+        return {bound for child in ast.iter_child_nodes(node) if isinstance(child, ast.stmt) for bound in bound_names(child)}
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, (ast.AnnAssign, ast.AugAssign)) else []
+    return {name.id for target in targets for name in ast.walk(target) if isinstance(name, ast.Name)}
+
+
+def check_constants_at_top(name: str, tree: ast.Module) -> list[Finding]:
+    """An UPPER_CASE module constant after the first non-Enum `def` or `class`, unless it is built from a name bound after that def or class."""
+    found: list[Finding] = []
+    late: set[str] = set()
+    for node in tree.body:
+        enum = isinstance(node, ast.ClassDef) and any(ENUM_BASE.search(ast.unparse(base)) for base in node.bases)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not enum:
+            late.add(node.name)
+        elif late and isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            constants = sorted(target for target in bound_names(node) if CONSTANT_NAME.match(target))
+            read = [node.value, *([node.annotation] if isinstance(node, ast.AnnAssign) else [])]
+            if constants and not {part.id for expr in read for part in ast.walk(expr) if isinstance(part, ast.Name)} & late:
+                found.append((name, node.lineno, "constants-at-top", f"{', '.join(constants)} after the first def or class; move it above"))
+            else:
+                late |= bound_names(node)
+        elif late:
+            late |= bound_names(node)
+    return found
 
 
 def docstring_ids(tree: ast.AST) -> set[int]:
@@ -274,6 +309,7 @@ def lint_python(root: Path) -> list[Finding]:
         name, relative = rel(root, path), path.relative_to(root / "src/crew")
         found.extend(check_module_size(name, source))
         found.extend(check_small_module(name, path, relative, source))
+        found.extend(check_constants_at_top(name, tree))
         found.extend(check_direct_git(name, relative, tree))
         found.extend(check_no_cwd_git(name, relative, tree))
         found.extend(check_sibling_subprocess(name, relative, tree))
