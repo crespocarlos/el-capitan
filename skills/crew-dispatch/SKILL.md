@@ -32,14 +32,14 @@ reply supersedes the earlier one. The tools say which dispatches are answered: `
 for a review, `crew_spec_agents(action="replies")` for a spec. Never write, copy or edit a saved reply
 yourself.
 
-**A dispatch that ends with no reply is resumed once, never re-dispatched.** This holds for every
-persona and spec critic: a persona stopped by its turn limit still holds what it read, and a relaunch
-starts cold. The subagent-stop hook continues it once itself with `deliver now: write your findings (a
-critic: your critique) from what you have read, and name what you did not check`. When it is still
-pending after that, resume it yourself once with that line and the reason the tool names. If it stays
-unanswered, `crew_review_finish` names the lens (`crew-spec`: name the lens and what it could
-not check). Only a harness that cannot resume re-dispatches once, the same prompt with those two lines
-after it.
+**A persona or spec critic dispatch that ends with no reply is resumed once, never re-dispatched.**
+One stopped by its turn limit still holds what it read; a relaunch starts cold. The subagent-stop
+hook resumes it once with `deliver now: write your findings (a critic: your critique) from what you
+have read, and name what you did not check`. Still pending: if `crew_review_finish` says capture is
+not running, stop the run as that error says. Otherwise resume it yourself once with that line and
+the tool's reason (a spec critic always: it gets no such signal); a harness that cannot resume
+re-dispatches once, the same prompt with those two lines after it. Still unanswered, finish names the lens (`crew-spec`: name the
+lens and what it could not check).
 
 **Workers run in the background.** `crew-builder` and `crew-pr-resolver` are launched asynchronously
 (Cursor's synchronous turn limit, about 30 seconds, ends a healthy run), with no `model` in their

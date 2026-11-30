@@ -137,8 +137,8 @@ def check_hooks(home: Path, root: Path = ROOT) -> list[Line]:
     lines = []
     scripts = install_blocks.hook_scripts
     wanted = registrations(json.loads(claude_code.render(root, home)[claude_code.SETTINGS][1])["hooks"])
-    for directory in install_blocks.config_dirs(home):
-        installed, harness = directory / "settings.json", f"Claude Code ({tilde(directory, home)})"
+    for installed in adapters.hook_files(claude_code.ID, root, home):
+        harness = f"Claude Code ({tilde(installed.parent, home)})"
         try:
             have = registrations(json.loads(installed.read_text(encoding="utf-8")).get("hooks"))
         except (OSError, ValueError, AttributeError):
