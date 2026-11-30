@@ -30,6 +30,7 @@ from crew.core.review.assemble_inputs import (
     read_artifact,
     reading_map,
 )
+from crew.core.review.review_context import context_lines
 from crew.core.review.review_coverage import spec_for
 from crew.core.review.review_hunks import numbered
 from crew.core.review.review_layers import read_layers
@@ -46,6 +47,7 @@ DEFINES = re.compile(
     r"\s+([A-Za-z_]\w{3,})"
 )
 MIN_NAME = 4
+CONTEXT_HEADING = "## Unchanged files at the PR head"  # what prepare fetched beyond the diff, and what it skipped
 SCHEMA_VERSION = 1  # of the `personas` record in manifest.json
 CLAIMS_SHOWN = 20  # the builder's unverified claims a package carries before pointing at REPORT.md
 
@@ -325,7 +327,7 @@ def assemble(review_dir: Path, config: RunConfig, excerpts: str = "") -> tuple[l
         assembled, skipped, sliced, note = assemble_run(review_dir, config, read_artifact(hunks_path, "the hunk index") if hunks_path.is_file() else None)
     except ValueError as error:
         raise ToolError("review", str(error), "assemble", exit=2) from error
-    extra = render_document([Section("## PR-head excerpts", excerpts)])
+    extra = render_document([Section("## PR-head excerpts", excerpts), Section(CONTEXT_HEADING, context_lines(review_dir))])
     assembled = [(persona, content + extra, rest) for persona, content, rest in assembled]
     lines = write_packages(review_dir, assembled)
     sizes = {persona: len(content) for persona, content, _ in assembled}

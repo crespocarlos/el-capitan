@@ -8,17 +8,15 @@ the orchestrator logs none.
 When the diff touches frontend files and the repository's `AGENTS.md` has an `e2e:` line naming the
 script (`e2e: npm run e2e`), invoke the existing `crew-e2e` skill with that script after `select`
 and before Step 5 (build context) and pass its artifacts path to the product-flow persona's package
-as evidence. The persona cites the artifacts; it does not run the browser. With
-no product-flow persona in the run, put the artifacts path in the report's `### Reviewers` section
-instead. Opt-in is the declared line: never guess a
-script from CI job names. With no `e2e:` line, or no frontend file in the diff, skip this
-and say so in the report's `### Reviewers` section. A spec's "one golden-path e2e from the first group"
-line (spec template) is what makes the script exist.
+as evidence. The persona cites the artifacts; it does not run the browser. Opt-in is the declared
+line: never guess a script from CI job names. With no `e2e:` line, or no frontend file in the diff,
+skip this. The skip, or the artifacts path when no product-flow persona ran, is one line after the
+report, beside the `comments` line, never inside `### Reviewers`. A spec's "one golden-path e2e from
+the first group" line is what makes the script exist.
 
 ## Skipped personas in the report
 
 `crew_review_dispatch` skips a persona that cannot apply, records it with the reason, and answers it
-with a per-persona size report. Name every skipped persona and its reason under `### Reviewers` in
-the report: a review that ran three lenses says why it did not run four. Only product-flow and
-code-quality are ever sliced (callers and callees travel with a changed symbol); the size report says
-what each received.
+with a per-persona size report; `crew_review_finish` names every lens not run, and why, under
+`### Reviewers`. Only product-flow and code-quality are ever sliced (callers and callees travel with a
+changed symbol); the size report says what each received.

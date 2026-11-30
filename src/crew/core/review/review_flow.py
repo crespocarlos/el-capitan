@@ -1,7 +1,7 @@
 """The review's sequence in code: `review-dispatch` writes the layer map from `layers.out.md`, then writes, checks and
 returns each persona's prompt; `review-finish` keeps each valid `crew-reply` block's findings (no block: `.unanswered`,
 named in the report; none at all: refused), keeps each anchor a file line (`check_anchors`), probes once what a read
-could not settle (self and changes, never a nit or a concern: confirmed raises, refuted drops, else `[needs more info]`),
+could not settle (self, changes, the owner's own PR branch; never a nit or a concern: confirmed raises, refuted drops, else `[needs more info]`),
 mends a refused record and keeps it (as `[needs more info]` when only its label is refused) or lists it, cuts past the
 caps by label then score (never a blocking or adversarial attention finding; cut ones listed), consolidates, normalizes, renders, persists, records the verdict.
 """
@@ -17,11 +17,12 @@ from crew.core.replies import Probe, ReplyError, parse, write_expect
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from crew.core.review.review_consolidate import check_anchors, draft, head_lines, mend_hunk_refs, rank, read_hunks, render_report
+from crew.core.review.review_context import head_file
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
 from crew.core.review.review_models import check_confidence_raise, check_probe_move, to_finding
 from crew.core.review.review_records import append_run
-from crew.core.review.review_report import Persist, persist_review
+from crew.core.review.review_report import Persist, persist_review, reviewer_lines
 from crew.core.review.review_vocabulary import (
     ACTED_CONFIDENCE,
     CODE_MODES,
@@ -41,6 +42,7 @@ from crew.core.review.review_vocabulary import (
     selected,
     uncapped,
 )
+from crew.core.review.review_workspace import read_run
 from crew.core.task.api import Step
 from crew.core.task.task_progress import append_metric
 from crew.lib.cli import ToolError
@@ -64,12 +66,11 @@ class Dispatched:
 
 def run_mode(review_dir: Path) -> Mode:
     """The mode `prepare` recorded: `mode_kind` in `assemble.json`, else `run.json`'s (`self` when neither names one)."""
-    path = review_dir / "run.json"
     try:
         mode = read_config(review_dir).mode_kind
     except ValueError:
         mode = ""
-    mode = mode or (json.loads(path.read_text(encoding="utf-8")).get("mode") if path.is_file() else None)
+    mode = mode or read_run(review_dir).get("mode")
     return next((known for known in Mode if known == mode), Mode.SELF)
 
 
@@ -94,7 +95,8 @@ def finish_call(review_dir: Path) -> str:
 
 
 class Excerpt(TypedDict):
-    """A span of a PR-head file every package carries: `path` under `head/files/`, lines `start` to `end`, and why."""
+    """A span of a PR-head file every package carries: `path` under `head/files/` or `head/context/`, lines `start` to
+    `end`, and why."""
 
     path: str
     start: int
@@ -113,8 +115,8 @@ def head_excerpts(review_dir: Path, excerpts: list[Excerpt]) -> str:
     sha = json.loads((review_dir / "head" / "index.json").read_text(encoding="utf-8"))["head"][:7]
     parts, wrong = [], []
     for item in excerpts:
-        path, start, end = root / item["path"], item["start"], item["end"]
-        lines = path.read_text(encoding="utf-8").splitlines() if path.resolve().is_relative_to(root.resolve()) and path.is_file() else None
+        path, start, end = head_file(review_dir, item["path"]), item["start"], item["end"]
+        lines = path.read_text(encoding="utf-8").splitlines() if path else None
         if lines is None or not 1 <= start <= end <= len(lines):
             wrong.append(f"{item['path']}:{start}-{end} is " + ("not a PR-head file" if lines is None else f"outside its {len(lines)} lines"))
             continue
@@ -183,7 +185,8 @@ def review_dispatch(
 
 @dataclass
 class Finished:
-    """`probe`: send `prompt` to reviewer-probe, then the `next` call; `done`: the persisted report, its text included."""
+    """`probe`: send `prompt` to reviewer-probe, then the `next` call; `done`: the persisted report, the complete reply
+    (its `### Reviewers` section included)."""
 
     status: Literal["probe", "done"]
     prompt: str = ""
@@ -194,7 +197,6 @@ class Finished:
     comments: str = ""
     unanswered: list[str] = field(default_factory=list)
     completed: list[str] = field(default_factory=list)  # `done`: the lens steps finished (answered lenses)
-    coverage: dict[str, dict[str, int]] = field(default_factory=dict)  # `done`: per lens, raised, emitted, cut, deferred, refuted, refused
 
 
 def candidates(review_dir: Path, personas: list[str]) -> tuple[list[dict], list[str]]:
@@ -221,7 +223,11 @@ def probe_prompt(review_dir: Path, unsettled: list[dict]) -> str:
     """The marker, then each claim a read could not settle, numbered from 1, for reviewer-probe."""
     fields = ("title", "file", "line", "comment", "validation")
     claims = json.dumps([{"claim": number, **{key: f.get(key) for key in fields}} for number, f in enumerate(unsettled, 1)], indent=2)
-    return fill(__name__, "probe-dispatch.md", opening=opening(review_dir, "probe")) + f"\n\n{fence(claims, 'json')}\n"
+    run, where = read_run(review_dir), ""
+    if run.get("checkout"):  # a PR review: the head lives only on GitHub until a throwaway worktree checks it out
+        sha = json.loads((review_dir / "head" / "index.json").read_text(encoding="utf-8"))["head"]
+        where = "\n\n" + fill(__name__, "probe-pr-head.md", checkout=run["checkout"], remote=run["remote"], pr=run["pr"], sha=sha)
+    return fill(__name__, "probe-dispatch.md", opening=opening(review_dir, "probe")) + where + f"\n\n{fence(claims, 'json')}\n"
 
 
 def settle(unsettled: list[dict], probe: Probe | None, skipped: str) -> None:
@@ -301,22 +307,6 @@ def cut(found: list[dict]) -> None:
         finding.update(disposition="dropped", reason=OVER_CAP)
 
 
-def coverage(found: list[dict], lenses: list[str]) -> dict[str, dict[str, int]]:
-    """Per lens, after the caps and before consolidation merges any: the findings it raised, emitted, `cut` past the
-    caps, deferred as pre-existing, refuted by the probe and dropped as `refused`; raised is the sum of the rest."""
-    keys = ("raised", "emitted", "cut", "deferred", "refuted", "refused")
-    counts: dict[str, dict[str, int]] = {lens: dict.fromkeys(keys, 0) for lens in lenses}
-    for finding in found:
-        count = counts.setdefault(finding["persona"], dict.fromkeys(keys, 0))
-        count["raised"] += 1
-        count["emitted"] += finding["disposition"] in EMITTED
-        count["cut"] += finding.get("reason") == OVER_CAP
-        count["deferred"] += finding["disposition"] == "defer"
-        count["refuted"] += finding.get("probe") == "refuted"
-        count["refused"] += finding["disposition"] == "dropped" and str(finding.get("reason", "")).startswith("refused:")
-    return counts
-
-
 def reviewed_head(review_dir: Path, mode: str, head: str, root: str) -> str:
     """The given head, else the PR head prepare fetched, else the HEAD of the checkout prepare recorded (`root`)."""
     if head or mode == Mode.PR:
@@ -349,7 +339,11 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         check_anchors(review_dir, found, read_hunks(review_dir), config.repo, pr=mode == Mode.PR)
         unsettled = [f for f in found if f["confidence"] < ACTED_CONFIDENCE and f["label"] not in UNPROBED]
         reply, probe = review_dir / f"{PROBE}.out.md", None
-        if unsettled and mode in (Mode.SELF, Mode.CHANGES) and not probe_skipped:
+        run = read_run(review_dir) if mode == Mode.PR else {}
+        local = run.get("checkout")  # a PR probes only the owner's own branch, in its repository's checkout (`probe_target`)
+        if mode == Mode.PR and not local:
+            probe_skipped = probe_skipped or str(run.get("probe_withheld") or "")
+        if unsettled and (mode in (Mode.SELF, Mode.CHANGES) or local) and not probe_skipped:
             if not reply.is_file():
                 follow = f"send prompt verbatim to reviewer-probe; once it has returned, {finish_call(review_dir)}"
                 return Finished("probe", prompt=probe_prompt(review_dir, unsettled), next=follow, unanswered=unanswered)
@@ -370,20 +364,12 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         report = Path(render_report(review_dir, mode).path).read_text(encoding="utf-8")
         completed = [persona for persona in personas if persona not in unanswered]
         append_run(str(review_dir), "steps", completed=completed)  # before persist's end line, which stays the last
-        written = persist_review(Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo))
+        lines = reviewer_lines(review_dir, personas, unanswered, found)
+        written = persist_review(Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo, reviewers=lines))
     except (OSError, ValueError, KeyError) as error:
         raise ToolError("review", str(error), "finish", "fix the named reply or artifact and finish again") from error
     review, owner = Path(written.review), review_dir.parent.parent
     if mode in METRIC_MODES and (owner / "SPEC.md").is_file():  # the pipeline's record; a PR or an idea attaches to no task
         append_metric(owner, f"review verdict={written.verdict.lower()}")
     report = review.read_text(encoding="utf-8")
-    return Finished(
-        "done",
-        report=report,
-        review=str(review),
-        verdict=written.verdict,
-        comments=written.comments,
-        unanswered=unanswered,
-        completed=completed,
-        coverage=coverage(found, completed),
-    )
+    return Finished("done", report=report, review=str(review), verdict=written.verdict, comments=written.comments, unanswered=unanswered, completed=completed)

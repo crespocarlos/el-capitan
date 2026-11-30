@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from crew.core.review.review_context import head_file
 from crew.core.review.review_findings import is_path_prefix, mark_outside, read_findings
 from crew.core.review.review_hunks import GUTTER
 from crew.core.review.review_models import Finding, to_finding
@@ -109,16 +110,16 @@ def mend_hunk_refs(found: list[dict], hunks: list[dict], files: list[str], pr: b
 
 
 def head_lines(review_dir: Path, path: str, line: int) -> str:
-    """Lines `line - 1` to `line + 1` of `path` as prepare fetched it at the PR head (`head/files`)."""
-    source = review_dir / "head" / "files" / path
-    lines = source.read_text(encoding="utf-8").splitlines() if source.is_file() else []
+    """Lines `line - 1` to `line + 1` of `path` as prepare fetched it at the PR head (`head/files`, `head/context`)."""
+    source = head_file(review_dir, path)
+    lines = source.read_text(encoding="utf-8").splitlines() if source else []
     return "\n".join(lines[max(line - 2, 0) : line + 1])
 
 
 def file_length(review_dir: Path, path: str, repo: str, pr: bool) -> int | None:
     """How many lines `path` has as reviewed: at the PR head prepare fetched, else in the recorded checkout; None when
     it cannot be read."""
-    source = review_dir / "head" / "files" / path if pr else Path(repo) / path if repo else None
+    source = head_file(review_dir, path) if pr else Path(repo) / path if repo else None
     return len(source.read_text(encoding="utf-8").splitlines()) if source and source.is_file() else None
 
 
