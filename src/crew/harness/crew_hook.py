@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         record(harness, native, payload)
         event = adapter.normalize(native, payload)
         if event is not None:
-            heartbeat(Path.home(), harness, event["events"])
+            heartbeat(Path.home(), event.get("ran_in") or harness, event["events"])
             result = dispatch(event, adapters.hooks_dir(), errors)
     except Exception as error:  # the harness must get an answer whatever failed here
         result = {"deny": f"crew-hook could not judge this {native} call ({error}); run crew doctor"} if guarded(harness, native) else {}
@@ -238,10 +238,28 @@ def capture_note(root: Path, home: Path) -> str:
     )
 
 
-def capture_stalled(since: float) -> str:
-    """Empty when a harness here ran subagent_stop at or after `since`, else each registered harness's capture status."""
+def silent(harness: str, home: Path) -> str:
+    """Why `harness` saved no reply: no hooks registered, a fallback, never ran (and `hooks_silent_until`), or not since."""
+    spec = adapters.manifest(harness)
+    if harness not in hooks_registered(checkout(), home):
+        return f"{harness}: no el-capitan hooks are registered for it under HOME (re-run install.sh)"
+    if "fallback" in (spec["events"].get("subagent_stop") or {}):
+        return capture_status(harness)
+    stamps = hooks_seen(home).get(harness)
+    if isinstance(stamps, dict) and "subagent_stop" in stamps:
+        return f"{harness}: its subagent_stop has not run since the dispatch"
+    until = spec.get("hooks_silent_until")
+    return f"{harness}: its subagent_stop has never run" + (f"; {until}" if until else "")
+
+
+def capture_stalled(since: float, harness: str = "") -> str:
+    """Empty when `harness` (the one that dispatched; any harness here when unknown) ran subagent_stop at or after
+    `since`, else why that harness did not (`silent`; each registered harness's capture status when unknown)."""
     home = Path.home()
-    if any("subagent_stop" in events for events in seen_since(home, since).values()):
+    seen = seen_since(home, since)
+    if harness in adapters.IDS:
+        return "" if "subagent_stop" in seen.get(harness, []) else silent(harness, home)
+    if any("subagent_stop" in events for events in seen.values()):
         return ""
     return capture_note(checkout(), home)
 

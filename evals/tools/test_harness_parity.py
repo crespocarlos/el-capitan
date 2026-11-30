@@ -619,9 +619,23 @@ def test_a_fresh_heartbeat_stamp_is_not_rewritten(tmp: Path) -> None:
         assert all(seen[event] not in (fresh, stale) for event in events), (events, seen)
 
 
+def test_cursors_claude_format_copy_stamps_cursor(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cursor's copy of a Claude-format registration (`cursor_version` in the payload), judged while ~/.cursor/hooks.json
+    registers no el-capitan hook, stamps Cursor's heartbeat, so a Cursor dispatch's capture reads as running."""
+    home, since = tmp / "home", time.time() - 60
+    home.mkdir()
+    payload = {"hook_event_name": "SubagentStop", "cursor_version": "2.1.0", "agent_id": "s1", "agent_type": "reviewer-adversarial"}
+    done = hook("claude-code", "SubagentStop", payload, {**os.environ, "HOME": str(home)}, tmp)
+    assert done.returncode == 0 and set(crew_hook.hooks_seen(home)) == {"cursor"}, (done, crew_hook.hooks_seen(home))
+    monkeypatch.setenv("HOME", str(home))
+    assert crew_hook.capture_stalled(since, "cursor") == ""
+
+
 def test_capture_stalled_names_every_registered_harness(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Capture is stalled only with no subagent_stop stamped since the time asked; its note then names the subagent_stop
-    status of every registered harness, verified ones too."""
+    status of every registered harness, verified ones too. For a known dispatching harness only its own stamps count,
+    and the note says why it is silent, never that it is verified: no hooks registered, never ran (with what makes it
+    run them), or not since the dispatch."""
     home, stamped = tmp / "home", 1_800_000_000
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     register_hooks(home, {"claude-code": ".claude/settings.json", "codex": ".codex/hooks.json"})
@@ -634,6 +648,12 @@ def test_capture_stalled_names_every_registered_harness(tmp: Path, monkeypatch: 
     assert crew_hook.capture_stalled(stamped - 300) == "", "a subagent_stop 300 s after the time asked: capture runs"
     note = crew_hook.capture_stalled(stamped + 300)  # the only subagent_stop is 300 s before the time asked
     assert "codex: subagent_stop is unverified" in note and "claude-code: subagent_stop verified live" in note, note
+    assert crew_hook.capture_stalled(stamped - 300, "claude-code") == ""
+    silent = {harness: crew_hook.capture_stalled(stamped - 300, harness) for harness in ("codex", "cursor")}
+    assert silent["codex"] == f"codex: its subagent_stop has never run; {specs['codex']['hooks_silent_until']}", silent
+    assert silent["cursor"].startswith("cursor: no el-capitan hooks are registered") and "re-run install.sh" in silent["cursor"], silent
+    late = crew_hook.capture_stalled(stamped + 300, "claude-code")
+    assert late == "claude-code: its subagent_stop has not run since the dispatch" and "verified" not in late, late
 
 
 @pytest.mark.parametrize("label, script, fail, timeout, version, verdict", [
@@ -914,6 +934,27 @@ def test_doctor_compares_the_installed_files_with_render(tmp: Path) -> None:
     assert harness_install.diff(ROOT, home) == []
     (home / cursor.HOOKS).write_text("{}", encoding="utf-8")
     assert harness_install.diff(ROOT, home) == [f"~/{cursor.HOOKS} does not register el-capitan's hooks as rendered"]
+
+
+def test_a_second_install_leaves_the_codex_hooks_file_unwritten(tmp: Path) -> None:
+    """A second `apply` with nothing changed leaves ~/.codex/hooks.json byte for byte, unwritten: a rewrite would ask the
+    owner to review Codex's hooks in `/hooks` again."""
+    home = tmp / "home"
+    (home / ".agent").mkdir(parents=True)
+    harness_install.apply(ROOT, home)
+    codex_hooks = home / ".codex" / "hooks.json"
+    before, earlier = codex_hooks.read_bytes(), codex_hooks.stat().st_mtime_ns - 10**9
+    os.utime(codex_hooks, ns=(earlier, earlier))  # an unchanged mtime then means no write at all
+    harness_install.apply(ROOT, home)
+    assert (codex_hooks.read_bytes(), codex_hooks.stat().st_mtime_ns) == (before, earlier)
+
+
+@pytest.mark.parametrize("harness", [claude_code.ID, cursor.ID, codex.ID])
+def test_each_harness_registers_the_crew_servers_with_its_id(harness: str, tmp: Path) -> None:
+    """Each adapter's rendered crew servers carry its harness id (`HARNESS_ENV`), which a dispatch records on `.expect`."""
+    value = next(value for kind, value in adapters.adapter(harness).render(ROOT, tmp).values() if kind == "servers")
+    servers = json.loads(value)
+    assert {servers[name]["env"][adapters.HARNESS_ENV] for name in adapters.CREW_SERVERS} == {harness}, servers
 
 
 @pytest.mark.parametrize(

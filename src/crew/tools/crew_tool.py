@@ -20,7 +20,8 @@ import typing
 from enum import Enum, StrEnum
 from pathlib import Path
 
-from crew.lib.cli import Parser, ToolError, failed, ok, text
+from crew.core.replies import DISPATCHER
+from crew.lib.cli import HARNESS_ENV, HARNESS_ID, Parser, ToolError, failed, ok, text
 
 
 class Access(StrEnum):
@@ -172,6 +173,8 @@ def call(request: dict) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
+    harness = os.environ.get(HARNESS_ENV, "")  # the crew server's registration names the harness a dispatch runs in
+    DISPATCHER.set(harness if HARNESS_ID.fullmatch(harness) else "")
     if arguments == [CALL]:  # fd 1 carries only the envelope: whatever the verb or its children print goes to stderr
         with os.fdopen(os.dup(1), "w", encoding="utf-8") as envelope:
             os.dup2(2, 1)

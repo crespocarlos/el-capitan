@@ -41,8 +41,9 @@ Codex runs a hook only after you review and trust it. After the install, start t
 (`codex` in a terminal), run `/hooks`, and review el-capitan's hooks there. Until then Codex runs
 without the guards. The Codex desktop app does not show this review, so use the CLI.
 
-Observed in Codex CLI 0.146 on 2026-11-30: `/hooks` listed el-capitan's hooks, and once they were
-reviewed, the session-start hook ran and the shell guard denied a `crew-task.py` call.
+Observed in codex-cli 0.172.0 on 2026-11-30: `/hooks` listed el-capitan's hooks, and once they were
+reviewed, the session-start hook ran, the shell guard denied a `crew-task.py` call, and a review's subagent stops
+fired.
 
 ## What install changes
 
