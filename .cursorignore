@@ -1,5 +1,17 @@
-.agent/journal/
-.agent/vectorstore/
+# Runtime state and logs: never indexed
+.agent/
 **/SESSION.md
 **/PROGRESS.md
+
+# Harness state written into the checkout (Codex's project config and copied skills)
+.codex/
+.agents/
+.claude/worktrees/
+
+# Environments and caches
+.venv/
+**/.venv/
 __pycache__/
+.pytest_cache/
+.ruff_cache/
+evals/memory/results/
