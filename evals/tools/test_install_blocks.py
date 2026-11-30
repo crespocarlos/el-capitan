@@ -724,19 +724,69 @@ def test_doctor_shows_each_harness_installed_beside_tested_version(tmp: Path, mo
     assert all("installed broken" in rows[specs[harness]["name"]].text for harness in broken)
 
 
-def test_codex_servers_are_replaced_and_removed_by_header(tmp: Path) -> None:
-    """A user's own `[mcp_servers.crew]` and a registration whose installed revision changed are both replaced whole,
-    so the harness restarts the server; uninstall removes our tables by header and keeps every other table."""
+APPROVAL = '[mcp_servers.crew-ops.tools.crew_review_prepare]\napproval_mode = "approve"\n'
+# Codex's own rewrite of an install (a header with the owner's `enabled`, an `.env` subtable, the owner's `.tools`
+# approvals); a bare table with an inline `env`; a header whose comment holds `]`; the quoted form an earlier install
+# wrote; and the file that stopped Codex: orphaned `.env` tables, then quoted tables with inline `env`.
+CODEX_FORMS = {
+    "codex-rewrite": '[mcp_servers.crew]\ncommand = "old"\nargs = ["crew"]\nenabled = false\n\n[mcp_servers.crew.env]\nCREW_REVISION = "a"\n\n'
+    '[mcp_servers.crew-ops]\ncommand = "old"\nargs = ["crew-ops"]\n\n[mcp_servers.crew-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL,
+    "bare-inline-env": '[mcp_servers.crew]\ncommand = "old"\nargs = ["x"]\nenv = { A = "1" }\n',
+    "commented-header": '[mcp_servers.crew] # el-capitan [managed]\ncommand = "old"\nargs = ["crew"]\n',
+    "quoted": '[mcp_servers."crew"]\ncommand = "old"\nargs = ["crew"]\nenv = { CREW_REVISION = "a" }\n\n'
+    "[mcp_servers.'crew-ops']\ncommand = \"old\"\nargs = [\"crew-ops\"]\n\n" + APPROVAL,
+    "duplicate-env": '[mcp_servers.crew.env]\nCREW_REVISION = "a"\n\n[mcp_servers.crew-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL
+    + '\n[mcp_servers."crew"]\ncommand = "old"\nargs = ["crew"]\nenv = { CREW_REVISION = "b" }\n\n'
+    '[mcp_servers."crew-ops"]\ncommand = "old"\nargs = ["crew-ops"]\nenv = { CREW_REVISION = "b" }\n',
+}
+
+
+@pytest.mark.parametrize("form", CODEX_FORMS)
+def test_codex_config_is_rewritten_in_codex_form(tmp: Path, form: str) -> None:
+    """Install over each form writes valid TOML in the form Codex writes (so its rewrite changes nothing), where the
+    first of el-capitan's tables was, keeps the owner's keys, tables and approvals (a following header whose comment
+    holds `]` too), and is idempotent; uninstall takes el-capitan's servers with their subtables."""
+    import tomllib
+
+    from crew.harness.codex import el_capitan_keys
     from crew.harness.harness_install import registered, set_servers
 
-    config = tmp / "config.toml"
-    config.write_text('model = "m"\n\n[mcp_servers.crew]\ncommand = "old"\nargs = ["x"]\nenv = { A = "1" }\n\n[mcp_servers.docs]\ncommand = "d"\n')
-    servers = {"crew": {"command": "/py", "args": ["crew"]}, "crew-ops": {"command": "/py", "args": ["crew-ops"]}}
-    assert set_servers(config, servers) and registered(config) == {**servers, "docs": {"command": "d"}}
-    changed = {name: {**server, "env": {"CREW_REVISION": "new"}} for name, server in servers.items()}
-    assert set_servers(config, changed) and not set_servers(config, changed) and registered(config) == {**changed, "docs": {"command": "d"}}
-    assert set_servers(config, changed, remove=True) and registered(config) == {"docs": {"command": "d"}}
-    assert config.read_text().startswith('model = "m"\n\n[mcp_servers.docs]')
+    config, docs = tmp / "config.toml", '[mcp_servers.docs] # see [docs]\ncommand = "d"\n'
+    config.write_text(f'model = "m"\n\n{CODEX_FORMS[form]}\n{docs}')
+    servers = {name: {"command": "/py", "args": [name], "env": {"CREW_REVISION": "r"}} for name in ("crew", "crew-ops")}
+    assert set_servers(config, servers) and not set_servers(config, servers)
+    text = config.read_text()
+    assert text.startswith('model = "m"\n\n[mcp_servers.crew]\n') and "[mcp_servers.crew-ops.env]\n" in text and '[mcp_servers."' not in text
+    have = tomllib.loads(text)["mcp_servers"]
+    assert {name: el_capitan_keys(have[name]) for name in servers} == servers and have["docs"] == {"command": "d"}
+    if APPROVAL in CODEX_FORMS[form]:
+        assert have["crew-ops"]["tools"] == {"crew_review_prepare": {"approval_mode": "approve"}}
+    if "enabled = false" in CODEX_FORMS[form]:
+        assert have["crew"]["enabled"] is False
+    assert set_servers(config, servers, remove=True) and registered(config) == {"docs": {"command": "d"}}
+    assert config.read_text() == f'model = "m"\n\n{docs}'
+
+
+def test_mcp_config_that_stays_invalid_is_refused(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A Codex config broken outside el-capitan's tables, and a Cursor mcp.json that does not parse, are left byte for
+    byte; the doctor names the TOML line, and install and uninstall warn naming each file and carry on."""
+    from crew.harness.harness_install import apply, diff, set_servers
+
+    config, cursor_mcp = tmp / ".codex" / "config.toml", tmp / ".cursor" / "mcp.json"
+    broken = {config: 'model = "m"\nmodel = "n"\n\n[mcp_servers.crew]\ncommand = "old"\n', cursor_mcp: '{"mcpServers": '}
+    for path, text in broken.items():
+        path.parent.mkdir()
+        path.write_text(text)
+    with pytest.raises(ValueError, match="line 2"):
+        set_servers(config, {"crew": {"command": "/py", "args": ["crew"]}})
+    assert any("config.toml" in line and "line 2" in line for line in diff(PROJECT, tmp))
+    installed = [line for line in apply(PROJECT, tmp) if line.startswith("  WARNING:")]
+    uninstall.remove_rendered(PROJECT, tmp, {}, set(), [], "removed", dry_run=False)
+    removed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("  WARNING:")]
+    for warned in (installed, removed):
+        assert any(f"{config} is left as it is" in line and "line 2" in line for line in warned), warned
+        assert any(f"{cursor_mcp} does not parse" in line for line in warned), warned
+    assert all(path.read_text() == text for path, text in broken.items())
 
 
 def test_render_rules(tmp: Path) -> None:
