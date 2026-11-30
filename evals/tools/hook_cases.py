@@ -2,9 +2,9 @@
 
 A shell case is `(command, cwd, by)`: `cwd` names a fixture tree from `test_hook_cases.fixture()`, and
 `by` is the guard that must deny (deny table) or `None` (allow table). A file case is `(fields, cwd, by)` sent to the
-`Write|Edit` hooks, a read case `(fields, agent, cwd, by)` to the `Read|Grep|Glob` hook. In any case `{name}` is
+`Write|Edit` hooks, a read case `(fields, agent, cwd, by[, review[, shape]])` to the `Read|Grep|Glob` hook. In any case `{name}` is
 filled with the path of every fixture tree (`{clean}`, `{source}`, `{staged}`, ...) and of `{home}`, `{tmp}`,
-`{tasks}` and `{review}`. `PAYLOADS` are raw envelopes for the cases a command cannot express.
+`{tasks}`, `{review}` and `{spec-review}`. `PAYLOADS` are raw envelopes for the cases a command cannot express.
 """
 from __future__ import annotations
 
@@ -463,8 +463,14 @@ FILES = [
 # `(fields, agent, cwd, by)` sent to the `Read|Grep|Glob` hook as the subagent `agent` (none: the main session). The
 # fixture's ledger holds an open PR review of the `clean` checkout, its review directory `{review}`; an ended one of
 # `source`; one of `staged` a later self review's start superseded; and one of `addable` started 7 hours ago, past
-# `OPEN_HOURS`: a reviewer persona reads the package and `head/`, never the open review's checkout.
+# `OPEN_HOURS`: a reviewer persona reads the package and `head/`, never the open review's checkout. A fifth item is the
+# review directory the persona's own dispatch marker names (`{review}`, or `{spec-review}`, a spec review of the same
+# checkout); without one the marker is unknown and the persona is judged as a PR review's. A sixth, `role`, writes that
+# transcript's user line role-shaped (`{"role": "user", ...}`) rather than `{"type": "user", ...}`.
 READS = [
+    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-adversarial", "clean", "pr-review-reads", "{review}"),
+    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-adversarial", "clean", None, "{spec-review}"),
+    ({"tool_name": "Grep", "pattern": "x", "path": "{clean}"}, "reviewer-architecture", "clean", None, "{spec-review}", "role"),
     ({"tool_name": "Grep", "pattern": "add\\(", "path": "{clean}"}, "reviewer-adversarial", "clean", "pr-review-reads"),
     ({"tool_name": "Grep", "pattern": "add\\("}, "reviewer-code-quality", "clean", "pr-review-reads"),
     ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-adversarial", "nogit", "pr-review-reads"),

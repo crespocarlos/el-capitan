@@ -41,7 +41,7 @@ skipped with one stderr line; credentials instead denies the commands it scans. 
 | `task-files` | both | everywhere | an `rm`, `unlink` or `find -delete` of a task record, task directory or the tasks root; Cursor's Delete of a task record |
 | `status` | file | Cursor | a write that moves a task `SPEC.md`'s frontmatter `status:`, leaves a second `status:` key, or cannot be applied exactly |
 | `spec-tests` | file | everywhere | a write that changes the frontmatter `tests:` block of a task `SPEC.md` past DRAFTING: with no CI, `verify` runs those commands as its gates, so they are fixed at Gate 1 |
-| `pr-review-reads` | read | Claude Code | a reviewer persona's (not the probe's) Read, Grep or Glob inside the local checkout an open PR review recorded in `~/.agent/state/runs.jsonl` (open until its `end` line or a later run's start on that tree, 6 hours at most); its package and `head/` stay readable |
+| `pr-review-reads` | read | Claude Code | a reviewer persona's (not the probe's) Read, Grep or Glob inside the local checkout an open PR review recorded in `~/.agent/state/runs.jsonl` (open until its `end` line or a later run's start on that tree, 6 hours at most); its package and `head/` stay readable, and a persona whose own dispatch marker names a non-PR review (self, changes, spec, idea) reads freely |
 
 `destructive-git`, `task-files` and `source-edit` stay dispatcher rules in Claude Code too: a deny rule matches a
 command's prefix, so it misses `git -C <tree> reset --hard` (the form crew agents use), a removal named by a variable or

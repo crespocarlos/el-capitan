@@ -281,15 +281,26 @@ def file_rows(places: dict[str, Path]) -> list[dict]:
 
 
 def read_rows(places: dict[str, Path]) -> list[dict]:
-    """Each read row in each harness's `pre_read` shape, as the row's subagent."""
+    """Each read row in each harness's `pre_read` shape, as the row's subagent; a row naming a review gets a subagent
+    transcript beside the session's whose dispatch prompt carries that review's marker."""
     rows = []
-    for fields, agent, tree, by in READS:
+    session = places["home"] / "session" / "s.jsonl"
+    for index, (fields, agent, tree, by, *review) in enumerate(READS):
         filled = {key: expand(value, places) for key, value in fields.items()}
         tool = filled.pop("tool_name")
+        agent_id = f"read{index}" if review else ""
+        if review:
+            prompt = f"crew-review-out: {expand(review[0], places)} adversarial {'0' * 32}\nReview this."
+            line = {"role": "user", "content": prompt} if review[1:] == ["role"] else {"type": "user", "message": {"role": "user", "content": prompt}}
+            transcript = session.parent / "s" / "subagents" / f"agent-{agent_id}.jsonl"
+            transcript.parent.mkdir(parents=True, exist_ok=True)
+            transcript.write_text(json.dumps(line) + "\n", encoding="utf-8")
         for harness in [h for h in adapters.IDS if adapters.manifest(h)["events"]["pre_read"].get("native")]:
             native, payload = fixture_for(harness, "pre_read")
-            payload = {**fill(payload, {"fields": filled, "cwd": str(places[tree]), "session": "s", "agent_type": agent}), "tool_name": tool}
-            rows.append({"label": f"read {fields} as {agent or 'the session'}", "harness": harness, "native": native, "cwd": places[tree], "env": {},
+            values = {"fields": filled, "cwd": str(places[tree]), "session": "s", "agent_type": agent, "agent_id": agent_id, "transcript": str(session)}
+            payload = {**fill(payload, values), "tool_name": tool}
+            label = f"read {fields} as {agent or 'the session'}" + (f" of {review[0]}" if review else "")
+            rows.append({"label": label, "harness": harness, "native": native, "cwd": places[tree], "env": {},
                          "payload": payload, "by": by})
     return rows
 
@@ -383,9 +394,13 @@ def jobs_for(rows: list[dict], home: Path) -> list[list[tuple]]:
 
 def pr_reviews(home: Path, places: dict[str, Path]) -> None:
     """The runs ledger `READS` judges against: an open PR review of `clean` (its directory `review`, with a head file) and
-    an ended one of `source`."""
+    an ended one of `source`; `spec-review`, a spec review of `clean` running beside it."""
     (places["review"] / "head" / "files").mkdir(parents=True)
     (places["review"] / "head" / "files" / "base.txt").write_text("base\n", encoding="utf-8")
+    places["spec-review"] = places["review"].parent / "spec-review"
+    places["spec-review"].mkdir()
+    for review, mode in ((places["review"], "pr"), (places["spec-review"], "spec")):
+        (review / "run.json").write_text(json.dumps({"mode": mode}) + "\n", encoding="utf-8")
     now, old = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age)) for age in (0, 7 * 3600))
     pr = {"event": "start", "kind": "review", "mode": "pr"}
     lines = [{"at": now, "id": str(places["review"]), **pr, "checkout": str(places["clean"])},

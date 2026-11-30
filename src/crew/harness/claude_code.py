@@ -70,6 +70,11 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
         "prompt": adapters.text(payload.get("prompt")),
         **({"agent_type": adapters.text(payload["agent_type"])} if payload.get("agent_type") else {}),  # a subagent's call
     }
+    # The read guard judges a reviewer persona by its own dispatch; no other agent's transcript is read.
+    if adapters.text(payload.get("agent_type")).startswith("reviewer-") and "pre_read" in event["events"]:
+        ids = [f"agent-{payload['agent_id']}"] if adapters.text(payload.get("agent_id")) else []
+        places = adapters.transcript_places(None, [payload.get("transcript_path")], ids, [], Path.home())
+        event["review_dir"] = adapters.dispatch_review(places[0])
     return {**event, **subagent_fields(payload)} if native == "SubagentStop" else event
 
 
