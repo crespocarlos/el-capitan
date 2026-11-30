@@ -176,7 +176,7 @@ version, and `crew doctor` warns when the installed version differs; `live` is o
 | `claude-code` | verified | `~/.claude/settings.json` (merged per config dir) | imports of `~/.claude/el-capitan`, `~/.claude/agents`, `~/.claude/skills` (links into `~/.agent/skills`) |
 | `cursor` | verified | `~/.cursor/hooks.json` (merged beside the user's entries) | always-on rules in the `sessionStart` answer (`~/.agent/always-on.md`); `~/.cursor/agents`, `~/.cursor/skills` (file links into `~/.agent/skills`) |
 | `cursor-cli` | unverified | the same `~/.cursor/hooks.json` | the cursor adapter's; deny tokens in `~/.cursor/cli-config.json` |
-| `codex` | partial: hooks run once trusted in the CLI's `/hooks` (verified 2026-11-30); reply capture not yet | `~/.codex/hooks.json` (Claude-shaped) | `~/.codex/agents/*.toml`, `~/.agents/skills` (links into `~/.agent/skills`), `~/.codex/rules/el-capitan.rules` |
+| `codex` | verified: hooks run once trusted in the CLI's `/hooks` (SessionStart, PreToolUse and SubagentStop seen 2026-11-30, codex-cli 0.172.0); reply capture reads the subagent's rollout (`codex.rollout`) | `~/.codex/hooks.json` (Claude-shaped; a reinstall with nothing changed leaves it unwritten, so the trust holds) | `~/.codex/agents/*.toml`, `~/.agents/skills` (links into `~/.agent/skills`), `~/.codex/rules/el-capitan.rules` |
 
 The skills and the review contracts install once, to a neutral home: `~/.agent/skills/<skill>` and
 `~/.agent/references`, links into the checkout's `skills/` and `agents/references/`. Each adapter links its harness's

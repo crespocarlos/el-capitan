@@ -1,9 +1,9 @@
 """Reply capture: a dispatch writes an agent's nonce (`write_expect`); `capture` (the subagent-stop hook, on the normalised
-event) saves its reply. The marker `crew-review-out: <dir> <name> <nonce>` (the event's `prompt`, else the
-transcript's first user line) counts only when `<name>.expect` holds its nonce. The latest reply is `<name>.out.md`
-(the earlier `.prev.md`). A final message with no valid `crew-reply` block gives way to the last transcript turn
-with one; with none anywhere it leaves `.unanswered` and, once per nonce, a `capture-continue:` line. The same stop
-twice changes nothing. Usage goes to the task, a builder's reply to REPORT.md. Exit 0.
+event) saves its reply. The marker `crew-review-out: <dir> <name> <nonce>` (the event's `prompt`, else the transcript's
+first user line, or the adapter's reading: `review_transcript`) counts only when `<name>.expect` holds its nonce. The latest
+reply is `<name>.out.md` (the earlier `.prev.md`). A final message with no valid `crew-reply` block gives way to the last
+transcript turn with one; with none anywhere it leaves `.unanswered` and, once per nonce, a `capture-continue:` line.
+The same stop twice changes nothing. Usage goes to the task, a builder's reply to REPORT.md. Exit 0.
 """
 
 from __future__ import annotations
@@ -18,15 +18,15 @@ import sys
 import time
 from pathlib import Path
 
-from crew.core.replies import MARKER, diagnostic, problem, resolve
+from crew.core.replies import diagnostic, expected, problem
 from crew.core.review.review_render import Saver, provenance_path, saved_persona, store_reply
+from crew.core.review.review_transcript import block_turn, first_prompt, model_of, needle_of, reply_and_origin, reply_of, saved_nonce, transcript_of
 from crew.core.task.task_builder_report import capture_builder
-from crew.core.task.task_usage import record_usage, text_of
+from crew.core.task.task_usage import record_usage
+from crew.lib.cli import MARKER
 from crew.lib.files import atomic_write
 from crew.lib.markdown import fill
 
-HANDBACK = "SubagentHandback"
-TASK_LINE = re.compile(r"^crew-task: \S.*$", re.M)
 ALREADY = "already saved"
 SEEN_KEEP = 500
 LOCK_WAIT = 10.0  # seconds: a stuck hook never stalls later stops longer than this; past it they run unlocked
@@ -45,8 +45,9 @@ def uncaptured(review_dir: Path, names: list[str]) -> str:
     try:
         from crew.harness.crew_hook import capture_stalled  # deferred: the capture hook itself never needs it
 
-        newest = max(path.stat().st_mtime for path in sent)
-        note = capture_stalled(newest) if time.time() - newest >= GRACE else ""
+        last = max(sent, key=lambda path: path.stat().st_mtime)
+        newest, harness = last.stat().st_mtime, expected(review_dir, last.stem)[1]
+        note = capture_stalled(newest, harness) if time.time() - newest >= GRACE else ""
     except (OSError, ValueError):  # a status that cannot be read leaves the caller's plain error, never another
         return ""
     return f"{len(sent)} dispatched (`*.expect`), 0 replies saved, no subagent_stop since: capture is not running ({note})" if note else ""
@@ -67,86 +68,6 @@ def add_capture_parsers(commands) -> None:
     commands.add_parser("capture", help="the subagent-stop hook: save the reply its marker names (payload on stdin)")
 
 
-def entries(path: Path) -> list[dict]:
-    """The transcript's JSON lines that are objects with a message, each with a `type`: Claude Code's own, or Cursor's
-    `role`. A line that does not parse is skipped."""
-    found = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            item = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(item, dict) and isinstance(item.get("message"), dict):
-            found.append(item if item.get("type") else {**item, "type": item.get("role")})
-    return found
-
-
-def first_prompt(found: list[dict]) -> str:
-    """The text of the first user message: the dispatch prompt."""
-    return next((text_of(item["message"].get("content")) for item in found if item.get("type") == "user"), "")
-
-
-def handback(found: list[dict]) -> str:
-    """The `message` of the last `SubagentHandback` call, or ""."""
-    for item in reversed(found):
-        content = item["message"].get("content")
-        for block in reversed(content if isinstance(content, list) else []):
-            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == HANDBACK:
-                message = (block.get("input") or {}).get("message")
-                if isinstance(message, str) and message.strip():
-                    return message
-    return ""
-
-
-def last_text(found: list[dict]) -> str:
-    """The text of the last assistant message that has any, or ""."""
-    texts = (text_of(item["message"].get("content")) for item in reversed(found) if item.get("type") == "assistant")
-    return next((text for text in texts if text.strip()), "")
-
-
-def reply_and_origin(found: list[dict], payload: dict) -> tuple[str, str]:
-    """The run's reply and where it came from: the `SubagentHandback` message (the explicit reply, ahead of any text
-    after it), else the event's `reply` (the harness's final response; the transcript may lag), else the transcript's
-    last assistant text, else a completed run's `summary`, recorded as `reply_from` so a summary is never taken for
-    the reply."""
-    message = payload.get("reply")
-    text = handback(found) or (str(message) if isinstance(message, str) and message.strip() else "") or last_text(found)
-    if text:
-        return text, "transcript"
-    summary = payload.get("summary")
-    if isinstance(summary, str) and summary.strip():
-        return summary, "summary"
-    return "", "transcript"
-
-
-def block_turn(found: list[dict], persona: str) -> str:
-    """The last assistant turn of the transcript whose `crew-reply` block is valid for `persona`, or ""."""
-    texts = (text_of(item["message"].get("content")) for item in reversed(found) if item.get("type") == "assistant")
-    return next((text for text in texts if text.strip() and not problem(text, persona)), "")
-
-
-def reply_of(found: list[dict], payload: dict) -> str:
-    return reply_and_origin(found, payload)[0]
-
-
-def model_of(found: list[dict], payload: dict) -> str | None:
-    """The model of the last assistant message, else the event's `model`, or None."""
-    found_model = next((str(item["message"]["model"]) for item in reversed(found) if item.get("type") == "assistant" and item["message"].get("model")), None)
-    return found_model or (str(payload["model"]) if payload.get("model") else None)
-
-
-def saved_nonce(review_dir: Path, persona: str) -> str | None:
-    """The marker nonce recorded for an existing reply: None when there is no reply, "" when it was saved before
-    nonces were recorded."""
-    if not (review_dir / f"{persona}.out.md").exists():
-        return None
-    try:
-        record = json.loads(provenance_path(review_dir, persona).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ""
-    return str(record.get("nonce") or "") if isinstance(record, dict) else ""
-
-
 def keep_previous(review_dir: Path, persona: str) -> None:
     """Move the earlier reply to the marker, and its record, to `<persona>.prev.md` and `.prev.provenance.json`."""
     (review_dir / f"{persona}.out.md").replace(review_dir / f"{persona}.prev.md")
@@ -165,12 +86,11 @@ def save_reply(payload: dict, found: list[dict], match: re.Match | None) -> str:
     if not match:
         return "no marker in the dispatch prompt; nothing saved"
     review_dir, persona, nonce = Path(match.group(1)), saved_persona(match.group(2)), match.group(3)
-    expected_file = review_dir / f"{persona}.expect"
-    expected = expected_file.read_text(encoding="utf-8").strip() if expected_file.is_file() else ""
-    if not expected:
-        return f"{persona}: no {expected_file.name} for this marker; nothing saved"
-    if not hmac.compare_digest(expected, nonce):
-        return f"{persona}: the marker's nonce does not match {expected_file.name}; nothing saved"
+    wanted = expected(review_dir, persona)[0]
+    if not wanted:
+        return f"{persona}: no {persona}.expect for this marker; nothing saved"
+    if not hmac.compare_digest(wanted, nonce):
+        return f"{persona}: the marker's nonce does not match {persona}.expect; nothing saved"
     previous = saved_nonce(review_dir, persona)
     if previous and previous != nonce:
         return f"{persona}: {persona}.out.md answers another dispatch (a name collision); kept"
@@ -259,40 +179,15 @@ class Seen:
         self.lock.close()
 
 
-def needle_of(text: str) -> str:
-    """What identifies a dispatch in a transcript's first user line: its marker's nonce, else its task line."""
-    match = MARKER.search(text)
-    if match:
-        return match.group(3)
-    task = TASK_LINE.search(text)
-    return task.group(0).strip() if task else ""
-
-
-def located(payload: dict) -> tuple[Path | None, list[Path], str]:
-    """The transcript, the candidates tried, and the dispatch prompt when the event's `prompt` names a marker or a task
-    (else ""): the transcript must then carry the same nonce or task line."""
-    task = payload["prompt"] if isinstance(payload.get("prompt"), str) else ""
-    needle = needle_of(task)
-    if needle:
-        path, tried = resolve(payload, lambda line: needle in line, needle)
-        return path, tried, task
-    path, tried = resolve(payload, lambda line: "crew-review-out: " in line or "crew-task: " in line)
-    return path, tried, ""
-
-
 def process(payload: dict) -> tuple[list[str], str]:
     """The outcome lines and the continue text for one normalised event."""
     if payload.get("stopped"):
         why = diagnostic(payload, [])
         return [f"status {payload.get('status')}; nothing saved, the dispatch stays pending ({why})"], ""
-    path, tried, task_prompt = located(payload)
-    own = next(iter(payload.get("transcripts") or []), None)
-    if path is None and isinstance(own, str) and own and Path(own).is_file() and Path(own).stat().st_size:
-        if not entries(Path(own)):  # only to say so: a transcript that failed the marker check is never read
-            return [f"malformed transcript {own}: no message line; skipped"], ""
-    found = entries(path) if path else []
-    if path and not found:
-        return [f"malformed transcript {path}: no message line; skipped"], ""
+    read = transcript_of(payload)
+    if isinstance(read, str):
+        return [read], ""
+    path, tried, found, task_prompt = read
     prompt = task_prompt or first_prompt(found)
     needle = needle_of(prompt)
     if not needle:

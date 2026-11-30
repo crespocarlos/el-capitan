@@ -1,6 +1,6 @@
-"""Codex ("unverified live", from its docs): Claude-shaped hooks in ~/.codex/hooks.json (`SubagentStop` carries
-`last_assistant_message`), TOML agents in ~/.codex/agents, skills in ~/.agents/skills, and Starlark `prefix_rule`s in
-~/.codex/rules. Payloads and answers are Claude Code's, so the claude-code adapter normalises and encodes them.
+"""Codex: Claude-shaped hooks in ~/.codex/hooks.json (run once trusted in the CLI's `/hooks`), TOML agents in
+~/.codex/agents, skills in ~/.agents/skills, and Starlark `prefix_rule`s in ~/.codex/rules. Payloads and answers are
+Claude Code's, so the claude-code adapter normalises and encodes them; a SubagentStop adds its rollout's reading.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from crew.harness import adapters, claude_code
+from crew.lib.cli import MARKER_ANYWHERE, TASK_ANYWHERE
 
 ID = "codex"
 CONFIG = ".codex/config.toml"  # under HOME: the MCP servers, `[mcp_servers.<name>]`
@@ -22,10 +23,67 @@ TOML_KEY = re.compile(r"""[ \t]*(?:([A-Za-z0-9_-]+)|"((?:[^"\\]|\\.)*)"|'([^']*)
 HEADER_END = re.compile(r"\][ \t]*(?:#.*)?")
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 OURS = ("command", "args", "env")  # the keys el-capitan writes in a server's table; every other one is the owner's
+DISPATCH_LINE = re.compile(f"{MARKER_ANYWHERE.pattern}|{TASK_ANYWHERE.pattern}")  # a marker or a task line, anywhere
 
 
 def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
-    return claude_code.normalize(native, payload, harness)
+    """Claude Code's event; a SubagentStop on a rollout adds its reading (`rollout`), so capture reads no Codex format."""
+    event = claude_code.normalize(native, payload, harness)
+    own = next(iter(event.get("transcripts") or []), "") if event and native == "SubagentStop" else ""
+    read = rollout(Path(own)) if own else None
+    if not event or not read:
+        return event
+    role = read.pop("role")
+    return {**event, **read, "reply": read["reply"] or event.get("reply") or "", "agent_type": event.get("agent_type") or role}
+
+
+def strings(value: object) -> list[str]:
+    """Every string anywhere in a parsed JSON value."""
+    if isinstance(value, dict):
+        return [found for item in value.values() for found in strings(item)]
+    if isinstance(value, list):
+        return [found for item in value for found in strings(item)]
+    return [value] if isinstance(value, str) else []
+
+
+def message(role: str, text: str) -> dict:
+    """One Claude-shaped transcript line, the shape reply capture reads."""
+    return {"type": role, "message": {"role": role, "content": [{"type": "text", "text": text}]}}
+
+
+def rollout(path: Path) -> dict | None:
+    """A rollout's own lines, reply (task_complete's, else the last assistant text), first user prompt, role and inherited dispatch lines."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    items = []
+    for line in lines:
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(item, dict) and isinstance(item.get("payload"), dict):
+            items.append(item)
+    meta = next((item["payload"] for item in items if item.get("type") == "session_meta"), None)
+    if meta is None:
+        return None
+    start = meta.get("subagent_history_start_ordinal")
+    start = start if isinstance(start, int) else 0
+    own, candidates, final, first, last = [], [], "", None, ""
+    for index, item in enumerate(items):
+        payload, ordinal = item["payload"], item.get("ordinal")
+        if (ordinal if isinstance(ordinal, int) else index) < start:
+            candidates.extend(found.group(0) for text in strings(payload) for found in DISPATCH_LINE.finditer(text))
+        elif payload.get("type") == "task_complete" and adapters.text(payload.get("last_agent_message")).strip():
+            final = payload["last_agent_message"]
+        elif item.get("type") == "response_item" and payload.get("type") == "message" and payload.get("role") in ("user", "assistant"):
+            blocks = payload.get("content") if isinstance(payload.get("content"), list) else []
+            text = "\n".join(adapters.text(block.get("text")) for block in blocks if isinstance(block, dict))
+            own.append(message(payload["role"], text))
+            first = text if first is None and payload["role"] == "user" else first
+            last = text if payload["role"] == "assistant" and text.strip() else last
+    return {"entries": own, "reply": final or last, "prompt": first or "", "role": adapters.text(meta.get("agent_role")), "candidates": candidates}
 
 
 def encode(native: str, result: dict) -> tuple[str, str, int]:
@@ -156,7 +214,7 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     sandbox = adapters.manifest(ID)["sandbox"]
     hooks = json.dumps({"hooks": claude_code.hooks(checkout, ID)}, indent=2) + "\n"
     found = {".codex/rules/el-capitan.rules": ("file", prefix_rules()), ".codex/hooks.json": ("file", hooks)}
-    found[CONFIG] = ("servers", adapters.crew_servers(home))
+    found[CONFIG] = ("servers", adapters.crew_servers(home, ID))
     for agent in adapters.agents(checkout):
         kind = adapters.access(agent)
         if kind in sandbox:

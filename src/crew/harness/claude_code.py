@@ -57,6 +57,7 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
     tool = "Bash" if tool == "Shell" else tool  # Cursor's copy names the shell `Shell`
     event = {
         "harness": harness,
+        "ran_in": cursor.ID if copy else harness,  # the harness whose heartbeat this call stamps: Cursor runs the copy
         "native": native,
         "events": adapters.events_for(spec, native, tool),
         "deny_rules": not copy and adapters.deny_rules(spec, payload.get("permission_mode")),
@@ -98,7 +99,7 @@ def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
     (`merge`), the user-scope MCP servers (`servers`, in ~/.claude.json), the rules the imports name, the agents and the
     skills."""
     fragment = {"permissions": adapters.manifest(ID)["permissions"], "hooks": hooks(checkout)}
-    found = {SETTINGS: ("merge", json.dumps(fragment, indent=2) + "\n"), USER_CONFIG: ("servers", adapters.crew_servers(home))}
+    found = {SETTINGS: ("merge", json.dumps(fragment, indent=2) + "\n"), USER_CONFIG: ("servers", adapters.crew_servers(home, ID))}
     found.update({f"{CONFIG}/el-capitan/{rule.stem}.md": ("link", str(rule)) for rule in adapters.rules(checkout)})
     found.update(adapters.agent_entries(checkout, home, AGENTS))
     found.update(adapters.skill_links(checkout, home, f"{CONFIG}/skills"))

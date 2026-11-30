@@ -25,6 +25,14 @@ from crew.lib.markdown import Section, render_joined
 EXIT_INVALID = 2
 V = 1  # versions the envelope and the records in `data` together
 FRACTION = re.compile(r"\d+/\d+")  # a `done/total` count, which a line names like a number
+HARNESS_ENV = "CREW_HARNESS"  # in each crew server's registration: the harness id that starts it
+HARNESS_ID = re.compile(r"[a-z][a-z-]*")  # the shape of a harness id (`harness.adapters.IDS`)
+# A dispatch's marker, `crew-review-out: <dir> <name> <nonce>`: MARKER as a whole line of a prompt, MARKER_ANYWHERE
+# inside other text (a tool's JSON output, where a quote or an escaped `\n` may touch it); and a task line anywhere.
+MARKER_BODY = r"crew-review-out: ([^\\\"\n]+?) ([^\s\\\"]+) ([0-9a-f]{32})"
+MARKER = re.compile(rf"^{MARKER_BODY}[ \t]*$", re.M)
+MARKER_ANYWHERE = re.compile(rf"{MARKER_BODY}(?![0-9a-f])")
+TASK_ANYWHERE = re.compile(r"crew-task: [^\s\\\"]+")
 Code = Literal[
     "usage",  # a bad invocation
     "not_a_task",  # no task directory, SPEC.md or .task-id there
