@@ -12,8 +12,8 @@ the network access that produced it. Re-checking four recorded findings cost fiv
 three file reads, so the record could not prove itself offline.
 
 Every `[blocking]` and `[attention]` finding whose `evidence` uses the `@sha` form carries `excerpt`:
-the two or three lines actually read. `review-finish` (`normalize_findings`) and `persist` refuse the
-finding without it. A working-tree finding needs none, because the checkout still holds its lines; the
+the two or three lines actually read. Without it, `review-finish` keeps the finding relabelled
+`needs more info` (`src/crew/TOOLS.md` → Findings). A working-tree finding needs none, because the checkout still holds its lines; the
 gate is scoped to the form that cannot be re-read.
 
 ## One base read per regression claim
@@ -70,6 +70,5 @@ what they paste.
 invisible to the reviewer who raised it. Every finding consolidated as `dropped` carries a `reason` and
 lands in `DROPPED.md` beside the task's deferred list, so "not now" and "no" stay distinguishable.
 
-Order nits by evidence strength before cutting: a nit whose cost is shown in the diff outranks one
-whose cost is argued, and one two personas independently raised outranks a single lens's polish. Never
-drop a severity finding to keep a nit; the two budgets count separately.
+The cut is `review-finish`'s, not the orchestrator's; `src/crew/TOOLS.md` → Findings owns its
+algorithm and the report's listing of each cut finding.

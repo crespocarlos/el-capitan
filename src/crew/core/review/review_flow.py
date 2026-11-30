@@ -1,8 +1,9 @@
 """The review's sequence in code: `review-dispatch` writes the layer map from `layers.out.md`, then writes, checks and
 returns each persona's prompt; `review-finish` keeps each valid `crew-reply` block's findings (no block: `.unanswered`,
 named in the report; none at all: refused), probes once what a read could not settle (self and changes, never a nit or
-a concern: confirmed raises, refuted drops, else `[needs more info]`), sets dispositions from the label and the caps
-(a blocking finding is never cut), then consolidates, normalizes, renders, persists and records the verdict.
+a concern: confirmed raises, refuted drops, else `[needs more info]`), mends a refused record and keeps it (as
+`[needs more info]` when only its label is refused) or lists it, cuts past the caps by label then score (never a
+blocking or adversarial attention finding; the cut ones are listed), then consolidates, normalizes, renders, persists and records the verdict.
 """
 
 from __future__ import annotations
@@ -15,10 +16,10 @@ from typing import Literal, TypedDict, get_args
 from crew.core.replies import Probe, ReplyError, parse
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
-from crew.core.review.review_consolidate import draft, render_report
+from crew.core.review.review_consolidate import draft, mend_hunk_refs, rank, read_hunks, render_report
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
-from crew.core.review.review_models import to_finding
+from crew.core.review.review_models import check_confidence_raise, check_probe_move, to_finding
 from crew.core.review.review_report import Persist, persist_review
 from crew.core.review.review_vocabulary import (
     ACTED_CONFIDENCE,
@@ -28,6 +29,7 @@ from crew.core.review.review_vocabulary import (
     MAX_FINDINGS,
     MAX_NITS,
     METRIC_MODES,
+    OVER_CAP,
     PROBE,
     QUESTIONS_MAX,
     QUESTIONS_MIN,
@@ -35,6 +37,7 @@ from crew.core.review.review_vocabulary import (
     Mode,
     Verdict,
     selected,
+    uncapped,
 )
 from crew.core.task.api import Step
 from crew.core.task.task_progress import append_metric
@@ -192,6 +195,7 @@ class Finished:
     comments: str = ""
     unanswered: list[str] = field(default_factory=list)
     completed: list[str] = field(default_factory=list)  # `done`: the lens steps finished (answered lenses)
+    coverage: dict[str, dict[str, int]] = field(default_factory=dict)  # `done`: per lens, raised, emitted, cut, deferred, refuted, refused
 
 
 def candidates(review_dir: Path, personas: list[str]) -> tuple[list[dict], list[str]]:
@@ -209,7 +213,8 @@ def candidates(review_dir: Path, personas: list[str]) -> tuple[list[dict], list[
             disposition = "defer" if finding.preexisting else DISPOSITION[finding.label]
             if "@" in finding.evidence:  # read at a PR head: the record keeps the lines, so it re-reads offline
                 record["excerpt"] = head_lines(review_dir, finding.file, finding.line)
-            found.append({**record, "persona": persona, "disposition": disposition})
+            stamp = {"uncapped": True} if uncapped(finding.label, persona) else {}  # read from the label as raised, before any relabel
+            found.append({**record, "persona": persona, "disposition": disposition, **stamp})
     return found, unanswered
 
 
@@ -242,18 +247,82 @@ def settle(unsettled: list[dict], probe: Probe | None, skipped: str) -> None:
             finding.update(label="needs more info", disposition="decide", reason=skipped or "the probe did not settle it")
 
 
-def cap(found: list[dict]) -> None:
-    """Drop a finding its own record refuses, then cut past the caps, worst first."""
-    for index, finding in enumerate(found, 1):
+def refusal(finding: dict, index: int) -> str:
+    """Why the per-finding gate refuses this record, else ""."""
+    try:
+        check_findings([to_finding(finding, index)])
+    except ValueError as error:
+        return str(error)
+    return ""
+
+
+def mend(finding: dict, index: int) -> None:
+    """Clear what no label fixes: `verified` with no validation sentence becomes false, and a refused score move is
+    undone (the score it came from restored)."""
+    validation = finding.get("validation")
+    if finding.get("verified") is True and not (isinstance(validation, str) and validation.strip()):
+        finding["verified"] = False
+    if "confidence_from" in finding:
+        record = to_finding(finding, index)
         try:
-            check_findings([to_finding(finding, index)])
-        except ValueError as error:
-            finding.update(disposition="dropped", reason=str(error))
-    emitted = sorted((f for f in found if f["disposition"] in EMITTED), key=lambda f: -f["confidence"])
-    blocking = sum(f["label"] == "blocking" for f in emitted)  # never cut: the budget of the rest shrinks instead
-    severe = [f for f in emitted if f["label"] not in ("nit", "blocking")]
-    for finding in severe[max(MAX_FINDINGS - blocking, 0) :] + [f for f in emitted if f["label"] == "nit"][MAX_NITS:]:
-        finding.update(disposition="dropped", reason="past the review's cap")
+            check_confidence_raise(record)
+            check_probe_move(record)
+        except ValueError:
+            finding["confidence"] = finding.pop("confidence_from")
+
+
+def cap(found: list[dict], hunks: list[dict] | None = None, files: list[str] | None = None, pr: bool = False) -> None:
+    """`mend_refused`, then `cut`; `uncapped`, stamped by `candidates`, survives every relabel."""
+    mend_refused(found, hunks, files or [], pr)
+    cut(found)
+
+
+def mend_refused(found: list[dict], hunks: list[dict] | None, files: list[str], pr: bool) -> None:
+    """Mend a finding its own record refuses, keep it (as `[needs more info]` when only its label refuses it) or else
+    drop it, the refusal its reason; then, with `hunks`, `mend_hunk_refs`. Every record left emitted passes
+    `check_findings` and `check_hunk_refs`, so normalize never refuses one."""
+    for index, finding in enumerate(found, 1):
+        if finding["disposition"] == "dropped" or not (error := refusal(finding, index)):
+            continue
+        try:
+            mend(finding, index)
+        except ValueError:  # mend re-reads a score move, and the vocabulary refuses the record itself (an invalid kind)
+            finding.update(disposition="dropped", reason=f"refused: {error}")
+            continue
+        if not (after := refusal(finding, index)):
+            finding["reason"] = f"refused: {error}"
+        elif not refusal({**finding, "label": "needs more info"}, index):  # the evidence or excerpt rule
+            kept = DISPOSITION["needs more info"] if finding["disposition"] in EMITTED else finding["disposition"]  # a deferral stays
+            finding.update(label="needs more info", disposition=kept, reason=f"refused: {after}")
+        else:
+            finding.update(disposition="dropped", reason=f"refused: {after}")
+    if hunks is not None:
+        mend_hunk_refs(found, hunks, files, pr)
+
+
+def cut(found: list[dict]) -> None:
+    """Cut past the caps by label, then score: a lower label goes before a higher one, an `uncapped` record never."""
+    emitted = sorted((f for f in found if f["disposition"] in EMITTED), key=rank)
+    kept = sum(bool(f.get("uncapped")) for f in emitted)  # never cut: the budget of the rest shrinks instead
+    severe = [f for f in emitted if f["label"] != "nit" and not f.get("uncapped")]
+    for finding in severe[max(MAX_FINDINGS - kept, 0) :] + [f for f in emitted if f["label"] == "nit"][MAX_NITS:]:
+        finding.update(disposition="dropped", reason=OVER_CAP)
+
+
+def coverage(found: list[dict], lenses: list[str]) -> dict[str, dict[str, int]]:
+    """Per lens, after the caps and before consolidation merges any: the findings it raised, emitted, `cut` past the
+    caps, deferred as pre-existing, refuted by the probe and dropped as `refused`; raised is the sum of the rest."""
+    keys = ("raised", "emitted", "cut", "deferred", "refuted", "refused")
+    counts: dict[str, dict[str, int]] = {lens: dict.fromkeys(keys, 0) for lens in lenses}
+    for finding in found:
+        count = counts.setdefault(finding["persona"], dict.fromkeys(keys, 0))
+        count["raised"] += 1
+        count["emitted"] += finding["disposition"] in EMITTED
+        count["cut"] += finding.get("reason") == OVER_CAP
+        count["deferred"] += finding["disposition"] == "defer"
+        count["refuted"] += finding.get("probe") == "refuted"
+        count["refused"] += finding["disposition"] == "dropped" and str(finding.get("reason", "")).startswith("refused:")
+    return counts
 
 
 def reviewed_head(review_dir: Path, mode: str, head: str, root: str) -> str:
@@ -297,12 +366,11 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
                 atomic_write(review_dir / "probe.unanswered", f"{error}\n")
                 probe_skipped = f"probe reply invalid: {error}"
         settle(unsettled, probe, probe_skipped)
-        cap(found)
+        paths, hunks = review_dir / "paths.txt", review_dir / "hunks.json"
+        files = paths.read_text(encoding="utf-8").split() if paths.is_file() else []
+        cap(found, read_hunks(review_dir) if hunks.is_file() else None, files, pr=mode == "pr")
         atomic_write(review_dir / "raw-candidates.json", json.dumps(found, indent=2) + "\n")
         draft(review_dir)
-        paths = review_dir / "paths.txt"
-        files = paths.read_text(encoding="utf-8").split() if paths.is_file() else []
-        hunks = review_dir / "hunks.json"
         sha = reviewed_head(review_dir, mode, head, config.repo)
         normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == "pr")
         atomic_write(review_dir / "consolidation.json", json.dumps(normalized.to_json(), indent=2, sort_keys=True) + "\n")
@@ -316,4 +384,13 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
     if mode in METRIC_MODES and (owner / "SPEC.md").is_file():  # the pipeline's record; a PR or an idea attaches to no task
         append_metric(owner, f"review verdict={written.verdict.lower()}")
     report = review.read_text(encoding="utf-8")
-    return Finished("done", report=report, review=str(review), verdict=written.verdict, comments=written.comments, unanswered=unanswered, completed=completed)
+    return Finished(
+        "done",
+        report=report,
+        review=str(review),
+        verdict=written.verdict,
+        comments=written.comments,
+        unanswered=unanswered,
+        completed=completed,
+        coverage=coverage(found, completed),
+    )

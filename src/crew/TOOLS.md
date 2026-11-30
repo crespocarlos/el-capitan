@@ -132,6 +132,27 @@ agent counts when its latest `agent_end` falls inside it. Cursor sessions (`curs
 - `excerpt`: the 2-3 lines read, on a `blocking` or `attention` finding whose evidence is `path:line@sha`, so the
   record can be re-read once network access is gone.
 
+A reply's `crew-reply` block is refused only for its own shape; a finding these rules refuse (an empty `evidence` or
+`validation` included) stays in it. `review-finish` sets a finding `dropped` only on a probe's refutation (reason
+`refuted by the probe`), past the caps (reason `past the review's cap`), or when these rules still refuse its record
+after mending (reason `refused: …`, the refusal left after mending). The caps cut by label, then score: a lower label
+before a higher one, never a record stamped `uncapped` (blocking, or adversarial `attention`, as raised: the stamp
+is set when the reply is read, before the probe or any mend, and survives a later relabel), nits and severity findings
+against separate budgets (`MAX_NITS`, `MAX_FINDINGS`). Mending clears what no label fixes (`verified` with no
+validation, a refused score move), then relabels the record `needs more info` when only its label is refused (the
+evidence or excerpt rule); with a `hunks.json`, it drops unknown hunk ids (a non-list `hunks` cites none), resolves an
+emitted record left citing none from its file and line, and relabels a blocking or attention one still citing none
+inside the diff `needs more info`. A mended record is kept, the refusal its reason, and no record refuses the whole
+review. `coverage` counts per lens `raised` = `emitted` + `cut` + `deferred` + `refuted` + `refused`. The report
+prints `Relabelled: <reason>` under each emitted finding whose reason starts with `refused:`, lists each cut finding
+under `### Over the cap` (with `file:line` and `[fingerprint]`) and every other finding neither emitted nor merged
+under `### Not emitted`.
+
+`task-ship` fails closed, the backstop for a review written before adversarial findings were exempt from the caps: it
+refuses while the task's latest review has no `consolidation.json`, or an adversarial finding of it stamped `uncapped`
+(an unstamped `blocking` or `attention` one in an older review) is neither emitted, deferred as pre-existing, nor given an outcome (`fixed`, `deferred` or `rejected`), naming
+each as `title [fingerprint]` on its own line with the review directory.
+
 ### Review directory
 
 - **`assemble.json`** (`schema_version` 1; a missing file is refused as missing; `mode` is required, any other missing key means no such

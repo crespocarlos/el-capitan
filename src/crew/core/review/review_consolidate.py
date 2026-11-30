@@ -14,11 +14,12 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from crew.core.review.review_findings import is_path_prefix, read_findings
-from crew.core.review.review_models import Finding
+from crew.core.review.review_findings import is_path_prefix, mark_outside, read_findings
+from crew.core.review.review_models import Finding, to_finding
 from crew.core.review.review_render import CLAUSE_DISPLAY_MAX, label_with_score
+from crew.core.review.review_vocabulary import DISPOSITION, OVER_CAP
 from crew.lib.files import atomic_write
-from crew.lib.markdown import Section, blank_fences, fence, plural, render_section
+from crew.lib.markdown import Section, blank_fences, fence, plural, render_document, render_section
 
 SCHEMA_VERSION = 1
 SEVERITY_ORDER = ("blocking", "attention", "concern", "needs more info", "nit")
@@ -76,6 +77,33 @@ def resolve_hunks(finding: dict, hunks: list[dict]) -> list[str]:
     return ids
 
 
+def read_hunks(review_dir: Path) -> list[dict]:
+    """The hunk records of the review's `hunks.json`, [] when it has none."""
+    path = review_dir / "hunks.json"
+    return json.loads(path.read_text(encoding="utf-8")).get("hunks", []) if path.is_file() else []
+
+
+def mend_hunk_refs(found: list[dict], hunks: list[dict], files: list[str], pr: bool) -> None:
+    """Keep each emitted record's known hunk ids (a non-list `hunks` cites none), else the ones its file and line resolve
+    to; a blocking or attention one left citing none inside the diff is relabelled `needs more info`, the refusal its
+    `refused: …` reason, so normalize's `check_hunk_refs` never refuses the review."""
+    known = {hunk.get("id") for hunk in hunks}
+    for index, finding in enumerate(found, 1):
+        if finding["disposition"] not in EMITTED:
+            continue
+        refs = finding.pop("hunks", [])
+        refs = [ref for ref in refs if isinstance(ref, str) and ref in known] if isinstance(refs, list) else []
+        if refs := refs or resolve_hunks(finding, hunks):
+            finding["hunks"] = refs
+            continue
+        record = to_finding(finding, index)
+        if files:
+            mark_outside([record], files, pr)
+        if finding["label"] in ("blocking", "attention") and not record.outside_diff:
+            why = f"{finding['label']} finding {finding['title']!r} cites no hunk inside the diff"
+            finding.update(label="needs more info", disposition=DISPOSITION["needs more info"], reason=f"refused: {why}")
+
+
 def group_all(findings: list[dict]) -> list[dict]:
     """Mark members in place (`group`, `merged_into`, `group_severity`) and return the side list."""
     groups = []
@@ -125,8 +153,7 @@ def draft(review_dir: Path) -> Consolidated:
     for f in findings:
         for key in ("group", "group_severity", "merged_into"):
             f.pop(key, None)
-    hunks_path = review_dir / "hunks.json"
-    hunks = json.loads(hunks_path.read_text(encoding="utf-8")).get("hunks", []) if hunks_path.is_file() else []
+    hunks = read_hunks(review_dir)
     for f in findings:
         if "hunks" not in f and (ids := resolve_hunks(f, hunks)):
             f["hunks"] = ids
@@ -176,6 +203,7 @@ def entry(number: int, finding: Finding, absorbed: list[Finding]) -> list[str]:
         f"   {body}" if body else "",
         *excerpt_block(finding),
         "   Outside the diff: read at the reviewed head, not a changed hunk." if finding.outside_diff else "",
+        f"   Relabelled: {finding.text('reason')}" if finding.text("reason").startswith("refused:") else "",
         f"   Group severity: {finding.group_severity}" if finding.group_severity else "",
         f"   Merged {plural(len(absorbed), 'duplicate')}; originals:" if absorbed else "",
         *(f"   - {label_with_score(o)} {o.title} ({', '.join(o.persona) or 'unattributed'}; {anchor_text(o) or 'no anchor'})" for o in absorbed),
@@ -183,13 +211,27 @@ def entry(number: int, finding: Finding, absorbed: list[Finding]) -> list[str]:
     return [line for line in lines if line]
 
 
+def unemitted(findings: list[Finding]) -> str:
+    """`### Over the cap` (lens, label, title, `file:line` and `[fingerprint]`, which an outcome is recorded against) and
+    `### Not emitted` (every other finding neither emitted nor merged, with its reason), each omitted when empty: a
+    finding is listed once."""
+    left = [f for f in findings if not f.is_emitted() and f.disposition != "merged"]
+    lens = lambda f: ", ".join(f.persona) or "unattributed"  # noqa: E731
+    over = "".join(f"- {lens(f)}: {label_with_score(f)} {f.title} — `{anchor_text(f)}` [{f.fingerprint}]\n" for f in left if f.text("reason") == OVER_CAP)
+    rest = "".join(
+        f"- {lens(f)}: {label_with_score(f)} {f.title} — {f.text('reason') or f.disposition} [{f.fingerprint}]\n" for f in left if f.text("reason") != OVER_CAP
+    )
+    return render_document([Section("### Over the cap", over), Section("### Not emitted", rest)], separator="\n")
+
+
 def render_report(review_dir: Path, mode: str) -> Consolidated:
-    """`report.md` from `consolidation.json`: the counts, then each emitted finding."""
+    """`report.md` from `consolidation.json`: the counts, each emitted finding, then the ones not emitted."""
     findings = read_findings(review_dir / "consolidation.json")
     emitted = [f for f in findings if f.is_emitted()]
     merged = [f for f in findings if f.disposition == "merged"]
     counts = f"Consolidated {len(findings)} candidates: {len(emitted)} emitted, " + (f"merged {len(merged)} duplicates." if merged else "no duplicates merged.")
     items = ["\n".join(entry(number, finding, originals(findings, finding))) for number, finding in enumerate(emitted, 1)]
     target = review_dir / "report.md"
-    atomic_write(target, render_section(Section(f"## Review: {mode}", "\n\n".join([counts, *(items or ["No emitted findings."])]) + "\n")))
+    body = "\n\n".join([counts, *(items or ["No emitted findings."])]) + "\n"
+    atomic_write(target, render_section(Section(f"## Review: {mode}", body)) + unemitted(findings))
     return Consolidated(str(target), len(findings), len(merged), emitted=len(emitted))

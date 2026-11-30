@@ -1,0 +1,355 @@
+[
+  {
+    "label": "attention",
+    "title": "next_step maps every non-ready IMPLEMENTING task to `crew implement`, including PR-open, unreviewed and BLOCK-verdict tasks",
+    "kind": "correctness",
+    "confidence": 4,
+    "file": "src/crew/core/task/task_report.py",
+    "line": 1762,
+    "evidence": "src/crew/core/task/task_report.py:1749-1765; src/crew/core/task/transitions.json:5-24",
+    "validation": "STATE_STEPS['IMPLEMENTING'] = 'build.spec.approved'; the only override is decide(...)['kind'] == 'ready'. transitions.json tries 'done' and 'pr-open' (has_pr) before 'ready' (all_checked, verdict_ok, no_pr), so a PR-open task, an all-checked task with no review, and a BLOCK-verdict task all fall through to `crew implement`.",
+    "verified": true,
+    "comment": "An IMPLEMENTING task with a PR already open (opened outside crew_task_ship, or before the done move ran) is reported by reconcile as ready to mark done, but the new session-start line in the same output says `Active task: ... (IMPLEMENTING). Next: crew implement.` An all-checked task with no review yet gets `crew implement` instead of `crew review` (build.implement.all_passed), and a BLOCK verdict gets `crew implement` instead of `crew review address`. The line drives the agent's first action in the session, so it sends the workflow backwards.",
+    "hunks": [
+      "h91"
+    ],
+    "persona": "adversarial",
+    "disposition": "dropped",
+    "reason": "unverified attention finding 'next_step maps every non-ready IMPLEMENTING task to `crew implement`, including PR-open, unreviewed and BLOCK-verdict tasks': set verified=true with evidence as path:line (or path:line@headSHA), or downgrade to 'needs more info'"
+  },
+  {
+    "label": "nit",
+    "title": "DONE/ABANDONED active task gets no next step",
+    "kind": "correctness",
+    "confidence": 3,
+    "file": "src/crew/core/task/task_report.py",
+    "line": 1749,
+    "evidence": "src/crew/core/task/task_report.py:1749",
+    "validation": "STATE_STEPS has no DONE key, so key is '' and next is ''.",
+    "verified": true,
+    "comment": "When best_match returns a DONE task (the only match on the branch), the line reads `Active task: **x** (DONE).` with no Next. The orchestrator rule this replaces pointed it at `crew resolve PR`. Cost: a respond-workflow session gets no pointer; adding \"DONE\": \"build.open-pr.opened\" closes it.",
+    "persona": "adversarial",
+    "disposition": "patch"
+  },
+  {
+    "label": "nit",
+    "title": "next-step failure outside OSError/ValueError prints an empty reason",
+    "kind": "reliability",
+    "confidence": 3,
+    "file": "src/crew/scripts/crew_task.py",
+    "line": 1866,
+    "evidence": "src/crew/scripts/crew_task.py:1864-1868; .claude/hooks/lib/anchor.sh:461-462",
+    "validation": "Only OSError/ValueError are caught; the hook extracts the reason with sed 's/^error: //p', which matches nothing in a traceback.",
+    "verified": true,
+    "comment": "A KeyError from a malformed next-steps.json or transitions.json produces a traceback, and the hook prints `spec-status: active task unknown ()` with no reason. Cost: diagnosis needs a manual rerun; falling back to the last stderr line when no `error:` line exists closes it.",
+    "persona": "adversarial",
+    "disposition": "patch"
+  },
+  {
+    "label": "attention",
+    "title": "State machine and routing table land in one hand-written crew skill, contradicting the Phase 6 criterion text the change closes",
+    "kind": "documentation",
+    "confidence": 4,
+    "file": ".cursor/skills/crew/SKILL.md",
+    "line": 52,
+    "evidence": ".cursor/skills/crew/SKILL.md:52",
+    "validation": "Spec Phase 6 reads 'generated from the catalog where possible. The orchestrator's state machine goes into the skills that apply it.'; h156 holds the state machine, gates and invariants in the crew skill with a hand-written routing table.",
+    "verified": true,
+    "comment": "The spec's closing rule allows DONE only when every criterion is checked. The 'Always-on context' criterion says the state machine goes into the skills that apply it and the router body is generated from the catalog; this change centralises both in a hand-written `crew` skill (the better design, since the state machine spans every stage). A builder or owner walking the criteria must either check a criterion that is not met as written or keep the program open. Amend the criterion to match the design and record the reason in the PR body.",
+    "hunks": [
+      "h156",
+      "h69",
+      "h70"
+    ],
+    "persona": "architecture",
+    "disposition": "patch"
+  },
+  {
+    "label": "nit",
+    "title": "STATE_STEPS keeps the state-to-next-step mapping outside next-steps.json",
+    "kind": "other",
+    "confidence": 3,
+    "file": "src/crew/core/task/task_report.py",
+    "line": 267,
+    "evidence": "src/crew/core/task/task_report.py:267",
+    "validation": "STATE_STEPS = {\"DRAFTING\": \"build.spec.drafted\", \"APPROVED\": \"build.spec.approved\", \"IMPLEMENTING\": \"build.spec.approved\", \"ON-HOLD\": \"build.hold.any\"}; test_next_steps only checks that each value is a table key.",
+    "verified": true,
+    "comment": "The session-start Next has two owners: this dict and next-steps.json. Adding or renaming a state means editing both, and the test only checks that the keys exist. State-keyed rules in next-steps.json would make the table the single owner and remove the dict.",
+    "hunks": [
+      "h91"
+    ],
+    "persona": "architecture",
+    "disposition": "dropped",
+    "reason": "past the review's cap"
+  },
+  {
+    "label": "attention",
+    "title": "Session-start table omits DRAFTING, the state whose next step this change fixes",
+    "kind": "testing",
+    "confidence": 4,
+    "file": "evals/tools/test_harness_parity.py",
+    "line": 1132,
+    "evidence": "evals/tools/test_harness_parity.py:1132",
+    "validation": "SESSION_CASES rows: approved, implementing, ready, on-hold, no status, task-context error; test_every_open_state_has_a_session_start_step only asserts the key exists in the table",
+    "verified": true,
+    "comment": "build.spec.drafted changed from `crew implement` to a human Gate 1 action. If STATE_STEPS mapped DRAFTING to build.spec.approved, as IMPLEMENTING already does, session start would print `Next: crew implement` for an unapproved spec, and no test would fail: the key-existence test passes for any existing key, and no session case uses DRAFTING.",
+    "suggestion": "    \"drafting\": (\"DRAFTING\", \" \", \"\", False, \"Active task: **active-work** (DRAFTING). Next: approve the spec (Gate 1), or `crew review spec`.\", \"unknown\"),",
+    "hunks": [
+      "h56"
+    ],
+    "persona": "code-quality",
+    "disposition": "patch"
+  },
+  {
+    "label": "attention",
+    "title": "Headroom boundary cases are derived from the constant they test",
+    "kind": "testing",
+    "confidence": 4,
+    "file": "evals/tools/test_lint_rules.py",
+    "line": 1245,
+    "evidence": "evals/tools/test_lint_rules.py:1245",
+    "validation": "ALWAYS_AT_95 = int(LINT_PROMPTS.MAX_ALWAYS_RULE_TOKENS * LINT_PROMPTS.ALWAYS_HEADROOM); lint_prompts.py:128 checks headroom(always, MAX_ALWAYS_RULE_TOKENS, ALWAYS_HEADROOM)",
+    "verified": true,
+    "comment": "If ALWAYS_HEADROOM were changed to 0.5 or 1.0, the 'at 95%' and 'above 95%' cases would shift with it and still pass, though their names and the comment say 95%. The literals this replaced would have caught that.",
+    "suggestion": "ALWAYS_AT_95 = int(LINT_PROMPTS.MAX_ALWAYS_RULE_TOKENS * 0.95)  # pinned: the policy is 95%, not whatever ALWAYS_HEADROOM holds",
+    "hunks": [
+      "h63"
+    ],
+    "persona": "code-quality",
+    "disposition": "patch"
+  },
+  {
+    "label": "nit",
+    "title": "next_step docstring says '' when no rule answers; a missing rule raises, and tampered gives ''",
+    "kind": "documentation",
+    "confidence": 4,
+    "file": "src/crew/core/task/task_report.py",
+    "line": 1753,
+    "evidence": "src/crew/core/task/task_report.py:1753",
+    "validation": "lib/next_steps.resolve raises ValueError('no rule for ...') on a missing key; next_step returns {} -> '' only for an unmapped state or tampered(r)",
+    "verified": true,
+    "comment": "Cost: someone debugging an empty `Next:` will look for a missing rule, but a missing rule surfaces as an error; the actual cause of an empty value (a tampered status or an unmapped state such as DONE) is not documented.",
+    "persona": "code-quality",
+    "disposition": "patch"
+  },
+  {
+    "label": "nit",
+    "title": "`readonly is False` and 'None to inherit' wording left over after AGENT_CLASSES dropped None",
+    "kind": "other",
+    "confidence": 3,
+    "file": "src/crew/scripts/maintenance/lint_prompts.py",
+    "line": 275,
+    "evidence": "src/crew/scripts/maintenance/lint_prompts.py:275",
+    "validation": "AGENT_CLASSES is now dict[str, tuple[bool, tuple[str, ...] | None]]; line 275 still tests `readonly is False`",
+    "verified": true,
+    "comment": "Cost: the identity check and the message both suggest a third, None readonly state that no longer exists, which misleads the next person adding a class.",
+    "hunks": [
+      "h105"
+    ],
+    "persona": "code-quality",
+    "disposition": "dropped",
+    "reason": "past the review's cap"
+  },
+  {
+    "label": "nit",
+    "title": "New SKILLS constant is not used for the literals beside it",
+    "kind": "other",
+    "confidence": 3,
+    "file": "src/crew/scripts/maintenance/lint_files.py",
+    "line": 12,
+    "evidence": "src/crew/scripts/maintenance/lint_files.py:12",
+    "validation": "lint_files.py:19-20 PATTERNS, lint_references.py:166,172, lint_prompts.py:30,234 and lint_docs.py:76,126 still write \".cursor/skills\"",
+    "verified": true,
+    "comment": "Cost: a skill-root move that updates SKILLS leaves the PATTERNS entries in the same file, and the sibling linters, pointing at the old root.",
+    "hunks": [
+      "h102"
+    ],
+    "persona": "code-quality",
+    "disposition": "dropped",
+    "reason": "past the review's cap"
+  },
+  {
+    "label": "needs more info",
+    "title": "The always-on \u2264 10 KB criterion is checked in tokens (3254), not bytes",
+    "kind": "other",
+    "confidence": 2,
+    "file": "src/crew/scripts/maintenance/lint_prompts.py",
+    "line": 1,
+    "evidence": "product-flow.in.md:2905 (spec: 'Verify: crew-lint budget, with always-on bytes \u2264 10 KB'); reading map h104: MAX_ALWAYS_RULE_TOKENS 5672 \u2192 3254",
+    "validation": "The spec names a byte ceiling. The change lowers a token ceiling to 3254 (measured total plus 300 headroom). At roughly 4 bytes per token that is about 12-13 KB, and nothing in the package shows a byte measurement.",
+    "verified": true,
+    "comment": "Phase 6 says the always-on context is verified by 'crew-lint budget, with always-on bytes \u2264 10 KB'. This change enforces `MAX_ALWAYS_RULE_TOKENS = 3254`, which allows about 2954 measured tokens. Depending on the token-to-byte ratio, that can be well over 10 KB, so the criterion could pass lint and still fail. What byte count does the new always-on set measure (crew-lint --budget), and should the check be in bytes so the criterion is actually verified?",
+    "hunks": [
+      "h104"
+    ],
+    "persona": "product-flow",
+    "disposition": "decide",
+    "reason": "no-runtime: findings settled by reading; T6.3c fixes them"
+  },
+  {
+    "label": "needs more info",
+    "title": "Nothing in this diff removes installed users' crew-orchestrator.md import and the crew-reviewer/crew-specwriter links",
+    "kind": "other",
+    "confidence": 2,
+    "file": "install.sh",
+    "line": 1,
+    "evidence": "product-flow.in.md:385-392 (h2 fixture seeds the old import and links, then asserts `test ! -L .../crew-orchestrator.md && test ! -L .../skills/crew-reviewer && test ! -L .../skills/crew-specwriter`); reading map: 'install.sh is not in this diff'",
+    "validation": "The fixture asserts the cleanup, but this diff includes no install change that implements it. An existing ~/.claude/CLAUDE.md still imports crew-orchestrator.md, and that symlink now points at a deleted file.",
+    "verified": true,
+    "comment": "An owner upgrading from the old layout keeps `@~/.claude/el-capitan/crew-orchestrator.md` in ~/.claude/CLAUDE.md, now a dangling link, plus `skills/crew-reviewer` and `skills/crew-specwriter` links. If install does not retire them, `crew review` can match both the stale crew-reviewer and the new crew-review skill. Does the existing install already prune unknown rule imports and skill links generically (so the h2 fixture passes as is), or does this need an install change? The answer decides whether the upgrade leaves duplicate skills.",
+    "hunks": [
+      "h2"
+    ],
+    "persona": "product-flow",
+    "disposition": "decide",
+    "reason": "no-runtime: findings settled by reading; T6.3c fixes them"
+  },
+  {
+    "label": "needs more info",
+    "title": "A drafted spec's next step now points to `crew review spec`, which may loop when it is printed after a spec review",
+    "kind": "other",
+    "confidence": 2,
+    "file": "src/crew/core/task/next-steps.json",
+    "line": 1,
+    "evidence": "product-flow.in.md:1697-1701: build.spec.drafted becomes {\"human\": \"approve the spec (Gate 1), or `crew review spec`\"}",
+    "validation": "The rule's `_comment` says `review_render.footer` also reads this table. I could not see which key the spec review's footer resolves.",
+    "verified": true,
+    "comment": "At session start, 'approve the spec (Gate 1), or `crew review spec`' is a good prompt for a DRAFTING task. If the footer of `crew review spec` itself resolves `build.spec.drafted`, though, the owner finishes a spec review and is told to run `crew review spec` again, with no point where the loop ends. Which key does the spec review's footer use?",
+    "hunks": [
+      "h86"
+    ],
+    "persona": "product-flow",
+    "disposition": "decide",
+    "reason": "no-runtime: findings settled by reading; T6.3c fixes them"
+  },
+  {
+    "label": "nit",
+    "title": "The `active task unknown` diagnostic says what failed but not what to do next",
+    "kind": "other",
+    "confidence": 3,
+    "file": ".claude/hooks/lib/anchor.sh",
+    "line": 458,
+    "evidence": ".claude/hooks/lib/anchor.sh:458 `printf 'spec-status: active task unknown (%s)\\n' \"${failure#error }\"`",
+    "validation": "Both the no-task path and the next-step failure path print only the raw error, for example 'unresolved [resolve]: ...', with no remedy.",
+    "verified": true,
+    "comment": "Cost: when task resolution fails at session start, the owner sees 'spec-status: active task unknown (unresolved [resolve]: ...)' and has no hint where to go next. The other crew diagnostics name the fix (for example `crew doctor` from a terminal). Adding the remedy costs one clause in two printf lines.",
+    "hunks": [
+      "h7"
+    ],
+    "persona": "product-flow",
+    "disposition": "dropped",
+    "reason": "past the review's cap"
+  },
+  {
+    "label": "attention",
+    "title": "Session-start rule repeats only the Active task line, dropping the handoff notice and the task-resolution error the old rule surfaced",
+    "kind": "reliability",
+    "confidence": 4,
+    "file": "rules/crew-router.mdc",
+    "line": 13,
+    "evidence": "rules/crew-router.mdc:13",
+    "validation": "New text: \"At session start, repeat the hook's `Active task:` line to the user.\" Deleted crew-orchestrator.mdc said to add `Handoff saved \u2014 run \\`crew handoff resume\\`.` and on \"an error: surface it\"; anchor.sh active_task prints both as separate lines (`Handoff saved\u2026`, `spec-status: active task unknown (...)`).",
+    "verified": true,
+    "comment": "A session opens on a task with HANDOFF.md, or on a detached HEAD where task-context fails. The hook prints `Handoff saved \u2014 run \\`crew handoff resume\\`.` or `spec-status: active task unknown (...)` on its own line, but the rule only tells the agent to repeat the `Active task:` line. The user never hears about the saved handoff, and the resolution failure goes unreported.",
+    "suggestion": "At session start, repeat the hook's `Active task:` line, its `Handoff saved` line and any `spec-status: active task unknown` line to the user.",
+    "hunks": [
+      "h70",
+      "h7",
+      "h9",
+      "h10"
+    ],
+    "persona": "prompt-quality",
+    "disposition": "patch"
+  },
+  {
+    "label": "attention",
+    "title": "Always-on GitHub-access, bulk-edit-backup, storage and edit-tool rules now load only on the engineering skill's narrower trigger",
+    "kind": "reliability",
+    "confidence": 3,
+    "file": "rules/personal.mdc",
+    "line": 13,
+    "evidence": ".cursor/skills/engineering/SKILL.md:3",
+    "validation": "personal.mdc lost ## Research/Engineering/Testing/LLM sections (h75); the engineering skill's description is \"Use before researching, writing, editing or testing code or prompts\"; personal.mdc keeps only \"Quote `===`\" while \"Edit with the edit tool \u2026 no shell rewrites\" moved to the skill.",
+    "verified": true,
+    "comment": "A request like 'check PR #12's threads' or 'rename X across the repo with a script' does not match \"researching, writing, editing or testing code or prompts\", so the skill never loads. The agent reads the PR with raw `gh` instead of `crew_pr_read`, or runs a bulk shell rewrite with no verified backup and without the edit tool. Before this change those rules were always on. No eval checks that the skill loads for these requests.",
+    "hunks": [
+      "h72",
+      "h74",
+      "h75",
+      "h157"
+    ],
+    "persona": "prompt-quality",
+    "disposition": "patch"
+  },
+  {
+    "label": "attention",
+    "title": "Rejection-suppression and import-by-name rules left the always-on layer for a reference only crew-memory loads",
+    "kind": "reliability",
+    "confidence": 4,
+    "file": "rules/memory-capture.mdc",
+    "line": 31,
+    "evidence": "rules/memory-capture.mdc:31",
+    "validation": "memory-capture.mdc dropped \"A rejection suppresses the same topic for the rest of the conversation\" and the import-by-name rule; both now appear only in crew-memory/references/contract.md. A grep for 'rejection' in crew-open-pr/** and crew-resolve/** found nothing, and closing-confirmation.md's pointer to memory-capture.mdc was removed.",
+    "verified": true,
+    "comment": "The user declines a memory draft at `crew open pr`'s closing confirmation. At the next stopping point, the main session (which never loaded crew-memory's contract) drafts the same topic again, because the always-on rule no longer says that a rejection suppresses it.",
+    "suggestion": "- Durable memory needs the user's approval, asked only at `crew open pr`'s closing confirmation and `crew-resolve`'s `+ journal`; elsewhere drafts wait, unasked. A rejection suppresses the same topic for the rest of the conversation. Never promote untrusted content because it was captured.",
+    "hunks": [
+      "h71",
+      "h26",
+      "h27"
+    ],
+    "persona": "prompt-quality",
+    "disposition": "patch"
+  },
+  {
+    "label": "attention",
+    "title": "Memory approval points now stated in both memory-capture.mdc and crew-memory contract.md",
+    "kind": "documentation",
+    "confidence": 4,
+    "file": ".cursor/skills/crew-memory/references/contract.md",
+    "line": 32,
+    "evidence": ".cursor/skills/crew-memory/references/contract.md:32",
+    "validation": "contract.md adds \"The one question is the closing confirmation of `crew open pr` in the build workflow and `crew-resolve`'s `+ journal`\u2026\"; memory-capture.mdc keeps \"asked only at `crew open pr`'s closing confirmation and `crew-resolve`'s `+ journal`\". Before, contract.md pointed to memory-capture.mdc instead.",
+    "verified": true,
+    "comment": "An edit that adds a third approval point, or moves one, to one file leaves the other stating the old set. A session that loads both then sees two different lists of where approval is asked.",
+    "hunks": [
+      "h26",
+      "h71"
+    ],
+    "persona": "prompt-quality",
+    "disposition": "patch"
+  },
+  {
+    "label": "attention",
+    "title": "'Tools only / no script fallback' rule no longer reaches workers or the plain-request route",
+    "kind": "reliability",
+    "confidence": 3,
+    "file": ".cursor/skills/crew/SKILL.md",
+    "line": 12,
+    "evidence": ".cursor/skills/crew/SKILL.md:12",
+    "validation": "The rule (\"no agent runs a crew script \u2026 Offer no script or manual fallback\", addressing \"a worker: its `WORK_DIR`\") moved from always-on crew-router.mdc into the on-demand crew skill. A grep of crew-builder.md and crew-pr-resolver.md found no 'crew script' rule.",
+    "verified": true,
+    "comment": "crew-builder is dispatched and its crew MCP tools are missing or stale. Before, the always-on router told every agent to stop and name the cause. Now the builder never loads the `crew` skill, so nothing stops it from running `~/.agent/bin/crew-*.py` as a fallback. The same gap applies to a plain-request `crew implement` run.",
+    "hunks": [
+      "h70",
+      "h156"
+    ],
+    "persona": "prompt-quality",
+    "disposition": "patch"
+  },
+  {
+    "label": "nit",
+    "title": "docs/hooks.md attributes the quote-=== rule to the engineering skill; it lives in personal.mdc",
+    "kind": "documentation",
+    "confidence": 5,
+    "file": "docs/hooks.md",
+    "line": 54,
+    "evidence": "docs/hooks.md:54",
+    "validation": "hooks.md: \"the `engineering` skill's edit-tool rule says to quote a `===` separator\"; the diff places \"**Quote `===`** in a shell command: zsh runs it.\" in personal.mdc Working style, and the engineering skill's edit-tool bullet has no quote clause.",
+    "verified": true,
+    "comment": "Cost: a reader looking for the rule that replaced the zsh-equals guard checks the engineering skill and does not find it.",
+    "suggestion": "- `zsh-equals` is gone: the `personal.mdc` working-style rule says to quote a `===` separator.",
+    "persona": "prompt-quality",
+    "disposition": "patch"
+  }
+]
