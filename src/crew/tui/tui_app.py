@@ -121,6 +121,8 @@ class CrewApp(App):
             self.call_from_thread(self.loaded, views, watch, settled)
 
     def loaded(self, views: dict[str, View], watch: Watch, settled: set[str] | None = None) -> None:
+        if not self.is_running:  # the read finished while the app was closing
+            return
         self.views, self.watched = views, watch
         self.pending -= settled or set()
         for name, label in TABS.items():
@@ -141,6 +143,8 @@ class CrewApp(App):
             self.call_from_thread(self.github_read, facts)
 
     def github_read(self, facts: Facts) -> None:
+        if not self.is_running:  # the GitHub read finished while the app was closing: start no reload
+            return
         self.facts = facts
         self.action_reload()
 
@@ -188,7 +192,8 @@ class CrewApp(App):
     def draw(self) -> None:
         """Update the table in place: changed cells, added and removed rows, then the new order; the cursor stays on
         its key. Then the detail pane, the header and the footer's keys."""
-        if self.view_name not in self.views or not self.screen.query("#table"):  # no data yet, or the app is closing
+        # on the main screen, under any dialog; not once the app is closing, when a worker's result can still land
+        if not self.is_running or self.view_name not in self.views or not self.query("#table"):
             return
         view = expanded(self.views[self.view_name], self.opened)
         table = self.query_one("#table", Table)
