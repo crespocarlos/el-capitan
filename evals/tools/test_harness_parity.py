@@ -32,16 +32,35 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, NOTIFY, PAYLOADS, READS, SAYS, SECRET, SILENT, STATUS_SPEC, TESTS_SPEC
+from hook_cases import (
+    AGENT_MESSAGES,
+    ALLOW,
+    BUILT_METRICS,
+    DENY,
+    ENV,
+    FILES,
+    MESSAGES,
+    MISSING,
+    NOTIFY,
+    PAYLOADS,
+    READS,
+    SAYS,
+    SECRET,
+    SILENT,
+    STATUS_SPEC,
+    TESTS_SPEC,
+)
 from task_fixture import record_status, register_hooks, spec_doc
 
+from crew.core.task.ls_report import RESUME_GUARD
+from crew.core.task.task_progress import append_metric
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install, install_blocks
 from crew.lib.files import utc_stamp
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"
 FIXTURES = ROOT / "evals" / "fixtures" / "harness"
-FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh", HOOKS / "pr-review-reads.sh"]
+FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh", HOOKS / "pr-review-reads.sh", HOOKS / "builder-resume.sh"]
 GUARDS = [HOOKS / "guard" / "shell.sh"]
 # The rules a harness with a deny capability holds with its own deny and ask rules (docs/hooks.md).
 DEMOTED = {"local-pr-ref", "pr-repo"}
@@ -149,6 +168,19 @@ def fixture(home: Path) -> dict[str, Path]:
         (trees[name] / ".crew-worker.lock").write_text(f"task=T-1\nstarted={int(time.time()) - age}\n")
     trees["nogit"] = home / "nogit"
     trees["nogit"].mkdir()
+    task_records(home)
+    (home / ".agent" / "hooks").symlink_to(HOOKS)
+    trees["broken-home"] = home / "broken-home"
+    (trees["broken-home"] / ".agent" / "tasks" / "GGG-broken" / "PROGRESS.md").mkdir(parents=True)
+    (trees["broken-home"] / ".agent" / "hooks").symlink_to(HOOKS)
+    trees["no-tasks-home"] = home / "no-tasks-home"
+    (trees["no-tasks-home"] / ".agent").mkdir(parents=True)
+    (trees["no-tasks-home"] / ".agent" / "hooks").symlink_to(HOOKS)
+    return trees
+
+
+def task_records(home: Path) -> None:
+    """The fixture's `~/.agent/tasks`: the specs the file rows judge and the PROGRESS.md the message rows judge."""
     tasks = home / ".agent" / "tasks"
     for name, slug in (("AAA-other", "align-agent-tool-frontmatter"), ("CCC-fresh", "cut-duplicated-is-it-normal-work-in-discovery-and-")):
         (tasks / name).mkdir(parents=True)
@@ -162,8 +194,9 @@ def fixture(home: Path) -> dict[str, Path]:
     (tasks / "EEE-tests" / ".task-id").write_text(json.dumps({"slug": "tests-guard"}), encoding="utf-8")
     (tasks / "EEE-tests" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
     (home / "linked-task").symlink_to(tasks / "DDD-status")
-    (home / ".agent" / "hooks").symlink_to(HOOKS)
-    return trees
+    (tasks / "FFF-built").mkdir()
+    for payload in BUILT_METRICS:
+        append_metric(tasks / "FFF-built", payload)
 
 
 def decode(code: int, out: str, err: str, loose: bool = False) -> tuple[str, str]:
@@ -225,6 +258,8 @@ def encoded(harness: str, native: str, answer: tuple[dict, list[str]]) -> subpro
 def run_row(row: dict, env: dict, call: Callable[..., subprocess.CompletedProcess] = hook) -> str:
     """`deny <rule>`, `allow`, or `error: ...` for one row through crew-hook; a deny names its off switches."""
     done = call(row["harness"], row["native"], row["payload"], env, row["cwd"])
+    if row.get("warns") and len(done.stderr.strip().splitlines()) != row["warns"]:
+        return f"error: expected {row['warns']} warn line(s) on stderr, got {done.stderr[:300]!r}"
     verdict, said = decode(done.returncode, done.stdout.strip(), done.stderr.strip(), row.get("loose", False))
     if verdict == "unknown":
         return f"error: exit {done.returncode} stdout={done.stdout[:200]!r} stderr={done.stderr[:300]!r}"
@@ -305,6 +340,19 @@ def read_rows(places: dict[str, Path]) -> list[dict]:
     return rows
 
 
+def message_rows(places: dict[str, Path]) -> list[dict]:
+    """Each message row in each harness's `pre_agent_message` shape, from the main session, with the row's HOME."""
+    rows = []
+    for to, home, by, warns in AGENT_MESSAGES:
+        for harness in [h for h in adapters.IDS if adapters.manifest(h)["events"]["pre_agent_message"].get("native")]:
+            native, payload = fixture_for(harness, "pre_agent_message")
+            fields = {"to": to, "message": "Fix the review findings."}
+            rows.append({"label": f"message to {to} with {home}", "harness": harness, "native": native, "cwd": places["nogit"],
+                         "env": {"HOME": str(places[home])}, "payload": fill(payload, {"fields": fields, "cwd": str(places["nogit"]), "session": "s"}),
+                         "by": by, "warns": warns, "loose": bool(warns)})
+    return rows
+
+
 def cases(places: dict[str, Path]) -> list[dict]:
     """One row per table entry and harness: what to send, where, and what must come back."""
     every = shell_harnesses()
@@ -316,7 +364,7 @@ def cases(places: dict[str, Path]) -> list[dict]:
     for label, *payloads in PAYLOADS:
         rows += [{"label": f"allow payload {label}", "harness": "cursor" if payload["hook_event_name"][:1].islower() else "claude-code",
                   "native": payload["hook_event_name"], "payload": payload, "cwd": places["nogit"], "by": None, "env": {}} for payload in payloads]
-    return rows + file_rows(places) + read_rows(places)
+    return rows + file_rows(places) + read_rows(places) + message_rows(places)
 
 
 def path_without(home: Path, *tools: str) -> str:
@@ -488,11 +536,15 @@ def test_the_rules_read_the_harness_only_to_log_it() -> None:
 
 
 def test_every_hook_is_in_the_contract() -> None:
-    """Every rule script is a contract rule, and every contract rule's script exists."""
-    named = {rule["run"] for rule in adapters.contract(HOOKS)["rules"]}
+    """Every rule script is a contract rule, and every contract rule's script exists; the rule `crew report` counts
+    denials of (`ls_report.RESUME_GUARD`) is the resume guard's contract name and its script's HOOK_NAME."""
+    rules = adapters.contract(HOOKS)["rules"]
+    named = {rule["run"] for rule in rules}
     present = {str(path.relative_to(HOOKS)) for path in HOOKS.rglob("*.sh") if "fixtures" not in path.parts and "lib" not in path.parts}
     assert named == present, (sorted(named - present), sorted(present - named))
     assert {Path(name).name for name in named} - {"shell.sh", *(path.name for path in FILE_HOOKS)} == set(SILENT)
+    resume = next(rule["run"] for rule in rules if rule["name"] == RESUME_GUARD)
+    assert f"HOOK_NAME={RESUME_GUARD}\n" in (HOOKS / resume).read_text(encoding="utf-8"), resume
 
 
 def test_an_unreadable_index_skips_the_commit_scan(world: tuple) -> None:
@@ -510,6 +562,19 @@ def test_a_scan_that_cannot_read_git_says_why(command: str, tree: str, words: tu
     native, payload = fixture_for("claude-code", "pre_shell")
     done = hook("claude-code", native, fill(payload, {"command": expand(command, places), "cwd": str(places[tree])}), env, places[tree])
     assert done.returncode == 2 and "EL_CAPITAN_GUARD_CREDENTIALS" in done.stderr and all(w in done.stderr for w in words), done
+
+
+@pytest.mark.parametrize(
+    "snippet, remedy",
+    [("import os\nos.system(\"wc -l tracked.txt\")", True), ("import subprocess\nsubprocess.run(['cp','a','tracked.txt'])", False)],
+)
+def test_a_tracked_path_inside_a_command_string_names_the_argv_remedy(snippet: str, remedy: bool, world: tuple) -> None:
+    """A tracked path found as a word of a string denies with the list-argv remedy; a whole literal keeps its message."""
+    env, places, _ = world
+    native, payload = fixture_for("claude-code", "pre_shell")
+    command = f"python3 - <<'PY'\n{snippet}\nPY"
+    done = hook("claude-code", native, fill(payload, {"command": command, "cwd": str(places["source"])}), env, places["source"])
+    assert done.returncode == 2 and "EL_CAPITAN_GUARD_SOURCE_EDIT" in done.stderr and ("list argv" in done.stderr) is remedy, done
 
 
 def test_a_broken_shfmt_is_too_complex(world: tuple) -> None:

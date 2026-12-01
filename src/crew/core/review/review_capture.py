@@ -248,7 +248,7 @@ def capture(args: argparse.Namespace) -> int:
         lines, cont = process({"harness": "unknown", "agent_id": "", "agent_type": "", **(event if isinstance(event, dict) else {})})
     except (OSError, ValueError) as error:
         lines, cont = [f"nothing saved: {error}"], ""
-    for line in filter(None, lines):
+    for line in filter(None, "\n".join(lines).splitlines()):  # a save's warning is a line of its own
         print(f"capture-reply: {line}")
     if cont:
         print(f"capture-continue: {cont}")

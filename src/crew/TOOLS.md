@@ -146,6 +146,12 @@ point to.
   `input`, `output`, `cache_read`, `cache_write` are summed over the calls; a Cursor entry has `tokens=unknown` and
   counts toward no total. Only an agent's latest entry counts, so a resumed agent is not added twice; an entry
   belongs to the stage of the `stage_start` before it, else `other`.
+- **`builder_report`** is written by the same hook after it saves a `crew-builder` report (`task_builder_report.py`),
+  so it follows that run's `agent_end`: `agent_id` and `part` (the batch's task range, or `final`); `task-report save`
+  with `agent_id` writes the same line. The
+  `builder-resume` hook (`pre_agent_message`, fail-open) denies a `SendMessage` to an id that has one in any task.
+  `crew report` prints `builder resumes after a report` (every `agent_end` of an id with an earlier `builder_report`)
+  and `builder-resume guard denials`, counted from `~/.agent/state/guard.log` across repos.
 
 ### One token measure
 
@@ -198,6 +204,18 @@ shipped worktree, or, with no recorded root, whose `Reviewed at:` is an ancestor
 which `mark-done` reads too), and names it as the first entry of `steps`. When reviews exist and none fits, it refuses
 naming every candidate and why it was passed over; a newer unfinished review of the shipped worktree, or of none
 recorded yet, holds it ("finish that review or run a new one"). A task with no review at all is unchanged.
+With no task, it ships only what the newest `self` or `changes` review of the checkout (its `run.json` `target`)
+saw: a finished `self` review of no task (a `changes` manifest records working-tree bytes, not the staged ones it
+read), checked by content (`task_ship_checks.no_task_ship_review`). After fetching `<base_remote>/<base>`, every path
+changed since the merge base, committed, staged, unstaged or untracked and not ignored, must be in the review's
+`manifest.json` `files` (`{}` is valid) at its current blob id (a deleted path matches one the manifest does not
+hold), so ship's own commit keeps a review valid and an edit after it does not. The check runs again after the merge
+step, before push, so a base merge that changes a reviewed path refuses on the first run as on a rerun. Its first
+step names the review. Otherwise it refuses offering `unreviewed=<reason>`, naming up to 10 paths "changed since
+review <dir>", "the base merge changed", "not in review <dir>", or "review held back" (an untracked file over the
+review's size limit: `git add -N` it). `unreviewed=<reason>` ships anyway; it is refused when blank or with
+`task_dir`. The steps name it, and each body sent to `gh`, never `body_file`, carries one
+`Shipped without a review: <reason>` line.
 `review-close` runs in the PR's checkout, so with no review of it, it takes the newest finished code review whose
 `Reviewed at:` is an ancestor of its HEAD (`close_review`). It refuses while an adversarial finding of that
 review stamped `uncapped` (an unstamped `blocking` or `attention` one in a review written before the stamp) is neither emitted, deferred as pre-existing, nor given an outcome (`fixed`, `deferred` or `rejected`), naming

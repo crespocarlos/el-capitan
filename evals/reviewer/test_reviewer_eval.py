@@ -8,6 +8,7 @@ line, a missing keyword, a failed, missing and tainted run), not model output; a
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import re
 import stat
@@ -295,9 +296,143 @@ def test_the_bar_needs_the_runs_the_mean_and_every_always_caught_case() -> None:
     held = {"adversarial": {"runs": [0.45] * 3, "mean": 0.45, "spread": 0.0, "cases": kept}}
     assert score.compare(baseline, held) == {"adversarial": []}
     fell = {"adversarial": {"runs": [0.3], "mean": 0.3, "spread": 0.0, "cases": {"a": [False], "b": [True]}}}
-    problems = score.compare(baseline, fell)["adversarial"]
+    problems = score.failures(score.compare(baseline, fell)["adversarial"])
     assert any("1 run(s) against the baseline's 3" in p for p in problems), problems
     assert any("below 0.4" in p for p in problems) and any(p.startswith("a:") for p in problems)
+
+
+@pytest.mark.parametrize(("hits", "fails", "warned"), [
+    ([True, False, True], False, ["a missed in run(s) 2"]),  # a single flaky run is printed, not failed
+    ([False, True, False], True, []),
+    ([False], True, []),
+])
+def test_the_always_caught_clause_needs_a_majority_of_runs(hits: list[bool], fails: bool, warned: list[str]) -> None:
+    baseline = {"adversarial": {"runs": [0.6] * 3, "mean": 0.6, "spread": 0.2,
+                                "cases": {"a": [True] * 3, "b": [True, False, False]}}}
+    candidate = {"adversarial": {"runs": [0.6] * len(hits), "mean": 0.6, "spread": 0.0,
+                                 "cases": {"a": hits, "b": [False] * len(hits)}}}
+    verdicts = score.compare(baseline, candidate)
+    assert any(p.startswith("a:") for p in score.failures(verdicts["adversarial"])) == fails, verdicts
+    assert score.tagged(verdicts, score.WARN)["adversarial"] == warned
+
+
+def record_runs(run_dir: Path, persona: str, case_id: str, texts: list[str]) -> None:
+    for number, text in enumerate(texts, 1):
+        target = run_dir / persona / case_id / f"run-{number}.md"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+
+
+def majority_miss(tmp: Path) -> tuple[Path, Path, score.Case, str]:
+    """A baseline that catches case `x` in 3 of 3 runs and a candidate that misses it in runs 2 and 3; the candidate
+    also catches a second case the baseline missed, so only the always-caught clause can fail."""
+    x, y = [case for case in score.load_cases() if case.lens == "adversarial"][:2]
+    base, cand, miss = tmp / "base", tmp / "cand", review()
+    record_runs(base, x.lens, x.id, [reply_for(x)] * 3)
+    record_runs(base, y.lens, y.id, [miss] * 3)
+    record_runs(cand, x.lens, x.id, [reply_for(x), miss, miss])
+    record_runs(cand, y.lens, y.id, [reply_for(y)] * 3)
+    return base, cand, x, miss
+
+
+def verdict_entry(verdict: str, text: str) -> dict:
+    digest = "0" * 64 if verdict == "stale" else hashlib.sha256(text.encode()).hexdigest()
+    return {"verdict": "caught" if verdict == "stale" else verdict, "sha256": digest, "model": "m", "reason": "r"}
+
+
+@pytest.mark.parametrize(("stored", "other_fails", "code", "unaudited", "warned"), [
+    ((None, None), False, 4, "2, 3", ""),  # no audit.json: the majority miss is unaudited, never a silent pass
+    (("caught", "caught"), False, 0, "", ""),
+    (("missed", "missed"), False, 1, "", ""),
+    (("stale", "stale"), False, 4, "2, 3", ""),  # a verdict for a reply that changed since is no verdict
+    ((None, None), True, 1, "2, 3", ""),  # a real failure elsewhere outranks an unaudited miss
+    (("missed", None), False, 4, "3", ""),  # the unjudged run could still make the majority
+    (("caught", "missed"), False, 0, "", "3"),  # the forgiven run leaves a minority miss, printed
+])
+def test_audit_verdicts_decide_a_majority_miss(tmp: Path, capsys, stored: tuple, other_fails: bool, code: int,
+                                               unaudited: str, warned: str) -> None:
+    base, cand, x, miss = majority_miss(tmp)
+    if other_fails:  # code-quality: one candidate run against the baseline's three
+        other = next(case for case in score.load_cases() if case.lens == "code-quality")
+        record_runs(base, other.lens, other.id, [reply_for(other)] * 3)
+        record_runs(cand, other.lens, other.id, [reply_for(other)])
+    if any(stored):
+        (cand / "audit.json").write_text(json.dumps({f"{x.lens}/{x.id}/run-{n}": verdict_entry(verdict, miss)
+                                                     for n, verdict in zip((2, 3), stored, strict=True) if verdict}))
+    argv = [str(cand), "--against", str(base)]
+    assert score.main(argv) == code
+    printed_text = capsys.readouterr()
+    assert (f"unaudited {x.lens}: {x.id} run(s) {unaudited}\n" in printed_text.out) == bool(unaudited)
+    hint = f"score: {len(unaudited.split(', '))} unaudited miss(es); judge them with --audit --yes-spend"
+    assert (hint in printed_text.err) == bool(unaudited)
+    assert score.main([*argv, "--json"]) == code
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["unaudited"][x.lens] == ([f"{x.id} run(s) {unaudited}"] if unaudited else [])
+    assert printed["warn"][x.lens] == ([f"{x.id} missed in run(s) {warned}"] if warned else [])
+    assert not any(p.startswith("unaudited") for p in printed["bar"][x.lens])
+    assert printed["tally"][x.lens]["cases"][x.id] == [True, False, False], "a verdict never rewrites the tally"
+    if stored == (None, None):  # a hand-built tally (no `audit` key) fails the same miss as before
+        row = {key: value for key, value in score.tally(cand, score.load_cases())[x.lens].items() if key != "audit"}
+        problems = score.failures(score.compare(score.tally(base, score.load_cases()), {x.lens: row})[x.lens])
+        assert any(p.startswith(f"{x.id}:") for p in problems), problems
+
+
+MAJORITY = "caught in every baseline run, missed in a majority of candidate runs"
+
+
+@pytest.mark.parametrize(("runs", "stored", "code", "entry"), [
+    ({1: "catch", 2: "miss"}, {}, 0, "warn {lens}: {id} missed in run(s) 2"),  # 1 of 2 is no majority
+    # A run with no reply, a tainted run or a failure record is a confirmed miss: never unjudged, never forgiven.
+    ({1: "catch", 2: "miss", 3: None}, {2: "missed"}, 1, "bar {lens}: {id}: {majority} (run(s) 2, 3)"),
+    ({1: "catch", 2: "miss", 3: "tainted"}, {2: "missed", 3: "caught"}, 1, "bar {lens}: {id}: {majority} (run(s) 2, 3)"),
+    ({1: "catch", 2: "miss", 3: "failed"}, {2: "missed", 3: "caught"}, 1, "bar {lens}: {id}: {majority} (run(s) 2, 3)"),
+    ({1: "catch", 2: "miss", 3: "invalid"}, {2: "missed", 3: "caught"}, 1, "bar {lens}: {id}: {majority} (run(s) 2, 3)"),
+    # Keys and messages name the recorded run numbers; a failure lists only the runs not judged `caught`.
+    ({2: "catch", 3: "miss", 4: "miss"}, {}, 4, "unaudited {lens}: {id} run(s) 3, 4"),
+    ({2: "catch", 3: "miss", 4: "miss", 5: "miss", 6: "miss"}, {3: "caught", 4: "missed", 5: "missed", 6: "missed"},
+     1, "bar {lens}: {id}: {majority} (run(s) 4, 5, 6)"),
+])
+def test_audit_verdicts_name_the_recorded_runs_and_never_forgive_an_unjudgeable_one(
+        tmp: Path, capsys, runs: dict, stored: dict, code: int, entry: str) -> None:
+    x, y = [case for case in score.load_cases() if case.lens == "adversarial"][:2]
+    base, cand, miss = tmp / "base", tmp / "cand", review()
+    record_runs(base, x.lens, x.id, [reply_for(x)] * 2)
+    record_runs(base, y.lens, y.id, [miss] * 2)
+    texts = {"catch": reply_for(x), "miss": miss, "tainted": reply_for(x), "failed": f"{live.FAILED} boom\n",
+             "invalid": "For people.\n\n```crew-reply\n{\"findings\": \n```\n"}
+    for number, kind in runs.items():
+        (cand / y.lens / y.id).mkdir(parents=True, exist_ok=True)
+        (cand / y.lens / y.id / f"run-{number}.md").write_text(reply_for(y))
+        if kind is None:
+            continue
+        target = cand / x.lens / x.id / f"run-{number}.md"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(texts[kind])
+        if kind == "tainted":
+            target.with_suffix(".meta.json").write_text(json.dumps({"tainted": ["/etc/hosts"]}))
+    if stored:
+        (cand / "audit.json").write_text(json.dumps({
+            f"{x.lens}/{x.id}/run-{n}": verdict_entry(verdict, texts[runs[n]]) for n, verdict in stored.items()}))
+    assert score.main([str(cand), "--against", str(base)]) == code
+    assert entry.format(lens=x.lens, id=x.id, majority=MAJORITY) in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("text", "problem"), [("{", "is not valid JSON"), ("[]", "is not a JSON object")])
+def test_a_malformed_audit_file_exits_2(tmp: Path, harness: Path, monkeypatch, capsys, text: str,
+                                        problem: str) -> None:
+    _, cand, _, _ = majority_miss(tmp)
+    (cand / score.AUDIT_FILE).write_text(text)
+    assert score.main([str(cand)]) == 2
+    err = capsys.readouterr().err
+    assert f"score: {cand / score.AUDIT_FILE} {problem}" in err and "removing it means every miss needs judging" in err
+    case = case_by_id("install-prune-user-folders")  # live.py's post-run render reports it and keeps its own exit
+    (tmp / "reply.md").write_text(reply_for(case))
+    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
+    (tmp / "rec" / "t").mkdir(parents=True)
+    (tmp / "rec" / "t" / score.AUDIT_FILE).write_text(text)
+    assert live.main(["--yes-spend", "--case", case.id, "--runs", "1", "--label", "t", "--out", str(tmp / "rec"),
+                      "--claude", str(harness)]) == 0
+    assert problem in capsys.readouterr().err
 
 
 def test_the_scorer_counts_findings_and_the_ones_at_no_case_location() -> None:
@@ -363,6 +498,8 @@ STUB = """#!{python}
 import json, os, pathlib, sys
 log = pathlib.Path(os.environ["STUB_LOG"])
 log.joinpath("argv.json").write_text(json.dumps(sys.argv[1:]))
+with log.joinpath("calls.txt").open("a") as calls:
+    calls.write("call\\n")
 log.joinpath("prompt.txt").write_text(sys.stdin.read())
 log.joinpath("files.txt").write_text("\\n".join(sorted(str(p) for p in pathlib.Path(".").rglob("*") if p.is_file())))
 mode = os.environ.get("STUB_MODE", "ok")
@@ -389,7 +526,11 @@ if mode == "typo":
     print(json.dumps({{"type": "user", "message": {{"content": [
         {{"type": "tool_result", "tool_use_id": "t1", "is_error": failed, "content": "File does not exist."}}]}}}}))
     print(json.dumps({{"type": "assistant", "message": {{"content": calls[1:]}}}}))
-print(json.dumps({{"type": "result", "num_turns": 4, "result": pathlib.Path(os.environ["STUB_REPLY"]).read_text()}}))
+result = {{"type": "result", "num_turns": 4, "result": pathlib.Path(os.environ["STUB_REPLY"]).read_text()}}
+if mode != "bare":  # "bare": a stream without the model, cost and duration
+    print(json.dumps({{"type": "system", "subtype": "init", "model": "stub-model"}}))
+    result.update(total_cost_usd=0.25, duration_ms=1500)
+print(json.dumps(result))
 """
 
 
@@ -483,6 +624,86 @@ def test_the_live_run_records_each_tool_call_and_the_turn_count(tmp: Path, harne
     assert meta["scratch"].startswith(f"reviewer-eval-{case.id}-")
 
 
+@pytest.mark.parametrize(("mode", "recorded"), [
+    ("ok", {"model": "stub-model", "cost_usd": 0.25, "duration_ms": 1500}),
+    ("bare", {"model": None, "cost_usd": None, "duration_ms": None}),
+])
+def test_run_meta_records_model_cost_and_duration(tmp: Path, harness: Path, monkeypatch, mode: str,
+                                                  recorded: dict) -> None:
+    case = case_by_id("install-prune-user-folders")
+    (tmp / "reply.md").write_text(reply_for(case))
+    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
+    monkeypatch.setenv("STUB_MODE", mode)
+    assert live.main(["--yes-spend", "--case", case.id, "--runs", "2", "--label", "t", "--out", str(tmp / "rec"),
+                      "--claude", str(harness)]) == 0
+    meta = json.loads(next((tmp / "rec").rglob("run-1.meta.json")).read_text())
+    assert {key: meta[key] for key in recorded} == recorded
+    result = score.tally(tmp / "rec" / "t", score.load_cases())
+    row, summed = result[case.lens], mode == "ok"
+    assert (row["cost_usd"], row["duration_ms"]) == ((0.5, 3000) if summed else (None, None))
+    assert ("cost $0.50  time 3 s" in score.render(result)) == summed
+
+
+def test_audit_dispatch_judges_each_unaudited_miss_once(tmp: Path, harness: Path, monkeypatch, capsys) -> None:
+    base, cand, x, miss = majority_miss(tmp)
+    calls, answer = tmp / "log" / "calls.txt", tmp / "reply.md"
+    monkeypatch.setenv("STUB_REPLY", str(answer))
+    argv = [str(cand), "--against", str(base), "--audit"]
+    spend = [*argv, "--yes-spend", "--claude", str(harness)]
+    entry = f"{x.id} run(s) 2, 3"
+    assert score.main(argv) == 4 and not calls.exists(), "--audit alone spends nothing"
+    assert "unaudited miss(es)" not in capsys.readouterr().err, "the hint is for a run without --audit"
+    assert score.main([*argv[:3], "--yes-spend"]) == 2 and "--yes-spend needs --audit" in capsys.readouterr().err
+    monkeypatch.setenv("CI", "true")
+    assert score.main(spend) == 2 and not calls.exists(), "never under CI"
+    assert f"unaudited {x.lens}: {entry}" in capsys.readouterr().out, "a refusal still prints the bar"
+    monkeypatch.delenv("CI")
+    assert score.main([*spend[:-1], str(tmp / "nowhere"), "--json"]) == 2
+    assert json.loads(capsys.readouterr().out)["unaudited"][x.lens] == [entry], "and the --json payload"
+    answer.write_text("It names the defect.\n")
+    assert score.main(spend) == 4 and len(calls.read_text().splitlines()) == 2
+    assert not (cand / score.AUDIT_FILE).exists(), "a reply that is not a JSON verdict stores nothing"
+    err = capsys.readouterr().err
+    assert f"judging {x.lens}/{x.id}/run-2…" in err and "no JSON verdict line" in err
+    calls.unlink()
+    answer.write_text('Judged.\n{"verdict": "caught", "reason": "names the defect"}\n')
+    monkeypatch.setenv("STUB_MODE", "fail")  # a verdict-shaped reply from a failed call is no verdict
+    assert score.main(spend) == 4 and not (cand / score.AUDIT_FILE).exists()
+    assert "exit 1" in capsys.readouterr().err
+    calls.unlink()
+    monkeypatch.delenv("STUB_MODE")
+    assert score.main(spend) == 0 and len(calls.read_text().splitlines()) == 2, "one dispatch per unaudited run"
+    assert "audit: judged 2 run(s), cost $0.50" in capsys.readouterr().err
+    sent = json.loads((tmp / "log" / "argv.json").read_text())
+    assert sent[sent.index("--tools") + 1] == "" and "--restricted" in sent and "--agents" not in sent
+    prompt = (tmp / "log" / "prompt.txt").read_text()
+    assert all(f"{path}:{line}" in prompt for path, line in x.locations) and "0 finding(s)" in prompt
+    assert f"within {score.WINDOW} lines" in prompt
+    assert prompt.index(f"<defect>\n{x.defect}\n</defect>") < prompt.index(f"<reply>\n{miss}\n</reply>")
+    assert prompt.rstrip().endswith("when unsure, answer missed."), "the question and its format come last"
+    stored = json.loads((cand / score.AUDIT_FILE).read_text())
+    assert stored == {f"{x.lens}/{x.id}/run-{n}": {"verdict": "caught", "reason": "names the defect",
+                                                   "model": "stub-model", "cost_usd": 0.25,
+                                                   "sha256": hashlib.sha256(miss.encode()).hexdigest()}
+                      for n in (2, 3)}
+    calls.unlink()
+    assert score.main(spend) == 0 and not calls.exists(), "a judged run is never sent again"
+
+
+def test_the_audit_stops_after_three_judge_failures_in_a_row(tmp: Path, harness: Path, monkeypatch, capsys) -> None:
+    x, y = [case for case in score.load_cases() if case.lens == "adversarial"][:2]
+    base, cand = tmp / "base", tmp / "cand"  # as in `majority_miss`, with four unaudited runs instead of two
+    record_runs(base, x.lens, x.id, [reply_for(x)] * 3)
+    record_runs(base, y.lens, y.id, [review()] * 3)
+    record_runs(cand, x.lens, x.id, [reply_for(x), *[review()] * 4])
+    record_runs(cand, y.lens, y.id, [reply_for(y)] * 5)
+    monkeypatch.setenv("STUB_MODE", "fail")
+    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
+    assert score.main([str(cand), "--against", str(base), "--audit", "--yes-spend", "--claude", str(harness)]) == 4
+    assert len((tmp / "log" / "calls.txt").read_text().splitlines()) == 3
+    assert "3 judge calls failed in a row; stopping" in capsys.readouterr().err
+
+
 def test_a_mistyped_root_path_is_outside_and_only_a_read_that_returned_something_taints(
         tmp: Path, harness: Path, monkeypatch) -> None:
     """A model that copies its random scratch suffix wrong reads a path outside the root: the check is right to call
@@ -530,3 +751,25 @@ def test_a_design_case_counts_the_approach_verdict_before_the_findings() -> None
     defect = next(c for c in score.load_cases() if not c.match_code and c.kind != "spec")
     plain = " ".join(group[0].rstrip("*") for group in defect.keywords)
     assert not score.catches(review(clause=plain), defect)
+
+
+def design_words() -> tuple[score.Case, str]:
+    design = next(c for c in score.load_cases() if c.match_code and c.kind != "spec")
+    return design, " ".join(group[0].rstrip("*") for group in design.keywords)
+
+
+@pytest.mark.parametrize("line", ["Approach: redirect — {words}", "**Approach:** reject — {words}",
+                                  "**Approach: redirect** — {words}"])
+def test_a_design_case_credits_a_redirect_approach(line: str) -> None:
+    """A block-format design reply states its approach verdict in prose before the block; that paragraph is part of
+    its assessment when the verdict says the approach is wrong."""
+    design, words = design_words()
+    text = f"{line.format(words=words)}\nAlternatives considered:\n- another — loses\n\n{review(clause='fine')}"
+    assert score.catches(text, design)
+
+
+def test_a_design_case_never_credits_an_endorse_approach() -> None:
+    design, words = design_words()
+    assert not score.catches(f"Approach: endorse — {words}\n\n{review(clause='fine')}", design)
+    assert not score.catches(f"Approach: redirect — fine\n\n{words}\n\n{review(clause='fine')}", design), \
+        "only the Approach paragraph counts"
