@@ -19,7 +19,7 @@ from typing import NamedTuple
 from crew.core.review.review_vocabulary import PROBE_OUTCOMES
 from crew.core.task.task_cost import agent_kinds, count_text, cursor_session_usage, kind_text, session_text, usage_text
 from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
-from crew.core.task.task_progress import metric, read_entries, stage_usage, sum_usage, task_usage_totals
+from crew.core.task.task_progress import metric, read_entries, resumes_after_report, stage_usage, sum_usage, task_usage_totals
 from crew.core.task.task_state import TaskState, head
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import ToolError, checkout_root
@@ -34,6 +34,7 @@ ROUNDS_SOURCE = "review run METRIC lines in PROGRESS"
 USAGE_SOURCE = "usage METRIC lines in PROGRESS"
 MIN_N = 10  # a figure over fewer cases is null in the JSON and `—` in the table, with its n still listed
 NO_REPO = "no repository"
+RESUME_GUARD = "builder-resume"  # the hook rule that denies resuming a builder that reported (hooks/contract.json)
 LABELS = {
     "fixed_rate": "fixed rate",
     "rejected_with_reason_rate": "rejected with a reason",
@@ -270,6 +271,16 @@ def tool_failures(memory: Path, start: datetime) -> dict:
     return {"calls": calls, "failures": sum(failed.values()), "by_tool": {k: v for k, v in failed.most_common() if v}}
 
 
+def guard_denials(agent: Path, rule: str, start: datetime) -> int:
+    """The guard log's denials by `rule` in the window (`hooks/lib/hook.sh`: time, rule, harness, hash per line)."""
+    try:
+        text = (agent / "state" / "guard.log").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return 0
+    rows = (line.split("\t") for line in text.splitlines())
+    return sum(1 for row in rows if len(row) > 1 and row[1] == rule and in_window(moment(row[0]), start))
+
+
 def gather(rows: list[TaskState], days: int, memory: Path | None = None, now: datetime | None = None) -> dict:
     """The report over `rows` (already filtered by repository) for the last `days` days."""
     now = now or datetime.now(UTC)
@@ -312,6 +323,10 @@ def gather(rows: list[TaskState], days: int, memory: Path | None = None, now: da
             "out_bytes": sum(run.get("out_bytes", 0) for run in reviews),
         },
         "tools": tool_failures(memory, start),
+        "builder_resumes": {
+            "after_report": sum(resumes_after_report(entries[r.task], start) for r in rows),
+            "denied": guard_denials(places.agent, RESUME_GUARD, start),
+        },
         "numbers": numbers(rows, entries, decided, start, now),
     }
 
@@ -360,6 +375,9 @@ def render(report: dict, scope: str) -> list[str]:
     tools = report["tools"]
     by_tool = ", ".join(f"{k} {v}" for k, v in tools["by_tool"].items())
     lines.append(f"tool failures (session telemetry, all repos): {tools['failures']} of {tools['calls']} calls" + (f" ({by_tool})" if by_tool else ""))
+    resumes = report["builder_resumes"]
+    lines.append(f"builder resumes after a report: {resumes['after_report']}")
+    lines.append(f"{RESUME_GUARD} guard denials (all repos): {resumes['denied']}")
     if report.get("retention_note"):
         lines.append(f"note: the window is longer than the retention policy: {report['retention_note']}")
     if report.get("numbers"):
@@ -368,7 +386,8 @@ def render(report: dict, scope: str) -> list[str]:
 
 
 def task_stats(root: str, since: str = "30d", repo: str = "") -> dict:
-    """What happened over a window: tasks opened and closed, verdicts, findings fixed, stage costs, tool failures, and
+    """What happened over a window: tasks opened and closed, verdicts, findings fixed, stage costs, tool failures, builder
+    resumes after a report and the guard's denials of them (`builder_resumes`), and
     the review in numbers per repository (`numbers`: labelled fields with their definition, n, window and source; a
     figure over fewer than MIN_N cases is null and is not to be quoted).
 
