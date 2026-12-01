@@ -1,8 +1,11 @@
 #!/bin/bash
 set -e
 
-# Usage: install.sh [--dry-run] [--sandbox] [--claude-config-dir DIR ...]   install or upgrade from this checkout
+# Usage: install.sh [--dry-run] [--sandbox] [--claude-config-dir DIR ...] [--addon NAME ...]   install or upgrade from this checkout
 #        install.sh --uninstall [--dry-run]                     remove what install created; ~/.agent data stays
+# --addon NAME (repeatable) enables the add-on `addons/NAME/`: its rules, skills and agents install beside core's, and one
+# with a core file's name replaces it. It is recorded in ~/.agent/install-manifest.json (`addons`), so a later install,
+# the session-start refresh, crew doctor and --uninstall cover it too.
 # --dry-run writes nothing in HOME and needs no network. With ~/.agent/venv, it runs the install's own steps with their
 # writes off and lists each write, merge, backup and deletion by path (`[dry-run] <verb> <path>`); before the first
 # install (no venv), it builds none and prints one line per step instead. Every Claude config dir gets the settings merge,
@@ -14,6 +17,8 @@ SANDBOX=()
 UNINSTALL=0
 ARGS=("$@")
 EXTRA_CONFIG_DIRS=()
+ADDONS=()  # each add-on this run enables
+ADDON_FLAGS=()  # the same, as `--addon NAME` pairs for the Python steps
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
@@ -23,12 +28,21 @@ while [ $# -gt 0 ]; do
       if [ $# -lt 2 ] || [ -z "$2" ]; then echo "error: --claude-config-dir needs a directory" >&2; exit 1; fi
       EXTRA_CONFIG_DIRS+=("$2")
       shift ;;
+    --addon)
+      if [ $# -lt 2 ] || ! [[ "$2" =~ ^[A-Za-z0-9_-]+$ ]]; then echo "error: --addon needs an add-on name (a directory under addons/)" >&2; exit 1; fi
+      ADDONS+=("$2")
+      ADDON_FLAGS+=(--addon "$2")
+      shift ;;
     *) echo "Unknown argument: $1" >&2; exit 1 ;;
   esac
   shift
 done
 if [ "$UNINSTALL" -eq 1 ] && [ "${#EXTRA_CONFIG_DIRS[@]}" -gt 0 ]; then
   echo "error: --claude-config-dir is an install option; --uninstall reverses every config dir the manifest records" >&2
+  exit 1
+fi
+if [ "$UNINSTALL" -eq 1 ] && [ "${#ADDONS[@]}" -gt 0 ]; then
+  echo "error: --addon is an install option; --uninstall removes every add-on entry the manifest records" >&2
   exit 1
 fi
 if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then EXTRA_CONFIG_DIRS+=("$CLAUDE_CONFIG_DIR"); fi
@@ -72,6 +86,12 @@ if [ -z "$source_file" ] || [ ! -f "$source_file" ] \
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$source_file")" && pwd)"
+for addon in ${ADDONS[@]+"${ADDONS[@]}"}; do
+  if [ ! -d "$SCRIPT_DIR/addons/$addon" ]; then
+    echo "error: no add-on $addon in $SCRIPT_DIR/addons. Nothing was installed." >&2
+    exit 1
+  fi
+done
 FAILED=0
 COMPLETED=0
 SCRATCH=""  # a dry run's temporary directory, outside HOME
@@ -253,7 +273,7 @@ prune_broken_symlinks() {
 
 run mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.agent"
 py_step "upsert the memory and rule-import blocks in ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md" \
-  "$PY" -m crew.harness.install_blocks upsert "$HOME" "$SCRIPT_DIR" "${DRY_FLAG[@]}"
+  "$PY" -m crew.harness.install_blocks upsert "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"
 
 # Claude Code's settings: the claude-code adapter's fragment (hooks running crew-hook.py, and permissions) merged into
 # each config dir's settings.json rather than linked. What the merge adds (absent before) is recorded in the install
@@ -316,18 +336,19 @@ done
 # rules, their contract and the registrations change together, only here. It runs after the settings merge, so the
 # layout before the adapters loses its registrations before its scripts.
 if ! py_step "install every adapter's rendered files (rules, agents, skills, hooks, MCP servers)" \
-  "$PY" -m crew.harness.harness_install apply "$HOME" "$SCRIPT_DIR" "${DRY_FLAG[@]}"; then
+  "$PY" -m crew.harness.harness_install apply "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"; then
   echo "  ERROR: the harness files were not installed (python -m crew.harness.harness_install apply)" >&2
   FAILED=1
 fi
 
 # `agents` and `skills` of every other config dir: a directory link into ~/.claude when the dir has none (an earlier
 # install's link into ~/.cursor is replaced). When it is a real directory (another tool syncs into it), one link per
-# crew entry inside it (one ~/.claude holds), leaving its other entries alone. A crew entry's link into an earlier
+# crew entry inside it (one the install manifest records as rendered into ~/.claude, never the user's own entries
+# there), leaving its other entries alone. A crew entry's link into an earlier
 # layout (~/.cursor/{skills,agents}/<name>, this checkout) is repointed; anything else of a crew entry's name (a link
 # elsewhere, a file) is the user's, kept with a line. Uninstall removes only the links named after their ~/.claude entry.
 link_config_entries() {
-  local target="$1/$2" source="$HOME/.claude/$2" entry name link
+  local target="$1/$2" source="$HOME/.claude/$2" manifest="$HOME/.agent/install-manifest.json" name link
   if [ -L "$target" ] && [ "$(readlink "$target")" = "$HOME/.cursor/$2" ]; then delete "$target"; fi
   if [ -L "$target" ]; then
     [ "$(readlink "$target")" = "$source" ] || echo "  kept $target: your link to $(readlink "$target"); crew $2 are not linked there"
@@ -342,11 +363,10 @@ link_config_entries() {
     return 0
   fi
   shopt -s nullglob
-  for entry in "$SCRIPT_DIR/$2"/* "$SCRIPT_DIR/agents"/*.md; do  # the agents' .md: inline ones are skills
-    name=$(basename "$entry")
-    [ "$2" = skills ] && name=${name%.md}
+  # What harness_install rendered there (core's entries and each enabled add-on's), by the manifest's `rendered`.
+  while IFS= read -r name; do
     link="$target/$name"
-    if [ ! -e "$source/$name" ] || { [ -L "$link" ] && [ "$(readlink "$link")" = "$source/$name" ]; }; then continue; fi
+    if [ -L "$link" ] && [ "$(readlink "$link")" = "$source/$name" ]; then continue; fi
     case "$(readlink "$link" 2>/dev/null)" in
       "$HOME/.cursor/skills/$name" | "$HOME/.cursor/agents/$name" | "$SCRIPT_DIR"/*) delete "$link" ;;
     esac
@@ -355,7 +375,8 @@ link_config_entries() {
       continue
     fi
     run ln -s "$source/$name" "$link"
-  done
+  done < <([ ! -f "$manifest" ] || jq -r --arg dir ".claude/$2/" \
+    '.rendered[]? | select(startswith($dir)) | ltrimstr($dir) | select(contains("/") | not)' "$manifest")
   # A link left dangling by an entry the checkout no longer has; a dry run, whose ~/.claude links are not rewritten
   # yet, lists only those.
   for link in "$target"/*; do

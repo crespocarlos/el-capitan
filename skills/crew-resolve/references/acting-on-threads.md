@@ -48,7 +48,7 @@ reply as part of the fix.
 ## Thread comments
 
 Every reply follows the `voice` skill: `Apply`, `Reject`, `Ask`, `Decide`, and `Already Addressed`
-alike. A reply is public text under Carlos's name going to a reviewer, so the voice rules are part of
+alike. A reply is public text under the user's name going to a reviewer, so the voice rules are part of
 the deliverable rather than a style preference. If the skill is unavailable, stop and report it: post
 nothing.
 

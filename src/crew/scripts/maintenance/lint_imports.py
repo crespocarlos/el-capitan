@@ -22,8 +22,10 @@ SIBLING_PROCESS_ALLOWED = {
     "tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules",
 }
 NO_CWD_PACKAGES = ("core", "tools")
-# The names `core` may import from each harness module (`package-direction`): core reads no adapter or HOME itself.
+# The names `core` may import from each harness module (`package-direction`): core reads no adapter render itself, only
+# the rendered skill set and the add-ons the install manifest enables (`task_guidance.path_skills`), through `adapters`.
 CORE_HARNESS_NAMES = {
+    "adapters": {"addon_dirs", "enabled", "skills"},
     "install_blocks": {"config_dirs"},
     "crew_hook": {"capture_stalled"},
     "mcp_roles": {"NAMES_RULE", "ROLES", "SERVERS_HEADING", "repo_roles", "server_names", "servers_section"},

@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from crew.lib.markdown import fence_lines, fences, frontmatter, frontmatter_text, lines_of
-from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import ADDONS, AGENTS, HOOKS, SKILLS, core_name, glob, line_no, rel, sources
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
 MEMORY_COMMANDS = ("crew-mem.py",)
@@ -79,6 +79,14 @@ def routing_commands(router_text: str) -> set[str]:
     return {match.group(1) for command in routed if (match := re.match(r"crew\s+([a-z-]+)", command))}
 
 
+def addon_commands(root: Path) -> set[str]:
+    """The `crew <command>` verbs an add-on skill's description triggers: the router sends a command outside its table
+    to the skill whose description names it."""
+    paths = glob(root, f"{ADDONS}/*/{SKILLS}/*/SKILL.md")
+    descriptions = [str((frontmatter(path.read_text(encoding="utf-8"))[0] or {}).get("description") or "") for path in paths]
+    return {command for text in descriptions for command in re.findall(r"'crew ([a-z-]+)", text)}
+
+
 def lint_swallowed_calls(name: str, lines: list[str]) -> Findings:
     """Flag a memory or agent command whose failure is hidden by `2>/dev/null` or `|| true`.
 
@@ -116,7 +124,7 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
                 if command not in routed_commands:
                     findings.append((name, line, "unrouted-command", f"crew {command} has no routing row"))
     findings.extend(lint_swallowed_calls(name, text.splitlines()))
-    if path.suffix == ".md" and (name.startswith(f"{AGENTS}/") or path.name == "SKILL.md"):
+    if path.suffix == ".md" and (core_name(name).startswith(f"{AGENTS}/") or path.name == "SKILL.md"):
         if text.startswith("---"):
             fields = frontmatter(text)[0] or {}
             for key in ("name", "description"):
@@ -125,7 +133,7 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
         for match in re.finditer(r"\]\((references/[^)#]+)\)", text):
             if not (path.parent / match.group(1)).is_file():
                 findings.append((name, line_no(text, match.start()), "missing-reference", f"{match.group(1)} does not exist"))
-    if path != router and name != f"{SKILLS}/crew-review/SKILL.md":  # crew-review's mode table is not routing
+    if path != router and core_name(name) != f"{SKILLS}/crew-review/SKILL.md":  # crew-review's mode table is not routing
         for match in ROUTING_ROW.finditer(text):
             findings.append((name, line_no(text, match.start()), "routing-drift", "routing tables belong only in the crew skill"))
     return findings
@@ -134,8 +142,8 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
 def lint_documents(root: Path, all_files: list[Path], installed_names: set[str], rules: set[str], router: Path) -> Findings:
     """The per-document checks over every in-scope file, plus the installed-name sweep."""
     findings: Findings = []
-    agents = {path.stem for path in (root / AGENTS).glob("*.md")}
-    routed_commands = routing_commands(router.read_text(encoding="utf-8") if router.exists() else "")
+    agents = {path.stem for path in sources(root, f"{AGENTS}/*.md")}
+    routed_commands = routing_commands(router.read_text(encoding="utf-8") if router.exists() else "") | addon_commands(root)
     findings.extend(lint_installed_names(root, all_files, installed_names))
     for path in all_files:
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -166,21 +174,26 @@ def lint_git_facts(name: str, text: str) -> Findings:
 
 
 def lint_agent_skills(root: Path) -> Findings:
-    """An agent preloads every skill its text names as `` `<name>` skill ``, and a `worker` agent has no `tools:` line.
+    """An agent preloads every skill its text names as `` `<name>` skill ``, a core agent only core skills, and a
+    `worker` agent has no `tools:` line.
 
     A command skill (its description carries a `'crew ...'` trigger) is exempt: an agent names the command that
     dispatches it, it does not run one. A worker inherits the session's tools; any `tools:` line narrows them.
     """
     commands, known = set(), set()
-    for path in (root / SKILLS).glob("*/SKILL.md"):
+    for path in sources(root, f"{SKILLS}/*/SKILL.md"):
         known.add(path.parent.name)
         if "'crew " in str((frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0] or {}).get("description", "")):
             commands.add(path.parent.name)
     findings: Findings = []
-    for path in sorted((root / AGENTS).glob("*.md")):
+    for path in sources(root, f"{AGENTS}/*.md"):
         text = path.read_text(encoding="utf-8", errors="replace")
         fields, name = frontmatter(text)[0] or {}, rel(root, path)
         preloads = set(fields.get("skills") or [])
+        # A default install renders a core agent with no add-on, so each of its preloads must be a core skill.
+        for skill in sorted(map(str, preloads)) if name.startswith(f"{AGENTS}/") else []:
+            if not (root / SKILLS / skill / "SKILL.md").is_file():
+                findings.append((name, 1, "agent-preload-not-core", f"{skill} is not a core skill: a default install cannot render this agent"))
         for match in SKILL_NAMED.finditer(text):
             skill = match.group(1)
             if skill in known and skill not in commands and skill not in preloads:
@@ -192,17 +205,12 @@ def lint_agent_skills(root: Path) -> Findings:
 
 
 def handoff_files(root: Path) -> list[Path]:
-    """Every file the grammar governs: skills, agents and their references, and rules."""
-    paths: list[Path] = []
-    paths.extend(sorted((root / SKILLS).glob("*/SKILL.md")))
-    paths.extend(sorted((root / AGENTS).glob("*.md")))
-    paths.extend(sorted((root / AGENTS).glob("*/references/*.md")))
+    """Every file the grammar governs: skills, agents and their references, and rules, core's and the add-ons'."""
     # The shared references load beside every agent, so the grammar governs them too: a trailer rule
     # stated in `dispatch.md` and a stray `Next:` beside it belong to the same contract.
-    paths.extend(sorted((root / AGENTS / "references").glob("*.md")))
-    paths.extend(sorted((root / SKILLS).glob("*/references/*.md")))
-    paths.extend(sorted((root / "rules").glob("*.mdc")))
-    return [path for path in paths if path.is_file()]
+    patterns = (f"{SKILLS}/*/SKILL.md", f"{AGENTS}/*.md", f"{AGENTS}/*/references/*.md", f"{AGENTS}/references/*.md")
+    patterns += (f"{SKILLS}/*/references/*.md", "rules/*.mdc")
+    return [path for pattern in patterns for path in sources(root, pattern)]
 
 
 def unfenced_lines(text: str) -> list[tuple[int, str]]:

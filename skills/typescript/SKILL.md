@@ -1,6 +1,7 @@
 ---
 name: typescript
 description: "Use before writing or editing a .ts or .tsx file: TypeScript and React code organization, typing, and style preferences."
+skill_paths: '\.tsx?$'
 ---
 
 # TypeScript and React
@@ -52,13 +53,6 @@ guide win over this file; don't restate rules that lint already enforces.
   placeholders instead of concatenating translated fragments.
 - Keep UI accessible: prefer the component library's built-in semantics, label every form control,
   give icon-only buttons an `aria-label`, and don't convey state through color alone.
-
-## Kibana (opt-in: Kibana and EUI code)
-
-- Shared types and constants used by both server and browser live under the plugin's `common/`.
-- Derive types from `@kbn/config-schema` schemas (`TypeOf<typeof schema>`).
-- Prefer Emotion (CSS-in-JS) and EUI theme tokens over new SCSS, and EUI components' semantics.
-- Translate user-facing strings with `@kbn/i18n` (`i18n.translate` or `FormattedMessage`).
 
 ## Tests
 

@@ -1,14 +1,20 @@
 """Document discovery, the path helpers every lint family shares, and the rule registry.
 
-`files` is the whole in-scope document set (rules, agents, skills and references, the catalog page,
-harness settings, hook scripts), so a family never re-derives it. `RULES` lists every rule once with
+`files` is the whole in-scope document set (rules, agents, skills and references, core's and every tracked add-on's,
+the catalog page, harness settings, hook scripts), so a family never re-derives it. `RULES` lists every rule once with
 its family and summary; `--list-rules` prints it and `test_lint_rules.py` fails an unregistered rule.
 """
 
 from __future__ import annotations
 
 from fnmatch import fnmatchcase
+from functools import cache
 from pathlib import Path
+
+# Opt-in add-ons, `addons/<name>/` with core's `rules/`, `agents/` and `skills/` layout: lint covers every one git
+# tracks in the checkout, whatever an install enables, so a local untracked add-on changes no tracked output.
+from crew.harness.adapters import ADDONS
+from crew.lib.git import run_git
 
 SKILLS = "skills"  # the canonical skill sources
 AGENTS = "agents"  # the canonical agent sources, with the review contracts in `references/`
@@ -17,12 +23,11 @@ HOOKS = "hooks"  # the hook rules and `contract.json`
 ROUTER = f"{SKILLS}/crew/SKILL.md"
 # The model-facing prose `lib.markdown.fill` reads, shipped as package data: the one selector lint, budget and CI use.
 TEMPLATES = "src/crew/**/prompts/*.md"
+SOURCES = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/SKILL.md", f"{SKILLS}/**/references/*.md")
 PATTERNS = (
     TEMPLATES,
-    "rules/*.mdc",
-    f"{AGENTS}/**/*.md",
-    f"{SKILLS}/**/SKILL.md",
-    f"{SKILLS}/**/references/*.md",
+    *SOURCES,
+    *(f"{ADDONS}/*/{pattern}" for pattern in SOURCES),
     "src/crew/*.md",
     ".claude/CLAUDE.md",
     ".claude/settings.json",
@@ -41,6 +46,7 @@ RULES: dict[str, tuple[str, str]] = {
     # lint_prompts: rules, skills, agents and tool grants
     "missing-rule-frontmatter": ("prompts", "a rule file opens with YAML frontmatter"),
     "invalid-rule-frontmatter": ("prompts", "a rule's frontmatter closes, with description and alwaysApply"),
+    "addon-protected-rule": ("prompts", "no add-on ships rules/personal.mdc, which would replace core's hard constraints"),
     "inactive-rule-extension": ("prompts", "a rule file uses the .mdc extension"),
     "project-rule-import": ("prompts", "a project CLAUDE.md imports no always-on rule: alwaysApply owns the set, install's global block imports it"),
     "missing-agent-frontmatter": ("prompts", "an agent file opens with YAML frontmatter"),
@@ -48,6 +54,7 @@ RULES: dict[str, tuple[str, str]] = {
     "invalid-skill-frontmatter": ("prompts", "a skill's frontmatter parses with name and description"),
     "skill-invocable": ("prompts", "a skill keeps model invocation on: the Skill tool runs it, its description triggers it"),
     "skill-trigger-first": ("prompts", "a skill with a 'crew ...' trigger leads its description with it"),
+    "skill-paths-regex": ("prompts", "a skill's skill_paths is a regular expression that compiles"),
     "missing-readonly": ("prompts", "a read-only agent declares readonly: true"),
     "agent-access": ("prompts", "an agent declares access: readonly, probe, worker or inline"),
     "unexpected-readonly": ("prompts", "a write-capable agent does not declare readonly"),
@@ -68,6 +75,7 @@ RULES: dict[str, tuple[str, str]] = {
     "swallowed-call": ("references", "a command's failure is not hidden by 2>/dev/null or || true"),
     "git-fact-in-prompt": ("references", "a prompt asks a command, not git, for a fact"),
     "agent-skill-not-preloaded": ("references", "an agent preloads every non-command skill its text names"),
+    "agent-preload-not-core": ("references", "a core agent preloads only core skills, so a default install renders it"),
     "worker-tools-line": ("references", "a worker agent has no tools: line, so it inherits the session's tools"),
     # lint_capabilities: docs/capabilities.md and the wiring it shows
     "capabilities-current": ("references", "docs/capabilities.md equals what crew-lint.py --write-capabilities prints"),
@@ -126,7 +134,7 @@ RULES: dict[str, tuple[str, str]] = {
     "duplicate-passages": ("style", "no 12-word passage shared by two prompt files outside the allow-list"),
     "single-contract-owner": ("style", "an owned contract phrase only in its owner file; the prompt-authoring load in one wording"),
     "glossary-terms": ("style", "one glossary in src/crew/AGENTS.md defining the core terms"),
-    "vendor-tools-scoped": ("style", "Elastic-only ids only in Kibana prompts, personal rules or an (opt-in) section"),
+    "vendor-tools-scoped": ("style", "Elastic-only ids only in an add-on or an (opt-in) section"),
     "undefined-placeholder": ("style", "a $PLACEHOLDER in an agent or skill is defined before use"),
     "one-closing-confirmation": ("style", "journal writes and draft imports only in closing confirmation or resolver"),
 }
@@ -136,12 +144,54 @@ def files(root: Path) -> list[Path]:
     """Every in-scope document under `root`, deduplicated and sorted."""
     result: set[Path] = set()
     for pattern in PATTERNS:
-        result.update(path for path in root.glob(pattern) if path.is_file())
+        result.update(glob(root, pattern))
     return sorted(result)
+
+
+@cache
+def tracked_addons(root: Path) -> frozenset[str] | None:
+    """The add-ons with a file git tracks under `root` (`git ls-files addons`); None when `root` is no git checkout.
+    Cached for one `crew_lint.lint` call, which clears it first."""
+    try:
+        listed = run_git(root, ["ls-files", "--", ADDONS], check=False)
+    except OSError:
+        return None
+    if listed.returncode != 0:
+        return None
+    return frozenset(line.split("/")[1] for line in listed.stdout.splitlines() if line.count("/") >= 2)  # noqa: PLR2004 - `addons/<name>/<file>`
+
+
+def in_scope(root: Path, path: Path) -> bool:
+    """False for a path inside an add-on git does not track; outside a git checkout every add-on is in scope."""
+    top, name, *_ = (*path.relative_to(root).parts, "", "")
+    tracked = tracked_addons(root) if top == ADDONS and name else None
+    return tracked is None or name in tracked
+
+
+def glob(root: Path, pattern: str) -> list[Path]:
+    """The files under `root` matching `pattern`, less those in an untracked add-on (`in_scope`)."""
+    return [path for path in root.glob(pattern) if path.is_file() and in_scope(root, path)]
 
 
 def rel(root: Path, path: Path) -> str:
     return str(path.relative_to(root))
+
+
+def bases(root: Path) -> list[Path]:
+    """The checkout, then each tracked add-on directory in it (`in_scope`)."""
+    return [root, *sorted(path for path in (root / ADDONS).glob("*") if path.is_dir() and in_scope(root, path))]
+
+
+def sources(root: Path, pattern: str) -> list[Path]:
+    """Each file matching `pattern` (core's layout) in the checkout and in every add-on, core's first."""
+    return [path for base in bases(root) for path in sorted(base.glob(pattern)) if path.is_file()]
+
+
+def core_name(name: str) -> str:
+    """A checkout-relative path without its `addons/<name>/` prefix, so a check keyed on `skills/` or `agents/`
+    covers an add-on's files too."""
+    parts = name.split("/")
+    return "/".join(parts[2:]) if parts[0] == ADDONS and len(parts) > 2 else name  # noqa: PLR2004 - `addons`, `<name>`
 
 
 def is_template(name: str) -> bool:

@@ -13,12 +13,12 @@ import re
 from pathlib import Path
 
 from crew.lib.markdown import FRONTMATTER, atx_headings, blank, blank_fences, headed
-from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import ADDONS, AGENTS, HOOKS, SKILLS, core_name, glob, line_no, rel
 from crew.scripts.maintenance.lint_files import TEMPLATES as CODE_TEMPLATES
-from crew.scripts.maintenance.lint_writing import narration
+from crew.scripts.maintenance.lint_writing import PROMPT_SOURCES, narration
 
 Findings = list[tuple[str, int, str, str]]
-PROMPT_GLOBS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md", CODE_TEMPLATES)
+PROMPT_GLOBS = (*PROMPT_SOURCES, ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md", CODE_TEMPLATES)
 PASSAGE_WORDS = 12
 TEMPLATES = f"{SKILLS}/spec-writing/references/"
 # File pairs that share passages by design, each with its reason.
@@ -35,8 +35,8 @@ VENDOR = re.compile(
     r"|\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):5601\b|\bport 5601\b"
 )
 OPT_IN_HEADING = re.compile(r"(?i)^#+ (?=.*(?:kibana|elastic)).*\(opt-in")
-# Prompts that target Kibana by design, and the owner's personal rules.
-VENDOR_SCOPED = (f"{SKILLS}/crew-e2e/", f"{SKILLS}/crew-evals/", "rules/personal.mdc", f"{SKILLS}/voice/")
+# Every add-on: its prompts target one stack or one person by design, and a default install loads none of them.
+VENDOR_SCOPED = (f"{ADDONS}/",)
 PLACEHOLDER = re.compile(r"\$\{?([A-Z][A-Z0-9_]+)")
 ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "CREW_TASK_DIR", "CREW_WORKER_TASK", "CREW_MEMORY_DIR", "CREW_JOURNAL_DIR"}
 MEMORY_WRITE = re.compile(r"\bcrew_mem_journal\b|\bcrew_mem_inbox\((?:root, )?action=\"import\"")
@@ -75,7 +75,7 @@ CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)")
 
 
 def prompt_files(root: Path) -> list[Path]:
-    found = {path for pattern in PROMPT_GLOBS for path in root.glob(pattern) if path.is_file()}
+    found = {path for pattern in PROMPT_GLOBS for path in glob(root, pattern)}
     return sorted(path for path in found if "fixtures" not in path.parts)
 
 
@@ -122,7 +122,7 @@ def glossary_defined(root: Path, texts: dict[str, str]) -> Findings:
 
 
 def vendor_terms(name: str, text: str) -> Findings:
-    """An Elastic-only identifier outside the Kibana-scoped prompts sits under an `(opt-in)` heading."""
+    """An Elastic-only identifier outside an add-on sits under an `(opt-in)` heading."""
     if name.startswith(VENDOR_SCOPED):
         return []
     text = FRONTMATTER.sub(blanked, text)  # a frontmatter tool list is agents-inherit-tools's
@@ -147,7 +147,7 @@ def vendor_terms(name: str, text: str) -> Findings:
 
 def placeholders(name: str, text: str) -> Findings:
     """A `$NAME` in an agent or skill is assigned, read, sourced or named in backticks before first use."""
-    if not name.startswith((f"{AGENTS}/", f"{SKILLS}/")):
+    if not core_name(name).startswith((f"{AGENTS}/", f"{SKILLS}/")):
         return []
     found, seen = [], set()
     for match in PLACEHOLDER.finditer(text):
