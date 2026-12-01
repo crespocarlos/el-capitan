@@ -16,14 +16,14 @@ from typing import Literal, TypedDict
 from crew.core.replies import Probe, ReplyError, parse, write_expect
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
-from crew.core.review.review_capture import no_reply
+from crew.core.review.review_capture import no_reply, write_unanswered
 from crew.core.review.review_consolidate import check_anchors, draft, kept_excerpt, mend_hunk_refs, pasted_holds, rank, read_hunks, render_report
 from crew.core.review.review_context import head_file
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
 from crew.core.review.review_models import check_confidence_raise, check_probe_move, to_finding
 from crew.core.review.review_records import append_run
-from crew.core.review.review_report import Persist, persist_review, reviewer_lines
+from crew.core.review.review_report import NO_REPLY, Persist, persist_review, reviewer_lines
 from crew.core.review.review_vocabulary import (
     ACTED_CONFIDENCE,
     CODE_MODES,
@@ -202,22 +202,29 @@ class Finished:
     verdict: Verdict | Literal[""] = ""
     comments: str = ""
     unanswered: list[str] = field(default_factory=list)
+    reasons: dict[str, str] = field(default_factory=dict)  # each unanswered lens's reason (its violations, or `no reply yet`)
     completed: list[str] = field(default_factory=list)  # `done`: the lens steps finished (answered lenses)
     warning: str = ""  # `done`: why `next` is empty (a next-step lookup failed); the review is persisted
 
 
-def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[list[dict], list[str]]:
-    """Every finding of every valid reply, as a candidate record, and the personas whose reply has no valid block. A
-    finding verified at an `@sha` keeps the fetched head's lines (`kept_excerpt`); with no head fetched, its pasted
-    excerpt, which with `repo` (a self or changes review's checkout) must hold at that sha (`pasted_holds`)."""
-    found, unanswered = [], []
+def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[list[dict], dict[str, str]]:
+    """Every finding of every valid reply, as a candidate record, and each persona whose reply is no answer with its
+    reason: `no reply yet` for none saved (nothing written), else the reply's violations, also left in `.unanswered`
+    (a valid reply removes it). A finding verified at an `@sha` keeps the fetched head's lines (`kept_excerpt`); with no
+    head fetched, its pasted excerpt, which with `repo` (a self or changes review's checkout) must hold at that sha
+    (`pasted_holds`)."""
+    found, unanswered = [], {}
     for persona in personas:
         try:
             reply = parse((review_dir / f"{persona}.out.md").read_text(encoding="utf-8"), persona)
-        except (OSError, ReplyError) as error:
-            atomic_write(review_dir / f"{persona}.unanswered", f"{error}\n")
-            unanswered.append(persona)
+        except OSError:
+            unanswered[persona] = NO_REPLY
             continue
+        except ReplyError as error:
+            write_unanswered(review_dir, persona, error)
+            unanswered[persona] = str(error)
+            continue
+        (review_dir / f"{persona}.unanswered").unlink(missing_ok=True)
         for finding in getattr(reply, "findings", []):  # an explorer's sections are context, never findings
             record = {key: value for key, value in asdict(finding).items() if value not in ("", [], None) and key != "preexisting"}
             disposition = "defer" if finding.preexisting else DISPOSITION[finding.label]
@@ -345,7 +352,8 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         if personas and not any((review_dir / f"{persona}.out.md").exists() for persona in personas):
             why, hint = no_reply(review_dir, personas)
             raise ToolError("review", f"no persona has replied yet: {why}", "finish", hint)
-        found, unanswered = candidates(review_dir, personas, config.repo if mode in (Mode.SELF, Mode.CHANGES) else "")
+        found, reasons = candidates(review_dir, personas, config.repo if mode in (Mode.SELF, Mode.CHANGES) else "")
+        unanswered = list(reasons)
         if personas and len(unanswered) == len(personas):
             raise ToolError("review", f"no persona answered with a valid crew-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
         check_anchors(review_dir, found, read_hunks(review_dir), config.repo, pr=mode == Mode.PR)
@@ -358,11 +366,11 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         if unsettled and (mode in (Mode.SELF, Mode.CHANGES) or local) and not probe_skipped:
             if not reply.is_file():
                 follow = f"send prompt verbatim to reviewer-probe; once it has returned, {finish_call(review_dir)}"
-                return Finished("probe", prompt=probe_prompt(review_dir, unsettled), next=follow, unanswered=unanswered)
+                return Finished("probe", prompt=probe_prompt(review_dir, unsettled), next=follow, unanswered=unanswered, reasons=reasons)
             try:
                 probe = parse(reply.read_text(encoding="utf-8"), "probe")
             except ReplyError as error:
-                atomic_write(review_dir / "probe.unanswered", f"{error}\n")
+                write_unanswered(review_dir, PROBE, error)
                 probe_skipped = f"probe reply invalid: {error}"
         settle(unsettled, probe, probe_skipped)
         paths, hunks = review_dir / "paths.txt", review_dir / "hunks.json"
@@ -376,7 +384,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         report = Path(render_report(review_dir, mode).path).read_text(encoding="utf-8")
         completed = [persona for persona in personas if persona not in unanswered]
         append_run(str(review_dir), "steps", completed=completed)  # before persist's end line, which stays the last
-        lines = reviewer_lines(review_dir, personas, unanswered, found)
+        lines = reviewer_lines(review_dir, personas, reasons, found)
         written = persist_review(Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo, reviewers=lines))
     except (OSError, ValueError, KeyError) as error:
         raise ToolError("review", str(error), "finish", "fix the named reply or artifact and finish again") from error
@@ -385,5 +393,5 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         append_metric(owner, f"review verdict={written.verdict.lower()}")
     report = review.read_text(encoding="utf-8")
     done = Finished("done", next=written.next, report=report, review=str(review), verdict=written.verdict, comments=written.comments)
-    done.unanswered, done.completed, done.warning = unanswered, completed, written.warning
+    done.unanswered, done.reasons, done.completed, done.warning = unanswered, reasons, completed, written.warning
     return done

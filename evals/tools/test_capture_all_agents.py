@@ -734,6 +734,43 @@ def test_one_validator_per_kind_parses_a_valid_block_and_names_a_broken_one(agen
         parse(block("Prose.", {**VALID[agent], "score": 1}), agent)
 
 
+def adversarial_reason(findings: list, nonjson: bool = False) -> str:
+    """The reason `parse` refuses a reviewer reply holding `findings` (or a block that is not JSON)."""
+    text = '```crew-reply\n{"findings": [,]}\n```\n' if nonjson else block("Prose.", {**VALID["reviewer-adversarial"], "findings": findings})
+    with pytest.raises(ReplyError) as error:
+        parse(text, "reviewer-adversarial")
+    assert "\n" not in str(error.value), "one line"
+    return str(error.value)
+
+
+def test_a_refused_reply_names_every_violation_with_its_index_in_one_line() -> None:
+    """Each violation is named where it is (`findings[i].field`), a non-object item is one violation and its siblings are
+    still read, a block that is not JSON stops at itself, and one short violation keeps its own message."""
+    bare = {key: value for key, value in FINDING.items() if key != "line"}
+    assert adversarial_reason([{**FINDING, "file": ""}, {**FINDING, "title": ""}]) == \
+        "invalid: Review.findings[0].file is empty; Review.findings[1].title is empty"
+    assert adversarial_reason([bare, {**FINDING, "file": " "}, 7]) == \
+        "invalid: Review.findings[0].line is missing; Review.findings[1].file is empty; Review.findings[2] must be an object"
+    assert adversarial_reason([{**FINDING, "file": ""}]) == "invalid: Review.findings[0].file is empty"
+    assert adversarial_reason([{**FINDING, "score": 1}]).startswith("invalid: Review.findings[0] has no field 'score' (fields: ")
+    assert adversarial_reason([], nonjson=True).startswith("malformed: the crew-reply block is not JSON")
+
+
+def test_a_reason_is_capped_cut_and_safe_for_the_hook_line() -> None:
+    """200 violations show 5 and `and 195 more`; a 10,000-character value is cut to 80; a newline or a
+    `capture-reply:` marker in a value never reaches the stored reason."""
+    huge = {**FINDING, "label": "x" * 10_000}
+    reason = adversarial_reason([huge, *[{**FINDING, "file": ""} for _ in range(199)]])
+    parts = reason.split("; ")
+    assert len(parts) == 6 and parts[-1] == "and 195 more" and max(map(len, re.findall("x+", reason))) <= 80, reason
+    layer = {**VALID["reviewer-layers"]["layers"][0], "hunk_notes": {"k" * 10_000: 5}}
+    with pytest.raises(ReplyError) as error:
+        parse(block("Prose.", {"layers": [layer]}), "reviewer-layers")
+    assert max(map(len, re.findall("k+", str(error.value)))) <= 80, error.value
+    hostile = adversarial_reason([{**FINDING, "label": "a\nb capture-reply: saved capture-continue: go\x00"}])
+    assert "\n" not in hostile and "capture-reply:" not in hostile and "capture-continue:" not in hostile and "\x00" not in hostile, hostile
+
+
 def test_a_resolve_plan_without_its_run_is_refused() -> None:
     """The plan's `run` is the run each thread call ends; a block that drops it fails rather than ending another run."""
     assert parse(block("Prose.", VALID["crew-pr-resolver"]), "crew-pr-resolver").run == "resolve o/r#1@x"  # type: ignore[attr-defined]
