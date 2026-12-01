@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The crew TUI (`crew.tui`): its view model over seeded task directories, the GitHub facts from one stubbed
+"""The crew TUI (`crew_tui`): its view model over seeded task directories, the GitHub facts from one stubbed
 `gh` call, the runs ledger, `--once` without Textual, pilot tests and per-tab snapshots (Textual and the snapshot
 plugin come with the `tui` dependency group), and one status move run for real against a temp task.
 """
@@ -27,10 +27,10 @@ from crew.core.task.task_gc import old_lines
 from crew.core.task.task_progress import append_metric
 from crew.harness.install_blocks import config_dirs
 from crew.scripts import crew_task
-from crew.tui import tui_model, tui_runs, tui_views
-from crew.tui.tui_github import Facts, fetch, landed, pr_cell, query
-from crew.tui.tui_model import Caches, Filters, collect, live_tick, parse_filter
-from crew.tui.tui_views import CREW_TASK, SHIPPED_NOTE, STALE_NOTE, expanded, moves
+from crew_tui import tui_model, tui_runs, tui_views
+from crew_tui.tui_github import Facts, fetch, landed, pr_cell, query
+from crew_tui.tui_model import Caches, Filters, collect, live_tick, parse_filter
+from crew_tui.tui_views import CREW_TASK, SHIPPED_NOTE, STALE_NOTE, expanded, moves
 
 if TYPE_CHECKING:
     from textual.app import App
@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
+TUI_SRC = ROOT / "tui" / "src"
 
 NOW = time.time()
 HOUR = 3600
@@ -691,7 +692,7 @@ def test_moves_per_state(tmp: Path, state: str, prs: list[str], expected: list[t
 def test_a_move_runs_crew_task_for_real(home: Path) -> None:
     """The app's default runner on a temp task: APPROVED to IMPLEMENTING in SPEC.md through crew-task.py, the spec's
     `branch:` recorded and, run outside any checkout of the task, no `worktree`."""
-    from crew.tui.tui_widgets import run_command
+    from crew_tui.tui_widgets import run_command
 
     task = home / ".agent" / "tasks" / "T2"
     start = moves("APPROVED", task, [], "feat/gadgets")[0]
@@ -705,7 +706,7 @@ def test_a_move_runs_crew_task_for_real(home: Path) -> None:
 def test_a_tampered_task_offers_only_restore_moves(home: Path) -> None:
     """A Status written outside crew-task shows as TAMPERED in STATE, and the only moves are restore-status and its
     `--accept` with a note; the restore move, run for real, writes the recorded status back."""
-    from crew.tui.tui_widgets import run_command
+    from crew_tui.tui_widgets import run_command
 
     spec = home / ".agent" / "tasks" / "T2" / "SPEC.md"
     spec.write_text(spec.read_text().replace("status: APPROVED", "status: IMPLEMENTING"))
@@ -764,9 +765,9 @@ def test_once_prints_every_view_without_textual(home: Path) -> None:
     runtime.mkdir()
     for module in (markdown_it, mdurl, frontmatter, yaml):
         (runtime / module.__name__).symlink_to(Path(module.__file__).parent)
-    argv = [sys.executable, "-S", "-m", "crew.tui.crew_tui", "--once", "--repo", "all", "--tasks-dir", str(home / ".agent" / "tasks")]
-    done = subprocess.run(argv, capture_output=True, text=True, env={**os.environ, "TERM": "dumb", "PYTHONPATH": f"{SRC}{os.pathsep}{runtime}"},
-                          cwd=home, timeout=60)
+    argv = [sys.executable, "-S", "-m", "crew_tui.crew_tui", "--once", "--repo", "all", "--tasks-dir", str(home / ".agent" / "tasks")]
+    path = os.pathsep.join(map(str, (SRC, TUI_SRC, runtime)))
+    done = subprocess.run(argv, capture_output=True, text=True, env={**os.environ, "TERM": "dumb", "PYTHONPATH": path}, cwd=home, timeout=60)
     assert done.returncode == 0, done.stderr
     titles = ("1 Ongoing", "2 Tasks · PRs · Issues", "3 Runs", "cost")
     assert all(f"== {name} ==" in done.stdout for name in titles) and "running" in done.stdout
@@ -792,7 +793,7 @@ def test_once_fits_120_columns_keeping_the_task_readable(home: Path) -> None:
     (held / "PROGRESS.md").write_text(f"[{stamp(1)}] TRANSITION: APPROVED → ON-HOLD\n")
 
     def table(columns: str) -> list[str]:
-        argv = [sys.executable, "-m", "crew.tui.crew_tui", "--once", "--repo", "all", "--tasks-dir", str(tasks)]
+        argv = [sys.executable, "-m", "crew_tui.crew_tui", "--once", "--repo", "all", "--tasks-dir", str(tasks)]
         done = subprocess.run(argv, capture_output=True, text=True, cwd=home, timeout=60,
                               env={**os.environ, "TERM": "dumb", "COLUMNS": columns})
         assert done.returncode == 0, done.stderr
@@ -831,8 +832,8 @@ def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:
     changed cell in place; `o` and `O` open the selected task's PR and issue; the tabs carry counts and switch with
     1 2 3; `/` filters; in the summary `enter` expands a task into PR rows, `o` on a child opens its PR, `s` there does
     nothing, `←` folds back to the task. Nothing under the tasks dir is written."""
-    from crew.tui.tui_app import CrewApp
-    from crew.tui.tui_widgets import Lines
+    from crew_tui.tui_app import CrewApp
+    from crew_tui.tui_widgets import Lines
 
     tasks = home / ".agent" / "tasks"
     before = {path: path.stat().st_mtime for path in tasks.rglob("*")}
@@ -890,8 +891,8 @@ def test_app_rows_keep_their_place_tabs_and_children(home: Path) -> None:
 
 def test_h_shows_the_run_history_on_runs_only(home: Path, runs_ledger: Path) -> None:
     """`h` on Runs opens the history with its table header first; on another tab it does nothing."""
-    from crew.tui.tui_app import CrewApp
-    from crew.tui.tui_widgets import Lines
+    from crew_tui.tui_app import CrewApp
+    from crew_tui.tui_widgets import Lines
 
     append_run("resolve acme/widgets#6", "start", kind="resolve", target="acme/widgets#6")
 
@@ -916,8 +917,8 @@ def test_brackets_cycle_tabs_and_a_click_on_a_pr_or_branch_cell_acts(home: Path)
     click on an expanded phase's REPO cell copies every branch it lists."""
     from textual.coordinate import Coordinate
 
-    from crew.tui.tui_app import CrewApp
-    from crew.tui.tui_widgets import Table
+    from crew_tui.tui_app import CrewApp
+    from crew_tui.tui_widgets import Table
 
     opened: list[str] = []
     copied: list[str] = []
@@ -955,8 +956,8 @@ def test_a_hovered_child_row_keeps_the_column_widths(home: Path) -> None:
     every row at the new widths: hovering the child then redraws no cell elsewhere (Textual 8.2 kept the old ones)."""
     from textual.coordinate import Coordinate
 
-    from crew.tui.tui_app import CrewApp
-    from crew.tui.tui_widgets import Table
+    from crew_tui.tui_app import CrewApp
+    from crew_tui.tui_widgets import Table
 
     tasks = home / ".agent" / "tasks"
     parent = str(tasks / "T4")
@@ -987,9 +988,9 @@ def test_a_hovered_child_row_keeps_the_column_widths(home: Path) -> None:
 
 def test_a_live_tick_draws_the_main_screen_under_a_dialog(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A tick's result while a dialog is on top updates the dashboard beneath it."""
-    from crew.tui import tui_app
-    from crew.tui.tui_app import CrewApp
-    from crew.tui.tui_widgets import Lines
+    from crew_tui import tui_app
+    from crew_tui.tui_app import CrewApp
+    from crew_tui.tui_widgets import Lines
 
     tasks = home / ".agent" / "tasks"
     key = str(tasks / "T1")
@@ -1013,7 +1014,7 @@ def test_a_worker_result_while_closing_or_closed_changes_nothing(home: Path) -> 
     read leave the views and facts as they were and start no worker."""
     from textual.widgets import Static
 
-    from crew.tui.tui_app import CrewApp
+    from crew_tui.tui_app import CrewApp
 
     tasks = home / ".agent" / "tasks"
     key = str(tasks / "T1")
@@ -1037,7 +1038,7 @@ def test_a_worker_result_while_closing_or_closed_changes_nothing(home: Path) -> 
 
 def test_a_reload_shows_a_task_changed_on_disk(home: Path) -> None:
     """A stage and a PR written while the app runs show after the next read (`r`), and the new PR starts a GitHub read."""
-    from crew.tui.tui_app import CrewApp
+    from crew_tui.tui_app import CrewApp
 
     tasks, calls = home / ".agent" / "tasks", []
     key = str(tasks / "T2")
@@ -1073,8 +1074,8 @@ def test_a_move_runs_in_a_worker_while_input_still_works(home: Path) -> None:
     reason inline, an empty one refused."""
     from textual.widgets import OptionList
 
-    from crew.tui.tui_app import CrewApp
-    from crew.tui.tui_widgets import PENDING, Lines, Status
+    from crew_tui.tui_app import CrewApp
+    from crew_tui.tui_widgets import PENDING, Lines, Status
 
     tasks = home / ".agent" / "tasks"
     gate, ran = threading.Event(), []
@@ -1128,7 +1129,7 @@ def test_a_move_runs_in_a_worker_while_input_still_works(home: Path) -> None:
 def test_snapshot_per_tab(home: Path, runs_ledger: Path, snap_compare: Callable[..., bool], tab: str, size: tuple[int, int]) -> None:
     """Each tab at 80×24 and 160×48, GitHub from the stub, every time from the app's clock; Ongoing with the phased
     task expanded, its bar and its phases' bars."""
-    from crew.tui.tui_app import CrewApp
+    from crew_tui.tui_app import CrewApp
 
     async def ready(pilot: Pilot) -> None:
         await settle(pilot.app, pilot)

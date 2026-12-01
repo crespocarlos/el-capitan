@@ -5,7 +5,7 @@ package manager.
 
 ## Bootstrap
 
-None. Skip the bootstrap step in any worktree; there is nothing to install or build.
+None: skip the bootstrap step in any worktree.
 
 ## Tests
 
@@ -24,7 +24,7 @@ full_review: ^hooks/ ^src/crew/harness/ spec_guard\.py review_vocabulary\.py rev
 | `.claude/` | This repo's Claude Code settings, `CLAUDE.md` and `skills` link; no agents link (install renders them) |
 | `src/crew/` | Every command and module; catalog in `tools.json`, prose in `TOOLS.md` |
 | `evals/` | Hermetic suites, one file per tool or family |
-| `tui/` | Dashboard over `crew ls` data (Textual, a dev dependency); `s` runs a confirmed `crew-task.py` move, nothing else writes; not catalogued or installed |
+| `tui/` | Dashboard over `crew ls` data (own package, Textual); `s` runs a confirmed `crew-task.py` move, nothing else writes; not catalogued or installed |
 | `install.sh` | Links skills and references into `~/.agent/`, and each harness from there |
 
 Tool-tree layout, module naming, exit codes, output contracts, and the glossary:
@@ -32,9 +32,9 @@ Tool-tree layout, module naming, exit codes, output contracts, and the glossary:
 
 ## Editing
 
-Use the edit or write tool for every text change. A `python3 - <<'PY'`, `sed -i`, `tee`, or a
-redirect that rewrites a tracked file bypasses the edit log and the review diff, and turns a wrong
-anchor into a silent no-op; shell heredocs are for scratch files (temp, `artifacts/`, `review/`) only.
+Edit with the edit or write tool (`personal.mdc`): a `python3 - <<'PY'`, `sed -i`, `tee` or redirect
+rewrite bypasses the edit log and turns a wrong anchor into a silent no-op. Shell heredocs are for
+scratch files (temp, `artifacts/`, `review/`) only.
 
 - **Prompt files** — load the `prompt-authoring` skill before writing or editing a prompt file.
   Frontmatter, tool ids, the size ceiling and `references/`: `src/crew/AGENTS.md` → Authoring agent

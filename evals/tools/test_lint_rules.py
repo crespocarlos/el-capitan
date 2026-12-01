@@ -33,6 +33,7 @@ LINT_PATH = TOOLS / "scripts" / "crew_lint.py"
 SEEDED = (
     ("git-argv", "direct-git", "core/task/task_seeded_git.py", "ARGV = [\"git\", \"status\"]\n"),
     ("long-module", "module-size", "core/task/task_seeded_long.py", "X = 1\n" * 601),
+    ("long-dashboard-module", "module-size", "../../tui/src/crew_tui/seeded_long.py", "X = 1\n" * 601),
     ("cwd-read", "no-cwd-git", "core/task/task_seeded_cwd.py", "from pathlib import Path\n\nHERE = Path.cwd()\n"),
     ("getcwd", "no-cwd-git", "core/memory/memory_seeded_getcwd.py", "import os\n\nHERE = os.getcwd()\n"),
     ("getcwd-by-name", "no-cwd-git", "core/task/task_seeded_getcwd.py", "from os import getcwd\n\nHERE = getcwd()\n"),
@@ -277,7 +278,7 @@ FIXTURES = (
      {"evals/tools/test_loop.py": "import os\nwhile True:\n    chunk = os.read(child.stdout.fileno(), 9)\n    drawn += chunk\n"
       "while 'ready' not in line:\n    line = proc.stdout.readline()\n"}, {"pipe-read-eof": 2}),
     ("a pipe read loop that leaves on another name",
-     {"src/crew/tui/loop.py": "import os\nwhile True:\n    chunk = os.read(child.stdout.fileno(), 9)\n    if not ready:\n        break\n"},
+     {"tui/src/crew_tui/loop.py": "import os\nwhile True:\n    chunk = os.read(child.stdout.fileno(), 9)\n    if not ready:\n        break\n"},
      {"pipe-read-eof": 1}),
     ("pipe read loops that stop at end of file, and a loop that reads no pipe",
      {"evals/tools/test_loop.py": "import os\nwhile n < 2:\n    chunk = os.read(child.stdout.fileno(), 9)\n    if not chunk:\n"

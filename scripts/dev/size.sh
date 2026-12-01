@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 BASE=6e81879
 # Each pattern also names the baseline's own paths (`.claude/hooks`, `.cursor/agents`), so both trees count the same files.
-CODE='^(\.agent/tools/.*\.py|src/crew/.*\.py|(\.claude/)?hooks/.*|\.claude/[^/]*\.py|install\.sh|tui/[^/]*\.py)$'
+CODE='^(\.agent/tools/.*\.py|src/crew/.*\.py|(\.claude/)?hooks/.*|\.claude/[^/]*\.py|install\.sh|tui/src/.*\.py)$'
 TESTS='^evals/.*\.py$'
 if [ "${1:-}" = --files ]; then
   git diff --numstat -M "$BASE" | awk -F'\t' -v path="$CODE|$TESTS" '$1 - $2 > 20 && $3 ~ path { printf "%+6d  %s\n", $1 - $2, $3 }' | sort -rn

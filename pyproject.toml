@@ -29,8 +29,15 @@ dependencies = [
 "crew-mcp.py" = "crew.tools.crew_mcp:main"
 
 [dependency-groups]
-tui = ["textual==8.2.8", "pytest-textual-snapshot==1.1.0"]
+tui = ["crew-tui", "pytest-textual-snapshot==1.1.0"]  # crew-tui (tui/) pins textual
 dev = [{ include-group = "tui" }, "pytest==8.4.2", "pytest-xdist==3.8.0", "pytest-timeout==2.4.0", "basedpyright==1.40.2"]
+
+# The dashboard is its own package, so the `crew` wheel carries none of it; the workspace shares one venv.
+[tool.uv.workspace]
+members = ["tui"]
+
+[tool.uv.sources]
+crew-tui = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -42,7 +49,7 @@ module-name = "crew"
 # Type checking: `uv run basedpyright` (pyright with a baseline file); `.basedpyright/baseline.json` holds
 # today's errors, and a fixed one leaves it on the next run, so the baseline only shrinks.
 [tool.basedpyright]
-include = ["src"]
+include = ["src", "tui/src"]
 typeCheckingMode = "standard"
 pythonVersion = "3.12"
 venvPath = "."

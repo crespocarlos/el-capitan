@@ -213,7 +213,7 @@ counts as tainted.
 Two recordings, 3 runs of every case each (108 sessions apiece):
 
 - `recorded/baseline-2026-11-27/`, the prompts before the rewrite;
-- `recorded/after-final/`, the rewritten personas and contracts.
+- `recorded/after-final/` (recording removed), the rewritten personas and contracts.
 
 Two later changes are not in either recording, so neither recording measures them:
 
@@ -239,7 +239,7 @@ adversarial persona was not rewritten and has no held-out cases. The table gives
 | specwriter-adversarial | 0.56 [0.33 0.67 0.67] · 5.11 · 4.11 | 0.89 [1.00 0.67 1.00] · 3.78 · 2.11 | 0.83 [1.00 0.50 1.00] · 4.83 · 2.17 | 1.00 · 4.33 · 1.33 |
 | specwriter-scope | 0.89 [1.00 0.67 1.00] · 4.78 · 2.78 | 0.78 [0.67 1.00 0.67] · 4.67 · 2.89 | 1.00 · 5.00 · 3.67 | 1.00 · 4.67 · 3.17 |
 
-**The bar** (`score.py recorded/after-final --against recorded/baseline-2026-11-27`, all 36 cases)
+**The bar** (`score.py recorded/after-final --against recorded/baseline-2026-11-27`, all 36 cases; recording removed)
 holds for six personas. It fails for architecture on one run, `task-review-import-cycle` run-2, which
 is recorded as tainted and so counts as a miss. The reply itself catches the case.
 
@@ -268,9 +268,9 @@ The owner judged the architecture persona shallow: it found defects but never ch
 | Architecture prompt | Defect cases | Design cases | Approach verdicts |
 | --- | --- | --- | --- |
 | Before the rewrite (`baseline-2026-11-27`) | 15/15 | 5/15 | none |
-| Principal engineer, first wording (`arch-principal`) | 15/15 | 11/15 | 29 redirect, 1 endorse |
-| Principal engineer, shipped wording (`arch-principal-2`) | 15/15 | 9/15 | 25 redirect, 5 endorse |
+| Principal engineer, first wording (`arch-principal`, recording removed) | 15/15 | 11/15 | 29 redirect, 1 endorse |
+| Principal engineer, shipped wording (`arch-principal-2`, recording removed) | 15/15 | 9/15 | 25 redirect, 5 endorse |
 
 - The first wording is the clean measurement: neither its author nor the orchestrator had seen the design cases. The shipped wording was revised after the orchestrator read the first wording's replies (verdict meanings, "what is needed" and "what exists" first), so its design numbers are not held out. 11 against 9 is within the noise of 5 cases and 3 runs.
-- What the numbers support: the rewrite challenges an approach about twice as often, with no loss on defects. What they do not: how good the challenge is, since keywords only check that the better approach is named. Read a pair of replies to the same design case (for example `design-readonly-deny-list` in `baseline-2026-11-27` and `arch-principal-2`) before trusting either number.
+- What the numbers support: the rewrite challenges an approach about twice as often, with no loss on defects. What they do not: how good the challenge is, since keywords only check that the better approach is named. Read a pair of replies to the same design case (for example `design-readonly-deny-list` in `baseline-2026-11-27` and `arch-principal-2`, recording removed) before trusting either number.
 - Open: the verdict still leans to `redirect` on defect-only cases, and the shipped wording endorsed the marker-file design in all three runs, where a built-in permission prompt was the better approach.
