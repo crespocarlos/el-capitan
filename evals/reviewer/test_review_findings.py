@@ -1089,8 +1089,8 @@ def test_a_lens_requesting_changes_holds_the_verdict_at_block(verdict: str, word
 
 
 def test_two_groups_with_one_title_keep_their_own_originals(tmp: Path) -> None:
-    rows = [candidate("Same title", 3, "blocking"), candidate("Duplicate of the first group", 3, "attention"),
-            candidate("Same title", 25, "attention"), candidate("Duplicate of the second group", 25, "nit")]
+    rows = [candidate("Same title", 3, "blocking"), candidate("Same title, restated: Duplicate of the first group", 3, "attention"),
+            candidate("Same title", 25, "attention"), candidate("Same title, restated: Duplicate of the second group", 25, "nit")]
     review_dir, done = consolidate_raw(tmp / "review", rows)
     assert done.returncode == 0, done.stderr
     assert len(json.loads((review_dir / "candidates.json").read_text())["groups"]) == 2
@@ -1100,6 +1100,30 @@ def test_two_groups_with_one_title_keep_their_own_originals(tmp: Path) -> None:
     first, second = text.split("\n2. ")
     assert "Duplicate of the first group" in first and "Duplicate of the second group" not in first, text
     assert "Duplicate of the second group" in second and "Duplicate of the first group" not in second, text
+
+
+RETURN_ZERO = "except Exception: return 0 makes failures indistinguishable from a real zero sum"
+TRUNCATION = "int() coercion truncates floats, changing results for existing float inputs"
+ERROR_SUM = "Returning 0 on failure makes an error indistinguishable from a valid sum"
+
+
+@pytest.mark.parametrize(("file", "rows", "members"), [
+    ("a.ts", [(RETURN_ZERO, "adversarial"), (TRUNCATION, "adversarial"), (ERROR_SUM, "architecture")], [[RETURN_ZERO, ERROR_SUM]]),
+    ("a.ts", [("Missing null guard", "adversarial"), ("Unbounded retry loop", "adversarial")], []),
+    ("a.ts", [("Null guard missing", "adversarial"), ("Guard skips empty row", "code-quality"),
+              ("Empty row crashes render", "architecture")],
+     [["Null guard missing", "Guard skips empty row", "Empty row crashes render"]]),
+    ("src/sum_values.py", [("sum_values returns 0 on failure", "adversarial"), ("sum_values truncates floats", "architecture")], []),
+])
+def test_distinct_claims_stay_separate(tmp: Path, file: str, rows: list, members: list) -> None:
+    """Overlapping findings group only when their titles share a claim word outside the file's path; groups are the
+    connected sets, so a finding bridging two others joins all three."""
+    rows = [candidate(title, 6, "attention", persona, file=file) for title, persona in rows]
+    review_dir, _ = consolidate_raw(tmp / "review", rows)
+    draft = json.loads((review_dir / "candidates.json").read_text())
+    assert [group["members"] for group in draft["groups"]] == members, draft["groups"]
+    grouped = {title for group in members for title in group}
+    assert all(f["disposition"] == "patch" for f in draft["findings"] if f["title"] not in grouped), draft["findings"]
 
 
 def test_different_kinds_at_one_line_stay_separate_findings(tmp: Path) -> None:
@@ -1124,13 +1148,13 @@ def test_a_deferred_finding_never_absorbs_an_emitted_one(tmp: Path) -> None:
     kinds = {f["title"]: f.get("disposition") for f in draft["findings"]}
     assert kinds == {"Pre-existing crash": "defer", "New guard missing": "patch", "Dropped duplicate": "dropped"}, kinds
     assert draft["groups"] == [] and all("group" not in f for f in draft["findings"]), draft
-    rows = [candidate("Decide this", 3, "blocking", disposition="decide", line_end=5), candidate("Patch this", 4, "attention"),
+    rows = [candidate("Decide the guard", 3, "blocking", disposition="decide", line_end=5), candidate("Patch the guard", 4, "attention"),
             candidate("Deferred", 4, "blocking", disposition="defer")]
     review_dir, done = consolidate_raw(tmp / "mixed", rows)
     draft = json.loads((review_dir / "candidates.json").read_text())
     kinds = {f["title"]: f.get("disposition") for f in draft["findings"]}
-    assert kinds == {"Decide this": "decide", "Patch this": "merged", "Deferred": "defer"}, kinds
-    assert draft["groups"][0]["members"] == ["Decide this", "Patch this"], draft["groups"]
+    assert kinds == {"Decide the guard": "decide", "Patch the guard": "merged", "Deferred": "defer"}, kinds
+    assert draft["groups"][0]["members"] == ["Decide the guard", "Patch the guard"], draft["groups"]
 
 
 def test_a_finding_outside_the_diff_is_kept_never_refused(tmp: Path) -> None:
