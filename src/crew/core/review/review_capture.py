@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-from crew.core.replies import diagnostic, expected, problem
+from crew.core.replies import describe, diagnostic, expected, problem
 from crew.core.review.review_render import Saver, provenance_path, saved_persona, store_reply
 from crew.core.review.review_transcript import block_turn, first_prompt, model_of, needle_of, reply_and_origin, reply_of, saved_nonce, transcript_of
 from crew.core.task.task_builder_report import capture_builder
@@ -58,7 +58,8 @@ def no_reply(review_dir: Path, names: list[str]) -> tuple[str, str]:
     if dead := uncaptured(review_dir, names):
         return dead, NO_RESEND
     if empty := [name for name in names if (review_dir / f"{name}.unanswered").is_file()]:
-        return f"an empty reply from {', '.join(empty)} (`*.unanswered`)", "resume each of them once"
+        held = [f"{name}: {describe([(review_dir / f'{name}.unanswered').read_text(encoding='utf-8').strip()])}" for name in empty]
+        return f"an empty reply from {' | '.join(held)}", "resume each once with those violations"
     sent = sum((review_dir / f"{name}.expect").is_file() for name in names)
     why = f"{sent} dispatched (`*.expect`), 0 replies saved yet" if sent else "nothing dispatched"
     return why, "send each dispatch prompt, wait for every completion notice, then call finish"
@@ -66,6 +67,12 @@ def no_reply(review_dir: Path, names: list[str]) -> tuple[str, str]:
 
 def add_capture_parsers(commands) -> None:
     commands.add_parser("capture", help="the subagent-stop hook: save the reply its marker names (payload on stdin)")
+
+
+def write_unanswered(review_dir: Path, persona: str, error: object) -> None:
+    """Leave `<persona>.unanswered` holding `error`, the reason the reply does not answer, on one line and nothing else:
+    capture, finish and the report all show this text."""
+    atomic_write(review_dir / f"{persona}.unanswered", f"{error}\n")
 
 
 def keep_previous(review_dir: Path, persona: str) -> None:
@@ -102,7 +109,7 @@ def save_reply(payload: dict, found: list[dict], match: re.Match | None) -> str:
         return f"{persona}: {ALREADY} ({out.name} holds this reply); nothing changed"
     wrong = "the harness gave a summary, not the reply" if origin == "summary" else problem(text, persona)
     if wrong:
-        atomic_write(pending, f"{wrong}; the dispatch is pending\n")
+        write_unanswered(review_dir, persona, wrong)
     else:
         pending.unlink(missing_ok=True)
     if not text.strip():
@@ -135,14 +142,15 @@ def continue_text(payload: dict, found: list[dict], match: re.Match | None) -> s
         return ""
     review_dir, persona, nonce = Path(match.group(1)), saved_persona(match.group(2)), match.group(3)
     marker = review_dir / f"{persona}.continued"
-    if not (review_dir / f"{persona}.unanswered").exists():
+    pending = review_dir / f"{persona}.unanswered"
+    if not pending.exists():
         return ""
     if marker.is_file() and marker.read_text(encoding="utf-8").strip() == nonce:
         return ""
     if payload.get("resumable") is not True:
         return ""
     atomic_write(marker, nonce + "\n")
-    return fill(__name__, "deliver-now.md")
+    return fill(__name__, "deliver-now.md", reason=" ".join(pending.read_text(encoding="utf-8").split()))
 
 
 class Seen:

@@ -47,6 +47,7 @@ PR_ROUTES = "x-pack/platform/plugins/shared/streams/server/routes"
 PR_PLUGIN = "x-pack/platform/plugins/shared/streams/server/plugin.ts"
 PR_CORE = "src/core/packages/data-streams/server/data_stream_client.ts"
 STALE = time.time() - 2 * GRACE  # a dispatch older than the capture grace period
+VIOLATIONS = "Review.findings[0].file is empty; Review.findings[1].title is empty"  # the two bad findings finish refuses a reply for
 
 
 def lines(done: subprocess.CompletedProcess) -> list[str]:
@@ -175,7 +176,7 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     empty = review / f"{next(iter(markers)).stem}.unanswered"
     empty.write_text("the reply is empty\n")
     resumed = finish()
-    assert f"an empty reply from {empty.stem}" in resumed.stderr and "resume each of them once" in resumed.stderr, "an empty reply proves capture ran"
+    assert all(text in resumed.stderr for text in (f"an empty reply from {empty.stem}: the reply is empty", "resume each once with those violations"))
     empty.unlink()
     assert not list(review.glob("*.unanswered")), "an early finish marks no lens unanswered"
     for path in markers:
@@ -188,15 +189,18 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     caller = {**finding("A caller outside the diff breaks", 4, "correctness"), "file": "src/caller.py", "line": 1, "evidence": "src/caller.py:1"}
     bare = {**finding("Verified with no sentence", 4, "testing"), "validation": ""}  # one kind each: an anchor and kind merge
     unhunked = {**finding("Nothing changed here", 4, "security"), "line": 9, "evidence": "src/a.py:9", "hunks": []}  # no hunk covers line 9
-    six = [finding("B is upper case", 4, "correctness"), caller, finding("C is never closed", 4, "documentation"), finding("D is unused", 4, "other")]
-    six += [bare, unhunked]
+    six = [finding("B is upper case", 4, "correctness"), caller, finding("C is never closed", 4, "documentation"),
+           finding("D is unused", 4, "other"), bare, unhunked]
     (review / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": six}))
-    (review / "code-quality.out.md").write_text(reply(None))
+    (review / "code-quality.out.md").write_text(
+        reply({"assessment": assessment, "findings": [{**finding("Anchorless", 4, "other"), "file": ""}, {**finding("Untitled", 4, "other"), "title": ""}]}))
+    (review / "prompt-quality.unanswered").write_text("invalid: from an earlier reply\n")
     unknown = {**finding("Cites a hunk nobody wrote", 4, "security"), "line": 1, "evidence": "src/a.py:1", "hunks": ["h99"]}
     (review / "prompt-quality.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B may be read twice", 2, "reliability"), unknown]}))
     first = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert first["ok"] and first["data"]["status"] == "probe" and "B may be read twice" in first["data"]["prompt"], first
-    assert (review / "code-quality.unanswered").is_file() and first["data"]["unanswered"] == ["code-quality"]
+    assert (review / "code-quality.unanswered").read_text() == f"invalid: {VIOLATIONS}\n" and first["data"]["unanswered"] == ["code-quality"]
+    assert first["data"]["reasons"] == {"code-quality": f"invalid: {VIOLATIONS}"}, "the answered lens's stale mark is gone: the resume check below globs them"
     assert '"claim": 1' in first["data"]["prompt"] and first["data"]["completed"] == [], "a probe completes no lens step"
     probe = {"results": [{"claim": 1, "command": "python -c 'print(2)'", "observed": "2", "outcome": "confirmed"}], "tree": "clean"}
     (review / "probe.out.md").write_text(reply(probe))
@@ -206,7 +210,7 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     report = done["data"]["report"]
     reviewers = [line for line in report.split("### Reviewers", 1)[1].split("###", 1)[0].splitlines() if line.strip()]
     assert reviewers[0].startswith("- prepare: self; ") and reviewers[1:] == [
-        "- lenses run: adversarial, prompt-quality", "- unanswered: code-quality (no valid crew-reply block: `code-quality.unanswered`)",
+        "- lenses run: adversarial, prompt-quality", f"- unanswered: code-quality (invalid: {VIOLATIONS}); resume code-quality with these violations",
         "- skipped: architecture (not recommended for this change)", "- skipped: product-flow (not recommended for this change)",
     ], "finish owns the whole reply: no count of a finding not emitted, as every one was emitted"
     assert not any(re.fullmatch(r"([\w-]+: )?[\d ]+", line) for line in text(done).splitlines()), "no unexplained numeric line"
@@ -217,6 +221,15 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     assert "[attention · 4] — B is upper case" in report and "[attention · 4] — B may be read twice" in report, report
     assert "A caller outside the diff breaks" in report and "Outside the diff" in report, "kept, never a refusal"
     assert "code-quality (unanswered)" in report and "Verdict: INCOMPLETE" in report and done["data"]["verdict"] == "INCOMPLETE", report
+    finish_after_a_valid_resume(review, env, repo, assessment)
+
+
+def finish_after_a_valid_resume(review: Path, env: dict, repo: Path, assessment: dict) -> None:
+    """The refused lens replies again, validly: finish is no longer INCOMPLETE, names no lens and leaves no mark."""
+    (review / "code-quality.out.md").write_text(reply({"assessment": assessment, "findings": []}))
+    again = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
+    assert again["ok"] and again["data"]["verdict"] != "INCOMPLETE" and again["data"]["unanswered"] == [], again
+    assert "unanswered" not in again["data"]["report"] and not list(review.glob("*.unanswered")), "no stale mark after a valid reply"
 
 
 def test_prepare_carries_each_hunks_text_within_its_caps() -> None:
@@ -326,7 +339,7 @@ def test_a_reply_excerpt_is_accepted_and_lifts_the_excerpt_relabel(tmp: Path, ex
     found, unanswered = candidates(tmp, ["adversarial"], str(repo) if checked else "")
     cap(found)
     kept = excerpt if label == "blocking" or where == "" else ""
-    assert unanswered == [] and found[0]["label"] == label and found[0].get("excerpt", "") == kept, found
+    assert unanswered == {} and found[0]["label"] == label and found[0].get("excerpt", "") == kept, found
 
 
 def test_the_stamp_is_read_before_the_probe_relabels(tmp: Path) -> None:
@@ -342,6 +355,16 @@ def test_the_stamp_is_read_before_the_probe_relabels(tmp: Path) -> None:
     cap(found)
     assert found[0]["label"] == "needs more info" and found[0]["uncapped"] is True and found[0]["disposition"] in EMITTED, found[0]
     assert sum(f["reason"] == OVER_CAP for f in found if "reason" in f) == 1, "a code-quality finding is cut in its place"
+
+
+def test_a_lens_with_no_saved_reply_reads_no_reply_yet_and_writes_no_file(tmp: Path) -> None:
+    """Only a refused reply leaves `.unanswered`; a lens with no `.out.md` is `no reply yet` in the result and the
+    report, which then says nothing to resume."""
+    assessment = {"word": "approve", "clause": "fine"}
+    (tmp / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": []}))
+    found, reasons = candidates(tmp, ["adversarial", "code-quality"])
+    assert found == [] and reasons == {"code-quality": "no reply yet"} and not list(tmp.glob("*.unanswered")), reasons
+    assert "- unanswered: code-quality (no reply yet)" in reviewer_lines(tmp, ["adversarial", "code-quality"], reasons, [])
 
 
 def test_a_capture_note_that_cannot_be_built_leaves_the_wait_hint(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -420,7 +443,7 @@ def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> N
     merged = sum(f.disposition == "merged" for f in normalized.findings) + len(normalized.duplicates)
     listed_once = len(over.strip().splitlines())
     assert len(not_emitted) == len(found) - sum(f.is_emitted() for f in normalized.findings) - merged - listed_once, report
-    said = reviewer_lines(tmp, [], [], found)
+    said = reviewer_lines(tmp, [], {}, found)
     for lens, count in coverage(found, []).items():
         assert count["raised"] == sum(count.values()) - count["raised"], (lens, count)
         assert count["cut"] == sum(line.startswith(f"- {lens}:") for line in over.strip().splitlines()), (lens, report)

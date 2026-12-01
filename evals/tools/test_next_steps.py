@@ -18,12 +18,13 @@ from task_fixture import ANSWERED, record_status, spec_doc
 from crew.core.review.review_models import to_finding
 from crew.core.review.review_plan import Held, KeptPlan, unreviewed, write_plan
 from crew.core.review.review_report import Persist, persist_review, review_outcomes, review_record_outcome
-from crew.core.review.review_vocabulary import Outcome
+from crew.core.review.review_vocabulary import CODE_MODES, Mode, Outcome
 from crew.core.review.review_workspace import manifest
 from crew.core.review.review_workspace import write as write_manifest
 from crew.core.task import task_prs
 from crew.core.task.task_next import close_answer, next_step, session_step, stage_keys
 from crew.core.task.task_state import load
+from crew.core.task.task_status import NON_CODE_MODES
 from crew.lib.cli import ToolError
 from crew.lib.files import utc_stamp
 from crew.lib.git import head_sha
@@ -215,6 +216,24 @@ def test_implement_chains_into_review_which_stops_at_its_verdict(repo: Path) -> 
     assert stopped.next.startswith("run `crew open pr`") and not stopped.chain, stopped
     chained = [rule["command"] for rules in table().values() for rule in rules if rule.get("chain")]
     assert chained and "crew open pr" not in chained, chained
+
+
+@pytest.mark.parametrize(("mode", "answers_review"), [("spec", False), ("idea", False), ("self", True)])
+def test_a_recorded_spec_review_is_no_code_review_for_an_implementing_task(repo: Path, mode: str, answers_review: bool) -> None:
+    """A BLOCK spec review the task's run.json records leaves an all-done IMPLEMENTING task at its implement step; a
+    BLOCK code review answers its review key."""
+    task = make_task(repo.parent / "home", "IMPLEMENTING", "## Tasks\n\n- [x] T1: a\n")
+    directory = task / "review" / "20260101000000000001"
+    review(directory, mode, [finding("blocking")], task_dir=str(task), target=str(repo))
+    (task / "REVIEW.md").unlink(missing_ok=True)
+    (task / "run.json").write_text(json.dumps({"review_dir": str(directory)}))
+    key = next_step(str(repo), str(task), "implement").key
+    assert (key != "build.implement.all_passed") == answers_review, key
+
+
+def test_every_review_mode_is_a_code_mode_or_a_non_code_mode() -> None:
+    """A new `Mode` must be placed in one list, or a review of it would count as a code review of the built code."""
+    assert all(mode in CODE_MODES or mode in NON_CODE_MODES for mode in Mode), [mode for mode in Mode if mode not in CODE_MODES and mode not in NON_CODE_MODES]
 
 
 def pr_review(repo: Path, checkout: Path, target: str = "o/r#5") -> None:

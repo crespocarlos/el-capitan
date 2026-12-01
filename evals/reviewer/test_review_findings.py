@@ -16,12 +16,15 @@ from cli_runner import launcher
 from cli_runner import run as cli
 from harness_hook import run as hook
 
-from crew.core.replies import write_expect
+from crew.core.replies import problem, write_expect
+from crew.core.review.review_capture import no_reply
 from crew.core.review.review_findings import normalize_findings, read_findings
+from crew.core.review.review_flow import candidates
 from crew.core.review.review_layers import check_coverage
 from crew.core.review.review_render import Saver, saved_persona, store_reply
-from crew.core.review.review_report import Persist, Persisted, assessed_verdict, persist_review
+from crew.core.review.review_report import Persist, Persisted, assessed_verdict, persist_review, reviewer_lines
 from crew.core.review.review_vocabulary import Verdict
+from crew.lib.markdown import fill
 
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_findings.py"
 
@@ -973,6 +976,42 @@ def test_capture_hook_resumes_its_own_reply_and_persist_accepts_the_folder(tmp: 
     assert "saved" in capture_hook(tmp, marker(review_dir, "code-quality"), "a2", RAW_REPLY).stdout
     persist_dir(review_dir, report, ("adversarial", "code-quality"))
     assert "provenance: verified" in (review_dir / "REVIEW.md").read_text()
+
+
+def test_a_refused_reply_is_resumed_with_its_violations_and_every_writer_and_reader_shows_one_text(tmp: Path) -> None:
+    """The capture hook's one-line resume is the base text plus the reason; `.unanswered` holds the reason only; finish's
+    writer and the no-reply hint read the same text; a valid resume clears the mark."""
+    review_dir, _ = provenance_review(tmp, ("adversarial",))
+    sound = {"label": "attention", "title": "t", "kind": "correctness", "confidence": 4, "file": "a.py", "line": 2,
+             "evidence": "a.py:2", "validation": "read it", "verified": True}
+    bad = answer(findings=[{**sound, "file": ""}, {**sound, "title": ""}])
+    why = problem(bad, "adversarial")
+    assert why == "invalid: Review.findings[0].file is empty; Review.findings[1].title is empty"
+    line = marker(review_dir, "adversarial")
+    resume = json.loads(capture_hook(tmp, line, "a1", bad).stdout)["reason"]
+    base = fill("crew.core.review.review_capture", "deliver-now.md", reason="")
+    pending = review_dir / "adversarial.unanswered"
+    assert resume == f"{base}; your reply was refused: {why}; send the full crew-reply block again" and "\n" not in resume, resume
+    assert pending.read_text() == why + "\n", "the reason only, no suffix"
+    assert candidates(review_dir, ["adversarial"])[1] == {"adversarial": why} and pending.read_text() == why + "\n", "finish writes the same text"
+    assert no_reply(review_dir, ["adversarial"]) == (f"an empty reply from adversarial: {why}", "resume each once with those violations")
+    capture_hook(tmp, line, "a1", RESUMED)
+    assert not pending.exists() and candidates(review_dir, ["adversarial"])[1] == {}
+
+
+def test_a_long_refusal_is_capped_and_cut_in_the_mark_the_resume_and_the_reviewers_line(tmp: Path) -> None:
+    """200 bad findings and a 10,000-character value show 5 and `and 195 more`, each value cut to 80, on one line."""
+    review_dir, _ = provenance_review(tmp, ("adversarial",))
+    sound = {"label": "attention", "title": "t", "kind": "correctness", "confidence": 4, "file": "a.py", "line": 2,
+             "evidence": "a.py:2", "validation": "read it", "verified": True}
+    bad = answer(findings=[{**sound, "label": "x" * 10_000}, *[{**sound, "file": ""} for _ in range(199)]])
+    resume = json.loads(capture_hook(tmp, marker(review_dir, "adversarial"), "a1", bad).stdout)["reason"]
+    stored = (review_dir / "adversarial.unanswered").read_text().rstrip("\n")
+    reviewers = reviewer_lines(review_dir, ["adversarial"], {"adversarial": stored}, [])
+    for text in (stored, resume, next(line for line in reviewers if "unanswered" in line)):
+        assert "\n" not in text and text.count("; ") >= 5 and "and 195 more" in text, text
+        assert max(map(len, re.findall("x+", text))) <= 80, text
+    assert len(stored.split("; ")) == 6 and stored.endswith("; and 195 more"), stored
 
 
 def degraded_findings(tmp: Path, label: str | None) -> None:
