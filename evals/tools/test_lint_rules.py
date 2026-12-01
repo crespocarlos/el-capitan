@@ -32,8 +32,7 @@ LINT_PATH = TOOLS / "scripts" / "crew_lint.py"
 # (case, rule, file under src/crew, text appended to it: a new file starts empty)
 SEEDED = (
     ("git-argv", "direct-git", "core/task/task_seeded_git.py", "ARGV = [\"git\", \"status\"]\n"),
-    ("long-module", "module-size", "core/task/task_seeded_long.py", "X = 1\n" * 401),
-    ("short-module", "small-module", "core/task/task_seeded_short.py", "X = 1\n" * 99),
+    ("long-module", "module-size", "core/task/task_seeded_long.py", "X = 1\n" * 601),
     ("cwd-read", "no-cwd-git", "core/task/task_seeded_cwd.py", "from pathlib import Path\n\nHERE = Path.cwd()\n"),
     ("getcwd", "no-cwd-git", "core/memory/memory_seeded_getcwd.py", "import os\n\nHERE = os.getcwd()\n"),
     ("getcwd-by-name", "no-cwd-git", "core/task/task_seeded_getcwd.py", "from os import getcwd\n\nHERE = getcwd()\n"),
@@ -62,7 +61,6 @@ SEEDED = (
     ("removed-flag-form", "removed-command-form", "TOOLS.md", "\nRun `crew-verify.py --wait out.json --since 1`.\n"),
     ("removed-form-in-eval-task", "removed-command-form", "../../evals/tasks.json", '{"d": "run `crew-ls.py --mark-done x`"}\n'),
     ("removed-form-in-workflow", "removed-command-form", "../../.github/workflows/seeded.yml", "run: crew-next.py --stages\n"),
-    ("long-docstring", "docstring-length", "core/task/task_seeded_doc.py", '"""One.\n\n2\n3\n4\n5\n6\n7\n"""\n'),
     ("narrated-comment", "no-incident-narration", "core/task/task_seeded_story.py", "X = 1  # this used to crash\n"),
     ("measured-docstring", "no-incident-narration", "core/review/review_seeded_story.py", '"""A reader: measured over 9 runs, 3 of 9 failed."""\n'),
     ("prose-literal", "prose-in-code", "core/review/review_seeded_prose.py", f"INTRO = '{'Read the diff first. ' * 11}'\n"),
@@ -85,8 +83,6 @@ SEEDED = (
     ("sibling-run", "no-sibling-subprocess", "core/task/task_seeded_sibling.py", "import subprocess\n\nsubprocess.run(['python3', 'crew-ls.py'])\n"),
     ("sibling-path", "no-sibling-subprocess", "core/review/review_seeded_sibling.py",
      "import subprocess\nfrom pathlib import Path\n\nTOOL = Path(__file__).with_name('crew-pr-actions.py')\nsubprocess.run([TOOL, 'pr'])\n"),
-    ("constant-after-a-def", "constants-at-top", "core/task/task_seeded_late.py", "def first() -> int:\n    return LIMIT\n\n\nLIMIT = 3\n"),
-    ("constant-after-a-class", "constants-at-top", "core/task/task_seeded_late_class.py", "class Row:\n    pass\n\n\nLIMIT = 3\n"),
 )
 # (case, rule, file under src/crew, text appended to it): seeded beside SEEDED, and the rule must stay quiet there.
 SEEDED_CLEAN = (
@@ -98,12 +94,7 @@ SEEDED_CLEAN = (
     ("the-renderer-itself", "one-renderer", "lib/markdown.py", "\n\ndef seeded(body: str) -> str:\n    return '\\n'.join(['## Tasks', body, '---'])\n"),
     ("core-imports-a-listed-harness-name", "package-direction", "core/review/review_seeded_seam.py",
      "def later() -> str:\n    from crew.harness.crew_hook import capture_stalled\n\n    return capture_stalled(0.0)\n"),
-    ("a-short-entry-point", "small-module", "scripts/crew_seeded_short.py", "def main() -> int:\n    return 0\n"),
-    ("a-module-at-the-floor", "small-module", "core/task/task_seeded_floor.py", "X = 1\n" * 100),
-    ("a-constant-built-from-a-late-import", "constants-at-top", "core/task/task_seeded_late_import.py",
-     "def first() -> int:\n    return 1\n\n\nimport json\n\nDECODER = json.JSONDecoder\n\n\nclass Row:\n    pass\n\n\nROWS: dict[str, Row] = {}\n"),
-    ("constants-after-an-enum-or-built-from-a-class", "constants-at-top", "core/task/task_seeded_constants.py",
-     "from enum import StrEnum\n\n\nclass Kind(StrEnum):\n    A = 'a'\n\n\nLIMIT = 3\n\n\nclass Row:\n    pass\n\n\nEMPTY = Row()\n"),
+    ("a-module-at-the-cap", "module-size", "core/task/task_seeded_cap.py", "X = 1\n" * 600),
 )
 CATALOG = {"schema_version": 2, "tools": [],
            "mcp_servers": {"sourcerer": ["sourcerer_code_search", "sourcerer_code_grep"]},

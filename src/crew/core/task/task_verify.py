@@ -199,7 +199,7 @@ def run_all(args: argparse.Namespace, root: Path, base: str, declared: dict, out
     print("no Node pin found, using PATH" if node["source"] == "none" else f"node: required {node['required']} ({node['source']}), using {node['used']}")
     tree = tree_key(root)
     payload = new_payload(base, declared, node, tree, "running")
-    log_dir = (out.parent if out else root) / "verify-logs"
+    log_dir = out.parent / "verify-logs" if out else root / ".agent" / "verify-logs"
     for gate in declared["gates"]:
         payload["gates"].append(run_gate(gate, root, tree, node, path, args, log_dir))
         write_result(out, payload)
