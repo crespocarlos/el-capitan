@@ -11,11 +11,15 @@ from __future__ import annotations
 import hashlib
 import json
 import pathlib
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 from cli_runner import run as cli
+
+from crew.core.review.review_hunks import check_diff, package_diff
+from crew.lib.markdown import fill
 
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_tool.py"
 
@@ -354,12 +358,16 @@ def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:
         return text[text.index("# Diff"):text.index("\n```\n", text.index("```diff"))]
 
     whole, _ = custom_run(tmp / "off", CODE_FILES, CODE_LAYERS)
-    assert "core/other.ts" in shown(whole, "product-flow"), "no slice unless asked"
+    deleted_scope = fill("crew.core.review.assemble_build", "deleted-scope.md")
+    whole_scope = shown(whole, "product-flow")
+    assert "core/other.ts" in whole_scope, "no slice unless asked"
+    assert deleted_scope in whole_scope
     run, out = custom_run(tmp / "on", CODE_FILES, CODE_LAYERS, {"slice": True})
     flow = shown(run, "product-flow")
     assert "web/App.tsx" in flow and "docs/guide.md" in flow, "its primary layers"
     assert "core/engine.ts" in flow, "closure: App.tsx calls a symbol engine.ts defines, so it travels with it"
     assert "core/other.ts" not in flow and "sliced to 3 of 4 files" in flow, flow[:400]
+    assert deleted_scope in flow
     quality = shown(run, "code-quality")
     assert "docs/guide.md" not in quality and "web/App.tsx" in quality, "its caller travels with core code"
     for persona in ("adversarial", "architecture"):
@@ -381,6 +389,37 @@ def test_the_coverage_gate_refuses_a_slice_that_would_lose_a_hunk(tmp: Path) -> 
     assert list(with_full) == ["product-flow"], "a lens reading the whole diff covers the rest"
     assert assemble_build.plan([], hunks, diff, ["adversarial"])[0] == {}
 
+
+def test_package_keeps_surviving_reference_and_deletion_note_for_a_deleted_file(tmp: Path) -> None:
+    fixture = Path(__file__).resolve().parent / "fixtures" / "review_deleted_reference"
+    repo = tmp / "repo"
+    shutil.copytree(fixture, repo)
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"],
+        cwd=repo,
+        check=True,
+    )
+    (repo / "target.txt").unlink()
+    with (repo / "references.txt").open("a") as references:
+        references.write("Dangling reference: target.txt is deleted but still referenced.\n")
+    diff = subprocess.run(["git", "diff", "--no-ext-diff"], cwd=repo, check=True, capture_output=True, text=True).stdout
+    parsed = check_diff(diff, "fixture.diff")
+    run = tmp / "review" / "20260101000000"
+    run.mkdir(parents=True)
+    (run / "package.diff").write_text(package_diff(diff, parsed))
+    (run / "hunks.json").write_text(json.dumps(parsed))
+    (run / "hunks.index.md").write_text("# Hunk index\n")
+    (run / "agent-context.json").write_text(json.dumps({"files": {}}))
+    (run / "mem.md").write_text("none\n")
+    (tmp / "SPEC.md").write_text("# Spec\n")
+    (run / "assemble.json").write_text(json.dumps({"mode": MODE, "repo": str(repo), "size_gate": GATE}))
+    result = dispatch(run, "--no-map", lenses=("adversarial", "code-quality"))
+    assert result.returncode == 0, result.stderr
+    text = read(run, "adversarial")
+    assert "Dangling reference: target.txt is deleted but still referenced." in text
+    assert "# target.txt: deleted, -1 lines omitted (h2); read it only if it matters" in text
 
 # --- the layout: one shared head and the whole diff before any per-persona material -------------
 
