@@ -5,7 +5,8 @@ Usage: score.py <recorded run dir> [--against <baseline run dir>] [--json]. A ru
 `<persona>/<case id>/run-<n>.md` (and `run-<n>.meta.json`), as `live.py` writes them. The reply's `crew-reply` block is
 read, or, in a reply recorded before the block (none valid), its legacy prose items: a run catches a case when one
 finding anchors within `WINDOW` lines of a defect location (or, a critic's, names one of the case's `refs`) and its
-text, code removed, matches every keyword group. A tainted run (it read outside its case) counts as a miss.
+text, code removed, matches every keyword group. A tainted run (it read outside its case) counts as a miss. A
+`plain/<case id>/` arm (`live.py --plain`) is scored on every case from its `file:line` items, and printed as one more row.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ CASES_DIR = HERE / "cases"
 # Every lens the eval measures: the five review personas and the two spec critics.
 PERSONAS = ("adversarial", "code-quality", "architecture", "product-flow", "prompt-quality",
             "specwriter-adversarial", "specwriter-scope")
+PLAIN = "plain"  # the arm with no persona (`live.py --plain`): every case, one generic prompt, no crew-reply block
 MIN_CASES = 3  # per persona
 WINDOW = 5  # lines between a finding's anchor and the defect; a range wider than 2 * WINDOW locates nothing
 # Words any finding can contain; a keyword group made of them would credit an unrelated finding at the right spot.
@@ -45,6 +47,9 @@ LEGACY_CRITIC_ITEM = re.compile(r"^\*\*(?!Unverified)(?P<severity>(?:Critical|Im
 LEGACY_SECTION = re.compile(r"^\*\*(?:Critical|Important|Consider)\*\*[ \t]*$", re.M)
 LEGACY_FIX = re.compile(r"^(?:\*\*)?(?:Suggested fix|Fix/Response|Fix)\b", re.M)
 LEGACY_CLOSING = re.compile(r"^(?:Verdict:|#{1,6} |Files\b|---\s*$|Handoff to |\*\*Unverified)", re.M)
+# The plain arm's `file:line` items (its free prose has no legacy item): a numbered or bulleted line, bold or not, or a
+# heading, at the start of a line and outside fenced code; it is anchored at the first `path:line` in it.
+PLAIN_ITEM = re.compile(r"^(?:\*\*)?(?:\d+[.)]|[-*+]|#{1,6})[ \t][^\n]*$", re.M)
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$", re.M | re.S)
 INLINE_CODE = re.compile(r"(`+)[^`\n]*?\1")
 
@@ -104,7 +109,9 @@ class Scored:
 
 def record(reply: str, lens: str) -> object | None:
     """The reply's `crew-reply` record for its lens, or None when it has no valid block (a pre-block reply is read
-    by `legacy_findings`; a malformed or invalid block is a miss)."""
+    by `legacy_findings`; a malformed or invalid block is a miss). The plain arm has no record kind, so none."""
+    if lens == PLAIN:
+        return None
     try:
         return parse(reply, lens)
     except ReplyError:
@@ -123,7 +130,7 @@ def findings(reply: str, lens: str) -> list[Scored]:
         return [Scored("", 0, f.reference, " ".join((f.reference, f.summary, f.explanation, f.fix))) for f in found.findings]
     if isinstance(found, Review):
         return [Scored(f.file, f.line, "", " ".join((f.title, f.comment, f.validation))) for f in found.findings]
-    return legacy_findings(reply, lens) if pre_block(reply) else []
+    return legacy_findings(reply, lens) if lens == PLAIN or pre_block(reply) else []
 
 
 def item_end(reply: str, start: int, end: int, last: bool) -> int:
@@ -141,7 +148,10 @@ def item_end(reply: str, start: int, end: int, last: bool) -> int:
 
 
 def legacy_findings(reply: str, lens: str) -> list[Scored]:
-    """The items of a reply recorded before the `crew-reply` block, each to its `item_end`."""
+    """The items of a reply recorded before the `crew-reply` block, each to its `item_end`; a plain reply's are read
+    by the `file:line` fallback, `plain_findings`."""
+    if lens == PLAIN:
+        return plain_findings(reply)
     critic = kind_of(lens) is Critique
     heads = [head for head in (LEGACY_CRITIC_ITEM if critic else LEGACY_REVIEW_ITEM).finditer(reply)
              if not critic or head["severity"] or head["rest"]]
@@ -156,6 +166,24 @@ def legacy_findings(reply: str, lens: str) -> list[Scored]:
             anchor = PATH_ANCHOR.search(head["head"])
             found.append(Scored(anchor["path"] if anchor else "", int(anchor["start"]) if anchor else 0, "",
                                 " ".join((head["rest"], body))))
+    return found
+
+
+def plain_heads(reply: str) -> list[re.Match[str]]:
+    """The `PLAIN_ITEM` lines outside fenced code, where a quoted heading or `# comment` is no item."""
+    fenced = [match.span() for match in FENCE.finditer(reply)]
+    return [head for head in PLAIN_ITEM.finditer(reply) if not any(start <= head.start() < end for start, end in fenced)]
+
+
+def plain_findings(reply: str) -> list[Scored]:
+    """Each `plain_heads` item up to the next one, anchored at the first `path:line` in it; its first line is also
+    its reference, so a plain reply to a spec case is located as a critic's finding is."""
+    heads = plain_heads(reply)
+    found = []
+    for index, head in enumerate(heads):
+        item = reply[head.start():heads[index + 1].start() if index + 1 < len(heads) else len(reply)]
+        anchor = PATH_ANCHOR.search(item)
+        found.append(Scored(anchor["path"] if anchor else "", int(anchor["start"]) if anchor else 0, head[0], item))
     return found
 
 
@@ -207,7 +235,11 @@ def keyed(text: str, case: Case) -> bool:
 
 def assessment(reply: str, lens: str) -> str:
     """A review's judgement of the whole change (its assessment clause), where a design case's approach is named;
-    for a pre-block review, its legacy preamble, the text before its first item (none without an item)."""
+    for a pre-block review, its legacy preamble, the text before its first item (none without an item); for a plain
+    reply, the text before its first `plain_heads` item."""
+    if lens == PLAIN:
+        heads = plain_heads(reply)
+        return reply[:heads[0].start()] if heads else ""
     found = record(reply, lens)
     if found is None and kind_of(lens) is Review and pre_block(reply):
         first = LEGACY_REVIEW_ITEM.search(reply)
@@ -215,22 +247,23 @@ def assessment(reply: str, lens: str) -> str:
     return found.assessment.clause if isinstance(found, Review) else ""
 
 
-def catches(reply: str, case: Case) -> bool:
+def catches(reply: str, case: Case, arm: str = "") -> bool:
     """True when one finding names the case's defect, its place and its keywords; a `match_code` (design) case also
     counts its keywords in the assessment, since an approach is judged for the whole change. A failure record, which
-    may hold a partial reply, catches nothing."""
+    may hold a partial reply, catches nothing. `arm` is the lens that replied (`PLAIN`), when not the case's own."""
     from live import FAILED  # imported here: `live` imports this module at its top
 
     if reply.startswith(FAILED):
         return False
-    if case.match_code and keyed(assessment(reply, case.lens), case):
+    lens = arm or case.lens
+    if case.match_code and keyed(assessment(reply, lens), case):
         return True
-    return any(located(found, case) and keyed(found.text, case) for found in findings(reply, case.lens))
+    return any(located(found, case) and keyed(found.text, case) for found in findings(reply, lens))
 
 
-def volume(reply: str, case: Case) -> tuple[int, int]:
+def volume(reply: str, case: Case, arm: str = "") -> tuple[int, int]:
     """`(findings, unmatched)` in one reply, so a persona that sprays findings shows."""
-    found = findings(reply, case.lens)
+    found = findings(reply, arm or case.lens)
     return len(found), sum(not located(item, case) for item in found)
 
 
@@ -257,33 +290,46 @@ def tally(run_dir: Path, cases: list[Case]) -> dict[str, dict]:
 
     A run number missing for a case counts as a miss and is listed under `missing`, and a tainted run is a miss
     listed under `tainted`, so a failed or leaky dispatch lowers the rate visibly instead of shrinking the
-    denominator or inflating the numerator.
+    denominator or inflating the numerator. A recorded plain arm is one more row, `PLAIN`, over every case, with
+    `lenses`: its mean on each lens's cases, the number that lens's persona must beat.
     """
-    from live import FAILED  # imported here: `live` imports this module at its top
-
     result: dict[str, dict] = {}
     for persona in PERSONAS:
-        own = [case for case in cases if case.lens == persona]
-        recorded = {case.id: replies(run_dir, persona, case) for case in own}
-        runs = sorted({number for found in recorded.values() for number in found})
-        if not own or not runs:
-            continue
-        caught = {case.id: [n in recorded[case.id] and not recorded[case.id][n][1]
-                            and catches(recorded[case.id][n][0], case) for n in runs] for case in own}
-        rates = [sum(caught[case.id][index] for case in own) / len(own) for index in range(len(runs))]
-        # The same replies recall scores: a failure record holds no findings, and a tainted run is not counted.
-        counts = [volume(reply, case) for case in own for reply, tainted in recorded[case.id].values()
-                  if not tainted and not reply.startswith(FAILED)]
-        result[persona] = {
-            "runs": [round(rate, 3) for rate in rates], "mean": round(sum(rates) / len(rates), 3),
-            "spread": round(max(rates) - min(rates), 3), "cases": caught,
-            "findings": round(sum(total for total, _ in counts) / len(counts), 2) if counts else 0.0,
-            "unmatched": round(sum(stray for _, stray in counts) / len(counts), 2) if counts else 0.0,
-            "missing": [f"{case.id} run-{n}" for case in own for n in runs if n not in recorded[case.id]],
-            "tainted": [f"{case.id} run-{n}" for case in own for n in runs
-                        if n in recorded[case.id] and recorded[case.id][n][1]],
-        }
+        row = arm_row(run_dir, persona, [case for case in cases if case.lens == persona])
+        if row:
+            result[persona] = row
+    plain = arm_row(run_dir, PLAIN, cases)
+    if plain:
+        lenses = {lens: [case.id for case in cases if case.lens == lens] for lens in PERSONAS}
+        plain["lenses"] = {lens: round(sum(sum(plain["cases"][case_id]) for case_id in ids)
+                                       / (len(ids) * len(plain["runs"])), 3) for lens, ids in lenses.items() if ids}
+        result[PLAIN] = plain
     return result
+
+
+def arm_row(run_dir: Path, arm: str, own: list[Case]) -> dict | None:
+    """One row of `tally`: the replies under `run_dir/<arm>` to the cases `own`, or None when there are none."""
+    from live import FAILED  # imported here: `live` imports this module at its top
+
+    recorded = {case.id: replies(run_dir, arm, case) for case in own}
+    runs = sorted({number for found in recorded.values() for number in found})
+    if not own or not runs:
+        return None
+    caught = {case.id: [n in recorded[case.id] and not recorded[case.id][n][1]
+                        and catches(recorded[case.id][n][0], case, arm) for n in runs] for case in own}
+    rates = [sum(caught[case.id][index] for case in own) / len(own) for index in range(len(runs))]
+    # The same replies recall scores: a failure record holds no findings, and a tainted run is not counted.
+    counts = [volume(reply, case, arm) for case in own for reply, tainted in recorded[case.id].values()
+              if not tainted and not reply.startswith(FAILED)]
+    return {
+        "runs": [round(rate, 3) for rate in rates], "mean": round(sum(rates) / len(rates), 3),
+        "spread": round(max(rates) - min(rates), 3), "cases": caught,
+        "findings": round(sum(total for total, _ in counts) / len(counts), 2) if counts else 0.0,
+        "unmatched": round(sum(stray for _, stray in counts) / len(counts), 2) if counts else 0.0,
+        "missing": [f"{case.id} run-{n}" for case in own for n in runs if n not in recorded[case.id]],
+        "tainted": [f"{case.id} run-{n}" for case in own for n in runs
+                    if n in recorded[case.id] and recorded[case.id][n][1]],
+    }
 
 
 def compare(baseline: dict[str, dict], candidate: dict[str, dict]) -> dict[str, list[str]]:
@@ -292,10 +338,12 @@ def compare(baseline: dict[str, dict], candidate: dict[str, dict]) -> dict[str, 
     The candidate has at least as many runs as the baseline, its mean is at least the baseline mean minus one
     baseline run's spread, it catches every case the baseline caught in all of its runs, and it does not buy its
     rate with noise: unless its mean rises by more than the baseline's spread, its unmatched findings per reply
-    stay within `noise_allowed` of the baseline's.
+    stay within `noise_allowed` of the baseline's. The plain arm is a reference, not a persona, so it has no bar.
     """
     verdicts: dict[str, list[str]] = {}
     for persona, before in baseline.items():
+        if persona == PLAIN:
+            continue
         after = candidate.get(persona)
         if after is None:
             verdicts[persona] = ["no recorded run for this persona"]
@@ -330,16 +378,20 @@ def noise(baseline: dict[str, dict], candidate: dict[str, dict]) -> dict[str, di
     """Per persona in both runs: findings and unmatched findings per reply, as `[baseline, candidate]`."""
     keys = ("findings", "unmatched")
     return {persona: {key: [before.get(key, 0.0), candidate[persona].get(key, 0.0)] for key in keys}
-            for persona, before in baseline.items() if persona in candidate}
+            for persona, before in baseline.items() if persona in candidate and persona != PLAIN}
 
 
 def render(result: dict[str, dict]) -> str:
-    """One line per persona: the mean, each run's rate, and the cases with their catches."""
+    """One line per persona: the mean, each run's rate, and the cases with their catches; the plain row also gives
+    its mean on each lens's cases beside that lens's persona mean."""
     lines = []
     for persona, row in result.items():
         runs = ", ".join(f"{rate:.2f}" for rate in row["runs"])
         lines.append(f"{persona:<24} mean {row['mean']:.2f}  runs [{runs}]  spread {row['spread']:.2f}  "
                      f"findings/reply {row.get('findings', 0.0):.2f}  unmatched/reply {row.get('unmatched', 0.0):.2f}")
+        for lens, mean in row.get("lenses", {}).items():
+            own = f"{result[lens]['mean']:.2f}" if lens in result else "not recorded"
+            lines.append(f"  on {lens} cases: plain {mean:.2f}, persona {own}")
         for case_id, hits in row["cases"].items():
             lines.append(f"  {case_id:<32} {sum(hits)}/{len(hits)}")
         for key in ("missing", "tainted"):

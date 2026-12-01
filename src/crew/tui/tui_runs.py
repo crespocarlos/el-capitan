@@ -2,7 +2,7 @@
 them, each run's and implement stage's step `Progress`, and a spec's phases (`task_phases`) as bars, where `other`
 counts what sits outside every phase. A run with no end line is `running` while an agent of it is live or its
 directory moved within `WINDOW`; past that `stopped (no finish)` once its agents are seen, else `quiet <age>` up to
-`LOCK_STALE_SECONDS`, then stopped. Pure; apart from `tui_views`, which would pass the 400-line cap."""
+`LOCK_STALE_SECONDS`, then stopped. Pure."""
 
 from __future__ import annotations
 
