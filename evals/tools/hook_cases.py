@@ -122,6 +122,29 @@ DENY = [
     ("python3 - <<'PY'\np = '/tmp/hook-case-o'\np = 'tracked.txt'\nopen(p, 'w')\nPY", "source", "source-edit"),
     ("python3 -c \"import subprocess; subprocess.run(['cp', '/tmp/hook-case.txt', 'tracked.txt'])\"", "source",
      "source-edit"),
+    # The fallback's read-only positions do not reach a write: a literal under a nested call, a string or shell argv,
+    # an output redirect or option, and a program or git verb outside the read-only lists.
+    ("python3 - <<'PY'\nimport subprocess\nprint('x', file=open('tracked.txt','w'))\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nlen(Path('tracked.txt').write_text(''))\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nexec(str(\"open('tracked.txt','w').write('')\"))\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport os\nos.system(\"wc -l tracked.txt; sed -i s/a/b/ tracked.txt\")\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(\"cat a > tracked.txt\", shell=True)\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['git','diff','--output','tracked.txt'])\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['cat','a'], stdout=open('tracked.txt','w'))\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['git','checkout','tracked.txt'])\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['sed','-i','s/a/b/','tracked.txt'])\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['cat','-i','s/a/b/','tracked.txt'], executable='sed')\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.Popen(['cat','tracked.txt'], -1, 'sed')\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['cat','tracked.txt'], **kw)\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['cat','a'], stderr=open('tracked.txt','w'))\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['git','diff','--output=tracked.txt'])\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(('git','checkout','tracked.txt'))\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport os\nos.system(\"git diff --output=tracked.txt\")\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport os\nos.system(\"dd if=a of=tracked.txt\")\nPY", "source", "source-edit"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(\"" + "".join(f"w{n} " for n in range(300)) + "> tracked.txt\", shell=True)\nPY", "source",
+     "source-edit"),
+    # A string with more unique words than the fallback checks is unresolvable: it denies whatever it names.
+    ("python3 - <<'PY'\nimport os\nos.system(\"" + " ".join(f"w{n}" for n in range(2001)) + "\")\nPY", "source", "source-edit"),
     # Every write form, in every harness, onto a tracked file and onto a task record (also through a symlink).
     ("python3 -c \"open('{tasks}/DDD-status/SPEC.md','w')\"", "clean", "source-edit"),
     ("python3 - <<'PY'\nfrom pathlib import Path\np = Path('{tasks}/DDD-status/SPEC.md')\n"
@@ -330,6 +353,14 @@ ALLOW = [
     ("python3 - <<'PY'\nimport json, os\njson.dump([{\"path\": \"tracked.txt\"}], open(os.path.join(os.environ[\"TMPDIR\"], "
      "\"f.json\"), \"w\"))\nPY", "source"),
     ("python3 - <<'PY'\nimport os\nout = os.environ['TMPDIR'] + '/x.txt'\nopen(out, 'w').write(open('tracked.txt').read())\nPY", "source"),
+    # An opaque snippet naming a tracked file only where nothing writes: a read-only argv, a print, a comparison.
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['wc','-l','tracked.txt'])\nPY", "source"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['git','ls-files','tracked.txt'], capture_output=True)\nPY", "source"),
+    ("python3 - <<'PY'\nimport subprocess\nprint('tracked.txt')\nPY", "source"),
+    ("python3 - <<'PY'\nimport subprocess\nif name == 'tracked.txt': pass\nPY", "source"),
+    ("python3 - <<'PY'\nimport subprocess\nsubprocess.run(['grep','-o','x','tracked.txt'])\nPY", "source"),
+    # A string's words are candidates only outside those positions.
+    ("python3 - <<'PY'\nimport subprocess\nprint(\"wc -l tracked.txt\")\nPY", "source"),
 ]
 
 # `(command, cwd, tool, env, by)` with `tool` missing from PATH. Without gitleaks the credentials rule denies only the
