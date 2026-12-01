@@ -113,9 +113,10 @@ def build(persona: str, review_dir: Path, config: RunConfig, shared: str, hunks_
     """One persona's package and what was narrowed or elided; `sliced` narrows this lens's diff. The diff is read
     once, so the prompt tier decides elision on the same bytes the package quotes."""
     diff = (review_dir / "package.diff").read_text(encoding="utf-8")
-    scope = "every non-generated hunk"
+    deleted_scope = fill(__name__, "deleted-scope.md")
+    scope = f"every non-generated hunk; {deleted_scope}"
     if sliced is not None:
-        scope = f"sliced to {sliced['files']} of {sliced['of']} files for this lens; the rest are with the lenses that read the whole diff"
+        scope = f"sliced to {sliced['files']} of {sliced['of']} files for this lens; the rest are with the lenses that read the whole diff; {deleted_scope}"
     shown, narrowed = diff if sliced is None else sliced["text"], Narrowed({})
     after = sections(persona, review_dir, config, diff, hunks_json, narrowed)
     return shared + render_document([Section(f"# Diff (package.diff — {scope})", fence(numbered(shown), "diff") + "\n"), *after]), narrowed

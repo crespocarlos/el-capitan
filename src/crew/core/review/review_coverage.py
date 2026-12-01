@@ -13,7 +13,9 @@ import re
 import sys
 from pathlib import Path
 
+from crew.core.review.deletion_notes import is_note_shaped, parse_deletion_note, removed_count
 from crew.core.review.review_layers import check_coverage, check_hunk_refs, hunk_ids, layer_coverage
+from crew.core.review.review_parse import HUNK_HEADER, header_paths
 from crew.core.review.review_vocabulary import CODE_MODES, AssessmentWord, Lens, canonical_personas, persona_outcome
 from crew.lib.files import read_json_object
 from crew.lib.markdown import render_round_trip, sections
@@ -55,9 +57,13 @@ def package_violations(review_dir: Path, personas: list[str], mode: str, spec_pa
     else:
         report["skipped"]["spec"] = "no SPEC.md"
     generated: set[str] = set()
+    deleted: dict[str, tuple[int, list[str]]] = {}
+    metadata_errors: list[str] = []
     if hunks_path and hunks_path.is_file():
         # Only a filename match is collapsed into package.diff; older hunks.json lacks `byName`.
-        generated = {entry["path"] for entry in read_json_object(hunks_path, "files")["files"] if entry.get("byName", entry.get("generated"))}
+        hunk_data = read_json_object(hunks_path, "files")
+        generated = generated_paths(hunk_data["files"])
+        deleted, metadata_errors = deleted_metadata(hunk_data)
     else:
         report["skipped"]["hunks"] = "no hunks.json"
     for persona in canonical_personas(personas, split_commas=False):
@@ -66,6 +72,7 @@ def package_violations(review_dir: Path, personas: list[str], mode: str, spec_pa
             continue
         report["read"].append(package.name)
         lines = package.read_text(encoding="utf-8", errors="replace").splitlines()
+        errors.extend(_deleted_package_violations(package.name, lines, deleted))
         if persona not in SPEC_FULL_PERSONAS and copied_lines:
             copied = copied_lines.intersection(line.strip() for line in lines)
             if len(copied) >= SPEC_COPIED_LINES:
@@ -80,7 +87,73 @@ def package_violations(review_dir: Path, personas: list[str], mode: str, spec_pa
             elif current and line.startswith("@@"):
                 errors.append(f"{package.name} embeds hunks of generated file {current}; embed package.diff instead of diff.patch")
                 current = ""
-    return errors, report
+    return metadata_errors + errors, report
+
+
+def generated_paths(files: list) -> set[str]:
+    """The paths collapsed by name into package.diff."""
+    return {entry["path"] for entry in files if isinstance(entry, dict) and entry.get("byName", entry.get("generated")) and isinstance(entry.get("path"), str)}
+
+
+def deleted_metadata(hunk_data: dict) -> tuple[dict[str, tuple[int, list[str]]], list[str]]:
+    """Each deleted file's expected note identity, and the hunks.json defects found, without leaking malformed JSON failures."""
+    files = hunk_data["files"]
+    by_id = {hunk["id"]: hunk for hunk in hunk_data.get("hunks", []) if isinstance(hunk, dict) and isinstance(hunk.get("id"), str)}
+    deleted: dict[str, tuple[int, list[str]]] = {}
+    errors: list[str] = []
+    seen_deleted_paths: set[str] = set()
+    for entry in files:
+        if not isinstance(entry, dict) or entry.get("status") != "deleted":
+            continue
+        path = entry.get("path")
+        if not isinstance(path, str):
+            errors.append(f"hunks.json deleted file has missing or non-string path: {path!r}")
+            continue
+        if path in seen_deleted_paths:
+            errors.append(f"hunks.json has duplicate deleted file path {path}; keeping the first record")
+            continue
+        seen_deleted_paths.add(path)
+        try:
+            deleted[path] = removed_count(path, entry.get("hunkIds"), by_id)
+        except ValueError as error:
+            errors.append(str(error))
+    return deleted, errors
+
+
+def _deleted_package_violations(package_name: str, lines: list[str], deleted: dict[str, tuple[int, list[str]]]) -> list[str]:
+    """Require a package note for each deleted file whose chunk it carries (a sliced package omits the rest), and reject its raw hunk."""
+    if not deleted:
+        return []
+    notes: list[tuple[str, int, list[str]]] = []
+    current = ""
+    raw_deleted: set[str] = set()
+    carried: set[str] = set()
+    for line in lines:
+        if line.startswith("diff --git "):
+            old, new = header_paths(line)
+            current = new or old
+            if current in deleted:
+                carried.add(current)
+        elif current in deleted and HUNK_HEADER.match(line):
+            raw_deleted.add(current)
+        if is_note_shaped(line):
+            notes.append(parse_deletion_note(line) or ("", -1, []))
+    errors = [f"{package_name} embeds raw deleted hunk {path}" for path in sorted(raw_deleted)]
+    expected = carried
+    seen: set[str] = set()
+    for path, removed, ids in notes:
+        if not path or path not in deleted:
+            errors.append(f"{package_name} has deletion note for unknown or malformed file {path or '<malformed>'}")
+            continue
+        if path in seen:
+            errors.append(f"{package_name} has duplicate deletion note for {path}")
+            continue
+        seen.add(path)
+        expected_removed, expected_ids = deleted[path]
+        if removed != expected_removed or ids != expected_ids:
+            errors.append(f"{package_name} has mismatched deletion note for {path}")
+    errors.extend(f"{package_name} is missing deletion note for {path}" for path in sorted(expected - seen))
+    return errors
 
 
 def builder_lines(spec: str) -> list[str]:

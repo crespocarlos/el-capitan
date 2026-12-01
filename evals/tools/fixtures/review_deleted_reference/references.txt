@@ -1,0 +1,2 @@
+The deleted target is still referenced here:
+target.txt
