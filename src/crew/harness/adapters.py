@@ -12,6 +12,7 @@ import importlib
 import json
 import re
 import shlex
+from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
 
@@ -45,6 +46,11 @@ REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the instal
 # crew-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
 # (harness may not import tools; `test_install_blocks` holds the two equal).
 OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_pr_thread", "crew_review_close", "crew_task_ship")
+MANIFEST = Path(".agent") / "install-manifest.json"
+# `addons/<name>/`: an opt-in add-on's own `rules/`, `skills/` and `agents/`, rendered beside core once
+# `install.sh --addon <name>` records it in the manifest's `addons`.
+ADDONS = "addons"
+PROTECTED_RULE = "rules/personal.mdc"  # core's precedence and hard constraints: no add-on replaces them
 
 
 def manifest(harness: str) -> dict:
@@ -142,23 +148,59 @@ def registrations(harness: str, hooks: Path) -> list[dict]:
     return list(found.values())
 
 
-def rules(checkout: Path) -> list[Path]:
-    return sorted((checkout / "rules").glob("*.mdc"))
+def enabled(home: Path, extra: Sequence[str] = ()) -> list[str]:
+    """The add-ons install enables: those the install manifest records (`addons`), then `extra`, each once."""
+    recorded = read_object(home / MANIFEST).get("addons")
+    names = [name for name in recorded if isinstance(name, str)] if isinstance(recorded, list) else []
+    return list(dict.fromkeys([*names, *extra]))
 
 
-def always_on(checkout: Path) -> list[str]:
+def addon_flags(argv: list[str]) -> tuple[list[str], list[str]]:
+    """The names each `--addon <name>` pair in `argv` gives, and the other arguments; a `--addon` with no name stays
+    among them, so the caller's usage check refuses it."""
+    names, rest, words = [], [], iter(argv)
+    for word in words:
+        name = next(words, "") if word == "--addon" else ""
+        if name:
+            names.append(name)
+        else:
+            rest.append(word)
+    return names, rest
+
+
+def addon_dirs(checkout: Path, names: Sequence[str], addons_root: Path | None = None) -> list[Path]:
+    """Each named add-on's directory under `addons_root`, by default the checkout's ADDONS; ValueError for one holding
+    `PROTECTED_RULE`, which would replace core's hard constraints."""
+    dirs = [(addons_root or checkout / ADDONS) / name for name in names]
+    if refused := [str(path / PROTECTED_RULE) for path in dirs if (path / PROTECTED_RULE).exists()]:
+        raise ValueError(f"an add-on may not replace {PROTECTED_RULE}: {', '.join(refused)}")
+    return dirs
+
+
+def layered(checkout: Path, addons: Sequence[Path], pattern: str) -> list[Path]:
+    """Each file matching `pattern` in the checkout and each add-on, sorted by its path inside them; an add-on's file
+    replaces a core one (or an earlier add-on's) of the same path."""
+    found = {str(path.relative_to(base)): path for base in (checkout, *addons) for path in base.glob(pattern)}
+    return [found[key] for key in sorted(found)]
+
+
+def rules(checkout: Path, addons: Sequence[Path] = ()) -> list[Path]:
+    return layered(checkout, addons, "rules/*.mdc")
+
+
+def always_on(checkout: Path, addons: Sequence[Path] = ()) -> list[str]:
     """The rule stems every session loads (`alwaysApply: true`): `personal` first, since it holds the precedence and
     the hard constraints, then the rest sorted."""
-    stems = [path.stem for path in rules(checkout) if re.search(r"^alwaysApply:[ \t]*true[ \t]*$", path.read_text(encoding="utf-8"), re.M)]
-    return sorted(stems, key=lambda stem: (stem != "personal", stem))
+    on = [path.stem for path in rules(checkout, addons) if re.search(r"^alwaysApply:[ \t]*true[ \t]*$", path.read_text(encoding="utf-8"), re.M)]
+    return sorted(on, key=lambda stem: (stem != "personal", stem))
 
 
-def skills(checkout: Path) -> list[Path]:
-    return sorted(path.parent for path in (checkout / "skills").glob("*/SKILL.md"))
+def skills(checkout: Path, addons: Sequence[Path] = ()) -> list[Path]:
+    return [path.parent for path in layered(checkout, addons, "skills/*/SKILL.md")]
 
 
-def agents(checkout: Path) -> list[Path]:
-    return sorted((checkout / "agents").glob("*.md"))
+def agents(checkout: Path, addons: Sequence[Path] = ()) -> list[Path]:
+    return layered(checkout, addons, "agents/*.md")
 
 
 def access(agent: Path) -> str:
@@ -214,14 +256,16 @@ def render_agent(text: str, servers: list[str]) -> str:
     return text[: found.start()] + line + text[found.end() :]
 
 
-def with_skills(text: str, checkout: Path) -> str:
-    """The agent with the body of each skill its `skills:` lists appended, for a harness that preloads none."""
+def with_skills(text: str, checkout: Path, addons: Sequence[Path] = ()) -> str:
+    """The agent with the body of each skill its `skills:` lists appended (an add-on's when it replaces core's), for a
+    harness that preloads none."""
     names = (frontmatter(text)[0] or {}).get("skills") or []
-    bodies = [skill_body(checkout / "skills" / name / "SKILL.md") for name in names]
+    found: dict[str, Path] = {skill.name: skill for skill in skills(checkout, addons)} if names else {}
+    bodies = [skill_body((found.get(name) or checkout / "skills" / name) / "SKILL.md") for name in names]
     return text.rstrip() + "".join(f"\n\n{body}" for body in bodies) + "\n" if bodies else text
 
 
-def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = True) -> dict[str, tuple[str, str]]:
+def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = True, addons: Sequence[Path] = ()) -> dict[str, tuple[str, str]]:
     """Each dispatched agent under `directory` (relative to HOME): a link, or a file rendered with the MCP servers when
     its `tools:` line carries the placeholder and, unless the harness `preloads` skills, its skills' bodies; the
     contracts the review tools append are linked beside it, from the neutral home (REFERENCES)."""
@@ -229,24 +273,24 @@ def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = T
 
     servers = ["crew", *mcp_roles.mcp_server_names(home)[0]]
     found: dict[str, tuple[str, str]] = {}
-    for agent in agents(checkout):
+    for agent in agents(checkout, addons):
         text = agent.read_text(encoding="utf-8")
-        rendered = render_agent(text if preloads else with_skills(text, checkout), servers)
+        rendered = render_agent(text if preloads else with_skills(text, checkout, addons), servers)
         found[f"{directory}/{agent.name}"] = ("file", rendered) if rendered != text else ("link", str(agent))
     if (checkout / "agents" / "references").is_dir():
         found[f"{directory}/references"] = ("link", str(home / REFERENCES))
     return found
 
 
-def skill_links(checkout: Path, home: Path, directory: str) -> dict[str, tuple[str, str]]:
+def skill_links(checkout: Path, home: Path, directory: str, addons: Sequence[Path] = ()) -> dict[str, tuple[str, str]]:
     """One link per skill under `directory` (relative to HOME), into the neutral home (SKILLS)."""
-    return {f"{directory}/{skill.name}": ("link", str(home / SKILLS / skill.name)) for skill in skills(checkout)}
+    return {f"{directory}/{skill.name}": ("link", str(home / SKILLS / skill.name)) for skill in skills(checkout, addons)}
 
 
-def shared(checkout: Path) -> dict[str, tuple[str, str]]:
+def shared(checkout: Path, addons: Sequence[Path] = ()) -> dict[str, tuple[str, str]]:
     """What every harness reads: the hook rules and their contract, copied into ~/.agent/hooks so they change only at
     install, with the registrations, and the always-on rules' bodies (ALWAYS_ON); the neutral home each adapter links
-    from: the skills (SKILLS) and the review contracts (REFERENCES), links into the checkout."""
+    from: the skills (SKILLS) and the review contracts (REFERENCES), links into the checkout or an enabled add-on."""
     hooks, references = hooks_dir(checkout), checkout / "agents" / "references"
     found = {
         f".agent/hooks/{path.relative_to(hooks)}": ("file", path.read_text(encoding="utf-8"))
@@ -258,12 +302,13 @@ def shared(checkout: Path) -> dict[str, tuple[str, str]]:
     catalog = json.loads((checkout / "src" / "crew" / "tools.json").read_text(encoding="utf-8"))["tools"]
     found[".agent/hooks/lib/agent-shell.txt"] = ("file", "".join(f"{entry['name']}\n" for entry in catalog if entry.get("agent_shell")))
     # Each body names its file, so a prompt citing `personal.mdc "Recall memory first"` finds the section.
-    texts = {stem: (checkout / "rules" / f"{stem}.mdc").read_text(encoding="utf-8") for stem in always_on(checkout)}
+    paths = {path.stem: path for path in rules(checkout, addons)}
+    texts = {stem: paths[stem].read_text(encoding="utf-8") for stem in always_on(checkout, addons)}
     bodies = [f"<!-- {stem}.mdc -->\n" + FRONTMATTER.sub("", text, count=1).strip() for stem, text in texts.items()]
     found[ALWAYS_ON] = ("file", "\n\n".join(bodies) + "\n")
     if references.is_dir():
         found[REFERENCES] = ("link", str(references))
-    found.update({f"{SKILLS}/{skill.name}": ("link", str(skill)) for skill in skills(checkout)})
+    found.update({f"{SKILLS}/{skill.name}": ("link", str(skill)) for skill in skills(checkout, addons)})
     return found
 
 

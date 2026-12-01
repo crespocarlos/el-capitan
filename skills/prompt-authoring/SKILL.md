@@ -1,6 +1,7 @@
 ---
 name: prompt-authoring
 description: "Prompt authoring and evaluation. Load before editing a rule, agent, skill or reference file or a system prompt; also when designing or evaluating an LLM workflow."
+skill_paths: '(^|/)(\.cursor|\.claude|rules|agents|skills|prompts?)/.*\.mdc?$|prompt'
 ---
 
 # Prompt authoring
@@ -52,9 +53,8 @@ crew-lint's rules, and `.vale/styles/Crew/` holds Vale's.
   instructions reach personas without a copy in each.
 - Use the glossary in `src/crew/AGENTS.md` and its label table (`Crew.Glossary`,
   `glossary-terms`).
-- Elastic-specific tool ids and examples live only in the prompts that target that stack by design
-  (`crew-e2e`, `crew-evals`), in the owner's personal rules (`personal.mdc`, the `voice` skill, which
-  describe the owner's own profile), or under an `(opt-in)` heading (`vendor-tools-scoped`).
+- Vendor-specific tool ids and examples live only in an add-on (`addons/<name>/`), whose prompts
+  target one stack or one person by design, or under an `(opt-in)` heading (`vendor-tools-scoped`).
 - Define every shell placeholder before its first use: assign it, or name it in backticks in an
   inputs line, as `TASK_DIR`, `$TASK_DIR` or `${TASK_DIR}` (`undefined-placeholder`).
 - Plain, short sentences. Keep every contract a test or tool parses: headings, labels, trailers.

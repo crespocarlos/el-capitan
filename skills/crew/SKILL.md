@@ -31,15 +31,12 @@ fallback.
 | `crew log` | crew-log |
 | `crew memory` add text\|seed\|consolidate | crew-memory skill |
 | `crew create issue` description | crew-create-issue |
-| `crew evals` | crew-evals skill |
-| `crew e2e` [PR\|status\|setup] | crew-e2e skill |
 | `crew handoff` [resume] | crew-handoff skill |
 | `crew ls` [all] [repo R] [status S] | `crew_task_list`, shown as a table |
 | `crew report` [since 30d] [repo R] | `crew_task_stats` |
 | `crew doctor` | owner's terminal only: `crew-doctor`; it checks the crew servers themselves |
 | `crew gc` [--apply] | owner's terminal only: `crew-task` gc [--apply]; retention deletes task state |
 | `crew help` | print this routing table (`crew-lint` generates it) |
-| `crew idp` | crew-idp skill (quarterly, not a stage) |
 
 **This table is authoritative**: no judgment-call overrides. A terminal command is never run by an
 agent: name it, and the README's command it maps to, for the owner.

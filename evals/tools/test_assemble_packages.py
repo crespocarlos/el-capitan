@@ -14,6 +14,7 @@ import pathlib
 import subprocess
 from pathlib import Path
 
+import pytest
 from cli_runner import run as cli
 
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_tool.py"
@@ -316,8 +317,26 @@ def test_only_the_dispatched_lenses_are_packaged_and_sized(tmp: Path) -> None:
     manifest = json.loads((run / "manifest.json").read_text())["personas"]
     assert manifest["schema_version"] == 1 and manifest["packaged"] == list(LENSES[:4]) and manifest["skipped"] == []
     assert "size: adversarial" in out, "the per-persona size report is printed"
-    with_skill = [persona for persona in LENSES[:4] if "\n## Skills for this run\n\n# TypeScript and React\n" in read(run, persona)]
-    assert with_skill == ["code-quality"], "a .ts/.tsx diff carries the typescript skill to code-quality only"
+
+
+@pytest.mark.parametrize("addons,expected", [([], ["TypeScript and React"]), (["owner"], ["Kibana and EUI", "TypeScript and React"])],
+                         ids=["core", "owner-addon"])
+def test_a_ts_diff_carries_its_path_skills_to_code_quality_only(tmp: Path, monkeypatch: pytest.MonkeyPatch, addons: list[str], expected: list[str]) -> None:
+    """Every skill declaring a matching `skill_paths`, core's and the enabled add-ons', in the code-quality package."""
+    monkeypatch.setenv("HOME", str(tmp / "home"))
+    (tmp / "home" / ".agent").mkdir(parents=True)
+    (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": addons}))
+    run, _ = custom_run(tmp, CODE_FILES, CODE_LAYERS)
+    for persona in LENSES[:4]:
+        skills = read(run, persona).partition("\n## Skills for this run\n")[2]
+        titles = [line[2:].split(" (")[0] for line in skills.splitlines() if line.startswith("# ")]
+        assert titles == (expected if persona == "code-quality" else []), persona
+
+
+def test_an_agent_file_diff_leaves_prompt_authoring_out_of_the_code_quality_package(tmp: Path) -> None:
+    """prompt-quality preloads prompt-authoring, so code-quality's package carries no copy for a prompt file's diff."""
+    run, _ = custom_run(tmp, {"agents/x.md": "Read the diff."}, [("prompts", ["agents/x.md"])])
+    assert "\n# Prompt authoring\n" not in read(run, "code-quality")
 
 
 def test_an_explicit_skip_is_recorded_and_gets_no_step(tmp: Path) -> None:

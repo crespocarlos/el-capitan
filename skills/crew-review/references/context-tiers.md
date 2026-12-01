@@ -78,7 +78,7 @@ the persona what order to read the diff in, which is the one thing a size-tier p
 ```markdown
 ## Reading map
 
-Hunks are nightshift-style ids (`h1`, `h2`, …) from the hunk index. Read layers in this order; earlier
+Hunks are short ids (`h1`, `h2`, …) from the hunk index. Read layers in this order; earlier
 layers explain later ones.
 
 Your primary layers: 1, 3

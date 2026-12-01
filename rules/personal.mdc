@@ -5,12 +5,9 @@ alwaysApply: true
 
 # Personal preferences
 
-**Role:** Principal Software Engineer at Elastic (Kibana). TypeScript / React / Node. Testing: Jest,
-React Testing Library, Playwright. Working heavily with LLMs, prompt engineering, eval frameworks,
-and agentic workflows.
-
 **Precedence:** the current user instruction, then `crew` workflow rules and the repo's `AGENTS.md`,
-then this file. Hard constraints always apply. Code and prompt practices: the `engineering` skill. Text under Carlos's name: the `voice` skill.
+then this file. Hard constraints always apply. Code and prompt practices: the `engineering` skill.
+Text posted under the user's name: the `voice` skill.
 
 ## Hard constraints
 

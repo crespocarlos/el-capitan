@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from crew.harness import adapters
@@ -189,13 +189,14 @@ def hooks(checkout: Path, harness: str = ID) -> dict:
     return {"version": 1, "hooks": found}
 
 
-def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
+def render(checkout: Path, home: Path, addons: Sequence[Path] = ()) -> dict[str, tuple[str, str]]:
     """The hooks merged into ~/.cursor/hooks.json beside the user's own (`hooks`), the agents, the MCP servers in
-    ~/.cursor/mcp.json, and the skills: one link per file into the neutral home (`adapters.SKILLS`), inside a real
-    folder per skill; the app reads all of them, the CLI the hooks, the MCP servers and the skills."""
+    ~/.cursor/mcp.json, and the skills (core's and the enabled `addons`'): one link per file into the neutral home
+    (`adapters.SKILLS`), inside a real folder per skill; the app reads all of them, the CLI the hooks, the MCP servers
+    and the skills."""
     found = {HOOKS: ("hooks", json.dumps(hooks(checkout))), MCP: ("servers", adapters.crew_servers(home, ID))}
-    found.update(adapters.agent_entries(checkout, home, AGENTS, preloads=False))
-    for skill in adapters.skills(checkout):
+    found.update(adapters.agent_entries(checkout, home, AGENTS, preloads=False, addons=addons))
+    for skill in adapters.skills(checkout, addons):
         files = [skill / "SKILL.md", *(sorted(path for path in (skill / "references").glob("*") if path.is_file()))]
         found.update({f"{SKILLS}/{path.relative_to(skill.parent)}": ("link", str(home / adapters.SKILLS / path.relative_to(skill.parent))) for path in files})
     return found

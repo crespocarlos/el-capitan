@@ -38,14 +38,15 @@ from crew.core.review.review_parse import HUNK_HEADER
 from crew.core.review.review_vocabulary import Mode
 from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.core.task.task_builder_report import capped
-from crew.core.task.task_guidance import SKILLS_HEADING, skills_section
+from crew.core.task.task_guidance import SKILLS_HEADING, PathSkills, path_skills, skills_section
 from crew.lib.cli import ToolError
 from crew.lib.git import GitError, blob_at, rev_parse
 from crew.lib.markdown import Section, fence, fill, render_document, render_section
 
 SLICED = ("product-flow", "code-quality")
-# The `PATH_SKILLS` a lens's package carries when the diff's files call for them; prompt-quality preloads its skill.
-PACKAGE_SKILLS = {"code-quality": ("typescript",)}
+# Each lens whose package carries the path skills the diff's files call for, and the ones it leaves out: a skill
+# another lens preloads (prompt-quality's prompt-authoring).
+PACKAGE_SKILLS_LEFT_OUT = {"code-quality": ("prompt-authoring",)}
 DEFINES = re.compile(
     r"\b(?:def|class|function|const|let|var|interface|type|enum|fn|func|struct|trait)"
     r"\s+([A-Za-z_]\w{3,})"
@@ -79,6 +80,12 @@ def prompt_tier(repo: Path, files: list[str], diff: str, hunks_json: dict | None
     return fill(__name__, "prompt-tier.md") + "\n\n" + "".join(blocks) if blocks else ""
 
 
+def package_skills(persona: str, table: PathSkills) -> list[str]:
+    """The path skills in `table` the lens's package may carry: none for a lens `PACKAGE_SKILLS_LEFT_OUT` does not name."""
+    left_out = PACKAGE_SKILLS_LEFT_OUT.get(persona)
+    return [] if left_out is None else [name for name in table if name not in left_out]
+
+
 def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks_json: dict | None, narrowed: Narrowed) -> list[Section]:
     """Everything after the diff, in the order a lens reads it: what the run decided, then what it read from the repo."""
     repo, prior = Path(config.repo or ".").resolve(), config.prior_review_dir
@@ -86,6 +93,7 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
     claims = capped(text_of(Path(config.report)), CLAIMS_SHOWN) if config.report else []
     consumers = [excerpt(repo, *consumer) for consumer in config.consumers] if persona in CONSUMER_LENSES else []
     prompts = config.prompt_files if persona == "prompt-quality" else []
+    table = path_skills()
     guidance, narrowed.guidance = guidance_block(review_dir, persona, config)
     return [
         Section("# Size gate", config.size_gate.rstrip() + "\n" if config.size_gate else ""),
@@ -96,7 +104,7 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
         *([prior_section(Path(prior))] if prior else []),
         Section("# Consumers of the changed contracts (unchanged files)", "".join(consumers)),
         Section("# Prompt tier: complete changed prompt and contract files", prompt_tier(repo, prompts, diff, hunks_json, narrowed)),
-        Section(SKILLS_HEADING, skills + "\n" if (skills := skills_section(changed_paths(diff), PACKAGE_SKILLS.get(persona, ()))) else ""),
+        Section(SKILLS_HEADING, skills + "\n" if (skills := skills_section(changed_paths(diff), table, package_skills(persona, table))) else ""),
         questions_block(persona, config),
     ]
 

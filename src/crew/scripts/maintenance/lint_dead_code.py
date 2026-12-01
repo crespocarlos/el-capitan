@@ -13,9 +13,10 @@ import json
 import tokenize
 from pathlib import Path
 
-from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS
+from crew.scripts.maintenance.lint_files import HOOKS, glob
+from crew.scripts.maintenance.lint_writing import PROMPT_SOURCES
 
-PROMPT_PATTERNS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md", ".agent/_*TEMPLATE.md", "AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md")
+PROMPT_PATTERNS = (*PROMPT_SOURCES, ".agent/_*TEMPLATE.md", "AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md")
 HOOK_PATTERNS = (f"{HOOKS}/**/*.sh",)
 TOOL_PATTERNS = ("src/crew/**/*.py", "src/crew/**/*.sh", ".github/workflows/*.yml")
 TEST_PATTERNS = ("evals/**/*.py",)
@@ -39,7 +40,7 @@ def sources(root: Path, patterns: tuple[str, ...]) -> list[Path]:
     """Every file under `root` matching one of `patterns`, minus the catalog page and the README."""
     found: set[Path] = set()
     for pattern in patterns:
-        found.update(path for path in root.glob(pattern) if path.is_file())
+        found.update(glob(root, pattern))
     return sorted(path for path in found if path.name not in EXCLUDED)
 
 

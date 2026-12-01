@@ -189,8 +189,9 @@ produced it.
 
 ## Configuration
 
-`rules/personal.mdc` is loaded in every session. Edit it to set your engineering preferences and the
-context that should always be in scope.
+`rules/personal.mdc` is loaded in every session: the precedence, the hard constraints and the working
+style. Put your own engineering preferences and the context that should always be in scope in a
+local [add-on](install.md#add-ons) rule instead of editing it, so a `git pull` never conflicts.
 
 ### Optional: Sourcerer
 

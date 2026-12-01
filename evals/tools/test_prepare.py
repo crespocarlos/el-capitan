@@ -458,15 +458,33 @@ def package_outcomes(package: str) -> list[str]:
     return [line for line in package[package.index("\n## Prior outcomes\n"):].split("\n---", 1)[0].splitlines() if line.startswith("- [")]
 
 
-@pytest.mark.parametrize("path,expected", [("web/App.tsx", ["TypeScript and React"]), ("agents/x.md", ["Prompt authoring"]),
-                                           (".claude/CLAUDE.md", ["Prompt authoring"]), ("src/a.py", [])],
-                         ids=["typescript", "agent-file", "claude-rules", "python-only"])
-def test_a_builder_prompt_carries_the_skills_its_task_paths_call_for(tmp: Path, monkeypatch, path: str, expected: list[str]) -> None:
+KIBANA = "Kibana and EUI (opt-in: Kibana and EUI code)"  # the owner add-on's path skill, declared like typescript's
+
+
+@pytest.mark.parametrize("path,addons,expected", [
+    ("web/App.tsx", [], ["TypeScript and React"]), ("web/App.tsx", ["owner"], ["TypeScript and React", KIBANA]),
+    ("agents/x.md", [], ["Prompt authoring"]), (".claude/CLAUDE.md", [], ["Prompt authoring"]), ("src/a.py", ["owner"], [])],
+    ids=["typescript", "typescript-with-owner-addon", "agent-file", "claude-rules", "python-only"])
+def test_a_builder_prompt_carries_the_skills_its_task_paths_call_for(tmp: Path, monkeypatch, path: str, addons: list[str], expected: list[str]) -> None:
+    """The skills declaring `skill_paths` among core's and the add-ons the install manifest enables."""
     from crew.core.task.task_prepare import prompt
     monkeypatch.setenv("HOME", str(tmp / "home"))
+    (tmp / "home" / ".agent").mkdir(parents=True)
+    (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": addons}))
     text = prompt(tmp / "task", repository(tmp), "", [("T1", False, f"- [ ] T1: edit `{path}`")], "", [], [])
     skills = text.partition("\n## Skills for this run\n")[2]
-    assert [title for title in ("TypeScript and React", "Prompt authoring") if f"\n# {title}\n" in skills] == expected
+    assert [title for title in ("TypeScript and React", KIBANA, "Prompt authoring") if f"\n# {title}\n" in skills] == expected
+
+
+def test_a_skill_whose_path_pattern_does_not_compile_is_skipped_with_one_line(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from crew.core.task.task_guidance import declared_path_skills
+
+    for name, pattern in (("good", "\\.py$"), ("bad", "(\\.py")):
+        (tmp / "skills" / name).mkdir(parents=True)
+        (tmp / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\nskill_paths: '{pattern}'\n---\n", encoding="utf-8")
+    assert list(declared_path_skills(tmp)) == ["good"]
+    err = capsys.readouterr().err.splitlines()
+    assert len(err) == 1 and str(tmp / "skills" / "bad" / "SKILL.md") in err[0] and "(\\.py" in err[0], err
 
 
 def test_prior_outcomes_keep_the_newest_recent_decisions_of_this_repository_outside_the_prior_round(tmp: Path, monkeypatch) -> None:

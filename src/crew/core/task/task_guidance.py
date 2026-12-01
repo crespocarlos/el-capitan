@@ -3,16 +3,18 @@
 `collect` is the `guidance` verb's record: per directory from the root to a target, `AGENTS.md`, else `CLAUDE.md`,
 each file once. `narrow` fills one byte cap per kind (`KINDS`) with sections: those naming the agent's paths first,
 then by the kind's topics, nearest file first; the note names every section the cap dropped or cut. `memory_context`
-is the ranked recall, or `(None, reason)`; `skills_section` the bodies of the `PATH_SKILLS` a run's paths match.
+is the ranked recall, or `(None, reason)`; `skills_section` the bodies of the path skills a run's paths match.
 """
 
 from __future__ import annotations
 
 import re
 import sqlite3
+import sys
+from collections.abc import Sequence
 from pathlib import Path
 
-from crew.lib.markdown import Section, headed, render_joined, render_round_trip, sections, skill_body
+from crew.lib.markdown import Section, frontmatter, headed, render_joined, render_round_trip, sections, skill_body
 
 # A topic is a set of heading words, matched at a word start and case-insensitively.
 TOPICS = {
@@ -39,9 +41,11 @@ KINDS: dict[str, tuple[tuple[str, ...], int]] = {
 # These kinds rank the prompt-authoring rules second when a path they work on is a prompt file.
 PROMPT_PROMOTED = ("builder", "explorer", "resolver")
 PROMPT_PATH = re.compile(r"(^|/)(\.cursor|\.claude|rules|agents|skills|prompts?)/.*\.mdc?$|prompt")
-# The skills a run carries by the paths it touches, the one owner of that mapping: a builder prompt by its tasks'
-# paths, the code-quality package by its diff's files.
-PATH_SKILLS: dict[str, re.Pattern[str]] = {"typescript": re.compile(r"\.tsx?$"), "prompt-authoring": PROMPT_PATH}
+# The frontmatter key by which a skill names the paths that call for it (a regex over a repository-relative path): a
+# builder prompt carries it by its tasks' paths, the code-quality package by its diff's files. Not `paths`, which
+# Claude Code reads as globs that hide a skill until a matching file is touched.
+PATH_KEY = "skill_paths"
+PathSkills = dict[str, tuple[re.Pattern[str], Path]]  # skill name: its pattern and its SKILL.md
 SKILLS_HEADING = "## Skills for this run"
 MIN_CUT = 200  # bytes: below this, a section that does not fit is dropped rather than cut to a stub
 RECOVERY = "Read that file for a dropped section you need."
@@ -255,20 +259,39 @@ def render(kind: str, files: dict[str, str], paths: list[str] | None = None, sai
     return f'<guidance kind="{kind}" cap="{KINDS[kind][1]}">\n' + (f"{told}\n\n" if told else "") + body + "</guidance>\n", told
 
 
-def skill_file(name: str) -> Path:
-    """A skill's `SKILL.md`: the checkout's when run from it, else the installed neutral home's (`~/.agent/skills`)."""
-    for parent in Path(__file__).resolve().parents:
-        candidate = parent / "skills" / name / "SKILL.md"
-        if candidate.is_file():
-            return candidate
-    return Path.home() / ".agent" / "skills" / name / "SKILL.md"
+def declared_path_skills(checkout: Path, addons: Sequence[Path] = ()) -> PathSkills:
+    """Each skill declaring `PATH_KEY` among the checkout's and `addons`' skills (the set install renders), by name; a
+    pattern that does not compile skips its skill with one stderr line (crew-lint's `skill-paths-regex` fails it)."""
+    from crew.harness.adapters import skills
+
+    found: PathSkills = {}
+    for skill in skills(checkout, addons):
+        file = skill / "SKILL.md"
+        pattern = (frontmatter(file.read_text(encoding="utf-8"))[0] or {}).get(PATH_KEY)
+        if not isinstance(pattern, str):
+            continue
+        try:
+            found[skill.name] = (re.compile(pattern), file)
+        except re.error as error:
+            print(f"crew: skipped {file}: its {PATH_KEY} `{pattern}` does not compile ({error})", file=sys.stderr)
+    return found
 
 
-def path_skills(paths: list[str], names: tuple[str, ...] = tuple(PATH_SKILLS)) -> list[str]:
-    """The skills among `names` whose `PATH_SKILLS` pattern matches one of `paths`, in table order."""
-    return [name for name in names if any(PATH_SKILLS[name].search(path) for path in paths)]
+def path_skills(home: Path | None = None) -> PathSkills:
+    """`declared_path_skills` of this run: the checkout it runs from (the one holding `src/crew/tools.json`) with the
+    add-ons the install manifest under `home` enables, else, from the venv's package, the installed neutral home
+    (`~/.agent/skills`, already layered)."""
+    from crew.harness.adapters import addon_dirs, enabled
+
+    home = home or Path.home()
+    checkout = next((parent for parent in Path(__file__).resolve().parents if (parent / "src" / "crew" / "tools.json").is_file()), None)
+    if checkout is None:
+        return declared_path_skills(home / ".agent")
+    return declared_path_skills(checkout, addon_dirs(checkout, enabled(home)))
 
 
-def skills_section(paths: list[str], names: tuple[str, ...] = tuple(PATH_SKILLS)) -> str:
-    """The body of each skill `path_skills` picks, its frontmatter dropped; "" when none matches."""
-    return "\n\n".join(skill_body(skill_file(name)) for name in path_skills(paths, names))
+def skills_section(paths: list[str], table: PathSkills, names: Sequence[str] | None = None) -> str:
+    """The body of each skill in `table` (among `names`, when given) whose pattern matches one of `paths`, its
+    frontmatter dropped, in table order; "" when none matches."""
+    chosen = [file for name, (pattern, file) in table.items() if (names is None or name in names) and any(pattern.search(path) for path in paths)]
+    return "\n\n".join(skill_body(file) for file in chosen)

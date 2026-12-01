@@ -20,7 +20,7 @@ from crew.scripts.maintenance.lint_capabilities import lint_capabilities, write_
 from crew.scripts.maintenance.lint_catalog import installed_tool_names, lint_tool_catalog
 from crew.scripts.maintenance.lint_dead_code import dead_code_rows, dead_code_table
 from crew.scripts.maintenance.lint_docs import help_text, lint_readme, lint_release_files, write_readme
-from crew.scripts.maintenance.lint_files import ROUTER, files, rule_table
+from crew.scripts.maintenance.lint_files import ROUTER, files, rule_table, sources, tracked_addons
 from crew.scripts.maintenance.lint_prompts import (
     DELTA_BASE,
     DELTA_ROOTS,
@@ -54,9 +54,8 @@ DOC_ROOTS = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "docs/*
 
 
 def rule_names(root: Path) -> set[str]:
-    """The `.mdc` filenames under `rules/`."""
-    rule_dir = root / "rules"
-    return {path.name for path in rule_dir.glob("*.mdc")} if rule_dir.is_dir() else set()
+    """The `.mdc` filenames under `rules/`, core's and every add-on's."""
+    return {path.name for path in sources(root, "rules/*.mdc")}
 
 
 def budget_report(root: Path, delta_base: str = DELTA_BASE) -> None:
@@ -87,6 +86,7 @@ def delta_report(root: Path, delta_base: str = DELTA_BASE) -> None:
 
 def lint(root: Path, budget: bool) -> list[Finding]:
     """Every check over one repository root; findings are `(path, line, rule, message)` tuples."""
+    tracked_addons.cache_clear()  # one read of git per call: a later call sees an add-on tracked since
     findings: list[Finding] = []
     findings.extend(lint_tool_catalog(root))
     findings.extend(lint_rule_setup(root))

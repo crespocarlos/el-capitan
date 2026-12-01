@@ -314,8 +314,9 @@ def test_settings_merge_auto_memory(tmp: Path, case: str, before: dict, flag: bo
 
 @pytest.fixture(scope="module")
 def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """One HOME install.sh installed into, with a second config dir `~/.claude-work`; each doctor case copies it, and
-    every xdist worker of the run shares it (the first to take the lock installs), so install.sh runs once per run."""
+    """One HOME install.sh installed into, with a second config dir `~/.claude-work` whose `skills` is a real directory,
+    and a skill of the user's own in `~/.claude/skills`; each doctor case copies it, and every xdist worker of the run
+    shares it (the first to take the lock installs), so install.sh runs once per run."""
     base = tmp_path_factory.getbasetemp()
     shared = base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base  # the run's directory, above each worker's
     home = shared / "installed" / "home"
@@ -323,8 +324,10 @@ def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not (home.parent / "done").exists():
             shutil.rmtree(home.parent, ignore_errors=True)
-            home.mkdir(parents=True)
-            env = {**{k: v for k, v in os.environ.items() if not k.startswith("CREW_")}, "HOME": str(home),
+            (home / ".claude-work" / "skills").mkdir(parents=True)
+            (home / ".claude" / "skills" / "my-notes").mkdir(parents=True)
+            (home / ".claude" / "skills" / "my-notes" / "SKILL.md").write_text("---\nname: my-notes\n---\n", encoding="utf-8")
+            env ={**{k: v for k, v in os.environ.items() if not k.startswith("CREW_")}, "HOME": str(home),
                    "CLAUDE_CONFIG_DIR": str(home / ".claude-work")}
             done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
             assert done.returncode == 0, done.stderr[-400:]
@@ -831,7 +834,7 @@ def test_mcp_config_that_stays_invalid_is_refused(tmp: Path, capsys: pytest.Capt
         path.write_text(text)
     with pytest.raises(ValueError, match="line 2"):
         set_servers(config, {"crew": {"command": "/py", "args": ["crew"]}})
-    assert any("config.toml" in line and "line 2" in line for line in diff(PROJECT, tmp))
+    assert any("config.toml" in line and "line 2" in line for line in diff(PROJECT, tmp)[0])
     installed = [line for line in apply(PROJECT, tmp) if line.startswith("  WARNING:")]
     uninstall.remove_rendered(PROJECT, tmp, {}, set(), [], "removed", dry_run=False)
     removed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("  WARNING:")]
@@ -928,6 +931,14 @@ def test_installed_venv_carries_the_prompt_templates(installed: Path) -> None:
                "print(*sorted(p.relative_to(root).as_posix() for p in root.glob('**/prompts/*.md')))")
     done = subprocess.run([str(installed / ".agent" / "venv" / "bin" / "python"), "-I", "-c", listing], capture_output=True, text=True)
     check("the installed package lists the checkout's templates", bool(wanted) and done.stdout.split() == wanted, (wanted, done))
+
+
+def test_an_extra_config_dir_links_the_rendered_skills_and_not_the_users_own(installed: Path) -> None:
+    """A real `skills` directory in another config dir gets one link per skill the manifest records as rendered under
+    `~/.claude/skills`, never the user's own entry there."""
+    linked = installed / ".claude-work" / "skills"
+    assert os.readlink(linked / "voice") == str(installed / ".claude" / "skills" / "voice")
+    assert (installed / ".claude" / "skills" / "my-notes").is_dir() and not os.path.lexists(linked / "my-notes")
 
 
 @pytest.mark.parametrize("case, link, target, left", [

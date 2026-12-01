@@ -157,11 +157,13 @@ def check_hooks(home: Path, root: Path = ROOT) -> list[Line]:
 
 def check_harness_files(home: Path, root: Path = ROOT) -> list[Line]:
     """The installed files equal what every adapter's `render()` returns now (crew.harness.harness_install diff); the
-    session-start refresh repairs a stale rendered file, a missing one needs install."""
-    problems = harness_install.diff(root, home)
+    session-start refresh repairs a stale rendered file, a missing one needs install; a disabled add-on whose entries
+    the manifest records is a WARN."""
+    problems, found = harness_install.diff(root, home)
+    warnings = [Line("WARN", "harness", line) for line in found]
     if problems:
-        return [Line("FAIL", "harness", f"{len(problems)} installed files differ from render(): {capped(problems)}{RERUN}")]
-    return [Line("ok", "harness", f"every file {', '.join(adapters.IDS)} read matches render()")]
+        return [Line("FAIL", "harness", f"{len(problems)} installed files differ from render(): {capped(problems)}{RERUN}"), *warnings]
+    return [Line("ok", "harness", f"every file {', '.join(adapters.IDS)} read matches render()"), *warnings]
 
 
 def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:

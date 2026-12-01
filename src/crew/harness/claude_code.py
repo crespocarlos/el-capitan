@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 from crew.harness import adapters, cursor
@@ -99,15 +100,15 @@ def hooks(checkout: Path, harness: str = ID) -> dict:
     return found
 
 
-def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
+def render(checkout: Path, home: Path, addons: Sequence[Path] = ()) -> dict[str, tuple[str, str]]:
     """Every file this harness reads, relative to HOME: the settings fragment install merges into each config dir
     (`merge`), the user-scope MCP servers (`servers`, in ~/.claude.json), the rules the imports name, the agents and the
-    skills."""
+    skills, core's and the enabled `addons`'."""
     fragment = {"permissions": adapters.manifest(ID)["permissions"], "hooks": hooks(checkout)}
     found = {SETTINGS: ("merge", json.dumps(fragment, indent=2) + "\n"), USER_CONFIG: ("servers", adapters.crew_servers(home, ID))}
-    found.update({f"{CONFIG}/el-capitan/{rule.stem}.md": ("link", str(rule)) for rule in adapters.rules(checkout)})
-    found.update(adapters.agent_entries(checkout, home, AGENTS))
-    found.update(adapters.skill_links(checkout, home, f"{CONFIG}/skills"))
+    found.update({f"{CONFIG}/el-capitan/{rule.stem}.md": ("link", str(rule)) for rule in adapters.rules(checkout, addons)})
+    found.update(adapters.agent_entries(checkout, home, AGENTS, addons=addons))
+    found.update(adapters.skill_links(checkout, home, f"{CONFIG}/skills", addons))
     return found
 
 
@@ -222,7 +223,8 @@ def import_problems(home: Path, source: Path) -> list[str]:
     from crew.harness import install_blocks  # deferred: install_blocks imports this module
 
     path = home / INSTRUCTIONS
-    targets = re.findall(r"^@(\S+)$", install_blocks.global_rule_imports(source), re.M)
+    addons = adapters.addon_dirs(source, adapters.enabled(home))
+    targets = re.findall(r"^@(\S+)$", install_blocks.global_rule_imports(source, addons), re.M)
     if not targets or not path.is_file():
         return []
     text = path.read_text(encoding="utf-8", errors="replace")

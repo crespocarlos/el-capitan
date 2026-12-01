@@ -11,9 +11,10 @@ import json
 import re
 from pathlib import Path
 
-from crew.harness.adapters import ACCESS, always_on
+from crew.core.task.task_guidance import PATH_KEY
+from crew.harness.adapters import ACCESS, PROTECTED_RULE, always_on
 from crew.lib.markdown import after_frontmatter, frontmatter, frontmatter_text
-from crew.scripts.maintenance.lint_files import AGENTS, SKILLS, TEMPLATES, is_template, line_no, rel
+from crew.scripts.maintenance.lint_files import ADDONS, AGENTS, SKILLS, TEMPLATES, bases, core_name, is_template, line_no, rel, sources
 from crew.scripts.maintenance.lint_writing import VERB_ENTRY
 
 # The always-on total plus 300 tokens of headroom; raise it only with a new measurement.
@@ -34,7 +35,7 @@ PROMPT_ROOTS = (AGENTS, SKILLS)
 # overrides it); information only, never a finding.
 DELTA_BASE = "origin/main"
 # What `prompt_byte_delta` measures: agent and skill Markdown, the templates, the rules, and the always-loaded files.
-DELTA_ROOTS = (*PROMPT_ROOTS, "src/crew", "rules", *ALWAYS_LOADED_PROJECT_FILES)
+DELTA_ROOTS = (*PROMPT_ROOTS, "src/crew", "rules", ADDONS, *ALWAYS_LOADED_PROJECT_FILES)
 # A dispatched agent's `tools:` line is an allowlist: its class's native tools, then the placeholder install
 # fills with one `mcp__<server>__*` per server in `mcp` of ~/.agent/config.json (crew.harness.adapters.render_agent).
 # A deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later; an
@@ -66,7 +67,7 @@ Findings = list[tuple[str, int, str, str]]
 def lint_project_rule_imports(root: Path) -> Findings:
     """A project CLAUDE.md imports no always-on rule: the always-on set has one owner, the `alwaysApply` frontmatter,
     and install's block in `~/.claude/CLAUDE.md` imports it (`install_blocks.global_rule_imports`)."""
-    installed = set(always_on(root))
+    installed = set(always_on(root, bases(root)[1:]))
     message = "the always-on set has one owner, the alwaysApply frontmatter; install's block in ~/.claude/CLAUDE.md imports it"
     findings: Findings = []
     for path in (root / "CLAUDE.md", root / ".claude/CLAUDE.md"):
@@ -80,7 +81,7 @@ def lint_project_rule_imports(root: Path) -> Findings:
 
 
 def always_on_files(root: Path) -> list[tuple[str, int]]:
-    """Every file a request pays for, with its size in bytes, largest first."""
+    """Every file a request pays for in a default install (no add-on), with its size in bytes, largest first."""
     sizes = [(f"rules/{stem}.mdc", len((root / "rules" / f"{stem}.mdc").read_text(errors="replace"))) for stem in always_on(root)]
     for name in ALWAYS_LOADED_PROJECT_FILES:
         path = root / name
@@ -90,15 +91,17 @@ def always_on_files(root: Path) -> list[tuple[str, int]]:
 
 
 def prompt_files(root: Path) -> list[Path]:
-    """Every agent and skill Markdown file, references included, and the code's prompt templates."""
+    """Every agent and skill Markdown file, core's and the add-ons', references included, and the code's prompt
+    templates."""
     found: list[Path] = [path for path in root.glob(TEMPLATES) if path.is_file()]
-    for pattern in PROMPT_ROOTS:
-        found.extend(path for path in (root / pattern).rglob("*.md") if path.is_file())
+    for base in bases(root):
+        found.extend(path for pattern in PROMPT_ROOTS for path in (base / pattern).rglob("*.md") if path.is_file())
     return sorted(found)
 
 
 def is_prompt_path(name: str) -> bool:
-    """A repository-relative path `prompt_byte_delta` counts."""
+    """A repository-relative path `prompt_byte_delta` counts, an add-on's as its core equivalent."""
+    name = core_name(name)
     if name in ALWAYS_LOADED_PROJECT_FILES:
         return True
     if name.startswith("rules/"):
@@ -112,7 +115,7 @@ def prompt_byte_delta(root: Path, base: dict[str, int]) -> list[tuple[str, int]]
     """(path, bytes now minus bytes in `base`) for each prompt file that differs; an added file counts from 0 and a
     removed one goes to 0. `base` maps paths to sizes at the base ref (`lib.git.tree_sizes` over `DELTA_ROOTS`)."""
     paths = [rel(root, path) for path in prompt_files(root)]
-    paths += [rel(root, path) for path in (root / "rules").glob("*.mdc")] + list(ALWAYS_LOADED_PROJECT_FILES)
+    paths += [rel(root, path) for path in sources(root, "rules/*.mdc")] + list(ALWAYS_LOADED_PROJECT_FILES)
     current = {name: (root / name).stat().st_size for name in paths if (root / name).is_file()}
     measured = set(current) | {name for name in base if is_prompt_path(name)}
     deltas = [(name, current.get(name, 0) - base.get(name, 0)) for name in sorted(measured)]
@@ -151,7 +154,7 @@ def lint_budget(root: Path, all_files: list[Path]) -> Findings:
     for path in all_files:
         name = rel(root, path)
         lines = path.read_text(errors="replace").count("\n") + 1
-        if name.startswith((f"{AGENTS}/", f"{SKILLS}/")) and lines > MAX_PROMPT_FILE_LINES:
+        if core_name(name).startswith((f"{AGENTS}/", f"{SKILLS}/")) and lines > MAX_PROMPT_FILE_LINES:
             findings.append((name, 1, "budget", f"{lines} lines (>{MAX_PROMPT_FILE_LINES})"))
     for path in prompt_files(root):
         size = path.stat().st_size
@@ -182,13 +185,15 @@ def kind(text: str) -> str:
 
 
 def lint_rule_setup(root: Path) -> Findings:
-    """Every rule is `.mdc` with the required frontmatter, and the project CLAUDE.md imports none."""
+    """Every rule, core's and the add-ons', is `.mdc` with the required frontmatter, no add-on replaces core's hard
+    constraints (`PROTECTED_RULE`, which install refuses too), and the project CLAUDE.md imports none."""
     findings = lint_project_rule_imports(root)
-    rule_dir = root / "rules"
-    for path in sorted(rule_dir.iterdir()) if rule_dir.is_dir() else []:
+    for path in sources(root, "rules/*"):
         if not path.is_file():
             continue
         name = rel(root, path)
+        if name.startswith(f"{ADDONS}/") and core_name(name) == PROTECTED_RULE:
+            findings.append((name, 1, "addon-protected-rule", f"rename it: an add-on may not replace {PROTECTED_RULE}"))
         if path.suffix == ".md":
             findings.append((name, 1, "inactive-rule-extension", "Cursor rules must use .mdc"))
             continue
@@ -209,7 +214,7 @@ def lint_rule_setup(root: Path) -> Findings:
 def lint_skill_setup(root: Path) -> Findings:
     """Every skill declares its identity and stays invocable by the Skill tool: its description is its trigger."""
     findings: Findings = []
-    for path in sorted((root / SKILLS).glob("*/SKILL.md")):
+    for path in sources(root, f"{SKILLS}/*/SKILL.md"):
         text = path.read_text(errors="replace")
         name = rel(root, path)
         fields, error = frontmatter(text)
@@ -224,6 +229,11 @@ def lint_skill_setup(root: Path) -> Findings:
         description = str(fields.get("description") or "")
         if "'crew " in description and not description.startswith(("Only when the message starts with 'crew ", "Use when ")):
             findings.append((name, 1, "skill-trigger-first", "lead with \"Only when the message starts with '<trigger>':\" so the model never runs it unasked"))
+        if isinstance(pattern := fields.get(PATH_KEY), str):
+            try:
+                re.compile(pattern)
+            except re.error as error:
+                findings.append((name, 1, "skill-paths-regex", f"{PATH_KEY} `{pattern}` does not compile ({error}); path guidance skips this skill"))
     return findings
 
 
@@ -237,10 +247,7 @@ def lint_agent_readonly(root: Path) -> Findings:
     class says (Cursor), and in Claude Code either exactly its class's `tools:` line with the placeholder
     or, for an inheriting agent, none; no agent carries `disallowedTools`."""
     findings: Findings = []
-    agent_dir = root / AGENTS
-    if not agent_dir.is_dir():
-        return findings
-    for path in sorted(agent_dir.glob("*.md")):
+    for path in sources(root, f"{AGENTS}/*.md"):
         text = path.read_text(errors="replace")
         fields, error = frontmatter(text)
         if fields is None:
@@ -284,7 +291,7 @@ def lint_turn_budget(root: Path) -> Findings:
     """Each persona (`BUDGETED_PREFIXES`, less `BUDGET_EXEMPT`) declares `tool_budget: N` with `maxTurns` at least
     N + 2 and states "stop calling tools at N" once in its text; any agent that declares a budget gets both checks."""
     findings: Findings = []
-    for path in sorted((root / AGENTS).glob("*.md")):
+    for path in sources(root, f"{AGENTS}/*.md"):
         text = path.read_text(errors="replace")
         fields, _ = frontmatter(text)
         if fields is None:
@@ -313,7 +320,7 @@ def lint_native_tool_ids(root: Path, native: set[str]) -> Findings:
             for tool in tools or ()
             if tool not in native
         ]
-    for path in sorted((root / AGENTS).glob("*.md")):
+    for path in sources(root, f"{AGENTS}/*.md"):
         text = path.read_text(errors="replace")
         block = frontmatter_text(text)[0] or ""
         match = TOOLS_LINE.search(block)
