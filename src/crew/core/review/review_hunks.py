@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from crew.core.review.deletion_notes import deletion_note, removed_count
 from crew.core.review.review_parse import HUNK_HEADER, parse
 from crew.lib.markdown import Section, fence, render_section, render_spaced
 
@@ -97,15 +98,25 @@ def markdown(parsed: dict) -> str:
 
 
 def package_diff(diff: str, parsed: dict) -> str:
-    """The diff a persona package embeds: each generated-by-name file's hunks collapse to one note naming its ids."""
+    """The diff a persona package embeds, collapsing generated and deleted file bodies to notes."""
     by_id = {hunk["id"]: hunk for hunk in parsed["hunks"]}
     out: list[str] = []
     file_index = -1
     skipping = False
-    for line in diff.split("\n"):
+    deleted_note_pending = False
+    lines = diff.split("\n")
+    for line in lines:
         if line.startswith("diff --git "):
+            if deleted_note_pending:
+                entry = parsed["files"][file_index]
+                out.append(_deleted_note(entry, by_id))
             file_index += 1
             skipping = False
+            deleted_note_pending = 0 <= file_index < len(parsed["files"]) and parsed["files"][file_index]["status"] == "deleted"
+        elif deleted_note_pending and HUNK_HEADER.match(line):
+            out.append(_deleted_note(parsed["files"][file_index], by_id))
+            deleted_note_pending = False
+            skipping = True
         elif not skipping and 0 <= file_index < len(parsed["files"]) and parsed["files"][file_index]["byName"] and HUNK_HEADER.match(line):
             entry = parsed["files"][file_index]
             added = sum(by_id[i]["additions"] for i in entry["hunkIds"])
@@ -114,7 +125,15 @@ def package_diff(diff: str, parsed: dict) -> str:
             skipping = True
         if not skipping:
             out.append(line)
+    if deleted_note_pending:
+        out.append(_deleted_note(parsed["files"][file_index], by_id))
     return "\n".join(out)
+
+
+def _deleted_note(entry: dict, by_id: dict[str, dict]) -> str:
+    """Render the package-level identity note for one deleted file."""
+    removed, ids = removed_count(entry["path"], entry.get("hunkIds"), by_id)
+    return deletion_note(entry["path"], removed, ids)
 
 
 def check_diff(text: str, origin: str) -> dict:

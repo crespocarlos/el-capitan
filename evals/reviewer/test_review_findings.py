@@ -18,8 +18,10 @@ from harness_hook import run as hook
 
 from crew.core.replies import problem, write_expect
 from crew.core.review.review_capture import no_reply
+from crew.core.review.review_coverage import package_problems
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_flow import candidates
+from crew.core.review.review_hunks import check_diff, package_diff
 from crew.core.review.review_layers import check_coverage
 from crew.core.review.review_render import Saver, saved_persona, store_reply
 from crew.core.review.review_report import Persist, Persisted, assessed_verdict, persist_review, reviewer_lines
@@ -734,6 +736,127 @@ def test_check_packages_rejects_generated_hunks_and_persist_strict_agrees(tmp: P
     collapsed = lock.split("@@")[0] + "# yarn.lock: likely generated, +1/-1 lines omitted (h1)\n"
     (review_dir / "adversarial.in.md").write_text(collapsed)
     assert check_packages(review_dir, "adversarial").returncode == 0
+
+
+def test_check_packages_requires_exact_deleted_file_notes(tmp: Path) -> None:
+    review_dir = write_packages(tmp, {"adversarial": "diff --git a/removed.txt b/removed.txt\n"})
+    (review_dir / "hunks.json").write_text(json.dumps({
+        "files": [{"path": "removed.txt", "status": "deleted", "hunkIds": ["h1"]}],
+        "hunks": [{"id": "h1", "file": "removed.txt", "deletions": 2}],
+    }))
+    cases = {
+        "": "is missing deletion note",
+        "# removed.txt: deleted, -2 lines omitted (h1); read it only if it matters\n"
+        "# removed.txt: deleted, -2 lines omitted (h1); read it only if it matters\n": "duplicate deletion note",
+        "# removed.txt: deleted, -2 lines omitted (h1)\n": "unknown or malformed file <malformed>",
+        "# removed.txt: deleted, -1 lines omitted (h1); read it only if it matters\n": "mismatched deletion note",
+        "# removed.txt: deleted, -2 lines omitted (h1); read it only if it matters\n": None,
+    }
+    for note, expected in cases.items():
+        (review_dir / "adversarial.in.md").write_text(CONTRACT_READS + "diff --git a/removed.txt b/removed.txt\n" + note)
+        errors = package_problems(review_dir, ["adversarial"], "self")
+        if expected is None:
+            assert not errors, errors
+        else:
+            assert any(expected in error for error in errors), (note, errors)
+
+
+def test_sliced_package_needs_notes_only_for_deleted_files_it_carries(tmp: Path) -> None:
+    review_dir = write_packages(tmp, {"adversarial": "diff --git a/src/code.py b/src/code.py\n"})
+    (review_dir / "hunks.json").write_text(json.dumps({
+        "files": [{"path": "docs/gone.md", "status": "deleted", "hunkIds": ["h1"]}],
+        "hunks": [{"id": "h1", "file": "docs/gone.md", "deletions": 3}],
+    }))
+    assert package_problems(review_dir, ["adversarial"], "self") == []
+
+
+def test_prose_resembling_a_deletion_note_is_not_a_note(tmp: Path) -> None:
+    review_dir = write_packages(tmp, {"adversarial": "diff --git a/removed.txt b/removed.txt\n"})
+    (review_dir / "hunks.json").write_text(json.dumps({
+        "files": [{"path": "removed.txt", "status": "deleted", "hunkIds": ["h1"]}],
+        "hunks": [{"id": "h1", "file": "removed.txt", "deletions": 2}],
+    }))
+    note = "# removed.txt: deleted, -2 lines omitted (h1); read it only if it matters\n"
+    (review_dir / "adversarial.in.md").write_text(CONTRACT_READS + "# status: deleted records are purged\n" + "diff --git a/removed.txt b/removed.txt\n" + note)
+    assert package_problems(review_dir, ["adversarial"], "self") == []
+
+
+def test_deleted_path_with_unicode_line_separator_round_trips_through_package_and_coverage(tmp: Path) -> None:
+    path = "a\u2028b.txt"
+    diff = f'diff --git "a/{path}" "b/{path}"\ndeleted file mode 100644\n--- "a/{path}"\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n'
+    parsed = check_diff(diff, "x.diff")
+    note = package_diff(diff, parsed).splitlines()[-1]
+    assert "\u2028" not in note
+    review_dir = write_packages(tmp, {"adversarial": ""})
+    (review_dir / "hunks.json").write_text(json.dumps(parsed))
+    (review_dir / "adversarial.in.md").write_text(CONTRACT_READS + f'diff --git "a/{path}" "b/{path}"\n' + note + "\n")
+    assert package_problems(review_dir, ["adversarial"], "self") == []
+
+
+def test_check_packages_rejects_duplicate_deleted_paths_and_keeps_first_metadata(tmp: Path) -> None:
+    review_dir = write_packages(tmp, {"adversarial": "# removed.txt: deleted, -2 lines omitted (h1); read it only if it matters\n"})
+    (review_dir / "hunks.json").write_text(json.dumps({
+        "files": [
+            {"path": "removed.txt", "status": "deleted", "hunkIds": ["h1"]},
+            {"path": "removed.txt", "status": "deleted", "hunkIds": ["h2"]},
+        ],
+        "hunks": [
+            {"id": "h1", "file": "removed.txt", "deletions": 2},
+            {"id": "h2", "file": "removed.txt", "deletions": 9},
+        ],
+    }))
+    errors = package_problems(review_dir, ["adversarial"], "self")
+    assert any("duplicate deleted file path removed.txt; keeping the first record" in error for error in errors), errors
+    assert not any("mismatched deletion note" in error for error in errors), errors
+
+
+@pytest.mark.parametrize(
+    ("files", "hunks", "message"),
+    [
+        ([{"path": "removed.txt", "status": "deleted"}], [], "missing or non-list hunkIds"),
+        ([{"path": "removed.txt", "status": "deleted", "hunkIds": "h1"}], [], "missing or non-list hunkIds"),
+        ([{"path": "removed.txt", "status": "deleted", "hunkIds": ["h2"]}], [{"id": "h1", "deletions": 1}], "missing hunk IDs: h2"),
+        ([{"path": "removed.txt", "status": "deleted", "hunkIds": ["h1"]}], [{"id": "h1"}], "non-integer deletions: h1"),
+    ],
+)
+def test_check_packages_reports_malformed_deleted_metadata(tmp: Path, files: list, hunks: list, message: str) -> None:
+    review_dir = write_packages(tmp, {"adversarial": "package"})
+    (review_dir / "hunks.json").write_text(json.dumps({"files": files, "hunks": hunks}))
+    errors = package_problems(review_dir, ["adversarial"], "self")
+    assert any(message in error for error in errors), errors
+
+
+@pytest.mark.parametrize("hunk_ids", [[], ["h1", "h1"]])
+def test_check_packages_rejects_empty_and_duplicate_deleted_hunk_ids(tmp: Path, hunk_ids: list[str]) -> None:
+    review_dir = write_packages(tmp, {"adversarial": "package"})
+    (review_dir / "hunks.json").write_text(json.dumps({
+        "files": [{"path": "removed.txt", "status": "deleted", "hunkIds": hunk_ids}],
+        "hunks": [{"id": "h1", "deletions": 2}],
+    }))
+    errors = package_problems(review_dir, ["adversarial"], "self")
+    assert any("removed.txt has empty or duplicate hunkIds" in error for error in errors), errors
+    assert not any("mismatched deletion note" in error for error in errors), errors
+
+
+@pytest.mark.parametrize("deletions", [1.5, True, "two"])
+def test_check_packages_rejects_non_integer_deleted_hunk_deletions(tmp: Path, deletions: object) -> None:
+    review_dir = write_packages(tmp, {"adversarial": "package"})
+    (review_dir / "hunks.json").write_text(json.dumps({
+        "files": [{"path": "removed.txt", "status": "deleted", "hunkIds": ["h1"]}],
+        "hunks": [{"id": "h1", "deletions": deletions}],
+    }))
+    errors = package_problems(review_dir, ["adversarial"], "self")
+    assert any("non-integer deletions: h1" in error for error in errors), errors
+
+
+def test_check_packages_reports_non_string_deleted_path(tmp: Path) -> None:
+    review_dir = write_packages(tmp, {"adversarial": "package"})
+    (review_dir / "hunks.json").write_text(json.dumps({
+        "files": [{"path": [], "status": "deleted", "hunkIds": ["h1"]}],
+        "hunks": [{"id": "h1", "deletions": 1}],
+    }))
+    errors = package_problems(review_dir, ["adversarial"], "self")
+    assert any("missing or non-string path" in error for error in errors), errors
 
 
 def test_check_packages_copied_line_threshold_is_two(tmp: Path) -> None:

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from crew.core.review.deletion_notes import parse_deletion_note
 from crew.core.review.review_hunks import check_diff, numbered, package_diff, write_hunks
 
 RENDERED = Path(__file__).resolve().parent / "fixtures" / "render"  # outputs pinned byte for byte
@@ -61,6 +62,20 @@ new file mode 100644
 @@ -0,0 +1,2 @@
 +{"name": "x"}
 +{"lock": true}
+"""
+
+DELETED = """diff --git a/removed.txt b/removed.txt
+deleted file mode 100644
+index 1111111..0000000
+--- a/removed.txt
++++ /dev/null
+@@ -1,2 +0,0 @@
+-one
+-two
+diff --git a/old/name.ts b/new/name.ts
+similarity index 100%
+rename from old/name.ts
+rename to new/name.ts
 """
 
 
@@ -137,6 +152,80 @@ def test_package_diff_collapses_generated_files_only(tmp: Path) -> None:
     assert "diff --git a/package-lock.json b/package-lock.json" in package
     assert "# package-lock.json: likely generated, +2/-0 lines omitted (h2)" in package
     assert '+{"lock": true}' not in package and "@@ -0,0 +1,2 @@" not in package
+
+
+def test_package_diff_collapses_deleted_files_but_keeps_renames(tmp: Path) -> None:
+    parse(DELETED, tmp)
+    package = (tmp / "out" / "package.diff").read_text()
+    assert "# removed.txt: deleted, -2 lines omitted (h1); read it only if it matters" in package
+    assert "-one" not in package and "-two" not in package
+    assert "rename from old/name.ts" in package
+    assert "# old/name.ts: deleted" not in package
+
+
+def test_deleted_generated_file_is_not_collapsed_as_generated_twice(tmp: Path) -> None:
+    diff = DELETED.replace("removed.txt", "package-lock.json")
+    result = parse(diff, tmp)
+    package = (tmp / "out" / "package.diff").read_text()
+    assert package.count("# package-lock.json: deleted") == 1
+    assert "likely generated" not in package
+    assert result["json"]["files"][0]["status"] == "deleted"
+
+
+def test_package_diff_rejects_dangling_deleted_hunk_reference() -> None:
+    parsed = check_diff(DELETED, "x.diff")
+    parsed["files"][0]["hunkIds"] = ["missing"]
+    with pytest.raises(ValueError, match="deleted file removed\\.txt references missing hunk IDs: missing"):
+        package_diff(DELETED, parsed)
+
+
+@pytest.mark.parametrize("hunk_ids", [[], ["h1", "h1"]])
+def test_package_diff_rejects_empty_and_duplicate_deleted_hunk_ids(hunk_ids: list[str]) -> None:
+    parsed = check_diff(DELETED, "x.diff")
+    parsed["files"][0]["hunkIds"] = hunk_ids
+    with pytest.raises(ValueError, match="deleted file removed\\.txt has empty or duplicate hunkIds"):
+        package_diff(DELETED, parsed)
+
+
+def test_package_diff_reports_a_hunk_with_no_deletions_count() -> None:
+    parsed = check_diff(DELETED, "x.diff")
+    del parsed["hunks"][0]["deletions"]
+    with pytest.raises(ValueError, match="non-integer deletions: h1"):
+        package_diff(DELETED, parsed)
+
+
+def test_deletion_notes_quote_paths_with_control_characters(tmp: Path) -> None:
+    diff = (
+        'diff --git "a/line\\nname.txt" "b/line\\nname.txt"\n'
+        'deleted file mode 100644\n--- "a/line\\nname.txt"\n+++ /dev/null\n'
+        '@@ -1 +0,0 @@\n-old\n'
+    )
+    parse(diff, tmp)
+    package = (tmp / "out" / "package.diff").read_text()
+    assert '# "line\\nname.txt": deleted, -1 lines omitted (h1); read it only if it matters' in package
+    assert package.count("deleted,") == 1
+    assert "\nname.txt" not in package
+
+
+def test_synthetic_and_empty_deletions_flush_one_note_each(tmp: Path) -> None:
+    diff = (
+        "diff --git a/empty.txt b/empty.txt\n"
+        "deleted file mode 100644\n"
+        "diff --git a/last.txt b/last.txt\n"
+        "deleted file mode 100644\n"
+    )
+    result = parse(diff, tmp)
+    package = (tmp / "out" / "package.diff").read_text()
+    assert [hunk["id"] for hunk in result["json"]["hunks"]] == ["h1", "h2"]
+    assert package.count("deleted,") == 2
+    assert "# empty.txt: deleted, -0 lines omitted (h1)" in package
+    assert "# last.txt: deleted, -0 lines omitted (h2)" in package
+
+
+def test_deletion_notes_reject_empty_hunk_id_fields() -> None:
+    assert parse_deletion_note(
+        "# removed.txt: deleted, -2 lines omitted (h1,,h2); read it only if it matters"
+    ) is None
 
 
 @pytest.mark.parametrize(("path", "summarized"), [("evals/tools/__snapshots__/test_tui/test_snapshot_per_tab[plan].svg", True), ("docs/diagram.svg", False)],
