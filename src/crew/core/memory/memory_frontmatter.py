@@ -17,6 +17,7 @@ from crew.lib.markdown import with_frontmatter
 
 TYPES = {"user", "feedback", "project", "reference", "failure-shield", "procedure", "observation"}
 STATUSES = {"active", "superseded", "archived"}
+UNKNOWN_TYPE = "unknown memory type: "  # the ValueError prefix the inbox remedy parses the type from
 
 EMITTED_KEYS = {
     "id",
@@ -179,7 +180,7 @@ def parse_unit(path: Path, source_path: str | None = None, inferred_scope: str |
     if not unit_type or not ident:
         raise ValueError("frontmatter requires id/name and type/metadata.type")
     if unit_type not in TYPES:
-        raise ValueError(f"unknown memory type: {unit_type}")
+        raise ValueError(f"{UNKNOWN_TYPE}{unit_type}")
     scope = canonical_scope(data.get("scope") or inferred_scope or scope_from_path(path))
     title = data.get("title") or data.get("description") or path.stem.replace("_", " ")
     stat = data.get("status", "active")
