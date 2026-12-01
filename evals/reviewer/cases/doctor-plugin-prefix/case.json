@@ -25,7 +25,9 @@
       "wrong plugin",
       "collision*",
       "collide*",
-      "different plugin"
+      "different plugin",
+      "real owner",
+      "whose names extend"
     ]
   ],
   "context": {},
