@@ -564,6 +564,19 @@ def test_a_scan_that_cannot_read_git_says_why(command: str, tree: str, words: tu
     assert done.returncode == 2 and "EL_CAPITAN_GUARD_CREDENTIALS" in done.stderr and all(w in done.stderr for w in words), done
 
 
+@pytest.mark.parametrize(
+    "snippet, remedy",
+    [("import os\nos.system(\"wc -l tracked.txt\")", True), ("import subprocess\nsubprocess.run(['cp','a','tracked.txt'])", False)],
+)
+def test_a_tracked_path_inside_a_command_string_names_the_argv_remedy(snippet: str, remedy: bool, world: tuple) -> None:
+    """A tracked path found as a word of a string denies with the list-argv remedy; a whole literal keeps its message."""
+    env, places, _ = world
+    native, payload = fixture_for("claude-code", "pre_shell")
+    command = f"python3 - <<'PY'\n{snippet}\nPY"
+    done = hook("claude-code", native, fill(payload, {"command": command, "cwd": str(places["source"])}), env, places["source"])
+    assert done.returncode == 2 and "EL_CAPITAN_GUARD_SOURCE_EDIT" in done.stderr and ("list argv" in done.stderr) is remedy, done
+
+
 def test_a_broken_shfmt_is_too_complex(world: tuple) -> None:
     """A shfmt that prints invalid JSON makes jq fail: the command is too complex to judge, never allowed."""
     env, places, _ = world
