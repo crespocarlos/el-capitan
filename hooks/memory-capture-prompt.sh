@@ -59,10 +59,10 @@ message = (
     "Memory capture check: this session had "
     + (f"{failure_count} repeated tool failure(s)" if failure_count >= 2
        else f"{substantive_count} substantive action(s)")
-    + ". Review it for at most three durable, non-derivable lessons, then draft each as one `.md` "
-      "file in `~/.agent/memory/.inbox/` with the usual frontmatter. Ask nothing about importing them: "
+    + ". Review it for at most three durable, non-derivable lessons, then draft each with "
+      "`crew_mem_write(draft=true)` (type, scope, title, body, evidence). Ask nothing about importing them: "
       "the closing confirmation of `crew open pr` and the next session start show the drafts. If "
-      "nothing qualifies, write nothing."
+      "nothing qualifies, reply `nothing to persist`."
 )
 finish({"followup": message})
 PY

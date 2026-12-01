@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import sqlite3
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from crew.core.memory.memory_frontmatter import parse_unit, render_unit
+from crew.core.memory.memory_frontmatter import TYPES, UNKNOWN_TYPE, parse_unit, render_unit
 from crew.core.memory.memory_paths import MemoryStoreError, memory_root, normalized, repo_key, scope_directory, scope_problem, slug
 from crew.core.memory.memory_store import (
     commit_external_changes,
@@ -36,13 +37,26 @@ EXIT_DUPLICATE = 3  # every draft was a duplicate; nothing was imported
 REVIEW_QUEUE = "review-queue.jsonl"  # under `.sessions`: the stop hook's queued reviews, which `drain` clears
 
 
+def inbox_remedy(source: Path, error: OSError | ValueError) -> str:
+    """How to clear an unparseable draft: re-draft it under the closest valid type when one is close, then discard it."""
+    if isinstance(error, OSError):  # discard removes regular files only
+        return f"remove {source} by hand"
+    discard = f'crew_mem_inbox(action="discard", files=["{source.name}"])'
+    message = str(error)
+    unknown = message.removeprefix(UNKNOWN_TYPE) if message.startswith(UNKNOWN_TYPE) else ""
+    close = difflib.get_close_matches(unknown, sorted(TYPES), n=1, cutoff=0.6) if unknown else []
+    if close:
+        return f're-draft it with crew_mem_write(draft=true, type="{close[0]}") carrying its scope, title, body and evidence, then discard it: {discard}'
+    return f"discard it: {discard}"
+
+
 def inbox_report(conn: sqlite3.Connection, source: Path, root: Path) -> str:
     """The verdict for one inbox draft (a draft with no scope takes the repository of `root`): NOOP, UPDATE,
     SUPERSEDE, ADD, or an inbox error."""
     try:
         candidate = parse_unit(source, inferred_scope=repo_key(root))
     except (OSError, ValueError) as error:
-        return f"inbox error: {source.name}: {error}"
+        return f"inbox error: {source.name}: {error}; {inbox_remedy(source, error)}"
     existing = conn.execute(
         """
         SELECT id, title, body FROM units
@@ -90,7 +104,7 @@ def gather_inbox(conn: sqlite3.Connection, sources: list[Path], root: Path) -> t
         try:
             unit = parse_unit(source, inferred_scope=repo_key(root))
         except (OSError, ValueError) as error:
-            errors.append(f"parse error: {source.name}: {error}")
+            errors.append(f"parse error: {source.name}: {error}; {inbox_remedy(source, error)}")
             continue
         problem = scope_problem(unit["scope"], root)
         if problem:
