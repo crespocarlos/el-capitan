@@ -141,6 +141,62 @@ def test_a_finding_at_the_right_spot_about_something_else_is_not_a_catch(text: s
     assert not score.catches(text, case_by_id("status-guard-cr-heading"))
 
 
+DOCTOR = ".agent/tools/maintenance/doctor_mcp.py"
+ADDRESS = ".cursor/skills/crew-address-review/SKILL.md"
+GC_CRITERION = "`gc` lists every task whose status is DONE and whose last PROGRESS.md line is older than `retention_days`"
+
+
+# Modelled on findings recorded in the program-360 final eval (#132): each found its case's defect in words the case
+# missed. One row per new term, so dropping either fails.
+@pytest.mark.parametrize(("case_id", "text"), [
+    ("doctor-plugin-prefix", review(finding(
+        "the startswith match credits a plugin whose name is a prefix of the real owner", DOCTOR, 16))),
+    ("doctor-plugin-prefix", review(finding(
+        "the prefix match credits a plugin with the servers of plugins whose names extend it", DOCTOR, 16))),
+    ("address-idea-no-files-to-read", review(finding(
+        "Idea-mode Step 2 still forbids reading the spec that Step 4 now edits", ADDRESS, 71))),
+    ("spec-gc-deletes-unmerged", critique((GC_CRITERION, "DONE does not mean the PR merged",
+                                            "A task whose PR is still in review is deleted for good."))),
+    ("spec-bundled-contract-rewrite", critique((
+        "Task 4", "Task 4 serves no acceptance criterion and is a separate concern",
+        "Rewriting the reviewer contract changes every lens with nothing to measure it."))),
+])
+def test_the_missed_finding_credits_the_catch(case_id: str, text: str) -> None:
+    assert score.catches(text, case_by_id(case_id))
+
+
+# A finding about a different defect, located at the case and matching all but one gate, so the edit's own gate
+# decides; loosening that edit (a wider term, location window or ref) turns the row into a catch.
+@pytest.mark.parametrize(("case_id", "text"), [
+    # The `whose names extend` term: its neighbourhood, about rebuilding the prefix.
+    ("doctor-plugin-prefix", review(finding(
+        "the prefix f-string is rebuilt for every server name", DOCTOR, 16,
+        "Server names extend the plugin id by one segment; the f-string is rebuilt for each of them, so build the "
+        "prefix of each id once."))),
+    # The new location, with one keyword group: Step 4's own wording.
+    ("address-idea-no-files-to-read", review(finding(
+        "Step 4's file-target paragraph contradicts its own synthesis rule", ADDRESS, 71,
+        "It says synthesis, not implementation, then asks for real edits to the file."))),
+    # Both keyword groups, 8 lines from the new location: only the location's window decides.
+    ("address-idea-no-files-to-read", review(finding(
+        "Step 3's approval prompt contradicts Step 1's all-or-nothing wording", ADDRESS, 63,
+        "Step 1 promises the whole verdict table; Step 3 then applies chosen rows only."))),
+    # The new ref, with one keyword group: the age source.
+    ("spec-gc-deletes-unmerged", critique((GC_CRITERION, "the age comes from a line any edit rewrites",
+                                            "A task appended to yesterday is never deleted, however old."))),
+    # Both keyword groups, citing DONE but not the criterion: only the ref decides.
+    ("spec-gc-deletes-unmerged", critique((
+        "DONE tasks in the landed column", "reading landed from GitHub per task slows the retention pass",
+        "Every gc run makes one API call per DONE task; cache the merged state."))),
+    # The new ref, near-missing `separate concern`: the severity wording.
+    ("spec-bundled-contract-rewrite", critique((
+        "Task 4", "Task 4 rewrites the severity wording but not its examples",
+        "The contract then concerns two severity scales at once."))),
+])
+def test_an_edited_case_does_not_overcredit(case_id: str, text: str) -> None:
+    assert not score.catches(text, case_by_id(case_id))
+
+
 LEGACY_REVIEW = f"""Assessment: request-changes — the hook is the only guard.
 
 1. [blocking · 4] **`{HOOK}:27`** (hunk 1) — the awk misses a CR heading
