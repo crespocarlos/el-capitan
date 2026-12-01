@@ -5,6 +5,7 @@ where a stub `gh` first on PATH answers `pr view`, `pr diff` and GraphQL and log
 head files fetched in exactly one GraphQL call. HOME is a temporary directory, so the memory store, the templates
 and the review directories of the real owner are never touched.
 """
+
 from __future__ import annotations
 
 import json
@@ -54,9 +55,10 @@ def lines(done: subprocess.CompletedProcess) -> list[str]:
     """A prepare verb's text answer: its directory, then its summary line."""
     return [line.split(": ", 1)[1] for line in done.stdout.splitlines()[:2]]
 
+
 # `GH_MOVE` set: the second `pr view` reports another head, as a push during `prepare` would. The `gh` user is `me`, the
 # PR's author too unless `GH_AUTHOR` names another; its head is in acme/widgets unless `GH_HEAD_OWNER` names a fork's owner.
-GH_STUB = r'''
+GH_STUB = r"""
 import json, os, sys
 argv = sys.argv[1:]
 with open(os.environ["GH_LOG"], "a") as log:
@@ -97,7 +99,7 @@ elif argv[:2] == ["api", "graphql"]:
 else:
     sys.stderr.write("gh stub: unexpected call\n")
     sys.exit(1)
-'''
+"""
 
 
 def git(cwd: Path, *arguments: str) -> str:
@@ -112,8 +114,7 @@ def repository(tmp: Path) -> Path:
     git(repo, "config", "user.email", "t@example.com")
     git(repo, "config", "user.name", "t")
     git(repo, "remote", "add", "origin", str(origin))
-    (repo / "AGENTS.md").write_text("# Guide\n\nKeep it small.\n\n## Tests\nrun pytest\n\n"
-                                    "## Persistent memory\nrecall\n")
+    (repo / "AGENTS.md").write_text("# Guide\n\nKeep it small.\n\n## Tests\nrun pytest\n\n## Persistent memory\nrecall\n")
     (repo / "src").mkdir()
     (repo / "src" / "a.py").write_text("a\nb\n" + UNCHANGED)
     (repo / ".cursor" / "agents").mkdir(parents=True)
@@ -137,9 +138,18 @@ def environment(tmp: Path, files: dict | None = None, unchanged: dict | None = N
     (tmp / "unchanged.json").write_text(json.dumps(unchanged or {}))
     home = tmp / "home"
     home.mkdir(exist_ok=True)
-    return {"HOME": str(home), "PATH": f"{stub}:/usr/bin:/bin", "GH_LOG": str(tmp / "gh.log"), "GH_FILES": str(tmp / "files.json"),
-            "GH_UNCHANGED": str(tmp / "unchanged.json"), "GH_DIFF": str(diff) if diff else None, "CREW_MEMORY_DIR": None, "GH_MOVE": None,
-            "GH_AUTHOR": None, "GH_HEAD_OWNER": None}
+    return {
+        "HOME": str(home),
+        "PATH": f"{stub}:/usr/bin:/bin",
+        "GH_LOG": str(tmp / "gh.log"),
+        "GH_FILES": str(tmp / "files.json"),
+        "GH_UNCHANGED": str(tmp / "unchanged.json"),
+        "GH_DIFF": str(diff) if diff else None,
+        "CREW_MEMORY_DIR": None,
+        "GH_MOVE": None,
+        "GH_AUTHOR": None,
+        "GH_HEAD_OWNER": None,
+    }
 
 
 def own_temp(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -154,8 +164,17 @@ def reply(block: dict | None) -> str:
 
 
 def finding(title: str, confidence: int, kind: str) -> dict:
-    return {"label": "attention", "title": title, "kind": kind, "confidence": confidence, "file": "src/a.py",
-            "line": 2, "evidence": "src/a.py:2", "validation": "line 2 reads B", "verified": True}
+    return {
+        "label": "attention",
+        "title": title,
+        "kind": kind,
+        "confidence": confidence,
+        "file": "src/a.py",
+        "line": 2,
+        "evidence": "src/a.py:2",
+        "validation": "line 2 reads B",
+        "verified": True,
+    }
 
 
 def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
@@ -165,14 +184,21 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     finding, the unanswered lens named."""
     finish = partial(cli, TOOL, "review-finish", "--review-dir", str(review), env=env, cwd=repo)
     waiting = finish()
-    assert waiting.returncode != 0 and "no persona has replied yet: 3 dispatched (`*.expect`), 0 replies saved yet" in waiting.stderr and \
-        "wait for every completion notice" in waiting.stderr, "personas still running: wait, never 'capture is not running'"
+    assert (
+        waiting.returncode != 0
+        and "no persona has replied yet: 3 dispatched (`*.expect`), 0 replies saved yet" in waiting.stderr
+        and "wait for every completion notice" in waiting.stderr
+    ), "personas still running: wait, never 'capture is not running'"
     markers = {path: path.read_text() for path in review.glob("*.expect") if path.stem != "layers"}
     for path in markers:
         os.utime(path, (STALE, STALE))  # past the grace period, and this HOME's heartbeat holds no subagent_stop
     dead = finish()
-    assert "0 replies saved, no subagent_stop since: capture is not running" in dead.stderr and "no harness registers el-capitan's hooks" in \
-        dead.stderr and "skip the resume" in dead.stderr and not (review / "REVIEW.md").exists(), dead.stderr
+    assert (
+        "0 replies saved, no subagent_stop since: capture is not running" in dead.stderr
+        and "no harness registers el-capitan's hooks" in dead.stderr
+        and "skip the resume" in dead.stderr
+        and not (review / "REVIEW.md").exists()
+    ), dead.stderr
     empty = review / f"{next(iter(markers)).stem}.unanswered"
     empty.write_text("the reply is empty\n")
     resumed = finish()
@@ -189,11 +215,18 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     caller = {**finding("A caller outside the diff breaks", 4, "correctness"), "file": "src/caller.py", "line": 1, "evidence": "src/caller.py:1"}
     bare = {**finding("Verified with no sentence", 4, "testing"), "validation": ""}  # one kind each: an anchor and kind merge
     unhunked = {**finding("Nothing changed here", 4, "security"), "line": 9, "evidence": "src/a.py:9", "hunks": []}  # no hunk covers line 9
-    six = [finding("B is upper case", 4, "correctness"), caller, finding("C is never closed", 4, "documentation"),
-           finding("D is unused", 4, "other"), bare, unhunked]
+    six = [
+        finding("B is upper case", 4, "correctness"),
+        caller,
+        finding("C is never closed", 4, "documentation"),
+        finding("D is unused", 4, "other"),
+        bare,
+        unhunked,
+    ]
     (review / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": six}))
     (review / "code-quality.out.md").write_text(
-        reply({"assessment": assessment, "findings": [{**finding("Anchorless", 4, "other"), "file": ""}, {**finding("Untitled", 4, "other"), "title": ""}]}))
+        reply({"assessment": assessment, "findings": [{**finding("Anchorless", 4, "other"), "file": ""}, {**finding("Untitled", 4, "other"), "title": ""}]})
+    )
     (review / "prompt-quality.unanswered").write_text("invalid: from an earlier reply\n")
     unknown = {**finding("Cites a hunk nobody wrote", 4, "security"), "line": 1, "evidence": "src/a.py:1", "hunks": ["h99"]}
     (review / "prompt-quality.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B may be read twice", 2, "reliability"), unknown]}))
@@ -210,8 +243,10 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     report = done["data"]["report"]
     reviewers = [line for line in report.split("### Reviewers", 1)[1].split("###", 1)[0].splitlines() if line.strip()]
     assert reviewers[0].startswith("- prepare: self; ") and reviewers[1:] == [
-        "- lenses run: adversarial, prompt-quality", f"- unanswered: code-quality (invalid: {VIOLATIONS}); resume code-quality with these violations",
-        "- skipped: architecture (not recommended for this change)", "- skipped: product-flow (not recommended for this change)",
+        "- lenses run: adversarial, prompt-quality",
+        f"- unanswered: code-quality (invalid: {VIOLATIONS}); resume code-quality with these violations",
+        "- skipped: architecture (not recommended for this change)",
+        "- skipped: product-flow (not recommended for this change)",
     ], "finish owns the whole reply: no count of a finding not emitted, as every one was emitted"
     assert not any(re.fullmatch(r"([\w-]+: )?[\d ]+", line) for line in text(done).splitlines()), "no unexplained numeric line"
     assert all(f"— {title}" in report for title in ("C is never closed", "D is unused")), report
@@ -248,10 +283,17 @@ def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_or_adve
     found = [{**finding(f"t{n}", 4, "correctness"), "label": label, "disposition": "patch", "uncapped": label == "blocking"} for n, label in enumerate(labels)]
     cap(found)
     assert [f["disposition"] for f in found] == ["patch"] * (MAX_FINDINGS + 2) + ["dropped"]
+
     def lens_findings(lenses: list[str]) -> list[dict]:  # stamped as `candidates` stamps them
         return [
-            {**finding(f"t{n}", 4, "correctness"), "line": 10 * n, "evidence": f"src/a.py:{10 * n}", "persona": lens, "disposition": "patch",
-             "uncapped": lens == "adversarial"}
+            {
+                **finding(f"t{n}", 4, "correctness"),
+                "line": 10 * n,
+                "evidence": f"src/a.py:{10 * n}",
+                "persona": lens,
+                "disposition": "patch",
+                "uncapped": lens == "adversarial",
+            }
             for n, lens in enumerate(lenses, 1)
         ]
 
@@ -381,14 +423,14 @@ def test_a_capture_note_that_cannot_be_built_leaves_the_wait_hint(tmp: Path, mon
     assert (why, "wait for every completion notice" in hint) == ("1 dispatched (`*.expect`), 0 replies saved yet", True), (why, hint)
 
 
-@pytest.mark.parametrize("env, recorded, stamped, dead", [
-    ("codex", "codex", "claude-code", True),
-    ("codex", "codex", "codex", False),
-    ("", "", "claude-code", False),
-    ("not an id", "", "claude-code", False),
-], ids=["another harness ran", "its own harness ran", "unknown: any harness", "a malformed id is unknown"])
-def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(tmp: Path, monkeypatch: pytest.MonkeyPatch, env: str, recorded: str, stamped: str,
-                                                              dead: bool) -> None:
+@pytest.mark.parametrize(
+    "env, recorded, stamped, dead",
+    [("codex", "codex", "claude-code", True), ("codex", "codex", "codex", False), ("", "", "claude-code", False), ("not an id", "", "claude-code", False)],
+    ids=["another harness ran", "its own harness ran", "unknown: any harness", "a malformed id is unknown"],
+)
+def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
+    tmp: Path, monkeypatch: pytest.MonkeyPatch, env: str, recorded: str, stamped: str, dead: bool
+) -> None:
     """crew-tool takes the dispatching harness from `CREW_HARNESS` (the crew server's registration) and `.expect` records
     it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran; with
     no harness recorded, any harness's subagent_stop counts."""
@@ -456,20 +498,33 @@ def decided(run: Path, rows: list[tuple[str, str, str, str, int]], repo_key: str
     run.mkdir(parents=True)
     if repo_key:
         (run / "run.json").write_text(json.dumps({"repo_key": repo_key}))
-    (run / "consolidation.json").write_text(json.dumps({"findings": [
-        {"fingerprint": key, "file": file, "line": 2, "title": title} for key, file, title, _, _ in rows]}))
+    (run / "consolidation.json").write_text(
+        json.dumps({"findings": [{"fingerprint": key, "file": file, "line": 2, "title": title} for key, file, title, _, _ in rows]})
+    )
     with (run.parent / "outcomes.jsonl").open("a") as journal:
-        journal.writelines(json.dumps({"ts": utc_stamp(utc_now() - timedelta(days=days)), "review_dir": str(run), "fingerprint": key,
-                                       "outcome": outcome, "reason": "by design"}) + "\n" for key, _, _, outcome, days in rows)
+        journal.writelines(
+            json.dumps(
+                {"ts": utc_stamp(utc_now() - timedelta(days=days)), "review_dir": str(run), "fingerprint": key, "outcome": outcome, "reason": "by design"}
+            )
+            + "\n"
+            for key, _, _, outcome, days in rows
+        )
 
 
 def earlier_review(home: Path, origin: Path) -> None:
     """Earlier reviews of the origin's repository: a loose one whose rejected finding on `src/a.py` was later fixed,
     with a fixed one, a deferred one elsewhere and a deferred one on `src/a.py`; and a task's, rejected on `src/a.py`."""
-    decided(home / ".agent" / "reviews" / "origin" / "20200101000000000000", [
-        ("f1", "src/a.py", "Retry loop never ends", "rejected", 5), ("f2", "src/a.py", "Fixed long ago", "fixed", 5),
-        ("f3", "src/other.py", "Elsewhere", "deferred", 5), ("f4", "src/a.py", "Slow path left for later", "deferred", 4),
-        ("f1", "src/a.py", "Retry loop never ends", "fixed", 1)], "origin")
+    decided(
+        home / ".agent" / "reviews" / "origin" / "20200101000000000000",
+        [
+            ("f1", "src/a.py", "Retry loop never ends", "rejected", 5),
+            ("f2", "src/a.py", "Fixed long ago", "fixed", 5),
+            ("f3", "src/other.py", "Elsewhere", "deferred", 5),
+            ("f4", "src/a.py", "Slow path left for later", "deferred", 4),
+            ("f1", "src/a.py", "Retry loop never ends", "fixed", 1),
+        ],
+        "origin",
+    )
     task = home / ".agent" / "tasks" / "EARLIER"
     task.mkdir(parents=True)
     (task / ".task-id").write_text(json.dumps({"repo_remote_url": str(origin)}))
@@ -478,19 +533,27 @@ def earlier_review(home: Path, origin: Path) -> None:
 
 def package_outcomes(package: str) -> list[str]:
     """The finding lines of a persona package's `## Prior outcomes` section."""
-    return [line for line in package[package.index("\n## Prior outcomes\n"):].split("\n---", 1)[0].splitlines() if line.startswith("- [")]
+    return [line for line in package[package.index("\n## Prior outcomes\n") :].split("\n---", 1)[0].splitlines() if line.startswith("- [")]
 
 
 KIBANA = "Kibana and EUI (opt-in: Kibana and EUI code)"  # the owner add-on's path skill, declared like typescript's
 
 
-@pytest.mark.parametrize("path,addons,expected", [
-    ("web/App.tsx", [], ["TypeScript and React"]), ("web/App.tsx", ["owner"], ["TypeScript and React", KIBANA]),
-    ("agents/x.md", [], ["Prompt authoring"]), (".claude/CLAUDE.md", [], ["Prompt authoring"]), ("src/a.py", ["owner"], [])],
-    ids=["typescript", "typescript-with-owner-addon", "agent-file", "claude-rules", "python-only"])
+@pytest.mark.parametrize(
+    "path,addons,expected",
+    [
+        ("web/App.tsx", [], ["TypeScript and React"]),
+        ("web/App.tsx", ["owner"], ["TypeScript and React", KIBANA]),
+        ("agents/x.md", [], ["Prompt authoring"]),
+        (".claude/CLAUDE.md", [], ["Prompt authoring"]),
+        ("src/a.py", ["owner"], []),
+    ],
+    ids=["typescript", "typescript-with-owner-addon", "agent-file", "claude-rules", "python-only"],
+)
 def test_a_builder_prompt_carries_the_skills_its_task_paths_call_for(tmp: Path, monkeypatch, path: str, addons: list[str], expected: list[str]) -> None:
     """The skills declaring `skill_paths` among core's and the add-ons the install manifest enables."""
     from crew.core.task.task_prepare import prompt
+
     monkeypatch.setenv("HOME", str(tmp / "home"))
     (tmp / "home" / ".agent").mkdir(parents=True)
     (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": addons}))
@@ -513,8 +576,12 @@ def test_a_skill_whose_path_pattern_does_not_compile_is_skipped_with_one_line(tm
 def test_prior_outcomes_keep_the_newest_recent_decisions_of_this_repository_outside_the_prior_round(tmp: Path, monkeypatch) -> None:
     monkeypatch.setenv("HOME", str(tmp))
     reviews = (tmp / ".agent" / "reviews" / "widgets").resolve()
-    decided(reviews / "1", [(f"n{day}", "src/a.py", f"Finding {day}", "deferred", day) for day in range(1, 13)] +
-            [("old", "src/a.py", "Too old", "rejected", review_workspace.PRIOR_OUTCOMES_DAYS + 1)], "o/widgets")
+    decided(
+        reviews / "1",
+        [(f"n{day}", "src/a.py", f"Finding {day}", "deferred", day) for day in range(1, 13)]
+        + [("old", "src/a.py", "Too old", "rejected", review_workspace.PRIOR_OUTCOMES_DAYS + 1)],
+        "o/widgets",
+    )
     decided(reviews / "2", [("prior", "src/a.py", "Prior round", "rejected", 0)], "o/widgets")
     decided(reviews / "3", [("fork", "src/a.py", "Another owner", "rejected", 0)], "p/widgets")
     decided(reviews / "4", [("n1", "src/a.py", "Finding 1", "fixed", 0)], "o/widgets")  # a later run fixed it
@@ -585,16 +652,24 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     whole = json.loads(cli(TOOL, "review-prepare", "--mode", "self", "--root", str(repo), "--json", env=env, cwd=repo).stdout)["data"]
     assert "src/parent.py" in whole["paths"] and whole["recommended"] == ["adversarial", "code-quality", "prompt-quality"]
     assert any(h["file"] == "src/a.py" and "+B" in h["text"] for h in whole["hunks"]), whole["hunks"] and whole["spine"] is False and "memory" in whole
-    assert f"crew-review-out: {whole['review_dir']} layers " in whole["layers_prompt"] and "hunks.md" in whole["layers_prompt"] and \
-        whole["next"].startswith("send layers_prompt verbatim to reviewer-layers and wait for its reply; then ") and \
-        f'crew_review_dispatch(review_dir="{whole["review_dir"]}", questions=' in whole["next"] and \
-        Path(whole["review_dir"]).parent == tmp / "home" / ".agent" / "reviews" / "widgets", "outside a task: the home every sandbox reads"
+    assert (
+        f"crew-review-out: {whole['review_dir']} layers " in whole["layers_prompt"]
+        and "hunks.md" in whole["layers_prompt"]
+        and whole["next"].startswith("send layers_prompt verbatim to reviewer-layers and wait for its reply; then ")
+        and f'crew_review_dispatch(review_dir="{whole["review_dir"]}", questions=' in whole["next"]
+        and Path(whole["review_dir"]).parent == tmp / "home" / ".agent" / "reviews" / "widgets"
+    ), "outside a task: the home every sandbox reads"
     asked = ["Does a question left unwritten stop assembly?", "Who reads src/a.py?"]
     wrong = {"code-quality": asked[:1], "architecture": asked * 3, "explorer": asked}
     prepared = (review / "assemble.json").read_text()
     refused = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", json.dumps(wrong), "--size-gate", "Size gate: spine", env=env)
-    problems = ("explorer is not a lens", "adversarial is required in self mode", "code-quality has 1 question(s)", "architecture has 6 question(s)",
-                "prepare wrote the size gate")
+    problems = (
+        "explorer is not a lens",
+        "adversarial is required in self mode",
+        "code-quality has 1 question(s)",
+        "architecture has 6 question(s)",
+        "prepare wrote the size gate",
+    )
     assert refused.returncode == 1 and all(problem in refused.stderr for problem in problems), refused.stderr
     assert not list(review.glob("*.in.md")) and (review / "assemble.json").read_text() == prepared, "refused before assembly"
     lenses = ["adversarial", "code-quality", "prompt-quality"]
@@ -602,10 +677,13 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert json.loads((review / "assemble.json").read_text())["selected"] == lenses, "finish reads the dispatched lenses"
     for persona in lenses:
         text = (review / f"{persona}.in.md").read_text()
-        assert text[text.rindex("## Questions for this lens"):].endswith(f"1. {asked[0]}\n2. {asked[1]}\n"), persona
+        assert text[text.rindex("## Questions for this lens") :].endswith(f"1. {asked[0]}\n2. {asked[1]}\n"), persona
     data = json.loads(sent.stdout)["data"]
-    assert list(data["prompts"]) == [f"reviewer-{lens}" for lens in lenses] and data["next"].endswith(f'crew_review_finish(review_dir="{review}")') and \
-        data["steps"] == [{"id": lens, "title": f"{lens} review", "active_form": f"Reviewing {lens}"} for lens in lenses]
+    assert (
+        list(data["prompts"]) == [f"reviewer-{lens}" for lens in lenses]
+        and data["next"].endswith(f'crew_review_finish(review_dir="{review}")')
+        and data["steps"] == [{"id": lens, "title": f"{lens} review", "active_form": f"Reviewing {lens}"} for lens in lenses]
+    )
     for persona, prompt in zip(lenses, data["prompts"].values(), strict=True):  # under 1 KB: it points at the package
         assert prompt.startswith(f"crew-review-out: {review} {persona} ") and str(review / f"{persona}.in.md") in prompt and len(prompt.encode()) < 1024
     finish_with_stubbed_personas(review, env, repo)
@@ -651,8 +729,9 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     runs = [json.loads(prepare("--mode", mode).stdout)["data"] for mode in ("changes", "self")]
     assert runs[0]["review_dir"] != runs[1]["review_dir"], "a second run in the same second gets its own directory"
     layers = json.loads((Path(runs[0]["review_dir"]) / "layers.json").read_text())["layers"]
-    assert [layer["hunks"] for layer in layers] == [[h["id"] for h in runs[0]["hunks"]]] and not runs[0]["layers_prompt"], \
+    assert [layer["hunks"] for layer in layers] == [[h["id"] for h in runs[0]["hunks"]]] and not runs[0]["layers_prompt"], (
         "one file: prepare writes the one-layer map, so coverage stays enforced"
+    )
     asked = json.dumps(dict.fromkeys(runs[0]["recommended"], ["Who calls a?", "What if a is empty?"]))
     sent = cli(TOOL, "review-dispatch", "--review-dir", runs[0]["review_dir"], "--questions", asked, "--json", env=env, cwd=repo)
     assert json.loads(sent.stdout)["ok"], sent.stdout
@@ -689,20 +768,25 @@ def test_a_pr_review_records_nothing_on_a_task(tmp: Path) -> None:
     assert withheld.startswith("no local checkout") and f"- guidance withheld: {withheld}" in done["data"]["report"], "run.json and the report say why"
 
 
-@pytest.mark.parametrize(("changed", "why"), [
-    ({PR_PLUGIN: "  public setup(core: CoreSetup, plugins: StreamsSetupDeps) {"}, f"plugin setup: {PR_PLUGIN}"),
-    ({"x-pack/platform/plugins/shared/streams/server/lib/di.ts": "    this.container.bind(StreamsClient).toSelf();"},
-     "dependency-injection wiring: x-pack/platform/plugins/shared/streams/server/lib/di.ts"),
-    ({PR_CORE: "  version: number;\nexport interface DataStreamDefinition {"}, f"a cross-service contract: {PR_CORE}"),
-    ({"x-pack/plugins/foo/common/types.ts": "export type Foo = string;"}, "public types: x-pack/plugins/foo/common/types.ts"),
-    ({"x-pack/plugins/foo/server/a.ts": "const value = 1;", "x-pack/plugins/foo/server/a.test.ts": "it('works')", "docs/a.md": "x"}, ""),
-    ({"x-pack/plugins/foo/server/a.ts": "    this.onClick = this.onClick.bind(this);"}, ""),
-    ({"x-pack/plugins/foo/server/a.ts": "  const dataStreams = [];"}, ""),
-    ({PR_PLUGIN: "return {};", PR_CORE: "name: string;"}, "spans packages: src/core/packages/data-streams, x-pack/platform/plugins/shared/streams"),
-    ({"src/a.ts": "const a = 1;", "package.json": "{}"}, ""),
-    ({".github/workflows/ci.yml": "on: push", "src/x": "x"}, ""),
-    ({"hooks/x.py": "x = 1", "src/crew/y.py": "y = 1"}, ""),
-])
+@pytest.mark.parametrize(
+    ("changed", "why"),
+    [
+        ({PR_PLUGIN: "  public setup(core: CoreSetup, plugins: StreamsSetupDeps) {"}, f"plugin setup: {PR_PLUGIN}"),
+        (
+            {"x-pack/platform/plugins/shared/streams/server/lib/di.ts": "    this.container.bind(StreamsClient).toSelf();"},
+            "dependency-injection wiring: x-pack/platform/plugins/shared/streams/server/lib/di.ts",
+        ),
+        ({PR_CORE: "  version: number;\nexport interface DataStreamDefinition {"}, f"a cross-service contract: {PR_CORE}"),
+        ({"x-pack/plugins/foo/common/types.ts": "export type Foo = string;"}, "public types: x-pack/plugins/foo/common/types.ts"),
+        ({"x-pack/plugins/foo/server/a.ts": "const value = 1;", "x-pack/plugins/foo/server/a.test.ts": "it('works')", "docs/a.md": "x"}, ""),
+        ({"x-pack/plugins/foo/server/a.ts": "    this.onClick = this.onClick.bind(this);"}, ""),
+        ({"x-pack/plugins/foo/server/a.ts": "  const dataStreams = [];"}, ""),
+        ({PR_PLUGIN: "return {};", PR_CORE: "name: string;"}, "spans packages: src/core/packages/data-streams, x-pack/platform/plugins/shared/streams"),
+        ({"src/a.ts": "const a = 1;", "package.json": "{}"}, ""),
+        ({".github/workflows/ci.yml": "on: push", "src/x": "x"}, ""),
+        ({"hooks/x.py": "x = 1", "src/crew/y.py": "y = 1"}, ""),
+    ],
+)
 def test_architecture_is_recommended_from_the_paths_and_the_changed_lines(tmp: Path, changed: dict, why: str) -> None:
     """With the Kibana example setting of src/crew/TOOLS.md, #308191's three signals each select architecture alone,
     as public types do; one package with its tests, a bound handler or a local list named for data streams does not.
@@ -759,11 +843,14 @@ def finish_with_an_unsettled_claim(review: Path, lenses: list[str], env: dict, c
 FORK, UPSTREAM = "https://github.com/me/widgets-fork.git", "https://github.com/acme/widgets.git"
 
 
-@pytest.mark.parametrize(("origin", "upstream", "gh", "why"), [
-    ("https://github.com/me/widgets.git", "", {}, "no local checkout with a remote naming acme/widgets exactly"),
-    (FORK, UPSTREAM, {"GH_HEAD_OWNER": "me"}, "the head is in the fork me/widgets"),
-    (FORK, UPSTREAM, {"GH_AUTHOR": "colleague"}, "the author colleague is not the gh user me"),
-])
+@pytest.mark.parametrize(
+    ("origin", "upstream", "gh", "why"),
+    [
+        ("https://github.com/me/widgets.git", "", {}, "no local checkout with a remote naming acme/widgets exactly"),
+        (FORK, UPSTREAM, {"GH_HEAD_OWNER": "me"}, "the head is in the fork me/widgets"),
+        (FORK, UPSTREAM, {"GH_AUTHOR": "colleague"}, "the author colleague is not the gh user me"),
+    ],
+)
 def test_a_pr_head_probe_runs_only_the_owners_own_branch(tmp: Path, origin: str, upstream: str, gh: dict, why: str) -> None:
     """A fork's remote matched by name keeps the guidance but never the probe; a fork's PR and a colleague's PR are
     never probed either: their unsettled claims stay unprobed and `### Reviewers` says why."""
@@ -794,10 +881,18 @@ def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Pat
     assert (Path(run["checkout"]), run["remote"], "guidance_withheld" in run) == (tree.resolve(), "upstream", False), run
     started = [json.loads(line) for line in runs_ledger.read_text().splitlines() if '"start"' in line]
     assert run["target"] == "acme/widgets#7" and [line["target"] for line in started] == ["acme/widgets#7"], (
-        "a PR review from a checkout keeps the PR's key, so `crew review close` finds it", run, started)
+        "a PR review from a checkout keeps the PR's key, so `crew review close` finds it",
+        run,
+        started,
+    )
     read = {"agent_type": "reviewer-adversarial", "cwd": str(tmp), "input": {"file_path": str(tree / "AGENTS.md")}}
-    guard = subprocess.run([sys.executable, "-I", str(ROOT / "hooks" / "lib" / "pr_reads.py"), str(runs_ledger)], input=json.dumps(read),
-                           capture_output=True, text=True, check=True)
+    guard = subprocess.run(
+        [sys.executable, "-I", str(ROOT / "hooks" / "lib" / "pr_reads.py"), str(runs_ledger)],
+        input=json.dumps(read),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     assert guard.stdout.startswith("deny ") and str(tree.resolve()) in guard.stdout, "the read guard denies the checkout prepare recorded"
     assert str(tree.resolve() / "AGENTS.md") in json.loads((review / "agent-context.json").read_text())["files"]
     assert prepared["recommended"] == ["adversarial", "architecture", "code-quality"] and run["recommended"]["architecture"].startswith("spans packages")
@@ -834,26 +929,35 @@ def test_context_fetching_notes_every_limit_and_failure_and_never_aborts(tmp: Pa
     monkeypatch.setattr(review_context, "ask", ask)
     monkeypatch.setattr(review_context, "BATCH", 10)
     record = review_context.fetch_context("acme/widgets", "acme/widgets", "a" * 40, hunks, ["lib/client.ts"], tmp)
-    kept = [path for path in callers if path != moved][:review_context.CALLERS]
-    assert sorted(record["files"]) == kept and record["notes"] == [
-        f"code search for {name} kept its first {review_context.SEARCH_HITS} hits: other files may use it",
-        "10 unchanged files not fetched: Command 'gh' timed out after 120 seconds",
-        f"callers of {name} past the first {review_context.CALLERS} not fetched: {', '.join(callers[review_context.CALLERS + 1:10])}",
-        f"callers of {name} code search found but not fetched at the head: {moved} (absent)",
-    ] == json.loads((tmp / "context.json").read_text())["notes"], record
+    kept = [path for path in callers if path != moved][: review_context.CALLERS]
+    assert (
+        sorted(record["files"]) == kept
+        and record["notes"]
+        == [
+            f"code search for {name} kept its first {review_context.SEARCH_HITS} hits: other files may use it",
+            "10 unchanged files not fetched: Command 'gh' timed out after 120 seconds",
+            f"callers of {name} past the first {review_context.CALLERS} not fetched: {', '.join(callers[review_context.CALLERS + 1 : 10])}",
+            f"callers of {name} code search found but not fetched at the head: {moved} (absent)",
+        ]
+        == json.loads((tmp / "context.json").read_text())["notes"]
+    ), record
 
 
-@pytest.mark.parametrize(("path", "module", "paths"), [
-    ("pkg/mod.py", ".util", ["pkg/util.py", "pkg/util/__init__.py"]),
-    ("pkg/sub/mod.py", "..util", ["pkg/util.py", "pkg/util/__init__.py"]),
-])
+@pytest.mark.parametrize(
+    ("path", "module", "paths"),
+    [("pkg/mod.py", ".util", ["pkg/util.py", "pkg/util/__init__.py"]), ("pkg/sub/mod.py", "..util", ["pkg/util.py", "pkg/util/__init__.py"])],
+)
 def test_a_python_relative_import_resolves_from_its_own_package(path: str, module: str, paths: list[str]) -> None:
     assert review_context.resolved(path, module) == paths
 
 
 def test_a_call_taking_a_callback_is_not_a_changed_signature() -> None:
-    lines = [{"t": "-", "s": "  setTimeout(function () {"}, {"t": "+", "s": "  setTimeout(async function () {"},
-             {"t": "-", "s": "  setup(core) {"}, {"t": "+", "s": "  setup(core, plugins: () => void): void {"}]
+    lines = [
+        {"t": "-", "s": "  setTimeout(function () {"},
+        {"t": "+", "s": "  setTimeout(async function () {"},
+        {"t": "-", "s": "  setup(core) {"},
+        {"t": "+", "s": "  setup(core, plugins: () => void): void {"},
+    ]
     assert review_context.changed_signatures([{"file": "a.ts", "lines": lines}]) == ["setup"]
 
 
@@ -918,15 +1022,19 @@ def test_prepare_implement_refuses_a_shipped_task_whose_pr_merged_before_any_wor
     assert git(repo, "worktree", "list").count("\n") == 1 and not (tmp / "widgets-feat-widgets").exists()
 
 
-@pytest.mark.parametrize("lines,expected", [
-    ("- [ ] **T3**: bold label", [("T3", "bold label")]),
-    ("- [ ] T5.11: dotted\n- [ ] T5.12 dotted too", [("T5.11", "dotted"), ("T5.12", "dotted too")]),
-    ("- [x] T5.6b: done\n- [ ] T5.6c: letter suffix", [("T5.6c", "letter suffix")]),
-    ("- [ ] Do the **first** thing\n- [ ] Second", [("T1", "Do the first thing"), ("T2", "Second")]),
-    ("- [ ] 1) From the template", [("T1", "From the template")]),
-    ("- [ ] Setup\n- [ ] T3 fix", [("T1", "Setup"), ("T3", "fix")]),  # mixed labels: the ids TASK_RANGE and SCOPE name
-    ("- [ ] T1: real\n\n## Notes\n```md\n## Tasks\n- [ ] T9: an example\n```", [("T1", "real")]),
-], ids=["bold", "dotted", "suffix", "unlabelled", "template", "mixed", "fenced"])
+@pytest.mark.parametrize(
+    "lines,expected",
+    [
+        ("- [ ] **T3**: bold label", [("T3", "bold label")]),
+        ("- [ ] T5.11: dotted\n- [ ] T5.12 dotted too", [("T5.11", "dotted"), ("T5.12", "dotted too")]),
+        ("- [x] T5.6b: done\n- [ ] T5.6c: letter suffix", [("T5.6c", "letter suffix")]),
+        ("- [ ] Do the **first** thing\n- [ ] Second", [("T1", "Do the first thing"), ("T2", "Second")]),
+        ("- [ ] 1) From the template", [("T1", "From the template")]),
+        ("- [ ] Setup\n- [ ] T3 fix", [("T1", "Setup"), ("T3", "fix")]),  # mixed labels: the ids TASK_RANGE and SCOPE name
+        ("- [ ] T1: real\n\n## Notes\n```md\n## Tasks\n- [ ] T9: an example\n```", [("T1", "real")]),
+    ],
+    ids=["bold", "dotted", "suffix", "unlabelled", "template", "mixed", "fenced"],
+)
 def test_each_open_task_is_one_step_keyed_by_its_full_label(lines: str, expected: list[tuple[str, str]]) -> None:
     from crew.core.task.task_prepare import plan_batches, task_steps
 
@@ -939,8 +1047,10 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     env = environment(tmp)
     tasks = tmp / "home" / ".agent" / "tasks"
     labelled = "- [x] T0: done.\n" + "\n".join(f"- [ ] T{n}: step {n}.\n  - **Verify:** `true`" for n in range(1, 10))
-    criteria = ("## Acceptance criteria\n### Behavior\n- [ ] T2 adds the flag (`pytest -k flag`)\n- [ ] T3 documents it\n"
-                "- [ ] the docs build (`make docs`)\n- [x] T2 keeps the old default\n")
+    criteria = (
+        "## Acceptance criteria\n### Behavior\n- [ ] T2 adds the flag (`pytest -k flag`)\n- [ ] T3 documents it\n"
+        "- [ ] the docs build (`make docs`)\n- [x] T2 keeps the old default\n"
+    )
     task = spec_with(tasks / "T1", labelled, f"> Tasks 7 and 8 are atomic — commit together.\n\n{criteria}")
     implement = partial(implement_cli, repo, env)
     asked = implement(task)
@@ -956,12 +1066,13 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     assert not (repo / ".crew-worker.lock").exists()
     dispatches = data["prompts"]
     assert all(len(sent) < 1000 and sent.startswith(f"crew-task: {task.resolve()}\nTASK_RANGE: ") for sent in dispatches), "a dispatch fits a tool result"
-    first, second = (written(sent) for sent in dispatches)
-    assert first.startswith(f"crew-task: {task.resolve()}\nTASK_RANGE: T1-T6\n")
-    guidance = first[first.index("## Project guidance"):first.index("## Tasks")]
+    first, second, third = (written(sent) for sent in dispatches)
+    assert first.startswith(f"crew-task: {task.resolve()}\nTASK_RANGE: T1-T3\n")
+    guidance = first[first.index("## Project guidance") : first.index("## Tasks")]
     assert "run pytest" in guidance and "recall" in guidance, "under the cap, nothing is dropped"
     assert "Guidance collected for: ." in guidance, "no task names a path: the root's guidance, said so"
-    assert "TASK_RANGE: T7-T9 final" in second and "T7: step 7" in second and "T8: step 8" in second
+    assert "TASK_RANGE: T4-T6\n" in second and "T4: step 4" in second
+    assert "TASK_RANGE: T7-T9 final" in third and "T7: step 7" in third and "T8: step 8" in third
     assert data["steps"] == [{"id": f"T{n}", "title": f"step {n}.", "active_form": f"Implementing T{n}"} for n in range(1, 10)], "open tasks only"
     other = implement(task, "--branch", "feat/other")
     assert other.returncode == 1 and "feat/widgets" in other.stderr and "feat/other" in other.stderr
@@ -969,7 +1080,8 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     scoped = written(only)
     from crew.core.task.task_builder_report import report_names, task_range_of
 
-    assert report_names(task_range_of(only)) == ["REPORT.md"] and "\nSCOPE: T2 T9\n" in scoped, "a scoped run's report is final"
+    assert report_names(task_range_of(only)) == ["REPORT.md"] and "TASK_RANGE" not in only, "one batch: no range, a plain REPORT.md"
+    assert "\nSCOPE: T2 T9\n" in scoped
     assert "T2: step 2" in scoped and "T9: step 9" in scoped and "T3: step 3" not in scoped, scoped
     owns = scoped.split("## Acceptance criteria this run owns\n", 1)[1]
     assert owns.strip() == "- [ ] T2 adds the flag (`pytest -k flag`)", "a scoped run owns the unchecked criteria citing its ids, whatever the heading"
@@ -1001,27 +1113,46 @@ def test_prepare_batches_and_scopes_by_task_id(tmp: Path) -> None:
         return str(refused.value)
 
     labelled = "\n".join(f"- [ ] T{n}: step {n}." for n in range(10))
-    ranged, groups = plan(labelled, "> Tasks 4-6 and 8 are atomic (see PR 9, review 20261128131242).")
-    assert [span for span, _ in ranged] == ["T0-T8", "T9-T9 final"], "a range and a bare number beside it are one group"
-    assert groups == ["T4, T5, T6, T8"], "parentheses join nothing"
+    ranged, groups = plan(labelled, "> Tasks 4-6 are atomic (see PR 9, review 20261128131242).")
+    assert [span for span, _ in ranged] == ["T0-T2", "T3-T3", "T4-T6", "T7-T9 final"], ranged
+    assert groups == ["T4-T6"], "parentheses join nothing"
     numbered, _ = plan("\n".join(f"- [ ] Step {n}." for n in range(1, 11)))
-    assert [span for span, _ in numbered] == ["T1-T6", "T7-T10 final"], "unlabelled tasks batch by their position ids"
+    assert [span for span, _ in numbered] == ["T1-T3", "T4-T6", "T7-T9", "T10-T10 final"], "unlabelled tasks batch by their position ids"
     prose, groups = plan(labelled, "> The schema writes stay atomic (temp file + rename) on Python 3.11–3.12.")
-    assert len(prose) == 2 and groups == [], "an atomic note naming no tasks, or a version span, is prose"
+    assert len(prose) == 4 and groups == [], "an atomic note naming no tasks, or a version span, is prose"
     assert plan(labelled + "\n- [ ] Fix the flaky test.", "", "T5")[0] == [("", [("T5", "- [ ] T5: step 5.")])], "one unlabelled task renumbers no label"
+    assert [span for span, _ in plan(labelled, "", "T1", "T2", "T3")[0]] == [""], "a scope of three is one batch, as unscoped three tasks are"
+    assert [span for span, _ in plan("\n".join(f"- [ ] T{n}: step {n}." for n in range(3)))[0]] == [""], "unscoped three tasks: one batch"
+    assert "split it into runs of at most 3" in refusal(labelled, "", "T1", "T2", "T3", "T4"), "a scope over the bound refuses"
+    assert plan("- [ ] T1: one.\n- [ ] T2: two.", "> T1 and T9 are atomic.")[1] == [], "a small spec ignores an atomic note"
+    spread, groups = plan(labelled, "> T1 and T6 are atomic.")
+    assert [span for span, _ in spread] == ["T0-T0", "T1-T6", "T7-T9 final"] and groups == ["T1, T6"], "a spread-out pair is not refused by span"
     program = "\n".join(f"- [ ] {label}: step {label}." for label in ("T1", "T2", "T3", *(f"T4.{n}" for n in range(1, 10))))
     paired = "> T4.8, 4.9 are atomic (Phase 4, 2 PRs)."
     split, groups = plan(program, paired)
     assert [(span, [ident for ident, _ in chosen]) for span, chosen in split] == [
-        ("T1-T4.3", ["T1", "T2", "T3", "T4.1", "T4.2", "T4.3"]), ("T4.4-T4.9 final", [f"T4.{n}" for n in range(4, 10)])], "no task in two batches"
+        ("T1-T3", ["T1", "T2", "T3"]),
+        ("T4.1-T4.3", ["T4.1", "T4.2", "T4.3"]),
+        ("T4.4-T4.6", ["T4.4", "T4.5", "T4.6"]),
+        ("T4.7-T4.9 final", ["T4.7", "T4.8", "T4.9"]),
+    ], "no task in two batches"
     assert groups == ["T4.8-T4.9"], groups
     assert [ident for ident, _ in plan(program, paired, "T2")[0][0][1]] == ["T2"], "a scoped run skips a note naming none of its ids"
     assert "splits an atomic group: add T4.9" in refusal(program, paired, "T4.8"), "a bare number beside a T id is a member"
-    for body, note, said in ((program, "> T4.6–T4.8 are atomic.", "has a range between dotted ids"),
-                             (program, "> T4.8 and T4.9b are atomic.", "names unknown T4.9b"),
-                             (program, "> Tasks 4 and 5 are atomic.", "names unknown T4, T5"),
-                             (labelled, "> Tasks 14 and 15 are atomic.", "names unknown T14, T15"),
-                             (program, "> T4.8 stays atomic.", "names one task, T4.8")):
+    oversized = refusal(labelled, "> Tasks 4-6 and 8 are atomic")
+    assert "atomic group T4, T5, T6, T8 has 4 tasks" in oversized, "oversized groups refuse"
+    assert "split the group in the spec's atomic note or remove the note" in oversized, "the refusal names the remedy"
+    overlapping = "> Tasks 3 and 4 are atomic.\n> Tasks 4 and 5 are atomic."
+    assert [span for span, _ in plan(labelled, overlapping)[0]] == ["T0-T2", "T3-T5", "T6-T8", "T9-T9 final"], "overlapping groups merge into one batch"
+    assert "atomic group T3-T6 has 4 tasks" in refusal(labelled, f"{overlapping}\n> Tasks 5 and 6 are atomic."), "a merged group over the bound refuses"
+    assert [span for span, _ in plan(labelled, "> Tasks 3-5 are atomic.")[0]][1] == "T3-T5", "a group of exactly three stays whole"
+    for body, note, said in (
+        (program, "> T4.6–T4.8 are atomic.", "has a range between dotted ids"),
+        (program, "> T4.8 and T4.9b are atomic.", "names unknown T4.9b"),
+        (program, "> Tasks 4 and 5 are atomic.", "names unknown T4, T5"),
+        (labelled, "> Tasks 14 and 15 are atomic.", "names unknown T14, T15"),
+        (program, "> T4.8 stays atomic.", "names one task, T4.8"),
+    ):
         assert f"atomic note {note!r} {said}: list the task ids" in refusal(body, note), note
     collides = plan("- [ ] T1: one.\n- [ ] Fix the flaky test.\n- [ ] T2: two.", "", "T3")[0]
     assert collides == [("", [("T3", "- [ ] Fix the flaky test.")])], "an unlabelled task takes the next free id"
@@ -1063,8 +1194,17 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     env = environment(tmp)
     agent = tmp / "home" / ".agent"
     agent.mkdir(parents=True)
-    remembered = ["--title", "Retry calls back off", "--body", "Retry calls back off exponentially.\n", "--keywords", "retry", "--evidence", "x",
-                  "--no-draft"]  # a durable unit, as an owner-approved add writes it
+    remembered = [
+        "--title",
+        "Retry calls back off",
+        "--body",
+        "Retry calls back off exponentially.\n",
+        "--keywords",
+        "retry",
+        "--evidence",
+        "x",
+        "--no-draft",
+    ]  # a durable unit, as an owner-approved add writes it
     assert cli(TOOL.with_name("crew_mem.py"), "init", env=env, cwd=tmp).returncode == 0
     assert cli(TOOL, "mem-write", "--type", "procedure", "--scope", "global", *remembered, env=env, cwd=tmp).returncode == 0
     spec = ["task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "add-retry", "--paths", "src/a.py", "--json"]
@@ -1089,7 +1229,7 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     assert sorted(critics) == ["specwriter-adversarial", "specwriter-scope"]
     assert all("# Spec: add retry" in prompt and "## Critic contract" in prompt for prompt in critics.values())
     assert all("## MCP servers" in prompt and "- docs: `d1`" in prompt for prompt in critics.values())
-    assert all("Retry calls back off" in prompt[prompt.index("## Recalled patterns"):] for prompt in [*critics.values(), text]), "one recall, shared"
+    assert all("Retry calls back off" in prompt[prompt.index("## Recalled patterns") :] for prompt in [*critics.values(), text]), "one recall, shared"
     assert all(f"checkout at `{repo}`" in prompt for prompt in [*critics.values(), text])
     pending = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]["pending"]
     assert len(pending) == 3 and all(line.endswith("no reply yet") for line in pending), pending
@@ -1166,11 +1306,15 @@ def test_light_tier_stops_at_six_files_or_151_lines(tmp: Path, files: dict[str, 
     assert "light:" not in found["summary"] and "full:" not in found["summary"], "past the limits no tier is named"
 
 
-@pytest.mark.parametrize(("committed", "setting", "unstaged", "lenses", "said"), [
-    (1, "", {}, LIGHT, "light: 3 files, 3 changed lines"),
-    (4, "", {}, BASE, ""),
-    (1, "^hooks/", {"hooks/guard/shell.sh": 2}, BASE, "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
-], ids=["within", "six-files", "unstaged-full-review-path"])
+@pytest.mark.parametrize(
+    ("committed", "setting", "unstaged", "lenses", "said"),
+    [
+        (1, "", {}, LIGHT, "light: 3 files, 3 changed lines"),
+        (4, "", {}, BASE, ""),
+        (1, "^hooks/", {"hooks/guard/shell.sh": 2}, BASE, "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
+    ],
+    ids=["within", "six-files", "unstaged-full-review-path"],
+)
 def test_light_tier_measures_the_branch_in_changes_mode(tmp: Path, committed: int, setting: str, unstaged: dict, lenses: list[str], said: str) -> None:
     """A staged diff of 2 files is light only when the branch's change is: its commits and unstaged edits count too."""
     repo, env = light_checkout(tmp, setting)
@@ -1232,13 +1376,17 @@ def test_light_tier_yields_to_a_path_rule(tmp: Path) -> None:
     assert prepared(repo, env)["recommended"] == ["adversarial", "code-quality", "prompt-quality"]
 
 
-@pytest.mark.parametrize(("setting", "change", "said"), [
-    ("^hooks/", lambda repo: edit(repo, {"hooks/guard/shell.sh": 2}), "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
-    ("^hooks/", lambda repo: move(repo, "hooks/guard/shell.sh", "scripts/shell.sh"), "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
-    ("^hooks/(", lambda repo: edit(repo, {"src/new.py": 1}), "AGENTS.md `full_review:` is invalid"),
-    ("", lambda repo: edit(repo, {"AGENTS.md": 1}), "full: AGENTS.md changed"),
-    ("", lambda repo: move(repo, "AGENTS.md", "docs/GUIDE.md"), "full: AGENTS.md changed"),
-], ids=["path", "renamed-away", "invalid-setting", "agents-md", "agents-md-renamed"])
+@pytest.mark.parametrize(
+    ("setting", "change", "said"),
+    [
+        ("^hooks/", lambda repo: edit(repo, {"hooks/guard/shell.sh": 2}), "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
+        ("^hooks/", lambda repo: move(repo, "hooks/guard/shell.sh", "scripts/shell.sh"), "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
+        ("^hooks/(", lambda repo: edit(repo, {"src/new.py": 1}), "AGENTS.md `full_review:` is invalid"),
+        ("", lambda repo: edit(repo, {"AGENTS.md": 1}), "full: AGENTS.md changed"),
+        ("", lambda repo: move(repo, "AGENTS.md", "docs/GUIDE.md"), "full: AGENTS.md changed"),
+    ],
+    ids=["path", "renamed-away", "invalid-setting", "agents-md", "agents-md-renamed"],
+)
 def test_light_tier_yields_to_full_review_paths_and_agents_md(tmp: Path, setting: str, change, said: str) -> None:
     """A `full_review` path keeps every lens under its old name too, an invalid setting keeps them and is named, and
     a change to the root AGENTS.md cannot take its own `full_review` line away."""
@@ -1255,13 +1403,17 @@ def test_light_tier_yields_to_full(tmp: Path) -> None:
     assert found["recommended"] == sorted(found["config"]["required"]) == BASE and "light" not in found["config"], found["summary"]
 
 
-@pytest.mark.parametrize(("files", "flags", "task", "mode", "said"), [
-    ({"src/new.py": 1}, [], False, "self", "; light: 1 file, 1 changed line (crew review --full for every lens)"),
-    ({"src/new.py": 1}, [], False, "changes", "; light: 1 file, 1 changed line (crew review changes --full for every lens)"),
-    ({"src/new.py": 1}, ["--full"], False, "self", "; full: --full"),
-    ({"skills/x/SKILL.md": 1}, [], False, "self", "; full: prompt-quality selected (paths: skills/x/SKILL.md)"),
-    ({"src/new.py": 1}, [], True, "self", ""),
-], ids=["light", "light-changes", "full-flag", "path-rule", "task"])
+@pytest.mark.parametrize(
+    ("files", "flags", "task", "mode", "said"),
+    [
+        ({"src/new.py": 1}, [], False, "self", "; light: 1 file, 1 changed line (crew review --full for every lens)"),
+        ({"src/new.py": 1}, [], False, "changes", "; light: 1 file, 1 changed line (crew review changes --full for every lens)"),
+        ({"src/new.py": 1}, ["--full"], False, "self", "; full: --full"),
+        ({"skills/x/SKILL.md": 1}, [], False, "self", "; full: prompt-quality selected (paths: skills/x/SKILL.md)"),
+        ({"src/new.py": 1}, [], True, "self", ""),
+    ],
+    ids=["light", "light-changes", "full-flag", "path-rule", "task"],
+)
 def test_prepare_summary_names_the_tier(tmp: Path, files: dict[str, int], flags: list[str], task: bool, mode: str, said: str) -> None:
     """The summary ends with the tier and what decided it; a task's review says neither. The `full_review`, AGENTS.md
     and resolver reasons are asserted where their cases are set up."""

@@ -22,7 +22,7 @@ from crew.core.task.task_cost import count_text
 from crew.core.task.task_gates import task_checkout
 from crew.core.task.task_live import ended_at, running_agents, running_stage
 from crew.core.task.task_lock import Lock, read_locks, worktree_paths
-from crew.core.task.task_progress import Entry, append_pr, blocked_reason, read_entries, task_usage_totals
+from crew.core.task.task_progress import Entry, append_pr, blocked_reason, bounded_handoffs, read_entries, task_usage_totals
 from crew.core.task.task_state import (
     TaskState,
     closed_outside,
@@ -216,6 +216,18 @@ def json_row(r: TaskState, entries: list[Entry], locks: list[Lock], now: float, 
     }
 
 
+def handoff_lines(rows: list[TaskState], entries: dict[Path, list[Entry]]) -> list[str]:
+    """`<task>  handoff: done <ids>, left <ids>` for each open task whose latest `builder_handoff` (read from `entries`)
+    leaves tasks or does not know them (`?`), after a blank line."""
+    shown = []
+    for r in rows:
+        found = bounded_handoffs(entries[r.task]) if head(r) != TaskStatus.DONE else []
+        if found and found[-1].get("remaining", "?") not in ("-", ""):
+            done, left = (found[-1].get(key, "?").replace(",", " ") for key in ("completed", "remaining"))
+            shown.append(f"{name(r)}  handoff: done {done}, left {left}")
+    return ["", *shown] if shown else []
+
+
 def landed_section(landed: list[str]) -> list[str]:
     """The `landed: yes | no | unknown` lines (gathered by `ls_data.snapshot`, only with `--all`)."""
     if not landed:
@@ -229,9 +241,9 @@ def print_listing(rows: list[TaskState], args, root: Path, landed=None, scope: s
     `root` is the checkout whose remotes and landing bases answer `landed`; `landed` replaces the `landed:` line
     reader (a `--watch` loop passes its cache); `scope` is the repository line printed under the table (never in `--json`).
     """
+    entries = {r.task: read_entries(r.task) for r in rows}
     if getattr(args, "json", False):
         locks, now = read_locks(worktree_paths(tree for r in rows if (tree := recorded_worktree(r)))), time.time()
-        entries = {r.task: read_entries(r.task) for r in rows}
         running = [r.task for r in rows if head(r) != TaskStatus.DONE]
         live = running_agents(running, config_dirs(Path.home()), {agent: at for task in running for agent, at in ended_at(entries[task]).items()}, now)
         records = [json_row(r, entries[r.task], locks, now, bool(live.get(r.task))) for r in rows]
@@ -246,7 +258,11 @@ def print_listing(rows: list[TaskState], args, root: Path, landed=None, scope: s
     folded = [] if states else [r for r in rows if stale(r)]
     data = snapshot(rows, show_done, landed or (lambda done: landed_lines(done, root=root)), args.limit)
     print_lines(
-        table_lines(rows, show_done, args.md, args.limit, folded) + ([f"scope: {scope}"] if scope else []) + data.blocked + landed_section(data.landed),
+        table_lines(rows, show_done, args.md, args.limit, folded)
+        + ([f"scope: {scope}"] if scope else [])
+        + data.blocked
+        + handoff_lines(rows, entries)
+        + landed_section(data.landed),
         args.max_chars,
         what="task table",
         flag="--max-chars",

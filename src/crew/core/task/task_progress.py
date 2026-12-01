@@ -25,6 +25,7 @@ STAGES = {"implement": "workers", "review": "personas"}
 KEYS = ("stage_start", "stage_end")
 AGENT_END = "agent_end"
 BUILDER_REPORT = "builder_report"  # a builder run's report was saved: `agent_id` and `part` (its task range, or `final`)
+BUILDER_HANDOFF = "builder_handoff"  # a bounded part recorded completed and remaining task ids
 AGENT_COUNTS = ("tokens", "input", "output", "cache_read", "cache_write")
 CURSOR_STOP = "cursor_stop"  # one Cursor `stop` payload's raw counts, with its conversation and generation ids
 STOP_COUNTS = ("input", "output", "cache_read", "cache_write")
@@ -189,6 +190,19 @@ def resumes_after_report(entries: list[Entry], start: datetime | None = None) ->
         elif event == AGENT_END and agent_id in reported and (start is None or (entry.at is not None and entry.at >= start)):
             count += 1
     return count
+
+
+def bounded_handoffs(entries: list[Entry]) -> list[dict[str, str]]:
+    """The bounded builder handoffs since the latest implement `stage_start`, in PROGRESS order, with completed and
+    remaining ids; a re-plan starts the stage again and drops the earlier ones."""
+    found = []
+    for entry in entries:
+        event, given = metric(entry)
+        if event == "stage_start" and given.get("stage") == "implement":
+            found = []
+        elif event == BUILDER_HANDOFF:
+            found.append(given)
+    return found
 
 
 def issue_url(spec_text: str, repo: str, named: str = "") -> str:
