@@ -14,7 +14,7 @@ with the lens that should catch it.
 | `cases/<id>/change.diff` or `spec.md` | Generated: what the persona reviews |
 | `score.py` | Scores recorded replies; offline, no model call |
 | `live.py` | The live run (opt-in, spends): dispatches personas and records their replies |
-| `recorded/<label>/<persona>/<case>/run-<n>.md` | One reply per run (`<persona>` is `plain` for the plain arm), with `run-<n>.meta.json`: the exit code, the scratch root's name (`scratch`), tainted paths, paths outside the root whose call failed (`outside_failed`), every tool call (`calls`: its name, the path relative to the case root or the pattern it was given, and `error` when its result was an error) and the session's `num_turns`, so a run can be audited |
+| `recorded/<label>/<persona>/<case>/run-<n>.md` | One reply per run (`<persona>` is `plain` for the plain arm), with `run-<n>.meta.json`: the exit code, the scratch root's name (`scratch`), tainted paths, paths outside the root whose call failed (`outside_failed`), every tool call (`calls`: its name, the path relative to the case root or the pattern it was given, and `error` when its result was an error), the session's `num_turns`, and its `model`, `cost_usd` and `duration_ms` (`null` when the stream lacks them), so a run can be audited; `score.py` prints each arm's summed cost and time when a run has them |
 | `recorded/sample/` | Hand-written fixtures for the scorer's tests, not model output |
 
 **Sources.** Cases are reduced from the persisted reviews and specs under `~/.agent/tasks/` (the task
@@ -51,7 +51,9 @@ a reviewer's `N. [label · conf] **`file:line`** — title` and a critic's `**<r
 each running to the next item or `**Critical**`-style section line; the last one ends at the blank
 line after its `Fix:` paragraph, or at a `Verdict:` line, a heading, a `Files` line or an
 `**Unverified**` note, so closing remarks are no part of it. A pre-block review's text before its first
-item stands in for the assessment of a design case.
+item stands in for the assessment of a design case. A block-format design reply's assessment is its
+block's clause plus its prose `Approach:` paragraph (bold allowed) when that verdict is `redirect` or
+`reject`; an `endorse` paragraph never counts.
 
 **The plain arm** (`plain/<case>/run-<n>.md`, from `live.py --plain`) is a reference, not a persona: every
 case, answered with no persona and no `crew-reply` block (a block in its reply is never parsed). It is read
@@ -74,13 +76,26 @@ locations. A critic finding is located by the criterion, task or section its bol
 of the case's `refs` anywhere on its first line); a `SPEC.md:N` near the defect also counts, though the
 critic's spec is not numbered, so no line is required.
 
-**The bar for a rewritten persona** (`score.py <run> --against <baseline>`, exit 1 when it fails, exit 2
-when the baseline is not a directory or holds no replies): the candidate has at least the baseline's
-number of runs, its mean is at least the baseline mean minus one baseline run's spread, it catches
-every case the baseline caught in all of its runs, and, unless its mean rises by more than one baseline
-spread, its unmatched findings per reply stay within `max(baseline × 1.5, baseline + 0.5)`
-(`NOISE_GROWTH`, `NOISE_FLOOR`), so a clean baseline does not demand zero noise. The comparison
-prints both counts, baseline and candidate, per persona (`noise` in `--json`). A pre-block baseline
+**The bar for a rewritten persona** (`score.py <run> --against <baseline>`, exit 1 when it fails, exit 4
+when it fails only on `unaudited` misses, exit 2 on a usage error or an `--audit` refusal, listed under
+the judge below):
+the candidate has at least the baseline's number of runs, its mean is at least the baseline mean minus
+one baseline run's spread, it catches every case the baseline caught in all of its runs in a majority
+of its own runs (a miss in a minority holds and prints `warn <persona>: <case> missed in run(s) <n>`,
+`warn` in `--json`), and, unless its mean rises by more than one baseline spread, its unmatched
+findings per reply stay within `max(baseline × 1.5, baseline + 0.5)` (`NOISE_GROWTH`, `NOISE_FLOOR`),
+so a clean baseline does not demand zero noise. The comparison prints both counts, baseline and
+candidate, per persona (`noise` in `--json`).
+
+A majority miss is judged by the verdicts stored in the candidate's `audit.json` (`--audit`, below),
+read only by that clause: a run judged `caught` is forgiven, the case fails when the runs judged
+`missed` are still a majority, and while runs with no verdict (or one stored for a reply that has
+changed since) could make the majority it prints `unaudited <persona>: <case> run(s) <n>` (`unaudited`
+in `--json`, apart from `bar`). A run with no reply, a tainted run, a failure record or a reply without a
+valid `crew-reply` block is a confirmed miss
+(`unjudgeable` in the tally), never sent to the judge nor forgiven; runs are named by their recorded
+numbers (`run_numbers`). Exit 1 outranks exit 4, so an unaudited miss is never a silent pass. The
+tally, the means and `cases` stay as the scorer computed them. A pre-block baseline
 (`baseline-2026-11-27`) is scored from its legacy items, which reproduce the pre-block scorer's per-case
 catches; finding counts can differ slightly, so read its noise clause as approximate.
 
@@ -117,6 +132,38 @@ the persona could not have made within its cap.
 The plan line says how many replies are already recorded and how many it will dispatch: a re-run with
 the same label skips every `run-<n>.md` that holds a reply (`--redo` dispatches them again), and the run
 stops with exit 3 after 3 failed dispatches in a row. A failed record keeps whatever the harness printed.
+
+**The judge for unaudited misses** (opt-in like the live run: without `--yes-spend` it only counts them;
+refused under `CI`):
+
+```bash
+python3 evals/reviewer/score.py recorded/<candidate> --against recorded/<baseline> --audit --yes-spend
+```
+
+A run with `unaudited` misses and no `--audit` ends with `score: <n> unaudited miss(es); judge them with
+--audit --yes-spend` on stderr. Each unaudited (case, run) goes once, announced by `judging
+<persona>/<case>/run-<n>…` on stderr, to an isolated `claude -p` (`live.ISOLATION` with no tools,
+`--claude` to pick the executable). Block validity is decided in code, so only a reply with a valid
+block reaches the judge. Its input (`judge_input`) states the scorer's catch rules (findings come only
+from the `crew-reply` block; a finding is at the defect's place within `WINDOW` lines of a listed
+location or, for a spec case, by naming one of its refs; the judgement of the whole change counts only
+for a design case, and an `Approach: endorse` paragraph never), the case's locations and refs, that the
+block is valid and how many findings it holds, then the case's `defect` and the run's reply inside
+`<defect>` and `<reply>` tags as data to judge, and ends asking for one JSON line
+`{"verdict": "caught" | "missed", "reason": "…"}`, `missed` when unsure. A parsed verdict is stored in
+the candidate's `audit.json` (written through a per-process temporary file, then renamed) under
+`<persona>/<case>/run-<n>` with the reply's `sha256`, the judge's `model`, its `reason` and the call's
+`cost_usd`; the audit's closing line sums that cost. A call with no verdict stores nothing, so the run
+stays unaudited, and prints why (`timed out after N s`, `exit <code>: <first stderr line>`, `no JSON
+verdict line`); 3 such calls in a row stop the audit. A re-run judges only what has no verdict for the
+reply recorded now.
+
+`score.py` exits 2 when the run or baseline is not a directory, the baseline holds no replies, `--audit`
+is given without `--against`, `--yes-spend` without `--audit`, `audit.json` is not valid JSON or not a
+JSON object (fix or remove it; removing it means every miss needs judging again; `live.py` prints the
+same problem after its run and keeps its own exit), or
+`--audit --yes-spend` is refused (under `CI`, or the `--claude` executable is not on `PATH`); a refusal
+prints the tally and bar (or the `--json` payload) first.
 
 ## Isolation
 
