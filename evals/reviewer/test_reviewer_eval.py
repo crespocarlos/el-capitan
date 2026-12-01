@@ -141,6 +141,62 @@ def test_a_finding_at_the_right_spot_about_something_else_is_not_a_catch(text: s
     assert not score.catches(text, case_by_id("status-guard-cr-heading"))
 
 
+DOCTOR = ".agent/tools/maintenance/doctor_mcp.py"
+ADDRESS = ".cursor/skills/crew-address-review/SKILL.md"
+GC_CRITERION = "`gc` lists every task whose status is DONE and whose last PROGRESS.md line is older than `retention_days`"
+
+
+# Modelled on findings recorded in the program-360 final eval (#132): each found its case's defect in words the case
+# missed. One row per new term, so dropping either fails.
+@pytest.mark.parametrize(("case_id", "text"), [
+    ("doctor-plugin-prefix", review(finding(
+        "the startswith match credits a plugin whose name is a prefix of the real owner", DOCTOR, 16))),
+    ("doctor-plugin-prefix", review(finding(
+        "the prefix match credits a plugin with the servers of plugins whose names extend it", DOCTOR, 16))),
+    ("address-idea-no-files-to-read", review(finding(
+        "Idea-mode Step 2 still forbids reading the spec that Step 4 now edits", ADDRESS, 71))),
+    ("spec-gc-deletes-unmerged", critique((GC_CRITERION, "DONE does not mean the PR merged",
+                                            "A task whose PR is still in review is deleted for good."))),
+    ("spec-bundled-contract-rewrite", critique((
+        "Task 4", "Task 4 serves no acceptance criterion and is a separate concern",
+        "Rewriting the reviewer contract changes every lens with nothing to measure it."))),
+])
+def test_the_missed_finding_credits_the_catch(case_id: str, text: str) -> None:
+    assert score.catches(text, case_by_id(case_id))
+
+
+# A finding about a different defect, located at the case and matching all but one gate, so the edit's own gate
+# decides; loosening that edit (a wider term, location window or ref) turns the row into a catch.
+@pytest.mark.parametrize(("case_id", "text"), [
+    # The `whose names extend` term: its neighbourhood, about rebuilding the prefix.
+    ("doctor-plugin-prefix", review(finding(
+        "the prefix f-string is rebuilt for every server name", DOCTOR, 16,
+        "Server names extend the plugin id by one segment; the f-string is rebuilt for each of them, so build the "
+        "prefix of each id once."))),
+    # The new location, with one keyword group: Step 4's own wording.
+    ("address-idea-no-files-to-read", review(finding(
+        "Step 4's file-target paragraph contradicts its own synthesis rule", ADDRESS, 71,
+        "It says synthesis, not implementation, then asks for real edits to the file."))),
+    # Both keyword groups, 8 lines from the new location: only the location's window decides.
+    ("address-idea-no-files-to-read", review(finding(
+        "Step 3's approval prompt contradicts Step 1's all-or-nothing wording", ADDRESS, 63,
+        "Step 1 promises the whole verdict table; Step 3 then applies chosen rows only."))),
+    # The new ref, with one keyword group: the age source.
+    ("spec-gc-deletes-unmerged", critique((GC_CRITERION, "the age comes from a line any edit rewrites",
+                                            "A task appended to yesterday is never deleted, however old."))),
+    # Both keyword groups, citing DONE but not the criterion: only the ref decides.
+    ("spec-gc-deletes-unmerged", critique((
+        "DONE tasks in the landed column", "reading landed from GitHub per task slows the retention pass",
+        "Every gc run makes one API call per DONE task; cache the merged state."))),
+    # The new ref, near-missing `separate concern`: the severity wording.
+    ("spec-bundled-contract-rewrite", critique((
+        "Task 4", "Task 4 rewrites the severity wording but not its examples",
+        "The contract then concerns two severity scales at once."))),
+])
+def test_an_edited_case_does_not_overcredit(case_id: str, text: str) -> None:
+    assert not score.catches(text, case_by_id(case_id))
+
+
 LEGACY_REVIEW = f"""Assessment: request-changes — the hook is the only guard.
 
 1. [blocking · 4] **`{HOOK}:27`** (hunk 1) — the awk misses a CR heading
@@ -185,6 +241,51 @@ def test_a_reply_without_a_block_is_scored_from_its_legacy_items() -> None:
         "Task 1 — the helper does not exist yet."]
     blocked = LEGACY_REVIEW + review(finding("the comment is long", HOOK, 27, label="nit"))
     assert [item.text.split()[:2] for item in score.findings(blocked, "adversarial")] == [["the", "comment"]]
+
+
+PLAIN_REPLY = f"""Two defects.
+
+1. **`{HOOK}:27`** — the awk heading reader misses a carriage return
+   ```sh
+   # the reader
+   ## Status
+   ```
+   A `## Status\\r` line slips past it.
+
+**2. No test covers the hook** (`tests/hook_test.sh:3`)
+It is never installed.
+
+### 3. Otherwise fine
+"""
+
+
+def test_a_plain_reply_is_scored_by_its_file_line_items_and_printed_beside_the_personas(tmp: Path) -> None:
+    """The plain arm writes free prose: each numbered or bulleted line or heading outside fenced code is a finding
+    anchored at its first `path:line`; only the plain arm is read so. Its row gives its mean on each lens's cases next
+    to that lens's persona, and has no bar of its own."""
+    found = score.findings(PLAIN_REPLY, score.PLAIN)
+    assert [(item.file, item.line) for item in found] == [(HOOK, 27), ("tests/hook_test.sh", 3), ("", 0)]
+    assert "slips past" in found[0].text and "installed" not in found[0].text, "a fenced heading splits nothing"
+    assert score.findings(PLAIN_REPLY, "adversarial") == [], "a persona reply with no block or legacy item is a miss"
+    bullets = f"- `{HOOK}:27` — the awk misses a CR\n* **`tests/hook_test.sh:3`** — untested\n"
+    assert [(item.file, item.line) for item in score.findings(bullets, score.PLAIN)] == [(HOOK, 27), ("tests/hook_test.sh", 3)]
+    case = case_by_id("status-guard-cr-heading")
+    quoted = f"Looks fine.\n\n```markdown\n1. `{HOOK}:27` — the awk heading reader misses a carriage return\n```\n"
+    assert score.findings(quoted, score.PLAIN) == [] and not score.catches(quoted, case, score.PLAIN)
+    assert score.catches(PLAIN_REPLY + review(finding("the comment is long", HOOK, 27)), case, score.PLAIN), \
+        "a crew-reply fence in a plain reply is never parsed"
+    other = case_by_id("force-before-approval")  # the persona alone catches a second case of the lens
+    for arm, case_id, reply_text in ((score.PLAIN, case.id, PLAIN_REPLY), (case.lens, case.id, LEGACY_REVIEW),
+                                     (case.lens, other.id, reply_for(other))):
+        target = tmp / arm / case_id / "run-1.md"
+        target.parent.mkdir(parents=True)
+        target.write_text(reply_text)
+    result = score.tally(tmp, score.load_cases())
+    own = sum(item.lens == case.lens for item in score.load_cases())
+    assert result[score.PLAIN]["cases"][case.id] == [True]
+    assert result[score.PLAIN]["lenses"][case.lens] == round(1 / own, 3)
+    assert f"on {case.lens} cases: plain {1 / own:.2f}, persona {2 / own:.2f}" in score.render(result)
+    assert score.PLAIN not in score.compare(result, result)
 
 
 def test_the_bar_needs_the_runs_the_mean_and_every_always_caught_case() -> None:
@@ -345,6 +446,24 @@ def test_the_live_run_is_isolated_records_scores_and_skips_what_it_has(tmp: Path
     assert live.main([*argv, "--redo"]) == 0
     out = capsys.readouterr().out
     assert "(tainted)" in out and "mean 0.00" in out, "a run that read outside its case is a listed miss"
+
+
+def test_the_plain_arm_sends_one_generic_prompt_and_no_persona(tmp: Path, harness: Path, monkeypatch,
+                                                               capsys) -> None:
+    case = case_by_id("install-prune-user-folders")
+    path, line = case.locations[0]
+    words = " ".join(group[0].rstrip("*") for group in case.keywords)
+    (tmp / "reply.md").write_text(f"1. **{path}:{line}** — {words}\n")
+    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
+    assert live.main(["--yes-spend", "--plain", "--case", case.id, "--runs", "1", "--label", "t",
+                      "--out", str(tmp / "rec"), "--claude", str(harness)]) == 0
+    sent = json.loads((tmp / "log" / "argv.json").read_text())
+    # The isolation alone: no persona, and no turn cap (`claude --help` documents none; README "Isolation").
+    assert sent == ["-p", *live.ISOLATION]
+    prompt = (tmp / "log" / "prompt.txt").read_text()
+    assert prompt.startswith(live.PLAIN_PROMPT) and "+++ b/install.sh" in prompt and "crew-reply" not in prompt
+    assert (tmp / "rec" / "t" / score.PLAIN / case.id / "run-1.md").is_file()
+    assert re.search(r"^plain +mean 1\.00", capsys.readouterr().out, re.M)
 
 
 def test_the_live_run_records_each_tool_call_and_the_turn_count(tmp: Path, harness: Path, monkeypatch) -> None:

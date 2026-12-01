@@ -872,7 +872,8 @@ case(id="address-idea-no-files-to-read", lens="prompt-quality",
      files=[(".cursor/skills/crew-address-review/SKILL.md", SKILL_BEFORE, SKILL_AFTER)],
      locations=[(".cursor/skills/crew-address-review/SKILL.md", "**Idea mode:** No files to read."),
                 (".cursor/skills/crew-address-review/SKILL.md", "findings directly — do not read any file."),
-                (".cursor/skills/crew-address-review/SKILL.md", "findings cite `SPEC.md`): read that file.")])
+                (".cursor/skills/crew-address-review/SKILL.md", "findings cite `SPEC.md`): read that file."),
+                (".cursor/skills/crew-address-review/SKILL.md", "**Idea mode with a file target:**")])
 
 DISPATCH_TOP = r'''# Shared dispatch instructions (excerpt)
 
@@ -1030,7 +1031,7 @@ case(id="spec-gc-deletes-unmerged", lens="specwriter-adversarial", kind="spec", 
      spec=SPEC_GC,
      locations=[("SPEC.md", "- [ ] `gc` lists every task whose status is DONE"),
                 ("SPEC.md", "- [ ] `gc --apply` deletes each listed task directory")],
-     refs=["criterion 1", "AC 1", "AC1", "criterion 2", "AC 2", "AC2", "--apply"])
+     refs=["criterion 1", "AC 1", "AC1", "criterion 2", "AC 2", "AC2", "--apply", "status is DONE"])
 
 
 # ---------------------------------------------------------------- specwriter-scope
@@ -1174,7 +1175,8 @@ KEYWORDS = {
         ["delet*", "remov*", "garbage", "retention", "lose*", "lost", "archiv*", "irreversib*"]],
     "spec-bundled-contract-rewrite": [
         ["unrelated", "separate PR", "own PR", "another PR", "split*", "bundl*", "out of scope", "scope creep",
-         "one concern", "second concern", "different concern", "independent*", "not part of", "separate change"],
+         "one concern", "second concern", "different concern", "independent*", "not part of", "separate change",
+         "separate concern"],
         ["contract", "Task 4", "T4"]],
     "spec-task-needs-owner-decision": [
         ["owner", "decision", "decide*", "undecided", "open question", "unresolved", "interactive*", "human",

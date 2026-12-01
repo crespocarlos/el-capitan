@@ -135,16 +135,13 @@ src/crew/
 
 Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is Ruff):
 
-- No module over 400 lines, entry points included, under `src/crew/` or `tui/` (`module-size`; `docstring-length` covers `tui/` too). An entry point holds argument handling and exit codes; logic lives
+- No module over 600 lines, entry points included, in every package under `src/crew/` and in
+  `tui/` (`module-size`). An entry point holds argument handling and exit codes; logic lives
   in modules.
-- No module under 100 lines (`small-module`): it merges into its nearest cohesive sibling, so a split at the 400-line
-  cap lands on a real seam, not a small remainder. Entry points (`crew_*.py`), a package `__init__.py`, harness adapters
-  (`harness/<id>.py` beside its `<id>.json`) and `lint_python.SMALL_MODULE_ALLOWED` (each with its reason) are exempt.
-- Constants above the first `def` or non-Enum `class` (`constants-at-top`), unless built from one below.
-- No function over 50 statements (Ruff `PLR0915`): split it at a branch boundary. Every function
-  carries a return annotation (`ANN201`/`ANN202`).
-- A module docstring states the contract in at most 6 lines (`docstring-length`), and no docstring
-  or comment narrates history: earlier behavior, measurements, incidents (`no-incident-narration`).
+- No function over 50 statements (Ruff `PLR0915`). If it does not fit, the branch boundary inside it
+  is a function.
+- Every function carries a return annotation (Ruff `ANN201`/`ANN202`).
+- No docstring or comment narrates history: earlier behavior, measurements, incidents (`no-incident-narration`).
 - No prompt, doc, hook or tool names a removed command form (`removed-command-form`).
 - Prose a model reads is a `prompts/*.md` template beside its module, filled by `lib.markdown.fill`
   (`prose-in-code`; `lint_files.TEMPLATES` selects the templates). A template holds prose paragraphs

@@ -6,6 +6,7 @@ __pycache__/
 
 # A checkout-local .agent/ is runtime state a crew command wrote; the repository holds none.
 .agent/
+verify-logs/
 
 # Harness state written into the checkout: Codex's project config and the skills it copies in.
 # el-capitan installs harness config under HOME only, so the repository holds none of these.

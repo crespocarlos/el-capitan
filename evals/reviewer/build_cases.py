@@ -1424,7 +1424,7 @@ KEYWORDS = {
                              "extra task", "two tasks"]],
     "doctor-plugin-prefix": [["prefix*"],
                              ["underscore*", "ambiguous*", "another plugin", "other plugin", "wrong plugin",
-                              "collision*", "collide*", "different plugin"]],
+                              "collision*", "collide*", "different plugin", "real owner", "whose names extend"]],
     "lint-budget-allowlist": [["new persona", "new agent", "new reviewer", "new critic", "added persona",
                                "adds a persona", "remember*", "forget*", "forgot*", "exempt*", "opt-in", "opt in",
                                "hand-maintained", "hardcoded", "hard-coded", "allowlist"]],

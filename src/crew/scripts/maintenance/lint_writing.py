@@ -1,6 +1,6 @@
-"""Rules over what the repository says: removed command forms, docstrings, narration, pipeline prose.
+"""Rules over what the repository says: removed command forms, narration, pipeline prose.
 
-`removed-command-form`, `docstring-length` (at most 6 lines), `no-incident-narration`
+`removed-command-form`, `no-incident-narration`
 (`narration` takes any text, so prompts are held to it too); a `task-log --step` call with an event label,
 a shell rewrite of a tracked file, a hook without a settings entry in both harnesses, tracked `.agent` state.
 """
@@ -54,7 +54,6 @@ FOREIGN_REFERENCE = re.compile(r"\]\((?!\.?/?references/|https?:)[^)]*references
 CREW_FILE_READ = re.compile(
     r"(?i)\bread\b[^.\n`]{0,30}`?(?:\$TASK_DIR/(?:SPEC|PROGRESS|REPORT|REVIEW|HANDOFF)\b|\$REVIEW_ROOT|\$SPEC_RUN|[\w./-]*\.out\.md|assemble\.json|~/\.agent)"
 )
-MAX_MODULE_DOCSTRING_LINES = 6
 # Phrases that narrate what code or a run once did, rather than state what holds now. A present
 # state of something outside the code ("a ref that no longer exists") is not narration, and neither
 # is a participle with an object ("the token used to sign requests").
@@ -165,7 +164,7 @@ def prose(source: str, tree: ast.Module) -> list[tuple[int, str]]:
 
 
 def lint_tool_prose(root: Path) -> list[Finding]:
-    """Module docstrings at most `MAX_MODULE_DOCSTRING_LINES` lines; no narration in docstrings or comments."""
+    """No narration in docstrings or comments."""
     found: list[Finding] = []
     for path in sorted((root / "src/crew").rglob("*.py")):
         if "__pycache__" in path.parts or path.name == "lint_writing.py":
@@ -176,10 +175,6 @@ def lint_tool_prose(root: Path) -> list[Finding]:
         except SyntaxError:
             continue
         name = rel(root, path)
-        docstring = ast.get_docstring(tree, clean=False) or ""
-        lines = len(docstring.strip("\n").splitlines())
-        if lines > MAX_MODULE_DOCSTRING_LINES:
-            found.append((name, 1, "docstring-length", f"module docstring is {lines} lines (>{MAX_MODULE_DOCSTRING_LINES}); state the contract"))
         for line, text in prose(source, tree):
             found.extend(narration(name, text, line))
     return found

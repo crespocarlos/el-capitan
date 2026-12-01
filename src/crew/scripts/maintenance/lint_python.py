@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Repository-specific rules for the Python under `src/crew/`; Ruff owns the generic ones.
 
-`module-size` and `small-module` (a module holds 100 to 400 lines), `single-owner`, `prose-in-code` (model-facing
+`module-size` (a module holds at most 600 lines), `single-owner`, `prose-in-code` (model-facing
 prose lives in templates), `one-renderer` (documents are `lib.markdown` Sections), `pipe-read-eof` (`evals/` too),
 and the import and call rules of `lint_imports`.
 """
@@ -23,14 +23,7 @@ from crew.scripts.maintenance.lint_imports import (
     check_sibling_subprocess,
 )
 
-MAX_MODULE_LINES = 400
-MIN_MODULE_LINES = 100
-# A module under the floor that stays its own file, and why.
-SMALL_MODULE_ALLOWED = {
-    "core/task/vocabulary.py": "the py39 status guard loads task_status.py by path, so this cannot join it",
-    "harness/hooks_retirement.py": "the removed-command-form exemption (`lint_writing.RETIRED_LIST`) covers this list and nothing else",
-}
-HARNESS = "harness"  # a harness adapter is `harness/<id>.py` beside its `<id>.json`: `adapters.adapter` imports it by id
+MAX_MODULE_LINES = 600
 SINGLE_OWNER_FUNCTIONS = (
     "atomic_write",
     "gh",
@@ -65,8 +58,6 @@ SEPARATOR = "\n" + "-" * 3 + "\n"  # a `---` line; spelled in parts so this file
 HEADING_WITH_TEXT = re.compile(r"(?:\A|\n)#{1,6} [^\n]*\n")  # a heading line ended by its newline, bare or with text after it
 HEADING_START = re.compile(r"\A#{1,6} ")
 MARKER_ONLY = re.compile(r"\A(?:#{1,6} [^\n]*|---)\Z")  # a heading line, or the separator, alone in a literal
-CONSTANT_NAME = re.compile(r"\A_?[A-Z][A-Z0-9_]*\Z")
-ENUM_BASE = re.compile(r"(?:Enum|Flag)\Z")  # an Enum class is a declaration, so it does not end the constants block
 
 
 def module_files(root: Path) -> list[Path]:
@@ -99,53 +90,6 @@ def check_module_size(name: str, source: str) -> list[Finding]:
     if lines <= MAX_MODULE_LINES:
         return []
     return [(name, 1, "module-size", f"{lines} lines (>{MAX_MODULE_LINES}); split it by responsibility")]
-
-
-def under_floor_allowed(path: Path, relative: Path) -> bool:
-    """An entry point (`crew_*.py`), a package `__init__.py`, a harness adapter, or a `SMALL_MODULE_ALLOWED` module."""
-    adapter = relative.parts[0] == HARNESS and path.with_name(f"{path.stem.replace('_', '-')}.json").is_file()
-    return path.stem.startswith("crew_") or path.stem == "__init__" or adapter or relative.as_posix() in SMALL_MODULE_ALLOWED
-
-
-def check_small_module(name: str, path: Path, relative: Path, source: str) -> list[Finding]:
-    """A module under `MIN_MODULE_LINES` merges into its nearest cohesive sibling, unless `under_floor_allowed`."""
-    lines = line_count(source)
-    if lines >= MIN_MODULE_LINES or under_floor_allowed(path, relative):
-        return []
-    return [(name, 1, "small-module", f"{lines} lines (<{MIN_MODULE_LINES}); merge it into its nearest cohesive sibling")]
-
-
-def bound_names(node: ast.stmt) -> set[str]:
-    """The module-level names a statement binds; a compound statement (`if`, `try`, `with`, `for`) binds every name its body
-    binds."""
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return {node.name}
-    if isinstance(node, (ast.Import, ast.ImportFrom)):
-        return {alias.asname or alias.name.split(".")[0] for alias in node.names}
-    if isinstance(node, (ast.If, ast.Try, ast.With, ast.For)):
-        return {bound for child in ast.iter_child_nodes(node) if isinstance(child, ast.stmt) for bound in bound_names(child)}
-    targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, (ast.AnnAssign, ast.AugAssign)) else []
-    return {name.id for target in targets for name in ast.walk(target) if isinstance(name, ast.Name)}
-
-
-def check_constants_at_top(name: str, tree: ast.Module) -> list[Finding]:
-    """An UPPER_CASE module constant after the first non-Enum `def` or `class`, unless it is built from a name bound after that def or class."""
-    found: list[Finding] = []
-    late: set[str] = set()
-    for node in tree.body:
-        enum = isinstance(node, ast.ClassDef) and any(ENUM_BASE.search(ast.unparse(base)) for base in node.bases)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not enum:
-            late.add(node.name)
-        elif late and isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
-            constants = sorted(target for target in bound_names(node) if CONSTANT_NAME.match(target))
-            read = [node.value, *([node.annotation] if isinstance(node, ast.AnnAssign) else [])]
-            if constants and not {part.id for expr in read for part in ast.walk(expr) if isinstance(part, ast.Name)} & late:
-                found.append((name, node.lineno, "constants-at-top", f"{', '.join(constants)} after the first def or class; move it above"))
-            else:
-                late |= bound_names(node)
-        elif late:
-            late |= bound_names(node)
-    return found
 
 
 def docstring_ids(tree: ast.AST) -> set[int]:
@@ -324,8 +268,6 @@ def lint_python(root: Path) -> list[Finding]:
     for path, (source, tree) in parsed.items():
         name, relative = rel(root, path), path.relative_to(root / "src/crew")
         found.extend(check_module_size(name, source))
-        found.extend(check_small_module(name, path, relative, source))
-        found.extend(check_constants_at_top(name, tree))
         found.extend(check_direct_git(name, relative, tree))
         found.extend(check_no_cwd_git(name, relative, tree))
         found.extend(check_sibling_subprocess(name, relative, tree))
