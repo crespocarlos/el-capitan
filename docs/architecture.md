@@ -111,8 +111,8 @@ Every agent and skill is a Markdown file you can read and edit.
   A spec with an open `[NEEDS CLARIFICATION]` marker cannot be approved. The drafting rules are the
   `spec-writing` skill, which also works outside crew.
 - **crew-builder** (a worker) implements the tasks in order, checks each against the spec, runs the
-  spec's tests, lint and type-check, and writes `REPORT.md`. A spec with more than 8 tasks runs in
-  batches of up to 6, with a fresh worker per batch.
+  spec's tests, lint and type-check, and writes `REPORT.md`. A spec runs in small batches, with a
+  fresh worker per batch (`skills/crew-implement/references/worker-dispatch.md`).
 - **crew-review** (a skill) reviews a branch, a PR, a spec, staged changes or an idea. It dispatches
   personas in parallel and merges their findings into one list labelled `[blocking]`, `[attention]`,
   `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the

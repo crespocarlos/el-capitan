@@ -70,15 +70,17 @@ has answered a failed task or a verify that did not pass.
 
 Read the worker's report first: it is the contract and everything below is read from it. Then
 `crew_task_report(task_dir=TASK_DIR, action="check", reply=<it>)`: mark done this run's open task
-steps in its `completed`; on a refusal mark none and name them. The worker's
+steps in its `completed`; on a refusal mark none and name them. A batch's part report
+(`REPORT.part-<first>-<last>.md`) records completed and remaining task IDs in its provenance:
+continue from it by launching the next batch as a new builder run ("Batching for large specs"). The worker's
 final reply is the report itself, from `## Implementation Report` on, and the subagent-stop hook saves
 it as `REPORT.md` (a batch: its part report). Only when `crew_task_context(root, artifacts="report")` has no
 report after the worker stops is the save yours: `crew_task_report(task_dir=TASK_DIR, action="save",
 reply=<the reply, unchanged>, agent_id=<the worker's agent id>)`, a batch adding `task_range="<first>-<last>"` and the final one
 `final=true`. A report whose gates differ from the run's is still saved, with a WARN line in
 PROGRESS.md: read it before trusting the gate results. With neither a saved report nor a reply with
-that heading, tell the user: "The worker finished but didn't produce a report. Re-run `crew
-implement` to resume."
+that heading, tell the user the worker finished without a report: to resume from the last saved part
+when parts exist, else to re-run `crew implement`; never infer completed work from an incomplete reply.
 
 **All tasks passed:**
 

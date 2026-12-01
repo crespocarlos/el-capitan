@@ -2,7 +2,7 @@
 
 In order: the spec gate and the batch plan, where the worker runs (`--where`, else the recorded or AGENTS.md choice),
 the branch or worktree, `mark-implementing --branch --root`, the stage metrics, `BASELINE.diff`, memory, and the
-builder prompts, returned (batches of `BATCH` over `BATCH_OVER` open tasks). No lock: the
+builder prompts, returned (batches of at most `BUILDER_MAX_TASKS` open tasks). No lock: the
 orchestrator writes it at dispatch. Prints WORK_DIR and a summary; a failure names its step (1 user decision, else 2).
 """
 
@@ -31,7 +31,7 @@ from crew.lib.git import SLOW_TIMEOUT, GitError, base_ref, output, run_git
 from crew.lib.github import fetch_remote
 from crew.lib.markdown import Section, fill, render_joined, sections
 
-BATCH, BATCH_OVER = 6, 8
+BUILDER_MAX_TASKS = 3
 # The builder prompt's headings, which crew-builder reads by name; OWNED_HEADING holds a scoped run's criteria.
 GUIDANCE_HEADING, TASKS_HEADING = "## Project guidance", "## Tasks"
 OWNED_HEADING = "## Acceptance criteria this run owns"
@@ -112,15 +112,49 @@ def atomic_groups(notes: list[str], ids: set[str], scope: set[str] | None = None
     return groups
 
 
+def atomic_segments(open_ids: list[str], groups: list[set[str]]) -> dict[int, int]:
+    """Start position -> end position of each atomic segment: a group's first to last open task, groups whose segments
+    overlap merged into one, so a batch never ends inside one. StepFailed (exit 1) for a merged group with more than
+    ``BUILDER_MAX_TASKS`` open members; a group is measured by its members, not by the span between them."""
+    positions = {task: index for index, task in enumerate(open_ids)}
+    spans = sorted((min(found), max(found), group) for group in groups if (found := [positions[task] for task in group if task in positions]))
+    merged: list[tuple[int, int, set[str]]] = []
+    for start, end, group in spans:
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]), merged[-1][2] | group)
+        else:
+            merged.append((start, end, group))
+    for _, _, group in merged:
+        members = {task for task in group if task in positions}
+        if len(members) > BUILDER_MAX_TASKS:
+            text = f"atomic group {group_text(members, open_ids)} has {len(members)} tasks"
+            raise StepFailed("batches", f"{text}; the builder limit is {BUILDER_MAX_TASKS}; split the group in the spec's atomic note or remove the note", 1)
+    return {start: end for start, end, _ in merged}
+
+
 def batches(open_ids: list[str], groups: list[set[str]]) -> list[list[str]]:
-    """One batch, or consecutive batches of at most `BATCH`, never ending inside a declared atomic group."""
-    if len(open_ids) <= BATCH_OVER:
+    """Consecutive batches of at most ``BUILDER_MAX_TASKS``, never ending inside an atomic group."""
+    segments = atomic_segments(open_ids, groups)
+    if len(open_ids) <= BUILDER_MAX_TASKS:
         return [open_ids]
     out, current = [], []
-    for index, task in enumerate(open_ids):
-        current.append(task)
-        before, later = set(open_ids[: index + 1]), set(open_ids[index + 1 :])
-        if len(current) >= BATCH and not any(group & before and group & later for group in groups):
+    index = 0
+    while index < len(open_ids):
+        end = segments.get(index)
+        if end is not None:
+            segment = open_ids[index : end + 1]
+            if current and len(current) + len(segment) > BUILDER_MAX_TASKS:
+                out.append(current)
+                current = []
+            current.extend(segment)
+            index = end + 1
+            if len(current) >= BUILDER_MAX_TASKS:
+                out.append(current)
+                current = []
+            continue
+        current.append(open_ids[index])
+        index += 1
+        if len(current) == BUILDER_MAX_TASKS:
             out.append(current)
             current = []
     return out + ([current] if current else [])
@@ -215,6 +249,11 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], sp
         Section(GUIDANCE_HEADING, (guidance_for(work_dir, chosen)[0].rstrip() or "none") + "\n"),
         Section(SERVERS_HEADING, servers_section(work_dir, Path.home())),
         Section(TASKS_HEADING, "\n".join(block for _, _, block in chosen) + "\n"),
+        Section(
+            "## Bounded continuation",
+            f"This dispatch contains at most {BUILDER_MAX_TASKS} tasks. Complete only the listed tasks. "
+            "If more scope remains, save the part report and the next dispatch uses a fresh builder agent ID.\n",
+        ),
         Section(OWNED_HEADING, "\n".join(owned or ["none"]) + "\n" if scope else ""),
         Section(SKILLS_HEADING, skills + "\n" if (skills := skills_section(task_paths([block for _, _, block in chosen], work_dir)[0], path_skills())) else ""),
     ]
@@ -223,7 +262,10 @@ def prompt(task_dir: Path, work_dir: Path, recalled: str, chosen: list[Task], sp
 
 def scoped(every: list[Task], notes: list[str], scope: list[str]) -> tuple[list[Task], list[set[str]]]:
     """The open tasks whose ids (`T4.6`) `scope` names, in spec order, and the atomic groups touching them; StepFailed
-    naming an id that is not one, an unreadable atomic note, or an atomic group the scope holds only part of."""
+    naming more than ``BUILDER_MAX_TASKS`` ids, an id that is not an open task, an unreadable atomic note, or an atomic
+    group the scope holds only part of."""
+    if len(scope) > BUILDER_MAX_TASKS:
+        raise StepFailed("tasks", f"the scope names {len(scope)} tasks; split it into runs of at most {BUILDER_MAX_TASKS}", 1)
     open_ids = [task for task, done, _ in every if not done]
     missing = [wanted for wanted in scope if wanted not in open_ids]
     if missing:
@@ -240,8 +282,8 @@ def scoped(every: list[Task], notes: list[str], scope: list[str]) -> tuple[list[
 def plan_batches(spec: str, scope: list[str]) -> tuple[list[Batch], list[str]]:
     """Each batch's TASK_RANGE value ("" for the run's only batch) and its tasks, decided before anything is written: a
     refusal changes nothing; and each atomic group read, as `T5-T8` (a run of tasks) or `T2, T7`. A scoped run is one
-    batch of the tasks `scope` names (the `SCOPE` line), never part of an atomic group, so its report is the final one.
-    Unlabelled tasks batch by their position ids (`T1-T6`)."""
+    batch of the tasks `scope` names (the `SCOPE` line, at most ``BUILDER_MAX_TASKS``), so its report is the final one.
+    Unlabelled tasks batch by their position ids (`T1-T3`)."""
     every, notes = tasks(spec)
     order = [task for task, _, _ in every]
     if scope:
@@ -249,7 +291,7 @@ def plan_batches(spec: str, scope: list[str]) -> tuple[list[Batch], list[str]]:
         return [("", chosen)], [group_text(group, order) for group in groups]
     open_ids = [task for task, done, _ in every if not done]
     # groups matter only when the open tasks split into batches
-    groups = atomic_groups(notes, set(order)) if len(open_ids) > BATCH_OVER else []
+    groups = atomic_groups(notes, set(order)) if len(open_ids) > BUILDER_MAX_TASKS else []
     plan = batches(open_ids, groups) if open_ids else []
     last = len(plan) - 1
     spans = ("" if len(plan) == 1 else f"{ids[0]}-{ids[-1]}" + (" final" if index == last else "") for index, ids in enumerate(plan))

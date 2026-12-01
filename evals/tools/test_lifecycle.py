@@ -21,7 +21,9 @@ import sys
 import tarfile
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from cli_runner import launcher
@@ -30,7 +32,7 @@ from harness_hook import run as hook
 from task_fixture import record_status, spec_doc
 
 from crew.core.review import review_workspace
-from crew.core.task import spec_meta, task_gates, task_review, task_state, task_status
+from crew.core.task import ls_report, spec_meta, task_gates, task_progress, task_review, task_state, task_status
 from crew.core.task.vocabulary import TaskStatus
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -912,6 +914,28 @@ def test_blocked_events(tmp: Path) -> None:
     check("stage_end then BLOCKED shows the reason", "BLOCKED: late block" in ls(tasks))
 
 
+def test_ls_shows_the_latest_builder_handoff(tmp: Path) -> None:
+    """A task lists `handoff: done <ids>, left <ids>` from its latest `builder_handoff` METRIC while tasks remain or are
+    unknown (`?`); with none, or nothing remaining, it prints none."""
+    tasks = tmp / "handoff-tasks"
+    directory = make_task(tasks)
+    check("no handoff, no line", "handoff:" not in ls(tasks))
+
+    def handoff(line: str) -> None:
+        with (directory / "PROGRESS.md").open("a", encoding="utf-8") as handle:
+            handle.write(f"[2026-01-01 00:00:00] METRIC: builder_handoff {line}\n")
+
+    handoff("part=1 completed=T1,T2 remaining=T3")
+    check("the latest handoff is listed", "handoff: done T1 T2, left T3" in ls(tasks), ls(tasks))
+    handoff("part=2 completed=T3 remaining=-")
+    check("no line once nothing remains", "handoff:" not in ls(tasks), ls(tasks))
+    handoff("part=3 completed=? remaining=?")
+    check("an unreadable spec shows left ?", "handoff: done ?, left ?" in ls(tasks), ls(tasks))
+    with (directory / "PROGRESS.md").open("a", encoding="utf-8") as handle:
+        handle.write("[2026-01-02 00:00:00] METRIC: stage_start stage=implement\n")
+    check("a re-plan's stage_start hides the earlier handoff", "handoff:" not in ls(tasks), ls(tasks))
+
+
 def test_lock_and_worktree(tmp: Path) -> None:
     """`task-lock write|remove` round-trips outside git status; `worktree pref|record|check` answer once per repo."""
     tree = tmp / "tree"
@@ -1399,3 +1423,60 @@ def test_gc_dry_run_then_apply(tmp: Path) -> None:
     for bad in ({"gc": {"artifact_days": 1}}, {"ls": {"repo": "not a repo"}}, {"ls": {"repo": 3}}):
         (agent / "config.json").write_text(json.dumps(bad), encoding="utf-8")
         check(f"{bad}: gc and crew ls refuse with exit 2", (cli(TASK, "gc", env=env).returncode, cli(LS, env=env).returncode) == (2, 2))
+
+
+def quality_run(parts: int, last_new: int, cache_read: int, failed: int, findings: int) -> dict:
+    """`ls_report.quality_metrics` over twelve finished tasks of `parts` builder parts each: the first parts cost 500 new
+    tokens, the last `last_new`; each part reads `cache_read`; `failed` tasks fail review, `findings` findings per task."""
+    rows, entries, decided = [], {}, {}
+    for number in range(12):
+        name = f"task-{number}"
+        rows.append(SimpleNamespace(task=name, uuid=name, verdict="BLOCK" if number < failed else "pass"))
+        lines = ["[2026-11-10T10:00:00Z] METRIC: " + json.dumps({"event": "stage_start", "stage": "implement"})]
+        for part in range(parts):
+            new = last_new if part == parts - 1 else 500
+            counts = {"event": "agent_end", "agent_id": f"p{part}", "tokens": 1, "input": new // 2, "output": new - new // 2, "cache_read": cache_read}
+            lines.append("[2026-11-10T11:00:00Z] METRIC: " + json.dumps(counts))
+        lines.append("[2026-11-20T10:00:00Z] TRANSITION: IMPLEMENTING → DONE")
+        entries[name] = [task_progress.parse_entry(line) for line in lines]
+        decided.update({(name, f"f{finding}"): None for finding in range(findings)})
+    return ls_report.quality_metrics(rows, entries, decided, datetime(2026, 11, 1, tzinfo=UTC))
+
+
+def test_quality_without_finished_tasks_is_unknown_and_renders_as_a_dash_and_a_percent() -> None:
+    """A window with no finished task (or one whose only task closed before it) has no median or rate, and the rendered line shows `—`, never `None`; known values show a percent, not a long float."""
+    empty = ls_report.quality_metrics([], {}, {}, datetime(2026, 11, 1, tzinfo=UTC))
+    assert empty["finished_tasks"] == 0 and empty["median_new_tokens"] is None and empty["failed_task_rate"] is None, empty
+    before_window = ls_report.quality_metrics(
+        [SimpleNamespace(task="old", uuid="old", verdict="pass")],
+        {"old": [task_progress.parse_entry("[2026-10-01T10:00:00Z] TRANSITION: IMPLEMENTING → DONE")]},
+        {},
+        datetime(2026, 11, 1, tzinfo=UTC),
+    )
+    assert before_window["finished_tasks"] == 0, before_window
+    known = quality_run(parts=1, last_new=2000, cache_read=0, failed=0, findings=1)
+
+    shell = {
+        "days": 30, "since": "x", "opened": 0, "closed": 0, "open_now": 0, "verdicts": {}, "findings": {}, "stages": {},
+        "tokens": {"new": 0, "approximate": False, "cache_read": 0}, "reviews": {"runs": 0, "in_bytes": 0, "out_bytes": 0},
+        "tools": {"calls": 0, "failures": 0, "by_tool": {}}, "builder_resumes": {"after_report": 0, "denied": 0},
+    }  # fmt: skip
+    unknown = next(line for line in ls_report.render({**shell, "quality": empty}, "here") if line.startswith("quality:"))
+    assert unknown == "quality: median new tokens/task —, failed-task rate —, decided findings/task —", unknown
+    third = {**known, "failed_task_rate": 1 / 3, "findings_per_task": 4 / 3}
+    shown = next(line for line in ls_report.render({**shell, "quality": third}, "here") if line.startswith("quality:"))
+    assert shown == "quality: median new tokens/task 2000, failed-task rate 33%, decided findings/task 1.3", shown
+
+
+def test_quality_metrics_over_twelve_tasks_of_one_and_four_parts() -> None:
+    """Twelve finished tasks per run: new tokens and cache reads are separate totals, and a BLOCK verdict is a failed task."""
+    baseline = quality_run(parts=1, last_new=2000, cache_read=10000, failed=0, findings=1)
+    bounded = quality_run(parts=4, last_new=650, cache_read=1500, failed=0, findings=1)
+    check("baseline: one part per task", baseline == {"finished_tasks": 12, "new_tokens": 24000, "cache_read": 120000, "median_new_tokens": 2000,
+                                                      "failed_task_rate": 0.0, "findings_per_task": 1.0}, baseline)
+    check("bounded: four parts per task, cache reads far below the baseline's",
+          bounded == {"finished_tasks": 12, "new_tokens": 25800, "cache_read": 72000, "median_new_tokens": 2150,
+                      "failed_task_rate": 0.0, "findings_per_task": 1.0}, bounded)
+    blocked = quality_run(parts=4, last_new=800, cache_read=1500, failed=2, findings=2)
+    check("two BLOCK verdicts in twelve are a failed-task rate of 1/6, with 2 findings per task",
+          blocked["failed_task_rate"] == 2 / 12 and blocked["findings_per_task"] == 2.0 and blocked["median_new_tokens"] == 2300, blocked)
