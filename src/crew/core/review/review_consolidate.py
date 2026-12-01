@@ -3,7 +3,8 @@
 and draft `candidates.json`; render `report.md` from `consolidation.json`.
 
 Grouping never rewrites a finding, its title or its label: two emitted findings (`patch`, `decide`)
-group when they name the same file and `kind` and their line ranges overlap. The representative keeps
+link when they name the same file and `kind`, their line ranges overlap and their titles share a content word that is
+not part of the anchored file's path (`claim_words`); a group is a connected set of links. The representative keeps
 `group_severity`, the others become `merged`. The report numbers emitted findings with their bodies.
 """
 
@@ -31,6 +32,13 @@ PRINTED = re.compile(rf"^ *(\d+){GUTTER}")  # a package row's file line, as `num
 QUOTED = ("evidence", "comment", "validation")  # where a finding quotes the code it anchors
 Row = tuple[str, int, str]  # a package row: its file, the line its gutter prints, its code
 NEAR = 3  # how many lines either side of the cited line a pasted excerpt may come from
+CLAIM_WORD_MIN = 4  # shorter words ("the", "is", "on") never make two titles one claim
+# 4+-letter words that carry no claim, so two titles sharing only these never group
+STOP_WORDS = frozenset({
+    "that", "this", "with", "from", "when", "does", "into", "than", "then", "they", "their", "which", "while", "only", "also",
+    "more", "most", "none", "some", "each", "every", "make", "makes", "made", "have", "been", "being", "would", "could",
+    "should", "there", "where", "what", "your",
+})  # fmt: skip
 
 
 def rank(finding: dict) -> tuple[int, int]:
@@ -51,22 +59,37 @@ def span(finding: dict) -> tuple[str, int, int] | None:
     return path, line, end if isinstance(end, int) and not isinstance(end, bool) and end >= line else line
 
 
+def claim_words(title: object) -> set[str]:
+    """The title's content words: lowercased, 4+ letters, not in `STOP_WORDS`, one trailing `s` removed."""
+    words = re.split(r"[^a-z0-9]+", str(title or "").lower())
+    return {word.removesuffix("s") for word in words if len(word) >= CLAIM_WORD_MIN and word not in STOP_WORDS}
+
+
 def clusters(findings: list[dict]) -> list[list[int]]:
-    """Index lists of emitted findings sharing a file with transitively overlapping ranges (size 2 or more)."""
+    """Index lists of emitted findings of one file and `kind`, linked pairwise when their ranges overlap and their titles
+    share a claim word that is not a word of the file's path: the connected sets of 2 or more."""
     spans = {i: s for i, f in enumerate(findings) if f.get("disposition") in EMITTED and (s := span(f))}
     kind = lambda i: str(findings[i].get("kind", "")).strip().lower()  # noqa: E731
+    words = {i: claim_words(findings[i].get("title")) - claim_words(spans[i][0]) for i in spans}
+    root = {i: i for i in spans}
+
+    def find(i: int) -> int:
+        while root[i] != i:
+            i = root[i]
+        return i
+
     done: list[list[int]] = []
     for path, same in sorted({(s[0], kind(i)) for i, s in spans.items()}):
-        current: list[int] = []
-        reach = 0
-        for i in sorted((i for i, s in spans.items() if s[0] == path and kind(i) == same), key=lambda i: spans[i][1]):
-            if current and spans[i][1] > reach:
-                done.append(current)
-                current = []
-            current.append(i)
-            reach = max(reach, spans[i][2]) if len(current) > 1 else spans[i][2]
-        done.append(current)
-    return [c for c in done if len(c) > 1]
+        bucket = sorted((i for i, s in spans.items() if s[0] == path and kind(i) == same), key=lambda i: spans[i][1])
+        for n, i in enumerate(bucket):
+            for j in bucket[n + 1 :]:
+                if spans[j][1] <= spans[i][2] and words[i] & words[j]:
+                    root[find(j)] = find(i)
+        components: dict[int, list[int]] = {}
+        for i in bucket:
+            components.setdefault(find(i), []).append(i)
+        done.extend(c for c in components.values() if len(c) > 1)
+    return done
 
 
 def resolve_hunks(finding: dict, hunks: list[dict]) -> list[str]:
