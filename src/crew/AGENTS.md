@@ -14,12 +14,11 @@ git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx codespell==2.4.
 git ls-files -z ':(glob)src/crew/**/prompts/*.md' | xargs -0 uvx --from vale==3.12.0.0 vale rules agents skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/crew/AGENTS.md
 ```
 
-The first two are fast and cover structure; codespell and Vale (pinned, the same lines CI runs) check
-the spelling and the generic prose rules of prompts (`.vale.ini`, `.vale/styles/Crew`: emphasis
-capitals, emoji, off-glossary terms), and crew-lint's `style` rules check the repo-specific writing
-standard. `crew-lint.py --list-rules` prints every crew-lint rule;
-Ruff (`ruff.toml`) owns generic Python style: imports, return annotations, function size (statements,
-`PLR0915`), unused code, and the layout (`ruff format`). `ruff.toml`'s `per-file-ignores` is a baseline
+The first two are fast and cover structure; codespell and Vale (pinned as CI runs them) check the
+spelling and generic prose rules of prompts (`.vale/styles/Crew`: emphasis capitals, emoji,
+off-glossary terms), and crew-lint's `style` rules the repo-specific writing standard. `crew-lint.py --list-rules` prints every crew-lint rule;
+Ruff (`ruff.toml`) owns generic Python style: imports, return annotations, function size (`PLR0915`),
+unused code, and the layout (`ruff format`). `ruff.toml`'s `per-file-ignores` is a baseline
 of existing violations, as `.basedpyright/baseline.json` is for types: delete an entry when its file is
 clean, never add one for new code. Behavioral changes also need the suite for the area you
 touched — `uv run python evals/memory/run.py` for memory, `bash evals/test.sh evals/tools/test_<name>.py` for a
@@ -30,8 +29,8 @@ not through `tail`.
 
 ## Hooks
 
-Hook scripts under `hooks/` are shell, and the module ceiling does not apply to them — but
-each one obeys the same contract, and the test that pins it is `evals/tools/test_harness_parity.py`.
+Hook scripts under `hooks/` are shell, exempt from the module ceiling, but each obeys one contract,
+pinned by `evals/tools/test_harness_parity.py`.
 A rule reads the normalised event `crew-hook.py` gives it and answers in no harness's format: a deny is
 `{"deny": MESSAGE}`, no objection is exit `0` with no output, an input it cannot read is one stderr line and
 exit `0`; the harness's adapter (`src/crew/harness/`) encodes the answer.
@@ -39,8 +38,8 @@ exit `0`; the harness's adapter (`src/crew/harness/`) encodes the answer.
 - **One guard per event, a function per rule.** A new shell rule is a `rule_<name>` function in
   `guard/shell.sh`, called through `rule` (its own subshell, off switch and failure handling); a file
   rule is a verdict in `lib/spec_guard.py`. A rule that a harness's deny rules hold goes in `DEMOTED`.
-- **Register a new hook in both configs.** `crew-lint.py` fails an unregistered hook: an unregistered
-  file guards nothing.
+- **Register a new hook in both configs.** `crew-lint.py` fails an unregistered hook, which guards
+  nothing.
 - **Pin both directions in the case tables.** `evals/tools/hook_cases.py` is the verdict contract;
   a new rule adds its allow and deny cases there, and a new hook file is classified in it.
 
@@ -64,8 +63,7 @@ A feature that fits an existing command is a subcommand or a flag plus modules, 
 command (a command costs always-on router budget). Added this way:
 
 - `crew-verify.py` (`task_verify*.py`): the base branch's CI, run by the mirror of its `run:` steps
-  (else the `AGENTS.md` `gates` block), as TOOLS.md "Gates and cost" describes. A target repo's optional `gates.json` only adds
-  gates (a clash warns) and stands alone only as the sole source. The mirror never runs a release
+  (else the `AGENTS.md` `gates` block), and an optional `gates.json`, as TOOLS.md "Gates and cost" describes. The mirror never runs a release
   workflow, a job with `if:` or a publish command (`task_verify_sources.py`); the `task-report` verb
   (`task_builder_report.py`) checks a builder report against the result.
 - `crew-task.py` writes task state: `mark-approved|mark-implementing|mark-done` (`task_gates.py`),
@@ -77,7 +75,7 @@ command (a command costs always-on router budget). Added this way:
   `--report --write-readme DIR`, which rewrites the README's review-numbers block.
 - `crew-ls.py` shows the REPO column, AGE from the last PROGRESS entry, `landed: yes|no|unknown|closed`, the
   `BLOCKED:` line and one `stale:` line; `--repo`, `--status`, `--cost`, `--watch [--interval N]`
-  and `--report [--since 30d] [--write-readme DIR]` (`ls_report.py`), all over `ls_data.py`, the gathering a future TUI
+  and `--report [--since 30d] [--write-readme DIR]` (`ls_report.py`), all over `ls_data.py`, which the TUI
   imports too; `crew-tool.py task-log --metric` validates `stage_start`, `stage_end` and `tokens_reported`
   (`task_progress.py`).
 - `crew-doctor.py` (`doctor_checks.py`): install health; `--mcp` (owner only) writes the MCP role map.
@@ -90,10 +88,9 @@ command (a command costs always-on router budget). Added this way:
 
 ## Settings a repository declares in its AGENTS.md
 
-el-capitan is project-agnostic, so nothing about a target repo is guessed from its job names or
-branch names: the repo opts in with a line in its root `AGENTS.md` (`worktree` and `mcp`
-are read by `lib.files.agents_setting`; a line inside a fenced code block is not a setting). Every setting is
-optional and the absence of each has one default.
+el-capitan is project-agnostic: nothing about a target repo is guessed from its job or branch names.
+The repo opts in with a line in its root `AGENTS.md`, read by `lib.files.agents_setting` (a line in a
+code fence is not a setting). Each setting is optional, with one default when absent.
 
 | Setting | Format | Default when absent |
 |---|---|---|
@@ -103,6 +100,7 @@ optional and the absence of each has one default.
 | `e2e` | `e2e: npm run e2e` (the script `crew-e2e` runs) | no e2e run; job names are never guessed |
 | `mcp` | `mcp: docs=a,b code_search=c`: every role's servers, from the home role map (`mcp_roles.py`); a role left out has none | the home role map |
 | `architecture` | `architecture: <label>=<regex>; …` (`TOOLS.md` → Lens selection) | its key in `~/.agent/config.json` |
+| `full_review` | `full_review: ^hooks/ \.sql$` (space-separated regular expressions searched in each changed path): a match rules out the light review | size and the lens rules alone decide |
 
 - `landing_bases` patterns are regular expressions that must match the WHOLE branch name (`9.x`
   matches `^\d+\.x$`, `feat/9.x-fix` does not). A merged PR into a matching base is `landed: yes
@@ -148,8 +146,8 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 - Prose a model reads is a `prompts/*.md` template beside its module, filled by `lib.markdown.fill`
   (`prose-in-code`; `lint_files.TEMPLATES` selects the templates). A template holds prose paragraphs
   only; the document around it is built in Python. Fields are `{{ name }}`; a literal `{{`, `{%`
-  or `{#` is written as a string expression, such as `{{ '{{' }}`. Text meant for people, such as error and help messages, stays in code.
-- Any Markdown document, whether a model or a person reads it, is built from `lib.markdown` `Section`s and
+  or `{#` is written as a string expression, such as `{{ '{{' }}`. Error and help messages stay in code.
+- Any Markdown document is built from `lib.markdown` `Section`s and
   rendered by `render_section`, `render_document`, `render_joined`, `render_spaced` or `render_round_trip`
   (`one-renderer`); line outputs (doctor lines, table rows) are not documents. A rendered block may be another `Section`'s body, and the renderer writes the blank lines between parts.
   A heading is a `Section`'s heading, never a literal joined into lines, concatenated, or written with its
@@ -162,8 +160,8 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 - **Git lives in `lib/git.py` and `lib/github.py`** (`direct-git`). No other Python module builds a `git` or `gh` argv, because a
   hand-rolled call reads empty output when git fails and then acts on it. Import the helper for the
   question — root, branch, remote, default branch, ancestry, blob, diff base — and let `GitError`
-  reach the caller. The network half (gh first, git second), `gh` and the gh read argv live in `lib/github.py`. Prompts
-  follow the same rule in their own terms: a prompt asks a tool (`crew_repo_facts`,
+  reach the caller. The network half, `gh` and the gh read argv live in `lib/github.py`. A
+  prompt asks a tool (`crew_repo_facts`,
   `crew_task_worktree`), never git, and raw git stays only where the user approved a
   mutation. GitHub reads work the same way: a prompt asks `crew-tool.py pr-read` (`crew_pr_read`) for a PR,
   its diff, threads or head files, a repository, or an issue, and keeps raw `gh` only for a mutation or a search, because the hooks
@@ -176,9 +174,8 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 
 `crew` is one package under `src/`, and only `crew` is importable: every import is
 `crew.<package>.<module>` (`from crew.core.task.task_status import STATES`), in the tools and the tests
-alike, and nothing touches `sys.path`. Which package may import which is the `package-edges` block
-in TOOLS.md (crew-lint `package-direction`), and a module never runs a sibling command as a process
-to reach its logic (`no-sibling-subprocess`): it imports the module that holds it.
+alike, and nothing touches `sys.path` (package edges: Module layout). A module never runs a sibling
+command as a process to reach its logic (`no-sibling-subprocess`): it imports the module that holds it.
 
 ## The task status contract
 

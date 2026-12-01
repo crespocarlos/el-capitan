@@ -13,11 +13,12 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from crew.core.review import review_vocabulary as tier
 from crew.core.review.assemble_inputs import SOURCE_FILE, RunConfig, mode_text
 from crew.core.review.review_context import head_listing, head_step
 from crew.core.review.review_flow import layers_prompt
 from crew.core.review.review_head import MAX_FILE_BYTES, pr_checkout, pr_head, pr_remote, probe_target
-from crew.core.review.review_hunks import check_diff, package_diff, write_hunks
+from crew.core.review.review_hunks import changed_text, check_diff, package_diff, write_hunks
 from crew.core.review.review_layers import write_one_layer
 from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, Mode, architecture_lines, is_prompt_path, mode_arg, selected
@@ -61,6 +62,7 @@ class Request:
     compat: bool
     spec: str = ""
     idea: str = ""
+    full: bool = False
 
 
 def held_back(root: Path, path: str) -> bool:
@@ -117,9 +119,13 @@ def diff_step(chosen: Path, mode: str, root: Path | None, args: Request, parts: 
     return parsed
 
 
+def diff_size(parsed: dict) -> tuple[int, int]:
+    """A parsed diff's files and changed lines: what the size gate and the light tier both measure."""
+    return len(parsed["files"]), sum(h["additions"] + h["deletions"] for h in parsed["hunks"])
+
+
 def size_gate(parsed: dict) -> str:
-    files = len(parsed["files"])
-    lines = sum(h["additions"] + h["deletions"] for h in parsed["hunks"])
+    files, lines = diff_size(parsed)
     if files > SPINE_FILES or lines > SPINE_LINES:
         return ""  # the orchestrator passes the spine strategy to `review_dispatch`
     return f"Size gate: full diff — {files} files, {lines} changed lines"
@@ -244,42 +250,59 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
         step = "context"
         notes, memory, extra["checkout"] = context_step(chosen, paths, args, found)
         step = "select"
-        personas = sorted(recommended := select_step(args, paths, parsed, extra["checkout"], notes))
-        step = "assemble.json"
-        spine, follow, source, layers_prompt = False, "", "", ""
+        recommended, light, why = select_step(args, paths, parsed, extra["checkout"], notes)
+        personas, step, spine, follow, source, layers_prompt = sorted(recommended), "assemble.json", False, "", "", ""
         if mode in CODE_MODES:
             extra["mode"] = mode_block(mode, root, args, found["sha"])
             config = skeleton(mode, root, parsed, extra)
-            (chosen / "assemble.json").write_text(json.dumps(config.to_json(), indent=2) + "\n", encoding="utf-8")
             parts.insert(0, f"{len(parsed['files'])} files, {len(parsed['hunks'])} hunks; {config.size_gate or 'size gate: spine strategy'}")
             layers_prompt = layer_step(chosen, parsed)
             spine, follow = not config.size_gate, next_call(chosen, not config.size_gate, pr, bool(layers_prompt))
         else:
             mode_line, source = source_step(chosen, mode, args)
             config = RunConfig(mode=mode_text(f"{mode_line}\n"), mode_kind=mode, repo=str(root or ""))
-            (chosen / "assemble.json").write_text(json.dumps(config.to_json(), indent=2) + "\n", encoding="utf-8")
             follow = next_call(chosen, False, False)
+        config.light, config.required = light, personas if light else list(selected(mode, [], False, False))
+        (chosen / "assemble.json").write_text(json.dumps(config.to_json(), indent=2) + "\n", encoding="utf-8")
     except (GitError, RuntimeError, ValueError, OSError) as error:
         raise StepFailed(step, str(error)) from error
     line = "; ".join([f"prepare: {mode}", *parts[:1], f"recommended: {' '.join(personas)}", *parts[1:], *notes])
-    note_run(chosen, recommended=recommended, summary=line)
-    return Prepared(str(chosen), line, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source, layers_prompt)
+    note_run(chosen, recommended=recommended, summary=line)  # without the tier, which is the run config's: dispatch may leave it
+    tiered = f"; {light} ({tier.full_command(mode)} for every lens)" if light else f"; full: {why}" if why else ""
+    return Prepared(str(chosen), line + tiered, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source, layers_prompt)
 
 
-def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, notes: list[str]) -> dict[str, str]:
-    """The lenses the change requires, each with why, by the `architecture` setting of `checkout` (else HOME's); an
-    invalid setting adds its note to `notes`."""
-    lines, invalid = architecture_lines(Path(checkout) if checkout else None, Path.home())
-    notes += [invalid] if invalid else []
-    return selected(args.mode, paths, args.contract, args.compat, changed_text(parsed), lines)
+def task_fact(args: Request) -> str:
+    """Whether a task owns the review: `TASK_RESOLVED` (a `task_dir` passed counts, and so does a mode outside the
+    light tier, which never runs the resolver), `NO_TASK`, or the resolver's error."""
+    from crew.core.task.api import task_context
+
+    if args.task_dir or args.mode not in tier.LIGHT_MODES:
+        return tier.TASK_RESOLVED
+    try:
+        return tier.NO_TASK if task_context(str(args.root)).state == "none" else tier.TASK_RESOLVED
+    except ToolError as error:
+        return str(error)
 
 
-def changed_text(parsed: dict) -> dict[str, str]:
-    """Each changed path's added and removed lines, what the lens selection reads beside the paths."""
-    text: dict[str, list[str]] = {}
-    for hunk in parsed["hunks"]:
-        text.setdefault(hunk["file"], []).extend(row["s"] for row in hunk.get("lines") or [] if row["t"] in "+-")
-    return {path: "\n".join(lines) for path, lines in text.items()}
+def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, notes: list[str]) -> tuple[dict[str, str], str, str]:
+    """The lenses the change requires, each with why (`checkout`'s `architecture` setting, else HOME's), and the light
+    tier's two reasons, measured on the branch's change; an invalid setting or a resolver error adds its note to `notes`."""
+    root = Path(checkout) if checkout else None
+    lines, invalid = architecture_lines(root, Path.home())
+    lenses = selected(args.mode, paths, args.contract, args.compat, changed_text(parsed), lines)
+    task, unmeasured = task_fact(args), ""
+    if root is not None and args.mode == Mode.CHANGES and task == tier.NO_TASK:
+        try:
+            parsed = check_diff(self_diff(root, args.base)[0], "the branch's change")
+        except (GitError, ValueError) as error:
+            unmeasured = f"the branch's change could not be measured ({error})"
+    changed = [path for entry in parsed["files"] for path in (entry["path"], entry["oldPath"])]
+    patterns, problem = tier.full_review_paths(root) if task != tier.TASK_RESOLVED else ([], "")
+    light, why = ("", unmeasured) if unmeasured else tier.light_tier(args.mode, lenses, changed, diff_size(parsed), task, args.full, patterns, problem)
+    said = (invalid, problem, "" if task in (tier.NO_TASK, tier.TASK_RESOLVED) else f"no task resolved: {task}")
+    notes += [note for note in said if note and note.removeprefix("no task resolved: ") not in why]  # once: the `full:` reason may state it
+    return ({str(tier.LIGHT_LENS): light} if light else lenses), light, why
 
 
 def source_step(chosen: Path, mode: str, args: Request) -> tuple[str, str]:
@@ -346,6 +369,7 @@ def review_prepare(
     compat: bool = False,
     spec: str = "",
     idea: str = "",
+    full: bool = False,
 ) -> Prepared:
     """A review's setup in one call: directory, diff, hunks, guidance, memory, persona selection, assemble.json.
 
@@ -360,12 +384,13 @@ def review_prepare(
         query: the memory query, such as the spec or PR title
         spec: spec mode: the spec's path (default: SPEC.md in task_dir)
         idea: idea mode: the idea text under review
+        full: self and changes: every lens the change selects, never the light tier (`crew review --full`)
     """
     chosen = mode_arg(mode)
     if chosen not in Mode:
         raise StepFailed("arguments", f"unknown mode {mode!r}")
     top = pr_checkout(root) if chosen == Mode.PR else checkout_root(root)  # the one refusal without a checkout
-    args = Request(chosen, task_dir, base, top, pr, repo, paths or [], query, contract, compat, spec, idea)
+    args = Request(chosen, task_dir, base, top, pr, repo, paths or [], query, contract, compat, spec, idea, full)
     prepared = run_steps(args, top)
     target = ledger_target(None if chosen == Mode.PR else top, repo, pr)  # PR mode has a checkout too; its key is repo#pr
     local = {"checkout": str(top.resolve())} if chosen == Mode.PR and top is not None else {}  # kept from personas (`pr-review-reads`)
