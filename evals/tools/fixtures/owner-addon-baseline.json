@@ -2,6 +2,7 @@
   "entries": [
     ".agent/always-on.md",
     ".agent/hooks/agents-refresh.sh",
+    ".agent/hooks/builder-resume.sh",
     ".agent/hooks/capture-reply.sh",
     ".agent/hooks/check-task-spec-owner.sh",
     ".agent/hooks/contract.json",
