@@ -19,7 +19,7 @@ from crew.core.task.task_lock import worker_tree
 from crew.core.task.task_next import OPENED, Facts, answer, task_answer
 from crew.core.task.task_progress import GITHUB_PR_URL, append_entry, append_pr, read_entries
 from crew.core.task.task_prs import branch_urls, gh_read, pr_state
-from crew.core.task.task_ship_checks import destination, index_refusals, leaks, refusal, ship_checkout, untracked, untracked_refusals
+from crew.core.task.task_ship_checks import destination, index_refusals, leaks, no_task_ship_review, refusal, ship_checkout, untracked, untracked_refusals
 from crew.core.task.task_state import TaskState, head, load, name
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.cli import ToolError
@@ -42,6 +42,7 @@ STEPS = ("stage", "commit", "merge", "push", "pr", "done")
 ATTRIBUTION = "Co-Authored-By: Claude <noreply@anthropic.com>"
 PUSH_TIMEOUT = 120
 PR_TIMEOUT = 60.0
+OVERRIDE = ", or ship with unreviewed=<reason>"  # ends every no-task review refusal
 
 
 class Stop(Exception):
@@ -74,6 +75,7 @@ class Ship:
     phase: bool = False  # one PR of a program: the PR is recorded and the task stays IMPLEMENTING
     recorded: dict[str, str] = field(default_factory=dict)
     review: str = ""  # which review the close-out checked (`task_review.review_location`)
+    unreviewed: str = ""  # with no task, the owner's reason to ship without a review: one line of the PR body
 
     @property
     def tree(self) -> Path:
@@ -178,14 +180,17 @@ def open_pr(ship: Ship) -> str:
     if existing:
         print(f"ship: a PR is already open: {existing[0]}", file=sys.stderr)
         return existing[0]
+    body = ["--body-file", str(ship.body_file)]
+    if ship.unreviewed:  # only gh receives the line, so body_file stays the approved text; a body holding it gets no second
+        text, line = ship.body_file.read_text(encoding="utf-8"), f"Shipped without a review: {ship.unreviewed}"
+        body = ["--body", text if line in text else f"{text.rstrip()}\n\n{line}\n"]
     created = gh(
         "pr",
         "create",
         "--draft",
         "--title",
         ship.git.title,
-        "--body-file",
-        str(ship.body_file),
+        *body,
         "--base",
         ship.base,
         "--repo",
@@ -251,9 +256,18 @@ def recorded_steps(task: Path, branch: str) -> dict[str, str]:
 
 
 def prepare(
-    task_dir: Path | None, title: str, body_file: Path, base: str, repo: str, attribution: str, phase: bool = False, root: Path | None = None
+    task_dir: Path | None,
+    title: str,
+    body_file: Path,
+    base: str,
+    repo: str,
+    attribution: str,
+    phase: bool = False,
+    root: Path | None = None,
+    unreviewed: str = "",
 ) -> Ship | str:
-    """The ship context, or why it cannot start (exit 2)."""
+    """The ship context, or why it cannot start (exit 2): with no task, a review of the branch (`no_task_ship_review`) or
+    `unreviewed`, the owner's reason to ship without one."""
     try:
         found = ship_checkout(task_dir, root)
         if isinstance(found, str):
@@ -270,7 +284,17 @@ def prepare(
         where = destination(task, tree, base, repo)
         if isinstance(where, str):
             return where
-        refused, review = refusal(task, tree, phase) if task is not None else ("", "")
+        if unreviewed and task is not None:
+            return "unreviewed=<reason> is for a ship with no task_dir; a task ships on its own review"
+        if unreviewed and not unreviewed.strip():
+            return "unreviewed=<reason> needs a non-blank reason"
+        if task is not None:
+            refused, review = refusal(task, tree, phase)
+        elif unreviewed:
+            refused, review = "", f"shipped without a review: {unreviewed.strip()}"
+        else:
+            refused, review = no_task_ship_review(tree, where[0], base)
+            refused = refused and f"{refused}{OVERRIDE}"
         if refused:
             return refused
     except GitError as error:
@@ -278,14 +302,35 @@ def prepare(
     recorded = recorded_steps(task.task, branch) if task is not None else {}
     git = Commit(tree=tree, branch=branch, remote="origin", title=title.strip(), attribution=attribution.strip() or ATTRIBUTION)
     target = {"base_remote": where[0], "base": base, "target": repo, "owner": where[1]}
-    return Ship(task, git, **target, body_file=body_file.resolve(), phase=phase, recorded=recorded, review=review)
+    return Ship(task, git, **target, body_file=body_file.resolve(), phase=phase, recorded=recorded, review=review, unreviewed=unreviewed.strip())
+
+
+def recheck_review(ship: Ship) -> None:
+    """With no task and no override, the review check again after the merge, before push: the base merge can change a
+    reviewed file, and a rerun's start check would then refuse the same way."""
+    if ship.task is not None or ship.unreviewed:
+        return
+    try:
+        refused, _ = no_task_ship_review(ship.tree, ship.base_remote, ship.base)
+    except GitError as error:
+        raise ToolError("failed", f"ship stopped at merge: {error}", "merge", "fix it, then re-run ship: it resumes here") from error
+    if refused:
+        raise ToolError("refused", f"{refused}{OVERRIDE}; committed and merged, nothing pushed", "push", exit=2)
 
 
 def ship_task(
-    task_dir: Path | None, title: str, body_file: Path, base: str, repo: str, attribution: str = "", phase: bool = False, root: Path | None = None
+    task_dir: Path | None,
+    title: str,
+    body_file: Path,
+    base: str,
+    repo: str,
+    attribution: str = "",
+    phase: bool = False,
+    root: Path | None = None,
+    unreviewed: str = "",
 ) -> Shipped:
     """Run the steps from the first that is missing or fails its re-check; refused (exit 2) when it cannot start, exit 1 at a stop."""
-    ship = prepare(task_dir, title, body_file, base, repo, attribution, phase, root)
+    ship = prepare(task_dir, title, body_file, base, repo, attribution, phase=phase, root=root, unreviewed=unreviewed)
     if isinstance(ship, str):
         raise ToolError("refused", f"{ship}; nothing done", "start", exit=2)
     resumed, steps = False, [ship.review] if ship.review else []  # first, the review the close-out checked
@@ -305,6 +350,8 @@ def ship_task(
                 steps.append(f"recorded PR: {value} (the task stays IMPLEMENTING)")
         ship.recorded[step] = value
         steps.append(step)
+        if step == "merge":
+            recheck_review(ship)
     shipped = Shipped(name(ship.task) if ship.task is not None else ship.branch, ship.recorded.get("pr", ""), steps)
     try:  # the PR is open: a failed lookup is a warning, never a failed ship
         shipped.next = task_answer(ship.task.task, ship.tree).next if ship.task is not None else answer(OPENED, Facts(None, ship.tree))
