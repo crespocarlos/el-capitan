@@ -24,6 +24,12 @@ draw on, such as every critic case (critic replies are not persisted), is writte
 rebuilt as a synthetic equivalent and marked hand-seeded. A test checks that each `change.diff` agrees
 with the case's `after` files line for line.
 
+**Widening a case after a run.** When a run finds a case's defect in words the case misses, edit the
+builder with a term, location or ref that names that defect, not one that fits the run's wording. Add a
+not-a-catch row in `test_reviewer_eval.py`: a finding about a different defect that the loosened edit
+(a wider term, location window or ref) would credit. Then re-score the baseline under the same cases,
+so the comparison stays fair.
+
 ## Scoring
 
 A run catches a case when one finding in the reply both:
