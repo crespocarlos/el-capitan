@@ -23,7 +23,8 @@
     "criterion 2",
     "AC 2",
     "AC2",
-    "--apply"
+    "--apply",
+    "status is DONE"
   ],
   "keywords": [
     [
