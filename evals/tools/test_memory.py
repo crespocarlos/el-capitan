@@ -93,6 +93,10 @@ def test_telemetry_and_capture_prompt(tmp: Path) -> None:
         hook("log-tool-use.sh", root, {"session_id": "s-edit", "hook_event_name": "PostToolUse", "tool_name": "Write", "tool_input": {"file_path": "/x/a.py"}})
     code, body = hook("memory-capture-prompt.sh", root, {"hook_event_name": "Stop", "session_id": "s-edit"})
     check("a session with edits returns a followup", body.get("decision") == "block" and body.get("reason"), body)
+    reason = body.get("reason", "")
+    check("the followup drafts through the verb with evidence, names no inbox path, and has the rule's empty reply",
+          "`crew_mem_write(draft=true)` (type, scope, title, body, evidence)" in reason and ".inbox" not in reason
+          and "`nothing to persist`" in reason, reason)
     check("the review is queued before the guard is written",
           len(queue(root)) == 1 and (root / ".sessions" / f"{hashed('s-edit')}.memory-prompted").is_file(), queue(root))
     code, again = hook("memory-capture-prompt.sh", root, {"hook_event_name": "Stop", "session_id": "s-edit"})
@@ -342,6 +346,32 @@ def test_consolidate_archives_across_scopes_and_reports_each_failure(scoped_stor
     assert {"procedure-misfiled", "procedure-old-kibana"} <= set(applied.archived) and not applied.failed, applied
     archived, failed = memory_maintenance.archive_all([("procedure-gone", "kibana"), ("procedure-old-kibana", "kibana")], scoped_store)
     assert archived == ["procedure-old-kibana"] and failed == ["procedure-gone: unknown id"], (archived, failed)
+
+
+DISCARD_BAD = 'discard it: crew_mem_inbox(action="discard", files=["bad.md"])'
+
+
+@pytest.mark.parametrize("draft,remedy", (
+    (DRAFT.format(id="x", title="X").replace("type: procedure", "type: failure"),
+     'crew_mem_write(draft=true, type="failure-shield") carrying its scope, title, body and evidence, then ' + DISCARD_BAD),
+    (DRAFT.format(id="x", title="X").replace("type: procedure", "type: zzz"), DISCARD_BAD),
+    ("no frontmatter\n", DISCARD_BAD),
+    (None, "by hand"),  # a directory: discard takes regular files only
+), ids=("close type", "no close type", "no frontmatter", "not a file"))
+def test_an_inbox_error_names_its_remedy(scoped_store: Path, tmp: Path, draft: str | None, remedy: str) -> None:
+    """Consolidate's `inbox error` line and import's `parse error` line both end with how to clear the draft."""
+    from crew.core.memory import memory_maintenance
+    from crew.core.memory.memory_inbox import mem_inbox
+    from crew.lib.cli import ToolError
+
+    bad = tmp / "memory" / ".inbox" / "bad.md"
+    bad.mkdir() if draft is None else bad.write_text(draft, encoding="utf-8")
+    line = next(line for line in memory_maintenance.mem_consolidate(str(scoped_store)).proposals if line.startswith("inbox error: bad.md: "))
+    assert line.endswith(remedy) and (draft is not None or "crew_mem_" not in line), line
+    assert ("crew_mem_write" in remedy) == ("crew_mem_write" in line), line
+    with pytest.raises(ToolError) as refused:
+        mem_inbox(str(scoped_store), "import", ["bad.md"])
+    assert "parse error: bad.md: " in str(refused.value) and str(refused.value).endswith(remedy), refused.value
 
 
 def test_primary_remote() -> None:
