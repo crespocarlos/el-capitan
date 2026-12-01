@@ -1,7 +1,8 @@
 """Shared pytest fixtures: `tmp` is the test's own temporary directory (pytest's `tmp_path`).
 
-The caller's Claude config dir, auto-memory switch and session id are dropped from the environment, so an install a
-test runs into a throwaway HOME never writes into the real config dir; a test that needs one sets it.
+The harness variables the code reads are dropped from the environment, so the suite gives one result from a shell, CI
+or a crew server, and an install a test runs into a throwaway HOME never writes into the real config dir; a test that
+needs one sets it.
 """
 from __future__ import annotations
 
@@ -10,8 +11,17 @@ from pathlib import Path
 
 import pytest
 
-for _name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_SESSION_ID"):
-    os.environ.pop(_name, None)
+# What a harness, the crew server or the harness settings set and `src/crew` or `hooks/` read.
+HARNESS_PREFIXES = ("CREW_", "EL_CAPITAN_", "CURSOR_")
+HARNESS_VARIABLES = (
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_JOB_DIR",
+    "CLAUDE_PROJECT_DIR",
+)
+for _name in [name for name in os.environ if name.startswith(HARNESS_PREFIXES) or name in HARNESS_VARIABLES]:
+    os.environ.pop(_name)
 
 
 @pytest.fixture(autouse=True)
