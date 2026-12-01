@@ -95,7 +95,9 @@ question that would settle it.
 
 - Anchor to `file` and the `line` a diff gutter (`81│`) or excerpt shows; for a removed row, the
   next. In a spec or idea, `file` is the spec and `line` that of the sentence `comment` quotes (1
-  for the whole spec).
+  for the whole spec). Every finding needs a non-empty `file`: one empty value voids the whole reply.
+  A claim with no path of its own anchors to a diff's nearest changed file, or the file the package
+  names for a discussion.
 - With a hunk index in the package, a `[blocking]` or `[attention]` finding lists in `hunks` the ids
   that cause it.
 - Quote the wording, line, or behavior verbatim; a paraphrase is an anchor nobody can verify.

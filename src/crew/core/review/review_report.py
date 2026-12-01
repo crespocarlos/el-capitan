@@ -41,6 +41,7 @@ from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
 from crew.lib.markdown import Section, render_document
 
+NO_REPLY = "no reply yet"  # a lens with no saved reply: shown, never written to `.unanswered`
 COUNTS = ("raised", "emitted", "cut", "deferred", "refuted", "refused")
 NOT_EMITTED = {"cut": "cut past the review's cap", "deferred": "deferred as pre-existing", "refuted": "refuted by the probe", "refused": "dropped as refused"}
 
@@ -122,12 +123,17 @@ def coverage(found: list[dict], lenses: list[str]) -> dict[str, dict[str, int]]:
     return counts
 
 
-def reviewer_lines(review_dir: Path, selected: list[str], unanswered: list[str], found: list[dict]) -> tuple[str, ...]:
-    """The `### Reviewers` lines `review_finish` owns: prepare's summary, the lenses run, unanswered and skipped (each
-    with its reason), why guidance or a needed PR-head probe was withheld, and each lens's findings not emitted, every
-    count in words."""
+def unanswered_line(lens: str, reason: str) -> str:
+    """The line for a lens with no valid reply: its reason, and for a refused reply the resume that fixes it."""
+    return f"- unanswered: {lens} ({reason})" + ("" if reason == NO_REPLY else f"; resume {lens} with these violations")
+
+
+def reviewer_lines(review_dir: Path, selected: list[str], reasons: dict[str, str], found: list[dict]) -> tuple[str, ...]:
+    """The `### Reviewers` lines `review_finish` owns: prepare's summary, the lenses run, unanswered (`reasons`: each
+    lens's violations) and skipped (each with its reason), why guidance or a needed PR-head probe was withheld, and each
+    lens's findings not emitted, every count in words."""
     run = read_run(review_dir)
-    completed = [lens for lens in selected if lens not in unanswered]
+    completed = [lens for lens in selected if lens not in reasons]
     try:
         manifest = json.loads((review_dir / MANIFEST_FILE).read_text(encoding="utf-8")).get("personas") or {}
     except (OSError, ValueError):
@@ -142,7 +148,7 @@ def reviewer_lines(review_dir: Path, selected: list[str], unanswered: list[str],
         light, mode = "", ""
     lines += [f"- light tier: one lens ran ({light.removeprefix('light: ')}); `{full_command(mode)}` runs every lens"] if light else []
     lines.append(f"- lenses run: {', '.join(completed) or 'none'}")
-    lines += [f"- unanswered: {lens} (no valid crew-reply block: `{lens}.unanswered`)" for lens in unanswered]
+    lines += [unanswered_line(lens, reason) for lens, reason in reasons.items()]
     for lens in (lens for lens in Lens if lens not in selected):
         why = skips.get(lens) or (f"recommended ({recommended[lens]}) but not dispatched" if lens in recommended else "not recommended for this change")
         lines.append(f"- skipped: {lens} ({why})")

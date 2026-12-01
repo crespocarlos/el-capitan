@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 import secrets
 import time
 import types
@@ -27,6 +28,9 @@ from crew.lib.markdown import fences
 
 Score = Literal[1, 2, 3, 4, 5]
 BLOCK_INFO = "crew-reply"
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+HOOK_LINE = re.compile(r"(capture-(?:reply|continue)):")
+QUOTE_MAX = 80
 WAIT = 3.0  # seconds `resolve` polls a candidate transcript that has no user line yet
 STEP = 0.2
 # The harness this call dispatches in: the tool layer sets it from its process environment (`lib.cli.HARNESS_ENV`).
@@ -201,11 +205,26 @@ KINDS: dict[str, type] = {
 }
 
 
-class ReplyError(ValueError):
-    """A reply with no valid block: `missing`, `malformed` (not JSON) or `invalid` (not its kind's record)."""
+def describe(violations: list[str], limit: int = 5) -> str:
+    """The one-line reason for `violations`: the first `limit` joined by `; `, then `and N more`. Control characters
+    become spaces and a `capture-reply:` or `capture-continue:` marker loses its colon, so the text never breaks the
+    hook's line protocol."""
+    text = "; ".join(violations[:limit]) + (f"; and {len(violations) - limit} more" if len(violations) > limit else "")
+    return HOOK_LINE.sub(r"\1", CONTROL.sub(" ", text))
 
-    def __init__(self, reason: Literal["missing", "malformed", "invalid"], detail: str) -> None:
-        super().__init__(f"{reason}: {detail}")
+
+def quote(value: object) -> str:
+    """`value` as `repr` shows it, control characters spaces, cut to `QUOTE_MAX` characters."""
+    return repr(CONTROL.sub(" ", value) if isinstance(value, str) else value)[:QUOTE_MAX]
+
+
+class ReplyError(ValueError):
+    """A reply with no valid block: `missing`, `malformed` (not JSON) or `invalid` (not its kind's record); `violations`
+    lists everything wrong, `str` is `describe` of it."""
+
+    def __init__(self, reason: Literal["missing", "malformed", "invalid"], detail: str | list[str]) -> None:
+        self.violations = [detail] if isinstance(detail, str) else detail
+        super().__init__(f"{reason}: {describe(self.violations)}")
         self.reason = reason
 
 
@@ -215,52 +234,67 @@ def kind_of(agent: str) -> type:
     return KINDS[name if name in KINDS else name.removeprefix("reviewer-")]
 
 
-def record(kind: type, value: object, where: str) -> object:
-    """`value` as the dataclass `kind`: no unknown field, every required one present, a required text non-empty."""
+def record(kind: type, value: object, where: str, found: list[str]) -> object:
+    """`value` as the dataclass `kind`: no unknown field, every required one present, a required text non-empty. Each
+    violation is appended to `found`, and the result is None when this object or anything in it had one."""
     if not isinstance(value, dict):
-        raise ReplyError("invalid", f"{where} must be an object")
+        found.append(f"{where} must be an object")
+        return None
+    start = len(found)
     fields, hints = {f.name: f for f in dataclasses.fields(kind)}, typing.get_type_hints(kind)
-    extra = sorted(set(value) - set(fields))
-    if extra:
-        raise ReplyError("invalid", f"{where} has no field {extra[0]!r} (fields: {', '.join(fields)})")
+    found += [f"{where} has no field {quote(name)} (fields: {', '.join(fields)})" for name in sorted(set(value) - set(fields))]
     built = {}
     for name, spec in fields.items():
         required = spec.default is dataclasses.MISSING and spec.default_factory is dataclasses.MISSING
         if name not in value:
             if required:
-                raise ReplyError("invalid", f"{where}.{name} is missing")
+                found.append(f"{where}.{name} is missing")
             continue
-        built[name] = build(hints[name], value[name], f"{where}.{name}")
-        if required and hints[name] is str and not built[name].strip():  # type: ignore[union-attr]
-            raise ReplyError("invalid", f"{where}.{name} is empty")
-    return kind(**built)
+        built[name] = gather(hints[name], value[name], f"{where}.{name}", found)
+        if required and hints[name] is str and isinstance(built[name], str) and not built[name].strip():  # type: ignore[union-attr]
+            found.append(f"{where}.{name} is empty")
+    return kind(**built) if len(found) == start else None
 
 
 def build(kind: object, value: object, where: str) -> object:
-    """`value` as an instance of the type `kind`, or ReplyError naming the first field that does not fit."""
+    """`value` as an instance of the type `kind`, or ReplyError listing every field that does not fit."""
+    found: list[str] = []
+    built = gather(kind, value, where, found)
+    if found:
+        raise ReplyError("invalid", found)
+    return built
+
+
+def gather(kind: object, value: object, where: str, found: list[str]) -> object:
+    """`build` that appends each violation to `found` and goes on, so one pass names them all; None where one was found."""
     origin, args = typing.get_origin(kind), typing.get_args(kind)
     if isinstance(kind, type) and dataclasses.is_dataclass(kind):
-        return record(kind, value, where)
+        return record(kind, value, where, found)
     if isinstance(kind, type) and issubclass(kind, StrEnum):  # a closed set, checked as a Literal's
         origin, args = Literal, tuple(member.value for member in kind)
     if origin is Literal:
         if value not in args or isinstance(value, bool):
-            raise ReplyError("invalid", f"{where} is {value!r}, not one of {', '.join(map(repr, args))}")
+            found.append(f"{where} is {quote(value)}, not one of {', '.join(map(repr, args))}")
+            return None
         return value
     if origin in (typing.Union, types.UnionType):
-        return None if value is None and type(None) in args else build(next(a for a in args if a is not type(None)), value, where)
+        return None if value is None and type(None) in args else gather(next(a for a in args if a is not type(None)), value, where, found)
     if origin is list:
         if not isinstance(value, list):
-            raise ReplyError("invalid", f"{where} must be a list")
-        return [build(args[0], item, f"{where}[{index}]") for index, item in enumerate(value)]
+            found.append(f"{where} must be a list")
+            return None
+        return [gather(args[0], item, f"{where}[{index}]", found) for index, item in enumerate(value)]
     if origin is dict:
         if not isinstance(value, dict):
-            raise ReplyError("invalid", f"{where} must be an object")
-        return {str(key): build(args[1], item, f"{where}.{key}") for key, item in value.items()}
+            found.append(f"{where} must be an object")
+            return None
+        return {str(key): gather(args[1], item, f"{where}.{quote(key)}", found) for key, item in value.items()}
     if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
-        raise ReplyError("invalid", f"{where} must be an integer")
+        found.append(f"{where} must be an integer")
+        return None
     if kind in (str, bool) and not isinstance(value, kind):  # type: ignore[arg-type]
-        raise ReplyError("invalid", f"{where} must be a {kind.__name__}")  # type: ignore[union-attr]
+        found.append(f"{where} must be a {kind.__name__}")  # type: ignore[union-attr]
+        return None
     return value
 
 
@@ -346,7 +380,7 @@ def resolve(event: dict, wants: Callable[[str], bool], needle: str = "", wait: f
         time.sleep(STEP)
 
 
-def describe(path: Path) -> str:
+def file_facts(path: Path) -> str:
     """`<path> exists=<0|1> bytes=<n> lines=<n>`: never content."""
     try:
         data = path.read_bytes()
@@ -362,5 +396,5 @@ def diagnostic(event: dict, tried: list[Path]) -> str:
     keys = ",".join(event.get("keys") or []) or "none"
     ids = " ".join(f"{name}={event.get(name) or '-'}" for name in ("harness", "agent_id", "session"))
     folders = ",".join(event.get("transcript_dirs") or []) or "-"
-    paths = "; ".join(describe(path) for path in tried) or "none"
+    paths = "; ".join(file_facts(path) for path in tried) or "none"
     return f"keys={keys} {ids} folders={folders} status={event.get('status') or '-'} candidates: {paths}"

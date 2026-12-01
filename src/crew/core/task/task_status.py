@@ -18,6 +18,7 @@ REVIEW_FILE = "REVIEW.md"  # a review's report, in its task and in its own revie
 # The one reader of a review's `Verdict:` word: `##` and bold allowed, any case. The word is the whole token after
 # it, so `pass-with-nits` is no code verdict.
 VERDICT_LINE = re.compile(r"^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?Verdict:(?:\*\*)?[ \t]*([\w-]*)", re.M | re.I)
+NON_CODE_MODES = ("spec", "idea")  # review modes whose verdict says nothing about the built code
 FENCE = "---"  # a frontmatter boundary line, exactly: the first line of the text, then the first such line after it
 STATUS_KEY = re.compile(r"^status:(?:[ \t]+(.*?))?[ \t]*$")
 NULLS = ("", "~", "null", "Null", "NULL")
@@ -56,14 +57,26 @@ def review_file(task: Path) -> Path | None:
     """The review the gates read, or None when this task has no readable review anywhere.
 
     The task's own copy wins: it is what a person reads beside the spec, and it is the only file a
-    `crew review address` rewrites. The recorded directory is the fallback a PR-mode review needs.
+    `crew review address` rewrites. The recorded directory is the fallback a PR-mode review needs; a spec or
+    idea review there is no code review, so it gives no verdict.
     """
     local = task / REVIEW_FILE
     if local.is_file():
         return local
     directory = recorded_review_dir(task)
-    candidate = directory / REVIEW_FILE if directory is not None else None
-    return candidate if candidate is not None and candidate.is_file() else None
+    if directory is None or not (directory / REVIEW_FILE).is_file() or review_mode(directory) in NON_CODE_MODES:
+        return None
+    return directory / REVIEW_FILE
+
+
+def review_mode(directory: Path) -> str:
+    """The `mode` the review run's `run.json` records, or "" when it has none."""
+    try:
+        record = json.loads((directory / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    mode = record.get("mode") if isinstance(record, dict) else None
+    return mode if isinstance(mode, str) else ""
 
 
 def reviewed_at(review: Path | None) -> str:
