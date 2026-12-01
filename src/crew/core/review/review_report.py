@@ -12,13 +12,27 @@ from typing import Literal
 
 from crew.core.review import review_pr_plan as comments
 from crew.core.review import review_records as records
+from crew.core.review.assemble_inputs import read_config
 from crew.core.review.review_coverage import assessment_fingerprint, check_assessments, check_personas_present, requested_changes, requesting, strict_gates
 from crew.core.review.review_findings import check_strict
 from crew.core.review.review_models import Finding
 from crew.core.review.review_records import append_run
 from crew.core.review.review_render import ASSESSMENT_HEADING, assessment_section, capped, footer, with_banner, with_reviewers
 from crew.core.review.review_render import check as check_provenance
-from crew.core.review.review_vocabulary import CODE_MODES, EMITTED, METRIC_MODES, OVER_CAP, AssessmentWord, Label, Lens, Mode, Outcome, Verdict, verdict
+from crew.core.review.review_vocabulary import (
+    CODE_MODES,
+    EMITTED,
+    METRIC_MODES,
+    OVER_CAP,
+    AssessmentWord,
+    Label,
+    Lens,
+    Mode,
+    Outcome,
+    Verdict,
+    full_command,
+    verdict,
+)
 from crew.core.review.review_workspace import MANIFEST_FILE, REVIEWS, read_run, record_task_review
 from crew.core.task.task_next import review_answer
 from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir, verdict_word
@@ -121,6 +135,12 @@ def reviewer_lines(review_dir: Path, selected: list[str], unanswered: list[str],
     skips = {item["persona"]: item["reason"] for item in manifest.get("skipped") or []}
     recommended = run.get("recommended") or {}
     lines = [f"- {run['summary']}"] if run.get("summary") else []
+    try:
+        config = read_config(review_dir)
+        light, mode = config.light, config.mode_kind
+    except ValueError:  # no run config: nothing says the light tier ran
+        light, mode = "", ""
+    lines += [f"- light tier: one lens ran ({light.removeprefix('light: ')}); `{full_command(mode)}` runs every lens"] if light else []
     lines.append(f"- lenses run: {', '.join(completed) or 'none'}")
     lines += [f"- unanswered: {lens} (no valid crew-reply block: `{lens}.unanswered`)" for lens in unanswered]
     for lens in (lens for lens in Lens if lens not in selected):

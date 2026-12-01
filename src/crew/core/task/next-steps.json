@@ -26,6 +26,10 @@
       "decide": "retry the failed tasks, skip them, or stop here",
       "why": "a failed task is the user's call, never an automatic retry"
     },
+    "build.change.done": {
+      "command": "crew review",
+      "why": "a change made with no task is reviewed before it ships; a small one gets one lens"
+    },
     "build.commit.committed": {
       "command": "crew open pr",
       "why": "the commit exists, so the branch is pushed and opened as a draft PR"

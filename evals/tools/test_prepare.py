@@ -606,7 +606,8 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     earlier_review(tmp / "home", tmp / "origin.git")
     (repo / "src" / "a.py").write_text("a\nB\n" + UNCHANGED)
     git(repo, "add", "-A")
-    runs = [json.loads(cli(TOOL, "review-prepare", "--mode", mode, "--root", str(repo), "--json", env=env).stdout)["data"] for mode in ("changes", "self")]
+    prepare = partial(cli, TOOL, "review-prepare", "--root", str(repo), "--full", "--json", env=env)
+    runs = [json.loads(prepare("--mode", mode).stdout)["data"] for mode in ("changes", "self")]
     assert runs[0]["review_dir"] != runs[1]["review_dir"], "a second run in the same second gets its own directory"
     layers = json.loads((Path(runs[0]["review_dir"]) / "layers.json").read_text())["layers"]
     assert [layer["hunks"] for layer in layers] == [[h["id"] for h in runs[0]["hunks"]]] and not runs[0]["layers_prompt"], \
@@ -1056,3 +1057,235 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     monkeypatch.setattr(task_prepare_spec, "TEMPLATES", Path("no-such-skill"))  # neither the checkout's nor the installed one
     missing = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "x", "--bug", "--questions", *QUESTIONS, env=env, cwd=repo)
     assert missing.returncode == 2 and "error failed [template]" in missing.stderr
+
+
+LIGHT, BASE = ["code-quality"], ["adversarial", "code-quality"]
+ASKED = ["Who calls it?", "What if it is empty?"]
+
+
+def light_checkout(tmp: Path, setting: str = "") -> tuple[Path, dict]:
+    """`repository` on a new branch `feat/light`, where no task resolves; `main` holds a hook file and, with `setting`,
+    a `full_review:` line in its AGENTS.md."""
+    repo, env = repository(tmp), environment(tmp)
+    (repo / "hooks" / "guard").mkdir(parents=True)
+    (repo / "hooks" / "guard" / "shell.sh").write_text("guard\n")
+    if setting:
+        (repo / "AGENTS.md").write_text((repo / "AGENTS.md").read_text() + f"\nfull_review: {setting}\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "switch", "-qc", "feat/light")
+    return repo, env
+
+
+def edit(repo: Path, files: dict[str, int]) -> None:
+    """Write each path with that many lines, none of them in the base."""
+    for path, count in files.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("".join(f"line {number}\n" for number in range(count)))
+
+
+def move(repo: Path, old: str, new: str) -> None:
+    (repo / new).parent.mkdir(parents=True, exist_ok=True)
+    git(repo, "mv", old, new)
+
+
+def prepared(repo: Path, env: dict, *flags: str, mode: str = "self") -> dict:
+    """A prepare's answer, with the run config it wrote as `config`."""
+    done = cli(TOOL, "review-prepare", "--mode", mode, "--root", str(repo), "--json", *flags, env=env, cwd=repo)
+    assert done.returncode == 0, done.stderr or done.stdout
+    data = json.loads(done.stdout)["data"]
+    return {**data, "config": json.loads((Path(data["review_dir"]) / "assemble.json").read_text())}
+
+
+def checkout_task(tmp: Path, branch: str = "feat/light") -> Path:
+    """A task under the test HOME that resolves for `repository`'s origin and `branch`."""
+    task = tmp / "home" / ".agent" / "tasks" / "LIGHT"
+    task.mkdir(parents=True)
+    (task / ".task-id").write_text(json.dumps({"repo_remote_url": str(tmp / "origin.git"), "branch": branch}))
+    (task / "SPEC.md").write_text("---\nstatus: DONE\n---\n\n# The checkout's task\n")
+    return task
+
+
+def test_light_tier_selects_one_lens_for_a_small_no_task_diff(tmp: Path) -> None:
+    """At the limits (5 files, 150 changed lines) one lens is selected, and its reason is the tier's."""
+    repo, env = light_checkout(tmp)
+    edit(repo, {f"src/new{number}.py": 30 for number in range(5)})
+    found, why = prepared(repo, env), "light: 5 files, 150 changed lines"
+    assert found["recommended"] == LIGHT and (found["config"]["light"], found["config"]["required"]) == (why, LIGHT), found["summary"]
+    assert json.loads((Path(found["review_dir"]) / "run.json").read_text())["recommended"] == {"code-quality": why}
+
+
+@pytest.mark.parametrize("files", [{f"src/new{number}.py": 1 for number in range(6)}, {"src/big.py": 151}], ids=["six-files", "151-lines"])
+def test_light_tier_stops_at_six_files_or_151_lines(tmp: Path, files: dict[str, int]) -> None:
+    repo, env = light_checkout(tmp)
+    edit(repo, files)
+    found = prepared(repo, env)
+    assert found["recommended"] == sorted(found["config"]["required"]) == BASE and "light" not in found["config"], found["summary"]
+    assert "light:" not in found["summary"] and "full:" not in found["summary"], "past the limits no tier is named"
+
+
+@pytest.mark.parametrize(("committed", "setting", "unstaged", "lenses", "said"), [
+    (1, "", {}, LIGHT, "light: 3 files, 3 changed lines"),
+    (4, "", {}, BASE, ""),
+    (1, "^hooks/", {"hooks/guard/shell.sh": 2}, BASE, "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
+], ids=["within", "six-files", "unstaged-full-review-path"])
+def test_light_tier_measures_the_branch_in_changes_mode(tmp: Path, committed: int, setting: str, unstaged: dict, lenses: list[str], said: str) -> None:
+    """A staged diff of 2 files is light only when the branch's change is: its commits and unstaged edits count too."""
+    repo, env = light_checkout(tmp, setting)
+    edit(repo, {f"src/done{number}.py": 1 for number in range(committed)})
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "earlier slices")
+    edit(repo, {"src/staged0.py": 1, "src/staged1.py": 1})
+    git(repo, "add", "-A")
+    edit(repo, unstaged)
+    found = prepared(repo, env, mode="changes")
+    assert found["paths"] == ["src/staged0.py", "src/staged1.py"] and found["recommended"] == lenses, found["summary"]
+    assert said in found["summary"] and ("light:" in found["summary"]) == (lenses == LIGHT), found["summary"]
+
+
+@pytest.mark.parametrize("case", ["never-pushed", "reverted"])
+def test_a_changes_review_whose_branch_cannot_be_measured_runs_the_full_set(tmp: Path, case: str) -> None:
+    """With no base ref to fork from, or a staged change the working tree reverts, prepare still succeeds."""
+    if case == "never-pushed":
+        repo, env = tmp / "fresh", environment(tmp)
+        git(tmp, "init", "-q", "-b", "feat/fresh", str(repo))
+        git(repo, "remote", "add", "origin", str(tmp / "origin.git"))
+        edit(repo, {"README.md": 1})
+        git(repo, "add", "-A")
+        git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "only")
+    else:
+        repo, env = light_checkout(tmp)
+    edit(repo, {"src/staged.py": 1})
+    git(repo, "add", "-A")
+    if case == "reverted":
+        (repo / "src" / "staged.py").unlink()
+    found = prepared(repo, env, mode="changes")
+    assert found["recommended"] == BASE and "full: the branch's change could not be measured" in found["summary"], found["summary"]
+
+
+@pytest.mark.parametrize("case", ["task", "task-dir", "detached", "pr"])
+def test_light_tier_never_applies_with_a_task_or_in_pr_mode(tmp: Path, case: str) -> None:
+    """A small diff that a task owns, a PR's, or one whose task cannot be resolved keeps both lenses; only the resolver
+    error is named."""
+    repo, env = light_checkout(tmp)
+    edit(repo, {"src/new.py": 1})
+    if case == "pr":
+        env = environment(tmp, {"src/a.py": "a\nnew\n"})
+        done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json", env=env, cwd=tmp)
+        found = json.loads(done.stdout)["data"]
+    elif case == "detached":
+        git(repo, "checkout", "-q", "--detach")
+        found = prepared(repo, env)
+    else:
+        task = checkout_task(tmp, "feat/light" if case == "task" else "another")
+        found = prepared(repo, env, *(["--task-dir", str(task)] if case == "task-dir" else []))
+    assert found["recommended"] == BASE and "light:" not in found["summary"], found["summary"]
+    named = found["summary"].count("Cannot resolve repo and branch") == 1 and "full: the task resolver failed" in found["summary"]
+    assert named if case == "detached" else "full:" not in found["summary"], found["summary"]
+
+
+def test_light_tier_yields_to_a_path_rule(tmp: Path) -> None:
+    repo, env = light_checkout(tmp)
+    edit(repo, {"skills/x/SKILL.md": 1})
+    assert prepared(repo, env)["recommended"] == ["adversarial", "code-quality", "prompt-quality"]
+
+
+@pytest.mark.parametrize(("setting", "change", "said"), [
+    ("^hooks/", lambda repo: edit(repo, {"hooks/guard/shell.sh": 2}), "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
+    ("^hooks/", lambda repo: move(repo, "hooks/guard/shell.sh", "scripts/shell.sh"), "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
+    ("^hooks/(", lambda repo: edit(repo, {"src/new.py": 1}), "AGENTS.md `full_review:` is invalid"),
+    ("", lambda repo: edit(repo, {"AGENTS.md": 1}), "full: AGENTS.md changed"),
+    ("", lambda repo: move(repo, "AGENTS.md", "docs/GUIDE.md"), "full: AGENTS.md changed"),
+], ids=["path", "renamed-away", "invalid-setting", "agents-md", "agents-md-renamed"])
+def test_light_tier_yields_to_full_review_paths_and_agents_md(tmp: Path, setting: str, change, said: str) -> None:
+    """A `full_review` path keeps every lens under its old name too, an invalid setting keeps them and is named, and
+    a change to the root AGENTS.md cannot take its own `full_review` line away."""
+    repo, env = light_checkout(tmp, setting)
+    change(repo)
+    found = prepared(repo, env)
+    assert found["recommended"] == BASE and found["summary"].count(said) == 1, found["summary"]
+
+
+def test_light_tier_yields_to_full(tmp: Path) -> None:
+    repo, env = light_checkout(tmp)
+    edit(repo, {"src/new.py": 1})
+    found = prepared(repo, env, "--full")
+    assert found["recommended"] == sorted(found["config"]["required"]) == BASE and "light" not in found["config"], found["summary"]
+
+
+@pytest.mark.parametrize(("files", "flags", "task", "mode", "said"), [
+    ({"src/new.py": 1}, [], False, "self", "; light: 1 file, 1 changed line (crew review --full for every lens)"),
+    ({"src/new.py": 1}, [], False, "changes", "; light: 1 file, 1 changed line (crew review changes --full for every lens)"),
+    ({"src/new.py": 1}, ["--full"], False, "self", "; full: --full"),
+    ({"skills/x/SKILL.md": 1}, [], False, "self", "; full: prompt-quality selected (paths: skills/x/SKILL.md)"),
+    ({"src/new.py": 1}, [], True, "self", ""),
+], ids=["light", "light-changes", "full-flag", "path-rule", "task"])
+def test_prepare_summary_names_the_tier(tmp: Path, files: dict[str, int], flags: list[str], task: bool, mode: str, said: str) -> None:
+    """The summary ends with the tier and what decided it; a task's review says neither. The `full_review`, AGENTS.md
+    and resolver reasons are asserted where their cases are set up."""
+    repo, env = light_checkout(tmp)
+    edit(repo, files)
+    git(repo, "add", "-A")
+    if task:
+        checkout_task(tmp)
+    summary = prepared(repo, env, *flags, mode=mode)["summary"]
+    assert summary.endswith(said) and ("light:" in summary or "full:" in summary) == bool(said), summary
+
+
+def light_review(tmp: Path, *flags: str) -> tuple[Path, dict, Path]:
+    """A prepared review of a one-line change where no task resolves: light unless `flags` say otherwise."""
+    repo, env = light_checkout(tmp)
+    edit(repo, {"src/new.py": 1})
+    return repo, env, Path(prepared(repo, env, *flags)["review_dir"])
+
+
+def dispatched(review: Path, lenses: list[str], env: dict, repo: Path) -> dict:
+    asked = json.dumps(dict.fromkeys(lenses, ASKED))
+    return json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=repo).stdout)
+
+
+def finished(review: Path, lenses: list[str], env: dict, repo: Path) -> str:
+    """The report of a review whose dispatched `lenses` all approve."""
+    assert dispatched(review, lenses, env, repo)["ok"]
+    for lens in lenses:
+        (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "it holds"}, "findings": []}))
+    done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
+    assert done["ok"] and done["data"]["status"] == "done", done
+    return done["data"]["report"]
+
+
+def test_light_dispatch_takes_one_lens_and_a_full_one_still_needs_adversarial(tmp: Path) -> None:
+    """Dispatch requires the lenses prepare recorded: the one light lens, both for a full review, and the mode's base
+    lenses for a run config written without `required`."""
+    repo, env, review = light_review(tmp)
+    before = json.loads((review / "assemble.json").read_text())
+    older = {key: value for key, value in before.items() if key not in ("required", "light")}
+    (review / "assemble.json").write_text(json.dumps(older))
+    refused = dispatched(review, LIGHT, env, repo)
+    assert not refused["ok"] and "adversarial is required in self mode" in refused["error"]["message"], refused
+    (review / "assemble.json").write_text(json.dumps(before))
+    sent = dispatched(review, LIGHT, env, repo)
+    assert sent["ok"] and list(sent["data"]["prompts"]) == ["reviewer-code-quality"], sent
+    full = Path(prepared(repo, env, "--full")["review_dir"])
+    refused = dispatched(full, LIGHT, env, repo)
+    assert not refused["ok"] and "adversarial is required in self mode" in refused["error"]["message"], refused
+
+
+def test_light_dispatch_with_more_lenses_is_not_light(tmp: Path) -> None:
+    """A lens added to a light run makes it a full review, so Adversarial is required with it."""
+    repo, env, review = light_review(tmp)
+    refused = dispatched(review, ["code-quality", "prompt-quality"], env, repo)
+    assert not refused["ok"] and "adversarial is required in self mode" in refused["error"]["message"], refused
+    report = finished(review, ["adversarial", "code-quality", "prompt-quality"], env, repo)
+    assert "lenses run: adversarial, code-quality, prompt-quality" in report and "light tier" not in report, report
+    review = Path(prepared(repo, env)["review_dir"])
+    report = finished(review, BASE, env, repo)
+    assert "light" not in json.loads((review / "assemble.json").read_text()) and "lenses run: adversarial, code-quality" in report
+    assert "light tier" not in report and "light:" not in report, report
+
+
+def test_light_review_report_names_the_tier(tmp: Path) -> None:
+    repo, env, review = light_review(tmp)
+    report = finished(review, LIGHT, env, repo)
+    assert "- light tier: one lens ran (1 file, 1 changed line); `crew review --full` runs every lens" in report, report

@@ -26,7 +26,9 @@ Produce one consolidated response, no narration.
 | `crew review` | self | branch and pending work |
 | `crew review --auto` | self auto | self diff |
 | `crew review --auto --loop` | self auto-loop | self diff |
+| `crew review --full` | self | self diff, full lens set |
 | `crew review changes` | changes | `git diff --cached` |
+| `crew review changes --full` | changes | staged diff, full lens set |
 | `crew review changes --auto` | changes auto | staged diff |
 | `crew review changes --auto --loop` | changes auto-loop | staged diff |
 | `crew review PR #X` or URL | PR | GitHub PR diff and metadata |
@@ -35,17 +37,20 @@ Produce one consolidated response, no narration.
 | `crew review idea --auto` | idea auto | idea |
 | `crew review idea --auto --loop` | idea auto-loop | idea |
 
+`--full` turns the light tier (Step 4) off for that run; it combines with `--auto` and
+`--auto --loop`, and then holds for every pass of the loop.
+
 ## Step 2: prepare
 
 `mode` is the base mode lowercased without `auto` or `auto-loop` (`PR` → `pr`). For spec review, take
 `task_dir` from `crew_task_context` (`state: none` outside a task). Then set the run up in one call:
 `crew_review_prepare(mode, root, task_dir, base, pr, repo, paths, query, contract, compat, spec,
-idea)`, passing only what applies. `root` (always) is the reviewed checkout, in PR mode, the session's own checkout of the PR's repository
+idea, full)`, passing only what applies. `root` (always) is the reviewed checkout, in PR mode, the session's own checkout of the PR's repository
 ([PR review mode](references/pr-mode.md) says when its guidance and the probe apply); `base` the parent branch of a
 stacked branch; `pr` and `repo` (`owner/repo`) a PR; `spec` the spec's path (default: the task's
 SPEC.md); `idea` the idea text (the supplied idea or the current topic); `paths` the related files;
 `contract` when a spec or PR contract supplies acceptance criteria; `compat` when the change alters
-behavior of an existing consumer. PR mode ignores `task_dir` and never falls back to a local PR ref.
+behavior of an existing consumer; `full` when the user typed `--full`. PR mode ignores `task_dir` and never falls back to a local PR ref.
 
 It writes the review directory and its inputs and returns `review_dir`, what the questions are
 written from (`paths`, `hunks` with id, file, header and changed text, `memory`, `recommended`, `spine`;
@@ -56,18 +61,23 @@ packages by hand.
 
 ## Step 3: size gate
 
-Emit the `Size gate:` line from `summary` (self, changes, PR); when `spine` is true, write the spine
+Emit the `Size gate:` line from `summary` (self, changes, PR), and with it the tier line when
+`summary` ends with one (`light: …` or `full: …`, only where no task resolves), so the user sees
+which lens set ran and why; when `spine` is true, write the spine
 line ("Spine files" in [context tiers](references/context-tiers.md))
 for dispatch.
 
 ## Step 4: select reviewers
 
 The lenses you dispatch are the keys of the dispatch `questions`. Include every lens in
-`recommended`: Code Quality and Adversarial for code modes (dispatch refuses without them),
+`recommended` (dispatch refuses a run that leaves a required one out): Code Quality and Adversarial
+for code modes, or Code Quality alone on the light tier, a small change with no task;
 Prompt Quality from path patterns, Architecture from path patterns or a structural change (more
 than one package, public types, a repository pattern), Product Flow under `--contract` or for spec and
 idea reviews. Add a lens when the change touches prompt or eval files (Prompt Quality), routing,
-installation or cross-harness behavior (Architecture), or a user-visible flow (Product Flow).
+installation or cross-harness behavior (Architecture), or a user-visible flow (Product Flow). A
+light review dispatches the one lens prepare recommended unless the change calls for another this
+way; a second lens makes it a full review, so it needs Adversarial too (dispatch refuses it otherwise) and is not reported as light.
 Explorer is never a key: dispatch it yourself, only when a lens cannot ground a claim from its
 package. For a frontend diff whose `AGENTS.md` has an
 `e2e:` line, run `crew-e2e` before Step 5 ([stage

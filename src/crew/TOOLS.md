@@ -225,6 +225,15 @@ packages or adding public types, and from the repository's own idioms: a changed
 `~/.agent/config.json` (`{"<label>": "<regex>"}`), the label its reason (`review_vocabulary.architecture_lines`). An
 invalid setting falls back to the next, with a note in prepare's summary and a doctor WARN; no idiom is a code default.
 
+The light tier (`review_vocabulary.LIGHT_FILES`, `LIGHT_LINES`) recommends `code-quality` alone for a `self` or `changes`
+review where no task resolves (`task_context` answers `none`; a resolver error runs the full set) and the branch's
+change, the fork point against the working tree even when `changes` reviews a staged slice, holds at most 5 files and
+150 changed lines. It yields to `full=true` (`crew review --full`, `crew review changes --full`), to any other recommended lens, to a changed path
+or rename's old path matching a `full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one
+that does not compile is noted and counts as a match), and to a change of that AGENTS.md. Prepare's `summary` names
+the tier (`light: …` or `full: <reason>`), `assemble.json` records `light` and `required` for dispatch and the
+report, and a change made with no task learns of the review from `crew_next_step(root, stage="change")`.
+
 #### Kibana example (opt-in)
 
 DI anchored on a container, so `fn.bind(this)` does not match:
