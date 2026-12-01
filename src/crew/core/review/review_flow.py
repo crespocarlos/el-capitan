@@ -134,7 +134,11 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, li
     mode = run_mode(review_dir)
     asked: dict[str, list[str]] = {lens: [q.strip() for q in items if q.strip()] for lens, items in sorted(questions.items())}
     wrong = [f"{lens} is not a lens" for lens in asked if lens not in Lens]
-    wrong += [f"{lens} is required in {mode} mode; pass its questions" for lens in selected(mode, [], False, False) if lens not in asked]
+    base = list(selected(mode, [], False, False))
+    required = config.required or base  # a run prepared before `required`: the mode's base lenses
+    if config.light and set(asked) - set(required):
+        required = base  # a light run asked for another lens is a full review: Adversarial comes with it
+    wrong += [f"{lens} is required in {mode} mode; pass its questions" for lens in required if lens not in asked]
     span = f"write {QUESTIONS_MIN} to {QUESTIONS_MAX}"
     wrong += [f"{lens} has {len(qs)} question(s); {span}" for lens, qs in asked.items() if not QUESTIONS_MIN <= len(qs) <= QUESTIONS_MAX]
     if mode in CODE_MODES and bool(size_gate.strip()) == bool(config.size_gate):
@@ -142,6 +146,7 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, li
     if wrong:
         raise ToolError("review", "; ".join(wrong), "questions", "call review-dispatch again with the questions fixed")
     config.selected, config.questions, config.size_gate = list(asked), asked, config.size_gate or size_gate.strip()
+    config.light = config.light if set(asked) <= set(config.required) else ""  # more lenses than the light one: not a light review
     atomic_write(review_dir / "assemble.json", json.dumps(config.to_json(), indent=2) + "\n")
 
 

@@ -58,6 +58,12 @@ tool.
 | Workers and personas | `agents/*.md` | The builder, the PR resolver, the reviewer and spec personas |
 | Runtime | `hooks/`, `src/crew/` | Guards, telemetry, and the tools the prompts call |
 
+A plain code change made where no task resolves ends by naming `crew review` (the `change` stage of
+`crew_next_step`). That review takes the light tier: one lens, `code-quality`, when the branch's change
+has at most 5 files and 150 changed lines and nothing calls for another lens. A path matching the
+`full_review:` line of the repository's `AGENTS.md`, a change to that file, or `crew review --full` keeps the change
+off the light tier: it gets the lenses the change selects.
+
 ### build
 
 Feature, bug fix, refactor or chore: the pipeline is the same, and `crew spec` picks the standard or

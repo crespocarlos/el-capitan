@@ -10,8 +10,10 @@ None. Skip the bootstrap step in any worktree; there is nothing to install or bu
 ## Tests
 
 Hermetic suites, also run in CI (`.github/workflows/validate.yml`). Verification of a change means
-those plus the **Acceptance criteria** in SPEC.md. Which suites cover what, and which need a full
-permission run: `src/crew/AGENTS.md`.
+those plus the **Acceptance criteria** in SPEC.md. Suites and full-permission runs:
+`src/crew/AGENTS.md`. Paths never given a light review:
+
+full_review: ^hooks/ ^src/crew/harness/ spec_guard\.py review_vocabulary\.py review_prepare\.py review_flow\.py
 
 ## Layout
 

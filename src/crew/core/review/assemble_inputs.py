@@ -67,6 +67,8 @@ class RunConfig:
     mode_kind: str = ""
     size_gate: str = ""
     selected: list[str] = field(default_factory=list)
+    required: list[str] = field(default_factory=list)  # the lenses dispatch refuses to go without; absent: the mode's base lenses
+    light: str = ""  # the light tier's reason while the run dispatches `required` alone
     questions: dict[str, list[str]] = field(default_factory=dict)
     repo: str = ""
     servers_root: str = ""  # PR mode: the local checkout when it is the PR's repository (`guidance_root`), else none
