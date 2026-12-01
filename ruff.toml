@@ -7,7 +7,7 @@ target-version = "py312"
 # (`check-task-spec-owner.sh`, the shell guard's task-files rule) loads these with `python3 -I`.
 per-file-target-version = { "src/crew/core/task/task_status.py" = "py39", "hooks/lib/*.py" = "py39" }
 line-length = 160
-src = ["src", "evals"]
+src = ["src", "tui/src", "evals"]
 
 [lint]
 # ANN: argument and return annotations; PLR0915 approximates the 50-line function limit by statements; PLR2004: a
@@ -24,7 +24,7 @@ max-statements = 50
 max-complexity = 15
 
 [lint.isort]
-known-first-party = ["crew"]
+known-first-party = ["crew", "crew_tui"]
 split-on-trailing-comma = false
 
 # Baseline: existing violations per file. Remove an entry when its file is clean; never add one for new code.

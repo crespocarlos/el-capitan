@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from cli_runner import run as cli
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +48,21 @@ def test_each_kind_keeps_its_must_hold_rules_here_and_stays_under_its_cap() -> N
     for kind, (_, cap) in KINDS.items():
         size = sum(len(text.encode()) for text in narrow(kind, files)[0].values())
         assert size <= cap + len("[cut at the cap]\n"), kind
+
+
+def test_this_repository_guide_fits_the_builder_cap() -> None:
+    files = collect(ROOT, [ROOT / "src/crew/core/task/task_prepare.py"])["files"]
+    assert "Dropped" not in narrow("builder", files)[1], "the builder gets every section uncut"
+
+
+def test_the_authoring_rules_keep_headroom_for_prompt_quality(monkeypatch: pytest.MonkeyPatch) -> None:
+    files = collect(ROOT, [ROOT / "src/crew/core/task/task_prepare.py"])["files"]
+    topics, cap = KINDS["reviewer-prompt-quality"]
+    monkeypatch.setitem(KINDS, "reviewer-prompt-quality", (topics, cap - 1000))
+    kept = narrow("reviewer-prompt-quality", files)[0]
+    guide = next(text for path, text in kept.items() if path.endswith("src/crew/AGENTS.md"))
+    whole = (ROOT / "src/crew/AGENTS.md").read_text().split("## Authoring agent and skill files")[1]
+    assert whole.strip() in guide, "the authoring section stays whole 1,000 bytes under its cap"
 
 
 def test_a_rule_under_a_generic_heading_is_ranked_not_dropped_and_every_drop_names_its_file() -> None:

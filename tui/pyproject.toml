@@ -1,0 +1,17 @@
+# The dashboard (`crew_tui`), a uv workspace member of the root project, so the `crew` wheel ships without it.
+# Installed into the shared venv by the root `tui` group: `uv run --group tui python -m crew_tui.crew_tui`.
+[project]
+name = "crew-tui"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["el-capitan", "textual==8.2.8"]
+
+[tool.uv.sources]
+el-capitan = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "crew_tui"
