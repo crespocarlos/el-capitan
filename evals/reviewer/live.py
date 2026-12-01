@@ -22,7 +22,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from score import HERE, PATH_ANCHOR, PERSONAS, PLAIN, Case, load_cases, render, tally
+from score import HERE, PATH_ANCHOR, PERSONAS, PLAIN, AuditFileError, Case, load_cases, render, tally
 
 from crew.core.task.task_prepare_spec import critic_prompt
 from crew.harness.adapters import with_skills
@@ -163,7 +163,8 @@ def content_items(event: dict, kind: str) -> list[dict]:
 
 def read_stream(stdout: str, roots: tuple[str, ...]) -> tuple[str, dict]:
     """The final reply from `stream-json` output, and its audit: every tool call (`calls`, with `error` when its
-    result was an error), the session's `num_turns`, and the calls whose path leaves the scratch root.
+    result was an error), the session's `num_turns`, `model` (its `system`/`init` event), `cost_usd` and
+    `duration_ms` (its result; each None when absent), and the calls whose path leaves the scratch root.
 
     A call outside the root whose result was an error read nothing (a mistyped or missing path), so it is listed
     under `outside_failed`; every other call outside the root, including one whose result never arrived, is
@@ -172,12 +173,18 @@ def read_stream(stdout: str, roots: tuple[str, ...]) -> tuple[str, dict]:
     events = stream_events(stdout)
     failed = {item.get("tool_use_id") for event in events if event.get("type") == "user"
               for item in content_items(event, "tool_result") if item.get("is_error")}
-    reply, audit = "", {"tainted": [], "outside_failed": [], "calls": [], "num_turns": None}
+    reply, audit = "", {"tainted": [], "outside_failed": [], "calls": [], "num_turns": None, "model": None,
+                        "cost_usd": None, "duration_ms": None}
     for event in events:
+        if event.get("type") == "system" and event.get("subtype") == "init":
+            model = event.get("model")
+            audit["model"] = model if isinstance(model, str) else None
         if event.get("type") == "result":
             reply = str(event.get("result") or "")
-            turns = event.get("num_turns")
+            turns, cost, duration = (event.get(key) for key in ("num_turns", "total_cost_usd", "duration_ms"))
             audit["num_turns"] = turns if isinstance(turns, int) else None
+            audit["cost_usd"] = cost if isinstance(cost, (int, float)) else None
+            audit["duration_ms"] = duration if isinstance(duration, int) else None
         for item in content_items(event, "tool_use") if event.get("type") == "assistant" else []:
             if not isinstance(item.get("input"), dict):
                 continue
@@ -208,8 +215,7 @@ def dispatch(claude: str, case: Case, timeout: int, arm: str = "") -> tuple[str,
                     {"exit": None, "scratch": Path(scratch).name, **audit})
         except OSError as error:  # FileNotFoundError, PermissionError
             return (f"{FAILED} — could not start {claude}: {error}\n",
-                    {"exit": None, "scratch": Path(scratch).name, "tainted": [], "outside_failed": [], "calls": [],
-                     "num_turns": None})
+                    {"exit": None, "scratch": Path(scratch).name, **read_stream("", roots)[1]})
         reply, audit = read_stream(done.stdout, roots)
         audit["tainted"] += [f"cited {match.group('path')}" for match in PATH_ANCHOR.finditer(reply)
                              if outside(match.group("path"), roots)]
@@ -287,7 +293,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"live: {args.claude} is not on PATH", file=sys.stderr)
         return 2
     code = run_all(args.claude, args.timeout, todo, PLAIN if args.plain else "")
-    print(render(tally(out, cases)))
+    try:
+        print(render(tally(out, cases)))
+    except AuditFileError as error:  # the replies are recorded; only the summary cannot be printed
+        print(error, file=sys.stderr)
     return code
 
 
