@@ -44,15 +44,13 @@ Text posted under the user's name: the `voice` skill.
   one is unclear or the step is hard to reverse. Otherwise act on clear, low-risk requests, assume
   only what is easily reverted, and list the assumptions.
 - **Bounded autonomy** — finish the requested verification in the same turn; don't infer adjacent
-  cleanup or redesign.
-- **Optimize the feedback loop** — use the smallest evidence that can change the next action; batch
-  independent work; stop when the acceptance check passes.
+  cleanup or redesign. Use the smallest evidence that can change the next action, batch independent
+  work, and stop when the acceptance check passes.
 - **Edit with the edit tool** — no shell rewrites of tracked files. Quote `===` in shell: zsh runs it.
 - **GitHub reads** go through `crew_pr_read`/`crew_pr_thread`.
 - **Use subagents selectively** — only for complex exploration or parallel work.
-- **Preserve conversational state** — treat short follow-ups as continuations.
-- **Be direct** — answer or act first, with no preamble, narration, recap, praise, or closing offer.
-  Reports list what changed, what was verified, and what is unresolved. Format: `agent-output.mdc`.
+- **Be direct** — answer or act first. Reports list what changed, what was verified, and what is
+  unresolved. Style and format: `agent-output.mdc`.
 - **Project guidance applies by file** — before editing, testing, reviewing, or researching files,
   call `crew_guidance` for the targets and apply every returned guidance file. The nearer file wins
   on conflict; report the conflict.

@@ -6,6 +6,12 @@ resolution-markers = [
     "python_full_version < '3.14'",
 ]
 
+[manifest]
+members = [
+    "crew-tui",
+    "el-capitan",
+]
+
 [[package]]
 name = "annotated-types"
 version = "0.8.0"
@@ -153,6 +159,21 @@ wheels = [
 ]
 
 [[package]]
+name = "crew-tui"
+version = "0.0.0"
+source = { editable = "tui" }
+dependencies = [
+    { name = "el-capitan" },
+    { name = "textual" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "el-capitan", editable = "." },
+    { name = "textual", specifier = "==8.2.8" },
+]
+
+[[package]]
 name = "cryptography"
 version = "50.0.2"
 source = { registry = "https://pypi.org/simple" }
@@ -231,15 +252,15 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "basedpyright" },
+    { name = "crew-tui" },
     { name = "pytest" },
     { name = "pytest-textual-snapshot" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
-    { name = "textual" },
 ]
 tui = [
+    { name = "crew-tui" },
     { name = "pytest-textual-snapshot" },
-    { name = "textual" },
 ]
 
 [package.metadata]
@@ -255,15 +276,15 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "basedpyright", specifier = "==1.40.2" },
+    { name = "crew-tui", editable = "tui" },
     { name = "pytest", specifier = "==8.4.2" },
     { name = "pytest-textual-snapshot", specifier = "==1.1.0" },
     { name = "pytest-timeout", specifier = "==2.4.0" },
     { name = "pytest-xdist", specifier = "==3.8.0" },
-    { name = "textual", specifier = "==8.2.8" },
 ]
 tui = [
+    { name = "crew-tui", editable = "tui" },
     { name = "pytest-textual-snapshot", specifier = "==1.1.0" },
-    { name = "textual", specifier = "==8.2.8" },
 ]
 
 [[package]]

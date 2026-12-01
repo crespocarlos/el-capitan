@@ -8,8 +8,8 @@ A terminal view of your tasks, their PRs and the agents running for them. It rea
 From the repository root:
 
 ```bash
-uv run --group tui python -m crew.tui.crew_tui           # the dashboard (needs Textual, the tui group)
-uv run python -m crew.tui.crew_tui --once                # the same views as text, without Textual
+uv run --group tui python -m crew_tui.crew_tui           # the dashboard (needs Textual, the tui group)
+uv run python -m crew_tui.crew_tui --once                # the same views as text, without Textual
 ~/.agent/bin/crew-ls.py --watch                          # the task table, no dependency at all
 ```
 
