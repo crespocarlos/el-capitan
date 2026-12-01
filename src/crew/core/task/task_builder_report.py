@@ -3,6 +3,8 @@
 From the `## Implementation Report` heading on, a reply that ends with a valid `crew-reply` block goes atomically to
 `REPORT.md`, or for a batch to `REPORT.part-<a>-<b>.md` (the final batch: both), each beside `<name>.provenance.json`.
 One whose gates differ from `gates.json` is still saved, with one WARN entry in PROGRESS.md; a run it cannot save says why.
+Each save (the hook's or the verb's) appends a `builder_report` METRIC (`agent_id`, `part`), which the resume guard and
+`crew report` read.
 The machine part is the closing `crew-reply` block (`crew.core.replies.BuildReport`); its `gates` must equal the run's.
 """
 
@@ -16,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.replies import ReplyError, parse, problem
-from crew.core.task.task_progress import append_entry
+from crew.core.task.task_progress import BUILDER_REPORT, append_entry, append_metric
 from crew.core.task.task_state import TASK_ID
 from crew.core.task.task_usage import TASK_LINE, is_task, task_of
 from crew.lib.cli import ToolError
@@ -152,7 +154,21 @@ def capture_builder(payload: dict, prompt: str, reply: str, model: str | None, h
         task_range = task_range_of(prompt)
     except ValueError as error:
         return UNSAVED + str(error)
-    return save_report(task_dir, reply, harness, task_range, str(payload.get("agent_id") or ""), model)
+    agent_id = str(payload.get("agent_id") or "")
+    return recorded(task_dir, save_report(task_dir, reply, harness, task_range, agent_id, model), agent_id, task_range)
+
+
+def recorded(task_dir: Path, line: str, agent_id: str, task_range: TaskRange | None) -> str:
+    """`line`, the outcome of `save_report`; after a save, its `builder_report` METRIC is appended, and a failed append
+    adds a warning line after the `saved` line, which stays."""
+    if not line.startswith("saved "):
+        return line
+    part = f"{task_range[0]}-{task_range[1]}" if task_range else "final"
+    try:
+        append_metric(task_dir, " ".join([BUILDER_REPORT, *([f"agent_id={agent_id}"] if agent_id else []), f"part={part}"]))
+    except (OSError, ValueError) as error:
+        return f"{line}\nwarning: {BUILDER_REPORT} not recorded: {error}"
+    return line
 
 
 @dataclass
@@ -166,7 +182,7 @@ class ReportCheck:
 
 
 def task_report(
-    task_dir: Path, action: Literal["check", "claims", "save"], reply: str = "", task_range: str = "", final: bool = False, limit: int = 5
+    task_dir: Path, action: Literal["check", "claims", "save"], reply: str = "", task_range: str = "", final: bool = False, limit: int = 5, agent_id: str = ""
 ) -> ReportCheck:
     """A builder's report: `check` a draft or REPORT.md against gates.json, its unverified `claims`, or `save` a reply.
 
@@ -176,6 +192,7 @@ def task_report(
         task_range: save: the batch's TASK_RANGE, FIRST-LAST
         final: save with task_range: the final batch, saved as REPORT.md too
         limit: claims: how many to list
+        agent_id: save: the builder's agent id, recorded in its `builder_report` METRIC as the hook records it
     """
     if not is_task(task_dir):
         raise ToolError("not_a_task", f"{task_dir} is not a task directory", "task_dir", "pass the TASK_DIR from task-context", 2)
@@ -183,7 +200,8 @@ def task_report(
         bounds = SPAN.fullmatch(task_range) if task_range else None
         if (task_range and not bounds) or (final and not bounds):
             raise ToolError("usage", "task_range is FIRST-LAST, task ids such as T1-T6, and final needs it", "task_range", exit=2)
-        line = save_report(task_dir, reply, "main-session", (bounds[1], bounds[2], final) if bounds else None)
+        span = (bounds[1], bounds[2], final) if bounds else None
+        line = recorded(task_dir, save_report(task_dir, reply, "main-session", span, agent_id), agent_id, span)
         if not line.startswith("saved "):
             raise ToolError("refused", line, "save")
         return ReportCheck(line, [], "report-check ok" in line)

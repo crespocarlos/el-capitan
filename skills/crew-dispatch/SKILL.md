@@ -45,7 +45,8 @@ lens and what it could not check).
 (Cursor's synchronous turn limit, about 30 seconds, ends a healthy run), with no `model` in their
 frontmatter, so they inherit the session's. Without native dispatch, stop and say so. A worker run that ends without its durable result
 (the saved report, or a resolver reply without its plan table) is retried once, asynchronously; a run
-that produced one is never restarted.
+that produced one is never restarted or resumed, since its context is a finished run's; a builder's
+fix round goes through crew-address-review's task route.
 
 **A message that arrives during a run** goes to the worker or persona, not to you; say so only when
 the harness reports a run in flight. In the first reply after it, start with one line:

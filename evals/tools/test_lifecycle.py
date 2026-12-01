@@ -1294,6 +1294,25 @@ def test_agent_end_counts_a_resumed_agent_once(tmp: Path) -> None:
           and "stage implement: new 9k, cache reads 0, from 1 agent(s)" in report, (ends, cost, report))
 
 
+def test_crew_report_counts_a_builder_resume_after_report_and_the_guard_denials(tmp: Path) -> None:
+    """Stops of one builder around its saved report: the in-window stop after it is one resume after a report, while a
+    stop before the window and a builder with no report are not; the guard log's `builder-resume` denials in the window
+    are counted, an older one and another rule's are not."""
+    home, task_dir = usage_world(tmp)
+    old, new = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - days * 86400)) for days in (10, 0.5))
+    end = '{{"schema_version":1,"event":"agent_end","agent":"crew-builder","agent_id":"{}","tokens":10,"input":5}}'
+    lines = [(old, end.format("a1")), (old, '{"schema_version":1,"event":"builder_report","agent_id":"a1","part":"final"}'),
+             (old, end.format("a1")), (new, end.format("a1")), (new, end.format("a2"))]
+    with (task_dir / "PROGRESS.md").open("a", encoding="utf-8") as progress:
+        progress.writelines(f"[{at}] METRIC: {line}\n" for at, line in lines)
+    (home / ".agent" / "state").mkdir(parents=True)
+    (home / ".agent" / "state" / "guard.log").write_text(
+        f"{old}\tbuilder-resume\tclaude-code\t1\n{new}\tbuilder-resume\tclaude-code\t1\n{new}\tshell-guard\tclaude-code\t2\n", encoding="utf-8")
+    report = cli(LS, "--tasks-dir", str(task_dir.parent), "--report", "--since", "2d", "--repo", "all", env={"HOME": str(home)}).stdout
+    check("one resume after a report, one denial", "builder resumes after a report: 1" in report
+          and "builder-resume guard denials (all repos): 1" in report, report)
+
+
 def test_task_context_prefers_the_open_task(tmp: Path) -> None:
     """Two tasks on one repo and branch: the open one wins over a newer DONE one, and the note says so."""
     remote, tasks = "git@example.invalid:owner/demo.git", tmp / ".agent" / "tasks"

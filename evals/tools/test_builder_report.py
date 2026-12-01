@@ -43,10 +43,10 @@ def world(tmp: Path) -> tuple[Path, Path]:
     return home, task_dir
 
 
-def stop(tmp: Path, home: Path, prompt: str, reply: str, agent: str) -> subprocess.CompletedProcess:
-    """One SubagentStop over a transcript whose last assistant message is `reply`, which the payload's
-    `last_assistant_message` carries too, as Claude Code documents."""
-    said = {"id": "m1", "role": "assistant", "model": "m-1", "content": [{"type": "text", "text": reply}]}
+def stop(tmp: Path, home: Path, prompt: str, reply: str, agent: str, usage: dict | None = None) -> subprocess.CompletedProcess:
+    """One SubagentStop over a transcript whose last assistant message is `reply` (with `usage`, when given), which the
+    payload's `last_assistant_message` carries too, as Claude Code documents."""
+    said = {"id": "m1", "role": "assistant", "model": "m-1", "content": [{"type": "text", "text": reply}], **({"usage": usage} if usage else {})}
     turns = [{"type": "user", "message": {"role": "user", "content": prompt}}, {"type": "assistant", "message": said}]
     transcript = tmp / "agent.jsonl"
     transcript.write_text("".join(json.dumps(turn) + "\n" for turn in turns), encoding="utf-8")
@@ -101,19 +101,39 @@ def test_the_hook_saves_a_builder_report(tmp: Path, case: str, agent: str, promp
         assert record["report_check"] == ("fail" if warned else "ok"), record
 
 
+@pytest.mark.parametrize("prompt, reply, part", [
+    (HEAD + "Implement T1.", REPORT, "final"),
+    ("TASK_RANGE: T4.1-T4.6\n" + HEAD + "\nImplement T4.1-T4.6.", REPORT, "T4.1-T4.6"),
+    (HEAD + "Implement T1.", "report: done\n", None),
+], ids=["final report", "part report", "no report"])
+def test_a_saved_report_appends_builder_report_after_agent_end(tmp: Path, prompt: str, reply: str, part: str | None) -> None:
+    home, task_dir = world(tmp)
+    stop(tmp, home, prompt.format(task=task_dir), reply, "crew-builder", {"input_tokens": 10, "output_tokens": 5})
+    progress = (task_dir / "PROGRESS.md").read_text(encoding="utf-8")
+    events = [json.loads(line.split("METRIC: ", 1)[1]) for line in progress.splitlines() if "METRIC: " in line]
+    names = [event["event"] for event in events]
+    if part is None:
+        assert "agent_end" in names and "builder_report" not in names, names
+        return
+    assert names[-2:] == ["agent_end", "builder_report"], names
+    assert (events[-1]["agent_id"], events[-1]["part"]) == ("a1", part), events[-1]
+
+
 def test_the_report_verb_saves_a_reply_and_checks_it(tmp: Path) -> None:
     """Without the hook the orchestrator passes the reply to `task-report save`; a reply without the heading is refused
-    and saves nothing; `check` holds a draft to the gates file."""
+    and saves nothing; a save with the builder's `agent_id` records its `builder_report` as the hook does; `check`
+    holds a draft to the gates file."""
     home, task_dir = world(tmp)
     env = {"HOME": str(home)}
     missing = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", "report: done", env=env)
     assert missing.returncode == 1 and not (task_dir / "REPORT.md").exists(), missing
-    args = ("task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", REPORT, "--task-range", "T7-T9", "--final")
+    args = ("task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", REPORT, "--task-range", "T7-T9", "--final", "--agent-id", "a9")
     done = cli(TOOL, *args, env=env)
     record = json.loads((task_dir / "REPORT.part-T7-T9.provenance.json").read_text(encoding="utf-8"))
     assert done.returncode == 0 and (task_dir / "REPORT.part-T7-T9.md").read_text(encoding="utf-8") == REPORT, done
     assert (task_dir / "REPORT.md").read_text(encoding="utf-8") == REPORT, "the final batch also saves REPORT.md"
     assert record["harness"] == "main-session" and record["report_check"] == "ok", record
+    assert '"event":"builder_report","agent_id":"a9","part":"T7-T9"' in (task_dir / "PROGRESS.md").read_text(encoding="utf-8"), done
     wrong = {"verb": "task-report", "arguments": {"task_dir": str(task_dir), "action": "check", "reply": REPORT.replace('"exit": 0}]', '"exit": 1}]')}}
     request = json.dumps({**wrong, "signature": signature(function("task-report"))})
     child = subprocess.run([sys.executable, "-m", "crew.tools.crew_tool", CALL], input=request, capture_output=True, text=True, env={**os.environ, **env})
@@ -122,3 +142,13 @@ def test_the_report_verb_saves_a_reply_and_checks_it(tmp: Path) -> None:
     checked = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "check", "--reply", REPORT, "--json", env=env)
     completed = json.loads(checked.stdout)["data"]["completed"]
     assert completed == ["T6.13", "T6.13b"], f"`completed` is the ids SPEC.md ticks, never the report's word: {checked}"
+
+
+def test_a_saved_report_whose_builder_report_cannot_be_recorded_still_says_saved(tmp: Path) -> None:
+    """PROGRESS.md is a directory, so the save succeeds and the METRIC append fails: the `saved` line stays, with a
+    warning line after it."""
+    home, task_dir = world(tmp)
+    (task_dir / "PROGRESS.md").mkdir()
+    done = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", REPORT, "--agent-id", "a9", env={"HOME": str(home)})
+    assert done.returncode == 0 and (task_dir / "REPORT.md").read_text(encoding="utf-8") == REPORT, done
+    assert "saved " in done.stdout and "warning: builder_report not recorded" in done.stdout, done

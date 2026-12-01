@@ -2,7 +2,8 @@
 
 A shell case is `(command, cwd, by)`: `cwd` names a fixture tree from `test_hook_cases.fixture()`, and
 `by` is the guard that must deny (deny table) or `None` (allow table). A file case is `(fields, cwd, by)` sent to the
-`Write|Edit` hooks, a read case `(fields, agent, cwd, by[, review[, shape]])` to the `Read|Grep|Glob` hook. In any case `{name}` is
+`Write|Edit` hooks, a read case `(fields, agent, cwd, by[, review[, shape]])` to the `Read|Grep|Glob` hook, a message
+case `(to, home, by, warns)` to the `SendMessage` hook. In any case `{name}` is
 filled with the path of every fixture tree (`{clean}`, `{source}`, `{staged}`, ...) and of `{home}`, `{tmp}`,
 `{tasks}`, `{review}` and `{spec-review}`. `PAYLOADS` are raw envelopes for the cases a command cannot express.
 """
@@ -412,6 +413,7 @@ MESSAGES = {
     "owner-only": (("Owner only", "own terminal"), ()),
     "crew-scripts": (("use the crew_* tool",), ("manual",)),
     "pr-review-reads": (("/head/", "needs more info"), ()),
+    "builder-resume": (("crew implement", "tasks="), ()),
 }
 
 # The SPEC.md on disk in the fixture's `DDD-status` task.
@@ -513,6 +515,30 @@ READS = [
     ({"tool_name": "Grep", "pattern": "x", "path": "{source}"}, "reviewer-adversarial", "source", None),
     ({"tool_name": "Read", "file_path": "{staged}/base.txt"}, "reviewer-adversarial", "staged", None),
     ({"tool_name": "Read", "file_path": "{addable}/base.txt"}, "reviewer-adversarial", "addable", None),
+]
+
+# `(to, home, by, warns)` sent to the `SendMessage` hook from the main session, with HOME the fixture's `home`,
+# `broken-home` or `no-tasks-home`. The fixture's `FFF-built` task records a final and a part `builder_report`, a
+# builder's `agent_end` with no report and a reviewer's; `broken-home`'s only PROGRESS.md is a directory and
+# `no-tasks-home` holds only `.agent/hooks`, so the guard cannot read its state and allows with `warns` stderr lines.
+AGENT_MESSAGES = [
+    ("a-final", "home", "builder-resume", 0),
+    ("a-part", "home", "builder-resume", 0),
+    ("a-unreported", "home", None, 0),
+    ("a-reviewer", "home", None, 0),
+    ("a-unknown", "home", None, 0),
+    ("a-final", "broken-home", None, 1),
+    ("a-final", "no-tasks-home", None, 1),
+]
+# The `FFF-built` PROGRESS.md the message cases judge against, as `append_metric` payloads, so the guard reads what
+# the writer writes.
+BUILT_METRICS = [
+    "agent_end agent=crew-builder agent_id=a-final tokens=10",
+    "builder_report agent_id=a-final part=final",
+    "agent_end agent=crew-builder agent_id=a-part tokens=10",
+    "builder_report agent_id=a-part part=T1-T3",
+    "agent_end agent=crew-builder agent_id=a-unreported tokens=10",
+    "agent_end agent=reviewer-adversarial agent_id=a-reviewer tokens=10",
 ]
 
 # Raw envelopes `(label, claude payload, cursor payload)` with no usable command.

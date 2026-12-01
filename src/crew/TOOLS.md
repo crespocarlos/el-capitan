@@ -146,6 +146,12 @@ point to.
   `input`, `output`, `cache_read`, `cache_write` are summed over the calls; a Cursor entry has `tokens=unknown` and
   counts toward no total. Only an agent's latest entry counts, so a resumed agent is not added twice; an entry
   belongs to the stage of the `stage_start` before it, else `other`.
+- **`builder_report`** is written by the same hook after it saves a `crew-builder` report (`task_builder_report.py`),
+  so it follows that run's `agent_end`: `agent_id` and `part` (the batch's task range, or `final`); `task-report save`
+  with `agent_id` writes the same line. The
+  `builder-resume` hook (`pre_agent_message`, fail-open) denies a `SendMessage` to an id that has one in any task.
+  `crew report` prints `builder resumes after a report` (every `agent_end` of an id with an earlier `builder_report`)
+  and `builder-resume guard denials`, counted from `~/.agent/state/guard.log` across repos.
 
 ### One token measure
 

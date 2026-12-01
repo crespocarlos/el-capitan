@@ -24,6 +24,7 @@ from crew.lib.markdown import blank_fences
 STAGES = {"implement": "workers", "review": "personas"}
 KEYS = ("stage_start", "stage_end")
 AGENT_END = "agent_end"
+BUILDER_REPORT = "builder_report"  # a builder run's report was saved: `agent_id` and `part` (its task range, or `final`)
 AGENT_COUNTS = ("tokens", "input", "output", "cache_read", "cache_write")
 CURSOR_STOP = "cursor_stop"  # one Cursor `stop` payload's raw counts, with its conversation and generation ids
 STOP_COUNTS = ("input", "output", "cache_read", "cache_write")
@@ -174,6 +175,20 @@ def agent_ends(entries: list[Entry], unknown: bool = False) -> list[tuple[Entry,
             latest.pop(key, None)
             latest[key] = (entry, {**given, "stage": stage})
     return list(latest.values())
+
+
+def resumes_after_report(entries: list[Entry], start: datetime | None = None) -> int:
+    """Builder resumes after a report: every `agent_end` (each stop, unlike `agent_ends`) whose `agent_id` has a
+    `builder_report` earlier in `entries`; only a builder's run writes one. `start` keeps the stops at or after it."""
+    reported, count = set(), 0
+    for entry in entries:
+        event, given = metric(entry)
+        agent_id = given.get("agent_id", "")
+        if event == BUILDER_REPORT and agent_id:
+            reported.add(agent_id)
+        elif event == AGENT_END and agent_id in reported and (start is None or (entry.at is not None and entry.at >= start)):
+            count += 1
+    return count
 
 
 def issue_url(spec_text: str, repo: str, named: str = "") -> str:

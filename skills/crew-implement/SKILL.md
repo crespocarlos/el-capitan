@@ -74,7 +74,7 @@ steps in its `completed`; on a refusal mark none and name them. The worker's
 final reply is the report itself, from `## Implementation Report` on, and the subagent-stop hook saves
 it as `REPORT.md` (a batch: its part report). Only when `crew_task_context(root, artifacts="report")` has no
 report after the worker stops is the save yours: `crew_task_report(task_dir=TASK_DIR, action="save",
-reply=<the reply, unchanged>)`, a batch adding `task_range="<first>-<last>"` and the final one
+reply=<the reply, unchanged>, agent_id=<the worker's agent id>)`, a batch adding `task_range="<first>-<last>"` and the final one
 `final=true`. A report whose gates differ from the run's is still saved, with a WARN line in
 PROGRESS.md: read it before trusting the gate results. With neither a saved report nor a reply with
 that heading, tell the user: "The worker finished but didn't produce a report. Re-run `crew
