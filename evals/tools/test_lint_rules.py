@@ -239,10 +239,16 @@ FIXTURES = (
     ("a glossary missing a term",
      {"src/crew/AGENTS.md": "## Glossary\n\n| Term | Meaning |\n| --- | --- |\n"
       + "".join(f"| {term} | x |\n" for term in ("persona", "worker", "gate"))}, {"glossary-terms": 1}),
-    ("Elastic ids outside the opt-in heading and the Kibana-scoped skills; 5601 only as a port",
+    ("Elastic ids outside the opt-in heading and any add-on; 5601 only as a port",
      {SKILL.format("a"): "Check the ES|QL query. PR #5601 at foo.ts:5601; serve on localhost:5601.\n\n## Docs (opt-in: Elastic)\n\n"
       "Check the ES|QL query.\n\n## Next\n\nUse @kbn/i18n.\n",
-      SKILL.format("crew-e2e"): "Deploy Kibana on 5601.\n"}, {"vendor-tools-scoped": 3}),
+      "addons/owner/" + SKILL.format("crew-e2e"): "Deploy Kibana on 5601.\n", "addons/other/" + SKILL.format("b"): "Deploy Kibana.\n"},
+     {"vendor-tools-scoped": 3}),
+    ("a core agent preloading an add-on's skill, which an add-on agent may; an add-on replacing core's personal.mdc",
+     {**dict([agent("lens-a", READONLY + "skills:\n  - extra\n")]), "addons/x/" + SKILL.format("extra"): "---\nname: extra\ndescription: \"X.\"\n---\n",
+      "addons/x/" + agent("lens-b", READONLY + "skills:\n  - extra\n")[0]: agent("lens-b", READONLY + "skills:\n  - extra\n")[1],
+      "addons/x/rules/personal.mdc": "---\ndescription: \"Mine\"\nalwaysApply: true\n---\n"},
+     {"agent-preload-not-core": 1, "addon-protected-rule": 1}),
     ("a placeholder used before it is defined",
      {SKILL.format("a"): "Inputs: `$QUX` is the task, `${QUUX}` the review.\n\nRun `x $FOO $QUX $QUUX`.\n\n`BAR` is the input: `x $BAR`.\n\n"
       "```bash\nBAZ=1\nx \"$BAZ\" \"$HOME\"\nTASK_DIR=$(x)\nx \"$TASK_DIR\"\n```\n"},
@@ -262,6 +268,10 @@ FIXTURES = (
      {SKILL.format("a"): "---\nname: a\ndescription: \"Commit it. Trigger: 'crew a'.\"\n---\n",
       SKILL.format("b"): "---\nname: b\ndescription: \"Only when the message starts with 'crew b': commit it.\"\n---\n",
       SKILL.format("c"): "---\nname: c\ndescription: \"Use when asked: read it. Alias: 'crew c'.\"\n---\n"}, {"skill-trigger-first": 1}),
+    ("a skill_paths pattern that does not compile, in core and in an add-on, and one that does",
+     {SKILL.format("a"): "---\nname: a\ndescription: \"A.\"\nskill_paths: '\\.tsx?$'\n---\n",
+      SKILL.format("b"): "---\nname: b\ndescription: \"B.\"\nskill_paths: '(\\.tsx'\n---\n",
+      "addons/x/" + SKILL.format("c"): "---\nname: c\ndescription: \"C.\"\nskill_paths: '[a-'\n---\n"}, {"skill-paths-regex": 2}),
     # A loop that reads a subprocess pipe leaves on its read variable's end of file, or spins once the pipe closes.
     ("a pipe read loop with no exit, and a readline loop",
      {"evals/tools/test_loop.py": "import os\nwhile True:\n    chunk = os.read(child.stdout.fileno(), 9)\n    drawn += chunk\n"
@@ -280,7 +290,7 @@ FIXTURE_RULES = {"mcp-tool-unknown", "tool-id-unknown", "missing-readonly", "une
                  "no-incident-narration", "duplicate-passages", "single-contract-owner", "glossary-terms",
                  "vendor-tools-scoped", "undefined-placeholder", "one-closing-confirmation", "skill-trigger-first", "project-rule-import",
                  "agent-skill-not-preloaded", "worker-tools-line", "agent-no-crew-tool", "orphan-tool", "orphan-skill",
-                 "shell-read-has-tool", "capabilities-current"}
+                 "shell-read-has-tool", "capabilities-current", "agent-preload-not-core", "addon-protected-rule", "skill-paths-regex"}
 PRINTED = "> Next: <the `next` of `crew_next_step(root)`>"
 NEXT = f"Prose.\n\n{PRINTED}\n"
 # (case, files, the handoff rule that must fire, or None for none at all)
@@ -355,6 +365,28 @@ def test_fixture(case: str, files: dict[str, str], expected: dict[str, int], tmp
     counts = collections.Counter(rule for _, _, rule, _ in LINT.lint(root, False))
     assert {rule: counts[rule] for rule in FIXTURE_RULES} == {rule: expected.get(rule, 0) for rule in FIXTURE_RULES}, dict(counts)
 
+
+def test_an_addon_skill_is_routed_by_its_description_trigger(tmp: Path) -> None:
+    """An add-on skill with no routing row and no loader is no orphan, and the `crew` command its description triggers
+    is routed wherever a prompt names it; a core skill with neither, naming an unknown command, is flagged for both."""
+    addon = "addons/x/" + SKILL.format("demo")
+    root = write(tmp, {"src/crew/tools.json": json.dumps(CATALOG), VERB_FILE: verbs(), SKILL.format("crew"): "| Trigger | Crew member |\n|---|---|\n",
+                       addon: "---\nname: demo\ndescription: \"Only when the message starts with 'crew demo': run it.\"\n---\n\nRun `crew demo`.\n",
+                       SKILL.format("a"): "Run `crew demo`, then `crew gone`.\n"})
+    (root / "rules").mkdir(exist_ok=True)
+    found = sorted((path, rule) for path, _, rule, _ in LINT.lint(root, False) if rule in ("orphan-skill", "unrouted-command") and path != SKILL.format("crew"))
+    assert found == [(SKILL.format("a"), "orphan-skill"), (SKILL.format("a"), "unrouted-command")], found
+
+
+def test_an_untracked_addon_in_a_git_checkout_is_out_of_scope_until_tracked(tmp: Path) -> None:
+    """A local add-on git does not track changes no finding (and so no tracked output); once added, lint covers it."""
+    root = write(tmp, {"src/crew/tools.json": json.dumps(CATALOG), "addons/local/" + SKILL.format("mine"): "This used to crash.\n"})
+    (root / "rules").mkdir(exist_ok=True)
+    git_repo(root, "init", "-q")
+    git_repo(root, "add", "src")
+    assert not [item for item in LINT.lint(root, False) if item[0].startswith("addons/")]
+    git_repo(root, "add", "addons")  # the next lint() call reads the tracked add-ons afresh
+    assert [item[2] for item in LINT.lint(root, False) if item[0].startswith("addons/local/")].count("no-incident-narration") == 1
 
 
 def test_the_written_capability_map_is_current(tmp: Path) -> None:

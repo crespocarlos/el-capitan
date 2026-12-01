@@ -79,9 +79,7 @@ installation or cross-harness behavior (Architecture), or a user-visible flow (P
 light review dispatches the one lens prepare recommended unless the change calls for another this
 way; a second lens makes it a full review, so it needs Adversarial too (dispatch refuses it otherwise) and is not reported as light.
 Explorer is never a key: dispatch it yourself, only when a lens cannot ground a claim from its
-package. For a frontend diff whose `AGENTS.md` has an
-`e2e:` line, run `crew-e2e` before Step 5 ([stage
-rules](references/stage-rules.md)).
+package. Before Step 5, a frontend diff runs e2e when [stage rules](references/stage-rules.md) say so.
 
 ## Step 5: build context
 

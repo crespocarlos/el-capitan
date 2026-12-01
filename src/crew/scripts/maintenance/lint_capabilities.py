@@ -2,7 +2,9 @@
 
 An agent reaches its preloaded skills and the `crew_*` tools its text or a preload names; a skill is loaded by a
 preload, a routing row or a prompt naming it in backticks. Rules: a stale map, an agent with no crew tool, an orphan
-verb or skill, and a `gh` read a crew verb answers (`crew-lint: allow-shell-read` on the line or the one above).
+verb or skill, and a `gh` read a crew verb answers (`crew-lint: allow-shell-read` on the line or the one above). The
+map is core's, what a default install loads; an add-on skill is loaded by its description, so it is never an orphan,
+and an add-on's text that names a core skill or tool counts like any prompt's.
 """
 
 from __future__ import annotations
@@ -11,12 +13,12 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from crew.core.review.assemble_build import PACKAGE_SKILLS
-from crew.core.task.task_guidance import PATH_SKILLS
+from crew.core.review.assemble_build import PACKAGE_SKILLS_LEFT_OUT, package_skills
+from crew.core.task.task_guidance import declared_path_skills
 from crew.lib.files import atomic_write
 from crew.lib.markdown import Section, frontmatter, frontmatter_text, render_joined
 from crew.scripts.maintenance.lint_docs import MEMBER, router_rows
-from crew.scripts.maintenance.lint_files import AGENTS, SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import AGENTS, SKILLS, core_name, glob, line_no, rel
 from crew.scripts.maintenance.lint_references import SKILL_NAMED, TOOLS_KEY
 from crew.scripts.maintenance.lint_writing import PROMPTS, TOOL_NAME, VERB_ENTRY
 
@@ -51,7 +53,7 @@ def named_tools(text: str, known: set[str]) -> set[str]:
 
 def prompt_texts(root: Path) -> dict[str, str]:
     """Every prompt file's text by its repository path: rules, agents, skills, `.claude/CLAUDE.md` and tool templates."""
-    paths = {path for pattern in (*PROMPTS, TEMPLATE_PROMPTS) for path in root.glob(pattern) if path.is_file()}
+    paths = {path for pattern in (*PROMPTS, TEMPLATE_PROMPTS) for path in glob(root, pattern)}
     return {rel(root, path): path.read_text(encoding="utf-8", errors="replace") for path in sorted(paths)}
 
 
@@ -79,8 +81,9 @@ def capabilities(root: Path) -> Capabilities:
         for name in MEMBER.findall(handler)[:1]:
             if name in loaders:
                 loaders[name].add(f"route: {verb}")
-    for name, pattern in PATH_SKILLS.items():
-        readers = ["builder prompt", *(f"{lens} package" for lens, names in PACKAGE_SKILLS.items() if name in names)]
+    table = declared_path_skills(root)
+    for name, (pattern, _) in table.items():
+        readers = ["builder prompt", *(f"{lens} package" for lens in PACKAGE_SKILLS_LEFT_OUT if name in package_skills(lens, table))]
         escaped = pattern.pattern.replace("|", "\\|")  # a table cell
         loaders.setdefault(name, set()).add(f"by path `{escaped}`: {', '.join(readers)}")
     for path, text in texts.items():
@@ -140,7 +143,7 @@ def lint_capabilities(root: Path) -> Findings:
         if not loaders:
             findings.append((f"{SKILLS}/{name}/SKILL.md", 1, "orphan-skill", "no agent preloads it, no route triggers it, no prompt names it"))
     for path, text in texts.items():
-        if not path.startswith((f"{SKILLS}/", f"{AGENTS}/")):
+        if not core_name(path).startswith((f"{SKILLS}/", f"{AGENTS}/")):
             continue
         lines = text.splitlines()
         for match in SHELL_READ.finditer(text):

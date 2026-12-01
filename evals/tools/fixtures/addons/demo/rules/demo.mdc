@@ -1,0 +1,8 @@
+---
+description: "A fixture add-on rule, always loaded."
+alwaysApply: true
+---
+
+# Demo add-on rule
+
+The add-on tests render this rule only when the demo add-on is enabled.

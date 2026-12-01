@@ -103,12 +103,13 @@ after.
 
 ## Optional add-ons
 
-The core works in any git repository. These parts are narrower:
+The core works in any git repository. These parts are narrower. A default install loads no add-on
+directory; `install.sh --addon <name>` enables one ([Add-ons](docs/install.md#add-ons)):
 
 | Add-on | What it adds | Where it applies |
 |---|---|---|
-| `crew evals`, `crew e2e` | Evaluation-score analysis and browser tests of a deployed PR | Kibana repositories only |
-| `rules/personal.mdc`, the `voice` skill, `crew idp` | The maintainer's preferences, writing voice and review-cycle drafts | Replace `personal.mdc` with your own; ignore the rest |
+| `addons/owner` (`--addon owner`) | The maintainer's role, writing voice (replacing the neutral `voice` skill), Kibana conventions, `crew evals`, `crew e2e` and `crew idp` | The maintainer's machines; evals and e2e need a Kibana repository |
+| Your own `addons/<name>` | Your preferences, voice or skills, kept out of the core files a `git pull` updates | Any install |
 | [Sourcerer](docs/architecture.md#optional-sourcerer) | Ranked code search for the explorer personas | Repositories you index |
 | [Dashboard](docs/dashboard.md) | A terminal view of tasks, PRs and running agents | Any install; needs Textual |
 
@@ -148,8 +149,6 @@ tables.
 | `crew log` | Log an agentic engineering session to the journal. |
 | `crew memory` add text\|seed\|consolidate | Add a durable lesson to memory, draft candidates from the journal, or consolidate the inbox. |
 | `crew create issue` description | Structure a rough idea into a well-formed GitHub issue and file it. |
-| `crew evals` | Inspect, compare and explain evaluation experiments and scores (Kibana repositories only). |
-| `crew e2e` [PR\|status\|setup] | Start and read a nightshift e2e run for a PR on demand: real browser/API tests of a deployed Kibana PR. |
 | `crew handoff` [resume] | Save or resume working state across a context reset or a new session. |
 | `crew ls` [all] [repo R] [status S] | Task table for the current repo, or the `ls.repo` scope of `~/.agent/config.json` (`repo` all for every one, here for the current one), newest activity first; DONE tasks with `all`. |
 | `crew report` [since 30d] [repo R] | Tasks opened and closed, review verdicts, findings by label and fixed rate, stage costs and durations, tool failures, and the review in numbers per repository. |
@@ -163,11 +162,10 @@ Outside the pipeline:
 <!-- generated:standalone (crew-lint.py --write-readme) -->
 | Command | What it does |
 |---|---|
-| `crew idp` | Quarterly: draft concise, evidence-based Impact Connection / IDP responses from time-bounded GitHub and Slack activity. |
 <!-- /generated:standalone -->
 
 <!-- generated:counts (crew-lint.py --write-readme) -->
-2 crew agents (orchestrators and workers), 11 personas, 26 skills, 21 `crew` commands and 13 installed commands.
+2 crew agents (orchestrators and workers), 11 personas, 23 skills, 18 `crew` commands and 13 installed commands.
 <!-- /generated:counts -->
 
 ## Documentation

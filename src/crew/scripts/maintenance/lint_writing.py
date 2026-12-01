@@ -15,7 +15,7 @@ import tokenize
 from pathlib import Path
 
 from crew.lib.git import run_git
-from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, line_no, rel
+from crew.scripts.maintenance.lint_files import ADDONS, AGENTS, HOOKS, SKILLS, core_name, glob, line_no, rel
 
 Finding = tuple[str, int, str, str]
 # Forms removed from the command surface, each with its replacement (None: removed outright).
@@ -44,7 +44,9 @@ REMOVED_FORMS = (
     (re.compile(r"\bhooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`evals/tools/test_hook_cases.py`"),
 )
 # Every prompt calls the crew tools: no script command, no undefined tool, no harness path, no read of crew state.
-PROMPTS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md", ".claude/CLAUDE.md")
+CORE_PROMPTS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md")
+PROMPT_SOURCES = (*CORE_PROMPTS, *(f"{ADDONS}/*/{pattern}" for pattern in CORE_PROMPTS))  # core's, then every add-on's
+PROMPTS = (*PROMPT_SOURCES, ".claude/CLAUDE.md")
 SCRIPT_COMMAND = re.compile(r"~/\.agent/bin/|\bcrew-[\w-]+\.(?:py|sh)\b")
 TOOL_NAME = re.compile(r"\bcrew_[a-z_]+\b")
 VERB_ENTRY = re.compile(r'^\s+"([a-z-]+)": \("crew\.', re.M)  # a `VERBS` row of src/crew/tools/crew_tool.py
@@ -67,9 +69,7 @@ NARRATION = re.compile(
     r"|\bfor days\b|\bonce shipped\b"
 )
 SCANNED = (
-    "rules/*.mdc",
-    f"{AGENTS}/**/*.md",
-    f"{SKILLS}/**/*.md",
+    *PROMPT_SOURCES,
     f"{HOOKS}/**/*.sh",
     ".claude/*.md",
     "src/crew/**/*.py",
@@ -106,7 +106,7 @@ HARNESS_CODE = ("src/crew/**/*.py", f"{HOOKS}/**/*.sh", f"{HOOKS}/lib/*.py", "in
 
 def scanned_files(root: Path) -> list[Path]:
     """Prompts, hooks, docs, tool sources and eval task text; tests are left out: they assert the forms fail."""
-    found = {path for pattern in SCANNED for path in root.glob(pattern) if path.is_file()}
+    found = {path for pattern in SCANNED for path in glob(root, pattern)}
     return sorted(path for path in found if "fixtures" not in path.parts)
 
 
@@ -256,9 +256,9 @@ def lint_tools_not_scripts(root: Path) -> Findings:
     entries = json.loads(catalog.read_text(encoding="utf-8"))["tools"] if catalog.is_file() else []
     shell = [(f"{SKILLS}/{entry['agent_shell']}/", entry["name"]) for entry in entries if entry.get("agent_shell")]  # the guard's open launchers
     found: Findings = []
-    for path in sorted({path for pattern in PROMPTS for path in root.glob(pattern)}):
+    for path in sorted({path for pattern in PROMPTS for path in glob(root, pattern)}):
         name, text = rel(root, path), path.read_text(encoding="utf-8")
-        vendor = [command for prefix, command in shell if name.startswith(prefix)]
+        vendor = [command for prefix, command in shell if core_name(name).startswith(prefix)]
         checked = CLAUDE_IMPORT.sub("", text) if name == ".claude/CLAUDE.md" else text
         hits = [
             *(

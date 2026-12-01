@@ -5,6 +5,7 @@ so it reuses that adapter's normalize and encode. Its own file is the deny token
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 from crew.harness import adapters, cursor
@@ -24,6 +25,6 @@ def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, n
     return cursor.registered_servers(home, environ, repo, names)
 
 
-def render(checkout: Path, home: Path) -> dict[str, tuple[str, str]]:
+def render(checkout: Path, home: Path, addons: Sequence[Path] = ()) -> dict[str, tuple[str, str]]:
     """`deny`: tokens added to the CLI's config when it has one; the rest is the cursor adapter's plugin."""
     return {".cursor/cli-config.json": ("deny", json.dumps(adapters.manifest(ID)["deny_tokens"]))}
