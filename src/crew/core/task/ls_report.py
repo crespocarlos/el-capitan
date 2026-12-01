@@ -198,6 +198,24 @@ def findings(decided: dict[tuple[str, str], Decision]) -> dict[str, Counter]:
     return labels
 
 
+def quality_metrics(rows: list[TaskState], entries: dict, decided: dict, start: datetime) -> dict[str, float | int | None]:
+    """Finished-task quality measures used by controlled baseline comparisons."""
+    done = [row for row in rows if in_window(closed_at(entries[row.task]), start)]
+    usages = [task_usage_totals(entries[row.task]) for row in done]
+    known = [usage["new"] for usage in usages if usage["new"] is not None]
+    reads = [usage["cache_read"] for usage in usages if usage["cache_read"] is not None]
+    failed = sum(row.verdict.lower() == "block" for row in done)
+    done_ids = {row.uuid for row in done}
+    return {
+        "finished_tasks": len(done),
+        "new_tokens": sum(known) if known else None,
+        "cache_read": sum(reads) if reads else None,
+        "median_new_tokens": statistics.median(known) if known else None,
+        "failed_task_rate": failed / len(done) if done else None,
+        "findings_per_task": sum(uuid in done_ids for uuid, _ in decided) / len(done) if done else None,
+    }
+
+
 def numbers(rows: list[TaskState], entries: dict, decided: dict, start: datetime, now: datetime) -> dict[str, dict[str, dict]]:
     """Review in numbers per repository, never pooled: `{repo: {field: {value (None below MIN_N), definition, n, window, source}}}`."""
     window = f"{start:%Y-%m-%d} to {now:%Y-%m-%d}"
@@ -294,6 +312,7 @@ def gather(rows: list[TaskState], days: int, memory: Path | None = None, now: da
     stages = stage_totals([(stage_runs(entries[r.task], start), usages[r.task]) for r in rows])
     decided = decisions(rows, start)
     labels = findings(decided)
+    quality = quality_metrics(rows, entries, decided, start)
     reviews = [run for r in rows for run in review_runs(entries[r.task], start)]
     try:
         policy = load_config(places.agent)["gc"]
@@ -327,6 +346,7 @@ def gather(rows: list[TaskState], days: int, memory: Path | None = None, now: da
             "after_report": sum(resumes_after_report(entries[r.task], start) for r in rows),
             "denied": guard_denials(places.agent, RESUME_GUARD, start),
         },
+        "quality": quality,
         "numbers": numbers(rows, entries, decided, start, now),
     }
 
@@ -353,6 +373,15 @@ def render(report: dict, scope: str) -> list[str]:
     total = sum(sum(c.values()) for c in report["findings"].values())
     fixed = sum(c.get("fixed", 0) for c in report["findings"].values())
     lines.append(f"findings decided: {total}, {rate(fixed, total)}")
+    quality = report.get("quality", {})
+    if quality:
+        median, failed, findings = quality.get("median_new_tokens"), quality.get("failed_task_rate"), quality.get("findings_per_task")
+        lines.append(
+            "quality: "
+            f"median new tokens/task {'—' if median is None else f'{median:g}'}, "
+            f"failed-task rate {'—' if failed is None else f'{failed:.0%}'}, "
+            f"decided findings/task {'—' if findings is None else f'{findings:.1f}'}"
+        )
     for label, counts in report["findings"].items():
         lines.append(f"  {label:<16} {sum(counts.values()):>4}  {rate(counts.get('fixed', 0), sum(counts.values()))}")
     lines.append(f"tokens (last {report['days']} days, all tasks): {usage_text(report['tokens'])}")

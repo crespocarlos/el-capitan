@@ -1126,9 +1126,14 @@ def test_a_move_runs_in_a_worker_while_input_still_works(home: Path) -> None:
 
 @pytest.mark.parametrize("size", [(80, 24), (160, 48)])
 @pytest.mark.parametrize("tab", ["1", "2", "3"])
-def test_snapshot_per_tab(home: Path, runs_ledger: Path, snap_compare: Callable[..., bool], tab: str, size: tuple[int, int]) -> None:
+def test_snapshot_per_tab(
+    home: Path, runs_ledger: Path, snap_compare: Callable[..., bool], monkeypatch: pytest.MonkeyPatch, tab: str, size: tuple[int, int]
+) -> None:
     """Each tab at 80×24 and 160×48, GitHub from the stub, every time from the app's clock; Ongoing with the phased
     task expanded, its bar and its phases' bars."""
+    monkeypatch.delenv("NO_COLOR", raising=False)  # the caller's color environment must not change the render
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm-256color")
     from crew_tui.tui_app import CrewApp
 
     async def ready(pilot: Pilot) -> None:

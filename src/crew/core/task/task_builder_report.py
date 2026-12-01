@@ -81,8 +81,52 @@ def report_names(task_range: TaskRange | None) -> list[str]:
     return [part, "REPORT.md"] if task_range[2] else [part]
 
 
-def save_report(task_dir: Path, reply: str, harness: str, task_range: TaskRange | None = None, agent_id: str | None = None, model: str | None = None) -> str:
-    """Save the report part of `reply`; the one line saying what happened."""
+def task_ids(task_dir: Path) -> tuple[list[str], list[str]] | None:
+    """The checked and the unchecked task ids the spec records now; None when the spec cannot be read."""
+    from crew.core.task.task_prepare import tasks
+
+    try:
+        found = tasks((task_dir / "SPEC.md").read_text(encoding="utf-8"))[0]
+    except (OSError, ValueError):
+        return None
+    return [ident for ident, done, _ in found if done], [ident for ident, done, _ in found if not done]
+
+
+def other_agent_reports(task_dir: Path, agent_id: str, names: list[str]) -> list[str]:
+    """The current reports `agent_id` saved that a save of `names` would not replace; a report of its own that failed
+    report-check and is in `names` is its to correct."""
+    found = []
+    for path in task_dir.glob("REPORT*.provenance.json"):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and record.get("agent_id") == agent_id and not (record.get("report") in names and record.get("report_check") == "fail"):
+            found.append(path.name)
+    return found
+
+
+def supersede(task_dir: Path, names: list[str]) -> None:
+    """Rename each existing report in `names`, and its provenance, to `<file>.superseded-<utc>`, keeping the history."""
+    stamp = utc_stamp()
+    for name in names:
+        for old in (task_dir / name, task_dir / f"{name.removesuffix('.md')}.provenance.json"):
+            if old.exists():
+                old.rename(old.with_name(f"{old.name}.superseded-{stamp}"))
+
+
+def save_report(
+    task_dir: Path,
+    reply: str,
+    harness: str,
+    task_range: TaskRange | None = None,
+    agent_id: str | None = None,
+    model: str | None = None,
+    ids: tuple[list[str], list[str]] | None = None,
+) -> str:
+    """Save the report part of `reply`; the one line saying what happened. A report already on disk under the same
+    name is kept as `*.superseded-<utc>`; `ids` is `task_ids`' answer (read here when not given), recorded as the
+    provenance's `completed` and `remaining`, both null when the spec is unreadable."""
     parts = sections(reply)
     start = next((index for index, part in enumerate(parts) if part.heading.rstrip() == REPORT_HEADING), None)
     if start is None:
@@ -90,11 +134,15 @@ def save_report(task_dir: Path, reply: str, harness: str, task_range: TaskRange 
     if not is_task(task_dir):
         return UNSAVED + f"{task_dir} is not a task directory under ~/.agent/tasks"
     names = report_names(task_range)
+    if agent_id and other_agent_reports(task_dir, agent_id, names):
+        return UNSAVED + f"agent {agent_id} already has a saved report; use a fresh builder agent ID"
     text = render_round_trip(parts[start:]).rstrip() + "\n"
     wrong = problem(text, BUILDER)
     if wrong:
         return UNSAVED + f"the reply has no valid crew-reply block ({wrong})"
     found = problems(text, load_gates(task_dir / "gates.json"))
+    supersede(task_dir, names)
+    completed, remaining = ids or task_ids(task_dir) or (None, None)
     for name in names:
         atomic_write(task_dir / name, text)
         record = {
@@ -107,6 +155,8 @@ def save_report(task_dir: Path, reply: str, harness: str, task_range: TaskRange 
             "sha256": hashlib.sha256(text.encode()).hexdigest(),
             "bytes": len(text.encode()),
             "report_check": "fail" if found else "ok",
+            "completed": completed,
+            "remaining": remaining,
         }
         atomic_write(task_dir / f"{name.removesuffix('.md')}.provenance.json", json.dumps(record, indent=2) + "\n")
     saved = " and ".join(str(task_dir / name) for name in names)
@@ -138,7 +188,7 @@ def task_range_of(prompt: str) -> TaskRange | None:
         raise ValueError(f"{len(lines)} TASK_RANGE lines in the prompt's header; write one")
     found = RANGE_LINE.match(lines[0]) if lines else None
     if lines and not found:
-        raise ValueError(f"unreadable TASK_RANGE {lines[0]!r}; write TASK_RANGE: <id>-<id>[ final], as in T1-T6")
+        raise ValueError(f"unreadable TASK_RANGE {lines[0]!r}; write TASK_RANGE: <id>-<id>[ final], as in T1-T3")
     return (found.group(1), found.group(2), bool(found.group(3))) if found else None
 
 
@@ -155,12 +205,18 @@ def capture_builder(payload: dict, prompt: str, reply: str, model: str | None, h
     except ValueError as error:
         return UNSAVED + str(error)
     agent_id = str(payload.get("agent_id") or "")
-    return recorded(task_dir, save_report(task_dir, reply, harness, task_range, agent_id, model), agent_id, task_range)
+    return save_recorded(task_dir, reply, harness, task_range, agent_id, model)
 
 
-def recorded(task_dir: Path, line: str, agent_id: str, task_range: TaskRange | None) -> str:
-    """`line`, the outcome of `save_report`; after a save, its `builder_report` METRIC is appended, and a failed append
-    adds a warning line after the `saved` line, which stays."""
+def save_recorded(task_dir: Path, reply: str, harness: str, task_range: TaskRange | None, agent_id: str, model: str | None = None) -> str:
+    """`save_report` then `recorded`, with the task ids read once for the provenance and the `builder_handoff`."""
+    ids = task_ids(task_dir) if is_task(task_dir) else None
+    return recorded(task_dir, save_report(task_dir, reply, harness, task_range, agent_id, model, ids), agent_id, task_range, ids)
+
+
+def recorded(task_dir: Path, line: str, agent_id: str, task_range: TaskRange | None, ids: tuple[list[str], list[str]] | None = None) -> str:
+    """`line`, the outcome of `save_report`; after a save, its `builder_report` METRIC is appended, then a batch's
+    `builder_handoff` (`ids` as `task_ids` answers, `?` when unreadable); a failed append adds a warning line after the `saved` line, which stays."""
     if not line.startswith("saved "):
         return line
     part = f"{task_range[0]}-{task_range[1]}" if task_range else "final"
@@ -168,6 +224,12 @@ def recorded(task_dir: Path, line: str, agent_id: str, task_range: TaskRange | N
         append_metric(task_dir, " ".join([BUILDER_REPORT, *([f"agent_id={agent_id}"] if agent_id else []), f"part={part}"]))
     except (OSError, ValueError) as error:
         return f"{line}\nwarning: {BUILDER_REPORT} not recorded: {error}"
+    if task_range:
+        done, left = ("?", "?") if (ids := ids or task_ids(task_dir)) is None else (",".join(found) or "-" for found in ids)
+        try:
+            append_metric(task_dir, f"builder_handoff part={part} completed={done} remaining={left}")
+        except (OSError, ValueError) as error:
+            return f"{line}\nwarning: builder_handoff not recorded: {error}"
     return line
 
 
@@ -201,7 +263,7 @@ def task_report(
         if (task_range and not bounds) or (final and not bounds):
             raise ToolError("usage", "task_range is FIRST-LAST, task ids such as T1-T6, and final needs it", "task_range", exit=2)
         span = (bounds[1], bounds[2], final) if bounds else None
-        line = recorded(task_dir, save_report(task_dir, reply, "main-session", span, agent_id), agent_id, span)
+        line = save_recorded(task_dir, reply, "main-session", span, agent_id)
         if not line.startswith("saved "):
             raise ToolError("refused", line, "save")
         return ReportCheck(line, [], "report-check ok" in line)
