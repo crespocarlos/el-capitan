@@ -6,20 +6,38 @@ destination of `shutil.copy*`/`shutil.move` and of `os.replace`/`os.rename`. `<p
 `Path(<literal>)`, or a name bound once, by plain assignment, to one of those. A write this cannot resolve (a path or
 mode that is no literal: a loop variable, an f-string, a name bound twice; `os.open`/`os.write`, `fileinput` with
 `inplace`, `subprocess`, `exec`, `eval`, `getattr`, `__import__`, or a write function imported or aliased by another
-name) prints every string literal outside a dict display instead, since a dict is data such as review JSON. Exit 3, and
-the guard counts every quoted literal, when the snippet does not parse.
+name) prints every string literal outside a dict display instead (a dict is data such as review JSON), then each word
+inside it on a line of its own after a tab (a command or code string can name the path it writes; the guard's denial
+then names the list-argv remedy), except a literal that is directly a read-only operand (`read_only_operands`): a
+positional argument of a `print`, `len`, `str` or `repr` statement, a comparison operand, or an element of a
+`subprocess.run`/`call`/`check_call`/`check_output`/`Popen` argv list or tuple that is the call's only positional
+argument, with no `shell`, `stdout`, `stderr`, `executable` or `**` keyword, every element a string literal, none
+`--output` or `--output=…`, and a first element in `READ_ONLY_PROGRAMS` or `git` with a verb in `READ_ONLY_GIT`.
+Exit 3, and the guard counts every quoted literal, when the snippet does not parse; exit 4, and the guard denies, when
+a literal holds more than `MAX_WORDS` unique words.
 Run as `python3 -I`, so nothing from the working directory is imported.
 """
 
 from __future__ import annotations
 
 import ast
+import re
 import sys
 
 WRITE_MODE = set("wax+")
 PATH_NAMES = {"Path", "PosixPath", "PurePath"}
 OPAQUE_CALLS = {"exec", "eval", "getattr", "__import__", "os.open", "os.write", "os.system", "os.popen", "os.fdopen"}
 OPAQUE_NAMES = {"subprocess", "exec", "eval", "getattr", "__import__"}
+READ_ONLY_CALLS = ("print", "len", "str", "repr")
+SUBPROCESS_CALLS = tuple(f"subprocess.{name}" for name in ("run", "call", "check_call", "check_output", "Popen"))
+# An argv running one of these cannot write, under the conditions `read_only_operands` checks.
+READ_ONLY_PROGRAMS = ("cat", "wc", "head", "tail", "grep", "rg", "ls")
+READ_ONLY_GIT = ("show", "diff", "log", "ls-files", "rev-parse", "status")
+SEPARATORS = re.compile(r"[\s;|&<>(),=]+")
+QUOTED = re.compile(r"'([^']*)'|\"([^\"]*)\"")
+# Unique words checked per literal, so a large string cannot make the guard test thousands of paths; past it a word
+# goes unchecked, so the snippet is unresolvable and denied rather than allowed with an unread path.
+MAX_WORDS = 2000
 # A write function imported bare from these modules is called under a name this parser does not follow.
 OPAQUE_MODULES = {"subprocess", "fileinput", "shutil", "os", "io", "codecs"}
 WRITE_NAMES = {"open", "copy", "copy2", "copyfile", "copytree", "move", "replace", "rename", "write", "system", "popen", "input", "FileInput", "*"}
@@ -27,6 +45,10 @@ WRITE_NAMES = {"open", "copy", "copy2", "copyfile", "copytree", "move", "replace
 
 class Unresolved(Exception):
     """A write whose target this parser cannot name."""
+
+
+class TooManyWords(Exception):
+    """A literal with more unique words than `MAX_WORDS`."""
 
 
 def names(tree: ast.AST) -> dict[str, str]:
@@ -134,9 +156,44 @@ def targets(source: str) -> list[str]:
     return found
 
 
+def read_only_operands(node: ast.AST, discarded: set[int]) -> list[ast.AST]:
+    """The direct operands of a position that cannot write: a positional argument of a `print`/`len`/`str`/`repr` call
+    whose value is discarded (a statement of its own; `exec(str(...))` or `p = str(...)` passes it on), a comparison
+    operand, and each element of a read-only argv (the module docstring's conditions)."""
+    if isinstance(node, ast.Compare):
+        return [node.left, *node.comparators]
+    if not isinstance(node, ast.Call):
+        return []
+    if called(node) in READ_ONLY_CALLS:
+        return list(node.args) if id(node) in discarded else []
+    argv = node.args[0] if called(node) in SUBPROCESS_CALLS and len(node.args) == 1 else None
+    if not isinstance(argv, (ast.List, ast.Tuple)) or any(item.arg in (None, "shell", "stdout", "stderr", "executable") for item in node.keywords):
+        return []
+    argv_words = [item.value if isinstance(item, ast.Constant) and isinstance(item.value, str) else None for item in argv.elts]
+    if not argv_words or None in argv_words or any(word == "--output" or word.startswith("--output=") for word in argv_words):
+        return []
+    verb = argv_words[1] if len(argv_words) > 1 else ""
+    return list(argv.elts) if argv_words[0] in READ_ONLY_PROGRAMS or argv_words[0] == "git" and verb in READ_ONLY_GIT else []
+
+
+def words(text: str) -> list[str]:
+    """The paths a command or code string can name: its unique words split on whitespace and `; | & < > ( ) , =` with
+    surrounding quotes stripped, and the contents of each quoted substring; more than `MAX_WORDS` raises."""
+    found = [word.strip("'\"") for word in SEPARATORS.split(text)] + [a or b for a, b in QUOTED.findall(text)]
+    unique = list(dict.fromkeys(word for word in found if word))
+    if len(unique) > MAX_WORDS:
+        raise TooManyWords
+    return unique
+
+
 def literals(tree: ast.AST) -> list[str]:
-    """Every string literal but data: a dict display's, and the path of a read (`open(<p>)` with no write mode, `<p>.read_text()`)."""
+    """Every string literal, then each of its other `words` after a tab, but data and literals that cannot name a
+    write. Data: a dict display's, and the path of a read (`open(<p>)` with no write mode, `<p>.read_text()`). No
+    write: a literal that is itself one of the `read_only_operands`; one nested under any further call, or in a string
+    or shell argv, stays."""
     data = [part for item in ast.walk(tree) if isinstance(item, ast.Dict) for part in item.keys + item.values]
+    discarded = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+    direct = {id(part) for node in ast.walk(tree) for part in read_only_operands(node, discarded) if isinstance(part, ast.Constant)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and called(node) in ("open", "io.open", "codecs.open"):
             mode = argument(node, 1, "mode")
@@ -144,8 +201,9 @@ def literals(tree: ast.AST) -> list[str]:
                 data.append(argument(node, 0, "file"))
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("read_text", "read_bytes"):
             data.append(node.func.value)
-    skip = {id(node) for part in data if part for node in ast.walk(part)}
-    return [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip]
+    skip = {id(node) for part in data if part for node in ast.walk(part)} | direct
+    kept = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip]
+    return [candidate for value in kept for candidate in (value, *(f"\t{word}" for word in words(value) if word != value))]
 
 
 def main() -> int:
@@ -153,7 +211,10 @@ def main() -> int:
     try:
         found = targets(source)
     except Unresolved:
-        found = literals(ast.parse(source))
+        try:
+            found = literals(ast.parse(source))
+        except TooManyWords:
+            return 4
     except (SyntaxError, ValueError, RecursionError):
         return 3
     print("\n".join(found))

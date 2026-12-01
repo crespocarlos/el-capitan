@@ -152,7 +152,7 @@ rule_pr_repo() {
 }
 
 # Deny when $1, resolved against $2, is an existing tracked file of its checkout or a task's SPEC.md, PROGRESS.md or
-# `.task-id`; a scratch or new file is neither.
+# `.task-id`; a scratch or new file is neither. $3, when set, is appended to the tracked-file denial.
 guarded() {
   local dir tasks
   hook_path "$1" "$2"
@@ -164,7 +164,7 @@ guarded() {
     */SPEC.md | */PROGRESS.md | */.task-id) deny "Shell rewrite blocked: '$1' is a task record. Use the Edit tool." ;;
   esac
   if git --literal-pathspecs -C "$dir" ls-files --error-unmatch -- "${HOOK_PATH##*/}" >/dev/null 2>&1; then
-    deny "Shell rewrite blocked: '$1' is a tracked file. Use the Edit or Write tool; shell writes are for scratch and new files."
+    deny "Shell rewrite blocked: '$1' is a tracked file. Use the Edit or Write tool; shell writes are for scratch and new files.${3:+ $3}"
   fi
 }
 
@@ -173,7 +173,7 @@ guarded() {
 # (`lib/py_write_targets.py`), so only a write's target counts; Node, Perl and a Python snippet that does not parse
 # count any quoted literal.
 rule_source_edit() {
-  local i=0 j word snippet pattern candidates candidate parsed q="[\"']" write py_write
+  local i=0 j word snippet pattern candidates candidate parsed remedy q="[\"']" write py_write
   write="write_(text|bytes)[[:space:]]*\(|open[[:space:]]*\(.*$q([wax+]+b?|r\+b?)$q|os\.(replace|rename)[[:space:]]*\(|shutil\.(copy|move)"
   write+="|(writeFile|appendFile|copyFile|rename)(Sync)?[[:space:]]*\(|createWriteStream|open[^;]*$q[[:space:]]*\+?>"
   py_write="subprocess|os\.(open|write|system|popen)[[:space:]]*\(|fileinput|(exec|eval|getattr|__import__)[[:space:]]*\("
@@ -206,16 +206,25 @@ rule_source_edit() {
     pattern=$write
     case "${SEG_WORDS[0]##*/}" in python*) pattern+="|$py_write" ;; esac
     if [ -z "$snippet" ] || ! grep -Eq -- "$pattern" <<<"$snippet"; then continue; fi
-    parsed=0
+    parsed=3
     case "${SEG_WORDS[0]##*/}" in
-      python*) candidates=$(python3 -I "$HOOK_LIB/py_write_targets.py" <<<"$snippet" 2>/dev/null) && parsed=1 ;;  # crew-lint: allow-swallow
+      python*) parsed=0; candidates=$(python3 -I "$HOOK_LIB/py_write_targets.py" <<<"$snippet" 2>/dev/null) || parsed=$? ;;  # crew-lint: allow-swallow
     esac
-    if [ "$parsed" -eq 0 ]; then
+    if [ "$parsed" -eq 4 ]; then
+      deny "Shell rewrite blocked: a Python snippet string holds too many words to check for a tracked file. Use the Edit or Write tool, or a shorter string."
+    fi
+    if [ "$parsed" -ne 0 ]; then
       candidates=$(grep -oE "\"[^\"]+\"|'[^']+'" <<<"$snippet" | sed -e 's/^.//' -e 's/.$//') || candidates=""
     fi
     while IFS= read -r candidate; do
+      remedy=""
+      # A tab-led line is a word inside a command or code string (`py_write_targets.py`).
+      if [ "${candidate:0:1}" = $'\t' ]; then
+        candidate=${candidate:1}
+        remedy="A command string naming a tracked file counts as a write; to read it, pass a list argv such as subprocess.run(['wc','-l','<path>'])."
+      fi
       candidate=${candidate#"${candidate%%[!+<> ]*}"}
-      [ -z "$candidate" ] || guarded "$candidate" "$SEG_DIR"
+      [ -z "$candidate" ] || guarded "$candidate" "$SEG_DIR" "$remedy"
     done <<<"$candidates"
   done
 }
