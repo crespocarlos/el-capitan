@@ -380,7 +380,9 @@ def task_lock(action: Literal["write", "remove"], tree: Path, task: str) -> Lock
     return Locked(str(tree / LOCK_NAME), False)
 
 
-def task_ship(title: str, body_file: Path, base: str, repo: str, task_dir: str = "", phase: bool = False, attribution: str = "", root: str = "") -> Shipped:
+def task_ship(
+    title: str, body_file: Path, base: str, repo: str, task_dir: str = "", phase: bool = False, attribution: str = "", root: str = "", unreviewed: str = ""
+) -> Shipped:
     """After the owner's go: commit (after the credential scan), merge the base once, push, open a draft PR, mark done.
 
     Args:
@@ -392,9 +394,11 @@ def task_ship(title: str, body_file: Path, base: str, repo: str, task_dir: str =
         phase: one PR of a program: record the PR, keep IMPLEMENTING
         attribution: the commit's trailer line
         root: with no task_dir: the checkout to ship; with one, refused unless it is the task's recorded worktree
+        unreviewed: with no task_dir: the owner's reason to ship with no finished review of the branch; the PR body says so
     """
     from crew.core.task.task_ship import ship_task
 
     if phase and not task_dir:
         raise ToolError("usage", "--phase needs TASK_DIR", "arguments", exit=2)
-    return ship_task(Path(task_dir) if task_dir else None, title, body_file, base, repo, attribution, phase, checkout_root(root) if root else None)
+    tree = checkout_root(root) if root else None
+    return ship_task(Path(task_dir) if task_dir else None, title, body_file, base, repo, attribution, phase=phase, root=tree, unreviewed=unreviewed)

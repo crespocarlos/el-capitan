@@ -100,7 +100,7 @@ pushes (never forced), opens or reuses the draft PR, and marks the task done. Ea
 last with `phase=true`: the PR is recorded, the task stays `IMPLEMENTING`, and later phases' boxes
 may stay open. The last phase ships without it.
 
-- **Success** returns `shipped`, the PR URL and the steps; keep the URL for Step 4.
+- **Success** returns `shipped`, the PR URL and the steps; keep the URL and the steps for Step 4.
 - **A `failed` error** names the step it stopped at: a risky file or a credential, a merge conflict,
   a push or `gh` failure, or a `mark-done` refusal. Show it in full. Once the cause is fixed (a fix
   is a new commit, never an amend), call it again: it re-checks the finished steps and resumes, and
@@ -110,13 +110,20 @@ may stay open. The last phase ships without it.
   (re-run crew review), `mark-done` would refuse it, or `BASE` or `TARGET_REPO` differ from
   ship's own resolution (the spec's `base:`, else the default branch of the remote whose repository
   is `TARGET_REPO`). Report the error; do not retry with other values unless the user approves them.
+  With no task, a refusal that offers `unreviewed=<reason>` says why no finished review covers the
+  branch; one that names the base merge came after the commit and merge, before the push. Ask the
+  owner to choose: the remedy it names (run or finish `crew review`, ship with the task it names, or
+  `git add -N` a held-back file), then `crew open pr` again; or ship with `unreviewed=<reason>`.
+  Pass only a reason the owner gives, never one you write: the PR body states it, so shipping
+  without a review stays the owner's visible choice.
 
 PRs are always opened as drafts; the user marks them ready. Do not publish review comments, inline
 findings, or review summaries before `ship` has pushed.
 
 ### Step 4: Report back
 
-Show the PR URL and a one-line summary.
+Show the PR URL and a one-line summary. When ship's first step starts `review ` or `shipped without
+a review`, repeat it: it names the review ship checked, or the owner's reason to ship without one.
 
 ## Session Capture
 

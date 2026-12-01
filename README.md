@@ -99,7 +99,8 @@ after.
   partial. [The harness table](docs/hooks.md#harness-adapters) says what each one runs.
 - **Ceremony on small changes.** Only a small change made with no task gets a one-lens review; a
   branch where any task resolves, in any state, still gets the full lens set. A `crew open pr` with
-  no task is not yet tied to a review: it ships whatever the checkout holds.
+  no task ships only what a finished `crew review` of the branch covers; the owner can ship without
+  one by giving a reason, which the PR body states.
 
 ## Optional add-ons
 

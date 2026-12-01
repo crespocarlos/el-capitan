@@ -214,8 +214,176 @@ def test_a_rerun_merges_the_base_once_and_reuses_the_open_pr(tmp: Path) -> None:
     assert git(tree, "rev-list", "--merges", "--count", "HEAD", env=env) == "1" and "b.txt" in files and "c.txt" not in files, files
 
 
+def record_review(tmp: Path, stamp: str, tree: Path, files: dict[str, str] | None = None, task_dir: Path | None = None,
+                  finished: bool = True, light: bool = False, mode: str = "self", without_files: bool = False) -> Path:
+    """A `mode` review of the checkout `tree` under `~/.agent/reviews/widgets/<stamp>`, as `crew review` records one with
+    no task (`task_dir` names one otherwise): its manifest `files` (default: the blob id of each path `tree` changed
+    since `origin/main`; `without_files` writes a manifest with no `files` key), `light` a light-tier run config."""
+    review = tmp / ".agent" / "reviews" / "widgets" / stamp
+    review.mkdir(parents=True)
+    record = {"mode": mode, "task_dir": str(task_dir) if task_dir else None, "target": str(tree.resolve())}
+    (review / "run.json").write_text(json.dumps(record), encoding="utf-8")
+    seen = changed_blobs(tree) if files is None else files
+    (review / "manifest.json").write_text(json.dumps({"root": str(tree.resolve()), **({} if without_files else {"files": seen})}), encoding="utf-8")
+    if light:
+        (review / "assemble.json").write_text(json.dumps({"light": "a small change"}), encoding="utf-8")
+    if finished:
+        (review / "consolidation.json").write_text(json.dumps({"findings": []}), encoding="utf-8")
+        (review / "REVIEW.md").write_text("Verdict: PASS\n", encoding="utf-8")
+    return review.resolve()
+
+
+def changed_blobs(tree: Path) -> dict[str, str]:
+    """`{path: blob id}` of each file `tree` changed since `origin/main`, committed or not."""
+    changed = git(tree, "diff", "--name-only", "origin/main", env=GIT_ID).split()
+    changed += git(tree, "ls-files", "--others", "--exclude-standard", env=GIT_ID).split()
+    return {path: git(tree, "hash-object", path, env=GIT_ID) for path in changed if (tree / path).is_file()}
+
+
+def no_task_case(case: str, tmp: Path, task: Path, tree: Path, env: dict) -> Path | None:
+    """Record the reviews of `case` for the checkout `tree`; the review a shipping case's first step names."""
+    if case in ("uncommitted edits", "light tier"):
+        return record_review(tmp, "20261201000001", tree, light=case == "light tier")
+    if case == "an earlier merged branch":
+        advance_base(tmp, env, "old.txt")
+        record_review(tmp, "20261201000001", tree, files={"old.txt": git(tmp / "main", "hash-object", "old.txt", env=env)})
+    elif case == "edited after the review":
+        record_review(tmp, "20261201000001", tree)
+        (tree / "a.txt").write_text("three\n", encoding="utf-8")
+    elif case == "no files":
+        record_review(tmp, "20261201000001", tree, without_files=True)
+    elif case == "a changes review":
+        record_review(tmp, "20261201000001", tree, mode="changes")
+    elif case == "held back":
+        (tree / "big.bin").write_bytes(b"x" * (300 * 1024))
+        record_review(tmp, "20261201000001", tree, files={path: sha for path, sha in changed_blobs(tree).items() if path != "big.bin"})
+    elif case == "deleted after its review":
+        record_review(tmp, "20261201000001", tree)
+        (tree / "a.txt").unlink()
+    elif case in ("a reviewed deletion", "deletion only"):
+        (tree / "a.txt").unlink()
+        if case == "deletion only":
+            (tree / "new.txt").unlink()
+        return record_review(tmp, "20261201000001", tree)
+    elif case == "unfinished newest":
+        record_review(tmp, "20261201000001", tree)
+        record_review(tmp, "20261201000002", tree, finished=False)
+    elif case == "another checkout":
+        record_review(tmp, "20261201000001", tmp / "main")
+    elif case == "a task's":
+        record_review(tmp, "20261201000001", tree, task_dir=task)
+    return None
+
+
+@pytest.mark.parametrize(("case", "words"), [
+    ("no review", "no crew review of"),
+    ("uncommitted edits", "covers the 2 changed file(s)"),
+    ("light tier", "covers the 2 changed file(s)"),
+    ("an earlier merged branch", "not in review {review}: a.txt, new.txt"),
+    ("edited after the review", "changed since review {review}: a.txt"),
+    ("no files", "{review} records no reviewed files"),
+    ("deletion only", "covers the 1 changed file(s)"),
+    ("a reviewed deletion", "covers the 2 changed file(s)"),
+    ("deleted after its review", "changed since review {review}: a.txt"),
+    ("held back", "review held back big.bin (untracked, too large); `git add -N big.bin` and run crew review"),
+    ("a changes review", "is a `changes` review"),
+    ("unfinished newest", "is unfinished (no consolidation.json)"),
+    ("another checkout", "no crew review of"),
+    ("a task's", "belongs to the task"),
+])
+def test_no_task_ship_needs_a_finished_review_of_this_branch(tmp: Path, case: str, words: str) -> None:
+    """With no task, ship needs the newest code review of the checkout to be finished, of no task, and to have seen
+    every path the checkout changed since the merge base with the base, at its current bytes."""
+    task, tree, env = world(tmp, "true")
+    review = no_task_case(case, tmp, task, tree, env)
+    before = git(tree, "rev-parse", "HEAD", env=env)
+    result = ship(tmp, env, f"--root={tree}", "--json", cwd=ROOT)
+    if review is None:
+        error = json.loads(result.stdout)["error"]["message"]
+        newest = sorted((tmp / ".agent" / "reviews" / "widgets").glob("*")) or [Path()]
+        expected = words.format(review=newest[-1].resolve())
+        assert result.returncode == 2 and expected in error and "crew review" in error, (expected, error)
+        assert "pr create" not in calls(tmp) and git(tree, "rev-parse", "HEAD", env=env) == before, "nothing committed"
+        return
+    first = json.loads(result.stdout)["data"]["steps"][0]
+    assert result.returncode == 0 and first == f"review {review} {words}", (first, result)
+
+
+def test_no_task_review_of_uncommitted_edits_covers_a_rerun_after_ships_own_commit(tmp: Path) -> None:
+    """Ship's own commit, and its merge of a moved base, change no reviewed bytes: a rerun after a failed push ships."""
+    _, tree, env = world(tmp, "true")
+    review = record_review(tmp, "20261201000001", tree)
+    refused = tmp / "refuse-push"
+    executable(tmp / "remote" / "acme" / "widgets.git" / "hooks" / "pre-receive",
+               f'#!/bin/sh\nwhile read -r _ _ ref; do [ "$ref" = refs/heads/feat/x ] && [ -e {refused} ] && exit 1; done\nexit 0\n')
+    refused.touch()
+    advance_base(tmp, env, "b.txt")
+    stopped = ship(tmp, env, f"--root={tree}", cwd=ROOT)
+    assert stopped.returncode == 1 and "git push failed" in stopped.stderr and not git(tree, "status", "--porcelain", env=env), stopped
+    refused.unlink()
+    result = ship(tmp, env, f"--root={tree}", "--json", cwd=ROOT)
+    assert result.returncode == 0 and json.loads(result.stdout)["data"]["steps"][0] == f"review {review} covers the 2 changed file(s)", result
+
+
+def test_no_task_base_merge_that_changes_a_reviewed_file_refuses_before_push(tmp: Path) -> None:
+    """A base merge that changes reviewed bytes refuses after the merge, the same way on a rerun; a fresh review ships."""
+    _, tree, env = world(tmp, "true")
+    lines = [f"line {number}\n" for number in range(1, 11)]
+    (tmp / "main" / "m.txt").write_text("".join(lines), encoding="utf-8")
+    for arguments in (["add", "m.txt"], ["commit", "-q", "-m", "base adds m.txt"], ["push", "-q", "origin", "HEAD:main"]):
+        git(tmp / "main", *arguments, env=env)
+    git(tree, "fetch", "-q", "origin", env=env)
+    git(tree, "merge", "-q", "--ff-only", "origin/main", env=env)
+    (tree / "m.txt").write_text("".join(["branch 1\n", *lines[1:]]), encoding="utf-8")
+    review = record_review(tmp, "20261201000001", tree)
+    (tmp / "main" / "m.txt").write_text("".join([*lines[:-1], "base 10\n"]), encoding="utf-8")
+    for arguments in (["commit", "-q", "-am", "base edits m.txt"], ["push", "-q", "origin", "HEAD:main"]):
+        git(tmp / "main", *arguments, env=env)
+    expected = f"the base merge changed m.txt since review {review}; run crew review"
+    for attempt in ("first", "rerun"):
+        result = ship(tmp, env, f"--root={tree}", "--json", cwd=ROOT)
+        error = json.loads(result.stdout)["error"]["message"]
+        assert result.returncode == 2 and expected in error and "pr create" not in calls(tmp), (attempt, error)
+    assert "feat/x" not in git(tree, "ls-remote", "--heads", "origin", env=env), "nothing pushed"
+    fresh = record_review(tmp, "20261201000002", tree)
+    shipped = ship(tmp, env, f"--root={tree}", "--json", cwd=ROOT)
+    assert shipped.returncode == 0 and json.loads(shipped.stdout)["data"]["steps"][0] == f"review {fresh} covers the 3 changed file(s)", shipped
+
+
+def test_no_task_unreviewed_ships_with_the_reason_in_the_pr_body_once(tmp: Path) -> None:
+    """`unreviewed=<reason>` ships with no review: the steps name it and each body sent to `gh` carries one line, also
+    when a re-run creates the PR again; `body_file` is never rewritten."""
+    _, tree, env = world(tmp, "true")
+    body = (tmp / "body.md").read_bytes()
+    shipped = ship(tmp, env, f"--root={tree}", "--unreviewed=hotfix", "--json", cwd=ROOT)
+    assert shipped.returncode == 0 and json.loads(shipped.stdout)["data"]["steps"][0] == "shipped without a review: hotfix", shipped
+    (tmp / "closed").touch()
+    again = ship(tmp, env, f"--root={tree}", "--unreviewed=hotfix", cwd=ROOT)
+    assert again.returncode == 0 and calls(tmp).count("pr create") == 2, calls(tmp)
+    assert calls(tmp).count("Shipped without a review: hotfix") == 2 and (tmp / "body.md").read_bytes() == body, calls(tmp)
+
+
+def test_no_task_unreviewed_line_already_in_the_body_is_not_repeated(tmp: Path) -> None:
+    _, tree, env = world(tmp, "true")
+    (tmp / "body.md").write_text("The body.\n\nShipped without a review: hotfix\n", encoding="utf-8")
+    shipped = ship(tmp, env, f"--root={tree}", "--unreviewed=hotfix", cwd=ROOT)
+    assert shipped.returncode == 0 and calls(tmp).count("Shipped without a review: hotfix") == 1, calls(tmp)
+
+
+@pytest.mark.parametrize(("label", "words"), [
+    ("blank", "unreviewed=<reason> needs a non-blank reason"),
+    ("with a task", "unreviewed=<reason> is for a ship with no task_dir"),
+])
+def test_no_task_unreviewed_refusals(tmp: Path, label: str, words: str) -> None:
+    task, tree, env = world(tmp, "true")
+    target = [f"--root={tree}", "--unreviewed=  "] if label == "blank" else [str(task), "--unreviewed=hotfix"]
+    result = ship(tmp, env, *target, cwd=ROOT)
+    assert result.returncode == 2 and words in result.stderr and "pr create" not in calls(tmp), (label, result)
+
+
 def test_no_task_ships_the_checkout_named_by_root(tmp: Path) -> None:
     _, tree, env = world(tmp, "true")
+    record_review(tmp, "20261201000001", tree)
     refused = ship(tmp, env, cwd=tree)
     assert refused.returncode == 2 and "pass root" in refused.stderr, "the cwd is never the checkout"
     result = ship(tmp, env, f"--root={tree}", cwd=ROOT)
