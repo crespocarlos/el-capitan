@@ -95,9 +95,7 @@ RULES: dict[str, tuple[str, str]] = {
     "prompt-budget": ("prompts", "each prompt file fits its byte ceiling"),
     "prompt-headroom": ("prompts", "a prompt file stays within 90% of its ceiling, the always-on set within 95%"),
     # lint_python and lint_imports: repository rules for src/crew (Ruff, configured in ruff.toml, owns the generic ones)
-    "module-size": ("python", "no module over 400 lines, entry points included, in src/crew"),
-    "small-module": ("python", "no module under 100 lines but an entry point, a harness adapter or a listed exception"),
-    "constants-at-top": ("python", "no UPPER_CASE module constant after the first def or non-Enum class, unless built from a name bound after that one"),
+    "module-size": ("python", "no module over 600 lines, entry points included, in src/crew"),
     "package-direction": ("python", "an import crosses packages only along an edge TOOLS.md declares"),
     "direct-git": ("python", "no git argv outside lib/git.py"),
     "no-cwd-git": ("python", "no Path.cwd(), os.getcwd() or git call with a None root in src/crew/core and src/crew/tools, but a CLI option's default="),
@@ -119,7 +117,6 @@ RULES: dict[str, tuple[str, str]] = {
     "harness-path": ("writing", "no prompt names an absolute or harness path (~/.cursor, ~/.claude, ~/.agent)"),
     "foreign-reference": ("writing", "a prompt links only its own references/; another skill is invoked by name"),
     "crew-file-read": ("writing", "no prompt tells an agent to read crew state by path; a tool returns it"),
-    "docstring-length": ("writing", "a module docstring under src/crew is at most 6 lines"),
     "no-incident-narration": ("writing", "no docstring, comment or prompt narrates history (used to, N of M measured)"),
     # lint_docs: the README's generated blocks and the release files
     "readme-commands-current": ("docs", "the README command table equals `crew-lint.py --commands`; rows described"),

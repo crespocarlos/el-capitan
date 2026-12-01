@@ -125,6 +125,14 @@ def test_mirrors_the_runner(tmp: Path) -> None:
     check("the same test passes in a bare local shell, which is why the mirror matters", plain.returncode == 0)
 
 
+def test_logs_without_out_stay_under_agent_dir(tmp: Path) -> None:
+    root, home = fixture(tmp / "logs"), tmp / "home-logs"
+    home.mkdir(parents=True)
+    done = cli("--repo", str(root), "--base", "main", home=home)
+    check("the gate logs go under the checkout's ignored .agent/", (root / ".agent" / "verify-logs" / "lint.log").is_file(), done.stdout + done.stderr)
+    check("no verify-logs/ at the checkout root", not (root / "verify-logs").exists())
+
+
 def test_caching(tmp: Path) -> None:
     """Five runs on one repository: the cache's wiring end to end, each input changed alone; the key at the unit below."""
     root, home = fixture(tmp / "cache"), tmp / "home2"
