@@ -253,6 +253,27 @@ def test_a_named_stage_answers_its_own_key_with_no_task(repo: Path, stage: str, 
     assert next_step(str(repo), stage=stage, subject=subject).next == expected  # type: ignore[arg-type]
 
 
+def test_a_change_with_no_task_is_reviewed_next(repo: Path) -> None:
+    """A change made outside a crew workflow is reviewed next, where no task resolves and where none can be named (a
+    detached HEAD, which the stage does not refuse); the rule carries its reason."""
+    answers = [next_step(str(repo), stage="change")]  # type: ignore[arg-type]
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    for argv in ([*identity, "commit", "-q", "--allow-empty", "-m", "init"], ["checkout", "-q", "--detach"]):
+        subprocess.run(["git", "-C", str(repo), *argv], check=True, capture_output=True)
+    with pytest.raises(ToolError, match="Cannot resolve repo and branch"):
+        next_step(str(repo))
+    answers.append(next_step(str(repo), stage="change"))  # type: ignore[arg-type]
+    assert [(answer.next, answer.key) for answer in answers] == [("run `crew review` to continue", "build.change.done")] * 2
+    assert all(rule["why"].strip() for rule in resolve(table(), "build.change.done"))
+
+
+def test_a_change_with_a_task_gets_the_task_next_step(repo: Path) -> None:
+    """Where a task resolves, the `change` stage answers what no stage answers: the task's step, never the no-task rule."""
+    make_task(repo.parent / "home", "APPROVED")
+    answer = next_step(str(repo), stage="change")  # type: ignore[arg-type]
+    assert answer == next_step(str(repo)) and answer.next == "run `crew implement` to continue" and answer.key != "build.change.done"
+
+
 def fixed_review(repo: Path, task: Path, label: str = "attention") -> None:
     """A self review of `task` whose address recorded one fix."""
     directory = task / "review" / "20260101000000000001"

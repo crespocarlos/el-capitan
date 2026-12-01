@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 START_KEY = "build.start.none"
 SPEC_DRAFTED = "build.spec.drafted"  # the spec stage's outcome: `task-prepare spec` answers with it
 OPENED = "build.open-pr.opened"  # a ship's outcome, its answer when it ships no task
+CHANGE_DONE = "build.change.done"  # the `change` stage where no task resolves; with a task, the stage answers as no stage does
 # The stages a skill names when it ends in no stage tool, each answered by one key, or by the task's or review's.
 STAGE_KEYS_BY_NAME = {
     Stage.ISSUE: "build.issue.filed",
@@ -52,7 +53,7 @@ def stage_keys() -> tuple[str, ...]:
 
     reviews = [stage_key(mode, word) for mode in STAGE_BY_MODE for word in Verdict] + [respond_key(word) for word in Verdict]
     addressed = [f"build.address.{mode}" for mode in STAGE_BY_MODE] + [f"build.auto.{mode}" for mode in AUTO_MODES] + [RESPOND_ADDRESSED]
-    return tuple(dict.fromkeys([*reviews, *addressed, *STATE_KEYS, *STAGE_KEYS_BY_NAME.values(), *CLOSE_KEYS, START_KEY]))
+    return tuple(dict.fromkeys([*reviews, *addressed, *STATE_KEYS, *STAGE_KEYS_BY_NAME.values(), CHANGE_DONE, *CLOSE_KEYS, START_KEY]))
 
 
 def respond_key(word: str) -> str:
@@ -304,15 +305,23 @@ def next_step(root: str, task_dir: str = "", stage: Stage | None = None, subject
     Args:
         root: the checkout whose task, reviews and closes are read
         task_dir: this task (default: the checkout's task, as task-context resolves it)
-        stage: the stage that ended with no stage tool (resolve: no close ran); none: the newest stage recorded
+        stage: the stage that ended with no stage tool (resolve: no close ran; change: a code change outside a
+            crew workflow, reviewed next where no task resolves); none: the newest stage recorded
         subject: the argument the next command takes (issue: OWNER/REPO#N)
     """
     from crew.core.task.api import task_context
 
-    found = task_context(root, task_dir)
     top = Path(root).expanduser().resolve()
-    task = Path(found.task_dir) if found.state == "ok" else None
-    if not stage:
+    try:
+        found = task_context(root, task_dir)
+        task = Path(found.task_dir) if found.state == "ok" else None
+    except ToolError:
+        if stage != Stage.CHANGE:
+            raise
+        task = None  # no task can be named for this checkout (a detached HEAD): the change is reviewed all the same
+    if stage == Stage.CHANGE and task is None:
+        return step(CHANGE_DONE, Facts(None, top), subject, str(top))
+    if not stage or stage == Stage.CHANGE:
         return newest(task, top)
     if stage in STAGE_KEYS_BY_NAME:
         key = STAGE_KEYS_BY_NAME[stage]

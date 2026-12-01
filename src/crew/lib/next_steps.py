@@ -45,6 +45,7 @@ class Stage(StrEnum):
     IMPLEMENT = "implement"
     IMPLEMENT_FAILED = "implement-failed"
     SPEC = "spec"
+    CHANGE = "change"  # a code change made outside a crew workflow
 
 
 def stage_key(mode: str, word: str) -> str:

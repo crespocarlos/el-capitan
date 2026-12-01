@@ -167,6 +167,12 @@ PUBLIC_TYPES_PATH = re.compile(r"(^|/)common/|(^|/)(types?|index)(\.d)?\.ts$")
 PUBLIC_TYPES = re.compile(r"^\s*export\s+(?:declare\s+)?(?:type|interface|enum)\s+\w", re.M)
 ARCHITECTURE = "architecture"  # the AGENTS.md setting and the ~/.agent/config.json section: `<label>=<regex>; ...`
 ENTRIES = re.compile(r";\s+")
+# The light tier: a no-task review of a branch's change within these limits dispatches `LIGHT_LENS` alone.
+LIGHT_FILES, LIGHT_LINES = 5, 150
+LIGHT_MODES = {Mode.SELF, Mode.CHANGES}
+LIGHT_LENS = Lens.CODE_QUALITY
+FULL_REVIEW = "full_review"  # the AGENTS.md setting: space-separated regexes; a changed path matching one gets every lens
+NO_TASK, TASK_RESOLVED = "none", "resolved"  # the task fact `light_tier` reads; any other value is the resolver's error
 
 
 def evidence_location(evidence: object) -> str:
@@ -215,6 +221,45 @@ def architecture_lines(root: Path | None, home: Path) -> tuple[dict[str, re.Patt
         return compiled(list(section.items())), "; ".join(problems)
     except ValueError as error:
         return {}, "; ".join([*problems, f"{path} `{ARCHITECTURE}` is invalid ({error}), so no repository pattern applies"])
+
+
+def full_review_paths(root: Path | None) -> tuple[list[re.Pattern[str]], str]:
+    """The changed-path patterns that always get every lens: `root`'s AGENTS.md `full_review:` line, else none; with
+    why an invalid setting holds the full set ("" for none)."""
+    if root is None:
+        return [], ""
+    try:
+        return [re.compile(pattern) for pattern in agents_setting(root, FULL_REVIEW).split()], ""
+    except re.error as error:
+        return [], f"{root / 'AGENTS.md'} `{FULL_REVIEW}:` is invalid ({error}), so every lens runs"
+
+
+def light_tier(
+    mode: str, lenses: dict[str, str], paths: list[str], size: tuple[int, int], task: str, full: bool, patterns: list[re.Pattern[str]], problem: str
+) -> tuple[str, str]:
+    """`(light reason, full reason)` for the lenses `selected` returned: the branch's change (`paths`, old paths
+    included; `size` its files and changed lines) is light, or a no-task `LIGHT_MODES` review within the limits runs
+    the full set for the reason named; both "" for any other review. `task` is `NO_TASK`, `TASK_RESOLVED` or the error."""
+    files, lines = size
+    if mode not in LIGHT_MODES or task == TASK_RESOLVED or files > LIGHT_FILES or lines > LIGHT_LINES:
+        return "", ""
+    hit = next((f"{pattern.pattern} matches {path}" for pattern in patterns for path in paths if pattern.search(path)), "")
+    extra = sorted(set(lenses) - {Lens.CODE_QUALITY, Lens.ADVERSARIAL})
+    why = (
+        (f"the task resolver failed ({task})" if task != NO_TASK else "")
+        or ("--full" if full else "")
+        or problem
+        or (f"{FULL_REVIEW} {hit}" if hit else "")
+        or ("AGENTS.md changed" if "AGENTS.md" in paths else "")
+        or (f"{extra[0]} selected ({lenses[extra[0]]})" if extra else "")
+    )
+    counted = f"{files} file{'s' * (files != 1)}, {lines} changed line{'s' * (lines != 1)}"
+    return ("", why) if why else (f"light: {counted}", "")
+
+
+def full_command(mode: str) -> str:
+    """The command that reruns a light review of `mode` with every lens."""
+    return "crew review changes --full" if mode == Mode.CHANGES else "crew review --full"
 
 
 def structural(paths: list[str], changed: dict[str, str], lines: dict[str, re.Pattern[str]]) -> str:

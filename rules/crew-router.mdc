@@ -6,9 +6,10 @@ alwaysApply: true
 # el-capitan
 
 A message that starts with `crew` is a command: load the `crew` skill and follow its routing table.
-Anything else gets an ordinary answer, except a plain request for a code change implementing an open
-task of the checkout's `IMPLEMENTING` active task (`crew_task_context`): it runs as `crew implement`,
-scoped to that task alone. For a change no spec task covers, ask whether to add a task
-line (`personal.mdc` "When to ask"); never append one unasked.
+Anything else gets an ordinary answer, except a plain code request for an open task of the
+checkout's `IMPLEMENTING` task (`crew_task_context`): it runs as `crew implement`, scoped to that
+task. For a change no spec task covers, ask whether to add a task line (`personal.mdc` "When to
+ask"); never append one unasked. After editing files as an ordinary answer, end the reply with the
+`next` that `crew_next_step(root, stage="change")` returns.
 A missing or stale `crew_*` tool stops the run and names the cause; no script fallback.
 At session start, repeat the hook's `Active task:`, `Handoff saved` and `active task unknown` lines.
