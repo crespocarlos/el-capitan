@@ -162,12 +162,10 @@ def tree_key(root: Path) -> str:
     """The tree the gates would run on: HEAD's tree, hashed with the diff and untracked files if dirty."""
     tree = output(root, ["rev-parse", "HEAD^{tree}"]).strip()
     extra = hashlib.sha256(output(root, ["diff", "HEAD", "--binary"]).encode("utf-8", "replace"))
-    dirty = bool(extra.digest() != hashlib.sha256(b"").digest())
     for path in sorted(output(root, ["ls-files", "--others", "--exclude-standard"]).splitlines()):
         target = root / path
         extra.update(path.encode() + (target.read_bytes() if target.is_file() else b""))
-        dirty = True
-    return hashlib.sha256(f"{tree}{extra.hexdigest()}".encode()).hexdigest() if dirty else tree
+    return hashlib.sha256(f"{tree}{extra.hexdigest()}".encode()).hexdigest()
 
 
 def cache_key(tree: str, command: str, env: dict[str, str], node: str) -> str:
