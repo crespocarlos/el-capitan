@@ -20,10 +20,31 @@ from crew.core.task.task_gc import ConfigError
 from crew.core.task.task_report import print_listing, print_status_file, reconcile
 from crew.core.task.task_state import RulesError
 from crew.core.task.task_status import StatusError, token
+from crew.lib.files import atomic_write
 from crew.lib.output import DEFAULT_MAX_CHARS
 
 SUMMARY = "List task state: table, --md, --json or --report; --reconcile reports. Writes: crew-task.py."
 NUMBERS_BLOCK, NUMBERS_WRITER = "review-numbers", "crew-ls.py --report --write-readme"
+NUMBERS_START = f"<!-- generated:{NUMBERS_BLOCK} ({NUMBERS_WRITER}) -->"
+NUMBERS_END = f"<!-- /generated:{NUMBERS_BLOCK} -->"
+
+
+def write_review_numbers(root: Path, body: str) -> list[str]:
+    """Rewrite the report's generated block atomically when it changes."""
+    path = root / "README.md"
+    if not path.is_file():
+        return [NUMBERS_BLOCK]
+    original = text = path.read_text(encoding="utf-8")
+    if text.count(NUMBERS_START) != 1 or text.count(NUMBERS_END) != 1:
+        return [NUMBERS_BLOCK]
+    begin = text.find(NUMBERS_START)
+    finish = text.find(NUMBERS_END)
+    if begin < 0 or finish < begin + len(NUMBERS_START):
+        return [NUMBERS_BLOCK]
+    text = text[: begin + len(NUMBERS_START)] + "\n" + body + "\n" + text[finish:]
+    if text != original:
+        atomic_write(path, text)
+    return []
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -65,13 +86,8 @@ def report(args: argparse.Namespace, repos: set[str] | None) -> int:
     data = gather(select(load_rows(args.tasks_dir), repos, args.status), days)
     scope = "repo " + ", ".join(sorted(repos)) if repos else "every repo"
     if args.write_readme:
-        from crew.scripts.maintenance.lint_docs import README, write_readme
-
-        path = args.write_readme / README
-        if not path.is_file():
-            print(f"error: {path} is missing", file=sys.stderr)
-            return 1
-        if write_readme(args.write_readme, {NUMBERS_BLOCK: "\n".join(numbers_table(data["numbers"]))}, NUMBERS_WRITER):
+        path = args.write_readme / "README.md"
+        if write_review_numbers(args.write_readme, "\n".join(numbers_table(data["numbers"]))):
             print(f"error: {path} has no generated:{NUMBERS_BLOCK} ({NUMBERS_WRITER}) block", file=sys.stderr)
             return 1
         print(f"wrote {NUMBERS_BLOCK} in {path}", file=sys.stderr)

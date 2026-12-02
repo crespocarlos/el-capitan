@@ -1249,7 +1249,7 @@ def test_a_default_render_names_no_owner_and_an_owner_addon_render_matches_the_b
     """With no add-on, no rendered rule, skill, agent or routing row names the owner, his employer or his commands, and
     `voice` is core's neutral one. With `--addon owner`, the rendered entries are the baseline recorded on `main`
     before the move plus OWNER_ADDED, `voice` is the add-on's, and the routing table lost only OWNER_ROUTES."""
-    from crew.scripts.maintenance.lint_docs import command_rows
+    from crew.scripts.maintenance.lint_capabilities import command_rows
 
     home = addon_home(tmp)
     plain = harness_install.entries(ROOT, home)
