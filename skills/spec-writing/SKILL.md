@@ -53,7 +53,10 @@ questions`. A spec with open items is a draft, not a plan.
 - **Acceptance criteria** — a flat checkbox list, inferred from the request rather than invented.
   Write behavior as `WHEN <trigger> THEN <observable outcome>`. Every criterion names its check: a
   command, or a file plus what to inspect. Structural constraints (boundaries, API surface, pattern
-  reuse) and non-regression items are criteria too.
+  reuse) and non-regression items are criteria too. A check that exists only after a PR opens belongs
+  in `post_pr`, not this list: use non-empty, unique labels such as
+  `post_pr: ["Scout suite passes on stateful classic"]`. These labels are informational only; they
+  store no result or evidence and do not block `DONE`.
 - **Tests** — the frontmatter's `tests` map: keep only the layers that apply (`unit`,
   `integration`, `e2e`, `validation`), each with a runnable command or a list of them. Lint,
   type-check and other validation commands go under `validation`.

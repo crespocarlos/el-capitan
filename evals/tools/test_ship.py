@@ -61,7 +61,7 @@ def git(where: Path, *arguments: str, env: dict) -> str:
                           env={**os.environ, **env}).stdout.strip()
 
 
-def world(tmp: Path, *commands: str, boxes: str = "- [x] a") -> tuple[Path, Path, dict]:
+def world(tmp: Path, *commands: str, boxes: str = "- [x] a", post_pr: list[str] | None = None) -> tuple[Path, Path, dict]:
     """(task dir, worktree, env): an IMPLEMENTING task on feat/x whose worktree changed a.txt and added new.txt."""
     origin, main, tree, task = tmp / "remote" / "acme" / "widgets.git", tmp / "main", tmp / "wt", tmp / "tasks" / "t1"
     executable(tmp / "bin" / "gh", GH_STUB)
@@ -83,7 +83,10 @@ def world(tmp: Path, *commands: str, boxes: str = "- [x] a") -> tuple[Path, Path
     (tree / "debug.log").write_text("ignored\n", encoding="utf-8")
     task.mkdir(parents=True)
     layers = dict(zip(("unit", "integration"), commands))
-    (task / "SPEC.md").write_text(spec_doc("T", "IMPLEMENTING", f"{boxes}\n", **({"tests": layers} if layers else {})), encoding="utf-8")
+    metadata = {"post_pr": post_pr} if post_pr is not None else {}
+    if layers:
+        metadata["tests"] = layers
+    (task / "SPEC.md").write_text(spec_doc("T", "IMPLEMENTING", f"{boxes}\n", **metadata), encoding="utf-8")
     record_status(task, "IMPLEMENTING")
     meta = {"slug": "t1", "branch": "feat/x", "worktree": str(tree), "repo_remote_url": URL}
     (task / ".task-id").write_text(json.dumps(meta), encoding="utf-8")
@@ -119,7 +122,7 @@ def calls(tmp: Path) -> str:
 
 def test_happy_path_rerun_and_a_closed_pr(tmp: Path) -> None:
     """The spec's tests fail, and ship still opens the PR: it runs none, verification is task-verify's and CI's."""
-    task, tree, env = world(tmp, "false")
+    task, tree, env = world(tmp, "false", post_pr=["Scout suite passes on stateful classic"])
     result = ship(tmp, env, str(task))
     assert result.returncode == 0, result
     assert steps(task) == list(task_ship.STEPS) and status(task) == "DONE", (steps(task), result)
@@ -446,7 +449,7 @@ def test_refuses_while_an_adversarial_finding_is_neither_emitted_nor_given_an_ou
 
 
 def test_phases_keep_the_task_implementing_and_start_fresh_on_a_new_branch(tmp: Path) -> None:
-    task, tree, env = world(tmp, "true", boxes="- [x] phase one\n- [ ] phase two")
+    task, tree, env = world(tmp, "true", boxes="- [x] phase one\n- [ ] phase two", post_pr=["Scout suite passes on stateful classic"])
     refused = ship(tmp, env, str(task))
     assert refused.returncode == 2 and "1 unchecked criteria" in refused.stderr, "plain ship needs every box"
     first = ship(tmp, env, str(task), "--phase")
