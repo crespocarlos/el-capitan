@@ -17,7 +17,7 @@ from crew.core.task.ls_report import gather as gather_report
 from crew.core.task.ls_report import stage_pairs
 from crew.core.task.task_gc import parse_scope
 from crew.core.task.task_live import Live, Seen, ended_at, running_agents, session_agents
-from crew.core.task.task_lock import read_locks, worktree_paths
+from crew.core.task.task_lock import read_locks
 from crew.core.task.task_progress import read_entries
 from crew.core.task.task_report import aligned, fitted
 from crew.core.task.task_state import TaskState, head, recorded_worktree
@@ -145,23 +145,16 @@ def load(tasks_dir: Path, filters: Filters, here: Callable[[], dict[str, str]] |
     return select(load_rows(tasks_dir), repos, list(filters.states)), scope_of(repos)
 
 
-def task_trees(rows: list[TaskState]) -> list[Path]:
-    """Where worker locks can be: the cwd's repository and each open task's recorded checkout (`.task-id` worktree)."""
-    recorded = {tree for r in rows if head(r) != TaskStatus.DONE and (tree := recorded_worktree(r)) is not None}
-    return [Path.cwd(), *sorted(recorded)]
-
-
 def collect(
     tasks_dir: Path,
     filters: Filters,
     facts: Facts | None = None,
-    trees: list[Path] | None = None,
     here: Callable[[], dict[str, str]] | None = None,
     now: float | None = None,
     claude_dirs: list[Path] | None = None,
     caches: Caches | None = None,
 ) -> tuple[dict[str, View], Watch]:
-    """Read everything the views show (files, `git worktree list` of each task's repository, the running agents'
+    """Read everything the views show (files, the running workers of each task record, the running agents'
     transcripts in `claude_dirs`, default `config_dirs()`, and the runs ledger), then `build` with `facts`; with the
     `Watch` for `live_tick` and the GitHub read. `caches` is the front end's per-file cache."""
     rows, scope = load(tasks_dir, filters, here)
@@ -172,7 +165,7 @@ def collect(
     watch = watch_of(rows, entries, runs, moment)
     caches = caches or Caches()
     live = read_live(watch, caches, claude_dirs, moment)
-    locks = read_locks(worktree_paths(task_trees(rows)) if trees is None else trees)
+    locks = read_locks([r.task for r in rows])
     views = build(rows, filters.text, scope, report, Snapshot(entries, locks, moment, live, facts or Facts(), runs))
     return views, watch
 

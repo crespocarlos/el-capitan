@@ -21,7 +21,7 @@ from crew.core.task.ls_data import STALE_DAYS, landed_lines, landed_rows, snapsh
 from crew.core.task.task_cost import count_text
 from crew.core.task.task_gates import task_checkout
 from crew.core.task.task_live import ended_at, running_agents, running_stage
-from crew.core.task.task_lock import Lock, read_locks, worktree_paths
+from crew.core.task.task_lock import Lock, read_locks
 from crew.core.task.task_progress import Entry, append_pr, blocked_reason, bounded_handoffs, read_entries, task_usage_totals
 from crew.core.task.task_state import (
     TaskState,
@@ -243,7 +243,7 @@ def print_listing(rows: list[TaskState], args, root: Path, landed=None, scope: s
     """
     entries = {r.task: read_entries(r.task) for r in rows}
     if getattr(args, "json", False):
-        locks, now = read_locks(worktree_paths(tree for r in rows if (tree := recorded_worktree(r)))), time.time()
+        locks, now = read_locks([r.task for r in rows]), time.time()
         running = [r.task for r in rows if head(r) != TaskStatus.DONE]
         live = running_agents(running, config_dirs(Path.home()), {agent: at for task in running for agent, at in ended_at(entries[task]).items()}, now)
         records = [json_row(r, entries[r.task], locks, now, bool(live.get(r.task))) for r in rows]

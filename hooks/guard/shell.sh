@@ -4,7 +4,7 @@
 # that rule's off switch (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped with one stderr line;
 # credentials handles its own failures and denies the commands it scans when it cannot scan them.
 # Everywhere: owner-only, crew-scripts, worker-tree, destructive-git, task-files, source-edit, credentials, and too-complex (a
-# command nesting more payloads than the normaliser reads); a deny rule matches the command's prefix and misses
+# command the parser cannot read); a deny rule matches the command's prefix and misses
 # `git -C <tree>`, the cwd and a write's target, which these parse. Demoted (`DEMOTED`): they run only where the
 # harness's manifest declares no deny rule that holds in this mode (`deny_rules` false in the event); elsewhere its
 # own deny and ask rules hold them.
@@ -18,7 +18,6 @@ cmd=$(hook_field command)
 HOOK_SUBJECT=$cmd
 DEMOTED="local-pr-ref:LOCAL_PR_REF pr-repo:PR_REPO"
 TASKS_ROOT=$HOME/.agent/tasks
-STALE_SECONDS=21600
 
 # A rule's objection: its message on stdout, and the rule's subshell ends.
 deny() {
@@ -72,13 +71,18 @@ rule_owner_only() {
   done
 }
 
-# `git checkout`, `switch`, `restore` and `reset --hard` in a tree whose `.crew-worker.lock` is younger than
-# STALE_SECONDS (task_lock.py). Each segment is judged in its own tree (cwd, `cd`, `git -C`). The builder is exempt:
-# CREW_WORKER_TASK equal to the lock's task= (the hook's environment, or an inline `CREW_WORKER_TASK=<id>` prefix).
+# `git checkout`, `switch`, `restore` and `reset --hard` in a tree a task record shows a running worker in
+# (`task_lock` prints `<task> <seconds>`). Each segment is judged in its own tree (cwd, `cd`, `git -C`). The builder is
+# exempt: `agent_type` crew-builder, or CREW_WORKER_TASK equal to the record's task (the hook's environment, or an
+# inline `CREW_WORKER_TASK=<id>` prefix).
 rule_worker_tree() {
-  local i=0 who=${CREW_WORKER_TASK:-} root lock started task age
+  local i=0 who=${CREW_WORKER_TASK:-} root held task age py agent
   local inline='(^|[[:space:];&|])CREW_WORKER_TASK=["'"'"']?([^[:space:]"'"'"';&|]*)'
   if [[ $cmd =~ $inline ]]; then who=${BASH_REMATCH[2]}; fi
+  agent=$(printf '%s' "$HOOK_INPUT" | jq -r '.agent_type // ""' 2>/dev/null || true)
+  [ "${agent##*:}" = crew-builder ] && return 0
+  py="$HOME/.agent/venv/bin/python"
+  [ -x "$py" ] || py=python3
   while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
     hook_seg "$i"
     i=$((i + 1))
@@ -89,17 +93,18 @@ rule_worker_tree() {
       *) continue ;;
     esac
     root=$(git -C "$GIT_TREE" rev-parse --show-toplevel 2>/dev/null) || continue
-    lock="$root/.crew-worker.lock"
-    [ -f "$lock" ] || continue
-    started=$(awk -F= '$1=="started"{print $2}' "$lock" 2>/dev/null || true)
-    task=$(awk -F= '$1=="task"{print $2}' "$lock" 2>/dev/null || true)
-    case "$started" in '' | *[!0-9]*) continue ;; esac
-    if [ -n "$who" ] && [ "$who" = "$task" ]; then continue; fi
-    age=$(($(date +%s) - started))
-    if [ "$age" -lt "$STALE_SECONDS" ]; then
-      # No task id and no removal command: the denied agent cannot tell a live worker from a crashed one.
-      deny "A worker holds $root (lock $((age / 60)) min old). Do not change its branch from outside: wait, or use git -C on another tree; if you believe the worker has ended, ask the user before removing the lock."
+    if ! "$py" -I -c 'import crew' 2>/dev/null; then
+      printf 'shell: worker-tree: the worker guard is inactive (%s lacks the el-capitan modules); allowed\n' "$py" >&3
+      return 0
     fi
+    held=$("$py" -I -m crew.core.task.task_lock "$TASKS_ROOT" "$root" 2>/dev/null) || continue
+    [ -n "$held" ] || continue
+    task=${held%% *}
+    age=${held##* }
+    case "$age" in '' | *[!0-9]*) continue ;; esac
+    if [ -n "$who" ] && [ "$who" = "$task" ]; then continue; fi
+    # No task id and no way to clear the record: the denied agent cannot tell a live worker from a crashed one.
+    deny "A worker holds $root (running $((age / 60)) min). Do not change its branch from outside: wait, or use git -C on another tree; if you believe the worker has ended, ask the user whether to end it."
   done
 }
 
@@ -394,7 +399,6 @@ rule() {
 HOOK_NAME=too-complex
 hook_segments "$cmd"
 [ -z "$HOOK_UNPARSED" ] || hook_deny "Blocked: the guard could not parse this command $HOOK_UNPARSED."
-[ "$HOOK_OVERFLOW" = 0 ] || hook_deny "Blocked: command too complex for the guard (more than $HOOK_MAX_PAYLOADS nested commands to check). Split it into smaller commands."
 rule owner-only OWNER_ONLY
 rule crew-scripts CREW_SCRIPTS
 rule worker-tree WORKER_TREE

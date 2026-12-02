@@ -16,8 +16,8 @@ returns `owner: true` and lists this review.
 Every read, edit and builder run of the loop happens in `PR_TREE`, never in the checkout the review
 ran from.
 
-1. Decide the [task route](task-route.md) with `root=PR_TREE`: it says when accepted findings become
-   task lines that `crew implement` runs through crew-builder, and when to edit inline in `PR_TREE`.
+1. Decide the [task route](task-route.md) with `root=PR_TREE`: it says when accepted findings go
+   to crew-builder as `fixes`, and when to edit inline in `PR_TREE`.
 2. Commit and push nothing: the close does both.
 3. End the round by showing what the close will post: each finding with its outcome and recorded
    reason. Rejection reasons become public text on the PR, so the owner sees them before the go.

@@ -35,8 +35,9 @@ from types import ModuleType
 
 MOVES = "crew-tool.py task-transition --move approve | implement | done"
 EVIDENCE = (".expect", ".provenance.json", ".out.md", ".prev.md", ".unanswered")
-WORKER_SESSION = "worker-session.json"
-WORKER_STALE_SECONDS = 21600
+BUILDER = "crew-builder"
+WORKER_STALE_SECONDS = 21600  # workflow_state.WORKER_STALE_SECONDS; test_workflow pins them equal
+DENIED = "deny worker-ownership Task worker guard: the builder does not write the task's SPEC.md, .task-id or REPORT*; crew_task_report owns them."
 # The fields each tool reads; another tool's fields are refused.
 OWN = {"Write": {"content"}, "Edit": {"old_string", "new_string", "replace_all"}, "MultiEdit": {"edits"}}
 FIELDS = set().union(*OWN.values())
@@ -165,32 +166,38 @@ def tests_block(text: str, status: ModuleType) -> list[str]:
     return front[start:end]
 
 
-def worker_verdict(payload: dict, tasks_root: str) -> str:
-    """Deny a builder's direct task-SPEC write, validating its session record before reporting ownership."""
-    fields = fields_of(payload)
-    path = target(fields, payload)
-    root = os.path.realpath(tasks_root)
-    if not path or not path.startswith(root + os.sep) or Path(path).name.lower() != "spec.md":
-        return "skip"
-    task_dir = Path(path).parent
-    if task_dir.parent != Path(root):
-        return "skip"
-    if payload.get("agent_type") != "crew-builder":
-        return "skip"
+def running_worker(task_dir: Path) -> dict | None:
+    """The record's `worker` while its scope is `running` and it started within `WORKER_STALE_SECONDS` (the reading of
+    `workflow_state.worker_running`, in stdlib: hooks run on the system Python, which cannot import crew)."""
     try:
-        record = json.loads((task_dir / WORKER_SESSION).read_text(encoding="utf-8"))
+        record = json.loads((task_dir / ".task-id").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return "deny worker-ownership Task worker guard: this builder has no readable worker-session record for the task SPEC.md."
-    started = record.get("started")
-    if not isinstance(started, int) or time.time() - started > WORKER_STALE_SECONDS:
-        return "deny worker-ownership Task worker guard: the task worker-session record is stale."
-    if record.get("task") != task_dir.name:
-        return "deny worker-ownership Task worker guard: the worker-session record does not own this task."
-    agent_matches = not record.get("agent_id") or record["agent_id"] == payload.get("agent_id")
-    session_matches = not record.get("session") or record["session"] == payload.get("session")
-    if not (agent_matches and session_matches):
-        return "deny worker-ownership Task worker guard: the harness identity does not match the task worker-session record."
-    return "deny worker-ownership Task worker guard: builders cannot edit task SPEC.md directly; task-report reconciliation owns checkbox updates."
+        return None
+    scope, worker = record.get("scope"), record.get("worker") if isinstance(record, dict) else None
+    if not (isinstance(scope, dict) and isinstance(worker, dict)) or scope.get("status") != "running":
+        return None
+    started = worker.get("started")
+    return worker if isinstance(started, (int, float)) and time.time() - started < WORKER_STALE_SECONDS else None
+
+
+def worker_verdict(payload: dict, tasks_root: str) -> str:
+    """worker-ownership: while the task record shows a running worker, the builder identity never writes its SPEC.md,
+    `.task-id` or `REPORT*`: `workflow.complete` and `save_report` own them. The identity is `agent_type`
+    `crew-builder` (a harness may prefix a plugin name), else an `agent_id` equal to the one the worker records; an
+    event or a record without an id matches nothing."""
+    path = target(fields_of(payload), payload)
+    root = os.path.realpath(tasks_root)
+    if not path or not path.startswith(root + os.sep):
+        return "skip"
+    names = [part.lower() for part in os.path.relpath(path, root).split(os.sep)]
+    if len(names) != 2 or not (names[1] in ("spec.md", ".task-id") or names[1].startswith("report")):  # noqa: PLR2004 - a task and a file
+        return "skip"
+    worker = running_worker(Path(path).parent)
+    if worker is None:
+        return "skip"
+    kind, agent, recorded = payload.get("agent_type"), payload.get("agent_id"), worker.get("agent_id")
+    named = isinstance(kind, str) and kind.rsplit(":", 1)[-1] == BUILDER
+    return DENIED if named or (agent and isinstance(recorded, str) and recorded == agent) else "skip"
 
 
 def verdict(payload: dict, tasks_root: str) -> str:

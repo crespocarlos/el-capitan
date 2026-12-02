@@ -35,6 +35,17 @@ an unreadable input is one stderr line and exit `0`; the adapter in `src/crew/ha
 - **Pin both directions in `evals/tools/hook_cases.py`,** the verdict contract: a new rule adds its allow
   and deny cases there, and a new hook file is classified in it.
 
+## Hard stops
+
+A refusal stays only when it protects data, a secret, an irreversible action or the workflow's record.
+
+| Where | Stops |
+|---|---|
+| `guard/shell.sh` | `destructive-git`, `credentials`, `too-complex`, `owner-only`, `crew-scripts`, `source-edit`, `task-files`, `worker-tree` |
+| `spec_guard.py` | `worker-ownership`, `status`, `spec-owner`, `spec-tests` |
+| `task_prepare.py`, `workflow.py` | unapproved spec, closed PR, dirty tree, other branch, blind re-dispatch |
+| `task_ship.py`, `task_gates.py` | conflicts, failed push, `done` without a PR, a tampered status |
+
 ## Interpreter and dependencies
 
 The tools run on a uv-managed CPython 3.12+ in `~/.agent/venv`, which `install.sh` builds from
@@ -53,13 +64,11 @@ disk and carry no entry. Fields, naming and the steps to add a command: `TOOLS.m
 A feature that fits an existing command is a subcommand or flag plus modules, never a new top-level
 command (it costs always-on router budget). Added this way:
 
-- `crew-verify.py` (`task_verify*.py`): the base branch's CI, run by the mirror of its `run:` steps
-  (else the `AGENTS.md` `gates` block), and an optional `gates.json` (TOOLS.md "Gates and cost"). The
-  mirror never runs a release workflow, a job with `if:` or a publish command (`task_verify_sources.py`);
-  the `task-report` verb (`task_builder_report.py`) checks a builder report against the result.
+- `task-report` (`task_builder_report.py`, over `workflow.py`) is the implement controller: `complete`
+  runs no process: it ticks tasks, prints the changed test files' `tests.unit` command and ticks criteria on `verified`; `save` writes `REPORT.md`; `workflow_state.py` is the record.
 - `crew-task.py` writes task state (`task_gates.py`, `task_worktrees.py`, `task_gc.py`; subcommands in
-  `--help`). `lock write|remove` handles the `.crew-worker.lock` the worker-tree rule reads, and the
-  builder is exempt through `CREW_WORKER_TASK`; `worktree check <tree>` answers `ok`,
+  `--help`). The worker-tree rule reads the record's running worker (`task_lock.py`); the builder is
+  exempt through its `agent_type` or `CREW_WORKER_TASK`; `worktree check <tree>` answers `ok`,
   `on-feature-branch` exit 4 or `dirty` exit 5; `gc` applies the retention policy of
   `~/.agent/config.json`.
 - `crew-ls.py` only reads, but for `--report --write-readme DIR`, which rewrites the README's
@@ -80,7 +89,6 @@ code fence is not a setting). Each setting is optional, with one default.
 
 | Setting | Format | Default when absent |
 |---|---|---|
-| `gates` | a fenced block, one `<name>: <command>` per line, `env: NAME=value` for shared variables | CI workflow steps first; with neither, `verify` says NOT VERIFIED |
 | `landing_bases` | `landing_bases: ^\d+\.\d+$ ^\d+\.x$` (space separated), or a fenced block, one pattern per line | the default branch is the only normal base |
 | `worktree` | `worktree: true` | the worker branches off the default branch in the current checkout |
 | `e2e` | `e2e: npm run e2e` (the script `crew-e2e` runs) | no e2e run; job names are never guessed |
@@ -91,7 +99,6 @@ code fence is not a setting). Each setting is optional, with one default.
 - A `landing_bases` pattern must match the whole branch name (`^\d+\.x$` matches `9.x`, not
   `feat/9.x-fix`). A merged PR into a matching base is `landed: yes (backport to <base>)` in `crew ls`,
   and `crew open pr` opens against it without the stack message; any other non-default base is `no`.
-- `verify`'s Node pin, unreadable CI and prose checks: `TOOLS.md` "Gates and cost".
 - The worktree question is asked once per repo (`worker-dispatch.md`); the choice lives in
   `<git dir>/crew-worktree` and in a `WORKTREE:` line of the task's PROGRESS.md.
 
@@ -192,9 +199,6 @@ Every other code is a named `EXIT_*` constant in its source module and has one r
 
 | Command | Code | Meaning | Source |
 |---|---|---|---|
-| `crew-verify.py` | `3` | NOT VERIFIED: gates passed, but the run was partial (steps skipped) or only prose checks exist (`2` with `--strict`) | `core/task/task_verify_env.py` |
-| `crew-verify.py --wait` | `4` | still running at `--wait-timeout`; do not hand off | `core/task/task_verify.py` |
-| `crew-verify.py --tier fast` | `5` | fast gates passed, build tier not run | `core/task/task_verify.py` |
 | `crew-task.py worktree check` | `4` | on a feature branch: use it as is | `core/task/task_worktrees.py` |
 | `crew-task.py worktree check` | `5` | the tree is dirty | `core/task/task_worktrees.py` |
 | `crew-tool.py mem-write` | `3` | duplicate candidates; nothing written | `core/memory/memory_add.py` |
@@ -225,7 +229,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
 | orchestrator | The `crew-review` or `crew-spec` skill, run inline in the main session; it dispatches personas |
 | worker | A dispatched agent that produces a stage's work: `crew-builder` (writes) or `crew-pr-resolver` (read-only) |
 | gate | A user approval only: Gate 1 approves SPEC.md, Gate 2 approves the PR in `crew open pr` |
-| verification | The checks a stage runs (tests, lint, `crew-verify.py`); never called a gate |
+| verification | The checks a stage runs (tests, lint, a criterion's `verify:` command); never called a gate |
 | label | A finding's severity, from the one table in `agents/references/reviewer-contract.md` (code, spec and idea modes) |
 | closing confirmation | The build workflow's one journal and memory question, asked after `crew open pr` opens the PR (the respond workflow's: `+ journal`) |
 

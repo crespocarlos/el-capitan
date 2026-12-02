@@ -121,7 +121,7 @@ def calls(tmp: Path) -> str:
 
 
 def test_happy_path_rerun_and_a_closed_pr(tmp: Path) -> None:
-    """The spec's tests fail, and ship still opens the PR: it runs none, verification is task-verify's and CI's."""
+    """The spec's tests fail, and ship still opens the PR: it runs none, verification is the controller's and CI's."""
     task, tree, env = world(tmp, "false", post_pr=["Scout suite passes on stateful classic"])
     result = ship(tmp, env, str(task))
     assert result.returncode == 0, result

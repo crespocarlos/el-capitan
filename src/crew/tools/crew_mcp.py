@@ -15,11 +15,13 @@ import signal
 import subprocess
 import sys
 import typing
+from pathlib import Path
 from subprocess import PIPE
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as McpError
 
+from crew.lib import git
 from crew.lib.cli import text
 from crew.lib.files import installed_venv
 from crew.tools.crew_tool import CALL, OPS, READ, function, signature
@@ -32,6 +34,19 @@ RESTART = "restart the crew servers"
 def code_version() -> str:
     """The checkout revision the last install recorded; "" when none is recorded."""
     return str(installed_venv().get("revision") or "")[:12]
+
+
+def stale_warning() -> str:
+    """`stale: run <install command>` when the installed checkout's HEAD moved past the served code; "" otherwise."""
+    path = installed_venv().get("checkout")
+    if not path or not Path(path).is_dir():
+        return ""
+    try:
+        head = git.head_sha(Path(path))
+    except git.GitError:
+        return ""
+    served = code_version()
+    return f"stale: run bash {path}/install.sh" if served and not head.startswith(served) else ""
 
 
 def tool(verb: str) -> typing.Callable[..., str]:
@@ -62,7 +77,8 @@ def tool(verb: str) -> typing.Callable[..., str]:
             raise McpError(f"error failed [{verb}]: {err.strip()[-600:] or 'no envelope'}")
         if not envelope["ok"]:
             raise McpError(text(envelope))
-        return text(envelope)
+        warning = stale_warning()
+        return f"{text(envelope)}\n{warning}" if warning else text(envelope)
 
     call.__annotations__ = {**core.__annotations__, "return": "str"}
     return call

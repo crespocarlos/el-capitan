@@ -37,7 +37,6 @@ REFUSED = {
     "task-transition": ["--move", "approve", "--task-dir", "{tmp}/none"],
     "task-log": ["--task-dir", "{tmp}/none", "--step", "a → b"],
     "task-prepare": ["--stage", "implement", "--task-dir", "{tmp}/none", "--root", "{tmp}"],
-    "task-lock": ["--action", "write", "--tree", "{tmp}/none", "--task", "t"],
     "task-ship": ["--title", "t", "--body-file", "{tmp}/body", "--base", "main", "--repo", "o/r", "--task-dir", "{tmp}/none"],
     "review-dispatch": ["--review-dir", "{tmp}/none", "--questions", "{{}}"],
     "review-finish": ["--review-dir", "{tmp}/none"],
@@ -47,8 +46,7 @@ REFUSED = {
     "review-outcomes": ["--review-dir", "{tmp}/none"],
     "review-rounds": ["--root", "{tmp}", "--repo", "o/r", "--pr", "1"],
     "next-step": ["--root", "{tmp}", "--task-dir", "{tmp}/none"],
-    "task-verify": ["--repo", "{tmp}/none"],
-    "task-report": ["--task-dir", "{tmp}/none", "--action", "check"],
+    "task-report": ["--task-dir", "{tmp}/none", "--action", "complete"],
     "task-worktree": ["--branch", "b", "--root", "{tmp}"],
     "spec-agents": ["--task-dir", "{tmp}/none", "--action", "dispatch"],
     "review-comments": ["--review-dir", "{tmp}/none"],
@@ -262,31 +260,28 @@ def test_task_context_in_a_checkout_with_no_remote_answers_no_task(tmp: Path) ->
     assert done.returncode == 0 and (data["state"], data["task_dir"]) == ("none", "") and data["remote"].endswith("repo"), done
 
 
-def test_a_held_worker_lock_refuses_lock_and_its_removal(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The rule lives in the core (`task_lock.worker_tree`): the function refuses, and so does the CLI over it."""
-    from crew.core.task.task_lock import remove_lock, write_lock
+def test_another_tasks_running_worker_refuses_a_stage_in_its_tree(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rule lives in the core (`task_lock.worker_tree`): a task record whose worker runs in the tree refuses any other
+    task, by id or by directory, and not the worker's own task."""
+    from crew.core.task.task_lock import worker_tree
+    from crew.core.task.workflow_state import update
 
     tree = repo(tmp)
-    (tree / ".crew-worker.lock").write_text(f"task=other\nstarted={int(time.time())}\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(tmp))
     monkeypatch.delenv("CREW_WORKER_TASK", raising=False)
-    for call in (lambda: write_lock(tree, "mine"), lambda: remove_lock(tree, "mine")):
+    held = tmp / ".agent" / "tasks" / "ABC"
+    update(held, lambda record: record.update(scope={"status": "running", "tasks": ["T1"]}, worker={"tree": str(tree), "started": int(time.time())}))
+    for other in ("mine", str(tmp / "tasks" / "mine")):
         with pytest.raises(ToolError) as refused:
-            call()
+            worker_tree(tree, other)
         assert refused.value.code == "worker_tree"
-    for action in ("write", "remove"):
-        assert json.loads(tool(tmp, "task-lock", "--action", action, "--tree", str(tree), "--task", "mine", "--json").stdout)["error"]["code"] == "worker_tree"
-    assert tool(tmp, "task-lock", "--action", "remove", "--tree", str(tree), "--task", "mine", env={"CREW_WORKER_TASK": "other"}).returncode == 0
-
-
-@pytest.mark.parametrize(("written", "removed"), [("/tasks/ABC", "ABC"), ("ABC", "/tasks/ABC/")], ids=["dir then id", "id then dir"])
-def test_a_lock_is_removed_by_its_task_as_id_or_directory(tmp: Path, monkeypatch: pytest.MonkeyPatch, written: str, removed: str) -> None:
-    """A task directory and its last segment name one task: the lock written with either is removed with the other."""
-    from crew.core.task.task_lock import remove_lock, write_lock
-
-    tree = repo(tmp)
-    monkeypatch.delenv("CREW_WORKER_TASK", raising=False)
-    write_lock(tree, written)
-    assert (tree / ".crew-worker.lock").read_text().startswith("task=ABC\n") and remove_lock(tree, removed)
+    worker_tree(tree, "ABC")
+    worker_tree(tree, str(held) + "/")
+    monkeypatch.setenv("CREW_WORKER_TASK", "ABC")
+    worker_tree(tree, "mine")
+    update(held, lambda record: record["worker"].update(started=int(time.time()) - 7 * 3600))
+    monkeypatch.delenv("CREW_WORKER_TASK")
+    worker_tree(tree, "mine")  # a worker older than the stale age holds nothing
 
 
 def test_a_secret_in_the_diff_refuses_ship(tmp: Path) -> None:
@@ -317,7 +312,7 @@ def test_the_hook_path_loads_no_mcp_stack() -> None:
 
 
 def test_a_hook_run_parses_no_markdown_but_the_reply_capture(tmp: Path) -> None:
-    """Run, not just start-up: the session-start reconcile, the stop's usage and record-pr, over a task whose SPEC.md has
+    """Run, not just start-up: the session-start reconcile, the stop and record-pr, over a task whose SPEC.md has
     fences and headings, end with `markdown_it` not in `sys.modules`. The one exception (docs/dependencies.md) is the
     subagent-stop capture, which validates the reply's `crew-reply` block while the run can still be asked for it."""
     from cli_runner import launcher
@@ -336,7 +331,6 @@ def test_a_hook_run_parses_no_markdown_but_the_reply_capture(tmp: Path) -> None:
     task.mkdir(parents=True)
     (task / "SPEC.md").write_text("---\nissue: '#1'\nstatus: IMPLEMENTING\n---\n\n# Spec: t\n\n## Tasks\n\n- [ ] a\n  ```bash\n  ls\n  ```\n\n"
                                   "```\n## not a heading\n```\n\n## Hints\n\n- [ ] b\n", encoding="utf-8")
-    (task / "gates.json").write_text(json.dumps({"schema_version": 1, "gates": [{"name": "test", "exit": 0}]}), encoding="utf-8")
     transcript = claude_transcript(tmp / "agent.jsonl", f"crew-task: {task}\n\nImplement.", REPORT)
     payloads = [
         {"hook_event_name": "SessionStart", "session_id": "s"},
@@ -362,7 +356,7 @@ def test_no_verb_offers_an_owner_only_move() -> None:
 
 @pytest.mark.parametrize(("name", "call", "arguments", "expected"), [
     ("crew", "crew_repo_facts", {"field": "root", "root": str(ROOT)}, "root: "),
-    ("crew-ops", "crew_task_lock", {"action": "remove", "tree": "/nonexistent", "task": "T"}, None),
+    ("crew-ops", "crew_task_report", {"action": "complete", "task_dir": "/nonexistent"}, None),
 ])
 def test_each_mcp_server_conforms(name: str, call: str, arguments: dict, expected: str | None) -> None:
     """Over stdio (initialize, list, call): the server names itself with its code version, lists exactly its verbs

@@ -34,6 +34,7 @@ from task_fixture import record_status, spec_doc
 from crew.core.review import review_workspace
 from crew.core.task import ls_report, spec_meta, task_gates, task_next, task_progress, task_review, task_state, task_status
 from crew.core.task.vocabulary import TaskStatus
+from crew.core.task.workflow_state import update
 
 ROOT = Path(__file__).resolve().parents[2]
 REVIEW_TOOLS = ROOT / "src" / "crew" / "core" / "review"
@@ -55,6 +56,14 @@ def check(name: str, condition: bool, detail: object = "") -> None:
 
 def task(*arguments: str, cwd: Path | None = None, env: dict | None = None) -> subprocess.CompletedProcess:
     return cli(TASK, *arguments, cwd=cwd, env=env)
+
+
+def hold(home: Path, name: str, tree: Path) -> Path:
+    """Task `name` under `home`'s `~/.agent/tasks` with a worker running in `tree`; removing the directory ends it."""
+    directory = home / ".agent" / "tasks" / name
+    running = {"scope": {"status": "running", "tasks": ["T1"]}, "worker": {"tree": str(tree), "started": time.time()}}
+    update(directory, lambda record: record.update(running))
+    return directory
 
 
 def step(directory: Path, text: str, env: dict | None = None) -> subprocess.CompletedProcess:
@@ -358,7 +367,7 @@ def test_a_done_task_reopens_for_follow_up_lines_only_on_its_open_pr(tmp: Path) 
     stub.parent.mkdir()
     stub.write_text('#!/bin/sh\ncat "$GH_STATE"\n', encoding="utf-8")
     stub.chmod(0o755)
-    env = {"PATH": f"{stub.parent}{os.pathsep}{os.environ['PATH']}", "GH_STATE": str(state)}
+    env = {"PATH": f"{stub.parent}{os.pathsep}{os.environ['PATH']}", "GH_STATE": str(state), "HOME": str(tmp), "CREW_WORKER_TASK": None}
     shipped, noted = spec(tmp / "shipped", "IMPLEMENTING"), spec(tmp / "noted", "IMPLEMENTING")
     (shipped / ".task-id").write_text('{"slug":"shipped","branch":"feat/t"}', encoding="utf-8")
     task("mark-done", str(shipped), "--pr-url", PR_ONE)
@@ -370,9 +379,9 @@ def test_a_done_task_reopens_for_follow_up_lines_only_on_its_open_pr(tmp: Path) 
 
     check("a merged PR is refused, naming its state", refuses(reopen(pr="MERGED"), "is MERGED, not OPEN") and status_of(shipped) == "DONE")
     check("another branch is refused", refuses(reopen("feat/other"), "not feat/other") and status_of(shipped) == "DONE")
-    (tree / ".crew-worker.lock").write_text(f"task=other\nstarted={int(time.time())}\n", encoding="utf-8")
+    other = hold(tmp, "other", tree)
     check("another task's live worker in the tree is refused", refuses(reopen(), "live worker") and status_of(shipped) == "DONE")
-    (tree / ".crew-worker.lock").unlink()
+    shutil.rmtree(other)
     follow_up = reopen()
     check("a DONE task with an open PR reopens to IMPLEMENTING, its PR kept",
           follow_up.returncode == 0 and status_of(shipped) == "IMPLEMENTING" and task_state.load(shipped).prs == [PR_ONE], follow_up)
@@ -442,7 +451,7 @@ def test_amend_tests_is_the_owners_terminal_rewrite_of_a_frozen_block(tmp: Path,
     draft = spec(tmp / "draft", "DRAFTING", "- [ ] a")
 
     def amend(directory: Path, tests: dict, reason: str = "owner: drop the lint placeholder") -> subprocess.CompletedProcess:
-        return task("amend-tests", "--task-dir", str(directory), "--tests", json.dumps(tests), "--reason", reason)
+        return task("amend-tests", "--task-dir", str(directory), "--tests", json.dumps(tests), "--reason", reason, env={"HOME": str(tmp)})
 
     good = {"unit": ["pytest -q"], "lint": ["node scripts/lint"]}
     check("refused with no terminal", refuses(amend(task_dir, good), "the owner's") and "TESTS:" not in progress_text(task_dir))
@@ -450,9 +459,9 @@ def test_amend_tests_is_the_owners_terminal_rewrite_of_a_frozen_block(tmp: Path,
     check("a DRAFTING spec is edited, not amended", refuses(amend(draft, good), "DRAFTING") and "TESTS:" not in progress_text(draft))
     check("a reason is required", refuses(amend(task_dir, good, reason=" "), "--reason"))
     check("Gate 1's check runs", refuses(amend(task_dir, {"lint": ["eslint --write ."]}), "tests.lint `eslint --write .` writes files"))
-    (tree / ".crew-worker.lock").write_text(f"task=T6\nstarted={int(time.time())}\n", encoding="utf-8")
+    worker = hold(tmp, "T6", tree)
     check("a live worker holds the tree", refuses(amend(task_dir, good), "worker T6 holds"))
-    (tree / ".crew-worker.lock").unlink()
+    shutil.rmtree(worker)
     check("the owner's amend applies", amend(task_dir, good).returncode == 0)
     after = (task_dir / "SPEC.md").read_text(encoding="utf-8")
     check("the whole block is replaced, the comment in it too",
@@ -966,24 +975,8 @@ def test_ls_shows_the_latest_builder_handoff(tmp: Path) -> None:
     check("a re-plan's stage_start hides the earlier handoff", "handoff:" not in ls(tasks), ls(tasks))
 
 
-def test_lock_and_worktree(tmp: Path) -> None:
-    """`task-lock write|remove` round-trips outside git status; `worktree pref|record|check` answer once per repo."""
-    tree = tmp / "tree"
-    subprocess.run(["git", "init", "-q", str(tree)], check=True)
-    lock = tree / ".crew-worker.lock"
-
-    def locked(action: str) -> subprocess.CompletedProcess:
-        return cli(TOOL, "task-lock", "--action", action, "--tree", str(tree), "--task", "T-123")
-
-    locked("write")
-    locked("write")
-    body = lock.read_text(encoding="utf-8").splitlines() if lock.is_file() else []
-    status = subprocess.run(["git", "-C", str(tree), "status", "--porcelain"], text=True, capture_output=True).stdout
-    check("the lock holds task= and started=, is excluded once from git status",
-          "task=T-123" in body and any(line.startswith("started=") and line[8:].isdigit() for line in body)
-          and ".crew-worker.lock" not in status and (tree / ".git" / "info" / "exclude").read_text().count(".crew-worker.lock") == 1, body)
-    check("lock remove deletes it, and again is not an error",
-          locked("remove").returncode == 0 and not lock.exists() and locked("remove").returncode == 0)
+def test_worktree_choice_and_check(tmp: Path) -> None:
+    """`worktree pref|record|check` answer once per repo."""
     repo, record = tmp / "repo", tmp / "task"
     record.mkdir()
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
@@ -1015,10 +1008,9 @@ def test_lock_and_worktree(tmp: Path) -> None:
     (repo / "mine.txt").write_text("x", encoding="utf-8")
     check("an uncommitted file is `dirty`, exit 5", (tree_state().stdout.strip(), tree_state().returncode) == ("dirty", 5))
     (repo / "mine.txt").unlink()
-    (repo / ".crew-worker.lock").write_text("task=T\n", encoding="utf-8")
     (repo / "tasks").mkdir()
     (repo / "tasks" / "SPEC.md").write_text("spec", encoding="utf-8")
-    check("the lock and files under --task-dir are the task's own; without it they are dirty",
+    check("files under --task-dir are the task's own; without it they are dirty",
           tree_state("--task-dir", str(repo / "tasks")).returncode == 0 and tree_state().returncode == 5)
     shutil.rmtree(repo / "tasks")
     subprocess.run(["git", "-C", str(repo), "switch", "-q", "-c", "feat/x"], check=True)
@@ -1348,25 +1340,6 @@ def test_agent_end_counts_a_resumed_agent_once(tmp: Path) -> None:
           and "stage implement: new 9k, cache reads 0, from 1 agent(s)" in report, (ends, cost, report))
 
 
-def test_crew_report_counts_a_builder_resume_after_report_and_the_guard_denials(tmp: Path) -> None:
-    """Stops of one builder around its saved report: the in-window stop after it is one resume after a report, while a
-    stop before the window and a builder with no report are not; the guard log's `builder-resume` denials in the window
-    are counted, an older one and another rule's are not."""
-    home, task_dir = usage_world(tmp)
-    old, new = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - days * 86400)) for days in (10, 0.5))
-    end = '{{"schema_version":1,"event":"agent_end","agent":"crew-builder","agent_id":"{}","tokens":10,"input":5}}'
-    lines = [(old, end.format("a1")), (old, '{"schema_version":1,"event":"builder_report","agent_id":"a1","part":"final"}'),
-             (old, end.format("a1")), (new, end.format("a1")), (new, end.format("a2"))]
-    with (task_dir / "PROGRESS.md").open("a", encoding="utf-8") as progress:
-        progress.writelines(f"[{at}] METRIC: {line}\n" for at, line in lines)
-    (home / ".agent" / "state").mkdir(parents=True)
-    (home / ".agent" / "state" / "guard.log").write_text(
-        f"{old}\tbuilder-resume\tclaude-code\t1\n{new}\tbuilder-resume\tclaude-code\t1\n{new}\tshell-guard\tclaude-code\t2\n", encoding="utf-8")
-    report = cli(LS, "--tasks-dir", str(task_dir.parent), "--report", "--since", "2d", "--repo", "all", env={"HOME": str(home)}).stdout
-    check("one resume after a report, one denial", "builder resumes after a report: 1" in report
-          and "builder-resume guard denials (all repos): 1" in report, report)
-
-
 def test_task_context_prefers_the_open_task(tmp: Path) -> None:
     """Two tasks on one repo and branch: the open one wins over a newer DONE one, and the note says so."""
     remote, tasks = "git@example.invalid:owner/demo.git", tmp / ".agent" / "tasks"
@@ -1394,7 +1367,7 @@ def test_gc_dry_run_then_apply(tmp: Path) -> None:
     worker holds, one with a file newer than its PROGRESS, and a `.sessions` that is a link are left alone."""
     agent, now = tmp / ".agent", time.time()
     for name, status, days, extra in (("ancient", "DONE", 100, None), ("recent", "DONE", 12, None), ("fresh", "DONE", 5, None),
-                                      ("stalled", "IMPLEMENTING", 200, None), ("locked", "DONE", 100, ".crew-worker.lock"),
+                                      ("stalled", "IMPLEMENTING", 200, None), ("locked", "DONE", 100, "worker"),
                                       ("reviewed", "DONE", 100, "REVIEW.md")):
         directory = spec(agent / "tasks" / name, status)
         (directory / "artifacts").mkdir()
@@ -1403,7 +1376,9 @@ def test_gc_dry_run_then_apply(tmp: Path) -> None:
         (directory / "PROGRESS.md").write_text(f"[{stamp}] TRANSITION: IMPLEMENTING → {status}\n", encoding="utf-8")
         for path in [*directory.rglob("*"), directory]:
             os.utime(path, (now - days * 86400,) * 2)
-        if extra:
+        if extra == "worker":  # a running worker's record holds the task
+            hold(tmp, name, tmp / "tree")
+        elif extra:
             (directory / extra).write_text("task=x\n", encoding="utf-8")
     sessions = agent / "memory" / ".sessions"
     sessions.mkdir(parents=True)
@@ -1489,7 +1464,7 @@ def test_quality_without_finished_tasks_is_unknown_and_renders_as_a_dash_and_a_p
     shell = {
         "days": 30, "since": "x", "opened": 0, "closed": 0, "open_now": 0, "verdicts": {}, "findings": {}, "stages": {},
         "tokens": {"new": 0, "approximate": False, "cache_read": 0}, "reviews": {"runs": 0, "in_bytes": 0, "out_bytes": 0},
-        "tools": {"calls": 0, "failures": 0, "by_tool": {}}, "builder_resumes": {"after_report": 0, "denied": 0},
+        "tools": {"calls": 0, "failures": 0, "by_tool": {}},
     }  # fmt: skip
     unknown = next(line for line in ls_report.render({**shell, "quality": empty}, "here") if line.startswith("quality:"))
     assert unknown == "quality: median new tokens/task —, failed-task rate —, decided findings/task —", unknown

@@ -81,22 +81,20 @@ hook_allow() {
 #     except when that segment is a shell with no `-c` and no script argument: then the body is its
 #     script and is parsed as a payload. So is the text piped into such a shell by `echo`, `printf`
 #     or a `cat` of a heredoc; what any other producer (`cat file | sh`) pipes is not read;
-#   - past MAX_PAYLOADS nested payloads the command is too complex to judge: HOOK_OVERFLOW is 1.
 # shfmt (the venv's, from the pinned `shfmt-py` wheel, when none is on PATH) parses the command into a
 # bash syntax tree (`shfmt --to-json`) and lib/segments.jq derives the records from it; each string
 # payload (`sh -c`, `eval`, a shell's stdin) goes through shfmt again. A command shfmt or jq cannot read,
-# or no shfmt at all, sets HOOK_UNPARSED to the reason; one nesting too deeply sets HOOK_OVERFLOW.
+# or no shfmt at all, or one nesting more than HOOK_SHFMT_NESTING deep, sets HOOK_UNPARSED to the reason.
 # `hook_seg N` loads segment N into SEG_DIR, SEG_BODY (heredoc and here-string text), SEG_QUOTED (one
 # `1` or `0` per word: whether any of it was quoted) and SEG_WORDS.
 HOOK_US=$'\037'
-# Each nested payload (`$(...)`, `sh -c`, `eval`, a shell's stdin) is scanned again: the cap bounds
-# the work one command can cause, and past it the command is denied rather than partly read.
-HOOK_MAX_PAYLOADS=64
 HOOK_LIB=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
-# shfmt's JSON grows with nesting depth times size (a 27 KB pipeline of 3,900 stages prints 1.6 GB),
-# so a command with more than HOOK_SHFMT_NESTING characters that can nest (`|`, `&`, `(`, `{`, a
-# backtick) is too complex to judge; a long flat command (a big heredoc) is parsed.
+# shfmt's JSON grows with nesting depth times size (a 27 KB pipeline of 3,900 stages prints 1.6 GB), and jq 1.7
+# refuses a tree deeper than 256 levels (about 60 chained `|` or `&&`), so a command with more than
+# HOOK_SHFMT_NESTING characters that can nest (`|`, `&`, `(`, `{`, a backtick) cannot be read and is denied.
+# Text in quotes and heredoc bodies is not counted (only `$(` and a backtick can nest there), so a long issue or
+# PR body is parsed; the number of nested payloads is not capped.
 HOOK_SHFMT_NESTING=64
 HOOK_SHFMT=$(command -v shfmt || echo "${HOME:-}/.agent/venv/bin/shfmt")
 
@@ -114,13 +112,14 @@ hook_unesc() {
 }
 
 # The records of $1 on stdout, status 1 when shfmt or jq fails on any payload (shfmt's tree is streamed
-# into jq, never held in a variable). The payload count runs across the shfmt runs.
+# into jq, never held in a variable).
 hook_shfmt() {
-  local texts=("$1") dirs=("$HOOK_CWD") k=0 qn=1 out line
+  local texts=("$1") dirs=("$HOOK_CWD") k=0 out line
   while [ "$k" -lt "${#texts[@]}" ]; do
+    hook_shfmt_fits "${texts[$k]}" || return 1 # a payload nests like the command: same limit
     out=$(printf '%s' "${texts[$k]}" | "$HOOK_SHFMT" -ln=bash --to-json 2>/dev/null \
       | jq -r --rawfile src <(printf '%s' "${texts[$k]}") --arg dir "${dirs[$k]}" --arg home "${HOME:-}" \
-        --argjson qn "$qn" --argjson max "$HOOK_MAX_PAYLOADS" -f "$HOOK_LIB/segments.jq" 2>/dev/null
+        -f "$HOOK_LIB/segments.jq" 2>/dev/null
       [ "${PIPESTATUS[*]}" = "0 0 0" ]) || return 1
     while IFS= read -r line; do
       case "$line" in
@@ -130,7 +129,6 @@ hook_shfmt() {
           dirs[${#dirs[@]}]=$HOOK_TEXT
           hook_unesc "${line#*"$HOOK_US"}" nl
           texts[${#texts[@]}]=$HOOK_TEXT ;;
-        "${HOOK_US}qn${HOOK_US}"*) qn=${line##*"$HOOK_US"} ;;
         *) printf '%s\n' "$line" ;;
       esac
     done <<<"$out"
@@ -142,7 +140,35 @@ hook_shfmt() {
 hook_shfmt_fits() {
   local nesting
   [ "${#1}" -le "$HOOK_SHFMT_NESTING" ] && return 0
-  nesting=$(printf '%s' "$1" | LC_ALL=C awk '{ m += gsub(/[|&({`]/, "") } END { print m + 0 }') || return 1
+  nesting=$(printf '%s\n' "$1" | LC_ALL=C awk '
+    hd != "" {
+      t = $0; sub(/^\t+/, "", t)
+      if (t == hd) hd = ""
+      else if (!hq) m += expands($0)
+      next
+    }
+    {
+      n = length($0)
+      for (i = 1; i <= n; i++) {
+        c = substr($0, i, 1)
+        if (sq) { if (c == "\047") sq = 0; continue }
+        if (c == "\\") { i++; continue }
+        if (dq) {
+          if (c == "\"") dq = 0
+          else if (c == "`" || (c == "$" && substr($0, i + 1, 1) == "(")) m++
+          continue
+        }
+        if (c == "\047") sq = 1
+        else if (c == "\"") dq = 1
+        else if (c ~ /[|&({`]/) m++
+      }
+      if (!sq && !dq && match($0, /<<-?[ \t]*(\\?[A-Za-z_][A-Za-z0-9_]*|\047[^\047]+\047|"[^"]+")/)) {
+        hd = substr($0, RSTART, RLENGTH); sub(/^<<-?[ \t]*/, "", hd)
+        hq = (hd ~ /^[\\\047"]/); gsub(/[\\\047"]/, "", hd)
+      }
+    }
+    function expands(s) { return gsub(/`|\$\(/, "", s) }
+    END { print m + 0 }') || return 1
   [ "$nesting" -le "$HOOK_SHFMT_NESTING" ]
 }
 
@@ -150,25 +176,21 @@ hook_segments() {
   local out
   HOOK_SEGS=()
   HOOK_REDIRS=()
-  HOOK_OVERFLOW=0
   HOOK_UNPARSED=""
   if [ ! -x "$HOOK_SHFMT" ]; then HOOK_UNPARSED="(shfmt is not installed); run install.sh"
-  elif ! hook_shfmt_fits "$1"; then HOOK_OVERFLOW=1
+  elif ! hook_shfmt_fits "$1"; then HOOK_UNPARSED="(it has more than $HOOK_SHFMT_NESTING nesting characters, more than the parser can read); split it into smaller commands"
   elif out=$(hook_shfmt "$1"); then hook_records "$out"
   else HOOK_UNPARSED="(shfmt rejected it); fix the syntax or simplify it"
   fi
 }
 
-# The records into HOOK_SEGS; past the payload cap the command is too complex to judge and
-# HOOK_OVERFLOW is 1 (the shell guard denies it as its `too-complex` rule).
+# The records into HOOK_SEGS and HOOK_REDIRS.
 hook_records() {
   local rec
-  HOOK_OVERFLOW=0
   while IFS= read -r rec; do
     case "$rec" in
       "") ;;
       "${HOOK_US}redir${HOOK_US}"*) HOOK_REDIRS[${#HOOK_REDIRS[@]}]=${rec#"${HOOK_US}redir${HOOK_US}"} ;;
-      "${HOOK_US}overflow") HOOK_OVERFLOW=1 ;;
       *) HOOK_SEGS[${#HOOK_SEGS[@]}]=$rec ;;
     esac
   done <<<"$1"

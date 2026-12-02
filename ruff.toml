@@ -59,7 +59,6 @@ split-on-trailing-comma = false
 "evals/tools/test_prepare.py" = ["ANN001"]
 "evals/tools/test_ship.py" = ["B905"]
 "evals/tools/test_task_progress.py" = ["S108"]
-"evals/tools/test_task_verify.py" = ["E501"]
 "evals/tools/test_tui_model.py" = ["B905"]
 "evals/tools/test_upgrade.py" = ["PERF401", "PTH115"]
 "src/crew/scripts/evals/evals_diagnose.py" = ["ANN001", "B905", "RET503"]
@@ -115,8 +114,6 @@ split-on-trailing-comma = false
 "src/crew/core/task/task_ship_checks.py" = ["B905"]
 "src/crew/core/task/task_state.py" = ["ANN001", "E501"]
 "src/crew/core/task/task_usage.py" = ["ANN001", "PTH109"]
-"src/crew/core/task/task_verify_env.py" = ["PERF401"]
-"src/crew/core/task/task_verify_sources.py" = ["E501", "E741"]
 "src/crew/tools/crew_mem.py" = ["ANN001", "E501"]
 "src/crew/tools/crew_task.py" = ["ANN001"]
 

@@ -49,10 +49,6 @@
       "routes": {"crew gc": "Retention from `~/.agent/config.json`: artifacts of DONE tasks after 14 days, DONE tasks archived after 90, session files after 30, the legacy telemetry; a dry run unless `--apply`."}
     },
     {
-      "name": "crew-verify.py",
-      "dir": "tools"
-    },
-    {
       "name": "crew-mem.py",
       "dir": "tools",
       "flag_help": [["list", "--help"]],

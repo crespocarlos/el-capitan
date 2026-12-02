@@ -1,11 +1,9 @@
 # The normaliser of hook_segments (lib/hook.sh): `shfmt --to-json` gives a real bash syntax tree, and
 # this program turns it into the records the guards read.
-# Input: the tree on stdin. Arguments: $src (the parsed text, --rawfile), $dir (where it runs), $home,
-# $qn (payloads counted so far, the root included) and $max (HOOK_MAX_PAYLOADS).
+# Input: the tree on stdin. Arguments: $src (the parsed text, --rawfile), $dir (where it runs) and $home.
 # Output lines: one record per simple command (dir US body US quoted-bits US words), every field
 # escaped by `enc` (hook.sh undoes it), `US payload US dir US text` for each string the caller must
-# parse again (`sh -c`, `eval`, a shell's stdin), `US redir US dir US target` for each output redirection,
-# `US overflow` past the payload cap, and `US qn US N` last.
+# parse again (`sh -c`, `eval`, a shell's stdin) and `US redir US dir US target` for each output redirection.
 # Read as structure: `$(...)`, backticks and process
 # substitutions anywhere (also an unquoted heredoc's body, which bash expands) come straight from the
 # tree as payloads; `[[ ]]`, `(( ))`, `let` and loop headers give only those payloads.
@@ -42,7 +40,7 @@
   # Command and process substitutions, outermost first; their own bodies are walked as payloads.
   def substs: if type == "object" then (if .Type == "CmdSubst" or .Type == "ProcSubst" then . else .[] | substs end)
     elif type == "array" then .[] | substs else empty end;
-  def enq($item): if .count >= $max then .overflow = true else .count += 1 | .queue += [$item] end;
+  def enq($item): .queue += [$item];
   def enq_substs($node): reduce ($node | substs) as $s (.; enq({stmts: ($s.Stmts // []), dir: .dir}));
   def resolve($p; $d): if $p == "" or $p == "-" then $d elif $p == "~" then $home elif ($p | startswith("~/")) then $home + $p[1:]
     elif ($p | startswith("/")) then $p else $d + "/" + $p end;
@@ -156,10 +154,8 @@
         end);
   def scan($item): (.segs | length) as $first | .dir = $item.dir | .pipein = 0 | .last = 0
     | reduce $item.stmts[] as $s (.; stmt($s)) | stdins($first);
-  {dir: $dir, segs: [], redirs: [], pipein: 0, last: 0, queue: [{stmts: (.Stmts // []), dir: $dir}], next: 0, count: $qn, overflow: false}
+  {dir: $dir, segs: [], redirs: [], pipein: 0, last: 0, queue: [{stmts: (.Stmts // []), dir: $dir}], next: 0}
   | until(.next >= (.queue | length); .queue[.next] as $it | .next += 1 | if $it.text != null then . else scan($it) end)
   | (.segs[] | [(.dir | enc), (.body | enc), .quoted] + (.words | map(enc)) | join(us)),
     (.redirs[] | us + "redir" + us + (.dir | enc) + us + (.t | enc)),
-    (.queue[] | select(.text != null) | us + "payload" + us + (.dir | enc) + us + (.text | enc)),
-    (if .overflow then us + "overflow" else empty end),
-    us + "qn" + us + (.count | tostring)
+    (.queue[] | select(.text != null) | us + "payload" + us + (.dir | enc) + us + (.text | enc))

@@ -21,18 +21,17 @@ Finding = tuple[str, int, str, str]
 # Forms removed from the command surface, each with its replacement (None: removed outright).
 # Words may wrap onto the next line, as they do in hard-wrapped prose. Up to three of the command's own
 # arguments may come first: an option (with its value), a quoted word, a `$VAR`, a `<placeholder>` or a path.
-# A bare word is none of these, so in `crew-verify.py and git log --since` the flag is not the command's.
+# A bare word is none of these, so in `crew-ls.py and git log --apply` the flag is not the command's.
 _VALUE = r"(?:\"[^\"]*\"|'[^']*'|[^\s;|&`'\"]+)"
 _ARG = r"(?:--?[\w-]+(?:=\S+|\s+(?!-)" + _VALUE + r")?|\"[^\"]*\"|'[^']*'|\$\{?\w+\}?|<[\w-]+>|[\w~$-]*[/.][^\s;|&`]*)"
 _ARGS = r"(?:\s+" + _ARG + r"){0,3}?\s+"
 REMOVED_FORMS = (
-    (re.compile(r"crew-progress(?:\.py)?\s+(?:verify|report-check)\b"), "crew-verify.py"),
+    (re.compile(r"crew-progress(?:\.py)?\s+(?:verify|report-check)\b"), None),
     (re.compile(r"crew-progress(?:\.py)?\s+(?:lock|blocked|worktree)\b"), "crew-task.py"),
     (re.compile(r"crew-ls(?:\.py)?" + _ARGS + r"--(?:mark-approved|mark-implementing|mark-done|apply)\b"), "crew-task.py"),
     (re.compile(r"crew-ls(?:\.py)?" + _ARGS + r"--tsv\b"), "`crew-ls.py --json`"),
     (re.compile(r"crew-assemble-packages(?:\.py)?" + _ARGS + r"--config\b"), "`<review-dir>/assemble.json`"),
     (re.compile(r"crew-mem(?:\.py)?\s+context\b" + _ARGS + r"--(?:budget-tokens|min-score)\b"), None),
-    (re.compile(r"crew-verify(?:\.py)?" + _ARGS + r"--since\b"), "`crew-verify.py --wait <file>`"),
     (re.compile(r"crew-mem(?:\.py)?\s+(?:reindex|ingest|archive|stats|doctor)\b|\bcrew memory doctor\b"), None),
     (re.compile(r"crew-next(?:\.py)?\b|crew-review-stats(?:\.py)?\b|\bcrew review-stats\b"), None),
     (re.compile(r"\bcrew[ -](?:test|cleanup|diagnose|debug|recall|quick|explain)\b|\bcrew inbox\b"), None),

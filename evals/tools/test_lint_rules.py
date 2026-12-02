@@ -59,7 +59,7 @@ SEEDED = (
     ("removed-verify-form", "removed-command-form", "core/task/task_seeded_verify.py", "USAGE = 'crew-progress.py verify --repo .'\n"),
     ("removed-mark-flag", "removed-command-form", "TOOLS.md", "\nRun `crew-ls.py --mark-done \"$TASK_DIR\"`.\n"),
     ("removed-wrapped-form", "removed-command-form", "TOOLS.md", "\napplied by `crew-ls.py --reconcile\n--apply`.\n"),
-    ("removed-flag-form", "removed-command-form", "TOOLS.md", "\nRun `crew-verify.py --wait out.json --since 1`.\n"),
+    ("removed-flag-form", "removed-command-form", "TOOLS.md", "\nRun `crew-ls.py --apply out.json`.\n"),
     ("removed-form-in-eval-task", "removed-command-form", "../../evals/tasks.json", '{"d": "run `crew-ls.py --mark-done x`"}\n'),
     ("removed-form-in-workflow", "removed-command-form", "../../.github/workflows/seeded.yml", "run: crew-next.py --stages\n"),
     ("narrated-comment", "no-incident-narration", "core/task/task_seeded_story.py", "X = 1  # this used to crash\n"),
@@ -226,7 +226,7 @@ FIXTURES = (
     ("a harness's payload key outside src/crew/harness; inside it is the adapter's",
      {"src/crew/task/task_x.py": 'CURSOR = "cursor_version"\n', "src/crew/harness/cursor.py": 'CURSOR = "cursor_version"\n'},
      {"harness-knowledge": 1}),
-    ("a removed flag after another command is not the command's", {"src/crew/TOOLS.md": "Run crew-verify.py and git log --since 1d.\n"}, {}),
+    ("a removed flag after another command is not the command's", {"src/crew/TOOLS.md": "Run crew-ls.py and git log --apply 1d.\n"}, {}),
     ("narration in a prompt; a participle 'used to' is not", {RULE: RULE_HEAD + "This used to crash. The token used to sign requests lives in the vault.\n"},
      {"no-incident-narration": 1}),
     ("a nested fence closes only at its own length", {RULE: RULE_HEAD + "````\n```lang\nThis used to crash.\n````\n\nThis used to crash.\n"},
@@ -565,13 +565,23 @@ HEADROOM = (
 
 
 @pytest.mark.parametrize("case,files,expected", HEADROOM, ids=[case for case, _, _ in HEADROOM])
-def test_budget_headroom(case: str, files: dict[str, str], expected: list[str], tmp: Path, registered: set[str]) -> None:
+def test_budget_headroom(case: str, files: dict[str, str], expected: list[str], tmp: Path, registered: set[str],
+                         monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CI", "true")
     root = write(tmp, files)
     found = LINT_PROMPTS.lint_budget(root, [])
     assert [rule for _, _, rule, _ in found] == expected, found
     assert all(message.startswith("headroom exceeded, fails --budget") for _, _, rule, message in found
                if rule == "prompt-headroom"), found
     assert {rule for _, _, rule, _ in found} <= registered
+
+
+def test_headroom_only_warns_outside_ci(tmp: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.delenv("CI", raising=False)
+    root = write(tmp, {SKILL.format("crew-x"): "x" * 10_351, "agents/references/r.md": "x" * 11_501})
+    found = LINT_PROMPTS.lint_budget(root, [])
+    assert [rule for _, _, rule, _ in found] == ["prompt-budget"], found
+    assert "warning:" in capsys.readouterr().err
 
 
 def test_prompt_byte_delta_counts_added_changed_and_removed_prompt_files_only(tmp: Path) -> None:

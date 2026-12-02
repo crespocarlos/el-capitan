@@ -21,6 +21,7 @@ from crew.core.task.task_state import TaskState, head, load, recorded_worktree
 from crew.core.task.task_status import with_status
 from crew.core.task.task_worktrees import worktrees
 from crew.core.task.vocabulary import TaskStatus
+from crew.core.task.workflow_state import new_record, update
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write, utc_stamp
 from crew.lib.git import GitError
@@ -129,14 +130,10 @@ def minimal_task(tasks_dir: Path, found: Pull, scoped: list[TaskState]) -> str:
     owner = next(r for repo in found.repos for r in scoped if r.repo.lower() == repo)
     directory = tasks_dir / str(uuid.uuid4()).upper()
     directory.mkdir(parents=True)
-    meta = {
-        "uuid": directory.name,
-        "repo_remote_url": owner.meta["repo_remote_url"],
-        "branch": found.branch,
-        "slug": slug_of(found.title),
-        "created_at": utc_stamp(),
-    }
-    atomic_write(directory / ".task-id", json.dumps(meta, indent=2) + "\n")
+    meta = new_record(
+        uuid=directory.name, repo_remote_url=owner.meta["repo_remote_url"], branch=found.branch, slug=slug_of(found.title), created_at=utc_stamp()
+    )
+    update(directory, lambda record: record.update(meta))
     title = found.title or found.url
     spec = [Section(f"# {title}", "\n"), Section("## Summary", f"Recorded by the PR hook: {found.url} was opened with no spec.\n")]
     atomic_write(directory / "SPEC.md", with_status(with_frontmatter("", "\n" + render_round_trip(spec)), TaskStatus.DONE))

@@ -8,7 +8,9 @@ CLAUDE.md for Claude Code, and those rules with `AGENTS.md` and `.claude/CLAUDE.
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
 from crew.core.task.task_guidance import PATH_KEY
@@ -25,8 +27,9 @@ MAX_ALWAYS_RULE_BYTES = 10_000
 # above it belongs in a references file. 11,500 keeps every file 500 bytes clear of the 12 KB mark.
 MAX_PROMPT_FILE_BYTES = 11_500
 MAX_PROMPT_FILE_LINES = 500
-# Headroom: `--budget` fails a prompt file above 90% of its ceiling and the always-on set above 95% of its own, so
-# the next change has room to add text without squeezing what is there; the fix is a cut or a move to references/.
+# Headroom: in CI (`CI` set) `--budget` fails a prompt file above 90% of its ceiling and the always-on set above 95% of
+# its own, so the next change has room to add text without squeezing what is there; the fix is a cut or a move to
+# references/. Elsewhere the band is a warning on stderr.
 PROMPT_HEADROOM = 0.90
 ALWAYS_HEADROOM = 0.95
 ALWAYS_LOADED_PROJECT_FILES = ("AGENTS.md", ".claude/CLAUDE.md")
@@ -176,7 +179,15 @@ def lint_budget(root: Path, all_files: list[Path]) -> Findings:
                     f"headroom exceeded, fails --budget: {size} bytes, above {PROMPT_HEADROOM:.0%} of {MAX_PROMPT_FILE_BYTES}; cut text or move it to a references/ file",
                 )
             )
-    return findings
+    return findings if os.environ.get("CI") else warn_headroom(findings)
+
+
+def warn_headroom(findings: Findings) -> Findings:
+    """Print each `prompt-headroom` finding to stderr as a warning and return the rest: outside CI the band informs, in CI it fails."""
+    for path, line, rule, message in findings:
+        if rule == "prompt-headroom":
+            print(f"warning: {path}:{line}: {rule}: {message.replace('fails --budget', 'fails in CI')}", file=sys.stderr)
+    return [finding for finding in findings if finding[2] != "prompt-headroom"]
 
 
 def kind(text: str) -> str:

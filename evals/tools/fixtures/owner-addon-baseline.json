@@ -2,7 +2,6 @@
   "entries": [
     ".agent/always-on.md",
     ".agent/hooks/agents-refresh.sh",
-    ".agent/hooks/builder-resume.sh",
     ".agent/hooks/capture-reply.sh",
     ".agent/hooks/check-task-spec-owner.sh",
     ".agent/hooks/check-worker-ownership.sh",
@@ -21,7 +20,6 @@
     ".agent/hooks/memory-capture-prompt.sh",
     ".agent/hooks/memory-context.sh",
     ".agent/hooks/mode-anchor.sh",
-    ".agent/hooks/notify-idle.sh",
     ".agent/hooks/pr-review-reads.sh",
     ".agent/hooks/record-pr.sh",
     ".agent/hooks/spec-status-reconcile.sh",

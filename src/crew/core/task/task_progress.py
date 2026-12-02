@@ -178,20 +178,6 @@ def agent_ends(entries: list[Entry], unknown: bool = False) -> list[tuple[Entry,
     return list(latest.values())
 
 
-def resumes_after_report(entries: list[Entry], start: datetime | None = None) -> int:
-    """Builder resumes after a report: every `agent_end` (each stop, unlike `agent_ends`) whose `agent_id` has a
-    `builder_report` earlier in `entries`; only a builder's run writes one. `start` keeps the stops at or after it."""
-    reported, count = set(), 0
-    for entry in entries:
-        event, given = metric(entry)
-        agent_id = given.get("agent_id", "")
-        if event == BUILDER_REPORT and agent_id:
-            reported.add(agent_id)
-        elif event == AGENT_END and agent_id in reported and (start is None or (entry.at is not None and entry.at >= start)):
-            count += 1
-    return count
-
-
 def bounded_handoffs(entries: list[Entry]) -> list[dict[str, str]]:
     """The bounded builder handoffs since the latest implement `stage_start`, in PROGRESS order, with completed and
     remaining ids; a re-plan starts the stage again and drops the earlier ones."""

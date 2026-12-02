@@ -30,9 +30,6 @@ Score = Literal[1, 2, 3, 4, 5]
 BLOCK_INFO = "crew-reply"
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 HOOK_LINE = re.compile(r"(capture-(?:reply|continue)):")
-SHA256 = re.compile(r"^[0-9a-f]{64}$")
-HEAD_SHA = re.compile(r"^[0-9a-f]{40,64}$")
-TASK_EVIDENCE_ID = re.compile(r"^T\d+(?:\.\d+)*[a-z]?$")
 QUOTE_MAX = 80
 WAIT = 3.0  # seconds `resolve` polls a candidate transcript that has no user line yet
 STEP = 0.2
@@ -145,59 +142,22 @@ class Probe:
 
 
 @dataclass
-class Gate:
-    name: str
-    exit: int
-
-
-@dataclass
 class Claim:
     claim: str
     verify: str
 
 
 @dataclass
-class Tasks:
-    passed: int
-    total: int
-
-
-@dataclass
-class EvidenceBinding:
-    """The immutable inputs a reconciliation claim binds before a checkbox can change."""
-
-    schema_version: Literal[1]
-    spec_digest: str
-    verify: str
-    head_sha: str
-    tree_digest: str
-    gates_digest: str
-
-
-@dataclass
-class TaskEvidence(EvidenceBinding):
-    """One task checkbox claim, named by the task parser's canonical identifier."""
-
-    task_id: str
-
-
-@dataclass
-class CriterionEvidence(EvidenceBinding):
-    """One acceptance-criterion claim, named by the normalized criterion's SHA-256 digest."""
-
-    criterion_hash: str
-
-
-@dataclass
 class BuildReport:
-    """`crew-builder`: the tasks that passed, every gate's exit as `crew-verify.py` wrote it, the claims left to check."""
+    """`crew-builder`: the run's `status`, the task ids it `completed`, the acceptance criteria it met (each by the text
+    before ` — verify:`), the claims left to check, and one line per check it ran."""
 
     schema_version: Literal[1]
-    tasks: Tasks
-    gates: list[Gate]
+    status: Literal["passed", "failed"]
+    completed: list[str]
+    criteria: list[str]
     unverified_claims: list[Claim]
-    task_evidence: list[TaskEvidence] = field(default_factory=list)
-    criterion_evidence: list[CriterionEvidence] = field(default_factory=list)
+    checks: list[str]
 
 
 @dataclass
@@ -284,37 +244,7 @@ def record(kind: type, value: object, where: str, found: list[str]) -> object:
         built[name] = gather(hints[name], value[name], f"{where}.{name}", found)
         if required and hints[name] is str and isinstance(built[name], str) and not built[name].strip():  # type: ignore[union-attr]
             found.append(f"{where}.{name} is empty")
-    item = kind(**built) if len(found) == start else None
-    if isinstance(item, BuildReport):
-        evidence_problems(item, where, found)
-        return item if len(found) == start else None
-    return item
-
-
-def evidence_problems(report: BuildReport, where: str, found: list[str]) -> None:
-    """Append malformed or duplicate immutable evidence bindings in a builder report."""
-    seen: set[tuple[str, str]] = set()
-    for label, records, field_name, pattern in (
-        ("task", report.task_evidence, "task_id", TASK_EVIDENCE_ID),
-        ("criterion", report.criterion_evidence, "criterion_hash", SHA256),
-    ):
-        for index, evidence in enumerate(records):
-            item_where = f"{where}.{label}_evidence[{index}]"
-            identity = getattr(evidence, field_name)
-            if not pattern.fullmatch(identity):
-                found.append(f"{item_where}.{field_name} is not a canonical {label} identity")
-            key = (label, identity)
-            if key in seen:
-                found.append(f"{item_where} duplicates {label} evidence for {identity!r}")
-            seen.add(key)
-            digest_fields = ("spec_digest", "gates_digest")
-            found.extend(f"{item_where}.{name} must be a SHA-256 digest" for name in digest_fields if not SHA256.fullmatch(getattr(evidence, name)))
-            if not SHA256.fullmatch(evidence.tree_digest):
-                found.append(f"{item_where}.tree_digest must be a SHA-256 content-tree digest")
-            if not HEAD_SHA.fullmatch(evidence.head_sha):
-                found.append(f"{item_where}.head_sha must be a full commit SHA")
-            if not evidence.verify.strip():
-                found.append(f"{item_where}.verify is empty")
+    return kind(**built) if len(found) == start else None
 
 
 def build(kind: object, value: object, where: str) -> object:

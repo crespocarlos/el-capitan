@@ -44,8 +44,6 @@
       "Bash(realpath *)",
       "mcp__crew",
       "mcp__crew-ops__crew_task_transition",
-      "mcp__crew-ops__crew_task_lock",
-      "mcp__crew-ops__crew_task_verify",
       "mcp__crew-ops__crew_task_report",
       "mcp__crew-ops__crew_mem_journal",
       "mcp__crew-ops__crew_mem_inbox",

@@ -54,7 +54,7 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
     if copy and cursor.our_hooks(Path.home() / cursor.HOOKS):
         return None
     spec = adapters.manifest(harness)
-    tool = adapters.text(payload.get("tool_name") or payload.get("notification_type"))
+    tool = adapters.text(payload.get("tool_name"))
     tool = "Bash" if tool == "Shell" else tool  # Cursor's copy names the shell `Shell`
     event = {
         "harness": harness,

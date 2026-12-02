@@ -32,62 +32,39 @@ checkout from the default branch. A branch with unpublished work: stop and ask b
 Either way the orchestrator runs its own git as `git -C <tree> ...` and never changes the branch of a
 tree a worker holds, because a checkout under a running worker discards the worker's edits.
 
-## The worker lock
+## The running worker
 
-The orchestrator writes the lock at dispatch (Step 5), after the bootstrap, so a setup command never
-runs in a locked tree and a failed prepare leaves none: `crew_task_lock(action="write", tree=WORK_DIR,
-task=<the task id, TASK_DIR's last segment>)`. The builder removes it on exit, and the orchestrator
-removes it (`action="remove"`) as soon as a worker returns or fails, so a crashed builder never leaves
-the tree denied for 6 hours.
-
-While the lock is fresh (younger than 6 hours) the guard hook's worker-tree rule denies `git
-checkout`, `git switch`, `git restore` and `git reset --hard` in that tree, whether run from it, as
-`git -C <path>` or after a leading `cd <path> &&`. A stale lock (a worker that died) allows them. The
-denial gives the lock's age and says to ask the user before removing the lock. The guard is defence
-in depth; on a harness without hooks it is advisory. The builder is exempt from its own lock through
-`CREW_WORKER_TASK` (its agent definition says how).
+`crew_task_prepare` records the scope as `running` with its worker in `.task-id`; the guard hook
+reads it, and a worker silent for 6 hours counts as dead, so a crashed builder never blocks the tree
+and the next prepare resets its scope. While a worker runs, the orchestrator never changes the
+branch of its tree.
 
 ## When the run pauses or stops
 
-An autonomous run that pauses or stops (open question, scope change, stacked base, rejected report,
-blocked gate) records why, once, before the final message:
+An autonomous run that pauses or stops (open question, scope change, stacked base, failed report)
+records why, once, before the final message:
 `crew_task_transition(move="block", task_dir=TASK_DIR, reason="<reason in one line>")`. `crew ls`
 shows the line until the next stage writes its own transition.
 
 ## The worker prompt
 
-`crew_task_prepare` writes it to `$TASK_DIR/artifacts/builder-<range>.prompt.md` and returns in
+`crew_task_prepare` writes it to `$TASK_DIR/artifacts/builder-<scope>.prompt.md` and returns in
 `prompts` the dispatch to send: its header lines and the file's path, which the builder reads. The
 file holds the unchecked tasks with their verify lines, `TASK_DIR`, `WORK_DIR`, `RECALLED_PATTERNS`,
-`TASK_RANGE`, and the guidance for the files they name, ranked for a builder. With `tasks` (ids such
-as `T4.6`, the tasks of one PR) it holds only those and a `SCOPE:` line naming them, as the run's one
-batch, and no `TASK_RANGE`; a scope of more than three tasks (split it into runs) or holding part of
-an atomic group is refused. The `crew-builder` agent
-definition owns the rules, the report shape and the verification commands, so the prompt carries
-none of them. Its first line is `crew-task: <TASK_DIR>`: the
-subagent-stop hook appends the worker's `agent_end` METRIC to that task and saves the builder's reply
-as that task's `REPORT.md`. A `TASK_RANGE: <first>-<last>` line (task ids, `T4.1-T4.6`) right under
-it makes the reply a part report, and `TASK_RANGE: <first>-<last> final` both the part report and
-`REPORT.md`.
+the guidance for the files they name, ranked for a builder. With `tasks` (ids such as `T4.6`) it
+holds only those and a `SCOPE:` line naming them. The `crew-builder` agent definition owns the
+rules, the report shape and the checks, so the prompt carries none of them. Its first line is
+`crew-task: <TASK_DIR>`: the subagent-stop hook appends the worker's `agent_end` METRIC to that task
+and saves the builder's reply as that task's `REPORT.md`. With `fixes` (`crew review address`), the
+prompt is `builder-fix-<n>.prompt.md`: the fixes in place of the tasks, no `crew-task:` line, no
+scope recorded, no spec write; the reply returns to that skill.
 
-## Batching for large specs
+## Large specs
 
-`crew_task_prepare` splits the unchecked tasks by task id, in spec order, into consecutive batches of
-at most three (`BUILDER_MAX_TASKS`), never ending one inside a declared atomic group. An unlabelled task's id is its position (`T1`, `T2`, the next free number when a label holds
-it). To declare a group, write a `>` note that lists the
-task ids (`> T4.6, T4.7 and T4.8 are atomic`). Prepare reads every id and bare number outside
-parentheses as a member (parenthesized text is prose), and its summary names each group it read
-(`atomic: T5-T7`). It refuses, before it writes anything, a group of more than three tasks, and a
-note that says atomic and names an unknown task, a single task, or a range between dotted ids: show the refusal to the user, fix the note with their
-approval, and call prepare again. This is the one statement of the rule; other files point here.
-One prompt and one new builder run per batch, in order: a saved report belongs to its builder's agent
-id, and the save is refused for a second report from the same agent, so never resume a builder that
-reported. Launch the next batch only after the
-previous batch's part report is saved and reports no failed task: the first line of
-`crew_task_context(root, artifacts="report")` is `(from <file>)`, and it must name the part report of
-the batch just run (`REPORT.part-<first>-<last>.md`). A missing or older file means no saved report:
-stop, as for a failure. On a failure, stop and go to Step 6 with that part report. The final batch runs the Completion Protocol and returns the merged report,
-which is saved as its part report and as `REPORT.md`.
+A spec with many tasks is dispatched in runs: `tasks=[<ids>]` names one run's open ids, and `complete`
+names the exact next call for what is still open. A run is one fresh builder; never resume one that
+reported. Over commits already on the branch, a `tasks` call naming a subset of the unticked ids is
+accepted, and a whole-scope call is refused.
 
 ## Recording the branch
 

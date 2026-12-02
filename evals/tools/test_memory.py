@@ -109,6 +109,21 @@ def test_telemetry_and_capture_prompt(tmp: Path) -> None:
           body == {} and len(queue(root)) == 1 and not (root / ".sessions" / f"{hashed('quiet')}.memory-prompted").exists(), body)
 
 
+@pytest.mark.parametrize("status, prompted", (("IMPLEMENTING", False), ("DONE", True)))
+def test_capture_prompt_waits_while_the_task_is_implementing(tmp: Path, status: str, prompted: bool) -> None:
+    """A turn inside an IMPLEMENTING task's worktree is not reviewed; the same session after DONE is."""
+    root = store(tmp / "mem")
+    tree = tmp / "tree"
+    tree.mkdir()
+    task = tmp / "home-memory-capture-prompt.sh" / ".agent" / "tasks" / "T-1"
+    task.mkdir(parents=True)
+    (task / ".task-id").write_text(json.dumps({"uuid": "T-1", "branch": "feat/x", "worktree": str(tree)}), encoding="utf-8")
+    (task / "SPEC.md").write_text(f"---\nstatus: {status}\n---\n", encoding="utf-8")
+    hook("log-tool-use.sh", root, {"session_id": "s-impl", "hook_event_name": "PostToolUse", "tool_name": "Write", "tool_input": {"file_path": "/x/a.py"}})
+    _, body = hook("memory-capture-prompt.sh", root, {"hook_event_name": "Stop", "session_id": "s-impl", "cwd": str(tree)})
+    assert bool(body.get("reason")) is prompted, body
+
+
 def test_inbox(tmp: Path) -> None:
     root = store(tmp)
     empty = inbox(root)["data"]

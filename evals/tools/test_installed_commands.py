@@ -40,7 +40,6 @@ READS = {
     "crew-nightshift-e2e.py": (["worktrees", "--help"], {0}),
     "crew-evals-compare.py": (["runs", "--help"], {0}),
     "crew-evals-inspect.py": (["latest"], {2}),
-    "crew-verify.py": (["--repo", "{repo}", "--list"], {0, 2}),
     "crew-task.py": (["reconcile", "--tasks-dir", "{tasks}"], {0}),
     "crew-mem.py": (["list", "--json", "--limit", "1"], {0}),
     "crew-hook.py": (["--help"], {0}),

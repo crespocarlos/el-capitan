@@ -103,8 +103,7 @@ question that would settle it.
 - Quote the wording, line, or behavior verbatim; a paraphrase is an anchor nobody can verify.
 - At a PR head, `evidence` is `path:line@sha7`. A `[blocking]` or `[attention]` finding whose
   evidence carries `@sha` pastes the 2-3 lines it read under `excerpt`. The tool replaces them with
-  the fetched head's lines where it has them; a finding with neither is relabelled
-  `[needs more info]` (checks: `src/crew/TOOLS.md`). A claim you could only verify against a base
+  the fetched head's lines where it has them (checks: `src/crew/TOOLS.md`). A claim you could only verify against a base
   revision is `[needs more info]` naming the base excerpt.
 - One issue per finding: split two problems even when they share a root cause.
 - **A concrete fix is `suggestion`**: the exact replacement for the anchored line, which

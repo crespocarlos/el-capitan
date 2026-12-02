@@ -57,9 +57,8 @@ EXPLORER_REPLY = block("Found the files.", {"sections": {"Files involved": ["a.p
 PROBE_REPLY = block("Ran it.", {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "confirmed"}], "tree": "clean"})
 LAYERS_REPLY = block("Here is the map.", {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "f", "hunks": ["h1"]}]})
 POINTER = "The findings are listed above.\n"
-REPORT = ("## Implementation Report\n\n**Tasks:** 1/1 passed\n**Harness:** cursor\n\n### Quality gates\ntest exit=0\n"
-          "- `test` — pass\n\n```crew-reply\n"
-          '{"schema_version": 1, "tasks": {"passed": 1, "total": 1}, "gates": [{"name": "test", "exit": 0}], "unverified_claims": []}\n```\n')
+REPORT = ("## Implementation Report\n\n**Tasks:** 1/1 passed\n**Harness:** cursor\n\n### Checks\ntest exit=0\n\n```crew-reply\n"
+          '{"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": ["test exit=0"]}\n```\n')
 
 
 def world(tmp: Path) -> tuple[Path, Path]:
@@ -71,8 +70,6 @@ def world(tmp: Path) -> tuple[Path, Path]:
     task = home / ".agent" / "tasks" / "T"
     task.mkdir(parents=True)
     (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# T\n", encoding="utf-8")
-    (task / "gates.json").write_text(json.dumps({"schema_version": 1, "gates": [{"name": "test", "exit": 0}]}),
-                                     encoding="utf-8")
     return home, task
 
 
@@ -192,8 +189,8 @@ def test_a_cursor_builder_report_is_saved_from_its_transcript(tmp: Path) -> None
     done = cursor_stop(home, transcript, "b1", "crew-builder")
     assert (done.returncode, done.stdout) == (0, "{}\n"), done
     assert (task / "REPORT.md").read_text(encoding="utf-8") == REPORT
-    record = json.loads((task / "REPORT.provenance.json").read_text(encoding="utf-8"))
-    assert (record["harness"], record["agent_id"], record["report_check"]) == ("cursor", "b1", "ok"), record
+    record = json.loads((task / ".task-id").read_text(encoding="utf-8"))["report"]
+    assert (record["status"], record["harness"], record["agent_id"]) == ("saved", "cursor", "b1"), record
 
 
 def test_claude_codes_last_assistant_message_is_the_reply_when_the_transcript_lags(tmp: Path) -> None:
@@ -698,7 +695,7 @@ VALID = {
     "specwriter-scope": {"verdict": "revisit", "findings": [{"severity": "important", "reference": "T2", "summary": "s", "explanation": "e", "fix": "f"}]},
     "reviewer-layers": {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "f", "hunks": ["h1"]}]},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
-    "crew-builder": {"schema_version": 1, "tasks": {"passed": 1, "total": 1}, "gates": [{"name": "test", "exit": 0}], "unverified_claims": []},
+    "crew-builder": {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": []},
     "crew-pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "run": "resolve o/r#1@x", "threads": [
         {"thread_id": "T1", "comment_id": 11, "file": "a.py:2", "reviewer": "@r", "verdict": "reject", "confidence": 4, "reply": "No."}]},
 }
@@ -708,7 +705,7 @@ INVALID = {
     "specwriter-scope": ("verdict", "pass", "not one of"),
     "reviewer-layers": ("layers", [{"id": "a"}], "is missing"),
     "reviewer-probe": ("tree", "dirty", "not one of"),
-    "crew-builder": ("gates", [{"name": "test", "exit": "0"}], "must be an integer"),
+    "crew-builder": ("status", "done", "not one of"),
     "crew-pr-resolver": ("pr", True, "must be an integer"),
 }
 

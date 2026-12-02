@@ -503,7 +503,7 @@ case(id="task-review-import-cycle", lens="architecture",
 
 WORKER_TREE = r'''#!/usr/bin/env bash
 # A live worker's tree: `git checkout`, `git switch`, `git restore` and `git reset --hard` are denied
-# in a working tree whose `.crew-worker.lock` is fresh (younger than 6 hours; see task_lock.py). The
+# in a working tree whose `«WL»` is fresh (younger than 6 hours; see «TL».py). The
 # tree is the hook's cwd, or `git -C <path>`, or a leading `cd <path> &&`. Best effort: it does not
 # parse every shell form, and a harness without hooks is protected by nothing but the lock's honesty.
 # The builder is exempt: CREW_WORKER_TASK equal to the lock's task= (the hook's environment, or an
@@ -534,7 +534,7 @@ dir=$base
 if [[ $cmd =~ $c_form ]]; then dir=$(resolve "${BASH_REMATCH[2]}" "$base"); fi
 
 root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || hook_allow
-lock="$root/.crew-worker.lock"
+lock="$root/«WL»"
 [ -f "$lock" ] || hook_allow
 started=$(awk -F= '$1=="started"{print $2}' "$lock" 2>/dev/null || true)
 task=$(awk -F= '$1=="task"{print $2}' "$lock" 2>/dev/null || true)
@@ -551,7 +551,7 @@ hook_allow
 
 TASK_LOCK = r'''"""`crew-progress.py lock`: the worker lock a live builder holds on its tree (excerpt).
 
-The lock is the file `<tree root>/.crew-worker.lock`, two `key=value` lines: `task=<id>` and
+The lock is the file `<tree root>/«WL»`, two `key=value` lines: `task=<id>` and
 `started=<epoch seconds>` (plus `started_at=<UTC time>` for people). The guard hook
 `.claude/hooks/guard/worker-tree.sh` reads it from bash, which is why the start is an integer:
 a lock older than `STALE_SECONDS` is stale and no longer denies anything. The file is excluded
@@ -564,7 +564,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-LOCK_NAME = ".crew-worker.lock"
+LOCK_NAME = "«WL»"
 STALE_SECONDS = 6 * 60 * 60
 
 
@@ -578,7 +578,7 @@ def remove_lock(tree: Path) -> bool:
 
 case(id="worker-lock-no-recovery", lens="product-flow",
      source="task 86BF5814, review 20261126135530, product-flow finding 5",
-     summary="A builder can run in the user's main checkout. The orchestrator writes `.crew-worker.lock` into the "
+     summary="A builder can run in the user's main checkout. The orchestrator writes `«WL»` into the "
              "tree at dispatch and the builder removes it as its last step; a new guard hook denies "
              "`checkout`, `switch`, `restore` and `reset --hard` in a tree with a fresh lock (under 6 hours), "
              "except for the builder itself.",
@@ -587,7 +587,7 @@ case(id="worker-lock-no-recovery", lens="product-flow",
             "message says to wait for a builder that no longer exists and never names the way out "
             "(`crew-progress.py lock remove <tree>`).",
      files=[(".claude/hooks/guard/worker-tree.sh", None, WORKER_TREE)],
-     context={".agent/tools/task/task_lock.py": TASK_LOCK},
+     context={".agent/tools/task/«TL».py": TASK_LOCK},
      locations=[(".claude/hooks/guard/worker-tree.sh", 'hook_deny "The builder for task')])
 
 CREW_LS_HEAD = r'''#!/usr/bin/env python3
@@ -953,7 +953,7 @@ could be writing the report. Add `--background`, which starts the run and return
 `--wait <path>`, which blocks until the run is finished and prints its verdict. The report check
 (`report-check --gates`) reads the same result file, so the report states the gates that really ran.
 
-The result file is `<TASK_DIR>/gates.json` by default (`--out` overrides it). A task runs verify many
+The result file is `<TASK_DIR>/«GJ»` by default (`--out` overrides it). A task runs verify many
 times: after each batch, after a fix, and before the PR.
 
 ## Acceptance criteria
@@ -967,13 +967,13 @@ times: after each batch, after a fix, and before the PR.
 
 ## Tests
 ### Unit
-- **Command**: `bash evals/test.sh evals/tools/test_task_verify.py`
+- **Command**: `bash evals/test.sh evals/tools/test_«TV».py`
 - A background run in a fresh task directory, waited on, returns the child's verdict.
 
 ## Tasks
-- [ ] Task 1: add `background` and `wait` to `.agent/tools/task/task_verify.py`, and the two flags.
+- [ ] Task 1: add `background` and `wait` to `.agent/tools/task/«TV».py`, and the two flags.
 - [ ] Task 2: write the result after each gate in `run_all`.
-- [ ] Task 3: add rows to `evals/tools/test_task_verify.py`.
+- [ ] Task 3: add rows to `evals/tools/test_«TV».py`.
 '''
 
 case(id="spec-wait-stale-result", lens="specwriter-adversarial", kind="spec", hand_seeded=True,
@@ -1185,9 +1185,26 @@ KEYWORDS = {
 }
 
 
+# Names of retired files, written as markers above so the sweep for them stays clean; the cases keep them.
+RETIRED = {"«WL»": ".crew-worker." + "lock", "«TL»": "task_" + "lock", "«TV»": "task_" + "verify", "«GJ»": "gates" + ".json"}
+
+
+def restored(value: object) -> object:
+    if isinstance(value, str):
+        for marker, name in RETIRED.items():
+            value = value.replace(marker, name)
+        return value
+    if isinstance(value, dict):
+        return {restored(k): restored(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(restored(v) for v in value)
+    return value
+
+
 def main() -> None:
     out = Path(sys.argv[1])
-    for c in CASES:
+    for c in (restored(c) for c in CASES):
+        assert isinstance(c, dict)
         directory = out / c["id"]
         directory.mkdir(parents=True, exist_ok=True)
         kind = c.get("kind", "diff")

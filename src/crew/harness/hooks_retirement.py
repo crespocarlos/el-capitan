@@ -11,7 +11,7 @@ guard-shell.sh review-address-gate.sh review-address-approval.sh session-event.s
 guard/credentials.sh guard/destructive-git.sh guard/local-pr-ref.sh guard/owner-only.sh guard/source-edit.sh
 guard/task-files.sh guard/worker-tree.sh guard/zsh-equals.sh guard/shell.sh check-task-spec-owner.sh log-tool-use.sh
 record-pr.sh notify-idle.sh memory-context.sh cursor-memory-context.sh agents-refresh.sh spec-status-reconcile.sh
-memory-capture-prompt.sh capture-reply.sh mode-anchor.sh cursor-usage.sh usage.sh"""
+memory-capture-prompt.sh capture-reply.sh mode-anchor.sh cursor-usage.sh usage.sh builder-resume.sh"""
 RETIRED_SCRIPTS = tuple(NAMES.split())
 
 # `<hooks dir>/<name>`, quoted or not: `$HOME/.claude/hooks/x.sh`, `"$HOME/.claude/hooks/x.sh"`, a resolved absolute
