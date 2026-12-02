@@ -422,8 +422,14 @@ SPEC = "{tasks}/DDD-status/SPEC.md"
 TICK = {"old_string": "- [ ] T1: a", "new_string": "- [x] T1: a"}
 APPROVE = {"old_string": "DRAFTING", "new_string": "APPROVED"}
 # The SPEC.md on disk in the fixture's `EEE-tests` task: past DRAFTING, with the `tests:` commands verify may run.
-TESTS_SPEC = STATUS_SPEC.replace("status: DRAFTING\n", "status: IMPLEMENTING\ntests:\n  unit: '[command]'\n").replace("Status guard", "Tests guard")
+TESTS_SPEC = (
+    STATUS_SPEC.replace("status: DRAFTING\n", "status: IMPLEMENTING\ntests:\n  unit: '[command]'\n")
+    .replace("Status guard", "Tests guard")
+    + "\n## Acceptance criteria\n- [ ] C1: evidence\n"
+)
 TESTS = "{tasks}/EEE-tests/SPEC.md"
+STALE = "{tasks}/GGG-stale/SPEC.md"
+CRITERION_TICK = {"old_string": "- [ ] C1: evidence", "new_string": "- [x] C1: evidence"}
 
 # `(fields, cwd, by)` sent to the `Write|Edit` hook: a spec titled for one task is never written over another task's
 # spec past DRAFTING, while a DRAFTING spec's own title may change.
@@ -448,6 +454,12 @@ FILES = [
     ({"file_path": SPEC, "content": STATUS_SPEC.replace("Status guard", "Retitled while drafting")}, "clean", None),
     # The Status line of an existing task spec moves only through crew-task.py; every other edit passes.
     ({"file_path": SPEC, **TICK}, "clean", None),
+    # A worker may not attest its own task or criterion checkbox, including with a matching session record.
+    ({"file_path": SPEC, **TICK, "agent_type": "crew-builder", "agent_id": "self-attest"}, "clean", "worker-ownership"),
+    ({"file_path": TESTS, **TICK, "agent_type": "crew-builder", "agent_id": "wrong-worker"}, "clean", "worker-ownership"),
+    ({"file_path": STALE, **TICK, "agent_type": "crew-builder", "agent_id": "stale-worker"}, "clean", "worker-ownership"),
+    ({"file_path": TESTS, **TICK, "agent_type": "crew-builder", "agent_id": "worker-allow"}, "clean", "worker-ownership"),
+    ({"file_path": TESTS, **CRITERION_TICK, "agent_type": "crew-builder", "agent_id": "worker-allow"}, "clean", "worker-ownership"),
     ({"file_path": SPEC, **APPROVE}, "clean", "status"),
     ({"file_path": SPEC, "content": STATUS_SPEC.replace("- [ ]", "- [x]")}, "clean", None),
     ({"file_path": SPEC, "content": STATUS_SPEC.replace("DRAFTING", "APPROVED")}, "clean", "status"),

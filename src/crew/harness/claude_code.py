@@ -69,7 +69,9 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
         "failure": native.endswith("Failure"),
         "output": output_of(payload.get("tool_response")),
         "prompt": adapters.text(payload.get("prompt")),
-        **({"agent_type": adapters.text(payload["agent_type"])} if payload.get("agent_type") else {}),  # a subagent's call
+        **(
+            {"agent_type": adapters.text(payload["agent_type"]), "agent_id": adapters.text(payload.get("agent_id"))} if payload.get("agent_type") else {}
+        ),  # a subagent's call
     }
     # The read guard judges a reviewer persona by its own dispatch; no other agent's transcript is read.
     if adapters.text(payload.get("agent_type")).startswith("reviewer-") and "pre_read" in event["events"]:

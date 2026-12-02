@@ -13,6 +13,8 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -266,3 +268,304 @@ def test_a_saved_report_whose_builder_report_cannot_be_recorded_still_says_saved
     done = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "save", "--reply", REPORT, "--agent-id", "a9", env={"HOME": str(home)})
     assert done.returncode == 0 and (task_dir / "REPORT.md").read_text(encoding="utf-8") == REPORT, done
     assert "saved " in done.stdout and "warning: builder_report not recorded" in done.stdout, done
+
+
+def test_structured_evidence_requires_canonical_unique_bindings() -> None:
+    """Evidence records accept stable task and criterion identities, not malformed duplicate claims."""
+    from crew.core.replies import ReplyError, parse
+
+    digest = "a" * 64
+    task = {
+        "schema_version": 1,
+        "task_id": "T1.2",
+        "spec_digest": digest,
+        "verify": "bash test.sh",
+        "head_sha": "b" * 40,
+        "tree_digest": "c" * 64,
+        "gates_digest": "d" * 64,
+    }
+    criterion = {**task, "criterion_hash": "e" * 64}
+    criterion.pop("task_id")
+    valid = REPORT.replace('"unverified_claims": []', json.dumps({"unverified_claims": [], "task_evidence": [task], "criterion_evidence": [criterion]})[1:-1])
+    parsed = parse(valid, "crew-builder")
+    assert len(parsed.task_evidence) == len(parsed.criterion_evidence) == 1
+    duplicate = valid.replace('"task_evidence": [', '"task_evidence": [' + json.dumps(task) + ", ", 1)
+    with pytest.raises(ReplyError, match="duplicates task evidence"):
+        parse(duplicate, "crew-builder")
+    invalid = valid.replace('"criterion_hash": "' + ("e" * 64), '"criterion_hash": "not-a-hash')
+    with pytest.raises(ReplyError, match="canonical criterion identity"):
+        parse(invalid, "crew-builder")
+    short_tree = valid.replace('"tree_digest": "' + ("c" * 64), '"tree_digest": "' + ("c" * 40))
+    with pytest.raises(ReplyError, match="SHA-256 content-tree digest"):
+        parse(short_tree, "crew-builder")
+
+
+def test_reconcile_is_a_task_report_action_with_an_implementation_checkout(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The existing task-report interface exposes reconciliation and returns its decision record."""
+    from crew.core.task import task_builder_report as module
+    from crew.core.task.task_reconcile import Decision, Reconciliation
+
+    home, task_dir = world(tmp)
+    missing = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "reconcile", env={"HOME": str(home)})
+    assert missing.returncode == 2 and "implementation checkout" in missing.stderr, missing
+    expected = Reconciliation(True, [Decision("task:T1", True, "", "bash test.sh")], True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr("crew.core.task.task_reconcile.reconcile", lambda task, repo: expected)
+    result = module.task_report(task_dir, "reconcile", repo=tmp)
+    assert result == expected
+
+
+def reconciliation_world(tmp: Path, verify: str = "true") -> tuple[Path, Path, dict]:
+    """A committed checkout, bound finalized result, and report ready for reconciliation."""
+    from crew.core.task.task_reconcile import criteria, digest, gates_digest
+    from crew.core.task.task_verify_env import tree_key
+    from crew.lib.git import head_sha
+
+    repo, task_dir = tmp / "repo", tmp / "task"
+    repo.mkdir(parents=True)
+    task_dir.mkdir()
+    for command in (["init", "-q"], ["config", "user.email", "test@example.com"], ["config", "user.name", "Test"]):
+        subprocess.run(["git", *command], cwd=repo, check=True, capture_output=True)
+    (repo / "tracked.txt").write_text("tracked\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-qm", "fixture"], cwd=repo, check=True, capture_output=True)
+    spec = (
+        "---\nstatus: IMPLEMENTING\n---\n\n# Reconcile\n\n## Acceptance criteria\n"
+        f"- [ ] Criterion\n  - verify: `{verify}`\n\n## Tasks\n"
+        f"- [ ] T1) Reconcile task\n  - Verify: `{verify}`\n"
+    )
+    (task_dir / "SPEC.md").write_text(spec, encoding="utf-8")
+    gates = {
+        "schema_version": 1,
+        "state": "done",
+        "verified": True,
+        "partial": False,
+        "verdict_exit": 0,
+        "head_sha": head_sha(repo),
+        "content_tree_digest": tree_key(repo),
+        "gates": [{"name": "focused", "exit": 0}],
+    }
+    gates_path = task_dir / "gates.json"
+    gates_path.write_text(json.dumps(gates), encoding="utf-8")
+    binding = {
+        "schema_version": 1,
+        "spec_digest": digest(spec),
+        "verify": verify,
+        "head_sha": gates["head_sha"],
+        "tree_digest": gates["content_tree_digest"],
+        "gates_digest": gates_digest(gates_path),
+    }
+    return repo, task_dir, {**binding, "criterion_hash": criteria(spec)[0][0]}
+
+
+def save_bound_report(task_dir: Path, criterion: dict, task: dict | None = None) -> None:
+    """Persist a builder report with the supplied task and criterion claims."""
+    report = {
+        "schema_version": 1,
+        "tasks": {"passed": 1, "total": 1},
+        "gates": [{"name": "focused", "exit": 0}],
+        "unverified_claims": [],
+        "task_evidence": [task] if task else [],
+        "criterion_evidence": [criterion],
+    }
+    (task_dir / "REPORT.md").write_text("## Implementation Report\n\n```crew-reply\n" + json.dumps(report) + "\n```\n", encoding="utf-8")
+
+
+def test_reconciliation_accepts_bound_evidence_and_replays_a_committed_result(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Accepted claims mutate once and a matching replay never reruns their commands."""
+    from crew.core.task import task_reconcile as module
+
+    repo, task_dir, criterion = reconciliation_world(tmp)
+    task = {key: value for key, value in criterion.items() if key != "criterion_hash"} | {"task_id": "T1"}
+    save_bound_report(task_dir, criterion, task)
+    calls = []
+    original = module.run_claims
+
+    def run_once(*args: object) -> list[object]:
+        calls.append(args)
+        return original(*args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(module, "run_claims", run_once)
+    first, replay = module.reconcile(task_dir, repo), module.reconcile(task_dir, repo)
+    assert first.applied and replay.applied and replay.recovered and len(calls) == 1
+    text = (task_dir / "SPEC.md").read_text(encoding="utf-8")
+    assert text.count("- [x]") == 2
+
+
+def test_reconciliation_updates_the_bound_unlabelled_task_occurrence() -> None:
+    """Identical unlabelled task text still updates the task occurrence its evidence identifies."""
+    from crew.core.task.task_reconcile import updated_spec
+
+    spec = """# Reconcile
+
+## Tasks
+- [ ] Repeat task
+  - Verify: `true`
+- [ ] Repeat task
+  - Verify: `true`
+"""
+    updated = updated_spec(spec, {"task:T2"})
+    assert updated.splitlines() == [
+        "# Reconcile",
+        "",
+        "## Tasks",
+        "- [ ] Repeat task",
+        "  - Verify: `true`",
+        "- [x] Repeat task",
+        "  - Verify: `true`",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (lambda claim: {**claim, "verify": "false"}, "declared verify command differs"),
+        (lambda claim: {**claim, "criterion_hash": "f" * 64}, "identity does not resolve exactly once in SPEC.md"),
+        (lambda claim: {**claim, "spec_digest": "f" * 64}, "SPEC.md digest changed"),
+    ],
+    ids=["mismatched-command", "unknown-criterion", "stale-spec"],
+)
+def test_reconciliation_rejects_invalid_or_stale_claims_without_mutation(tmp: Path, change: Callable[[dict], dict], reason: str) -> None:
+    """Unknown, mismatched, and stale evidence fails closed."""
+    from crew.core.task.task_reconcile import reconcile
+
+    repo, task_dir, criterion = reconciliation_world(tmp)
+    save_bound_report(task_dir, change(criterion))
+    result = reconcile(task_dir, repo)
+    assert not result.applied and result.decisions[0].reason == reason
+    assert "- [x]" not in (task_dir / "SPEC.md").read_text(encoding="utf-8")
+
+
+def test_reconciliation_rejects_a_checkout_revision_changed_after_verification(tmp: Path) -> None:
+    """The evidence's verified revision must still be the authoritative checkout revision."""
+    from crew.core.task.task_reconcile import reconcile
+
+    repo, task_dir, criterion = reconciliation_world(tmp)
+    save_bound_report(task_dir, criterion)
+    subprocess.run(["git", "commit", "--allow-empty", "-qm", "new revision"], cwd=repo, check=True, capture_output=True)
+    result = reconcile(task_dir, repo)
+    assert not result.applied and result.decisions[0].reason == "checkout HEAD changed"
+    assert "- [x]" not in (task_dir / "SPEC.md").read_text(encoding="utf-8")
+
+
+def test_reconciliation_rejects_ambiguous_prose_only_and_legacy_evidence(tmp: Path) -> None:
+    """Ambiguous criteria, inspection-only commands, and old unbound reports cannot tick boxes."""
+    from crew.core.task.task_reconcile import criteria, digest, reconcile
+
+    repo, task_dir, criterion = reconciliation_world(tmp, "none")
+    save_bound_report(task_dir, criterion)
+    prose = reconcile(task_dir, repo)
+    assert not prose.applied and "machine-runnable" in prose.decisions[0].reason
+    repo, task_dir, criterion = reconciliation_world(tmp / "ambiguous")
+    spec = (task_dir / "SPEC.md").read_text(encoding="utf-8").replace("\n## Tasks\n", "\n- [ ] Criterion\n  - verify: `true`\n\n## Tasks\n")
+    (task_dir / "SPEC.md").write_text(spec, encoding="utf-8")
+    ambiguous = {**criterion, "spec_digest": digest(spec), "criterion_hash": criteria(spec)[0][0]}
+    save_bound_report(task_dir, ambiguous)
+    result = reconcile(task_dir, repo)
+    assert not result.applied and "identity does not resolve exactly once" in result.decisions[0].reason
+    repo, task_dir, criterion = reconciliation_world(tmp / "legacy")
+    save_bound_report(task_dir, criterion)
+    report = json.loads((task_dir / "REPORT.md").read_text().split("```crew-reply\n", 1)[1].split("\n```", 1)[0])
+    report.pop("criterion_evidence")
+    (task_dir / "REPORT.md").write_text("## Implementation Report\n\n```crew-reply\n" + json.dumps(report) + "\n```\n")
+    legacy = reconcile(task_dir, repo)
+    assert not legacy.applied and not legacy.decisions
+
+
+def test_reconciliation_uses_declared_verify_field_when_task_prose_mentions_verify(tmp: Path) -> None:
+    """Task prose cannot be mistaken for a second verification declaration."""
+    from crew.core.task.task_reconcile import digest, reconcile
+
+    repo, task_dir, criterion = reconciliation_world(tmp)
+    spec = (task_dir / "SPEC.md").read_text(encoding="utf-8").replace(
+        "T1) Reconcile task",
+        "T1) Reconcile task whose prose includes `verify: false`",
+    )
+    (task_dir / "SPEC.md").write_text(spec, encoding="utf-8")
+    binding = {**criterion, "spec_digest": digest(spec)}
+    task = {key: value for key, value in binding.items() if key != "criterion_hash"} | {"task_id": "T1"}
+    save_bound_report(task_dir, binding, task)
+    result = reconcile(task_dir, repo)
+    assert result.applied and all(decision.accepted for decision in result.decisions)
+
+
+def test_reconciliation_is_all_or_nothing_and_runs_claims_in_an_isolated_checkout(tmp: Path) -> None:
+    """One bad claim blocks every update, and a successful command cannot mutate the implementation checkout."""
+    from crew.core.task.task_reconcile import reconcile
+
+    repo, task_dir, criterion = reconciliation_world(tmp, "touch isolated-mutation")
+    task = {key: value for key, value in criterion.items() if key != "criterion_hash"} | {"task_id": "T1", "verify": "false"}
+    save_bound_report(task_dir, criterion, task)
+    rejected = reconcile(task_dir, repo)
+    assert not rejected.applied and "- [x]" not in (task_dir / "SPEC.md").read_text(encoding="utf-8")
+    save_bound_report(task_dir, criterion)
+    accepted = reconcile(task_dir, repo)
+    assert accepted.applied and not (repo / "isolated-mutation").exists()
+
+
+def test_reconciliation_runs_claims_against_the_bound_dirty_content_tree(tmp: Path) -> None:
+    """The isolated checkout contains the tracked and untracked content the evidence binds."""
+    from crew.core.task.task_reconcile import gates_digest, reconcile
+    from crew.core.task.task_verify_env import tree_key
+
+    command = 'test "$(cat tracked.txt)" = dirty && test "$(cat generated.txt)" = generated'
+    repo, task_dir, criterion = reconciliation_world(tmp, command)
+    (repo / "tracked.txt").write_text("dirty\n", encoding="utf-8")
+    (repo / "generated.txt").write_text("generated\n", encoding="utf-8")
+    gates_path = task_dir / "gates.json"
+    gates = json.loads(gates_path.read_text(encoding="utf-8"))
+    gates["content_tree_digest"] = tree_key(repo)
+    gates_path.write_text(json.dumps(gates), encoding="utf-8")
+    save_bound_report(task_dir, {**criterion, "tree_digest": gates["content_tree_digest"], "gates_digest": gates_digest(gates_path)})
+
+    result = reconcile(task_dir, repo)
+
+    assert result.applied
+    assert (repo / "tracked.txt").read_text(encoding="utf-8") == "dirty\n"
+    assert (repo / "generated.txt").read_text(encoding="utf-8") == "generated\n"
+
+
+def test_reconciliation_runs_each_claim_in_a_fresh_snapshot(tmp: Path) -> None:
+    """A claim cannot leave files that make a later claim pass."""
+    from crew.core.task.task_reconcile import run_claims
+    from crew.lib.git import head_sha
+
+    repo, _, _ = reconciliation_world(tmp)
+    results = run_claims(repo, head_sha(repo), ["touch claim-output", "test -f claim-output"])
+
+    assert [result.accepted for result in results] == [True, False]
+    assert not (repo / "claim-output").exists()
+
+
+@pytest.mark.parametrize("point", ["prepared", "spec"], ids=["after-prepared-journal", "after-spec-replacement"])
+def test_reconciliation_recovers_injected_persistence_failures(tmp: Path, monkeypatch: pytest.MonkeyPatch, point: str) -> None:
+    """Recovery commits one durable decision without running a command again."""
+    from crew.core.task import task_reconcile as module
+
+    repo, task_dir, criterion = reconciliation_world(tmp)
+    save_bound_report(task_dir, criterion)
+    original, writes = module.atomic_write, []
+
+    def fail_after(path: Path, text: str) -> None:
+        original(path, text)
+        writes.append(path.name)
+        if (point == "prepared" and path.name == "reconcile.json" and '"state": "prepared"' in text) or (point == "spec" and path.name == "SPEC.md"):
+            raise OSError(point)
+
+    monkeypatch.setattr(module, "atomic_write", fail_after)
+    with pytest.raises(OSError, match=point):
+        module.reconcile(task_dir, repo)
+    monkeypatch.setattr(module, "atomic_write", original)
+    recovered = module.reconcile(task_dir, repo)
+    assert recovered.applied and recovered.recovered and writes
+
+
+def test_reconciliation_serializes_concurrent_claims(tmp: Path) -> None:
+    """A contender sees the committed result after the task-scoped lock releases."""
+    from crew.core.task.task_reconcile import reconcile
+
+    repo, task_dir, criterion = reconciliation_world(tmp)
+    save_bound_report(task_dir, criterion)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(lambda _: reconcile(task_dir, repo), range(2)))
+    assert all(result.applied for result in results) and any(result.recovered for result in results)

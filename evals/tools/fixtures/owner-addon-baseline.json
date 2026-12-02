@@ -5,6 +5,7 @@
     ".agent/hooks/builder-resume.sh",
     ".agent/hooks/capture-reply.sh",
     ".agent/hooks/check-task-spec-owner.sh",
+    ".agent/hooks/check-worker-ownership.sh",
     ".agent/hooks/contract.json",
     ".agent/hooks/guard/shell.sh",
     ".agent/hooks/lib/agent-shell.txt",

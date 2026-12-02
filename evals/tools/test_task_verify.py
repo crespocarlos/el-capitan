@@ -241,6 +241,117 @@ def test_background_run(tmp: Path) -> None:
     check("--wait prints the gate lines and the failing exit", "unit-tests exit=1" in waited.stdout and waited.returncode == 1, waited)
 
 
+def test_detached_run_finalizes_after_the_parent_keeps_its_pipe_open(tmp: Path) -> None:
+    """The ready byte, not pipe EOF, releases a detached run so its final `done` state cannot remain `running`."""
+    root, home = fixture(tmp / "ready"), tmp / "home-ready"
+    home.mkdir()
+    out = tmp / "ready" / "gates.json"
+    gate, release = os.pipe()
+    try:
+        child = subprocess.Popen(
+            [sys.executable, str(CLI), "--repo", str(root), "--base", "main", "--out", str(out), "--detached"],
+            stdin=gate, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            env={**os.environ, "HOME": str(home), "GIT_CONFIG_GLOBAL": "/dev/null", "PYTHONPATH": str(ROOT / "src")},
+        )
+        os.close(gate)
+        gate = -1
+        os.write(release, b"1")
+        output = child.communicate(timeout=30)[0]
+    finally:
+        if gate >= 0:
+            os.close(gate)
+        os.close(release)
+    result = json.loads(out.read_text(encoding="utf-8"))
+    check("a parent-held pipe writer cannot prevent finalization",
+          child.returncode == 1 and result.get("state") == "done" and "unit-tests exit=1" in output, (result, output))
+
+
+def test_result_binds_head_and_content_tree_and_the_tool_polls_task_results(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A result identifies its exact checkout, while the MCP-facing helper retains one task-owned run to poll."""
+    from crew.core.task.task_verify import task_verify
+
+    root, home = fixture(tmp / "bound"), tmp / "home-bound"
+    home.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CREW_VERIFY_POLL_SECONDS", "0.02")
+    code, _, first = verify(root, home)
+    check("a finalized result records its commit and content digest", code == 1 and len(first.get("head_sha", "")) == 40
+          and first.get("content_tree_digest") == first.get("tree"), first)
+    git(root, "commit", "--allow-empty", "-q", "-m", "same tree")
+    _, _, second = verify(root, home)
+    check("the same content at another commit keeps its digest but changes its HEAD binding",
+          second["content_tree_digest"] == first["content_tree_digest"] and second["head_sha"] != first["head_sha"], (first, second))
+    write(root, "dirty.txt", "uncommitted\n")
+    _, _, dirty = verify(root, home)
+    check("uncommitted content changes the content-tree binding", dirty["content_tree_digest"] != second["content_tree_digest"], dirty)
+    task = tmp / "task"
+    task.mkdir()
+    started = task_verify(str(root), str(task), action="start")
+    check("starting returns the task-owned result path without waiting", started.verdict == "running" and started.result_path == str(task / "gates.json"), started)
+    waited = task_verify(str(root), str(task), action="wait", wait_timeout=60)
+    check("a timed wait returns the finalized result's outcome and keeps its path", waited.verdict == "failed"
+          and waited.result_path == str(task / "gates.json"), waited)
+
+
+def test_task_verify_mcp_schema_reuses_live_runs_and_preserves_bounded_waits(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The MCP surface exposes only asynchronous actions; a timed poll neither replaces nor consumes a live result."""
+    import anyio
+    from mcp import Client
+
+    from crew.core.task.task_verify import EXIT_STILL_RUNNING, task_verify
+    from crew.tools import crew_mcp
+
+    root, home = fixture(tmp / "mcp"), tmp / "home-mcp"
+    home.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CREW_VERIFY_POLL_SECONDS", "0.02")
+    task = tmp / "task"
+    task.mkdir()
+
+    async def listed() -> object:
+        async with Client(crew_mcp.server("crew-ops")) as client:
+            return await client.list_tools()
+
+    tools = anyio.run(listed).tools
+    schema = next(tool.input_schema for tool in tools if tool.name == "crew_task_verify")
+    action = schema["properties"]["action"]
+    timeout = schema["properties"]["wait_timeout"]
+    check("the generated schema offers only asynchronous actions", action.get("enum") == ["start", "wait"], schema)
+    check("the generated schema gives every wait a bounded default", timeout.get("default") == 30, schema)
+
+    gates = task / "gates.json"
+    gates.write_text(json.dumps({"schema_version": 1, "state": "running", "pid": os.getpid(), "gates": []}), encoding="utf-8")
+    monkeypatch.setattr("crew.core.task.task_verify.alive", lambda _: True)
+    original = gates.read_text(encoding="utf-8")
+    second = task_verify(str(root), str(task), action="start")
+    check("a second start reuses the live task-owned run", second.verdict == "running" and second.lines == [f"running out={gates}"], second)
+    timed = task_verify(str(root), str(task), action="wait", wait_timeout=1)
+    check("a bounded wait reports running without overwriting the live result",
+          timed.exit == EXIT_STILL_RUNNING and gates.read_text(encoding="utf-8") == original, timed)
+    gates.write_text(json.dumps({"schema_version": 1, "state": "done", "verified": True,
+                                 "gates": [{"name": "unit", "exit": 0}]}), encoding="utf-8")
+    final = task_verify(str(root), str(task), action="wait", wait_timeout=60)
+    check("a later bounded poll returns the finalized result", final.verdict == "pass" and final.result_path == str(gates), final)
+
+
+def test_task_lock_removes_the_worker_lock_when_session_persistence_fails(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The task lock does not outlive a failed worker-session write."""
+    from crew.core.task import api
+    from crew.core.task import task_lock as locks
+
+    tree, task_dir = tmp / "tree", tmp / "task"
+    tree.mkdir()
+    task_dir.mkdir()
+    removed = []
+    monkeypatch.setattr(locks, "write_lock", lambda root, task: root / ".crew-worker.lock")
+    monkeypatch.setattr(locks, "write_session", lambda *_args: (_ for _ in ()).throw(OSError("disk full")))
+    monkeypatch.setattr(locks, "remove_lock", lambda root, task: removed.append((root, task)))
+
+    with pytest.raises(OSError, match="disk full"):
+        api.task_lock("write", tree, "task-id", task_dir, "cursor", session="session-id")
+    check("the partial worker lock is removed", removed == [(tree, "task-id")], removed)
+
+
 def test_stale_result_is_not_waited_on(tmp: Path) -> None:
     """A previous run's `done` file must not answer a new run that has not finished a gate yet."""
     root, home = fixture(tmp / "stale"), tmp / "home7"

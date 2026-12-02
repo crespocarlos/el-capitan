@@ -8,7 +8,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 
 | Agent | Preloads | Crew tools |
 | --- | --- | --- |
-| `crew-builder` | crew-testing, crew-lookups, engineering | crew_guidance, crew_mem_recall, crew_pr_read, crew_pr_thread, crew_repo_facts, crew_task_context, crew_task_lock, crew_task_report, crew_task_verify |
+| `crew-builder` | crew-testing, crew-lookups, engineering | crew_guidance, crew_mem_recall, crew_pr_read, crew_pr_thread, crew_repo_facts, crew_task_lock |
 | `crew-pr-resolver` | crew-thread-method, crew-lookups, voice | crew_guidance, crew_mem_recall, crew_pr_read, crew_repo_facts, crew_task_context |
 | `reviewer-adversarial` | crew-lookups, crew-testing | crew_mem_recall, crew_repo_facts |
 | `reviewer-architecture` | crew-lookups, engineering | crew_mem_recall, crew_pr_read, crew_pr_thread, crew_repo_facts |
@@ -26,7 +26,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 
 | Skill | Crew tools | Loaded by |
 | --- | --- | --- |
-| `crew` | crew_pr_read, crew_review_close, crew_task_list, crew_task_prepare, crew_task_ship, crew_task_stats, crew_task_transition, crew_task_verify | named: agents/crew-builder.md; named: rules/crew-router.mdc; named: skills/crew-handoff/SKILL.md |
+| `crew` | crew_pr_read, crew_review_close, crew_task_list, crew_task_prepare, crew_task_ship, crew_task_stats, crew_task_transition, crew_task_verify | named: rules/crew-router.mdc; named: skills/crew-handoff/SKILL.md |
 | `crew-address-review` | crew_mem_cite, crew_mem_recall, crew_mem_write, crew_next_step, crew_pr_read, crew_repo_facts, crew_review_close, crew_review_outcomes, crew_review_record_outcome, crew_review_rounds, crew_task_context, crew_task_worktree | route: crew review address; route: crew review close |
 | `crew-commit` | crew_next_step, crew_pr_read, crew_repo_facts, crew_task_context, crew_task_log, crew_task_verify | named: skills/crew-address-review/references/pr-loop.md; named: skills/crew-resolve/references/acting-on-threads.md; route: crew commit |
 | `crew-create-issue` | crew_next_step, crew_pr_read, crew_repo_facts | route: crew create issue |
