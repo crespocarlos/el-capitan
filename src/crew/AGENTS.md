@@ -11,14 +11,13 @@ uv run basedpyright             # types, against the baseline in .basedpyright
 bash evals/test.sh -n auto      # every test: the dev group of pyproject.toml
 ```
 
-The first two are fast and cover structure. codespell and Vale, run with the exact commands of the
+codespell and Vale, run with the exact commands of the
 `validate.yml` steps that name them, check prompt spelling and generic prose rules (`.vale/styles/Crew`:
 emphasis capitals, emoji, off-glossary terms); crew-lint's `style` rules the repo-specific standard, and
 `crew-lint.py --list-rules` prints every rule. Ruff (`ruff.toml`) owns generic Python style. `ruff.toml`'s `per-file-ignores` is a baseline of existing violations, as
 `.basedpyright/baseline.json` is for types: delete an entry when its file is clean, never add one for
 new code. Behavioral changes also need the area's suite: `uv run python evals/memory/run.py`
-for memory, `bash evals/test.sh evals/tools/test_<name>.py` for one suite (a test takes `tmp`, its own
-temporary directory, from `evals/conftest.py`). Suites that create temporary git repositories
+for memory, `bash evals/test.sh evals/tools/test_<name>.py` for one suite (`tmp` fixture: `evals/conftest.py`). Suites that create temporary git repositories
 (`test_harness_parity.py`, `evals/memory/run.py`) fail in the Cursor sandbox with `Operation not
 permitted`: run them with full permissions and check exit codes directly, not through `tail`.
 
@@ -193,13 +192,14 @@ Every other code is a named `EXIT_*` constant in its source module and has one r
 
 | Command | Code | Meaning | Source |
 |---|---|---|---|
-| `crew-verify.py` | `3` | NOT VERIFIED: every gate passed, but the run was partial (mirror steps skipped) or only prose checks exist (`2` with `--strict`) | `core/task/task_verify_env.py` |
-| `crew-verify.py --wait` | `4` | still running when `--wait-timeout` ran out; do not hand off | `core/task/task_verify.py` |
+| `crew-verify.py` | `3` | NOT VERIFIED: gates passed, but the run was partial (steps skipped) or only prose checks exist (`2` with `--strict`) | `core/task/task_verify_env.py` |
+| `crew-verify.py --wait` | `4` | still running at `--wait-timeout`; do not hand off | `core/task/task_verify.py` |
+| `crew-verify.py --tier fast` | `5` | fast gates passed, build tier not run | `core/task/task_verify.py` |
 | `crew-task.py worktree check` | `4` | on a feature branch: use it as is | `core/task/task_worktrees.py` |
 | `crew-task.py worktree check` | `5` | the tree is dirty | `core/task/task_worktrees.py` |
-| `crew-tool.py mem-write` | `3` | duplicate candidates found; nothing written | `core/memory/memory_add.py` |
+| `crew-tool.py mem-write` | `3` | duplicate candidates; nothing written | `core/memory/memory_add.py` |
 | `crew-mem.py import-inbox` | `3` | every draft was a duplicate; nothing imported | `core/memory/memory_inbox.py` |
-| `crew-nightshift-e2e.py` | `3` | the server did not answer on its port | `scripts/crew_nightshift_e2e.py` |
+| `crew-nightshift-e2e.py` | `3` | the server did not answer | `scripts/crew_nightshift_e2e.py` |
 
 A command that cannot proceed says why on stderr and exits `2`: `lib.cli.fail(message)`, never
 `raise SystemExit("message")`, which exits `1` (crew-lint `no-systemexit-str`). Parsers are plain

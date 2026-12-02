@@ -23,8 +23,7 @@ the task records it and is marked done now, then stop and report:
 Then gather, in one batch: `crew_repo_facts(root, field="branch")`,
 `crew_task_context(root, artifacts="spec,review", max_chars=6000)` (its `task_dir` is `TASK_DIR`,
 empty with no task), `crew_repo_facts(root, field="origin_repo")` and `crew_repo_facts(root,
-remote="upstream", field="repo")`. Do not read the repository through `gh` here: the repo facts answer both remotes
-locally.
+remote="upstream", field="repo")`. Do not use `gh` here: the repo facts answer both remotes.
 
 **Target upstream first.** With an upstream repo, `origin` is a fork and the PR targets `upstream`;
 only with no `upstream` remote does it target `origin`. `TARGET_REPO` is that repo, and `BASE` is
@@ -66,6 +65,7 @@ Enforce summary quality:
 - Gate length to the change size (see the template): small changes get a sentence or two; only
   large, cross-cutting work warrants a second paragraph.
 - Do not group the summary by layer with per-file rename lists.
+- Write the tier line (`tier`, `not_run`) before Gate 2, by the rule in `TOOLS.md` "Gates and cost".
 
 ### Step 3: Approve, then ship
 
@@ -73,14 +73,14 @@ Show the title, description, `BASE`, and `TARGET_REPO`, and wait for approval (G
 committed or pushed before it. A `BASE` that is neither the default branch nor a landing base passes
 the Step 1 stack gate first. With a task that has a report, show the builder's unverified claims in
 the confirmation: `crew_task_report(task_dir=TASK_DIR, action="claims", limit=5)` (the full list stays
-in REPORT.md). Read the `post_pr` labels from the SPEC.md frontmatter returned by
-`crew_task_context(root, task_dir=TASK_DIR, artifacts="criteria,spec")`. List them under
+in REPORT.md). Read `post_pr` from the SPEC.md frontmatter returned by
+`crew_task_context(root, task_dir=TASK_DIR, artifacts="criteria,spec")`. List the labels under
 **Informational post-PR verification**. They do not block `DONE`. Do not suggest `phase=true` when
-`post_pr` is a one-PR task's only remaining proof. The unchecked criteria that cite no open task id are yours (a scoped builder walks those
-citing its tasks), never another phase's. For an unnamed branch, say its
-phase criteria block done and ask whether to ship with `phase=true`, which records the PR and keeps
-the task `IMPLEMENTING`. Mark criteria only when their named command, `rg`/`pytest` line, or file
-inspection satisfies them; list that evidence beside open criteria.
+`post_pr` is a one-PR task's only remaining proof. The same context returns this branch's unchecked
+`### Phase` criteria, or items under none and its first line if no phase names the branch. Repeat
+that line and ask about `phase=true` only when those phase criteria remain open; it records the PR
+and keeps the task `IMPLEMENTING`. Mark criteria only when their named command, `rg`/`pytest` line,
+or file inspection satisfies them; list that evidence beside open criteria.
 
 For an already-`IMPLEMENTING` one-PR task blocked only by a CI-only checkbox, replace it with
 equivalent `post_pr` labels, keep tests and review evidence, then ship normally. Do not use
@@ -120,7 +120,7 @@ may stay open. The last phase ships without it.
   Pass only a reason the owner gives, never one you write: the PR body states it, so shipping
   without a review stays the owner's visible choice.
 
-PRs are always opened as drafts; the user marks them ready. Do not publish review comments, inline
+Do not publish review comments, inline
 findings, or review summaries before `ship` has pushed.
 
 ### Step 4: Report back

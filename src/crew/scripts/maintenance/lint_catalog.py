@@ -22,6 +22,18 @@ MODULE_NAME = re.compile(r"^[a-z0-9_]+\.py$")
 AUDIENCES = {"tools": "agent", "scripts": "owner", "harness": "hook"}
 FIELDS = {"name", "dir", "agent_shell", "json_smoke", "flag_help", "help_flags", "routes"}
 Findings = list[tuple[str, int, str, str]]
+# What a release needs: release-please owns VERSION, CHANGELOG.md and the tags from its manifest.
+RELEASE_FILES = (
+    "VERSION",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+    "release-please-config.json",
+    ".release-please-manifest.json",
+    ".github/workflows/release-please.yml",
+    ".github/pull_request_template.md",
+    ".github/ISSUE_TEMPLATE/bug_report.md",
+)
 
 
 def tool_tree_files(root: Path) -> list[Path]:
@@ -123,4 +135,26 @@ def lint_tool_catalog(root: Path) -> Findings:
     for entry in entries:
         findings.extend(lint_entry(root, entry, scripts))
     findings.extend(tree_naming(root, {catalog_path(root, entry) for entry in entries}))
+    return findings
+
+
+def lint_release_files(root: Path) -> Findings:
+    """The release files exist, VERSION equals the manifest, and release-please starts from a bootstrap commit.
+
+    With no tag and no `bootstrap-sha`, release-please would build its first release from all of history.
+    """
+    findings: Findings = [(name, 1, "release-files", f"{name} is missing") for name in RELEASE_FILES if not (root / name).is_file()]
+    try:
+        config = json.loads((root / "release-please-config.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        config = None
+    if isinstance(config, dict) and not config.get("bootstrap-sha"):
+        findings.append(("release-please-config.json", 1, "release-files", "no bootstrap-sha: the first release would cover the whole history"))
+    try:
+        recorded = json.loads((root / ".release-please-manifest.json").read_text(encoding="utf-8")).get(".")
+        version = (root / "VERSION").read_text(encoding="utf-8").strip()
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return findings
+    if recorded != version:
+        findings.append(("VERSION", 1, "release-files", f"VERSION {version} differs from the manifest's {recorded}"))
     return findings

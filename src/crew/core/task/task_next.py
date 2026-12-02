@@ -142,7 +142,7 @@ def implementing_step(r: TaskState) -> str:
     if verdict == "block":
         review = recorded_review_dir(r.task)
         return review_key(review)[0] if review else "build.review.block"
-    if r.open == 0 and r.done > 0 and verdict == "?":
+    if r.open_tasks == 0 and r.done > 0 and verdict == "?":
         return "build.implement.all_passed"
     return "build.spec.approved"
 

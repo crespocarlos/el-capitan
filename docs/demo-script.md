@@ -1,6 +1,6 @@
 # Demo script
 
-A draft for the 30 to 60 second recording at the top of the README: `crew spec`, Gate 1, and a
+A draft for the 30 to 60 second recording the README reserves a place for, under its intro: `crew spec`, Gate 1, and a
 review catching a real bug. Nothing here is published; recording and posting it is the maintainer's
 call.
 
