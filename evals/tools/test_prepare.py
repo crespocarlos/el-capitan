@@ -31,9 +31,9 @@ from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
 from crew.core.review.review_records import read_runs
 from crew.core.review.review_report import coverage, reviewer_lines
 from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
-from crew.core.task import task_progress
+from crew.core.task import task_progress, workflow_state
 from crew.core.task.task_gc import load_config
-from crew.lib.cli import ToolError, text
+from crew.lib.cli import StepFailed, ToolError, text
 from crew.lib.files import utc_now, utc_stamp
 from crew.scripts.maintenance.doctor_env import check_architecture
 
@@ -349,23 +349,22 @@ def test_a_record_the_gate_refuses_is_mended_and_kept(tmp: Path, change: dict, l
 
 
 @pytest.mark.parametrize(
-    ("excerpt", "where", "label"),
+    ("excerpt", "where", "keeps"),
     [
-        ("B = 1\nC = 2", "", "blocking"),
-        ("", "", "needs more info"),
-        ("B = 1\nC = 2", "repo", "blocking"),
-        ("B = 9", "repo", "needs more info"),
-        ("FAR = 1", "repo", "needs more info"),
-        (" \n", "repo", "needs more info"),
-        ("B = 1\nC = 2", "head", "needs more info"),
+        ("B = 1\nC = 2", "", True),
+        ("", "", True),
+        ("B = 1\nC = 2", "repo", True),
+        ("B = 9", "repo", False),
+        ("FAR = 1", "repo", False),
+        (" \n", "repo", False),
+        ("B = 1\nC = 2", "head", False),
     ],
     ids=["pasted", "absent", "held-at-sha", "not-at-sha", "elsewhere-in-file", "blank-only", "head-lacks-the-file"],
 )
-def test_a_reply_excerpt_is_accepted_and_lifts_the_excerpt_relabel(tmp: Path, excerpt: str, where: str, label: str) -> None:
-    """matrix-codex-02 step 4: a finding verified at an `@sha` no PR head was fetched for keeps its label only with the
-    lines it pasted under `excerpt`, the field the relabel names, which the reply schema accepts; in a self or changes
-    review (`repo`), only whole lines the file holds near the cited line at that sha count; a fetched head lacking the
-    file keeps none."""
+def test_a_reply_excerpt_is_optional_and_kept_only_when_it_holds(tmp: Path, excerpt: str, where: str, keeps: bool) -> None:
+    """A finding verified at an `@sha` keeps its label with or without an `excerpt`; a pasted excerpt is kept when no
+    PR head was fetched, and in a self or changes review (`repo`) only when whole lines the file holds near the cited
+    line at that sha; a fetched head lacking the file keeps none."""
     repo, sha, checked = tmp / "repo", "abc1234", where == "repo"
     if where == "head":
         (tmp / "head" / "files").mkdir(parents=True)
@@ -380,8 +379,8 @@ def test_a_reply_excerpt_is_accepted_and_lifts_the_excerpt_relabel(tmp: Path, ex
     (tmp / "adversarial.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "fine"}, "findings": [pasted]}))
     found, unanswered = candidates(tmp, ["adversarial"], str(repo) if checked else "")
     cap(found)
-    kept = excerpt if label == "blocking" or where == "" else ""
-    assert unanswered == {} and found[0]["label"] == label and found[0].get("excerpt", "") == kept, found
+    kept = excerpt if keeps else ""
+    assert unanswered == {} and found[0]["label"] == "blocking" and found[0].get("excerpt", "") == kept, found
 
 
 def test_the_stamp_is_read_before_the_probe_relabels(tmp: Path) -> None:
@@ -557,7 +556,7 @@ def test_a_builder_prompt_carries_the_skills_its_task_paths_call_for(tmp: Path, 
     monkeypatch.setenv("HOME", str(tmp / "home"))
     (tmp / "home" / ".agent").mkdir(parents=True)
     (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": addons}))
-    text = prompt(tmp / "task", repository(tmp), "", [("T1", False, f"- [ ] T1: edit `{path}`")], "", [], [])
+    text = prompt(tmp / "task", repository(tmp), "", [("T1", False, f"- [ ] T1: edit `{path}`")], [], [])
     skills = text.partition("\n## Skills for this run\n")[2]
     assert [title for title in ("TypeScript and React", KIBANA, "Prompt authoring") if f"\n# {title}\n" in skills] == expected
 
@@ -1030,16 +1029,16 @@ def test_prepare_implement_refuses_a_shipped_task_whose_pr_merged_before_any_wor
         ("- [x] T5.6b: done\n- [ ] T5.6c: letter suffix", [("T5.6c", "letter suffix")]),
         ("- [ ] Do the **first** thing\n- [ ] Second", [("T1", "Do the first thing"), ("T2", "Second")]),
         ("- [ ] 1) From the template", [("T1", "From the template")]),
-        ("- [ ] Setup\n- [ ] T3 fix", [("T1", "Setup"), ("T3", "fix")]),  # mixed labels: the ids TASK_RANGE and SCOPE name
+        ("- [ ] Setup\n- [ ] T3 fix", [("T1", "Setup"), ("T3", "fix")]),  # mixed labels: the ids SCOPE names
         ("- [ ] T1: real\n\n## Notes\n```md\n## Tasks\n- [ ] T9: an example\n```", [("T1", "real")]),
     ],
     ids=["bold", "dotted", "suffix", "unlabelled", "template", "mixed", "fenced"],
 )
 def test_each_open_task_is_one_step_keyed_by_its_full_label(lines: str, expected: list[tuple[str, str]]) -> None:
-    from crew.core.task.task_prepare import plan_batches, task_steps
+    from crew.core.task.task_prepare import task_steps, tasks
 
-    plan, _ = plan_batches(f"## Tasks\n{lines}\n", [])
-    assert [(step.id, step.title) for step in task_steps(plan)] == expected
+    found, _ = tasks(f"## Tasks\n{lines}\n")
+    assert [(step.id, step.title) for step in task_steps([item for item in found if not item[1]])] == expected
 
 
 def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: Path) -> None:
@@ -1051,7 +1050,7 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
         "## Acceptance criteria\n### Behavior\n- [ ] T2 adds the flag (`pytest -k flag`)\n- [ ] T3 documents it\n"
         "- [ ] the docs build (`make docs`)\n- [x] T2 keeps the old default\n"
     )
-    task = spec_with(tasks / "T1", labelled, f"> Tasks 7 and 8 are atomic — commit together.\n\n{criteria}")
+    task = spec_with(tasks / "T1", labelled, f"{criteria}")
     implement = partial(implement_cli, repo, env)
     asked = implement(task)
     assert asked.returncode == 1 and "error refused [where]" in asked.stderr
@@ -1059,28 +1058,28 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     assert done.returncode == 0, done.stderr
     data = json.loads(done.stdout)["data"]
     assert Path(data["work_dir"]) == repo.resolve()
-    assert "; atomic: T7-T8" in data["summary"], data["summary"]
     assert git(repo, "branch", "--show-current").strip() == "feat/widgets"
-    assert json.loads((task / ".task-id").read_text())["branch"] == "feat/widgets"
+    record = json.loads((task / ".task-id").read_text())
+    assert record["branch"] == "feat/widgets"
+    assert record["scope"] == {"status": "running", "tasks": [f"T{n}" for n in range(1, 10)]}, "the whole open scope, recorded as running"
+    assert Path(record["worker"]["tree"]) == repo.resolve() and record["report"] == {"status": "none"}
     assert "IMPLEMENTING" in (task / "SPEC.md").read_text() and (task / "BASELINE.diff").is_file()
-    assert not (repo / ".crew-worker.lock").exists()
-    dispatches = data["prompts"]
-    assert all(len(sent) < 1000 and sent.startswith(f"crew-task: {task.resolve()}\nTASK_RANGE: ") for sent in dispatches), "a dispatch fits a tool result"
-    first, second, third = (written(sent) for sent in dispatches)
-    assert first.startswith(f"crew-task: {task.resolve()}\nTASK_RANGE: T1-T3\n")
-    guidance = first[first.index("## Project guidance") : first.index("## Tasks")]
+    (dispatch,) = data["prompts"]
+    assert len(dispatch) < 1000 and dispatch.startswith(f"crew-task: {task.resolve()}\n"), "one dispatch, small enough for a tool result"
+    assert "TASK_RANGE" not in dispatch and "one builder prompt" in data["summary"], data["summary"]
+    whole = written(dispatch)
+    assert whole.startswith(f"crew-task: {task.resolve()}\n") and "\nSCOPE:" not in whole, "a whole-scope run names no scope"
+    guidance = whole[whole.index("## Project guidance") : whole.index("## Tasks")]
     assert "run pytest" in guidance and "recall" in guidance, "under the cap, nothing is dropped"
     assert "Guidance collected for: ." in guidance, "no task names a path: the root's guidance, said so"
-    assert "TASK_RANGE: T4-T6\n" in second and "T4: step 4" in second
-    assert "TASK_RANGE: T7-T9 final" in third and "T7: step 7" in third and "T8: step 8" in third
+    assert all(f"T{n}: step {n}" in whole for n in range(1, 10)), "every open task, however many"
     assert data["steps"] == [{"id": f"T{n}", "title": f"step {n}.", "active_form": f"Implementing T{n}"} for n in range(1, 10)], "open tasks only"
     other = implement(task, "--branch", "feat/other")
     assert other.returncode == 1 and "feat/widgets" in other.stderr and "feat/other" in other.stderr
+    workflow_state.update(task, lambda state: state["scope"].update(status="done"))  # the first worker ended, as a `complete` records
     (only,) = json.loads(implement(task, "--tasks", "T2", "T9", "--json").stdout)["data"]["prompts"]
     scoped = written(only)
-    from crew.core.task.task_builder_report import report_names, task_range_of
-
-    assert report_names(task_range_of(only)) == ["REPORT.md"] and "TASK_RANGE" not in only, "one batch: no range, a plain REPORT.md"
+    assert json.loads((task / ".task-id").read_text())["scope"]["tasks"] == ["T2", "T9"], "the scope is what the last dispatch named"
     assert "\nSCOPE: T2 T9\n" in scoped
     assert "T2: step 2" in scoped and "T9: step 9" in scoped and "T3: step 3" not in scoped, scoped
     owns = scoped.split("## Acceptance criteria this run owns\n", 1)[1]
@@ -1088,80 +1087,67 @@ def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: P
     assert '"event":"implement_start","tasks":"T2,T9"' in (task / "PROGRESS.md").read_text(), "the stage records the tasks it covers"
     unknown = implement(task, "--tasks", "T0", "T42")
     assert unknown.returncode == 2 and "no open task T0, T42" in unknown.stderr, unknown.stderr
-    split = implement(task, "--tasks", "T7")
-    assert split.returncode == 1 and "splits an atomic group: add T8" in split.stderr, split.stderr
-    dotted = spec_with(tasks / "T4", "\n".join(f"- [ ] {label}: step {label}." for label in ("T4.1", "T4.2", "T4.6", "T5.6c")), "> T4.1 and T4.2 are atomic.")
+    dotted = spec_with(tasks / "T4", "\n".join(f"- [ ] {label}: step {label}." for label in ("T4.1", "T4.2", "T4.6", "T5.6c")), "")
     (alone,) = json.loads(implement(dotted, "--tasks", "T4.6", "--json").stdout)["data"]["prompts"]
-    assert "T4.6: step" in written(alone) and "T4.1: step" not in written(alone), "a dotted id outside the pair: same integer part, not the group"
-    pair = implement(dotted, "--tasks", "T4.1", "T5.6c")
-    assert pair.returncode == 1 and "splits an atomic group: add T4.2" in pair.stderr, pair.stderr
+    assert "T4.6: step" in written(alone) and "T4.1: step" not in written(alone), "a dotted id is its own task"
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "T1 done")
+    redo = implement(task)
+    assert redo.returncode == 1 and "tasks=[" in redo.stderr and "already on the task branch" in redo.stderr, redo.stderr
+    workflow_state.update(task, lambda state: state["scope"].update(status="done"))
+    assert implement(task, "--tasks", "T2", "T3").returncode == 0, "naming the open ids is accepted over the commits"
 
 
-def test_prepare_batches_and_scopes_by_task_id(tmp: Path) -> None:
-    """Batches and spans key on task ids in spec order; an atomic note joins every id it names outside parentheses, bare
-    numbers included, and one naming an unknown or a single task refuses before anything is written. The plan is read in
-    process; one refusal runs the CLI, for the branch, status and BASELINE it must leave alone."""
-    from crew.core.task.task_prepare import plan_batches
+def test_a_scope_is_the_open_tasks_it_names_by_id(tmp: Path) -> None:
+    """The scope keys on task ids in spec order and has no size bound; an id that is not an open task refuses."""
+    from crew.core.task.task_prepare import scoped, tasks
 
-    def plan(tasks: str, note: str = "", *scope: str) -> tuple[list[tuple[str, list[tuple[str, str]]]], list[str]]:
-        batches, groups = plan_batches(spec_text(tasks, note), list(scope))
-        return [(span, [(ident, block) for ident, _, block in chosen]) for span, chosen in batches], groups
+    def scope_of(body: str, *scope: str) -> list[tuple[str, str]]:
+        every = tasks(spec_text(body, ""))[0]
+        return [(ident, block) for ident, _, block in (scoped(every, list(scope)) if scope else [item for item in every if not item[1]])]
 
-    def refusal(tasks: str, note: str, *scope: str) -> str:
-        with pytest.raises(ToolError) as refused:
-            plan(tasks, note, *scope)
+    def refusal(body: str, *scope: str) -> str:
+        with pytest.raises(StepFailed) as refused:
+            scope_of(body, *scope)
         return str(refused.value)
 
     labelled = "\n".join(f"- [ ] T{n}: step {n}." for n in range(10))
-    ranged, groups = plan(labelled, "> Tasks 4-6 are atomic (see PR 9, review 20261128131242).")
-    assert [span for span, _ in ranged] == ["T0-T2", "T3-T3", "T4-T6", "T7-T9 final"], ranged
-    assert groups == ["T4-T6"], "parentheses join nothing"
-    numbered, _ = plan("\n".join(f"- [ ] Step {n}." for n in range(1, 11)))
-    assert [span for span, _ in numbered] == ["T1-T3", "T4-T6", "T7-T9", "T10-T10 final"], "unlabelled tasks batch by their position ids"
-    prose, groups = plan(labelled, "> The schema writes stay atomic (temp file + rename) on Python 3.11–3.12.")
-    assert len(prose) == 4 and groups == [], "an atomic note naming no tasks, or a version span, is prose"
-    assert plan(labelled + "\n- [ ] Fix the flaky test.", "", "T5")[0] == [("", [("T5", "- [ ] T5: step 5.")])], "one unlabelled task renumbers no label"
-    assert [span for span, _ in plan(labelled, "", "T1", "T2", "T3")[0]] == [""], "a scope of three is one batch, as unscoped three tasks are"
-    assert [span for span, _ in plan("\n".join(f"- [ ] T{n}: step {n}." for n in range(3)))[0]] == [""], "unscoped three tasks: one batch"
-    assert "split it into runs of at most 3" in refusal(labelled, "", "T1", "T2", "T3", "T4"), "a scope over the bound refuses"
-    assert plan("- [ ] T1: one.\n- [ ] T2: two.", "> T1 and T9 are atomic.")[1] == [], "a small spec ignores an atomic note"
-    spread, groups = plan(labelled, "> T1 and T6 are atomic.")
-    assert [span for span, _ in spread] == ["T0-T0", "T1-T6", "T7-T9 final"] and groups == ["T1, T6"], "a spread-out pair is not refused by span"
-    program = "\n".join(f"- [ ] {label}: step {label}." for label in ("T1", "T2", "T3", *(f"T4.{n}" for n in range(1, 10))))
-    paired = "> T4.8, 4.9 are atomic (Phase 4, 2 PRs)."
-    split, groups = plan(program, paired)
-    assert [(span, [ident for ident, _ in chosen]) for span, chosen in split] == [
-        ("T1-T3", ["T1", "T2", "T3"]),
-        ("T4.1-T4.3", ["T4.1", "T4.2", "T4.3"]),
-        ("T4.4-T4.6", ["T4.4", "T4.5", "T4.6"]),
-        ("T4.7-T4.9 final", ["T4.7", "T4.8", "T4.9"]),
-    ], "no task in two batches"
-    assert groups == ["T4.8-T4.9"], groups
-    assert [ident for ident, _ in plan(program, paired, "T2")[0][0][1]] == ["T2"], "a scoped run skips a note naming none of its ids"
-    assert "splits an atomic group: add T4.9" in refusal(program, paired, "T4.8"), "a bare number beside a T id is a member"
-    oversized = refusal(labelled, "> Tasks 4-6 and 8 are atomic")
-    assert "atomic group T4, T5, T6, T8 has 4 tasks" in oversized, "oversized groups refuse"
-    assert "split the group in the spec's atomic note or remove the note" in oversized, "the refusal names the remedy"
-    overlapping = "> Tasks 3 and 4 are atomic.\n> Tasks 4 and 5 are atomic."
-    assert [span for span, _ in plan(labelled, overlapping)[0]] == ["T0-T2", "T3-T5", "T6-T8", "T9-T9 final"], "overlapping groups merge into one batch"
-    assert "atomic group T3-T6 has 4 tasks" in refusal(labelled, f"{overlapping}\n> Tasks 5 and 6 are atomic."), "a merged group over the bound refuses"
-    assert [span for span, _ in plan(labelled, "> Tasks 3-5 are atomic.")[0]][1] == "T3-T5", "a group of exactly three stays whole"
-    for body, note, said in (
-        (program, "> T4.6–T4.8 are atomic.", "has a range between dotted ids"),
-        (program, "> T4.8 and T4.9b are atomic.", "names unknown T4.9b"),
-        (program, "> Tasks 4 and 5 are atomic.", "names unknown T4, T5"),
-        (labelled, "> Tasks 14 and 15 are atomic.", "names unknown T14, T15"),
-        (program, "> T4.8 stays atomic.", "names one task, T4.8"),
-    ):
-        assert f"atomic note {note!r} {said}: list the task ids" in refusal(body, note), note
-    collides = plan("- [ ] T1: one.\n- [ ] Fix the flaky test.\n- [ ] T2: two.", "", "T3")[0]
-    assert collides == [("", [("T3", "- [ ] Fix the flaky test.")])], "an unlabelled task takes the next free id"
+    numbered = scope_of("\n".join(f"- [ ] Step {n}." for n in range(1, 11)))
+    assert [ident for ident, _ in numbered] == [f"T{n}" for n in range(1, 11)], "unlabelled tasks take their position ids, however many"
+    assert scope_of(labelled + "\n- [ ] Fix the flaky test.", "T5") == [("T5", "- [ ] T5: step 5.")], "one unlabelled task renumbers no label"
+    assert [ident for ident, _ in scope_of(labelled, "T1", "T2", "T3", "T4", "T5")] == ["T1", "T2", "T3", "T4", "T5"], "no bound on a scope"
+    assert "no open task T42" in refusal(labelled, "T42"), "an id that is not open refuses"
+    collides = scope_of("- [ ] T1: one.\n- [ ] Fix the flaky test.\n- [ ] T2: two.", "T3")
+    assert collides == [("T3", "- [ ] Fix the flaky test.")], "an unlabelled task takes the next free id"
+
+
+def test_fixes_write_one_prompt_and_leave_the_spec_and_the_scope_alone(tmp: Path) -> None:
     repo, env = repository(tmp), environment(tmp)
-    task = spec_with(tmp / "home" / ".agent" / "tasks" / "T6", program, "> T4.6–T4.8 are atomic.")
-    refused = implement_cli(repo, env, task)
-    assert refused.returncode == 1 and "has a range between dotted ids" in refused.stderr, refused.stderr
-    untouched = (git(repo, "branch", "--show-current").strip(), (task / "BASELINE.diff").exists(), "status: APPROVED\n" in (task / "SPEC.md").read_text())
-    assert untouched == ("main", False, True), f"refused before the branch, the status and the BASELINE: {untouched}"
+    task = spec_with(tmp / "home" / ".agent" / "tasks" / "T1", "- [ ] T1: step.", "")
+    spec_before = (task / "SPEC.md").read_bytes()
+    before = json.loads((task / ".task-id").read_text())
+    rows = [json.dumps({"id": "F1", "text": "fp1 `src/a.py:3`: rename x\nmore"}), json.dumps({"id": "F2", "text": "fp2: fix y"})]
+    done = implement_cli(repo, env, task, "--where", "here", "--fixes", *rows, "--json")
+    assert done.returncode == 0, done.stderr
+    data = json.loads(done.stdout)["data"]
+    (dispatch,) = data["prompts"]
+    assert "crew-task:" not in dispatch, "no capture-hook line: the build's REPORT.md stays"
+    assert [(s["id"], s["title"]) for s in data["steps"]] == [("F1", "fp1 `src/a.py:3`: rename x"), ("F2", "fp2: fix y")]
+    prompt = written(dispatch)
+    assert "SCOPE: none" in prompt and "## Fixes\n\n- F1: fp1" in prompt and "- F2: fp2: fix y" in prompt and "\n## Tasks" not in prompt
+    assert "builder-fix-1.prompt.md" in dispatch and '"event":"implement_start","fixes":"F1,F2"' in (task / "PROGRESS.md").read_text()
+    assert (task / "SPEC.md").read_bytes().replace(b"status: IMPLEMENTING", b"status: APPROVED") == spec_before, (
+        "only the status line moves: no task added or ticked"
+    )
+    after = json.loads((task / ".task-id").read_text())
+    assert all(after.get(key) == before.get(key) for key in ("scope", "worker", "report")), "scope, worker and report are untouched"
+    again = json.loads(implement_cli(repo, env, task, "--fixes", rows[1], "--json").stdout)["data"]["prompts"][0]
+    assert "builder-fix-2.prompt.md" in again, "the next free number"
+    draft_task = spec_with(tmp / "home" / ".agent" / "tasks" / "T2", "- [ ] T1: step.", "")
+    (draft_task / "SPEC.md").write_text((draft_task / "SPEC.md").read_text().replace("APPROVED", "DRAFTING"))
+    (draft_task / "PROGRESS.md").unlink()
+    record_status(draft_task, "DRAFTING")
+    refused = implement_cli(repo, env, draft_task, "--where", "here", "--fixes", rows[0])
+    assert refused.returncode == 1 and "expected APPROVED" in refused.stderr, refused.stderr
 
 
 def written(dispatch: str) -> str:

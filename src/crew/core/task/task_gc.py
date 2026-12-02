@@ -19,10 +19,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from crew.core.task.task_lock import LOCK_NAME
 from crew.core.task.task_state import last_activity
 from crew.core.task.task_status import head, read_status
 from crew.core.task.vocabulary import TaskStatus
+from crew.core.task.workflow_state import worker_running
 from crew.harness.mcp_roles import NAMES_RULE, ROLES, server_names
 from crew.lib.files import atomic_write, read_json_object, utc_stamp
 
@@ -163,8 +163,8 @@ def plan(places: Places, policy: dict, now: float | None = None, notes: list[str
     notes = [] if notes is None else notes
     actions = []
     for task in done_tasks(places.tasks):
-        if (task / LOCK_NAME).exists():
-            notes.append(f"skipped {shown(task)}: a worker holds {LOCK_NAME}")
+        if worker_running(task):
+            notes.append(f"skipped {shown(task)}: a worker is running")
             continue
         days = int((now - max(last_activity(task), newest_file(task))) / DAY)
         artifacts = task / "artifacts"

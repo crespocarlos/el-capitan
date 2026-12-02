@@ -50,7 +50,7 @@ BARE_COMMAND = re.compile(r"\bcrew-[a-z0-9-]+\.(?:py|sh)\b")
 GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
 # Commands new in this release: each must be linked, run from the fake HOME, and be allow-listed.
-NEW_COMMANDS = {"crew-verify.py": ["--help"]}
+NEW_COMMANDS: dict[str, list[str]] = {}  # none in this release
 REAL_SURFACE = (".claude/settings.json", ".claude/CLAUDE.md", ".cursor/hooks.json",
                 ".codex/AGENTS.md", ".agent/bin", ".cursor/rules", ".cursor/skills", ".cursor/agents",
                 ".claude/hooks", ".agent/skills", ".agent/references")

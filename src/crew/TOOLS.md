@@ -81,7 +81,7 @@ another. A read-only agent is granted `crew` only.
   step the stage tools' `next` names, for a stage that ends in no tool). **Moves:**
   `review-prepare`, `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only move:
   amending frozen `tests:` is the owner's terminal-only `crew-task.py amend-tests`; see the gates in `skills/crew/SKILL.md`),
-  `task-log`, `task-prepare`, `task-lock`, `task-ship`, `review-dispatch`, `review-finish`,
+  `task-log`, `task-prepare`, `task-report`, `task-ship`, `review-dispatch`, `review-finish`,
   `review-record-outcome`, `mem-write`. Each verb's contract is its function's docstring.
 - **No verb reads git from the process's cwd**, because an MCP server starts wherever the session did. Git and gh
   run in the call's `root`, else the task's recorded worktree, else the review directory's recorded checkout
@@ -147,28 +147,32 @@ point to.
   counts toward no total. Only an agent's latest entry counts, so a resumed agent is not added twice; an entry
   belongs to the stage of the `stage_start` before it, else `other`.
 - **`builder_report`** is written by the same hook after it saves a `crew-builder` report (`task_builder_report.py`),
-  so it follows that run's `agent_end`: `agent_id` and `part` (the batch's task range, or `final`); `task-report save`
-  with `agent_id` writes the same line. The
-  `builder-resume` hook (`pre_agent_message`, fail-open) denies a `SendMessage` to an id that has one in any task.
-  `crew report` prints `builder resumes after a report` (every `agent_end` of an id with an earlier `builder_report`)
-  and `builder-resume guard denials`, counted from `~/.agent/state/guard.log` across repos.
+  so it follows that run's `agent_end`: `agent_id` and `part` (always `final`); `task-report save`
+  with `agent_id` writes the same line.
 
-### Builder evidence reconciliation
+### Builder completion
 
-`crew-tool.py task-report --action reconcile --task-dir TASK_DIR --repo WORK_DIR` is the task-report action that
-consumes a saved builder report after final verification. It returns `applied`, `recovered`, and one decision per
-evidence claim (`identity`, `accepted`, `reason`, and `command`). `TASK_DIR` identifies the task record and
-`WORK_DIR` is the implementation checkout whose HEAD and content tree the evidence binds.
+`task-report --action complete --task-dir TASK_DIR [--repo WORK_DIR] [--reply TEXT] [--verified]` is the one call after
+a builder returns (`workflow.complete`). It saves the reply as `REPORT.md` (the one writer is `workflow.save_report`,
+which the capture hook also calls; with no reply it reads the saved file), ticks the completed tasks in SPEC.md, and
+prints `run: <command>`, the `tests.unit` command narrowed to the test files the build's diff against its base changed
+or added (`changed_tests`). It runs no process, so it cannot outlast an MCP request: the main session runs the
+command in its shell and calls `complete` again with `verified=true`, which ticks the met criteria the report lists.
+With no command to run, met criteria tick at once and it says so, and the PR's CI runs the rest. The match key is a
+criterion's text before its ` — verify:` (the first outside backticks, a line break before `verify:` folded). A criterion
+citing a task not yet completed waits; an `inspect` criterion is ticked by the main session with `inspected=[ids]`. An
+unmatched item stays unticked and is named, and a failed report ticks only its completed ids and answers the exact
+`task-prepare` call for the rest. It never runs a task's or criterion's own `verify:`, `tests.integration` or
+`tests.validation`: CI runs the full check after the push. `task-report --action save` saves a reply for a harness with no capture hook.
 
-Reconciliation reads the saved report and finalized `gates.json` verification results before it accepts any claim.
-It refuses missing, stale, ambiguous, incomplete, or mismatched evidence; one rejected claim leaves every requested
-task and criterion checkbox unchanged. It runs accepted declared `verify:` commands in an isolated checkout, then
-rechecks the authoritative bindings while it owns the task-scoped reconciliation lock. A retry returns the durable
-committed decision for the same report instead of running commands or updating checkboxes again.
+Builders never write SPEC.md, `.task-id` or `REPORT*`; ticks are tool-owned.
 
-Builders do not mutate task checkboxes. A dispatched builder's task-owned worker-session record lets the file hook
-deny a direct SPEC.md write; after the worker releases its lock, the main session invokes reconciliation to apply only
-validated decisions. These are verification results, not approval gates.
+The task record is `.task-id` (`workflow_state.py`): `scope` (`open|running|done|failed`, with its task ids),
+`worker` (tree, harness, agent id, start time) and `report` (`none|saved|failed`). A worker older than six hours is
+dead. `workflow.start` (the `implement` stage of `task-prepare`) writes the scope and worker, resets a dead worker's
+`running` scope, and refuses a whole-scope dispatch over commits already on the task branch (name the unticked ids
+instead). `task-prepare --fixes` (review follow-ups) records no scope or worker, writes no SPEC.md, and returns one
+`builder-fix-<n>.prompt.md` dispatch without a `crew-task:` line; the reply goes to the main session, not to `complete`.
 
 ### One token measure
 
@@ -191,8 +195,7 @@ agent counts when its latest `agent_end` falls inside it. Cursor sessions (`curs
   `probe: refuted` (`PROBE_OUTCOMES`) and the same pair; `review-record-outcome` holds a decision's score to the
   same halves.
 - `validation`: one sentence on what a `verified: true` check read and concluded.
-- `excerpt`: the 2-3 lines read, on a `blocking` or `attention` finding whose evidence is `path:line@sha`, so the
-  record can be re-read once network access is gone. When prepare fetched a PR head (`head/files`), `review-finish`
+- `excerpt`: the 2-3 lines read at `path:line@sha`, optional (a finding lacking only an excerpt keeps its label). When prepare fetched a PR head (`head/files`), `review-finish`
   and an anchor's remap take them from it, and a head lacking that file or line keeps none; with no head fetched, the
   `excerpt` the reply's finding carries is kept, in a self or changes review only when every non-blank line of it is
   a whole line of that file within 3 lines of the cited one at that sha (`git show <sha>:<path>`; kept unchecked when
@@ -206,7 +209,7 @@ before a higher one, never a record stamped `uncapped` (blocking, or adversarial
 is set when the reply is read, before the probe or any mend, and survives a later relabel), nits and severity findings
 against separate budgets (`MAX_NITS`, `MAX_FINDINGS`). Mending clears what no label fixes (`verified` with no
 validation, a refused score move), then relabels the record `needs more info` when only its label is refused (the
-evidence or excerpt rule); with a `hunks.json`, it drops unknown hunk ids (a non-list `hunks` cites none), resolves an
+evidence rule); with a `hunks.json`, it drops unknown hunk ids (a non-list `hunks` cites none), resolves an
 emitted record left citing none from its file and line, and relabels a blocking or attention one still citing none
 inside the diff `needs more info`. A mended record is kept, the refusal its reason, and no record refuses the whole
 review. Per lens, `raised` = `emitted` + `cut` + `deferred` + `refuted` + `refused`; the report's `### Reviewers`
@@ -249,9 +252,6 @@ each as `title [fingerprint]` on its own line with the review directory.
 - **Provenance:** the capture hook stores each reply beside `<persona>.provenance.json` (`harness`, `agent_id|null`,
   `model|null`, `time`, `sha256`); `persist` verifies the hash, and a directory without one is
   `provenance: absent (legacy)`. Fewer agents than lenses is a `Degraded: 1 agent, N lenses` review capped at `WARN`.
-- **`gates.json`** (`schema_version: 1`) is `crew-verify.py`'s result: one exit code per gate, which the
-  `task-report` verb checks a builder report against.
-
 ### Lens selection
 
 `review-prepare` recommends architecture for a code review from paths (`SELECT_RULES`), from a change spanning
@@ -275,45 +275,10 @@ DI anchored on a container, so `fn.bind(this)` does not match:
 
 `architecture: plugin setup=\b(?:setup|start)\s*\(\s*core\b|\bCore(?:Setup|Start)\b|\bPlugin(?:Initializer|Context)\b; dependency-injection wiring=\bcontainer\.(?:re)?bind\s*[<(]|\.toSelf\(\)|@injectable\b|\bContainerModule\b; a cross-service contract=\b(?:DataStream|IndexTemplate|ComponentTemplate)\w*|\brouter\.(?:get|post|put|patch|delete)\(|\bversioned\.\w+\(`
 
-## Gates and cost
+## Cost
 
-`crew-verify.py` runs the repository's CI as its CI runs it, read from the BASE branch, by mirroring its `run:`
-steps (PyYAML, every scalar kept as written). The `AGENTS.md` `gates` block is the fallback for a repository with no
-CI; the repository's optional `gates.json` (in its `.agent` directory) adds gates, never changes a CI one (a clash warns, naming both
-commands), and stands alone only as the sole source. With none of the three, the task's SPEC.md `tests` commands are
-the gates (`source: spec tests`). Node is pinned from the first of `.nvmrc`, `.node-version`,
-`.tool-versions` (its `nodejs` line), `package.json` `engines.node` (none: "no Node pin found, using PATH", the PATH
-left alone). CI it cannot read (`.buildkite/`, `.circleci/`, ...) is named ("CI not readable here (buildkite)") and
-skipped; the nearest `AGENTS.md` of each touched path may describe checks in prose, which it prints as
-"repo-declared check, run this: <line>" and never runs. With no runnable gate it says "NOT VERIFIED" (exit 3, or 2
-with `--strict`).
-Passes are cached by tree hash, expanded command, env and Node version (`--no-cache` re-runs); a failure is never replayed.
-
-**Tiers.** The base `AGENTS.md` `gates` block may hold `tier fast: <name>, <name>`: those gates (from any source) are
-`fast`, the rest `build`; an unknown name warns in `notes` and stays `build`. With no such line `tier` is ignored and
-every gate runs. `--tier fast` (`tier="fast"` on `crew_task_verify`) runs only the fast gates, writes
-`gates.fast.json` with `tier: "fast"`, `verified: false` and `not_run`, and exits 5 (verdict `fast_pass`). Without
-`--tier fast` every gate runs and `gates.json` is written; only that build run is `pass`.
-- The builder report check reads `gates.fast.json` when present, else `gates.json`, because a builder's report lists the fast gates.
-- A build run keeps `gates.fast.json`; a repo with no `tier fast:` line has a stale one removed.
-- The PR body says `tier: build` only when `gates.json` is a build pass; otherwise the PR is stated as not fully verified, with `not_run` read from `gates.fast.json`.
-
-A gate named `projects`, or starting with `tier `, is read as a declaration and not run as a gate.
-
-**Scoping.** A gate command may hold `{changed}` (paths changed against the base, deleted excluded, untracked
-included) and `{projects}` (the lines the block's `projects: <command>` prints, given the changed paths on stdin);
-values are shell-quoted and space-separated. Nothing changed or affected puts the gate under `scoped_out`, which does
-not block a pass while another gate runs; when every gate is scoped out nothing ran, and the run is NOT VERIFIED (exit 3). A missing or failing `projects:` command, or an expansion over 64 KiB, skips the gate as
-unresolvable: the run is partial and exits 3.
-
-```
-gates:
-  lint: npx eslint {changed}
-  test: npx jest --findRelatedTests {changed}
-  e2e: npx nx run-many -t e2e -p {projects}
-  tier fast: lint, test
-  projects: node scripts/affected-projects.js
-```
+There is no verify gate: a builder runs its own scoped checks, `task-report complete` prints the spec's `tests.unit`
+command for the main session to run once, and the PR's CI is the full check after the push (see "Builder completion").
 
 Cost is the METRIC lines above: `crew ls --cost` totals them per task, stage, agent kind and harness, and `crew
 report` over a window. **Review yield** counts accepted `[blocking]` and `[attention]` findings only (disposition

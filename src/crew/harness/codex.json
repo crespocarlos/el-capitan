@@ -11,12 +11,10 @@
     "pre_shell": {"native": "PreToolUse", "matcher": "Bash"},
     "pre_write": {"fallback": "none: file edits go through apply_patch, which no hook names"},
     "pre_read": {"fallback": "none: Codex reads files through its shell, so a PR review's read rule is the persona package's prose"},
-    "pre_agent_message": {"fallback": "none: Codex has no tool that resumes a finished subagent, so there is no message to guard"},
     "post_tool": {"native": "PostToolUse", "matcher": "Bash"},
     "post_shell": {"native": "PostToolUse", "matcher": "Bash"},
     "subagent_stop": {"native": "SubagentStop"},
-    "stop": {"native": "Stop"},
-    "idle": {"fallback": "none: no idle event"}
+    "stop": {"native": "Stop"}
   },
   "deny": {
     "modes": {"*": false},

@@ -11,12 +11,11 @@ from __future__ import annotations
 import json
 import re
 import sys
-import time
 from pathlib import Path
 from typing import NoReturn
 
 from crew.core.task.spec_meta import SpecMetaError, spec_meta, tests_problem, with_tests
-from crew.core.task.task_lock import LOCK_STALE_SECONDS, read_locks, worker_tree
+from crew.core.task.task_lock import live_locks, worker_tree
 from crew.core.task.task_progress import GITHUB_PR_URL, append_entry, append_pr
 from crew.core.task.task_prs import pr_state
 from crew.core.task.task_review import BranchReview, checked_review, done_problems, review_location
@@ -37,6 +36,7 @@ from crew.core.task.task_state import (
 from crew.core.task.task_status import ACCEPTED, title_line, title_slug
 from crew.core.task.task_worktrees import default_names
 from crew.core.task.vocabulary import TaskStatus
+from crew.core.task.workflow_state import read, update
 from crew.lib.cli import Code, ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, current_branch, remote_url, slug_from_url, toplevel
@@ -119,8 +119,8 @@ def mark_approved(task_dir: str | Path) -> str:
     title = re.match(r"# +(?:Spec: *)?(.+)", title_line(r.text))
     if title and r.meta.get("slug") not in (None, title_slug(title.group(1))):
         try:
-            atomic_write(r.task / ".task-id", json.dumps({**r.meta, "slug": title_slug(title.group(1))}, indent=2) + "\n")
-        except OSError as error:
+            update(r.task, lambda record: record.update(slug=title_slug(title.group(1))))
+        except (OSError, ToolError) as error:
             print(f"warning: {name(r)}: .task-id slug not updated: {error}", file=sys.stderr)
     return said
 
@@ -136,7 +136,7 @@ def amend_tests(task_dir: str | Path, tests: dict[str, list[str]], request: str)
     if head(r) in ("", TaskStatus.DRAFTING):
         refuse(f"{name(r)} is {head(r) or 'unset'}: a DRAFTING spec's tests are edited in the spec; nothing written", 2)
     tree = recorded_worktree(r)
-    held = [lock for lock in read_locks([tree] if tree else []) if time.time() - lock.started < LOCK_STALE_SECONDS]
+    held = live_locks(tree) if tree else []
     if held:
         refuse(f"{name(r)}: worker {held[0].task} holds {tree}; amend after it ends; nothing written", 2)
     try:
@@ -165,20 +165,20 @@ def update_task_branch(r: TaskState, branch: str, worktree: Path | None = None) 
     written in. `spec_branch` holds the drafting branch and resolution matches either; writing
     metadata before SPEC.md means an interrupt cannot leave the status advanced with no branch.
     """
-    metadata_path = r.task / ".task-id"
-    try:
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        if not isinstance(metadata, dict):
-            raise ValueError("not an object")
-        wanted = {"branch": branch, **({"worktree": str(worktree)} if worktree is not None else {})}
+    wanted = {"branch": branch, **({"worktree": str(worktree)} if worktree is not None else {})}
+
+    def record_branch(metadata: dict) -> None:
         if all(metadata.get(key) == value for key, value in wanted.items()):
-            return True
+            return
         if metadata.get("branch") != branch and metadata.get("spec_branch") in (None, ""):
             metadata["spec_branch"] = metadata.get("branch", "")
         metadata.update(wanted)
-        atomic_write(metadata_path, json.dumps(metadata, indent=2) + "\n")
+
+    try:
+        read(r.task)  # a missing or unreadable record is an error, never created here
+        update(r.task, record_branch)
         return True
-    except (OSError, ValueError) as error:
+    except (OSError, ToolError) as error:
         print(f"error: {name(r)}: .task-id not updated: {error}", file=sys.stderr)
         return False
 

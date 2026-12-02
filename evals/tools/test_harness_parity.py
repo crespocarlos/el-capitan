@@ -18,7 +18,6 @@ value or a declared fallback; the installed files equal `render()` after `harnes
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -32,35 +31,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from hook_cases import (
-    AGENT_MESSAGES,
-    ALLOW,
-    BUILT_METRICS,
-    DENY,
-    ENV,
-    FILES,
-    MESSAGES,
-    MISSING,
-    NOTIFY,
-    PAYLOADS,
-    READS,
-    SAYS,
-    SECRET,
-    SILENT,
-    STATUS_SPEC,
-    TESTS_SPEC,
-)
+from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, PAYLOADS, READS, SAYS, SECRET, SILENT, STATUS_SPEC, TESTS_SPEC
 from task_fixture import record_status, register_hooks, spec_doc
 
-from crew.core.task.ls_report import RESUME_GUARD
-from crew.core.task.task_progress import append_metric
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install, install_blocks
 from crew.lib.files import utc_stamp
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"
 FIXTURES = ROOT / "evals" / "fixtures" / "harness"
-FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh", HOOKS / "check-worker-ownership.sh", HOOKS / "pr-review-reads.sh", HOOKS / "builder-resume.sh"]
+FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh", HOOKS / "check-worker-ownership.sh", HOOKS / "pr-review-reads.sh"]
 GUARDS = [HOOKS / "guard" / "shell.sh"]
 # The rules a harness with a deny capability holds with its own deny and ask rules (docs/hooks.md).
 DEMOTED = {"local-pr-ref", "pr-repo"}
@@ -164,24 +144,27 @@ def fixture(home: Path) -> dict[str, Path]:
     trees["nested-sub"] = trees["nested"] / "sub"
     (trees["nested"] / "notes.txt").write_text("plain notes\n", encoding="utf-8")
     (trees["nested"] / "leak.txt").write_text(SECRET + "\n", encoding="utf-8")
-    for name, age in (("locked", 60), ("stale", 7 * 3600)):
-        (trees[name] / ".crew-worker.lock").write_text(f"task=T-1\nstarted={int(time.time()) - age}\n")
     trees["nogit"] = home / "nogit"
     trees["nogit"].mkdir()
-    task_records(home)
+    task_records(home, trees)
     (home / ".agent" / "hooks").symlink_to(HOOKS)
-    trees["broken-home"] = home / "broken-home"
-    (trees["broken-home"] / ".agent" / "tasks" / "GGG-broken" / "PROGRESS.md").mkdir(parents=True)
-    (trees["broken-home"] / ".agent" / "hooks").symlink_to(HOOKS)
-    trees["no-tasks-home"] = home / "no-tasks-home"
-    (trees["no-tasks-home"] / ".agent").mkdir(parents=True)
-    (trees["no-tasks-home"] / ".agent" / "hooks").symlink_to(HOOKS)
     return trees
 
 
-def task_records(home: Path) -> None:
-    """The fixture's `~/.agent/tasks`: the specs the file rows judge and the PROGRESS.md the message rows judge."""
+def running(tasks: Path, name: str, tree: Path, age: int, agent_id: str = "") -> None:
+    """Task `name` with a worker running in `tree` since `age` seconds ago, as `workflow.start` records it."""
+    (tasks / name).mkdir(parents=True, exist_ok=True)
+    record = {"slug": name.lower(), "schema_version": 1, "scope": {"status": "running", "tasks": ["T1"]}, "report": {"status": "none"}}
+    record["worker"] = {"tree": str(tree), "agent_id": agent_id, "harness": "claude-code", "started": int(time.time()) - age}
+    (tasks / name / ".task-id").write_text(json.dumps(record), encoding="utf-8")
+
+
+def task_records(home: Path, trees: dict[str, Path]) -> None:
+    """The fixture's `~/.agent/tasks`: the specs the file rows judge and the
+    running workers (a task whose worker holds a tree, a stale one, one with and one without an agent id)."""
     tasks = home / ".agent" / "tasks"
+    running(tasks, "T-1", trees["locked"], 60)
+    running(tasks, "T-stale", trees["stale"], 7 * 3600)
     for name, slug in (("AAA-other", "align-agent-tool-frontmatter"), ("CCC-fresh", "cut-duplicated-is-it-normal-work-in-discovery-and-")):
         (tasks / name).mkdir(parents=True)
         (tasks / name / ".task-id").write_text(json.dumps({"slug": slug}), encoding="utf-8")
@@ -190,20 +173,14 @@ def task_records(home: Path) -> None:
     (tasks / "DDD-status").mkdir()
     (tasks / "DDD-status" / ".task-id").write_text(json.dumps({"slug": "status-guard"}), encoding="utf-8")
     (tasks / "DDD-status" / "SPEC.md").write_text(STATUS_SPEC, encoding="utf-8")
-    (tasks / "EEE-tests").mkdir()
-    (tasks / "EEE-tests" / ".task-id").write_text(json.dumps({"slug": "tests-guard"}), encoding="utf-8")
+    elsewhere = home / "elsewhere"  # a tree no row runs git in, so these workers guard nothing the shell rows use
+    running(tasks, "EEE-tests", elsewhere, 0, "worker-allow")
     (tasks / "EEE-tests" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
-    session = {"schema_version": 1, "task": "EEE-tests", "harness": "claude-code", "agent_id": "worker-allow", "session": "s", "started": int(time.time())}
-    (tasks / "EEE-tests" / "worker-session.json").write_text(json.dumps(session) + "\n", encoding="utf-8")
-    (tasks / "GGG-stale").mkdir()
-    (tasks / "GGG-stale" / ".task-id").write_text(json.dumps({"slug": "stale"}), encoding="utf-8")
+    running(tasks, "GGG-stale", elsewhere, 21601, "stale-worker")
     (tasks / "GGG-stale" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
-    stale_session = {**session, "task": "GGG-stale", "agent_id": "stale-worker", "started": int(time.time()) - 21601}
-    (tasks / "GGG-stale" / "worker-session.json").write_text(json.dumps(stale_session) + "\n", encoding="utf-8")
+    running(tasks, "HHH-noid", elsewhere, 0)
+    (tasks / "HHH-noid" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
     (home / "linked-task").symlink_to(tasks / "DDD-status")
-    (tasks / "FFF-built").mkdir()
-    for payload in BUILT_METRICS:
-        append_metric(tasks / "FFF-built", payload)
 
 
 def decode(code: int, out: str, err: str, loose: bool = False) -> tuple[str, str]:
@@ -349,19 +326,6 @@ def read_rows(places: dict[str, Path]) -> list[dict]:
     return rows
 
 
-def message_rows(places: dict[str, Path]) -> list[dict]:
-    """Each message row in each harness's `pre_agent_message` shape, from the main session, with the row's HOME."""
-    rows = []
-    for to, home, by, warns in AGENT_MESSAGES:
-        for harness in [h for h in adapters.IDS if adapters.manifest(h)["events"]["pre_agent_message"].get("native")]:
-            native, payload = fixture_for(harness, "pre_agent_message")
-            fields = {"to": to, "message": "Fix the review findings."}
-            rows.append({"label": f"message to {to} with {home}", "harness": harness, "native": native, "cwd": places["nogit"],
-                         "env": {"HOME": str(places[home])}, "payload": fill(payload, {"fields": fields, "cwd": str(places["nogit"]), "session": "s"}),
-                         "by": by, "warns": warns, "loose": bool(warns)})
-    return rows
-
-
 def cases(places: dict[str, Path]) -> list[dict]:
     """One row per table entry and harness: what to send, where, and what must come back."""
     every = shell_harnesses()
@@ -373,7 +337,7 @@ def cases(places: dict[str, Path]) -> list[dict]:
     for label, *payloads in PAYLOADS:
         rows += [{"label": f"allow payload {label}", "harness": "cursor" if payload["hook_event_name"][:1].islower() else "claude-code",
                   "native": payload["hook_event_name"], "payload": payload, "cwd": places["nogit"], "by": None, "env": {}} for payload in payloads]
-    return rows + file_rows(places) + read_rows(places) + message_rows(places)
+    return rows + file_rows(places) + read_rows(places)
 
 
 def path_without(home: Path, *tools: str) -> str:
@@ -545,15 +509,12 @@ def test_the_rules_read_the_harness_only_to_log_it() -> None:
 
 
 def test_every_hook_is_in_the_contract() -> None:
-    """Every rule script is a contract rule, and every contract rule's script exists; the rule `crew report` counts
-    denials of (`ls_report.RESUME_GUARD`) is the resume guard's contract name and its script's HOOK_NAME."""
+    """Every rule script is a contract rule, and every contract rule's script exists."""
     rules = adapters.contract(HOOKS)["rules"]
     named = {rule["run"] for rule in rules}
     present = {str(path.relative_to(HOOKS)) for path in HOOKS.rglob("*.sh") if "fixtures" not in path.parts and "lib" not in path.parts}
     assert named == present, (sorted(named - present), sorted(present - named))
     assert {Path(name).name for name in named} - {"shell.sh", *(path.name for path in FILE_HOOKS)} == set(SILENT)
-    resume = next(rule["run"] for rule in rules if rule["name"] == RESUME_GUARD)
-    assert f"HOOK_NAME={RESUME_GUARD}\n" in (HOOKS / resume).read_text(encoding="utf-8"), resume
 
 
 def test_an_unreadable_index_skips_the_commit_scan(world: tuple) -> None:
@@ -600,38 +561,13 @@ def test_a_broken_shfmt_is_too_complex(world: tuple) -> None:
 
 
 def test_a_deep_pipeline_is_denied_quickly(world: tuple) -> None:
-    """shfmt's JSON grows with nesting depth times size (1.6 GB for this one), so a command this deep is never parsed."""
+    """shfmt's JSON grows with nesting depth times size (1.6 GB for this one), so a command this deep is denied unparsed."""
     env, places, _ = world
     native, payload = fixture_for("cursor", "pre_shell")
     start = time.monotonic()
     done = hook("cursor", native, fill(payload, {"command": "true | " * 3900 + "git reset --hard", "cwd": str(places["clean"])}), env, places["clean"])
     elapsed = time.monotonic() - start
     assert '"deny"' in done.stdout and elapsed < 15, f"{done.stdout[:200]} after {elapsed:.1f}s: {done.stderr[:300]}"
-
-
-@pytest.mark.parametrize("label, extra, ago, calls", NOTIFY, ids=[row[0] for row in NOTIFY])
-def test_idle_notification_is_quiet(label: str, extra: dict, ago: int | None, calls: int, world: tuple) -> None:
-    """A banner only, never an app activation; none in a background job, with the off switch, or twice per session in 10 minutes."""
-    env, places, _ = world
-    home = places["home"] / "notify" / label.replace(" ", "-")
-    stub = home / "bin"
-    stub.mkdir(parents=True)
-    (home / ".agent").mkdir()
-    (home / ".agent" / "hooks").symlink_to(HOOKS)
-    log = home / "osascript.log"
-    (stub / "osascript").write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{log}'\n", encoding="utf-8")
-    (stub / "osascript").chmod(0o755)
-    stamp = home / ".agent" / "memory" / ".sessions" / (hashlib.sha256(b"s1").hexdigest()[:24] + ".notified")
-    if ago is not None:
-        stamp.parent.mkdir(parents=True)
-        stamp.write_text(f"{int(time.time()) - ago}\n", encoding="utf-8")
-    run_env = {k: v for k, v in env.items() if k not in ("CLAUDE_JOB_DIR", "CREW_MEMORY_DIR", "EL_CAPITAN_NOTIFY")}
-    run_env.update(extra, HOME=str(home), PATH=f"{stub}{os.pathsep}{env['PATH']}")
-    native, payload = fixture_for("claude-code", "idle")
-    done = hook("claude-code", native, fill(payload, {"session": "s1", "cwd": str(places["clean"])}), run_env, places["clean"])
-    lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
-    assert (done.returncode, done.stdout, done.stderr) == (0, "", ""), done
-    assert len(lines) == calls and not any("activate" in line for line in lines), lines
 
 
 @pytest.mark.parametrize("event", ["pre_shell", "pre_write", "post_shell", "subagent_stop", "stop", "session_start"])

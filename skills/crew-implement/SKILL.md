@@ -44,70 +44,37 @@ branch=<name, when not the spec's>, tasks=<this PR's task ids for a program spec
 routed plain request implements>)`. In order it settles where the worker runs, cuts or keeps the
 branch (default: the spec's `branch:`) or creates the worktree, marks the task `IMPLEMENTING`, logs
 `implement_start` and `stage_start`, writes `BASELINE.diff` once (`crew commit` reads it for
-out-of-scope edits), recalls memory, and returns `work_dir` (`WORK_DIR`), a `summary`, the builder
-`prompts`, and `steps`, one per open task the prompts cover, keyed by its id; it writes no lock. A `refused` error is a decision for the user (the worktree question, a
-dirty tree, another branch than the checked-out one, an atomic note it cannot read, an unapproved spec):
-ask it the way [worker dispatch](references/worker-dispatch.md) says, then call again. A `failed`
-error is a failed step: report it and stop.
+out-of-scope edits), recalls memory, records the scope and its worker in `.task-id`, and returns
+`work_dir` (`WORK_DIR`), a `summary`, the builder `prompts`, and `steps`, one per open task the
+prompts cover, keyed by its id. A `refused` error is a decision for the user (the worktree question, a
+dirty tree, another branch than the checked-out one, commits already on the branch for a whole-scope
+dispatch, an unapproved spec): ask it the way [worker dispatch](references/worker-dispatch.md) says,
+then call again. A `failed` error is a failed step: report it and stop.
 
 ### Step 4: Bootstrap dependencies
 
 Read the repo's `AGENTS.md` (or `CONTRIBUTING.md`) for a setup command and run it in `WORK_DIR`.
+Add each of prepare's `steps` to the harness's task list, so the user sees the run's progress.
 
 ### Step 5: Launch worker
 
-Launch the `crew-builder` agent type as a background subagent, per the `crew-dispatch` skill, with a
-prompt from `prompts`, unchanged; paste none of crew-builder's rules into it. The dispatch result's
-harness-provided agent or session identity is required before it may edit: write the worker lock and
-task-owned worker session with `crew_task_lock(action="write", tree=WORK_DIR, task=TASK_DIR,
-task_dir=TASK_DIR, harness=<harness>, agent_id=<id>, session=<session>)`. Several prompts are
-batches, dispatched in order ("Batching for large specs").
+Launch the `crew-builder` agent type as a background subagent, per the `crew-dispatch` skill, with the
+prompt from `prompts`, unchanged; paste none of crew-builder's rules into it.
 
 ### Step 6: Handle results
 
-A run that `crew review address` started ends by returning to its Step 4b, in place of the handoff,
-the `next:` line and the trailer below: once the tasks pass and verify hands off, or once the user
-has answered a failed task or a verify that did not pass.
-
-Read the worker's `## Verification Request` first. It is not a builder report and has no checklist
-or reconciliation evidence. Start task-owned final verification in the background with
-`crew_task_verify(repo=WORK_DIR, task_dir=TASK_DIR, action="start")`. Poll
-`crew_task_verify(repo=WORK_DIR, task_dir=TASK_DIR, action="wait", wait_timeout=<bounded seconds>)`;
-repeat bounded waits while the result is `running`. Its worker still owns the result, including after
-a timed-out wait: do not check a report, reconcile, hand off, resume the builder, or branch on a
-verdict until a wait returns a final result.
-
-When the result is final, inspect it before resuming the builder. A failed or not-verified result
-blocks and is shown to the user. If it identifies missing named gates, run only those with
-`crew_task_verify(..., only=<names>)`, then start and consume full verification again so
-`gates.json` is complete and final. Resume the same builder with the finalized `gates.json` digest,
-HEAD SHA, content-tree digest, and gate lines; it returns the structured evidence report.
-
-The resumed worker's final reply is the report itself, from `## Implementation Report` on, and the
-subagent-stop hook saves it as `REPORT.md` (a batch: its part report). Only when
-`crew_task_context(root, artifacts="report")` has no report after the worker stops is the save
-yours: `crew_task_report(task_dir=TASK_DIR, action="save", reply=<the reply, unchanged>,
-agent_id=<the worker's agent id>)`, a batch adding `task_range="<first>-<last>"` and the final one
-`final=true`. Preserve this fallback; a report whose gates differ from the run's is still saved with
-a WARN line in PROGRESS.md.
-
-After capture, call `crew_task_report(task_dir=TASK_DIR, action="reconcile", repo=WORK_DIR)`.
-Its per-claim decisions are the completion authority: mark only task steps whose decisions are
-accepted, name rejected decisions, and stop on any unresolved item. A batch's part report records
-completed and remaining task IDs in its provenance; launch the next batch only after its claims are
-accepted. With neither a saved report nor a reply with that heading, tell the user the worker
-finished without a report; never infer completed work from an incomplete reply.
+When the worker returns, call `crew_task_report(task_dir=TASK_DIR, action="complete", repo=WORK_DIR)`
+once to save the reply as `REPORT.md` (the subagent-stop hook usually has). It ticks the
+completed tasks, runs nothing, and answers `run: <command>` (the `tests.unit` files the build changed) plus `next`. Run
+that command in your shell; call `complete(verified=true)` again only after it exits 0. On a
+failure, report it and tick nothing; with no command, follow `next`. Mark
+the harness list item of each ticked task done. A criterion whose check is `inspect:` is yours: read
+the evidence, then `complete(inspected=[<ids>])`. With no report, tell the user the worker finished
+without one; never infer completed work from an incomplete reply.
 
 **All tasks passed:**
 
-0. Confirm reconciliation accepted every task in this run. A rejected or unresolved decision blocks
-   the handoff; do not treat a report, a gate pass, or a worker claim as completion on its own.
-1. Run every gate once, after the last batch, with no tier (a pass on an unchanged tree is reused):
-   `crew_task_verify(repo=WORK_DIR, task_dir=TASK_DIR)`, and act on its `verdict`: `pass` hands off;
-   `failed` blocks (show the gate lines, do not hand off, ask); `not_verified` is neither a failure
-   nor a pass (show its first line and ask once whether to hand off; a partial mirror is not verified
-   even when every gate passed); `running` means wait and call again; `error` means verify itself
-   failed (show its lines, do not hand off, ask).
+1. Confirm `complete` ticked every task and criterion of the run; an open id is a failure (below).
 2. Log the completion: `crew_task_log(task_dir=TASK_DIR, metric=["implement_complete", "result=ok"])`.
 3. **Draft memory candidates** per [completion handoff](references/completion-handoff.md): zero to
    three, each with `crew_mem_write(draft=true)`, without asking. Nothing is stored here; `crew open
@@ -126,9 +93,10 @@ finished without a report; never infer completed work from an incomplete reply.
 
 **Some tasks failed:**
 
-1. Show the user which tasks failed and the error summaries from the report.
+1. Show the user which tasks failed and the error summaries from the report; only criteria whose
+   check passed are ticked.
 2. Ask: "Want to retry the failed tasks, skip them, or stop here?"
-   - **Retry** → re-launch the worker with only the failed tasks
+   - **Retry** → the `crew_task_prepare(tasks=[<open ids>])` call `complete` named, then dispatch
    - **Skip** → proceed to diff-check with partial implementation
    - **Stop** → leave the task IMPLEMENTING for later resumption
 
@@ -139,10 +107,10 @@ finished without a report; never infer completed work from an incomplete reply.
 - Surface worker failures to the user with options.
 - Tests the run adds follow the `crew-testing` skill.
 - **Stop after all tasks pass.** Never commit, push, or create a PR; output the Step 6 handoff
-  (or its chain) before stopping (a run `crew review address` started returns to it instead). Committing and opening the PR belong to `crew open pr` (`crew_task_ship`), after
+  (or its chain) before stopping. Committing and opening the PR belong to `crew open pr` (`crew_task_ship`), after
   the owner approves the PR.
 - **Code changes follow crew-builder's protocol**, through the subagent, never ad hoc. The
-  orchestrator handles setup and verification.
+  orchestrator handles setup and `complete`.
 
 ## Plain-language gates
 

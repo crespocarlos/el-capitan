@@ -1,6 +1,6 @@
 """`crew-tool.py task-ship`: stage, commit, merge the base once, push, open a draft PR, mark done; then it forgets.
 
-No tests (`task-verify` and CI own them). It runs in the task's recorded worktree (another `root` is refused) against
+No tests (the controller's `complete` and CI own them). It runs in the task's recorded worktree (another `root` is refused) against
 the approved `--base` and `--repo`, never asking; `--phase` records the PR and keeps IMPLEMENTING. A refusal exits 2
 before `stage`. Each step appends `SHIP: <branch> <step> <value>` to PROGRESS.md; a re-run resumes at the first step
 missing or failing its re-check, never merging the base twice. A stop exits 1. It never amends or force-pushes."""

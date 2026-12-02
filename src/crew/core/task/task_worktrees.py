@@ -22,7 +22,6 @@ WORKTREE_TIMEOUT = 5.0  # seconds for the local listing; the PR hook runs it inl
 EXIT_ON_FEATURE_BRANCH = 4
 EXIT_DIRTY = 5
 EXIT = {"ok": 0, "on-feature-branch": EXIT_ON_FEATURE_BRANCH, "dirty": EXIT_DIRTY}
-OWN_FILES = (".crew-worker.lock",)
 CHOICES = ("worktree", "here")
 MARKER = "crew-worktree"
 
@@ -98,8 +97,6 @@ def default_names(root: Path) -> set[str]:
 
 
 def own_path(path: str, root: Path, task_dir: Path | None) -> bool:
-    if path in OWN_FILES:
-        return True
     if task_dir is None:
         return False
     try:

@@ -1,4 +1,4 @@
-"""The task verbs as typed functions: context, list, repository facts, guidance, a move, a log entry, a stage's setup, the worker lock and ship.
+"""The task verbs as typed functions: context, list, repository facts, guidance, a move, a log entry, a stage's setup and ship.
 
 Each takes typed parameters with defaults, returns a dataclass and raises `ToolError` with an enumerated code;
 `crew-tool.py` builds its command line from these signatures, and an MCP server can register them unchanged.
@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import json
 import os
-from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict
 
 from crew.lib.cli import ToolError, checkout_root
 
@@ -23,6 +22,13 @@ class Step:
     id: str
     title: str
     active_form: str
+
+
+class Fix(TypedDict):
+    """An approved review fix the builder implements with no spec task: its id (`F1`) and its text."""
+
+    id: str
+    text: str
 
 
 @dataclass
@@ -328,6 +334,7 @@ def task_prepare(
     tasks: list[str] | None = None,
     questions: list[str] | None = None,
     modules: list[str] | None = None,
+    fixes: list[Fix] | None = None,
 ) -> Prepared:
     """A stage's setup in one call: the worker's checkout and dispatches (implement), or a new task and its explorer prompt (spec).
 
@@ -340,9 +347,10 @@ def task_prepare(
         slug: spec: lowercase, hyphens
         bug: spec: the bug template
         paths: spec: files the request names
-        tasks: implement: only these open task ids (`T4.6`), as one batch whose report is final (default: every open task)
+        tasks: implement: only these open task ids (`T4.6`), recorded as the running scope (default: every open task)
         questions: spec (required): the explorer's 3 to 6 research questions about existing code, written from the request
         modules: spec: the files or packages the request hints at (default: none)
+        fixes: implement: approved review fixes (`{id, text}` each) as the whole work: no spec write, no task, one prompt with no `crew-task:` line
     """
     from crew.core.task.task_prepare import prepare_implement
     from crew.core.task.task_prepare_spec import prepare_spec
@@ -351,55 +359,14 @@ def task_prepare(
         raise ToolError("usage", "spec needs --slug", "arguments", exit=2)
     if stage == "implement" and not task_dir:
         raise ToolError("usage", "implement needs TASK_DIR", "arguments", exit=2)
+    if fixes and tasks:
+        raise ToolError("usage", "give fixes or tasks, not both", "fixes", exit=2)
     top = checkout_root(root)
-    return prepare_spec(top, slug, questions or [], bug, paths, modules) if stage == "spec" else prepare_implement(top, Path(task_dir), where, branch, tasks)
-
-
-@dataclass
-class Locked:
-    """The lock file, and whether it is there now."""
-
-    lock: str
-    held: bool
-
-
-def task_lock(
-    action: Literal["write", "remove"], tree: Path, task: str, task_dir: Path | None = None, harness: str = "", agent_id: str = "", session: str = ""
-) -> Locked:
-    """Write or remove the worker lock on a tree; another task's live lock refuses both.
-
-    Args:
-        action: write (at dispatch) or remove (the builder's last step)
-        tree: the worker's checkout
-        task: the task the worker runs
-        task_dir: the dispatched task directory, to own its worker session record
-        harness: the harness that supplied the builder identity
-        agent_id: the dispatched builder identity
-        session: the harness session identity when it does not supply an agent id
-    """
-    from crew.core.task.task_lock import LOCK_NAME, remove_lock, remove_session, write_lock, write_session
-
-    if not tree.is_dir():
-        raise ToolError("unavailable", f"no such directory: {tree}", "lock", exit=1)
-    if action == "write":
-        if task_dir is not None or harness or agent_id or session:
-            if task_dir is None or not task_dir.is_dir():
-                raise ToolError("not_a_task", f"no such task directory: {task_dir}", "task_dir", exit=2)
-            if not (harness and (agent_id or session)):
-                raise ToolError("usage", "worker session needs a harness and agent_id or session", "worker-session", exit=2)
-        lock = write_lock(tree, task)
-        if task_dir is not None:
-            try:
-                write_session(task_dir, task, harness, agent_id, session)
-            except Exception:
-                with suppress(Exception):
-                    remove_lock(tree, task)
-                raise
-        return Locked(str(lock), True)
-    remove_lock(tree, task)
-    if task_dir is not None:
-        remove_session(task_dir)
-    return Locked(str(tree / LOCK_NAME), False)
+    return (
+        prepare_spec(top, slug, questions or [], bug, paths, modules)
+        if stage == "spec"
+        else prepare_implement(top, Path(task_dir), where, branch, tasks, fixes)
+    )
 
 
 def task_ship(

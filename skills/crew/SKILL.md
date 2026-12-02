@@ -60,9 +60,8 @@ Side states: `ON-HOLD` (automatic after 14 idle days) and `ABANDONED` (user only
 
 A gate is a user approval. Gate 1 is the user approving SPEC.md (`crew-spec` Step 6,
 `crew_task_transition(move="approve")`); APPROVED → IMPLEMENTING is automatic (`crew_task_prepare`).
-Gate 2 is the user approving the PR title, description, base and target in `crew-open-pr`, which
-then calls `crew_task_ship`: it never asks and runs no tests, since verification is
-`crew_task_verify`'s during implement and CI's on the PR. Gate 1 freezes the spec's `tests:` block:
+Gate 2 is the user approving the PR title, description, base and target; `crew-open-pr` Step 3 defines it, then calls `crew_task_ship`: it never asks and runs no tests, since the spec's unit tests ran in the main session
+after `crew_task_report(action="complete")` and CI runs on the PR. Gate 1 freezes the spec's `tests:` block:
 only the owner changes it, with a terminal-only command; ask them, never edit it.
 
 `DONE` is written only by the `done` move (`crew_task_ship`, or `crew_task_transition` for a PR opened

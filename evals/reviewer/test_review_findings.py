@@ -216,9 +216,8 @@ def test_normalize_requires_verified_evidence_by_default(tmp: Path) -> None:
         normalize_refused(source)
     source.write_text(json.dumps([{**base, "verified": True, "evidence": "a.ts:3@abc1234",
                                    "validation": "read it at the PR head"}]))
-    # A PR-head finding cannot be re-read from the checkout, so the record must carry the lines it
-    # verified: `path:line@sha` alone needs the network and a session that still has access.
-    assert "records no excerpt" in normalize_refused(source)
+    # A finding lacking only an excerpt keeps its label.
+    normalized(source)
     source.write_text(json.dumps([{**base, "verified": True, "evidence": "a.ts:3@abc1234",
                                    "validation": "read it at the PR head",
                                    "excerpt": "const guard = false;"}]))

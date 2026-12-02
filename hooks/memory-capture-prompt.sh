@@ -5,6 +5,8 @@
 # confirmation of `crew open pr`, and a subagent's question would never reach a human anyway.
 # The `mem-inbox` verb lists the queued review; the next session start and `crew ls` show it.
 #
+# It stays silent while the session's task is IMPLEMENTING: a build turn ends many times and the review fits its end.
+#
 # The guard file is written only after the queue entry exists, so an interrupted run retries rather
 # than marking itself prompted for a review nobody saw.
 set -euo pipefail
@@ -15,6 +17,8 @@ INPUT="$HOOK_INPUT" python3 - <<'PY'
 import hashlib
 import json
 import os
+import re
+import subprocess
 from pathlib import Path
 
 event = json.loads(os.environ["INPUT"])
@@ -31,7 +35,30 @@ def finish(payload: dict) -> None:
     raise SystemExit
 
 
-if guard_path.exists() or not events_path.exists():
+def implementing(cwd: str) -> bool:
+    """True when the session's checkout is a task's worktree (or its branch) and the task's status is IMPLEMENTING."""
+    if not cwd:
+        return False
+    here = os.path.realpath(cwd)
+    try:
+        branch = subprocess.run(["git", "-C", here, "branch", "--show-current"], capture_output=True, text=True,
+                                timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        branch = ""
+    for record_path in (Path.home() / ".agent" / "tasks").glob("*/.task-id"):
+        try:
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+            spec = (record_path.parent / "SPEC.md").read_text(encoding="utf-8")
+        except (OSError, json.JSONDecodeError):
+            continue
+        tree = os.path.realpath(record.get("worktree") or "") if record.get("worktree") else ""
+        mine = (tree and (here == tree or here.startswith(tree + os.sep))) or (branch and record.get("branch") == branch)
+        if mine and re.search(r"^status:\s*IMPLEMENTING\b", spec, re.MULTILINE):
+            return True
+    return False
+
+
+if guard_path.exists() or not events_path.exists() or implementing(str(event.get("cwd") or "")):
     finish({})
 try:
     records = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines()]

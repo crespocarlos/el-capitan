@@ -22,7 +22,6 @@ dependencies = [
 "crew-evals-compare.py" = "crew.scripts.crew_evals_compare:main"
 "crew-evals-inspect.py" = "crew.scripts.crew_evals_inspect:main"
 "crew-task.py" = "crew.scripts.crew_task:main"
-"crew-verify.py" = "crew.tools.crew_verify:main"
 "crew-mem.py" = "crew.tools.crew_mem:main"
 "crew-hook.py" = "crew.harness.crew_hook:main"
 "crew-tool.py" = "crew.tools.crew_tool:main"

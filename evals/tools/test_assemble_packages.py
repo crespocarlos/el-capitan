@@ -237,7 +237,7 @@ def test_a_layer_map_missing_a_field_is_refused_by_name(tmp: Path) -> None:
 
 def test_the_builders_unverified_claims_reach_every_persona(tmp: Path) -> None:
     report = tmp / "REPORT.md"
-    data = {"schema_version": 1, "tasks": {"passed": 1, "total": 1}, "gates": [],
+    data = {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "checks": [],
             "unverified_claims": [{"claim": "cursor runs the hook", "verify": "bash run.sh"}]}
     report.write_text(f"## Implementation Report\n\n```crew-reply\n{json.dumps(data)}\n```\n")
     run = build(tmp / "new", {"report": str(report)})

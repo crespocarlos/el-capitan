@@ -107,8 +107,7 @@ fired.
 | `~/.agent/memory/`, `~/.agent/tasks/`, `~/.agent/journal/` | Your data. Created once, never overwritten. |
 
 The hooks can block commands. [Hooks](hooks.md) describes each rule and its off switch
-(`EL_CAPITAN_GUARDS=off` turns them all off). On macOS an idle Claude Code session shows a banner,
-at most one every 10 minutes per session; `EL_CAPITAN_NOTIFY=off` turns it off.
+(`EL_CAPITAN_GUARDS=off` turns them all off).
 
 `~/.agent/config.json` is optional. Its keys:
 

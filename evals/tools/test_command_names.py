@@ -178,7 +178,7 @@ def test_exit_codes() -> None:
             if (isinstance(node, ast.Return) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, int)
                     and not isinstance(node.value.value, bool) and node.value.value >= 3):
                 bare.append(f"{source}:{node.lineno} return {node.value.value}")
-    check("the exit-code table lists the known non-standard codes", len(documented) >= 6, sorted(documented))
+    check("the exit-code table lists the known non-standard codes", len(documented) >= 5, sorted(documented))
     check("no bare `return <3..9>`: a non-standard code is a named EXIT_* constant", not bare, bare)
     check("every EXIT_* constant is documented, and every documented code declared", declared == documented, sorted(declared ^ documented))
 

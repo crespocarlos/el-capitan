@@ -25,6 +25,7 @@ from crew.core.memory.memory_claude import default_config_dirs
 from crew.core.review.review_records import append_run, open_run, read_runs
 from crew.core.task.task_gc import old_lines
 from crew.core.task.task_progress import append_metric
+from crew.core.task.workflow_state import WORKER_STALE_SECONDS
 from crew.harness.install_blocks import config_dirs
 from crew.scripts import crew_task
 from crew_tui import tui_model, tui_runs, tui_views
@@ -58,9 +59,12 @@ def agent_end(agent_id: str, new: int, cache_read: int) -> str:
             f"cache_read={cache_read} cache_write={new - 1000}")
 
 
+WORKERS = {"T3": ("fresh", 600), "T4": ("old", 7 * HOUR)}  # task: (tree, seconds since its worker started)
+
+
 def seed(home: Path) -> Path:
-    """Tasks: running with an issue and a PR, blocked with a dead stage, stale under a live lock, done with two PRs;
-    worktrees: fresh, stale, malformed, no lock. Tokens: 259k from an agent, `-`, ~259k reported, 1.1M from agents."""
+    """Tasks: running with an issue and a PR, blocked with a dead stage, stale under a live worker, done with two PRs
+    and a worker past the stale age. Tokens: 259k from an agent, `-`, ~259k reported, 1.1M from agents."""
     tasks = home / ".agent" / "tasks"
     specs = (
         ("T1", "running", "IMPLEMENTING", "acme/widgets", f"Issue: {ISSUE}\n\n- [x] a\n- [ ] b\n",
@@ -86,13 +90,16 @@ def seed(home: Path) -> Path:
         old = NOW - max(h for h, _ in progress) * HOUR
         for path in task.iterdir():
             os.utime(path, (old, old))
-    locks = (("fresh", f"task=T3\nstarted={int(NOW - 600)}\n"), ("old", f"task=T9\nstarted={int(NOW - 7 * HOUR)}\n"),
-             ("broken", "task=T1\nstarted=soon\n"), ("bare", None))
-    for tree, text in locks:
-        (home / tree).mkdir()
-        if text:
-            (home / tree / ".crew-worker.lock").write_text(text)
     return tasks
+
+
+def hold(home: Path) -> None:
+    """Record the `WORKERS` in their tasks' `.task-id`, as a dispatch does (the snapshots show none)."""
+    for uuid, (tree, age) in WORKERS.items():
+        (home / tree).mkdir(exist_ok=True)
+        meta = home / ".agent" / "tasks" / uuid / ".task-id"
+        worker = {"scope": {"status": "running", "tasks": ["T1"]}, "worker": {"tree": str(home / tree), "started": int(NOW - age)}}
+        meta.write_text(json.dumps({**json.loads(meta.read_text()), "schema_version": 1, **worker}))
 
 
 @pytest.fixture
@@ -106,8 +113,8 @@ def home(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def views(home: Path, filters: Filters, facts: Facts | None = None) -> dict:
-    trees = [home / name for name in ("fresh", "old", "broken", "bare")]
-    return collect(home / ".agent" / "tasks", filters, facts, trees=trees, here=lambda: {}, now=NOW)[0]
+    hold(home)
+    return collect(home / ".agent" / "tasks", filters, facts, here=lambda: {}, now=NOW)[0]
 
 
 def pr_item(number: int, state: str, head: str, ci: str = "SUCCESS", review: str | None = None) -> dict:
@@ -411,7 +418,7 @@ def test_a_standalone_reviews_persona_keeps_its_run_running(runs_ledger: Path, h
     path.write_text(path.read_text().replace("crew-task: \\nGo.", f"crew-review-out: {review} adversarial {'0' * 32}\\nGo."))
     os.utime(path, (NOW - 60,) * 2)
     caches, tasks = Caches(), home / ".agent" / "tasks"
-    found, watch = collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW, caches=caches)
+    found, watch = collect(tasks, Filters(), here=lambda: {}, now=NOW, caches=caches)
     rows = found["runs"].rows
     assert ("review pr", "acme/widgets#3", "running") in [row[:3] for row in rows]
     assert ("agent", "acme/widgets#3", "agent-p1") in [row[:3] for row in rows]
@@ -420,10 +427,10 @@ def test_a_standalone_reviews_persona_keeps_its_run_running(runs_ledger: Path, h
     (review / "adversarial.provenance.json").write_text(json.dumps({"harness": "claude-code", "sha256": "0"}))
     for saved in review.iterdir():
         os.utime(saved, (NOW,) * 2)
-    replied = [row[:3] for row in collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW, caches=caches)[0]["runs"].rows]
+    replied = [row[:3] for row in collect(tasks, Filters(), here=lambda: {}, now=NOW, caches=caches)[0]["runs"].rows]
     assert ("review pr", "acme/widgets#3", "running") in replied and not [row for row in replied if row[0] == "agent"]
     for kept in (caches, Caches()):  # the long-open app's caches, and `--once`'s fresh ones
-        later = collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW + 20 * 60, caches=kept)[0]["runs"].rows
+        later = collect(tasks, Filters(), here=lambda: {}, now=NOW + 20 * 60, caches=kept)[0]["runs"].rows
         assert ("review pr", "acme/widgets#3", "stopped (no finish)") in [row[:3] for row in later]
 
 
@@ -474,6 +481,7 @@ def test_the_fast_tick_reads_appended_lines_and_the_orchestrator_session(home: P
     only the lines appended since and changes the LIVE cell and the total."""
     tasks = home / ".agent" / "tasks"
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s9")
+    (home / "bare").mkdir()
     append_metric(home / "bare", "stage_start stage=review")
     assert (home / "bare" / "PROGRESS.md").read_text().endswith('METRIC: {"schema_version":1,"event":"stage_start","stage":"review","session":"s9"}\n')
     for task, hours in (("T3", 3), ("T1", 1)):
@@ -489,7 +497,7 @@ def test_the_fast_tick_reads_appended_lines_and_the_orchestrator_session(home: P
 
     said(main, "before the stage", 90)
     said(main, "x1", 30)
-    found, watch = collect(tasks, Filters(), trees=[], here=lambda: {}, now=NOW)
+    found, watch = collect(tasks, Filters(), here=lambda: {}, now=NOW)
     assert list(watch.sessions) == [tasks / "T1"] and "session" not in str(found["runs"].rows), "nor in NOTE"
     caches = Caches()
     assert live_tick(watch, caches, [home / ".claude"], NOW) == ({str(tasks / "T1"): "2 · 8k"}, "2 · 8k")
@@ -642,24 +650,24 @@ def test_runs_view_lists_running_stages_and_locks(home: Path) -> None:
     rows = views(home, Filters())["runs"].rows
     assert [row[:3] + row[4:] for row in rows] == [
         ("stage", "running", "running implement", "workers=2"),
-        ("lock", "T9", "~/old", "stale: the guard ignores it"),
+        ("lock", "shipped", "~/old", "stale: the guard ignores it"),
         ("lock", "idle", "~/fresh", "live"),
     ]
-    hook = (ROOT / "hooks" / "guard" / "shell.sh").read_text()
-    assert f"\nSTALE_SECONDS={tui_views.LOCK_STALE_SECONDS}\n" in hook, "the lock threshold follows guard/shell.sh"
+    assert tui_views.LOCK_STALE_SECONDS == WORKER_STALE_SECONDS, "the stale age follows the controller's"
 
 
 def test_locks_come_from_each_task_repository(home: Path) -> None:
-    """Run outside any repository, the workers view still reads the lock in a task's recorded checkout."""
+    """Run outside any repository, the workers view still reads the worker a task's record holds in its checkout."""
+    hold(home)
     repo = home / "elsewhere"
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    (repo / ".crew-worker.lock").write_text(f"task=T1\nstarted={int(NOW - 60)}\n")
     meta = home / ".agent" / "tasks" / "T1" / ".task-id"
-    meta.write_text(json.dumps({**json.loads(meta.read_text()), "worktree": str(repo)}))
+    worker = {"scope": {"status": "running", "tasks": ["T1"]}, "worker": {"tree": str(repo), "started": int(NOW - 60)}}
+    meta.write_text(json.dumps({**json.loads(meta.read_text()), "worktree": str(repo), **worker}))
     found, watch = collect(home / ".agent" / "tasks", Filters(), here=lambda: {}, now=NOW)
     rows = found["runs"].rows
     assert watch.clones == {"acme/widgets": repo}, "a task's recorded worktree is its repository's clone"
-    assert [(row[1], Path(row[2].replace("~", str(home))).resolve(), row[4]) for row in rows if row[0] == "lock"] == [
+    assert [(row[1], Path(row[2].replace("~", str(home))).resolve(), row[4]) for row in rows if row[0] == "lock" and row[1] == "running"] == [
         ("running", repo.resolve(), "live")]
 
 

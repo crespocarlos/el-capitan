@@ -11,10 +11,8 @@ back: the head is not in the local checkout, and the review directory outlives b
 the network access that produced it. Re-checking four recorded findings cost five `gh api` reads and
 three file reads, so the record could not prove itself offline.
 
-Every `[blocking]` and `[attention]` finding whose `evidence` uses the `@sha` form carries `excerpt`:
-the two or three lines actually read. Without it, `review-finish` keeps the finding relabelled
-`needs more info` (`src/crew/TOOLS.md` → Findings). A working-tree finding needs none, because the checkout still holds its lines; the
-gate is scoped to the form that cannot be re-read.
+A `[blocking]` or `[attention]` finding whose `evidence` uses the `@sha` form carries `excerpt`: the two or
+three lines actually read. A finding without one keeps its label (`src/crew/TOOLS.md` → Findings).
 
 ## One base read per regression claim
 

@@ -65,15 +65,13 @@ Enforce summary quality:
 - Gate length to the change size (see the template): small changes get a sentence or two; only
   large, cross-cutting work warrants a second paragraph.
 - Do not group the summary by layer with per-file rename lists.
-- Write the tier line (`tier`, `not_run`) before Gate 2, by the rule in `TOOLS.md` "Gates and cost".
-
 ### Step 3: Approve, then ship
 
-Show the title, description, `BASE`, and `TARGET_REPO`, and wait for approval (Gate 2); nothing is
-committed or pushed before it. A `BASE` that is neither the default branch nor a landing base passes
-the Step 1 stack gate first. With a task that has a report, show the builder's unverified claims in
-the confirmation: `crew_task_report(task_dir=TASK_DIR, action="claims", limit=5)` (the full list stays
-in REPORT.md). Read `post_pr` from the SPEC.md frontmatter returned by
+Show the title, description, `BASE`, and `TARGET_REPO`. Gate 2 is the user's message naming this
+step (`crew open pr`): it approves the shown text, so ship in the same turn; a bare "ok" does not; only the stack gate or a
+refusal below pauses. Nothing is committed or pushed before that message. With a task that has a report, show the builder's unverified claims in
+the confirmation: at most five from the `report` artifact of `crew_task_context(root, task_dir=TASK_DIR,
+artifacts="report")` (the full list stays in REPORT.md). Read `post_pr` from the SPEC.md frontmatter returned by
 `crew_task_context(root, task_dir=TASK_DIR, artifacts="criteria,spec")`. List the labels under
 **Informational post-PR verification**. They do not block `DONE`. Do not suggest `phase=true` when
 `post_pr` is a one-PR task's only remaining proof. The same context returns this branch's unchecked
@@ -95,8 +93,8 @@ with `attribution` the commit attribution line your harness gives (omitted when 
 `task_dir` with no task (it ships the branch of `root`, no `mark-done`). If `crew_task_context`
 failed, stop and report instead.
 
-`ship` is the one way a task is committed and its PR opened. It runs no tests, because verification
-is `crew_task_verify`'s during implement and the PR's CI after. It runs in the task's recorded worktree and never asks: it stages tracked changes and untracked files
+`ship` is the one way a task is committed and its PR opened. It runs no tests: the PR's CI is the
+full check after the push. It runs in the task's recorded worktree and never asks: it stages tracked changes and untracked files
 git does not ignore, commits (after the credential scan the commit hook runs), merges the base once,
 pushes (never forced), opens or reuses the draft PR, and marks the task done. Each finished step is a
 `SHIP` entry in PROGRESS.md for that branch. A program (one PR per phase) ships every phase but the

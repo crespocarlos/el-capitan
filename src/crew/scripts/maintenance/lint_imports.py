@@ -17,10 +17,7 @@ from crew.scripts.maintenance.lint_files import rel
 GIT_LIBRARY = Path("lib") / "git.py"
 SIBLING_COMMAND = re.compile(r"^(crew-[a-z0-9-]+\.py|crew\.\w+\.crew_\w+)$")
 # A process is the point here, not a way to reach logic: the run must outlive its caller, or show as typed.
-SIBLING_PROCESS_ALLOWED = {
-    "core/task/task_verify.py": "detaches `verify --background`",
-    "tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules",
-}
+SIBLING_PROCESS_ALLOWED = {"tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules"}
 NO_CWD_PACKAGES = ("core", "tools")
 # The names `core` may import from each harness module (`package-direction`): core reads no adapter render itself, only
 # the rendered skill set and the add-ons the install manifest enables (`task_guidance.path_skills`), through `adapters`.
