@@ -538,16 +538,6 @@
                 }
             }
         ],
-        "./src/crew/scripts/maintenance/lint_docs.py": [
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 57,
-                    "endColumn": 62,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/crew/scripts/maintenance/lint_imports.py": [
             {
                 "code": "reportAttributeAccessIssue",

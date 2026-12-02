@@ -126,9 +126,7 @@ RULES: dict[str, tuple[str, str]] = {
     "foreign-reference": ("writing", "a prompt links only its own references/; another skill is invoked by name"),
     "crew-file-read": ("writing", "no prompt tells an agent to read crew state by path; a tool returns it"),
     "no-incident-narration": ("writing", "no docstring, comment or prompt narrates history (used to, N of M measured)"),
-    # lint_docs: the README's generated blocks and the release files
-    "readme-commands-current": ("docs", "the README command table equals `crew-lint.py --commands`; rows described"),
-    "readme-counts-current": ("docs", "the README counts of agents, personas, skills and commands match the tree"),
+    # lint_catalog: release files
     "release-files": ("docs", "release, security, contributing and template files exist; VERSION = manifest"),
     # lint_style: the repo-specific writing standard for prompt files (Vale, .vale.ini, owns the generic prose rules)
     "duplicate-passages": ("style", "no 12-word passage shared by two prompt files outside the allow-list"),

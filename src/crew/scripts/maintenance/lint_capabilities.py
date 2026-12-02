@@ -9,6 +9,7 @@ and an add-on's text that names a core skill or tool counts like any prompt's.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,8 +18,7 @@ from crew.core.review.assemble_build import PACKAGE_SKILLS_LEFT_OUT, package_ski
 from crew.core.task.task_guidance import declared_path_skills
 from crew.lib.files import atomic_write
 from crew.lib.markdown import Section, frontmatter, frontmatter_text, render_joined
-from crew.scripts.maintenance.lint_docs import MEMBER, router_rows
-from crew.scripts.maintenance.lint_files import AGENTS, SKILLS, core_name, glob, line_no, rel
+from crew.scripts.maintenance.lint_files import AGENTS, ROUTER, SKILLS, core_name, glob, line_no, rel
 from crew.scripts.maintenance.lint_references import SKILL_NAMED, TOOLS_KEY
 from crew.scripts.maintenance.lint_writing import PROMPTS, TOOL_NAME, VERB_ENTRY
 
@@ -151,3 +151,88 @@ def lint_capabilities(root: Path) -> Findings:
             if not any(ALLOW_SHELL_READ in line for line in lines[max(number - 2, 0) : number]):
                 findings.append((path, number, "shell-read-has-tool", f"`{match.group(0)}`: use crew_pr_read or crew_repo_facts"))
     return findings
+
+
+ROUTER_ROW = re.compile(r"^\|\s*`crew [^`]+`")
+CELL = re.compile(r"(?<!\\)\|")
+VERB = re.compile(r"`(crew [^`]+)`")
+MEMBER = re.compile(r"\bcrew-[a-z0-9-]+\b")
+TOOL = re.compile(r"`(crew_[a-z_]+|crew-[a-z0-9-]+)`")
+ROUTING_TAIL = re.compile(r"\s*(?:Triggers?:|Alias:|Dispatched\b|Launched\b).*$", re.DOTALL)
+USE_WHEN = re.compile(r"^(?:Use when [^.;:]*[.;:]|Only when [^:]*:)\s*")
+FIRST_SENTENCE = re.compile(r"^(.+?\.)(?=\s|$)", re.DOTALL)
+NOT_A_STAGE = re.compile(r"\(\s*(?:([^(),]*?),\s*)?not a stage\s*\)")
+
+
+def router_rows(root: Path) -> list[tuple[str, str, str]]:
+    """`(trigger cell, crew verb, handler cell)` for each routing-table row, in table order."""
+    router = root / ROUTER
+    if not router.is_file():
+        return []
+    rows = []
+    for line in router.read_text(encoding="utf-8").splitlines():
+        cells = [cell.strip() for cell in CELL.split(line.strip())[1:-1]]
+        verb = VERB.search(cells[0]) if cells else None
+        if ROUTER_ROW.match(line) and len(cells) >= 2 and verb:  # noqa: PLR2004 - a trigger cell and a handler cell
+            rows.append((cells[0], verb.group(1), cells[1]))
+    return rows
+
+
+def tool_routes(root: Path) -> dict[str, tuple[str, str]]:
+    """`crew verb -> (command basename, summary)` from the `routes` of each catalog command."""
+    try:
+        data = json.loads((root / "src/crew/tools.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {
+        verb: (entry["name"], summary) for entry in data.get("tools", []) if isinstance(entry, dict) for verb, summary in (entry.get("routes") or {}).items()
+    }
+
+
+def member_description(root: Path, handler: str) -> str | None:
+    """The first sentence of the routed skill's or agent's `description`, without its routing tail."""
+    for name in MEMBER.findall(handler):
+        for path in (root / SKILLS / name / "SKILL.md", root / AGENTS / f"{name}.md"):
+            if path.is_file():
+                found = str((frontmatter(path.read_text(encoding="utf-8"))[0] or {}).get("description") or "")
+                text = USE_WHEN.sub("", ROUTING_TAIL.sub("", found).strip())
+                sentence = FIRST_SENTENCE.match(text)
+                text = sentence.group(1) if sentence else text
+                return text[:1].upper() + text[1:] or None
+    return None
+
+
+def command_rows(root: Path, standalone: bool = False) -> tuple[list[tuple[str, str]], list[str]]:
+    """`(command, what it does)` per router row in one table, and one problem per row with no description."""
+    routes = tool_routes(root)
+    rows, problems = [], []
+    for trigger, verb, handler in router_rows(root):
+        outside = NOT_A_STAGE.search(handler)
+        if bool(outside) != standalone:
+            continue
+        tool = TOOL.search(handler)
+        if tool:
+            command = "crew-tool.py" if tool.group(1).startswith("crew_") else f"{tool.group(1)}.py"
+            name, summary = routes.get(verb, ("", ""))
+            description = summary if name == command else None
+        else:
+            description = member_description(root, handler)
+        if not description:
+            where = f"a `routes` entry on {tool.group(1)} in tools.json" if tool else "a skill or agent with a description"
+            problems.append(f"`{verb}` has no description: add {where}")
+        qualifier = (outside.group(1) or "").strip() if outside else ""
+        if description and qualifier:
+            description = f"{qualifier[:1].upper()}{qualifier[1:]}: {description[:1].lower()}{description[1:]}"
+        rows.append((trigger, description or "—"))
+    return rows, problems
+
+
+def command_table(root: Path, standalone: bool = False) -> str:
+    """The everyday (or, with `standalone`, the outside-the-pipeline) command table."""
+    rows, _ = command_rows(root, standalone)
+    return "\n".join(["| Command | What it does |", "|---|---|", *(f"| {cmd} | {what} |" for cmd, what in rows)])
+
+
+def help_text(root: Path) -> str:
+    """What `crew help` prints: the everyday table, then the standalone one."""
+    return f"{command_table(root)}\n\nStandalone, not a pipeline stage:\n\n{command_table(root, standalone=True)}"
