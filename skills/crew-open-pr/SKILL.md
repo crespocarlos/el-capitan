@@ -65,7 +65,7 @@ Enforce summary quality:
 - Gate length to the change size (see the template): small changes get a sentence or two; only
   large, cross-cutting work warrants a second paragraph.
 - Do not group the summary by layer with per-file rename lists.
-- Write the verification line before Gate 2, by the rule in `TOOLS.md` "Gates and cost".
+- Write the tier line (`tier`, `not_run`) before Gate 2, by the rule in `TOOLS.md` "Gates and cost".
 
 ### Step 3: Approve, then ship
 
