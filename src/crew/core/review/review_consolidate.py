@@ -14,12 +14,14 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 from crew.core.review.review_context import head_file
 from crew.core.review.review_findings import is_path_prefix, mark_outside, read_findings
 from crew.core.review.review_hunks import GUTTER
 from crew.core.review.review_models import Finding, to_finding
 from crew.core.review.review_parse import header_paths
+from crew.core.review.review_pr_plan import suggestion_block
 from crew.core.review.review_render import CLAUSE_DISPLAY_MAX, label_with_score
 from crew.core.review.review_vocabulary import ACTED_LABELS, DISPOSITION, EMITTED, EVIDENCE_LOCATION, OVER_CAP, Label
 from crew.lib.files import atomic_write
@@ -290,6 +292,14 @@ class Consolidated:
     emitted: int = 0
 
 
+@dataclass(frozen=True)
+class ReviewedSource:
+    """The immutable GitHub source a PR report links its anchors to."""
+
+    repository: str
+    sha: str
+
+
 def draft(review_dir: Path) -> Consolidated:
     source = review_dir / "raw-candidates.json"
     data = json.loads(source.read_text(encoding="utf-8"))
@@ -316,6 +326,24 @@ def anchor_text(finding: Finding) -> str:
     return finding.text("evidence")
 
 
+def markdown_escape(text: str) -> str:
+    """Escape Markdown punctuation in one visible inline label."""
+    return re.sub(r"([\\`*_[\]<>()#+\-.!|{}])", r"\\\1", text)
+
+
+def permalink(finding: Finding, source: ReviewedSource | None) -> str:
+    """A PR-head blob link for a valid anchor, else the report's plain anchor text."""
+    anchor = anchor_text(finding)
+    path, line = finding.text("file"), finding.text("line")
+    if not source or not path or not line.isdigit() or int(line) < 1:
+        return anchor
+    owner, separator, repository = source.repository.partition("/")
+    if not separator or not owner or not repository or not source.sha:
+        return anchor
+    destination = "https://github.com/" + "/".join(quote(part, safe="") for part in (owner, repository, "blob", source.sha, *path.split("/")))
+    return f"[{markdown_escape(f'{path}:{line}')}]({destination}#L{line})"
+
+
 def originals(findings: list[Finding], representative: Finding) -> list[Finding]:
     """The merged findings whose `merged_into` is the representative's group id."""
     group = representative.group
@@ -333,22 +361,28 @@ def body_text(finding: Finding) -> str:
 
 
 def excerpt_block(finding: Finding) -> list[str]:
-    """A `[blocking]` finding's `excerpt` as an indented fence (finding formats: its anchored snippet), else []."""
+    """A finding's `excerpt` as an indented fence (finding formats: its anchored snippet), else []."""
     excerpt = finding.text("excerpt").strip("\n")
-    if finding.label != Label.BLOCKING or not excerpt.strip():
+    if not excerpt.strip():
         return []
     return [f"   {line}" for line in fence(excerpt).splitlines()]
 
 
-def entry(number: int, finding: Finding, absorbed: list[Finding]) -> list[str]:
+def suggestion_lines(finding: Finding) -> list[str]:
+    """A finding's normalized replacement suggestion, indented under its report entry."""
+    return [f"   {line}" for line in suggestion_block(finding).splitlines()]
+
+
+def entry(number: int, finding: Finding, absorbed: list[Finding], source: ReviewedSource | None = None) -> list[str]:
     """One emitted finding's lines in the report, empty ones dropped."""
     anchor, body = anchor_text(finding), body_text(finding)
     lines = [
         f"{number}. {label_with_score(finding)} — {finding.title}",
-        f"   Anchor: {anchor}" if anchor else "",
+        f"   Anchor: {permalink(finding, source)}" if anchor else "",
         f"   The persona cited line {finding.text('anchor_from')} of its review input; mapped to the file line." if finding.text("anchor_from") else "",
         f"   {finding.text('reason')}." if finding.text("reason").startswith("line dropped:") else "",
         f"   {body}" if body else "",
+        *suggestion_lines(finding),
         *excerpt_block(finding),
         "   Outside the diff: read at the reviewed head, not a changed hunk." if finding.outside_diff else "",
         f"   Relabelled: {finding.text('reason')}" if finding.text("reason").startswith("refused:") else "",
@@ -372,13 +406,13 @@ def unemitted(findings: list[Finding]) -> str:
     return render_document([Section("### Over the cap", over), Section("### Not emitted", rest)], separator="\n")
 
 
-def render_report(review_dir: Path, mode: str) -> Consolidated:
+def render_report(review_dir: Path, mode: str, *, source: ReviewedSource | None = None) -> Consolidated:
     """`report.md` from `consolidation.json`: the counts, each emitted finding, then the ones not emitted."""
     findings = read_findings(review_dir / "consolidation.json")
     emitted = [f for f in findings if f.is_emitted()]
     merged = [f for f in findings if f.disposition == "merged"]
     counts = f"Consolidated {len(findings)} candidates: {len(emitted)} emitted, " + (f"merged {len(merged)} duplicates." if merged else "no duplicates merged.")
-    items = ["\n".join(entry(number, finding, originals(findings, finding))) for number, finding in enumerate(emitted, 1)]
+    items = ["\n".join(entry(number, finding, originals(findings, finding), source)) for number, finding in enumerate(emitted, 1)]
     target = review_dir / "report.md"
     body = "\n\n".join([counts, *(items or ["No emitted findings."])]) + "\n"
     atomic_write(target, render_section(Section(f"## Review: {mode}", body)) + unemitted(findings))
