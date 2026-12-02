@@ -200,7 +200,6 @@ def persist_review(request: Persist) -> Persisted:
         Section("", trail.section),
         Section("", coverage_section),
         Section("### Coverage", f"- {coverage_gap}\n" if coverage_gap else ""),
-        Section("### Files reviewed", "".join(f"- `{name}`\n" for name in request.files)),
         Section("", footer(word, head, step or warning)),
     ]
     body = with_banner(body, trail.degraded) if trail.degraded else body

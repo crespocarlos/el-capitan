@@ -17,7 +17,17 @@ from crew.core.replies import Probe, ReplyError, parse, write_expect
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from crew.core.review.review_capture import no_reply, write_unanswered
-from crew.core.review.review_consolidate import check_anchors, draft, kept_excerpt, mend_hunk_refs, pasted_holds, rank, read_hunks, render_report
+from crew.core.review.review_consolidate import (
+    ReviewedSource,
+    check_anchors,
+    draft,
+    kept_excerpt,
+    mend_hunk_refs,
+    pasted_holds,
+    rank,
+    read_hunks,
+    render_report,
+)
 from crew.core.review.review_context import head_file
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_layers import write_map
@@ -381,7 +391,8 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         sha = reviewed_head(review_dir, mode, head, config.repo)
         normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == Mode.PR)
         atomic_write(review_dir / "consolidation.json", json.dumps(normalized.to_json(), indent=2, sort_keys=True) + "\n")
-        report = Path(render_report(review_dir, mode).path).read_text(encoding="utf-8")
+        source = ReviewedSource(config.repo, sha) if mode == Mode.PR else None
+        report = Path(render_report(review_dir, mode, source=source).path).read_text(encoding="utf-8")
         completed = [persona for persona in personas if persona not in unanswered]
         append_run(str(review_dir), "steps", completed=completed)  # before persist's end line, which stays the last
         lines = reviewer_lines(review_dir, personas, reasons, found)

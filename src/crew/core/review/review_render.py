@@ -22,7 +22,6 @@ CAP_NOTE = "The lenses were not independent agents, so the verdict is capped at 
 ASSESSMENT_HEADING = "### Assessment of the change"
 LENS_HEADING = "#### Each lens, and why"
 COVERAGE_HEADING = "### Coverage by layer"
-FILES_HEADING = "### Files reviewed"
 PROVENANCE_HEADING = "### Provenance"
 REVIEWERS_HEADING = "### Reviewers"
 # A lens's reason past this many characters is cut, its remainder reported.
