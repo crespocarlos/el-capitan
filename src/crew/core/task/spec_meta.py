@@ -11,11 +11,12 @@ import re
 from dataclasses import dataclass, field
 
 from crew.core.task.task_status import StatusError, closing, front_lines, spec_text, status_of, token
-from crew.lib.markdown import frontmatter
+from crew.lib.markdown import frontmatter, sections
 
 TEXT_FIELDS = ("type", "branch", "base", "issue", "status")
-FIELDS = (*TEXT_FIELDS, "tests")
+FIELDS = (*TEXT_FIELDS, "tests", "post_pr")
 NOT_RUNNABLE = ("none", '"none"')
+POST_PR_CRITERION = re.compile(r"^- \[ \] \[post-pr\](?:\s|$)")
 # A standalone `<words>` or `[words]` token: not `[ -f x ]`, `.[test]`, `t[json]`, `[a-z]*` or a `<file` redirect.
 PLACEHOLDER = re.compile(r"(?<!\S)<[A-Za-z][\w -]*>(?!\S)|(?<![\w.:])\[[A-Za-z][\w -]*\](?!\S)")
 WRITES = re.compile(r"(?<!\S)--(?:fix|write)(?![\w-])")
@@ -28,7 +29,8 @@ class SpecMetaError(ValueError):
 @dataclass(frozen=True)
 class SpecMeta:
     """The spec's metadata: empty strings for unset keys and `[...]` template placeholders; `tests` maps a layer to its
-    commands, in the order written. `problem` is the `SpecMetaError` a lenient read set aside, "" for a valid block."""
+    commands, in the order written; `post_pr` is the informational external-check labels. `problem` is the
+    `SpecMetaError` a lenient read set aside, "" for a valid block."""
 
     type: str = ""
     branch: str = ""
@@ -36,6 +38,7 @@ class SpecMeta:
     issue: str = ""
     status: str = ""
     tests: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    post_pr: tuple[str, ...] = ()
     problem: str = ""
 
 
@@ -73,6 +76,20 @@ def layers(value: object) -> dict[str, tuple[str, ...]]:
     return found
 
 
+def post_pr_labels(value: object) -> tuple[str, ...]:
+    """`post_pr`: non-empty, distinct informational labels for checks that exist after a PR opens."""
+    if not isinstance(value, list) or not value:
+        raise SpecMetaError("`post_pr` must be a non-empty list of labels")
+    if not all(isinstance(label, str) for label in value):
+        raise SpecMetaError("`post_pr` entries must be non-empty strings")
+    labels = tuple(label.strip() for label in value)
+    if any(not label or PLACEHOLDER.fullmatch(label) for label in labels):
+        raise SpecMetaError("`post_pr` entries must be non-empty, non-placeholder strings")
+    if len(set(labels)) != len(labels):
+        raise SpecMetaError("`post_pr` entries must be unique")
+    return labels
+
+
 def validated(fields: dict) -> SpecMeta:
     """The `SpecMeta` of a parsed frontmatter map, refusing an unknown key, a wrong type or an unknown status token."""
     unknown = sorted(str(key) for key in fields if key not in FIELDS)
@@ -84,7 +101,8 @@ def validated(fields: dict) -> SpecMeta:
     except StatusError as error:
         raise SpecMetaError(str(error)) from error
     tests = layers(fields["tests"]) if fields.get("tests") is not None else {}
-    return SpecMeta(**values, tests=tests)
+    post_pr = post_pr_labels(fields["post_pr"]) if fields.get("post_pr") is not None else ()
+    return SpecMeta(**values, tests=tests, post_pr=post_pr)
 
 
 def mapping(text: str) -> dict:
@@ -99,8 +117,18 @@ def mapping(text: str) -> dict:
     return fields
 
 
+def post_pr_criterion_problem(text: str) -> str:
+    """Why an unchecked post-PR marker in acceptance criteria is invalid, "" when absent."""
+    body = next((part.body for part in sections(text) if part.heading.strip() == "## Acceptance criteria"), "")
+    if any(POST_PR_CRITERION.match(line) for line in body.splitlines()):
+        return "`post_pr` must be a non-empty list of labels; do not use unchecked `[post-pr]` acceptance criteria"
+    return ""
+
+
 def spec_meta(text: str) -> SpecMeta:
     """The one reader of a spec's metadata; a spec with no frontmatter has none."""
+    if problem := post_pr_criterion_problem(text):
+        raise SpecMetaError(problem)
     meta = validated(mapping(text))
     if meta.status != status_of(text):
         raise SpecMetaError(f"`status` reads as {meta.status!r} to YAML and {status_of(text)!r} to the guard; write it on one line")

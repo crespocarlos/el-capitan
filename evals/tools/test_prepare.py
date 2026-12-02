@@ -1240,6 +1240,28 @@ def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkey
     assert missing.returncode == 2 and "error failed [template]" in missing.stderr
 
 
+def test_spec_authoring_guidance_uses_post_pr_for_pr_only_checks() -> None:
+    """The bug template selected during prepare gives CI-only checks metadata, not acceptance checkboxes."""
+    from crew.core.task.task_prepare_spec import template_path
+
+    skill = (ROOT / "skills" / "spec-writing" / "SKILL.md").read_text(encoding="utf-8")
+    template = template_path("bug-spec-template.md").read_text(encoding="utf-8")
+    example = 'post_pr: ["Scout suite passes on stateful classic"]'
+    assert example in skill and example in template
+    assert "not this list" in skill and "not as acceptance-criteria checkboxes" in template
+
+
+def test_open_pr_guidance_presents_post_pr_as_informational() -> None:
+    """Gate 2 separates post-PR checks from criteria and normal one-PR shipping."""
+    skill = (ROOT / "skills" / "crew-open-pr" / "SKILL.md").read_text(encoding="utf-8")
+    assert 'artifacts="criteria,spec"' in skill
+    assert "**Informational post-PR verification**" in skill
+    assert "do not block `DONE`" in skill
+    assert "Do not suggest `phase=true` when" in skill
+    assert "`post_pr` is a one-PR task's only remaining" in skill
+    assert "proof." in skill
+
+
 LIGHT, BASE = ["code-quality"], ["adversarial", "code-quality"]
 ASKED = ["Who calls it?", "What if it is empty?"]
 

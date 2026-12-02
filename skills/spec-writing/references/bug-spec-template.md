@@ -7,6 +7,9 @@ status: DRAFTING
 tests:
   unit: '[command]'
   validation: '[lint, type-check, or other validation command]'
+# Delete when empty. Labels for checks that exist only after a PR opens are informational:
+# they store no result or evidence and do not block DONE.
+# post_pr: ["Scout suite passes on stateful classic"]
 ---
 
 # Spec: [title]
@@ -24,6 +27,7 @@ should happen] Unchanged behavior: [adjacent behavior the fix must not alter] Ou
 ## Acceptance criteria
 - [ ] WHEN [reproduction] THEN [expected behavior] — verify: `[regression test command]`
 - [ ] Non-regression: [unchanged behavior preserved] — verify: `[command]`
+<!-- Put PR-only checks in `post_pr`, not as acceptance-criteria checkboxes. -->
 
 ## Tasks
 - [ ] 1) Add a failing regression test

@@ -127,6 +127,29 @@ def test_a_lenient_read_keeps_each_valid_key() -> None:
     assert (meta.branch, meta.issue, "`issue` must be a string" in meta.problem) == ("feat/x", "", True), meta
 
 
+def test_post_pr_metadata_is_typed_informational_labels() -> None:
+    """`post_pr` holds distinct external-check labels and refuses every invalid YAML form."""
+    text = spec_doc("T", "DRAFTING", post_pr=["Scout suite passes on stateful classic", "Release CI passes"])
+    check("post-pr labels are exposed separately from tests", spec_meta.spec_meta(text).post_pr == (
+        "Scout suite passes on stateful classic", "Release CI passes"
+    ))
+    for value in ("Scout suite passes", {"ci": "passes"}, [], [" "], ["[label]"], ["same", "same"]):
+        with pytest.raises(spec_meta.SpecMetaError, match="post_pr"):
+            spec_meta.spec_meta(spec_doc("T", "DRAFTING", post_pr=value))
+
+
+def test_an_unchecked_post_pr_acceptance_criterion_is_refused() -> None:
+    """CI-only proof uses metadata; checked and ordinary acceptance criteria remain valid."""
+    bad = spec_doc("T", "DRAFTING", "## Acceptance criteria\n- [ ] [post-pr] Scout suite passes\n")
+    with pytest.raises(spec_meta.SpecMetaError, match="post_pr"):
+        spec_meta.spec_meta(bad)
+    accepted = (
+        spec_doc("T", "DRAFTING", "## Acceptance criteria\n- [x] [post-pr] historical note\n"),
+        spec_doc("T", "DRAFTING", "## Acceptance criteria\n- [ ] implementation criterion\n"),
+    )
+    check("ordinary acceptance criteria are untouched", all(spec_meta.spec_meta(text).status == "DRAFTING" for text in accepted))
+
+
 @pytest.mark.parametrize(("before", "after"), [
     ("---\n# why\ntype: feature  # kept\nbranch: 'feat/x'\nstatus: DRAFTING\ntests:\n  unit: pytest  # one\n---\n\n# T\n",
      "---\n# why\ntype: feature  # kept\nbranch: 'feat/x'\nstatus: APPROVED\ntests:\n  unit: pytest  # one\n---\n\n# T\n"),
