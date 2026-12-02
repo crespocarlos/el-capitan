@@ -2,8 +2,7 @@
 
 A shell case is `(command, cwd, by)`: `cwd` names a fixture tree from `test_hook_cases.fixture()`, and
 `by` is the guard that must deny (deny table) or `None` (allow table). A file case is `(fields, cwd, by)` sent to the
-`Write|Edit` hooks, a read case `(fields, agent, cwd, by[, review[, shape]])` to the `Read|Grep|Glob` hook, a message
-case `(to, home, by, warns)` to the `SendMessage` hook. In any case `{name}` is
+`Write|Edit` hooks and a read case `(fields, agent, cwd, by[, review[, shape]])` to the `Read|Grep|Glob` hook. In any case `{name}` is
 filled with the path of every fixture tree (`{clean}`, `{source}`, `{staged}`, ...) and of `{home}`, `{tmp}`,
 `{tasks}`, `{review}` and `{spec-review}`. `PAYLOADS` are raw envelopes for the cases a command cannot express.
 """
@@ -54,8 +53,10 @@ DENY = [
     # Quoted parentheses and a heredoc body's command substitution, as bash reads them.
     ('echo $(echo ")"; git reset --hard)', "clean", "destructive-git"),
     ("cat <<EOF\n$(git reset --hard)\nEOF", "clean", "destructive-git"),
-    # Past the payload cap the command is too complex to judge, so it is denied.
+    # More nesting characters than the parser can read (jq's 256-level limit): denied, never partly read.
     ("echo " + "$(:) " * 70, "clean", "too-complex"),
+    ("true | " * 100 + "git reset --hard", "clean", "too-complex"),
+    ("sh -c '" + "true | " * 100 + "git reset --hard'", "clean", "too-complex"),  # quoted: only the payload's own nesting counts
     # A `cd` into a name with a control character leaves the directory where it was, and a control
     # character inside a word or a directory never shifts the record's fields.
     ("mkdir -p $'\\037' && cd $'\\037' && git reset --hard", "clean", "destructive-git"),
@@ -231,6 +232,11 @@ DENY = [
 # Ordinary work: both guards stay silent (the harness's empty answer).
 ALLOW = [
     ("git status", "clean"),
+    # A long body never denies a command: quoted text and quoted heredoc bodies are not nesting.
+    ("gh issue create --title t --body \"" + "- uses \\`x\\` (see y & z | w)\n" * 100 + '"', "clean"),
+    ("gh issue create --title t --body-file - <<'EOF'\n" + "- (a) & `b` | c\n" * 100 + "EOF", "clean"),
+    ("sh -c : ; " * 66 + "true", "clean"),  # many string payloads are each read, never capped
+    ("sh -c '" + "echo a; " * 20 + "true'", "clean"),  # a long but shallow payload fits
     ("git log --oneline -5 | head -3", "clean"),
     ("git diff main -- src/pull/handler.ts", "source"),
     ("git log main..HEAD -- src/pull/", "source"),
@@ -374,6 +380,7 @@ MISSING = [
     ("ls -la", "clean", "gitleaks", {}, None),
     ("git status && gh pr view 1", "clean", "gitleaks", {}, None),
     ("git reset --hard", "clean", "shfmt", {}, "too-complex"),
+    ("git checkout main", "locked", "python3", {}, None),  # no python to read the lock: allowed, with one stderr line
 ]
 
 # `(command, cwd, words)`: the credentials rule cannot read what the command commits or pushes, and its denial names
@@ -403,17 +410,17 @@ ENV = [
     ("git -C {locked} checkout main", "clean", {"CREW_WORKER_TASK": "T-1"}, None),
     ("git checkout main", "locked", {"CREW_WORKER_TASK": "T-2"}, "worker-tree"),
     ("git checkout main", "locked", {"CREW_WORKER_TASK": ""}, "worker-tree"),
+    ("git checkout main", "locked", {}, "worker-tree"),  # the variable unset: the record still holds the tree
 ]
 
 # A denial a row expects from these guards must say (first) and must not say (second) these words.
 MESSAGES = {
     # The denied agent cannot tell a live worker from a crashed one: no task id, no removal command.
     # The age grows while the suite runs (slow runners pass a minute), so only its presence is checked.
-    "worker-tree": (("ask the user before removing the lock", " min old)"), ("T-1", "lock remove")),
+    "worker-tree": (("ask the user whether to end it", " min)"), ("T-1", "lock remove")),
     "owner-only": (("Owner only", "own terminal"), ()),
     "crew-scripts": (("use the crew_* tool",), ("manual",)),
     "pr-review-reads": (("/head/", "needs more info"), ()),
-    "builder-resume": (("crew implement", "tasks="), ()),
 }
 
 # The SPEC.md on disk in the fixture's `DDD-status` task.
@@ -455,11 +462,22 @@ FILES = [
     # The Status line of an existing task spec moves only through crew-task.py; every other edit passes.
     ({"file_path": SPEC, **TICK}, "clean", None),
     # A worker may not attest its own task or criterion checkbox, including with a matching session record.
-    ({"file_path": SPEC, **TICK, "agent_type": "crew-builder", "agent_id": "self-attest"}, "clean", "worker-ownership"),
+    # While the task record shows a running worker, the builder identity (agent_type `crew-builder`, or the agent id
+    # the record's worker carries) writes none of SPEC.md, `.task-id`, `REPORT*`; the record, not an env variable, says
+    # a worker runs; a stale worker, a task with no worker and a record without an agent id deny nothing by id.
+    ({"file_path": SPEC, **TICK, "agent_type": "crew-builder", "agent_id": "self-attest"}, "clean", None),
     ({"file_path": TESTS, **TICK, "agent_type": "crew-builder", "agent_id": "wrong-worker"}, "clean", "worker-ownership"),
-    ({"file_path": STALE, **TICK, "agent_type": "crew-builder", "agent_id": "stale-worker"}, "clean", "worker-ownership"),
-    ({"file_path": TESTS, **TICK, "agent_type": "crew-builder", "agent_id": "worker-allow"}, "clean", "worker-ownership"),
-    ({"file_path": TESTS, **CRITERION_TICK, "agent_type": "crew-builder", "agent_id": "worker-allow"}, "clean", "worker-ownership"),
+    ({"file_path": TESTS, **TICK, "agent_type": "plugin:crew-builder"}, "clean", "worker-ownership"),
+    ({"file_path": STALE, **TICK, "agent_type": "crew-builder", "agent_id": "stale-worker"}, "clean", None),
+    ({"file_path": TESTS, **TICK, "agent_type": "general", "agent_id": "worker-allow"}, "clean", "worker-ownership"),
+    ({"file_path": TESTS, **CRITERION_TICK, "agent_type": "general", "agent_id": "worker-allow"}, "clean", "worker-ownership"),
+    ({"file_path": TESTS, **TICK, "agent_type": "general", "agent_id": "someone-else"}, "clean", None),
+    ({"file_path": TESTS, **TICK}, "clean", None),
+    ({"file_path": "{tasks}/EEE-tests/.task-id", "content": "{}", "agent_type": "crew-builder"}, "clean", "worker-ownership"),
+    ({"file_path": "{tasks}/EEE-tests/REPORT.md", "content": "x", "agent_type": "crew-builder"}, "clean", "worker-ownership"),
+    ({"file_path": "{tasks}/EEE-tests/PROGRESS.md", "content": "x", "agent_type": "crew-builder"}, "clean", None),
+    ({"file_path": "{tasks}/HHH-noid/SPEC.md", **TICK, "agent_type": "general", "agent_id": "any-id"}, "clean", None),
+    ({"file_path": "{tasks}/HHH-noid/SPEC.md", **TICK}, "clean", None),
     ({"file_path": SPEC, **APPROVE}, "clean", "status"),
     ({"file_path": SPEC, "content": STATUS_SPEC.replace("- [ ]", "- [x]")}, "clean", None),
     ({"file_path": SPEC, "content": STATUS_SPEC.replace("DRAFTING", "APPROVED")}, "clean", "status"),
@@ -529,30 +547,6 @@ READS = [
     ({"tool_name": "Read", "file_path": "{addable}/base.txt"}, "reviewer-adversarial", "addable", None),
 ]
 
-# `(to, home, by, warns)` sent to the `SendMessage` hook from the main session, with HOME the fixture's `home`,
-# `broken-home` or `no-tasks-home`. The fixture's `FFF-built` task records a final and a part `builder_report`, a
-# builder's `agent_end` with no report and a reviewer's; `broken-home`'s only PROGRESS.md is a directory and
-# `no-tasks-home` holds only `.agent/hooks`, so the guard cannot read its state and allows with `warns` stderr lines.
-AGENT_MESSAGES = [
-    ("a-final", "home", "builder-resume", 0),
-    ("a-part", "home", "builder-resume", 0),
-    ("a-unreported", "home", None, 0),
-    ("a-reviewer", "home", None, 0),
-    ("a-unknown", "home", None, 0),
-    ("a-final", "broken-home", None, 1),
-    ("a-final", "no-tasks-home", None, 1),
-]
-# The `FFF-built` PROGRESS.md the message cases judge against, as `append_metric` payloads, so the guard reads what
-# the writer writes.
-BUILT_METRICS = [
-    "agent_end agent=crew-builder agent_id=a-final tokens=10",
-    "builder_report agent_id=a-final part=final",
-    "agent_end agent=crew-builder agent_id=a-part tokens=10",
-    "builder_report agent_id=a-part part=T1-T3",
-    "agent_end agent=crew-builder agent_id=a-unreported tokens=10",
-    "agent_end agent=reviewer-adversarial agent_id=a-reviewer tokens=10",
-]
-
 # Raw envelopes `(label, claude payload, cursor payload)` with no usable command.
 PAYLOADS = [
     ("non-Bash tool",
@@ -568,14 +562,5 @@ PAYLOADS = [
 ]
 
 # Rule scripts whose stdout is their product: only their failure handling is checked here.
-SILENT = ("mode-anchor.sh", "memory-context.sh", "notify-idle.sh", "log-tool-use.sh", "memory-capture-prompt.sh",
+SILENT = ("mode-anchor.sh", "memory-context.sh", "log-tool-use.sh", "memory-capture-prompt.sh",
           "spec-status-reconcile.sh", "record-pr.sh", "capture-reply.sh", "agents-refresh.sh", "usage.sh")
-
-# `notify-idle.sh` under a stub `osascript`: `(label, env, seconds since this session's last banner or None, calls)`.
-NOTIFY = [
-    ("a background job", {"CLAUDE_JOB_DIR": "/tmp/job"}, None, 0),
-    ("the off switch", {"EL_CAPITAN_NOTIFY": "off"}, None, 0),
-    ("a first idle in a session", {}, None, 1),
-    ("a second idle within 10 minutes", {}, 60, 0),
-    ("an idle 10 minutes after the last banner", {}, 600, 1),
-]

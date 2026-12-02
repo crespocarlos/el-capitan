@@ -21,8 +21,8 @@ from pathlib import Path
 from crew.core.replies import describe, diagnostic, expected, problem
 from crew.core.review.review_render import Saver, provenance_path, saved_persona, store_reply
 from crew.core.review.review_transcript import block_turn, first_prompt, model_of, needle_of, reply_and_origin, reply_of, saved_nonce, transcript_of
-from crew.core.task.task_builder_report import capture_builder
-from crew.core.task.task_usage import record_usage
+from crew.core.task.task_usage import record_usage, task_of
+from crew.core.task.workflow import BUILDER, UNSAVED, save_report
 from crew.lib.cli import MARKER
 from crew.lib.files import atomic_write
 from crew.lib.markdown import fill
@@ -224,6 +224,16 @@ def process(payload: dict) -> tuple[list[str], str]:
 def wrote(line: str) -> bool:
     """Whether an outcome line says state was written: a save, an already-saved reply, a pending mark, a usage line."""
     return line.startswith(("saved ", "recorded ")) or ALREADY in line or ".unanswered" in line
+
+
+def capture_builder(payload: dict, prompt: str, reply: str, model: str | None, harness: str = "claude-code") -> str:
+    """The hook's save for a `crew-builder` run, into the task its `crew-task:` line names; "" for any other agent."""
+    if str(payload.get("agent_type") or "").rsplit(":", 1)[-1] != BUILDER:
+        return ""
+    task_dir = task_of(prompt, None)
+    if task_dir is None:
+        return UNSAVED + "the dispatch prompt has no `crew-task: <TASK_DIR>` line"
+    return save_report(task_dir, reply, harness, str(payload.get("agent_id") or ""), model)
 
 
 def handle(payload: dict, found: list[dict], prompt: str) -> tuple[list[str], str]:

@@ -1,32 +1,36 @@
 # Task route
 
 Step 4, code mode, for a self or changes review inside a task, and a PR review of the owner's PR with
-`root` its worktree ([PR loop](pr-loop.md)). The builder applies the approved fixes with its own
-verification and report, which an inline edit does not give.
+`root` its worktree ([PR loop](pr-loop.md)). The approved fixes run as one builder batch with one
+reply, whatever the row count.
 
 ## When it applies
 
 SKILL.md Step 2 decides it, before the Step 3 question, because that question tells the user when the
-approved rows become spec tasks. Call `crew_task_context(root, task_dir=TASK_DIR)`, or
+approved rows go to a builder. Call `crew_task_context(root, task_dir=TASK_DIR)`, or
 `crew_task_context(root)` when Step 1 set no `TASK_DIR` (its `task_dir` then becomes `TASK_DIR`). The
 route applies only when both hold:
 
 - its `status` is `APPROVED`, `IMPLEMENTING`, or `DONE` with a PR recorded (a `PR: <url>` line in
-  its `progress` artifact). That last is the usual owner's PR, shipped by `crew open pr`: `crew
-  implement` reopens the task to `IMPLEMENTING` for the new lines, and `crew review close` moves it
+  its `progress` artifact). That last is the usual owner's PR, shipped by `crew open pr`: `crew_task_prepare`
+  reopens the task to `IMPLEMENTING` for the fixes, and `crew review close` moves it
   back to `DONE` once nothing in it is unchecked;
 - its `branch` (the task's recorded branch) is the checked-out branch
   (`crew_repo_facts(root, field="branch")`).
 
-Anything else edits inline, as SKILL.md Step 4 says: no task (`state: none`), another branch,
-someone else's PR, `DRAFTING`, or a `DONE` task closed with no PR.
+Anything else edits inline, as SKILL.md Step 4 says, with the same scoped check: no task
+(`state: none`), another branch, someone else's PR, `DRAFTING`, or a `DONE` task closed with no PR.
 
-## Task lines
+A small fix is the exception even when both hold: one or two lines in one file, with no behavior
+change a test would not already cover. The main session applies it inline and runs the narrowest
+check that covers it (the tests of the changed files, lint and format on them).
 
-Edit no source file. Under `## Tasks` in `TASK_DIR`'s `SPEC.md`, add one unchecked task per approved
-row, labelled `T<n>:` with `n` above the highest `T<n>` id in the file, numbering the rows in table
-order. `crew implement` selects tasks by these labels, so an unlabelled line would get a positional
-id that `tasks=` may not match. Each line carries:
+## Fixes
+
+Edit no source file and write nothing to SPEC.md: a spec specifies an activity once, and a follow-up
+neither writes to it nor depends on it. Call `crew_task_prepare(stage="implement", task_dir=TASK_DIR,
+fixes=[{"id": "F1", "text": "<fix>"}, ...])`, one entry per approved row in table order. Each text
+carries:
 
 - the row's fingerprint, file and line;
 - the approved fix (an Adapt row: the drafted fix);
@@ -34,19 +38,17 @@ id that `tasks=` may not match. Each line carries:
   its paraphrases; fix each", with the file and the old limit filled in
   ([capability sweep](capability-sweep.md)).
 
-Then proceed immediately to `crew implement` with `tasks=<the new ids, space-separated>`. Its Step 6
-returns here, to SKILL.md Step 4b, instead of ending on its trailer.
+Dispatch the one prompt it returns. The builder's reply returns here, to SKILL.md Step 4b, not to
+`crew implement`.
 
 ## Step 4b: log each row
 
-Read the ticks straight from SPEC.md, not from the report check, which refuses after a failed build:
-`crew_task_context(root, task_dir=TASK_DIR, artifacts="ticked")` returns the task ids SPEC.md ticks.
-For each approved row, make the Step 3b call:
+Read the builder's reply, run the narrowest check that covers the changed files (their tests, lint
+and format) in the main session, and make the Step 3b call for each approved row:
 
-- its `T<n>` is ticked: `outcome="fixed"`;
-- otherwise: `outcome="skipped"`, a reason starting `edit-failed:` that names the task and the
+- its id is in the reply's `completed` and the check passed: `outcome="fixed"`;
+- otherwise: `outcome="skipped"`, a reason starting `edit-failed:` that names the id and the
   builder's error summary.
 
-When the read itself fails, log every row not yet logged `skipped`, with an `edit-failed:` reason
-naming that error. Each row is logged from its own task, so one failed fix never changes another
-row's outcome. Then continue to the Summary.
+Call no `complete`, no `verified`, and tick nothing. A failed fix never changes another row's
+outcome. Then continue to the Summary.

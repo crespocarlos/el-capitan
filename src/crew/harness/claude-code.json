@@ -9,12 +9,10 @@
     "pre_shell": {"native": "PreToolUse", "matcher": "Bash"},
     "pre_write": {"native": "PreToolUse", "matcher": "Write|Edit|MultiEdit"},
     "pre_read": {"native": "PreToolUse", "matcher": "Read|Grep|Glob"},
-    "pre_agent_message": {"native": "PreToolUse", "matcher": "SendMessage"},
     "post_tool": {"native": ["PostToolUse", "PostToolUseFailure"], "matcher": "Bash|Write|Edit"},
     "post_shell": {"native": "PostToolUse", "matcher": "Bash"},
     "subagent_stop": {"native": "SubagentStop"},
-    "stop": {"native": "Stop"},
-    "idle": {"native": "Notification", "matcher": "idle_prompt"}
+    "stop": {"native": "Stop"}
   },
   "deny": {
     "modes": {"*": true},
@@ -79,8 +77,6 @@
       "Bash(realpath *)",
       "mcp__crew",
       "mcp__crew-ops__crew_task_transition",
-      "mcp__crew-ops__crew_task_lock",
-      "mcp__crew-ops__crew_task_verify",
       "mcp__crew-ops__crew_task_report",
       "mcp__crew-ops__crew_mem_journal",
       "mcp__crew-ops__crew_mem_inbox",

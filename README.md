@@ -83,7 +83,7 @@ it, and the one extra step Codex needs.
 | Respond | `crew resolve PR #456` | Proposes a verdict, edit and reply per review thread; after your approval, reviews the edits (unless you answer `--no-review`), then pushes and replies |
 
 Each stage ends by naming the next command, chosen from the task's recorded state rather than the
-agent's memory. Shipping runs no tests: verification ran during implement, and the PR's CI runs
+agent's memory. Shipping runs no tests: the spec's unit tests ran once in the main session before the build's criteria were ticked, and the PR's CI runs
 after.
 [Architecture](docs/architecture.md) has the state machine and the full diagram.
 

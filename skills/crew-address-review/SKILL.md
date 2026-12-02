@@ -15,7 +15,7 @@ description: "Only when the message starts with 'crew review address' or 'crew r
 **Two modes; Step 1 selects one for the whole run:**
 
 - **Code mode** (self-review, changes review, PR review): silent file-check → verdict table → apply
-  edits, or spec tasks `crew implement` applies (task route). 3 turns plus that run.
+  edits, or fixes a builder applies (task route). 3 turns plus that run.
 - **Idea mode** (`## Review: Idea` or `## Review: Spec` in context): the artifact is a plan, not code.
   Findings are conceptual: evaluate inline → present acceptance table → synthesize the revision if
   approved (the spec file when the artifact is one, else emitted text). 3 turns.
@@ -109,7 +109,7 @@ Summary counts: N apply / N adapt / N reject / N defer / N already addressed. Th
 > **"Which fixes should I apply? (`all` = all Apply/Adapt rows; `none` = skip all; numbers =
 > cherry-pick, including to override a Reject)"**
 
-When Step 2 chose the task route, it adds: the approved rows become spec tasks that `crew implement` applies.
+When Step 2 chose the task route, it adds: a builder applies the approved rows, with no spec edit.
 
 Idea mode table:
 
@@ -137,7 +137,8 @@ Only after the user responds.
 **Code mode, task route** (Step 2 chose it): follow [task route](references/task-route.md).
 
 **Code mode, otherwise:** apply each approved edit, reading the file first unless already loaded; a
-fix that adds or changes tests follows the `crew-testing` skill. After each edit lands, log it with the
+fix that adds or changes tests follows the `crew-testing` skill. Run the narrowest check that covers
+the edit (the tests of the changed files, lint and format on them), never the full suite. After each edit lands, log it with the
 Step 3b call and `outcome="fixed"`; a failed edit is logged `skipped` with a reason starting
 `edit-failed:`, so failures are distinguishable from user decisions.
 An edit that widens or narrows a capability gets a [capability sweep](references/capability-sweep.md).
@@ -153,7 +154,7 @@ sibling check, decisions section, and self-review.
 
 ### Step 4b: Log the builder's rows (task route)
 
-When `crew implement` returns: [task route](references/task-route.md), "Step 4b".
+When the builder returns: [task route](references/task-route.md), "Step 4b".
 
 ### Summary
 

@@ -16,9 +16,10 @@ Make these calls together: `git diff --staged --stat` (size and file list),
 `crew_task_context(root, artifacts="spec,review", max_chars=4000)`, whose `task_dir` is `TASK_DIR` (empty
 outside a task).
 
-If nothing staged, run `git status --short` and show the user what's unstaged. Ask which files to
-stage — never `git add -A` without explicit approval (it can pick up .env files, debug logs, scratch
-files).
+If nothing is staged, stage the task's own changed files by path (`git add -- <paths>`): `git diff
+--name-only <base>` (the PR base) plus the untracked files the builder's report lists under Files
+Changed. Show every other changed file and ask whether to stage it; never `git add -A` (it can pick up .env
+files, debug logs, scratch files). With no task, show what's unstaged and ask which files to stage.
 
 ### Step 2: Read the diff (fast path first)
 
@@ -92,15 +93,6 @@ With a task:
 Surface all warnings before proposing the commit message. The user decides whether to proceed,
 remove the files from staging, or update the spec.
 
-### Step 2c: Gates
-
-Run the repository's gates as its CI does: `crew_task_verify(repo=<the checkout's root>,
-task_dir=TASK_DIR)` (a pass on an unchanged tree is reused; no task: omit `task_dir`). It reads the
-commands from the base branch, never the PR head, and returns a `verdict` with the `<name> exit=<N>`
-lines: `pass` commits; `failed` blocks (show the lines, do not commit, ask); `not_verified` is
-neither (show its first line and ask once); `running` waits; `error` means verify itself failed (show
-it, do not commit, ask).
-
 ### Step 3: Commit
 
 Generate the message. Then:
@@ -111,7 +103,6 @@ invocation pauses). If all of the following are true, commit immediately:
 - Message is ≤72 characters
 - No out-of-scope warnings from Step 2b
 - Type and scope were unambiguously derivable from the diff/SPEC/REVIEW
-- verify's verdict was `pass` (Step 2c)
 
 ```bash
 git commit -m "<the message>"
@@ -124,7 +115,6 @@ Show the committed message after: `Committed: <hash> — <message>`
 - Out-of-scope files detected (Step 2b warnings)
 - Message would exceed 72 characters
 - The diff touches an unusual combination of areas with no clear single scope
-- verify's verdict was not `pass` (Step 2c): act on it as that step says before any commit
 
 In pause mode, show the proposed message and ask: "Look good?" before committing.
 

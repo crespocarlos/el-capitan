@@ -74,7 +74,8 @@ def cursor_session_usage(entries: list[Entry], start: datetime | None = None) ->
     conversation's stops are all on one task (`task_usage.record_stop`), so summing tasks counts none twice."""
     seen: set[str] = set()
     last: dict[str, dict[str, int]] = {}
-    totals, stops = dict.fromkeys(STOP_COUNTS, 0), 0
+    totals: dict[str, int] = dict.fromkeys(STOP_COUNTS, 0)
+    stops = 0
     for entry in entries:
         event, given = metric(entry)
         if event != CURSOR_STOP:

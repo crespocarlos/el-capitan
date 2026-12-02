@@ -317,7 +317,7 @@ def mend_refused(found: list[dict], hunks: list[dict] | None, files: list[str], 
             continue
         if not (after := refusal(finding, index)):
             finding["reason"] = f"refused: {error}"
-        elif not refusal({**finding, "label": Label.NEEDS_MORE_INFO}, index):  # the evidence or excerpt rule
+        elif not refusal({**finding, "label": Label.NEEDS_MORE_INFO}, index):  # the evidence rule
             kept = DISPOSITION[Label.NEEDS_MORE_INFO] if finding["disposition"] in EMITTED else finding["disposition"]  # a deferral stays
             finding.update(label=Label.NEEDS_MORE_INFO, disposition=kept, reason=f"refused: {after}")
         else:

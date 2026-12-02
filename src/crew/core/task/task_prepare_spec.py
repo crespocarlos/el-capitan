@@ -8,7 +8,6 @@ call carries (refused outside 3 to 6 questions, before any task is made), guidan
 
 from __future__ import annotations
 
-import json
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +17,7 @@ from crew.core.replies import write_expect
 from crew.core.task.api import Prepared
 from crew.core.task.task_guidance import collect, memory_context, render
 from crew.core.task.task_next import SPEC_DRAFTED, Facts, answer
+from crew.core.task.workflow_state import new_record, update
 from crew.harness.mcp_roles import SERVERS_HEADING, servers_section
 from crew.lib.cli import StepFailed, ToolError
 from crew.lib.files import utc_now, utc_stamp
@@ -106,8 +106,8 @@ def new_task(tasks_dir: Path, root: Path, slug: str) -> Path:
     identity = str(uuid.uuid4()).upper()
     task_dir = tasks_dir / identity
     task_dir.mkdir(parents=True)
-    record = {"uuid": identity, "repo_remote_url": url, "branch": branch, "slug": slug, "created_at": utc_stamp()}
-    (task_dir / ".task-id").write_text(json.dumps(record) + "\n", encoding="utf-8")
+    record = new_record(uuid=identity, repo_remote_url=url, branch=branch, slug=slug, created_at=utc_stamp())
+    update(task_dir, lambda current: current.update(record))
     return task_dir
 
 
