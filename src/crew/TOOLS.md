@@ -32,7 +32,7 @@ package edges, the agent envelope, the record formats, and the gates and cost. E
 | `json_smoke` | an invocation that must print valid JSON and nothing else (`@tmpdir` is a scratch directory) | `test_command_names.py` |
 | `flag_help` | subcommand `--help` invocations whose text, not the command's own, must name the `help_flags` | `test_command_names.py` |
 | `help_flags` | flags that text must name: the bounds (`--limit`, `--max-chars`), or `--json` | `test_command_names.py` |
-| `routes` | each `crew` verb the command answers, with the one-line summary of `crew help` and the README table | `lint_docs.py` |
+| `routes` | each `crew` verb the command answers, with the one-line summary of `crew help` | `lint_capabilities.py` |
 
 `mcp_servers` maps an MCP server to the tool names prompts use on it, and `native_tools` lists the harness tool ids
 an agent's `tools:` line may name: crew-lint reports `mcp-tool-unknown` and `tool-id-unknown` against them, so a

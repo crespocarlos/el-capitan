@@ -32,9 +32,8 @@ uvx zizmor==1.33.1 --offline .github/workflows               # workflow security
 uvx --from actionlint-py==1.7.12.25 actionlint               # workflow syntax
 ```
 
-`crew-lint.py --list-rules` prints every repository rule. Two of them keep the README honest: the
-command tables and the counts are generated, so after changing a routing row, a skill, an agent or
-the catalog run `uv run crew-lint.py --write-readme` and commit the result.
+`crew-lint.py --list-rules` prints every repository rule, and `release-files` checks the release
+files.
 
 ## Tests
 

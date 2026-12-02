@@ -472,9 +472,8 @@ def command_entry(name: str, **extra: object) -> dict:
 
 DOCS_ROUTER = ("# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew commit` | crew-commit |\n| `crew doctor` | `crew-doctor`, the owner's terminal command |\n"
                "| `crew idp` | crew-idp skill (quarterly, not a stage) |\n")
-DOCS_README = "".join(f"<!-- generated:{name} (crew-lint.py --write-readme) -->\n<!-- /generated:{name} -->\n" for name in ("commands", "standalone", "counts"))
 DOCS_ROOT = {
-    SKILL.format("crew"): DOCS_ROUTER, "README.md": DOCS_README, "VERSION": "0.1.0\n", ".release-please-manifest.json": '{".": "0.1.0"}\n',
+    SKILL.format("crew"): DOCS_ROUTER, "VERSION": "0.1.0\n", ".release-please-manifest.json": '{".": "0.1.0"}\n',
     "src/crew/tools.json": json.dumps({**CATALOG, "tools": [command_entry("crew-doctor.py", routes={"crew doctor": "Install health."})]}),
     SKILL.format("crew-commit"): "---\nname: crew-commit\ndescription: \"Commit the staged work. Trigger: 'crew commit'.\"\n---\n",
     SKILL.format("crew-idp"): "---\nname: crew-idp\ndescription: \"Use when review season comes round: draft the review answers. Trigger: 'crew idp'.\"\n---\n",
@@ -482,17 +481,8 @@ DOCS_ROOT = {
     **{name: "x\n" for name in ("CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md", ".github/workflows/release-please.yml",
                                 ".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/bug_report.md")},
 }
-DOCS_RULES = ("readme-commands-current", "readme-counts-current", "release-files")
-# (case, files changed after --write-readme (None deletes), {rule: findings expected})
+# (case, files changed (None deletes), {rule: findings expected})
 DOCS = (
-    ("fresh blocks and every release file", {}, {}),
-    ("a routed row added after the table was written",
-     {SKILL.format("crew"): DOCS_ROUTER + "| `crew log` | crew-log |\n", SKILL.format("crew-log"): "---\nname: crew-log\ndescription: \"Log it.\"\n---\n"},
-     {"readme-commands-current": 1, "readme-counts-current": 1}),
-    ("an unrouted skill changes only the counts", {SKILL.format("extra"): "---\nname: extra\ndescription: \"x\"\n---\n"}, {"readme-counts-current": 1}),
-    ("a tool row with no routes summary", {"src/crew/tools.json": json.dumps({**CATALOG, "tools": [command_entry("crew-doctor.py")]})},
-     {"readme-commands-current": 2}),
-    ("no generated markers", {"README.md": "# Readme\n"}, {"readme-commands-current": 2, "readme-counts-current": 1}),
     ("VERSION differs from the release-please manifest, and a release file is missing", {"VERSION": "0.2.0\n", "SECURITY.md": None}, {"release-files": 2}),
     ("a release-please config with no bootstrap-sha would release the whole history", {"release-please-config.json": '{"packages": {}}\n'},
      {"release-files": 1}),
@@ -500,26 +490,24 @@ DOCS = (
 
 
 @pytest.mark.parametrize("case,changes,expected", DOCS, ids=[case for case, _, _ in DOCS])
-def test_readme_blocks_and_release_files(case: str, changes: dict[str, str | None], expected: dict[str, int], tmp: Path) -> None:
+def test_release_files(case: str, changes: dict[str, str | None], expected: dict[str, int], tmp: Path) -> None:
     root = write(tmp, DOCS_ROOT)
-    written = cli(LINT_PATH, "--root", str(root), "--write-readme")
-    printed = cli(LINT_PATH, "--root", str(root), "--commands").stdout
-    readme = (root / "README.md").read_text()
-    everyday, standalone = readme.split("generated:standalone", 1)
-    check("--write-readme fills the tables `--commands` prints (`crew help`), each row described; a row the router marks "
-          "not a stage goes to the standalone block with its qualifier, and a leading `Use when` clause is dropped",
-          written.returncode == 0 and "| `crew doctor` | Install health. |" in everyday and "| `crew commit` | Commit the staged work. |" in everyday
-          and "crew idp" not in everyday and "| `crew idp` | Quarterly: draft the review answers. |" in standalone
-          and "| `crew idp` | Quarterly" in printed and all(line in readme for line in printed.splitlines() if line.startswith("|")),
-          (written.stderr, readme, printed))
-    stamp = (root / "README.md").stat()
-    cli(LINT_PATH, "--root", str(root), "--write-readme")
-    check("an unchanged README is not rewritten", (root / "README.md").stat().st_mtime_ns == stamp.st_mtime_ns
-          and (root / "README.md").stat().st_ino == stamp.st_ino)
     for name, text in changes.items():
         (root / name).unlink() if text is None else write(root, {name: text})
     counts = collections.Counter(rule for _, _, rule, _ in LINT.lint(root, False))
-    assert {rule: counts[rule] for rule in DOCS_RULES} == {rule: expected.get(rule, 0) for rule in DOCS_RULES}, dict(counts)
+    assert counts["release-files"] == expected.get("release-files", 0), dict(counts)
+
+
+def test_commands_output_has_every_router_row_and_separates_standalone(tmp: Path) -> None:
+    root = write(tmp, DOCS_ROOT)
+    printed = cli(LINT_PATH, "--root", str(root), "--commands")
+    everyday, standalone = printed.stdout.split("Standalone, not a pipeline stage:\n\n", 1)
+    check("the command tables print every router row, qualify standalone rows, and trim leading Use when",
+          printed.returncode == 0 and "| `crew doctor` | Install health. |" in everyday
+          and "| `crew commit` | Commit the staged work. |" in everyday
+          and "crew idp" not in everyday and "| `crew idp` | Quarterly: draft the review answers. |" in standalone
+          and "Use when" not in everyday and "Use when" not in standalone,
+          printed.stdout)
 
 
 PRUNE_CATALOG = {**CATALOG, "tools": [command_entry(name) for name in ("crew-called.py", "crew-tested.py", "crew-orphan.py")]}

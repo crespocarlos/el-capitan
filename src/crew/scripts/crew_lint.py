@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate cross-file el-capitan conventions.
 
-Usage: crew-lint.py [--root DIR] [--budget] [--json] [--list-rules | --commands | --write-readme | --write-capabilities | --dead-code]
+Usage: crew-lint.py [--root DIR] [--budget] [--json] [--list-rules | --commands | --write-capabilities | --dead-code]
 
 Each family lives in its own `lint_*` module and every rule is registered in `lint_files.RULES`
 (`--list-rules` prints it). This file only parses arguments and maps findings to an exit code.
@@ -16,10 +16,9 @@ from pathlib import Path
 
 from crew.lib.files import checkout
 from crew.lib.git import GitError, merge_base, tree_sizes
-from crew.scripts.maintenance.lint_capabilities import lint_capabilities, write_capabilities
-from crew.scripts.maintenance.lint_catalog import installed_tool_names, lint_tool_catalog
+from crew.scripts.maintenance.lint_capabilities import help_text, lint_capabilities, write_capabilities
+from crew.scripts.maintenance.lint_catalog import installed_tool_names, lint_release_files, lint_tool_catalog
 from crew.scripts.maintenance.lint_dead_code import dead_code_rows, dead_code_table
-from crew.scripts.maintenance.lint_docs import help_text, lint_readme, lint_release_files, write_readme
 from crew.scripts.maintenance.lint_files import ROUTER, files, rule_table, sources, tracked_addons
 from crew.scripts.maintenance.lint_prompts import (
     DELTA_BASE,
@@ -113,7 +112,6 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_tools_not_scripts(root))
     findings.extend(lint_tool_prose(root))
     findings.extend(lint_style(root))
-    findings.extend(lint_readme(root))
     findings.extend(lint_capabilities(root))
     findings.extend(lint_release_files(root))
     if budget:
@@ -143,7 +141,6 @@ def make_parser() -> argparse.ArgumentParser:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list-rules", action="store_true", help="print every registered rule and exit")
     mode.add_argument("--commands", action="store_true", help="print the crew command table (`crew help`), generated from the router and tools.json")
-    mode.add_argument("--write-readme", action="store_true", help="rewrite the README's generated blocks: the command table and the counts")
     mode.add_argument("--write-capabilities", action="store_true", help="rewrite docs/capabilities.md: what each agent and skill can reach")
     mode.add_argument("--dead-code", action="store_true", help="report catalog commands no prompt, hook, installer or tool calls; exit 1 on one uncalled")
     return parser
@@ -161,11 +158,6 @@ def main() -> int:
     if args.commands:
         print(help_text(root))
         return 0
-    if args.write_readme:
-        missing = write_readme(root)
-        for name in missing:
-            print(f"error: README.md has no generated:{name} block", file=sys.stderr)
-        return 1 if missing else 0
     if args.write_capabilities:
         write_capabilities(root)
         return 0

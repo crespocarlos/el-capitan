@@ -71,7 +71,6 @@ split-on-trailing-comma = false
 "src/crew/scripts/maintenance/doctor_mcp.py" = ["PTH111"]
 "src/crew/scripts/maintenance/lint_catalog.py" = ["E501"]
 "src/crew/scripts/maintenance/lint_dead_code.py" = ["PERF401"]
-"src/crew/scripts/maintenance/lint_docs.py" = ["E501"]
 "src/crew/scripts/maintenance/lint_prompts.py" = ["E501"]
 "src/crew/scripts/maintenance/lint_imports.py" = ["PERF401"]
 "src/crew/scripts/maintenance/lint_references.py" = ["C901"]

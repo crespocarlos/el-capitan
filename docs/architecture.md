@@ -53,7 +53,7 @@ tool.
 | Layer | File | Job |
 |---|---|---|
 | Trigger | `rules/crew-router.mdc` | Always on: a `crew` message loads the `crew` skill |
-| Router and state machine | `skills/crew/SKILL.md` | Maps `crew <command>` to its handler; the README command table is generated from it |
+| Router and state machine | `skills/crew/SKILL.md` | Maps `crew <command>` to its handler; `crew help` renders the routing table |
 | Session start | `spec-status-reconcile.sh` (`session_start` hook) | Names the active task, its state and its next command |
 | Workers and personas | `agents/*.md` | The builder, the PR resolver, the reviewer and spec personas |
 | Runtime | `hooks/`, `src/crew/` | Guards, telemetry, and the tools the prompts call |
@@ -210,5 +210,3 @@ explorers use file reads and grep, and say so in their report.
   trigger, then add a routing row.
 
 Regular files (not links) under `~/.cursor/` are your add-ons: `install.sh` never overwrites them.
-After changing a routing row, run `uv run crew-lint.py --write-readme` so the README command table
-follows; `crew-lint` fails while it is stale.

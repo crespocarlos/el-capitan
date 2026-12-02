@@ -558,8 +558,29 @@ def test_crew_ls_report(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
           written.returncode == 0 and "old" not in block and block.strip() in text.stdout and "wrote review-numbers in" in written.stderr
           and "| acme/gadgets | rejected with a reason | — | share of decided review findings rejected with a recorded reason | 1 |" in block,
           (written, block))
+    current_mtime = (tmp / "README.md").stat().st_mtime_ns
+    current = report("--write-readme", str(tmp))
+    check("an already-current review-numbers block is not rewritten",
+          current.returncode == 0 and (tmp / "README.md").stat().st_mtime_ns == current_mtime, current)
     (tmp / "README.md").write_text("# x\n", encoding="utf-8")
-    check("a README with no review-numbers block exits 1", report("--write-readme", str(tmp)).returncode == 1)
+    missing = report("--write-readme", str(tmp))
+    check("a README with no review-numbers block exits 1 and names the block",
+          missing.returncode == 1 and "generated:review-numbers" in missing.stderr, missing)
+    (tmp / "README.md").write_text(f"# x\n\n{marker}\n", encoding="utf-8")
+    opening = report("--write-readme", str(tmp))
+    check("an opening marker without a closing marker exits 1 and names the block",
+          opening.returncode == 1 and "generated:review-numbers" in opening.stderr, opening)
+    (tmp / "README.md").write_text(
+        f"# x\n\n{marker}\nold\n<!-- /generated:review-numbers -->\n\n{marker}\nold\n<!-- /generated:review-numbers -->\n",
+        encoding="utf-8",
+    )
+    duplicate = report("--write-readme", str(tmp))
+    check("duplicate review-numbers markers exit 1 and name the block",
+          duplicate.returncode == 1 and "generated:review-numbers" in duplicate.stderr, duplicate)
+    (tmp / "README.md").unlink()
+    absent = report("--write-readme", str(tmp))
+    check("a directory without README.md exits 1 and names the block",
+          absent.returncode == 1 and "generated:review-numbers" in absent.stderr, absent)
     alone = cli(TASK_TOOLS / "crew_ls.py", "--tasks-dir", str(tasks), "--write-readme", str(tmp), env={"HOME": str(tmp)}, cwd=tmp)
     check("--write-readme without --report exits 2", alone.returncode == 2, alone)
     # A DONE task with a PR and no review run METRIC line is outside the instrumented window: it adds no PR.
