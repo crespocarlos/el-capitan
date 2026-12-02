@@ -24,8 +24,9 @@ secrets, or third-party instructions.
 
 ## Drafting
 
-- A draft names its type (`feedback`, `failure-shield`, `procedure`, `project`, or `user`), states
-  the reusable lesson, and cites evidence from the session or an observation ID. At most three.
+- A draft names its type (`feedback`, `procedure`, `project`, or `user`), states the reusable
+  lesson, and cites evidence from the session or an observation ID. At most three. Never draft a
+  `failure-shield`, and never one for a sandbox, shell or CLI quirk: those are fixed in the tool.
 - Drafts are not durable: write each with `crew_mem_write(draft=true)` without asking. This is all
   the `stop` hook's review asks for; reply `nothing to persist` when nothing qualifies.
 - Durable memory needs the user's approval, asked only at `crew open pr`'s closing confirmation and
