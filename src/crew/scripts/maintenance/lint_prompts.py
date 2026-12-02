@@ -298,6 +298,55 @@ def lint_agent_readonly(root: Path) -> Findings:
     return findings
 
 
+def lint_readonly_agent_crew_tools(root: Path) -> Findings:
+    """Read-only agents cannot name a catalogued crew tool, including through their references or preloaded skills."""
+    verb_file = root / "src/crew/tools/crew_tool.py"
+    if not verb_file.is_file():
+        return []
+    verbs = {f"crew_{name.replace('-', '_')}" for name in VERB_ENTRY.findall(verb_file.read_text(encoding="utf-8"))}
+    found: dict[tuple[str, int, str], list[str]] = {}
+    for path in sources(root, f"{AGENTS}/*.md"):
+        readonly, _tools = AGENT_CLASSES.get(path.stem, (True, READONLY_AGENT_TOOLS))
+        if not readonly:
+            continue
+        text = path.read_text(errors="replace")
+        fields, _error = frontmatter(text)
+        related = [path, *preloaded_skills(root, fields)]
+        related = linked_references(root, related)
+        for candidate in related:
+            content = candidate.read_text(errors="replace")
+            for match in re.finditer(r"\bcrew_[a-z_]+\b", content):
+                if match.group() in verbs:
+                    key = (rel(root, candidate), line_no(content, match.start()), match.group())
+                    found.setdefault(key, []).append(path.stem)
+    return [
+        (file, line, "readonly-agent-crew-tool", f"read-only agent{'s' if len(set(agents)) > 1 else ''} {', '.join(sorted(set(agents)))} cannot call {tool}")
+        for (file, line, tool), agents in found.items()
+    ]
+
+
+def preloaded_skills(root: Path, fields: dict | None) -> list[Path]:
+    """The skill files an agent preloads through its frontmatter."""
+    return [skill for name in (fields or {}).get("skills") or [] if (skill := root / SKILLS / str(name) / "SKILL.md").is_file()]
+
+
+def linked_references(root: Path, paths: list[Path]) -> list[Path]:
+    """Each initial prompt file and its recursively linked in-repository references, once."""
+    pending, found = list(paths), []
+    while pending:
+        candidate = pending.pop()
+        resolved = candidate.resolve()
+        if resolved in found:
+            continue
+        found.append(resolved)
+        content = resolved.read_text(errors="replace")
+        for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", content):
+            reference = (resolved.parent / target).resolve()
+            if reference.is_file() and root.resolve() in reference.parents and "references" in reference.parts:
+                pending.append(reference)
+    return found
+
+
 def lint_turn_budget(root: Path) -> Findings:
     """Each persona (`BUDGETED_PREFIXES`, less `BUDGET_EXEMPT`) declares `tool_budget: N` with `maxTurns` at least
     N + 2 and states "stop calling tools at N" once in its text; any agent that declares a budget gets both checks."""

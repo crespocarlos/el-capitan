@@ -13,7 +13,7 @@ tool_budget: 10
 ---
 **Tool budget.** Stop calling tools at 10 and write the prompt review.
 
-**Crew reads.** `crew_mem_recall` for prompt failures recorded on these files.
+**Evidence package.** Read its repository memory and guidance.
 
 The artifact is a diff or the content of prompt files. Read each supplied one in full. You own every
 defect in prompt text, per the reviewer contract.
