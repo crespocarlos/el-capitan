@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -362,21 +363,42 @@ class Locked:
     held: bool
 
 
-def task_lock(action: Literal["write", "remove"], tree: Path, task: str) -> Locked:
+def task_lock(
+    action: Literal["write", "remove"], tree: Path, task: str, task_dir: Path | None = None, harness: str = "", agent_id: str = "", session: str = ""
+) -> Locked:
     """Write or remove the worker lock on a tree; another task's live lock refuses both.
 
     Args:
         action: write (at dispatch) or remove (the builder's last step)
         tree: the worker's checkout
         task: the task the worker runs
+        task_dir: the dispatched task directory, to own its worker session record
+        harness: the harness that supplied the builder identity
+        agent_id: the dispatched builder identity
+        session: the harness session identity when it does not supply an agent id
     """
-    from crew.core.task.task_lock import LOCK_NAME, remove_lock, write_lock
+    from crew.core.task.task_lock import LOCK_NAME, remove_lock, remove_session, write_lock, write_session
 
     if not tree.is_dir():
         raise ToolError("unavailable", f"no such directory: {tree}", "lock", exit=1)
     if action == "write":
-        return Locked(str(write_lock(tree, task)), True)
+        if task_dir is not None or harness or agent_id or session:
+            if task_dir is None or not task_dir.is_dir():
+                raise ToolError("not_a_task", f"no such task directory: {task_dir}", "task_dir", exit=2)
+            if not (harness and (agent_id or session)):
+                raise ToolError("usage", "worker session needs a harness and agent_id or session", "worker-session", exit=2)
+        lock = write_lock(tree, task)
+        if task_dir is not None:
+            try:
+                write_session(task_dir, task, harness, agent_id, session)
+            except Exception:
+                with suppress(Exception):
+                    remove_lock(tree, task)
+                raise
+        return Locked(str(lock), True)
     remove_lock(tree, task)
+    if task_dir is not None:
+        remove_session(task_dir)
     return Locked(str(tree / LOCK_NAME), False)
 
 

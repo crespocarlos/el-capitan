@@ -17,6 +17,7 @@
   "rules": [
     {"name": "shell-guard", "event": "pre_shell", "run": "guard/shell.sh", "fail": "closed", "timeout": 60},
     {"name": "file-guard", "event": "pre_write", "run": "check-task-spec-owner.sh", "fail": "closed", "timeout": 10},
+    {"name": "worker-ownership", "event": "pre_write", "run": "check-worker-ownership.sh", "fail": "closed", "timeout": 10},
     {"name": "pr-review-reads", "event": "pre_read", "run": "pr-review-reads.sh", "fail": "open", "timeout": 10},
     {"name": "builder-resume", "event": "pre_agent_message", "run": "builder-resume.sh", "fail": "open", "timeout": 10,
      "why": "it saves cost and protects nothing, and a wrong deny would block the no-reply resume crew-dispatch requires"},

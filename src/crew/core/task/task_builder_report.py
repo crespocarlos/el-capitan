@@ -251,17 +251,26 @@ class ReportCheck:
 
 
 def task_report(
-    task_dir: Path, action: Literal["check", "claims", "save"], reply: str = "", task_range: str = "", final: bool = False, limit: int = 5, agent_id: str = ""
-) -> ReportCheck:
-    """A builder's report: `check` a draft or REPORT.md against `gates.fast.json` when it exists, else `gates.json`, its unverified `claims`, or `save` a reply.
+    task_dir: Path,
+    action: Literal["check", "claims", "save", "reconcile"],
+    reply: str = "",
+    task_range: str = "",
+    final: bool = False,
+    limit: int = 5,
+    agent_id: str = "",
+    repo: Path | None = None,
+) -> ReportCheck | object:
+    """A builder's report: `check` a draft or REPORT.md against `gates.fast.json` when it exists,
+    else `gates.json`, its claims, `save` a reply, or reconcile evidence.
 
     Args:
-        action: check (a `mismatch` error names each difference), claims (at most `limit`), or save (as the hook saves it)
+        action: check (a `mismatch` error names each difference), claims (at most `limit`), save (as the hook saves it), or reconcile
         reply: check: the draft (default REPORT.md); save: the builder's final reply
         task_range: save: the batch's TASK_RANGE, FIRST-LAST
         final: save with task_range: the final batch, saved as REPORT.md too
         limit: claims: how many to list
         agent_id: save: the builder's agent id, recorded in its `builder_report` METRIC as the hook records it
+        repo: reconcile: the implementation checkout bound by the saved evidence
     """
     if not is_task(task_dir):
         raise ToolError("not_a_task", f"{task_dir} is not a task directory", "task_dir", "pass the TASK_DIR from task-context", 2)
@@ -274,6 +283,12 @@ def task_report(
         if not line.startswith("saved "):
             raise ToolError("refused", line, "save")
         return ReportCheck(line, [], "report-check ok" in line)
+    if action == "reconcile":
+        if repo is None:
+            raise ToolError("usage", "reconcile needs the implementation checkout", "repo", "pass WORK_DIR", 2)
+        from crew.core.task.task_reconcile import reconcile
+
+        return reconcile(task_dir, repo)
     text = reply or ((task_dir / "REPORT.md").read_text(encoding="utf-8") if (task_dir / "REPORT.md").is_file() else "")
     if not text:
         raise ToolError("unavailable", f"no REPORT.md in {task_dir}", "report")
