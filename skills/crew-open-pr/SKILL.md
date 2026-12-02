@@ -73,15 +73,18 @@ Show the title, description, `BASE`, and `TARGET_REPO`, and wait for approval (G
 committed or pushed before it. A `BASE` that is neither the default branch nor a landing base passes
 the Step 1 stack gate first. With a task that has a report, show the builder's unverified claims in
 the confirmation: `crew_task_report(task_dir=TASK_DIR, action="claims", limit=5)` (the full list stays
-in REPORT.md). The unchecked criteria that cite no open task id are yours (a scoped builder walks
-those citing its tasks), never another phase's: read them with `crew_task_context(root, task_dir=TASK_DIR,
-artifacts="criteria")`, which returns this branch's `### Phase` criteria, or, with no phase heading naming
-the branch, those under none and a first line saying so. On such an unnamed branch the confirmation
-repeats that line, says the phases' open criteria still block the done move, and asks whether to ship
-with `phase=true`, which records the PR and keeps the task `IMPLEMENTING`. Check each against the evidence it states (its command, `rg`/`pytest` line
-or file inspection), and mark `[x]` only those the evidence satisfies. The confirmation lists each
-criterion you marked, with the evidence that satisfied it, beside the ones left open, since the done
-move refuses while any stays unchecked.
+in REPORT.md). Read the `post_pr` labels from the SPEC.md frontmatter returned by
+`crew_task_context(root, task_dir=TASK_DIR, artifacts="criteria,spec")`. List them under
+**Informational post-PR verification**. They do not block `DONE`. Do not suggest `phase=true` when
+`post_pr` is a one-PR task's only remaining proof. The unchecked criteria that cite no open task id are yours (a scoped builder walks those
+citing its tasks), never another phase's. For an unnamed branch, say its
+phase criteria block done and ask whether to ship with `phase=true`, which records the PR and keeps
+the task `IMPLEMENTING`. Mark criteria only when their named command, `rg`/`pytest` line, or file
+inspection satisfies them; list that evidence beside open criteria.
+
+For an already-`IMPLEMENTING` one-PR task blocked only by a CI-only checkbox, replace it with
+equivalent `post_pr` labels, keep tests and review evidence, then ship normally. Do not use
+`phase=true` for this conversion.
 
 Title format: a conventional commit line (`type(scope): description`, 72 characters at most); it is
 both the commit message and the PR title. If the repo uses a PR template, fill in its sections
