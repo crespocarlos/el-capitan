@@ -29,11 +29,14 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 
 MOVES = "crew-tool.py task-transition --move approve | implement | done"
 EVIDENCE = (".expect", ".provenance.json", ".out.md", ".prev.md", ".unanswered")
+WORKER_SESSION = "worker-session.json"
+WORKER_STALE_SECONDS = 21600
 # The fields each tool reads; another tool's fields are refused.
 OWN = {"Write": {"content"}, "Edit": {"old_string", "new_string", "replace_all"}, "MultiEdit": {"edits"}}
 FIELDS = set().union(*OWN.values())
@@ -162,6 +165,34 @@ def tests_block(text: str, status: ModuleType) -> list[str]:
     return front[start:end]
 
 
+def worker_verdict(payload: dict, tasks_root: str) -> str:
+    """Deny a builder's direct task-SPEC write, validating its session record before reporting ownership."""
+    fields = fields_of(payload)
+    path = target(fields, payload)
+    root = os.path.realpath(tasks_root)
+    if not path or not path.startswith(root + os.sep) or Path(path).name.lower() != "spec.md":
+        return "skip"
+    task_dir = Path(path).parent
+    if task_dir.parent != Path(root):
+        return "skip"
+    if payload.get("agent_type") != "crew-builder":
+        return "skip"
+    try:
+        record = json.loads((task_dir / WORKER_SESSION).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "deny worker-ownership Task worker guard: this builder has no readable worker-session record for the task SPEC.md."
+    started = record.get("started")
+    if not isinstance(started, int) or time.time() - started > WORKER_STALE_SECONDS:
+        return "deny worker-ownership Task worker guard: the task worker-session record is stale."
+    if record.get("task") != task_dir.name:
+        return "deny worker-ownership Task worker guard: the worker-session record does not own this task."
+    agent_matches = not record.get("agent_id") or record["agent_id"] == payload.get("agent_id")
+    session_matches = not record.get("session") or record["session"] == payload.get("session")
+    if not (agent_matches and session_matches):
+        return "deny worker-ownership Task worker guard: the harness identity does not match the task worker-session record."
+    return "deny worker-ownership Task worker guard: builders cannot edit task SPEC.md directly; task-report reconciliation owns checkbox updates."
+
+
 def verdict(payload: dict, tasks_root: str) -> str:
     """Decide on the path first; only a task SPEC.md loads the Status reader."""
     fields = fields_of(payload)
@@ -215,7 +246,9 @@ def main() -> int:
             print(found)
         return 0
     payload = json.loads(sys.stdin.read() or "{}")
-    print(verdict(payload if isinstance(payload, dict) else {}, sys.argv[1]))
+    chosen = payload if isinstance(payload, dict) else {}
+    answer = worker_verdict(chosen, sys.argv[2]) if sys.argv[1:2] == ["--worker"] else verdict(chosen, sys.argv[1])
+    print(answer)
     return 0
 
 

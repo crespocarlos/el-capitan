@@ -51,8 +51,16 @@ def test_each_kind_keeps_its_must_hold_rules_here_and_stays_under_its_cap() -> N
 
 
 def test_this_repository_guide_fits_the_builder_cap() -> None:
-    files = collect(ROOT, [ROOT / "src/crew/core/task/task_prepare.py"])["files"]
-    assert "Dropped" not in narrow("builder", files)[1], "the builder gets every section uncut"
+    paths = [
+        "agents/crew-builder.md",
+        "skills/crew-implement/SKILL.md",
+        "src/crew/core/task/task_prepare.py",
+        "evals/tools/test_builder_report.py",
+    ]
+    files = collect(ROOT, [ROOT / path for path in paths])["files"]
+    kept, note = narrow("builder", files, paths)
+    assert "Dropped" not in note, "the builder package gets every guidance section uncut"
+    assert sum(len(text.encode()) for text in kept.values()) <= KINDS["builder"][1]
 
 
 def test_the_authoring_rules_keep_headroom_for_prompt_quality(monkeypatch: pytest.MonkeyPatch) -> None:

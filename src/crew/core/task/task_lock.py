@@ -1,13 +1,15 @@
-"""The worker lock a live builder holds on its tree, the worker-tree rule, and the BLOCKED line.
+"""The worker lock and session record a live builder holds, the worker-tree rule, and the BLOCKED line.
 
 `<tree>/.crew-worker.lock` holds `task=<id>` and integer `started=<epoch>` (read by the bash guard
 `guard/shell.sh` worker-tree rule, stale after its `STALE_SECONDS`), excluded through `.git/info/exclude`. The orchestrator
 writes it (`crew-tool.py task-lock --action write --tree <tree> --task <id>`), the builder removes it, `read_locks` reads it for `crew ls --json`
-and the TUI; another task's live lock refuses both (`worker_tree`). `blocked` appends one BLOCKED line `crew ls` shows.
+and the TUI; another task's live lock refuses both (`worker_tree`). A task's worker-session record binds its dispatched
+builder identity to that task while the lock is held. `blocked` appends one BLOCKED line `crew ls` shows.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
@@ -21,6 +23,7 @@ from crew.lib.files import utc_stamp
 from crew.lib.git import GitError, output
 
 LOCK_NAME = ".crew-worker.lock"
+WORKER_SESSION = "worker-session.json"
 BLOCKED = "BLOCKED: "
 LOCK_STALE_SECONDS = 21600  # `STALE_SECONDS` of hooks/guard/shell.sh: an older lock does not guard
 
@@ -114,6 +117,25 @@ def write_lock(tree: Path, task: str, now: float | None = None) -> Path:
     except GitError as error:
         print(f"warning: lock not excluded from git ({error})", file=sys.stderr)
     return lock
+
+
+def write_session(task_dir: Path, task: str, harness: str, agent_id: str, session: str, now: float | None = None) -> Path:
+    """Persist the harness identity the pre-write worker ownership rule must match."""
+    if not (harness and (agent_id or session)):
+        raise ToolError("usage", "worker session needs a harness and agent_id or session", "worker-session", exit=2)
+    moment = time.time() if now is None else now
+    record = {"schema_version": 1, "task": lock_owner(task), "harness": harness, "agent_id": agent_id, "session": session, "started": int(moment)}
+    path = task_dir / WORKER_SESSION
+    path.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def remove_session(task_dir: Path) -> bool:
+    """Remove the task-owned identity record once its worker has released the lock."""
+    path = task_dir / WORKER_SESSION
+    existed = path.is_file()
+    path.unlink(missing_ok=True)
+    return existed
 
 
 def remove_lock(tree: Path, task: str = "") -> bool:

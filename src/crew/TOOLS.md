@@ -153,6 +153,23 @@ point to.
   `crew report` prints `builder resumes after a report` (every `agent_end` of an id with an earlier `builder_report`)
   and `builder-resume guard denials`, counted from `~/.agent/state/guard.log` across repos.
 
+### Builder evidence reconciliation
+
+`crew-tool.py task-report --action reconcile --task-dir TASK_DIR --repo WORK_DIR` is the task-report action that
+consumes a saved builder report after final verification. It returns `applied`, `recovered`, and one decision per
+evidence claim (`identity`, `accepted`, `reason`, and `command`). `TASK_DIR` identifies the task record and
+`WORK_DIR` is the implementation checkout whose HEAD and content tree the evidence binds.
+
+Reconciliation reads the saved report and finalized `gates.json` verification results before it accepts any claim.
+It refuses missing, stale, ambiguous, incomplete, or mismatched evidence; one rejected claim leaves every requested
+task and criterion checkbox unchanged. It runs accepted declared `verify:` commands in an isolated checkout, then
+rechecks the authoritative bindings while it owns the task-scoped reconciliation lock. A retry returns the durable
+committed decision for the same report instead of running commands or updating checkboxes again.
+
+Builders do not mutate task checkboxes. A dispatched builder's task-owned worker-session record lets the file hook
+deny a direct SPEC.md write; after the worker releases its lock, the main session invokes reconciliation to apply only
+validated decisions. These are verification results, not approval gates.
+
 ### One token measure
 
 `task_progress.task_usage_totals` is what `crew ls --cost`, `crew ls --json`, `crew report` and the TUI show: **new**

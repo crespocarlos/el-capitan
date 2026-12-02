@@ -60,7 +60,7 @@ from crew.lib.files import utc_stamp
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"
 FIXTURES = ROOT / "evals" / "fixtures" / "harness"
-FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh", HOOKS / "pr-review-reads.sh", HOOKS / "builder-resume.sh"]
+FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh", HOOKS / "check-worker-ownership.sh", HOOKS / "pr-review-reads.sh", HOOKS / "builder-resume.sh"]
 GUARDS = [HOOKS / "guard" / "shell.sh"]
 # The rules a harness with a deny capability holds with its own deny and ask rules (docs/hooks.md).
 DEMOTED = {"local-pr-ref", "pr-repo"}
@@ -193,6 +193,13 @@ def task_records(home: Path) -> None:
     (tasks / "EEE-tests").mkdir()
     (tasks / "EEE-tests" / ".task-id").write_text(json.dumps({"slug": "tests-guard"}), encoding="utf-8")
     (tasks / "EEE-tests" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
+    session = {"schema_version": 1, "task": "EEE-tests", "harness": "claude-code", "agent_id": "worker-allow", "session": "s", "started": int(time.time())}
+    (tasks / "EEE-tests" / "worker-session.json").write_text(json.dumps(session) + "\n", encoding="utf-8")
+    (tasks / "GGG-stale").mkdir()
+    (tasks / "GGG-stale" / ".task-id").write_text(json.dumps({"slug": "stale"}), encoding="utf-8")
+    (tasks / "GGG-stale" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
+    stale_session = {**session, "task": "GGG-stale", "agent_id": "stale-worker", "started": int(time.time()) - 21601}
+    (tasks / "GGG-stale" / "worker-session.json").write_text(json.dumps(stale_session) + "\n", encoding="utf-8")
     (home / "linked-task").symlink_to(tasks / "DDD-status")
     (tasks / "FFF-built").mkdir()
     for payload in BUILT_METRICS:
@@ -304,13 +311,15 @@ def file_rows(places: dict[str, Path]) -> list[dict]:
     rows = []
     for fields, tree, by in FILES:
         filled = {key: expand(value, places) if isinstance(value, str) else value for key, value in fields.items()}
+        agent_type, agent_id = filled.pop("agent_type", ""), filled.pop("agent_id", "")
         tool = filled.pop("tool_name", None) or ("MultiEdit" if "edits" in filled else "Edit" if "old_string" in filled else "Write")
         for harness in write_harnesses():
             native, payload = fixture_for(harness, "pre_write")
             if "pre_write" not in adapters.events_for(adapters.manifest(harness), native, tool):
                 continue  # the harness never sends this tool to the file guard
+            added = {"agent_type": agent_type, "agent_id": agent_id} if agent_type else {}
             rows.append({"label": f"file {fields}", "harness": harness, "native": native, "cwd": places[tree], "env": {},
-                         "payload": fill(payload, {"tool": tool, "fields": filled, "cwd": str(places[tree]), "session": "s"}),
+                         "payload": {**fill(payload, {"tool": tool, "fields": filled, "cwd": str(places[tree]), "session": "s"}), **added},
                          "by": expected(by, harness)})
     return rows
 

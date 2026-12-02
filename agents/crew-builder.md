@@ -86,39 +86,42 @@ until the next `## ` heading, limited to `TASK_RANGE` or `SCOPE` when set), in o
    `<decision> — <why> — <cost if wrong>`. Do not stop for a decision unless it is irreversible,
    affects security, has external side effects, or the spec is contradictory; then mark the task
    failed with the question.
-6. **Mark done** — check off `- [x]` in SPEC.md.
+6. **Keep evidence** — retain each passed task's declared `verify:` command and immutable item identity for
+   the completion evidence; task-report reconciliation owns checklist updates.
 
 ## Completion Protocol
 
-When every top-level `- [ ]` under `## Tasks` (or in `SCOPE`) is `- [x]`:
+When every task this run owns has passed its verify command:
 
-**Already-complete guard (check first):** If every checkbox in SPEC.md (Tasks and Acceptance
-criteria) is `[x]` and `crew_task_report(task_dir=TASK_DIR, action="check")` finds a saved report
-that matches the last verify run, stop: re-run nothing, and reply with that report's text
-(`crew_task_context(root=WORK_DIR, task_dir=TASK_DIR, artifacts="report")`). Otherwise run steps 1-4.
+1. **Request verification.** Do not report or include reconciliation evidence. Keep the worker lock
+   while the orchestrator starts final verification. Return exactly:
 
-1. **Reconcile test evidence.** Prune added tests per the testing policy, rerun the narrowest
-   verify command, and update the contract mapping for retained evidence.
-2. **Run the verification commands.** Every command in the spec's frontmatter `tests`, then the
-   lint and type-check commands from project guidance, scoped to changed files or their package when
-   the tool supports it. Fix failures caused by this change (up to 3 attempts per command). Record a
-   failure as pre-existing only when it is in a file this change does not touch; a skipped command
-   names why.
-3. Walk each `- [ ]` under **`## Acceptance criteria`**; mark `[x]` only when the retained evidence
-   (the command, `rg`/`pytest` line or file inspection it states) satisfies it. With `SCOPE`, walk
-   only the prompt's `## Acceptance criteria this run owns`; crew-open-pr's Step 3 says who walks
-   the others.
-4. Leave `status:` as `IMPLEMENTING`; who writes `DONE`: the `crew` skill's state machine.
+   ```
+   ## Verification Request
+
+   **Tasks:** <passed>/<total> passed
+   **Checkout:** <WORK_DIR>
+   **Evidence needed:** finalized gates.json digest, HEAD SHA, and content-tree digest
+   ```
+
+2. **Resume on final results.** The orchestrator supplies the `gates.json` digest, HEAD SHA,
+   content-tree digest, and gate lines. On `running`, wait; do not infer partial bindings.
+3. **Submit bound evidence.** Re-read SPEC.md. Add `task_evidence` for scoped tasks and
+   `criterion_evidence` only for owned criteria. Each record has its canonical identity, current
+   SPEC.md digest, runnable declared `verify:`, and supplied bindings. Put non-runnable evidence in
+   `unverified_claims`; do not invent a claim.
+4. **Report after evidence.** Prune added tests, update the contract mapping, and leave `status:` as
+   `IMPLEMENTING`. The task-report reconciliation action decides which evidence-backed items complete.
 
 Then return the report (below).
 
-**Exit step, every run (a batch part or a failed run too):** right before your final reply call
-`crew_task_lock(action="remove", tree=WORK_DIR, task=<CREW_WORKER_TASK's value>)`, freeing the worker
-lock dispatch wrote.
+**Before the phase-two final reply,** call
+`crew_task_lock(action="remove", tree=WORK_DIR, task=<CREW_WORKER_TASK's value>, task_dir=TASK_DIR)`,
+freeing the worker lock and session record. A verification request keeps both for the resume.
 
 ## Report
 
-**Your final reply is the report; you do not write the file:** it is saved as the task's
+**Your phase-two final reply is the report; do not write it:** it is saved as the task's
 `REPORT.md` for you. Use this shape:
 
 ```
@@ -128,60 +131,69 @@ lock dispatch wrote.
 **Harness:** <claude-code|cursor|other: the harness you ran in>
 
 ### Tasks
-- [x] Task 1 — passed
-- [x] Task 2 — passed
-- [ ] Task 3 — FAILED after 3 attempts: <error summary>
+- [x] <task> — passed
+- [ ] <task> — FAILED after 3 attempts: <error>
 
 ### Decisions
 - `<decision>` — `<why>` — `<cost if wrong>`, or `none`.
 
 ### Quality gates
-<the verify run's `<name> exit=<N>` lines, verbatim>
-- `<gate name>` — `<pass/fail/skipped>` — `<reason if failed or skipped>`.
+`<name> exit=<N>` lines, then `<gate>` — pass/fail/skipped — `<reason>`.
 
 ### Guidance applied
-- `<guidance file path>` — `<constraint honored, or "no additional guidance">`, or `none` — `<reason>`.
+- `<guidance or skill>` — `<constraint honored>` — `<reason>`, or `none`.
 
 ### Memory used
-[mem:id] values cited during implementation, or `none`.
+`[mem:id]` values, or `none`.
 
 ### Test pruning
-- Added: `<test>`, or `none` — `<reason if none>`.
-- Kept: `<test>` — contract: `<behavior or failure mode>` — catches: `<plausible bad implementation>` — uncertainty for review: `<detail>`, or `none`.
+- Added: `<test>` — `<reason>`, or `none`.
+- Kept: `<test>` — contract: `<behavior>` — catches: `<bad implementation>` — uncertainty: `<detail>`, or `none`.
 - Removed: `<test>` — `<reason>`, or `none`.
 
 ### Test contract
-- `<acceptance criterion or contract>` → `<test or existing coverage>` — protects `<behavior>` — verification: `<command>` — CI coverage: `<included|excluded|unknown>` — `<reason>`.
+- `<contract>` → `<coverage>` — protects `<behavior>` — verification: `<command>` — CI: `<included|excluded|unknown>` — `<reason>`.
 
 ### Acceptance verification
-- `<acceptance criterion>` — `<task artifact path>` — `<external Python or Playwright public-interface command>` — `<pass/fail/skipped>` — `<reason if skipped>`, or `none` — `<reason>`.
+- `<criterion>` — `<artifact>` — `<public-interface command>` — pass/fail/skipped — `<reason>`, or `none`.
 
 ### CI verification
-- `<repository command>` — `<pass/fail/skipped>` — `<reason if skipped>`, or `none`.
+- `<command>` — pass/fail/skipped — `<reason>`, or `none`.
 
 ### Files Changed
-<git diff --numstat, then one line: net: code +42, tests +18 (tests = paths under evals/)>
+`git diff --numstat`, then `net: code +N, tests +N`.
 
 ### Errors (if any)
-<details of what failed and why>
+<failure details>
 
 ### Structural observations (if any)
-<A structural fit problem a task revealed (4+ parameters, 3+ responsibilities in a file, 30+ lines added to a large function), in 1–2 sentences: flag it, do not restructure. Omit the section when there is none.>
+<1–2 sentence structural concern; omit when none.>
 ```
 
 The report closes with one `crew-reply` block, the only part a tool reads (without a valid one it
-is not saved): `{"schema_version": 1, "tasks": {"passed": N, "total": M}, "gates": [{"name": "<gate>",
-"exit": N}], "unverified_claims": [{"claim": "<unchecked>", "verify": "<command that checks it>"}]}`.
+is not saved). Include task evidence for each scoped task and criterion evidence only for criteria
+this run owns. Each record repeats the supplied final bindings and the item's declared `verify:`
+command. These representative records show the required fields:
 
-**Before replying, verify and check the report:**
+```crew-reply
+{"schema_version": 1, "tasks": {"passed": N, "total": M}, "gates": [{"name": "<gate>",
+"exit": N}], "unverified_claims": [], "task_evidence": [{"schema_version": 1, "task_id": "T4.1",
+"spec_digest": "<64-character SHA-256>", "verify": "<declared verify command>",
+"head_sha": "<40-character commit SHA>", "tree_digest": "<64-character SHA-256>",
+"gates_digest": "<64-character SHA-256>"}], "criterion_evidence": [{"schema_version": 1,
+"criterion_hash": "<64-character SHA-256>", "spec_digest": "<64-character SHA-256>",
+"verify": "<declared verify command>", "head_sha": "<40-character commit SHA>",
+"tree_digest": "<64-character SHA-256>", "gates_digest": "<64-character SHA-256>"}]}
+```
 
-1. `crew_task_verify(repo=WORK_DIR, task_dir=TASK_DIR, tier="fast")` runs the base branch's fast gates
-   and writes the task's gates file; its `lines` are what `### Quality gates` pastes. Verdicts: `pass` or
-   `fast_pass` hand off; `failed` is fixed and re-run once; `failed` again, or `not_verified`, goes in
-   `### Errors` and the task is marked failed.
-2. `crew_task_report(task_dir=TASK_DIR, action="check", reply=<your draft report>)` checks the draft's
-   block against that run. On a `mismatch` error, correct the report and check once more; a second
-   failure goes in `### Errors` and the task is marked failed.
+Use an empty `task_evidence` list when no scoped task has machine-runnable verification. Use an
+empty `criterion_evidence` list when this run owns no criterion or its verification is not
+machine-runnable; name that evidence in `unverified_claims` instead.
+
+**Before the phase-two reply:** validate that the orchestrator supplied a finalized result with its
+`gates.json` digest, HEAD SHA, content-tree digest, and gate lines. Use those bindings in the
+structured evidence and report. Do not start verification or check the report separately: the
+orchestrator persists the report and reconciles its evidence after this reply.
 
 **The reply starts with `## Implementation Report` and holds only the report.** Only the text from
 that heading on is saved, and a reply without it saves nothing, so put no preamble or summary

@@ -45,7 +45,7 @@ from crew.core.task.task_verify_scope import scope_gates
 from crew.core.task.task_verify_sources import resolve, slug, unique
 from crew.lib.cli import EXIT_INVALID, ToolError, ran
 from crew.lib.files import atomic_write, utc_iso
-from crew.lib.git import GitError, base_ref, toplevel
+from crew.lib.git import GitError, base_ref, head_sha, toplevel
 
 RUNNER_DEFAULTS = {"CI": "true", "GITHUB_ACTIONS": "true"}
 Verdict = Literal["pass", "failed", "not_verified", "running", "fast_pass", "error"]
@@ -71,22 +71,46 @@ class Verified:
     verdict: Verdict
     exit: int
     lines: list[str]
+    result_path: str = ""
 
 
-def task_verify(repo: str, task_dir: str = "", only: str = "", tier: str = "") -> Verified:
-    """Run the repository's CI as its CI runs it, writing `<task_dir>/gates.json` (`gates.fast.json` for a fast tier); a pass on an unchanged tree is reused.
+def task_verify(repo: str, task_dir: str = "", only: str = "", tier: str = "", action: Literal["start", "wait"] = "start", wait_timeout: int = 30) -> Verified:
+    """Start or boundedly poll task-owned CI, writing `gates.fast.json` for a declared fast tier.
 
     Args:
         repo: the checkout to verify
         task_dir: the task whose result file the run writes
         only: comma-separated gate names to run
-        tier: `fast` runs only the gates the base AGENTS.md declares fast; `build` or empty runs every gate
+        tier: `fast` runs only the fast gates; `build` or empty runs every gate
+        action: start a task-owned background run, or wait on its result
+        wait_timeout: positive seconds to wait for `wait` before returning `running`
     """
     if not Path(repo).is_dir():
         raise ToolError("not_a_repo", f"no checkout at {repo}", "repo", "pass the worktree's path", 2)
-    argv = ["--repo", repo, *(["--task-dir", task_dir] if task_dir else []), *(["--only", only] if only else []), *(["--tier", tier] if tier else [])]
+    if wait_timeout <= 0:
+        raise ToolError("usage", "wait_timeout must be positive", "wait_timeout", "pass a bounded number of seconds", 2)
+    out = Path(task_dir) / (FAST_FILE if tier == "fast" else RESULT_FILE) if task_dir else None
+    if action == "wait":
+        if out is None:
+            raise ToolError("usage", "wait needs a task_dir with its result file", "task_dir", exit=2)
+        argv = ["--wait", str(out), "--wait-timeout", str(wait_timeout)]
+    else:
+        argv = [
+            "--repo",
+            repo,
+            *(["--task-dir", task_dir] if task_dir else []),
+            *(["--only", only] if only else []),
+            *(["--tier", tier] if tier else []),
+            *(["--background"] if action == "start" else []),
+        ]
+        if action == "start" and out is not None:
+            current = read(out)
+            if current.get("state") in {"starting", "running"} and alive(current.get("pid")):
+                return Verified("running", EXIT_STILL_RUNNING, [f"running out={out}"], str(out))
     done = ran(lambda: main(argv), "verify", refuse=False)
-    return Verified(VERDICTS.get(done.exit, "error"), done.exit, done.lines)
+    if action == "start" and done.exit == 0:
+        return Verified("running", EXIT_STILL_RUNNING, done.lines, str(out) if out else "")
+    return Verified(VERDICTS.get(done.exit, "error"), done.exit, done.lines, str(out) if out else "")
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -194,7 +218,7 @@ def declaration(args: argparse.Namespace) -> tuple[Path, str, dict] | None:
     return root, base, declared
 
 
-def new_payload(base: str, declared: dict, node: dict, tree: str, state: str) -> dict:
+def new_payload(base: str, declared: dict, node: dict, tree: str, state: str, head: str) -> dict:
     """The result JSON before any gate ran; every key after `schema_version` is additive."""
     fast = declared["tier"] == "fast"
     payload = {
@@ -207,6 +231,8 @@ def new_payload(base: str, declared: dict, node: dict, tree: str, state: str) ->
         "skipped": declared["skipped"],
         "node": node,
         "tree": tree,
+        "head_sha": head,
+        "content_tree_digest": tree,
         "ci_unreadable": declared["ci_unreadable"],
         "prose_checks": declared["prose_checks"],
         "partial": is_partial(declared["skipped"]),
@@ -255,7 +281,7 @@ def unverified(args: argparse.Namespace, root: Path, base: str, declared: dict, 
         print(nothing_ran_line(declared))
     explained = declared["prose_checks"] or partial or declared["scoped_out"] or declared["not_run"]
     code = EXIT_INVALID if args.strict or not explained else EXIT_NOT_VERIFIED
-    payload = {**new_payload(base, declared, node, tree_key(root), "done"), "verdict_exit": code}
+    payload = {**new_payload(base, declared, node, tree_key(root), "done", head_sha(root)), "verdict_exit": code}
     write_result(out, payload)
     print_summary(payload, code)
     return code
@@ -280,7 +306,7 @@ def run_all(args: argparse.Namespace, root: Path, base: str, declared: dict, out
     node, path = node_env(declared["pin"])
     print("no Node pin found, using PATH" if node["source"] == "none" else f"node: required {node['required']} ({node['source']}), using {node['used']}")
     tree = tree_key(root)
-    payload = new_payload(base, declared, node, tree, "running")
+    payload = new_payload(base, declared, node, tree, "running", head_sha(root))
     log_dir = out.parent / "verify-logs" if out else root / ".agent" / "verify-logs"
     for gate in declared["gates"]:
         payload["gates"].append(run_gate(gate, root, tree, node, path, args, log_dir))
@@ -314,7 +340,7 @@ def main(argv: list[str]) -> int:
             print(f"verify: {error}", file=sys.stderr)
             return 2
     if args.detached:
-        sys.stdin.read()  # end of file once the parent recorded this pid, so no result of ours is overwritten by it
+        sys.stdin.buffer.read(1)  # parent signals after it durably records this pid; do not wait for pipe EOF
     try:
         return execute(args)
     except Exception as error:  # a run that dies must leave `failed`, never a file --wait would wait on
@@ -378,7 +404,7 @@ def background(argv: list[str], out: Path | None) -> int:
     starting = {"schema_version": 1, "state": "starting", "started": launched, "gates": []}
     atomic_write(out, json.dumps(starting) + "\n")
     rest = [a for a in argv if a != "--background"]
-    gate, release = os.pipe()  # the child reads `gate` to its end before it writes, so this pid write lands first
+    gate, release = os.pipe()  # the child consumes one byte after this pid write lands
     with log_of(out).open("w", encoding="utf-8") as handle:
         child = subprocess.Popen(
             [sys.executable, "-m", "crew.tools.crew_verify", *rest, "--out", str(out), "--detached"],
@@ -389,6 +415,7 @@ def background(argv: list[str], out: Path | None) -> int:
         )
     os.close(gate)
     atomic_write(out, json.dumps({**starting, "pid": child.pid}) + "\n")
+    os.write(release, b"1")
     os.close(release)
     print(f"started pid={child.pid} out={out} (wait: crew-verify.py --wait {out})")
     return 0
