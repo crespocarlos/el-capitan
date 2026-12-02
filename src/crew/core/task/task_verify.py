@@ -3,7 +3,8 @@
 The mirror runs each base-branch workflow `run:` step under the pinned Node, `CI=true` and the workflow
 env (`task_verify_sources`).
 Prints `<name> exit=<N>` lines and a JSON result (`schema_version: 1`); `--background`/`--wait <json>`
-detach. Exit codes: 0 pass, 1 failed gate, 2 or 3 NOT VERIFIED, 4 still running.
+detach. Exit codes: 0 pass, 1 failed gate, 2 or 3 NOT VERIFIED, 4 still running, 5 fast gates passed (not a full pass).
+`--tier fast` runs only the gates the base `AGENTS.md` declares `tier fast:` (`gates.fast.json`); any other run writes `gates.json`.
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ from typing import Literal
 from crew.core.task.spec_meta import lenient_meta, runnable
 from crew.core.task.task_verify_env import (
     EXIT_NOT_VERIFIED,
+    FAST_FILE,
+    RESULT_FILE,
     cache_get,
     cache_key,
     cache_put,
@@ -38,17 +41,27 @@ from crew.core.task.task_verify_env import (
     write_failed,
     write_result,
 )
+from crew.core.task.task_verify_scope import scope_gates
 from crew.core.task.task_verify_sources import resolve, slug, unique
 from crew.lib.cli import EXIT_INVALID, ToolError, ran
 from crew.lib.files import atomic_write, utc_iso
 from crew.lib.git import GitError, base_ref, toplevel
 
 RUNNER_DEFAULTS = {"CI": "true", "GITHUB_ACTIONS": "true"}
-Verdict = Literal["pass", "failed", "not_verified", "running", "error"]
-VERDICTS: dict[int, Verdict] = {0: "pass", 1: "failed", 2: "not_verified", 3: "not_verified", 4: "running"}  # by exit code
+Verdict = Literal["pass", "failed", "not_verified", "running", "fast_pass", "error"]
+VERDICTS: dict[int, Verdict] = {0: "pass", 1: "failed", 2: "not_verified", 3: "not_verified", 4: "running", 5: "fast_pass"}  # by exit code
 NO_PID_GRACE = 30  # seconds a payload may go without a recorded pid before --wait calls the run failed
 EXIT_STILL_RUNNING = 4
+EXIT_FAST_ONLY = 5  # every gate of a `tier fast` run passed; the build tier has not run
+SANDBOX_DENIAL = "Operation not permitted"
 NO_GATES = "verify: NOT VERIFIED: no gates declared (CI workflow, AGENTS.md gates block, .agent/gates.json, the spec's tests). This is not a pass."
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
 
 
 @dataclass
@@ -60,17 +73,18 @@ class Verified:
     lines: list[str]
 
 
-def task_verify(repo: str, task_dir: str = "", only: str = "") -> Verified:
-    """Run the repository's CI as its CI runs it, writing `<task_dir>/gates.json`; a pass on an unchanged tree is reused.
+def task_verify(repo: str, task_dir: str = "", only: str = "", tier: str = "") -> Verified:
+    """Run the repository's CI as its CI runs it, writing `<task_dir>/gates.json` (`gates.fast.json` for a fast tier); a pass on an unchanged tree is reused.
 
     Args:
         repo: the checkout to verify
-        task_dir: the task whose gates.json the run writes
+        task_dir: the task whose result file the run writes
         only: comma-separated gate names to run
+        tier: `fast` runs only the gates the base AGENTS.md declares fast; `build` or empty runs every gate
     """
     if not Path(repo).is_dir():
         raise ToolError("not_a_repo", f"no checkout at {repo}", "repo", "pass the worktree's path", 2)
-    argv = ["--repo", repo, *(["--task-dir", task_dir] if task_dir else []), *(["--only", only] if only else [])]
+    argv = ["--repo", repo, *(["--task-dir", task_dir] if task_dir else []), *(["--only", only] if only else []), *(["--tier", tier] if tier else [])]
     done = ran(lambda: main(argv), "verify", refuse=False)
     return Verified(VERDICTS.get(done.exit, "error"), done.exit, done.lines)
 
@@ -82,10 +96,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         epilog="crew-verify.py report-check REPORT.md [--gates JSON] checks a builder report against a run (its own --help).",
     )
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help="the tree to verify (default: cwd)")
-    parser.add_argument("--task-dir", type=lambda value: Path(value) if value else None, default=None, help="writes <task-dir>/gates.json")
+    parser.add_argument(
+        "--task-dir",
+        type=lambda value: Path(value) if value else None,
+        default=None,
+        help="writes <task-dir>/gates.json (gates.fast.json for --tier fast); the report check follows gates.fast.json when it exists, else gates.json",
+    )
     parser.add_argument("--out", type=Path, default=None, help="the JSON result file")
     parser.add_argument("--base", default=None, help="the ref whose declaration is read (default: origin's default)")
     parser.add_argument("--only", default="", help="comma-separated gate names to run")
+    parser.add_argument("--tier", choices=("fast", "build"), default="", help="fast: only the gates declared `tier fast:` (ignored when none is declared)")
     parser.add_argument("--timeout", type=int, default=1800, help="seconds per gate")
     parser.add_argument("--no-cache", action="store_true", help="re-run even a cached pass")
     parser.add_argument("--strict", action="store_true", help="exit 2 (not 3) for a partial run or only prose checks")
@@ -107,9 +127,12 @@ def task_of(args: argparse.Namespace) -> Path | None:
     return args.task_dir or (Path(os.environ["CREW_TASK_DIR"]) if os.environ.get("CREW_TASK_DIR") else None)
 
 
-def out_path(args: argparse.Namespace) -> Path | None:
+def out_path(args: argparse.Namespace, tiers: dict[str, str]) -> Path | None:
+    """`--out`, else the task's `gates.fast.json` for a fast run that a declared tier (`tiers`) applies to, else its `gates.json`."""
     directory = task_of(args)
-    return args.out or (directory / "gates.json" if directory else None)
+    if args.out or not directory:
+        return args.out
+    return directory / (FAST_FILE if args.tier == "fast" and tiers else RESULT_FILE)
 
 
 def spec_gates(task_dir: Path | None) -> list[dict]:
@@ -142,27 +165,42 @@ def run_gate(gate: dict, root: Path, tree: str, node: dict, path: str, args: arg
     return {**record, "exit": code, "duration_s": seconds}
 
 
+def load(args: argparse.Namespace) -> tuple[Path, str, dict]:
+    """`(root, base, declared)` from the base ref; raises GitError when the repository or its base cannot be read."""
+    root = toplevel(args.repo)
+    base = args.base or base_ref(root)
+    return root, base, resolve(root, None if base == "HEAD~1" else base, spec_gates(task_of(args)))
+
+
 def declaration(args: argparse.Namespace) -> tuple[Path, str, dict] | None:
-    """`(root, base, declared)` with the notes and source printed, or None when nothing is declared."""
+    """`(root, base, declared)` with the notes and source printed, or None when nothing is declared.
+
+    `declared["tier"]` is `fast` or `build` when a tier is declared (else ''), and for a fast run the build gates
+    are in `declared["not_run"]`, not in `declared["gates"]`."""
     try:
-        root = toplevel(args.repo)
-        base = args.base or base_ref(root)
+        root, base, declared = load(args)
     except GitError as error:
         print(f"verify: {error}", file=sys.stderr)
         return None
-    declared = resolve(root, None if base == "HEAD~1" else base, spec_gates(task_of(args)))
     wanted = {n for n in args.only.split(",") if n}
     declared["gates"] = [g for g in declared["gates"] if not wanted or g["name"] in wanted]
+    declared["tier"] = (args.tier or "build") if declared["tiers"] else ""
+    declared["not_run"] = [{"name": g["name"], "tier": g["tier"]} for g in declared["gates"] if g["tier"] != "fast"] if declared["tier"] == "fast" else []
+    if declared["tier"] == "fast":
+        declared["gates"] = [g for g in declared["gates"] if g["tier"] == "fast"]
+    declared["gates"], declared["scoped_out"], unresolvable = scope_gates(declared["gates"], declared["projects"], root, base)
+    declared["skipped"] = [*declared["skipped"], *(f"{g['name']}: unresolvable: {g['reason']}" for g in unresolvable)]
     print("\n".join([*declared["notes"], f"source: {declared['source']}", *note_lines(declared)]))
     return root, base, declared
 
 
 def new_payload(base: str, declared: dict, node: dict, tree: str, state: str) -> dict:
     """The result JSON before any gate ran; every key after `schema_version` is additive."""
-    return {
+    fast = declared["tier"] == "fast"
+    payload = {
         "schema_version": 1,
         "state": state,
-        "verified": bool(declared["gates"]) and not is_partial(declared["skipped"]),
+        "verified": bool(declared["gates"]) and not is_partial(declared["skipped"]) and not fast,
         "source": declared["source"],
         "base": base,
         "notes": declared["notes"],
@@ -176,16 +214,60 @@ def new_payload(base: str, declared: dict, node: dict, tree: str, state: str) ->
         "started": utc_iso(),
         "gates": [],
     }
+    if declared["tier"]:
+        payload["tier"] = declared["tier"]
+    if fast:
+        payload["not_run"] = declared["not_run"]
+    if declared["scoped_out"]:
+        payload["scoped_out"] = declared["scoped_out"]
+    return payload
+
+
+def run_summary(result: dict, code: int) -> list[str]:
+    """The closing lines of a finished run: scoped-out gates, a sandbox denial, the tier and the gates it did not run, a fast pass said not to be full."""
+    scoped = ", ".join(f"{g['name']} ({g['reason']})" for g in result.get("scoped_out", []))
+    lines = [f"scoped out: {scoped}"] if scoped else []
+    if result.get("sandbox_denied"):
+        names = ", ".join(result["sandbox_denied"])
+        lines.append(f"verify: {names} failed with `{SANDBOX_DENIAL}`: it may be a sandbox denial, so rerun with full permissions")
+    if not result.get("tier"):
+        return lines
+    skipped = ", ".join(f"{g['name']} ({g['tier']})" for g in result.get("not_run", []))
+    lines.append(f"tier: {result['tier']}" + (f"; not run: {skipped}" if skipped else ""))
+    if code == EXIT_FAST_ONLY:
+        lines.append("verify: FAST ONLY: the fast gates passed; the build tier has not run, so this is not a full pass")
+    return lines
+
+
+def print_summary(result: dict, code: int) -> None:
+    for line in run_summary(result, code):
+        print(line)
 
 
 def unverified(args: argparse.Namespace, root: Path, base: str, declared: dict, out: Path | None) -> int:
     """No runnable gate: surface the prose checks (never run), say so loudly, never report a pass."""
     node, _ = node_env(declared["pin"])
     print_prose(declared)
-    print(NO_GATES)
-    code = EXIT_INVALID if args.strict or not declared["prose_checks"] else EXIT_NOT_VERIFIED
-    write_result(out, {**new_payload(base, declared, node, tree_key(root), "done"), "verdict_exit": code})
+    partial = is_partial(declared["skipped"])
+    if partial:
+        print(partial_line(declared["skipped"]))
+    else:
+        print(nothing_ran_line(declared))
+    explained = declared["prose_checks"] or partial or declared["scoped_out"] or declared["not_run"]
+    code = EXIT_INVALID if args.strict or not explained else EXIT_NOT_VERIFIED
+    payload = {**new_payload(base, declared, node, tree_key(root), "done"), "verdict_exit": code}
+    write_result(out, payload)
+    print_summary(payload, code)
     return code
+
+
+def nothing_ran_line(result: dict) -> str:
+    """Why a run with no gate to execute is not a pass: everything scoped out, no gate of the tier matching `--only`, or nothing declared."""
+    if result.get("scoped_out"):
+        return "verify: NOT VERIFIED: every gate was scoped out; nothing ran"
+    if result.get("not_run"):
+        return f"verify: NOT VERIFIED: no gate in tier {result['tier']} matches --only"
+    return NO_GATES
 
 
 def print_prose(declared: dict) -> None:
@@ -206,8 +288,14 @@ def run_all(args: argparse.Namespace, root: Path, base: str, declared: dict, out
         print(gate_line(payload["gates"][-1]), flush=True)
     print_prose(declared)
     code = partial_exit(declared["skipped"], all(g["exit"] == 0 for g in payload["gates"]), args.strict)
+    if code == 0 and declared["tier"] == "fast":
+        code = EXIT_FAST_ONLY
+    denied = [g["name"] for g in payload["gates"] if g["exit"] != 0 and SANDBOX_DENIAL in read_text(log_dir / f"{g['name']}.log")]
+    if denied:
+        payload["sandbox_denied"] = denied
     payload.update({"state": "done", "verdict_exit": code})
     write_result(out, payload)
+    print_summary(payload, code)
     return code
 
 
@@ -215,27 +303,49 @@ def main(argv: list[str]) -> int:
     args = parse_args(argv)
     if args.wait:
         return wait(args.wait, args.wait_timeout)
-    out = out_path(args)
     if args.background and args.list:
         print("verify: --background cannot be used with --list (a list run never writes a result to wait on)", file=sys.stderr)
         return 2
     if args.background:
-        return background(argv, out)
+        try:
+            wants_tiers = args.tier == "fast" and not args.out and task_of(args)
+            return background(argv, out_path(args, load(args)[2]["tiers"] if wants_tiers else {}))
+        except GitError as error:
+            print(f"verify: {error}", file=sys.stderr)
+            return 2
     if args.detached:
         sys.stdin.read()  # end of file once the parent recorded this pid, so no result of ours is overwritten by it
     try:
-        return execute(args, out)
+        return execute(args)
     except Exception as error:  # a run that dies must leave `failed`, never a file --wait would wait on
-        write_failed(out, f"{type(error).__name__}: {error}")
+        fail_all(args, f"{type(error).__name__}: {error}")
         raise
 
 
-def execute(args: argparse.Namespace, out: Path | None) -> int:
-    """`--list` prints the gates; otherwise the mirror runs them."""
+def failed_targets(args: argparse.Namespace) -> list[Path]:
+    """The files a run that dies must overwrite: `--out`, else the task's `gates.json` and, for a fast run, `gates.fast.json`."""
+    if args.out:
+        return [args.out]
+    directory = task_of(args)
+    if not directory:
+        return []
+    return [directory / RESULT_FILE, *([directory / FAST_FILE] if args.tier == "fast" else [])]
+
+
+def fail_all(args: argparse.Namespace, reason: str) -> None:
+    for target in failed_targets(args):
+        write_failed(target, reason)
+
+
+def execute(args: argparse.Namespace) -> int:
+    """`--list` prints the gates; otherwise the mirror runs them, writing the result file the declaration picks."""
     found = declaration(args)
     if found is None:
-        write_failed(out, "the repository or its base ref could not be resolved")
+        fail_all(args, "the repository or its base ref could not be resolved")
         return 2
+    out = out_path(args, found[2]["tiers"])
+    if not found[2]["tiers"] and out is not None and out.name == RESULT_FILE:
+        (out.parent / FAST_FILE).unlink(missing_ok=True)
     if args.list:
         print("\n".join(f"{g['name']}: {g['command'].splitlines()[0]}" for g in found[2]["gates"]))
         return 0
@@ -306,11 +416,12 @@ def answer(result: dict, path: Path) -> int | None:
     if result.get("partial") and result["gates"]:
         print(partial_line(result["skipped"]))
     print_lines(result)
-    if result.get("verified", True):
-        return 0 if all(g["exit"] == 0 for g in result["gates"]) else 1
-    if not result["gates"]:
-        print(NO_GATES)
-    return int(result.get("verdict_exit", 3))
+    verified = result.get("verified", True)
+    if not verified and not result["gates"]:
+        print(nothing_ran_line(result))
+    code = (0 if all(g["exit"] == 0 for g in result["gates"]) else 1) if verified else int(result.get("verdict_exit", 3))
+    print_summary(result, code)
+    return code
 
 
 def wait(path: Path, wait_timeout: int | None) -> int:

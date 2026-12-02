@@ -84,7 +84,7 @@ when parts exist, else to re-run `crew implement`; never infer completed work fr
 
 **All tasks passed:**
 
-0. Re-run the gates as CI does (a pass on an unchanged tree is reused):
+0. Run every gate once, after the last batch, with no tier (a pass on an unchanged tree is reused):
    `crew_task_verify(repo=WORK_DIR, task_dir=TASK_DIR)`, and act on its `verdict`: `pass` hands off;
    `failed` blocks (show the gate lines, do not hand off, ask); `not_verified` is neither a failure
    nor a pass (show its first line and ask once whether to hand off; a partial mirror is not verified

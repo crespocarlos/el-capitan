@@ -32,7 +32,7 @@ from harness_hook import run as hook
 from task_fixture import record_status, spec_doc
 
 from crew.core.review import review_workspace
-from crew.core.task import ls_report, spec_meta, task_gates, task_progress, task_review, task_state, task_status
+from crew.core.task import ls_report, spec_meta, task_gates, task_next, task_progress, task_review, task_state, task_status
 from crew.core.task.vocabulary import TaskStatus
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -174,6 +174,13 @@ def test_issue_spellings(tmp: Path, issue: str | None, body: str, expected: str)
     (tmp / "t" / ".task-id").write_text('{"repo_remote_url": "git@github.com:acme/widgets.git"}', encoding="utf-8")
     found = task_state.load(tmp / "t").issue
     check(repr((issue, body)), found == expected, found)
+
+
+@pytest.mark.parametrize(("tasks", "key"), [("- [x] T1: a", "build.implement.all_passed"), ("- [x] T1: a\n- [ ] T2: b", "build.spec.approved")])
+def test_next_step_counts_open_tasks_not_open_criteria(tmp: Path, tasks: str, key: str) -> None:
+    """An IMPLEMENTING spec with every task ticked and its criteria still open is ready for review; an open task is not."""
+    directory = spec(tmp / "t", "IMPLEMENTING", f"## Acceptance criteria\n\n- [ ] c\n\n## Tasks\n\n{tasks}")
+    assert task_next.implementing_step(task_state.load(directory)) == key
 
 
 def test_reconcile(tmp: Path) -> None:

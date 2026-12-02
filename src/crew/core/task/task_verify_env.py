@@ -20,6 +20,7 @@ from crew.lib.cli import EXIT_INVALID
 from crew.lib.files import atomic_write, utc_iso
 from crew.lib.git import GitError, output
 
+RESULT_FILE, FAST_FILE = "gates.json", "gates.fast.json"
 EXIT_NOT_VERIFIED = 3  # every gate passed, but the run was partial or only prose checks exist
 NODE_HOMES = (
     ".nvm/versions/node",

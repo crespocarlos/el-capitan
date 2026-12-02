@@ -270,7 +270,33 @@ left alone). CI it cannot read (`.buildkite/`, `.circleci/`, ...) is named ("CI 
 skipped; the nearest `AGENTS.md` of each touched path may describe checks in prose, which it prints as
 "repo-declared check, run this: <line>" and never runs. With no runnable gate it says "NOT VERIFIED" (exit 3, or 2
 with `--strict`).
-Passes are cached by tree hash, command, env and Node version (`--no-cache` re-runs); a failure is never replayed.
+Passes are cached by tree hash, expanded command, env and Node version (`--no-cache` re-runs); a failure is never replayed.
+
+**Tiers.** The base `AGENTS.md` `gates` block may hold `tier fast: <name>, <name>`: those gates (from any source) are
+`fast`, the rest `build`; an unknown name warns in `notes` and stays `build`. With no such line `tier` is ignored and
+every gate runs. `--tier fast` (`tier="fast"` on `crew_task_verify`) runs only the fast gates, writes
+`gates.fast.json` with `tier: "fast"`, `verified: false` and `not_run`, and exits 5 (verdict `fast_pass`). Without
+`--tier fast` every gate runs and `gates.json` is written; only that build run is `pass`.
+- The builder report check reads `gates.fast.json` when present, else `gates.json`, because a builder's report lists the fast gates.
+- A build run keeps `gates.fast.json`; a repo with no `tier fast:` line has a stale one removed.
+- The PR body says `tier: build` only when `gates.json` is a build pass; otherwise the PR is stated as not fully verified, with `not_run` read from `gates.fast.json`.
+
+A gate named `projects`, or starting with `tier `, is read as a declaration and not run as a gate.
+
+**Scoping.** A gate command may hold `{changed}` (paths changed against the base, deleted excluded, untracked
+included) and `{projects}` (the lines the block's `projects: <command>` prints, given the changed paths on stdin);
+values are shell-quoted and space-separated. Nothing changed or affected puts the gate under `scoped_out`, which does
+not block a pass while another gate runs; when every gate is scoped out nothing ran, and the run is NOT VERIFIED (exit 3). A missing or failing `projects:` command, or an expansion over 64 KiB, skips the gate as
+unresolvable: the run is partial and exits 3.
+
+```
+gates:
+  lint: npx eslint {changed}
+  test: npx jest --findRelatedTests {changed}
+  e2e: npx nx run-many -t e2e -p {projects}
+  tier fast: lint, test
+  projects: node scripts/affected-projects.js
+```
 
 Cost is the METRIC lines above: `crew ls --cost` totals them per task, stage, agent kind and harness, and `crew
 report` over a window. **Review yield** counts accepted `[blocking]` and `[attention]` findings only (disposition
