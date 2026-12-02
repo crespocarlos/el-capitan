@@ -18,9 +18,10 @@ reusing or creating it. `crew_review_rounds(root=<the worktree>, repo, pr)` retu
 close's own ownership check. If false, the PR is someone else's: stop after the plan, with no edits or
 close, and say the replies are the PR author's to post. A returned `plan` is already approved: it is
 this run's answer, so go to Step 3's close (unless the owner asked to plan again: discard it as option
-4 does). Otherwise launch
-`crew-pr-resolver` as a background subagent, as the `crew-dispatch` skill says, with the worktree
-path, `OWNER/REPO` and the PR number in the prompt. Wait for its completion notice.
+4 does). Otherwise call `crew_resolve_prepare(root=<the worktree>, repo, pr)` and launch
+`crew-pr-resolver` as a background subagent, as the `crew-dispatch` skill says, with its returned
+prompt. A `crew_resolve_prepare` error (`StepFailed`, naming the step) is terminal: report the step and
+message, and launch no resolver. Wait for its completion notice.
 
 ## Step 2: Show the plan and ask once
 
@@ -47,7 +48,8 @@ edit was not chosen owes no reply and is removed.
 
 Only after the user responds, or with a kept plan: follow [acting on threads](references/acting-on-threads.md) for the
 edit, verify, commit, push, reply, resolve and journal mechanics, acting on the plan's `crew-reply`
-block. The close pushes the commit before any reply or resolution; with no edits it posts replies
+block. Pass its `snapshot` to the close, which re-reads the unresolved threads and refuses a changed
+snapshot before it edits or posts. The close pushes the commit before any reply or resolution; with no edits it posts replies
 only. Every reply follows the `voice` skill. An `Ask` or `Decide` thread gets the
 reply alone and stays open, never resolved. An unsettled thread's named probe runs here, with the
 user's approval, as the `crew-probing` skill says.

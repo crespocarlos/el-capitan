@@ -19,7 +19,7 @@ from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write, read_json_object
 from crew.lib.git import GitError, head_sha
 
-PLAN_VERSION = 1
+PLAN_VERSION = 2
 # The rule keys (`next-steps.json`) a held close answers with: review the staged bytes, or address the findings.
 UNREVIEWED, FINDINGS = "respond.close.unreviewed", "respond.close.findings"
 
@@ -27,12 +27,12 @@ UNREVIEWED, FINDINGS = "respond.close.unreviewed", "respond.close.findings"
 @dataclass(frozen=True)
 class KeptPlan:
     """The owner's approved plan for one PR (`target`, `repo#pr`): the worktree and its HEAD when kept (a moved HEAD makes
-    it stale), the resolve run, the replies, the approved paths and the `--no-review` answer."""
+    it stale), the thread snapshot, the replies, the approved paths and the `--no-review` answer."""
 
     target: str
     worktree: str
     head: str
-    run: str
+    snapshot: tuple[str, ...]
     replies: dict
     paths: tuple[str, ...]
     no_review: bool
@@ -58,7 +58,7 @@ def read_plan(path: Path) -> KeptPlan | None:
         record = read_json_object(path)
         if record.get("schema_version") != PLAN_VERSION:
             raise ValueError(f"schema_version {record.get('schema_version')!r} is not {PLAN_VERSION}")
-        plan = KeptPlan(**{**record, "paths": tuple(record.get("paths") or ())})
+        plan = KeptPlan(**{**record, "paths": tuple(record.get("paths") or ()), "snapshot": tuple(record.get("snapshot") or ())})
         if not isinstance(plan.replies, dict):
             raise ValueError("replies is not an object")
     except (ValueError, TypeError) as error:
@@ -115,7 +115,7 @@ class Held:
         return ""
 
 
-def settled_plan(repo: str, pr: int, tree: Path, replies: dict, run: str, paths: list[str] | None, no_review: bool) -> Held | None:
+def settled_plan(repo: str, pr: int, tree: Path, replies: dict, snapshot: list[str] | None, paths: list[str] | None, no_review: bool) -> Held | None:
     """crew resolve PR's plan for the close: the given replies or paths, kept so a later close resumes them after a
     review, an address round or a new session; with neither, the plan kept earlier (None with none). A plan kept for
     another worktree, or at a HEAD that moved since, refuses; `no_review` given now wins over the kept answer."""
@@ -125,7 +125,7 @@ def settled_plan(repo: str, pr: int, tree: Path, replies: dict, run: str, paths:
         fix = f"close from {kept.worktree}, or pass discard_plan"
         raise ToolError("refused", f"{path} keeps a plan for {kept.worktree}, not {tree}; nothing was posted", "plan", fix)
     if replies or paths:
-        kept = KeptPlan(ledger_target(None, repo, pr), str(tree), head_sha(tree), run, replies, tuple(sorted(paths or [])), no_review)
+        kept = KeptPlan(ledger_target(None, repo, pr), str(tree), head_sha(tree), tuple(sorted(snapshot or [])), replies, tuple(sorted(paths or [])), no_review)
         write_plan(path, kept)
     elif kept is None:
         return None

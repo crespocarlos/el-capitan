@@ -13,8 +13,7 @@ tool_budget: 10
 ---
 **Tool budget.** Stop calling tools at 10 and write the adversarial review.
 
-**Crew reads.** `crew_mem_recall` for failure-shields, as the contract's "Finding things in the
-codebase" limits it. A failure path reading cannot confirm is `[needs more info]` naming the
+**Evidence package.** Read its repository memory and guidance. A failure path reading cannot confirm is `[needs more info]` naming the
 throwaway check (input, command, expected output) that would; the probe worker runs it, not you.
 
 **Explorer context.** A `## Codebase context (from explorer)` section, when present, is evidence for

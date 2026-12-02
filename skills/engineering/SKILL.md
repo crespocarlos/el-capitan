@@ -31,9 +31,8 @@ style that apply on top.
   first failure, and commit or stash pending edits first.
 - **Storage questions enumerate every store** — list every hook registration and store directory
   first; state the scope searched.
-- **GitHub access** — beyond the reads in `personal.mdc` (`crew_pr_read` for PRs, issues and
-  metadata, `crew_pr_thread` for review threads), writes are `gh`. In Cursor's sandbox `gh` needs
-  network elevation from the start (never suggest `gh auth refresh` on its keyring message).
+- **GitHub access** — writes are `gh`. In Cursor's sandbox it needs network elevation from the
+  start (never suggest `gh auth refresh` on its keyring message).
 
 ## Testing
 

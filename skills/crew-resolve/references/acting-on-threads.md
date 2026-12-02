@@ -65,13 +65,13 @@ are not applied; threads the user excluded get no reply.
 
 One call does the commit, push, replies and resolves, in the PR's worktree (the path the plan opens
 with): `crew_review_close(root=<the worktree>, repo, pr, title, replies={<thread_id>: {comment_id,
-body, resolve}}, attribution, threads_only=true, run, paths=[<the approved files>])`. `thread_id`,
-`comment_id` and `run` come from the plan's block, `repo` and `pr` from its opening lines; `run` lands
-each reply on this resolve's own run, and `paths` are the approved edits' files, relative to the
-worktree. The title is one line in the `crew-commit` skill's format, naming what the review asked for
+body, resolve}}, attribution, threads_only=true, snapshot, paths=[<the approved files>])`. `thread_id`,
+`comment_id` and `snapshot` come from the plan's block, `repo` and `pr` from its opening lines; the
+close checks `snapshot` against the live threads before it starts the run and refuses a changed set,
+and `paths` are the approved edits' files, relative to the worktree. The title is one line in the `crew-commit` skill's format, naming what the review asked for
 when that fits. `--no-review` adds `no_review=true`; the defer answer is `discard_plan=true` alone.
 
-The call keeps the plan; a later call without `replies`, `run` and `paths` resumes it. A refusal with
+The call keeps the plan; a later call without `replies`, `snapshot` and `paths` resumes it. A refusal with
 step `review` is a hold (`src/crew/TOOLS.md` → "Respond's review"): on a `crew review changes` hint,
 run that review now, then the close again, as the approval covers both; on `crew review address`, stop.
 

@@ -636,21 +636,20 @@ def test_resolve_closes_with_replies_only_naming_the_hand_pushed_head(tmp: Path)
     git(tree, "commit", "-q", "-m", "fixes committed by hand", env=env)
     git(tree, "push", "-q", "origin", "HEAD:refs/heads/feat/x", env=env)
     crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Fixed one": ("fixed", "applied")})
-    review_records.append_run("resolve acme/widgets#7@x", "start", kind="resolve", target="acme/widgets#7", steps=["T_1"])
     replies = {"T_1": {"comment_id": 9, "body": "Kept as is: the caller checks it."}}
-    flags = ("--threads-only", "--run", "resolve acme/widgets#7@x")
+    flags = ("--threads-only", "--snapshot", "T_1", "T_2", "T_3")
     closed = json.loads(close(tmp, env, tree, replies, *flags, view={**OWN_PR, "author": {"login": "Me"}}).stdout)["data"]
     head = git(tree, "rev-parse", "--short", "HEAD", env=env)
     assert closed["commit"] == head and closed["resolved"] == ["T_1"] and "pr comment" not in calls(tmp), (closed, calls(tmp))
     assert closed["open"] == ["thread T_2: unanswered", "thread T_3: unanswered"], closed
-    resolve = next(run for run in review_records.read_runs() if run.id == "resolve acme/widgets#7@x")
-    assert (resolve.completed, resolve.outcome) == (("T_1",), "done"), resolve
+    resolve = next(run for run in review_records.read_runs() if run.id.startswith("resolve acme/widgets#7@"))
+    assert resolve.completed == ("T_1",) and resolve.steps == ("T_1", "T_2", "T_3"), resolve  # the close started this run from the live threads
 
 
 @pytest.mark.parametrize(("paths", "refusal"), [(["a.txt"], "not approved: new.txt"), (["a.txt", "new.txt", "b.txt"], "approved but unchanged: b.txt")])
 def test_resolve_close_refuses_staged_files_other_than_the_approved_paths(tmp: Path, paths: list[str], refusal: str) -> None:
     _, tree, env = world(tmp, "true")
-    result = close(tmp, env, tree, ANSWERED, "--threads-only", "--paths", *paths)
+    result = close(tmp, env, tree, ANSWERED, "--threads-only", "--snapshot", "T_1", "T_2", "T_3", "--paths", *paths)
     assert result.returncode == 1 and refusal in result.stdout and "run `crew resolve PR` again" in result.stdout, result
     assert unpushed(tmp, tree, env)
 
@@ -660,7 +659,7 @@ def unpushed(tmp: Path, tree: Path, env: dict) -> bool:
     return git(tree, "rev-parse", "HEAD", env=env) == git(tree, "rev-parse", "origin/main", env=env) and not any(post in calls(tmp) for post in POSTS)
 
 
-RESOLVE = ("--threads-only", "--run", "resolve acme/widgets#7@x", "--paths", "a.txt", "new.txt")
+RESOLVE = ("--threads-only", "--snapshot", "T_1", "T_2", "T_3", "--paths", "a.txt", "new.txt")
 PLAN = Path(".agent") / "reviews" / "widgets" / "resolve-7.json"
 
 
@@ -701,7 +700,7 @@ def test_resolve_pushes_its_edits_only_after_their_review_and_resumes_the_kept_p
 
 
 @pytest.mark.parametrize(("case", "refusal"), [
-    ("corrupt", "is not a kept resolve plan"), ("old version", "schema_version 0 is not 1"),
+    ("corrupt", "is not a kept resolve plan"), ("old version", "schema_version 0 is not 2"),
     ("another worktree", "keeps a plan for /elsewhere"), ("head moved", "HEAD moved since"), ("discard", ""),
 ])
 def test_a_kept_plan_resumes_only_where_and_while_it_was_kept(tmp: Path, case: str, refusal: str) -> None:
@@ -830,7 +829,7 @@ def test_close_rerun_after_a_gh_error_mid_replies_posts_only_the_missing_replies
         git(tree, "add", "-A", env=env)
         git(tree, "commit", "-q", "-m", "nothing left to commit", env=env)
         git(tree, "push", "-q", "origin", "HEAD:refs/heads/feat/x", env=env)
-        replies, flags = {**ANSWERED, "T_1": {"comment_id": 9, "body": "Kept as is."}}, ("--threads-only",)
+        replies, flags = {**ANSWERED, "T_1": {"comment_id": 9, "body": "Kept as is."}}, ("--threads-only", "--snapshot", "T_1", "T_2", "T_3")
     (tmp / "fail").write_text("", encoding="utf-8")
     stopped = close(tmp, env, tree, replies, *flags)
     assert stopped.returncode == 1 and "close stopped at thread T_2" in stopped.stdout and "pr comment" not in calls(tmp), stopped
@@ -842,7 +841,7 @@ def test_close_rerun_after_a_gh_error_mid_replies_posts_only_the_missing_replies
     assert status(task) == "DONE", closed
 
 
-@pytest.mark.parametrize("first", [(), ("--threads-only",)])
+@pytest.mark.parametrize("first", [(), ("--threads-only", "--snapshot", "T_1", "T_2", "T_3")])
 def test_a_close_after_a_finished_close_at_the_same_head_posts_a_new_summary(tmp: Path, first: tuple[str, ...]) -> None:
     """The first close (the loop's, or crew resolve PR's) finished at HEAD; the next round only rejects a finding, so
     the next close commits nothing, yet it is a close of its own: it posts the rejection and skips no thread."""
@@ -853,7 +852,7 @@ def test_a_close_after_a_finished_close_at_the_same_head_posts_a_new_summary(tmp
     crew_review(tmp, "r1", "pr", "acme/widgets#7", {"Open one": ("rejected", "not a bug")})
     closed = json.loads(close(tmp, env, tree, replies).stdout)["data"]
     summary = calls(tmp).rsplit("pr comment 7", 1)[1]
-    assert calls(tmp).count("pr comment 7") == 2 - len(first) and "Open one — `a.txt:1`: not a bug" in summary, summary
+    assert calls(tmp).count("pr comment 7") == 2 - bool(first) and "Open one — `a.txt:1`: not a bug" in summary, summary
     assert closed["commit"] == "" and closed["skipped"] == [] and closed["replied"] == ["T_1"], closed
 
 

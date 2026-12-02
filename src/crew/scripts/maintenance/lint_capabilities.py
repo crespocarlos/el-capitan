@@ -19,6 +19,7 @@ from crew.core.task.task_guidance import declared_path_skills
 from crew.lib.files import atomic_write
 from crew.lib.markdown import Section, frontmatter, frontmatter_text, render_joined
 from crew.scripts.maintenance.lint_files import AGENTS, ROUTER, SKILLS, core_name, glob, line_no, rel
+from crew.scripts.maintenance.lint_prompts import AGENT_CLASSES, READONLY_AGENT_TOOLS
 from crew.scripts.maintenance.lint_references import SKILL_NAMED, TOOLS_KEY
 from crew.scripts.maintenance.lint_writing import PROMPTS, TOOL_NAME, VERB_ENTRY
 
@@ -134,6 +135,9 @@ def lint_capabilities(root: Path) -> Findings:
     if not target.is_file() or target.read_text(encoding="utf-8") != capability_map(root):
         findings.append((MAP, 1, "capabilities-current", f"the map is stale or missing; run {WRITER}"))
     for name in sorted(found.granted):
+        readonly, _tools = AGENT_CLASSES.get(name, (True, READONLY_AGENT_TOOLS))
+        if readonly:
+            continue
         if not found.agents[name][1]:
             findings.append((f"{AGENTS}/{name}.md", 1, "agent-no-crew-tool", "name the crew_* reads it uses, or preload a skill that does"))
     texts = prompt_texts(root)

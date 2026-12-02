@@ -27,6 +27,7 @@ from crew.scripts.maintenance.lint_prompts import (
     always_on_files,
     lint_agent_readonly,
     lint_budget,
+    lint_readonly_agent_crew_tools,
     lint_rule_setup,
     lint_skill_setup,
     lint_tool_surface,
@@ -91,6 +92,7 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_rule_setup(root))
     findings.extend(lint_skill_setup(root))
     findings.extend(lint_agent_readonly(root))
+    findings.extend(lint_readonly_agent_crew_tools(root))
     findings.extend(lint_turn_budget(root))
     all_files = files(root)
     installed_names = installed_tool_names(root)

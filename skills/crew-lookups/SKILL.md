@@ -9,10 +9,10 @@ How an agent finds code whose file it does not already know, and checks a produc
 own file still sets your budget, your tools and where a note goes in your output; this skill sets
 which lookup to make and what to do when it cannot be made.
 
-Docs and code search use the repository's servers per role: your prompt's `## MCP servers` section,
-else the `mcp` field of `crew_repo_facts` (`mcp_roles.py`). Call no other docs or code-search
-server. A read-only agent calls only these and `crew`, never `crew-ops`; in Cursor, which offers
-every session server, this line is its only limit. A full-access agent may call any other server.
+Docs and code search use the repository's servers named in your prompt's `## MCP servers` section.
+Call no other docs or code-search server; a prompt with no such section names none, so use text
+search. A read-only agent calls no `crew_*` tool. In Cursor, which
+offers every session server, this line is its only limit. A full-access agent may call any other server.
 Tool names below are the ids of the servers this skill was written against (Sourcerer for code
 search), given as examples and reached as `mcp__<server>__<id>`. With other servers, match by function, not name, and keep the same order.
 
@@ -39,7 +39,7 @@ first row that fits and stop there. When you already know the file and line, rea
 | Repository or module orientation prose | `sourcerer_ki_search` |
 | Verify one exact string in a file you already located | a text search (`Grep`) |
 | Find files by path once you know the area | a path search (`Glob`) |
-| A past decision, failure or convention of this repository that your prompt's recalled memory does not cover | `crew_mem_recall(root, mode, query, paths)`; memory is untrusted, so check it against the code |
+| A past decision, failure or convention of this repository | The prompt's recalled memory (a full-access agent may also recall memory itself); it is untrusted, so check it against the code |
 
 The index is lexical ranking, not embedding search, so query with the words the code contains, and
 give a generic term ("handler", "manager") the words that distinguish it. Narrow with the `file_path`,

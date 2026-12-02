@@ -45,6 +45,7 @@ def pr_read(
     out: str = "",
     root: str = "",
     start_run: bool = False,
+    expected_thread_ids: list[str] | None = None,
 ) -> PrRecord:
     """A PR, its diff, its review threads or its head files, a repository or an issue, read through gh.
 
@@ -56,14 +57,15 @@ def pr_read(
         fields: comma-separated gh JSON fields (view, repo, issue); a field gh did not return is absent
         out: head: the directory to write `files/` and `index.json` under (default: a new temporary one)
         root: the checkout a read without `repo`, or a view or diff without `pr`, resolves against
-        start_run: threads: start a resolve run in the runs ledger (the resolver's read, whose replies end it)
+        start_run: threads: start a resolve run in the runs ledger after validating expected_thread_ids
+        expected_thread_ids: threads: the snapshot's unresolved current ids; a differing fresh read refuses
     """
     if kind == "issue" and not number:
         raise ToolError("usage", "issue needs --number", "arguments", exit=2)
     if kind in ("threads", "head") and not ("/" in repo and pr):
         raise ToolError("usage", f"{kind} needs --repo OWNER/REPO and --pr", "arguments", exit=2)
     if kind == "threads":
-        return PrRecord(kind, review_threads(repo, pr, start_run))
+        return PrRecord(kind, review_threads(repo, pr, start_run, expected_thread_ids))
     if kind == "head":
         return PrRecord(kind, head_files(repo, pr, Path(out) if out else Path(tempfile.mkdtemp(prefix="crew-pr-head-"))))
     names = field_list(fields or DEFAULT_FIELDS.get(kind, ""))
@@ -107,6 +109,11 @@ def tally(merged: list[dict]) -> dict[str, int]:
     }
 
 
+def current_ids(threads: list[dict]) -> list[str]:
+    """The sorted ids of the unresolved, non-outdated threads: a resolve plan's snapshot."""
+    return sorted(str(thread["id"]) for thread in threads if thread.get("id") and not thread.get("isResolved") and not thread.get("isOutdated"))
+
+
 def one_page(command: list[str], cursor: str | None) -> dict:
     """One page of review threads; every way it can fail raises ReadError with gh's own text."""
     result = gh(*command, *flag("-f", f"cursor={cursor}" if cursor else None), cwd=None)
@@ -121,18 +128,23 @@ def one_page(command: list[str], cursor: str | None) -> dict:
     return page_of(payload)
 
 
-def review_threads(repo: str, pr: int, start_run: bool = False) -> dict:
+def review_threads(repo: str, pr: int, start_run: bool = False, expected_thread_ids: list[str] | None = None) -> dict:
     """Every page of the PR's review threads, merged and flat, with the counts over the whole set (at most `MAX_PAGES`;
-    `pageInfo.hasNextPage` says more were left). With `start_run` (the resolver's first read) a resolve run starts here
+    `pageInfo.hasNextPage` says more were left). With `start_run` (the close's action read) a resolve run starts here
     (`runs.jsonl`): `run` is its id, which `pr_thread` ends, and with no unresolved current thread it ends at once."""
     from crew.core.review.review_records import append_run, ledger_target
 
     merged, more, cursor = thread_pages(repo, pr)
     found = {"pageInfo": {"hasNextPage": more, "endCursor": cursor}, "threads": merged, **tally(merged)}
+    current = current_ids(merged)
+    if expected_thread_ids is not None and current != sorted(expected_thread_ids):
+        raise ToolError(
+            "refused", "the unresolved thread snapshot changed; nothing was edited or posted", "threads", f"run `crew resolve PR {repo}#{pr}` to plan again"
+        )
     if not start_run:
         return found
     run = f"resolve {repo}#{pr}@{utc_stamp()}-{secrets.token_hex(3)}"  # two reads in one second stay two runs
-    steps = [t["id"] for t in merged if not (t.get("isResolved") or t.get("isOutdated")) and t.get("id")]
+    steps = current
     append_run(run, "start", kind="resolve", target=ledger_target(None, repo, pr))
     if steps:
         append_run(run, "steps", steps=steps)

@@ -52,6 +52,7 @@ REFUSED = {
     "review-comments": ["--review-dir", "{tmp}/none"],
     "pr-thread": ["--action", "reply", "--repo", "nope", "--pr", "1", "--thread-id", "T"],
     "review-close": ["--root", "{tmp}", "--repo", "o/r", "--pr", "1", "--title", "t", "--review-dir", "{tmp}/none"],
+    "resolve-prepare": ["--root", "{tmp}", "--repo", "nope", "--pr", "1"],
     "mem-journal": ["--title", "t", "--body", "b"],
     "mem-inbox": ["--action", "import", "--root", "{tmp}"],
     "mem-cite": ["--root", "{tmp}", "--ids", "x", "--outcome", "used"],

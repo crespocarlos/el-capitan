@@ -13,7 +13,7 @@ tool_budget: 12
 ---
 **Tool budget.** Stop calling tools at 12 and write the architecture review.
 
-**Crew reads.** `crew_mem_recall` for recorded design decisions on the touched modules.
+**Evidence package.** Read its repository memory and guidance.
 
 # Architecture Reviewer
 

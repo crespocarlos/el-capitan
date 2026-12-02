@@ -254,14 +254,13 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   and removed by uninstall; the SessionStart hook `agents-refresh.sh` rewrites a copy gone stale, and
   `crew doctor` fails one still stale. The classes are `AGENT_CLASSES` in `lint_prompts.py`, and
   `crew-lint`'s `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:
-  - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, explorer and critic): `Read, Grep, Glob`.
-  - **`crew-pr-resolver`** (`RESOLVER_AGENT_TOOLS`): plus `Bash`, for `gh` reads and probes.
+  - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, explorer, critic and resolver): `Read, Grep, Glob`.
   - **`reviewer-probe`** (`PROBE_AGENT_TOOLS`): plus `Write` and `Bash`, for its throwaway artifact.
   - **`crew-builder`**: no `tools:` line; it inherits.
 
-  With Bash, "never edits, pushes or posts" (the resolver) and "no edit outlives the run" (the probe)
-  are instructions, not denies, and Claude Code, which ignores `readonly`, holds the resolver to its
-  read-only promise by instruction only. Every `mcp__<server>__<tool>` id resolves against
+  Cursor's `readonly: true` blocks MCP as well as native tools; a read-only agent calls no `crew_*`
+  tool. With Bash, "no edit outlives the run" (the probe) is an instruction, not a deny. Every
+  `mcp__<server>__<tool>` id resolves against
   `mcp_servers` and every native id against `native_tools` in `tools.json` (`tool-id-unknown`), so a
   typo fails: register a new one there, never only in prose. The configured servers are assumed
   read-only (search, read and list tools); name only such servers in `mcp`.

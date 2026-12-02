@@ -67,19 +67,20 @@ lib ->
 
 ## The envelope
 
-`crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/task/api.py`, `review_prepare`,
+`crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/task/api.py`, `review_prepare`, `resolve_prepare`,
 `review_flow`, `review_report`, `review_pr_reads`, `memory_search`, `memory_add`) that returns a dataclass or raises
 `lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `crew-mcp.py`
 registers the same functions on the MCP SDK: `crew` serves the reads, `crew-ops` the moves (each `VERBS` entry names
 its class). Each server reports the revision install recorded and refuses a call once a later install recorded
-another. A read-only agent is granted `crew` only.
+another. A read-only agent is granted no `crew_*` tool; it reads an evidence package from `review-prepare` or
+`resolve-prepare`.
 
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
 - **Reads:** `task-context`, `task-list`, `repo-facts`, `pr-read`, `mem-recall`, `guidance`, `next-step` (the
   step the stage tools' `next` names, for a stage that ends in no tool). **Moves:**
-  `review-prepare`, `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only move:
+  `review-prepare`, `resolve-prepare`, `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only move:
   amending frozen `tests:` is the owner's terminal-only `crew-task.py amend-tests`; see the gates in `skills/crew/SKILL.md`),
   `task-log`, `task-prepare`, `task-report`, `task-ship`, `review-dispatch`, `review-finish`,
   `review-record-outcome`, `mem-write`. Each verb's contract is its function's docstring.
@@ -118,9 +119,10 @@ point to.
 - **Re-run.** After an error, run the same close again with the same replies: it resumes the last unfinished close
   when its `replies_hash` and mode match, skipping the threads already answered. Any other unfinished close is ended
   `abandoned`, and a new one starts. A `gh` error names what was done; a `warning` means every post is done.
-- **Respond's review** (`core/review/review_plan.py`). With `threads_only`, given replies or paths are kept, with
-  `run`, `no_review`, the worktree and its HEAD, as the resolve run's plan (`resolve-<pr>.json` beside `closes.jsonl`,
-  versioned); a call with neither resumes it, its `no_review` winning over the kept one. A plan for another worktree,
+- **Respond's review** (`core/review/review_plan.py`). With `threads_only`, given replies or paths are kept with their snapshot,
+  with `no_review`, the worktree and its HEAD, as the resolve plan (`resolve-<pr>.json` beside `closes.jsonl`,
+  versioned); a call with neither resumes it, its `no_review` winning over the kept one. Immediately before action, the close
+  validates the snapshot against the unresolved current threads and starts its resolve run. A plan for another worktree,
   or kept at a HEAD that moved since, refuses; an unreadable one refuses naming the file. `review-rounds` returns
   only a current plan as `plan`; a finished close and `discard_plan` (the defer answer) remove it. With `paths` and
   no `no_review`, the close refuses (`refused`, step `review`) before the commit until the newest `changes` review
