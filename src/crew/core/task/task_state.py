@@ -22,7 +22,7 @@ from crew.core.task.task_status import head as state_head
 from crew.core.task.vocabulary import TaskStatus
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, is_ancestor, slug_from_url
-from crew.lib.markdown import blank_fences
+from crew.lib.markdown import blank_fences, sections
 
 BORN = TaskStatus.DRAFTING  # the recorded status of a spec no transition has moved
 TASK_ID = r"T\d+(?:\.\d+)*[a-z]?"  # `T4`, `T4.6`, `T5.6c`: the ids `tasks` scopes to and TASK_RANGE names
@@ -31,6 +31,7 @@ KINDS = ("done", "pr-open", "ready", "stalled", "hold")
 SAMPLE_FIELDS = dict(idle_days=0, prior="X", from_state="X")
 OPEN_ITEM = re.compile(r"^\s*[-*]\s\[ \]", re.M)
 DONE_ITEM = re.compile(r"^\s*[-*]\s\[[xX]\]", re.M)
+TASKS = "## Tasks"
 # An unresolved clarification blocks implementation; one shown inside a fenced example does not.
 UNRESOLVED = re.compile(r"\[NEEDS CLARIFICATION", re.M)
 ACTIVITY_FILES = ("SPEC.md", PROGRESS_FILE, REVIEW_FILE, "REPORT.md")
@@ -87,6 +88,12 @@ class TaskState:
     def spec(self) -> SpecMeta:
         """The spec's frontmatter (`lenient_meta`), read on first use, so a hook that never shows it never loads YAML."""
         return lenient_meta(self.text)
+
+    @cached_property
+    def open_tasks(self) -> int:
+        """Unchecked boxes under `## Tasks` only (`open` also counts the criteria); parsed on first use, so a hook
+        that never asks loads no Markdown parser."""
+        return sum(len(OPEN_ITEM.findall(part.body)) for part in sections(self.text) if part.heading.strip() == TASKS)
 
     @cached_property
     def issue(self) -> str:

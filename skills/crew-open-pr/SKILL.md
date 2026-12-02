@@ -23,8 +23,7 @@ the task records it and is marked done now, then stop and report:
 Then gather, in one batch: `crew_repo_facts(root, field="branch")`,
 `crew_task_context(root, artifacts="spec,review", max_chars=6000)` (its `task_dir` is `TASK_DIR`,
 empty with no task), `crew_repo_facts(root, field="origin_repo")` and `crew_repo_facts(root,
-remote="upstream", field="repo")`. Do not read the repository through `gh` here: the repo facts answer both remotes
-locally.
+remote="upstream", field="repo")`. Do not use `gh` here: the repo facts answer both remotes.
 
 **Target upstream first.** With an upstream repo, `origin` is a fork and the PR targets `upstream`;
 only with no `upstream` remote does it target `origin`. `TARGET_REPO` is that repo, and `BASE` is
@@ -66,14 +65,14 @@ Enforce summary quality:
 - Gate length to the change size (see the template): small changes get a sentence or two; only
   large, cross-cutting work warrants a second paragraph.
 - Do not group the summary by layer with per-file rename lists.
+- Write the verification line before Gate 2, by the rule in `TOOLS.md` "Gates and cost".
 
 ### Step 3: Approve, then ship
 
 Show the title, description, `BASE`, and `TARGET_REPO`, and wait for approval (Gate 2); nothing is
 committed or pushed before it. A `BASE` that is neither the default branch nor a landing base passes
 the Step 1 stack gate first. With a task that has a report, show the builder's unverified claims in
-the confirmation: `crew_task_report(task_dir=TASK_DIR, action="claims", limit=5)` (the full list stays
-in REPORT.md). The unchecked criteria that cite no open task id are yours (a scoped builder walks
+the confirmation: `crew_task_report(task_dir=TASK_DIR, action="claims", limit=5)`. The unchecked criteria that cite no open task id are yours (a scoped builder walks
 those citing its tasks), never another phase's: read them with `crew_task_context(root, task_dir=TASK_DIR,
 artifacts="criteria")`, which returns this branch's `### Phase` criteria, or, with no phase heading naming
 the branch, those under none and a first line saying so. On such an unnamed branch the confirmation
@@ -117,7 +116,7 @@ may stay open. The last phase ships without it.
   Pass only a reason the owner gives, never one you write: the PR body states it, so shipping
   without a review stays the owner's visible choice.
 
-PRs are always opened as drafts; the user marks them ready. Do not publish review comments, inline
+Do not publish review comments, inline
 findings, or review summaries before `ship` has pushed.
 
 ### Step 4: Report back

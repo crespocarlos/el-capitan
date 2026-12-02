@@ -622,3 +622,204 @@ def test_report_parsers_on_an_old_report(tmp: Path) -> None:
     check("the claims are capped with a pointer to the rest", capped(many, 5)[-1] == "(+3 more in REPORT.md)")
     check("every reader returns empty for a report with no block", unverified_claims(OLD_REPORT) == [] and capped(OLD_REPORT, 5) == [])
     check("an unreadable gates file is not a crash", load_gates(tmp / "missing.json") is None)
+    (tmp / "gates.json").write_text(json.dumps({"gates": [{"name": "build", "exit": 0}]}), encoding="utf-8")
+    (tmp / "gates.fast.json").write_text(json.dumps({"gates": [{"name": "unit", "exit": 0}]}), encoding="utf-8")
+    check("an explicit path is read as given, whatever sits beside it", load_gates(tmp / "gates.json") == {"build": 0}, load_gates(tmp / "gates.json"))
+
+
+def tiered_repo(tmp: Path, unit: str = "echo unit") -> Path:
+    root = fixture(tmp, workflow=False)
+    block = f"# Repo\n\n```gates\nunit: {unit}\nlint: echo lint\ntier fast: Unit, ghost\nprojects: echo app\n```\n"
+    write(root, "AGENTS.md", block)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "tiered gates")
+    return root
+
+
+def test_tier_lines_are_settings_not_gates() -> None:
+    from crew.core.task.task_verify_sources import block_gates, projects_line, tier_lines
+
+    text = "```gates\nenv: A=1\nunit: echo u\ntier fast: Unit, Type Check\nprojects: ls\n```\n"
+    check("tier and projects lines are never gates", [g["name"] for g in block_gates(text)] == ["unit"], block_gates(text))
+    check("tier names go through slug", tier_lines(text) == {"unit": "fast", "type-check": "fast"}, tier_lines(text))
+    check("the projects command is read", projects_line(text) == "ls" and projects_line("```gates\nunit: x\n```") == "")
+
+
+def test_tier_fast_and_build_runs(tmp: Path) -> None:
+    root, home, task = tiered_repo(tmp / "tier"), tmp / "home-tier", tmp / "task"
+    home.mkdir(parents=True)
+    args = ("--repo", str(root), "--base", "main", "--task-dir", str(task))
+    done = cli(*args, "--tier", "fast", home=home)
+    out = done.stdout + done.stderr
+    fast = json.loads((task / "gates.fast.json").read_text(encoding="utf-8"))
+    check("a fast run that passes exits 5", done.returncode == 5, out)
+    check("it writes gates.fast.json and no gates.json", not (task / "gates.json").exists())
+    check("only the fast gates ran", [g["name"] for g in fast["gates"]] == ["unit"], fast["gates"])
+    check("the result says it is fast, unverified and what was not run",
+          fast["tier"] == "fast" and fast["verified"] is False and fast["not_run"] == [{"name": "lint", "tier": "build"}], fast)
+    check("an unknown tier name is a warning and the gate stays build", any("ghost" in n for n in fast["notes"]), fast["notes"])
+    check("the output names the tier and the gates not run, and never says pass",
+          "tier: fast; not run: lint (build)" in out and "FAST ONLY" in out and "verify: pass" not in out, out)
+    done = cli(*args, home=home)
+    build = json.loads((task / "gates.json").read_text(encoding="utf-8"))
+    check("a build run runs every gate and exits 0", done.returncode == 0 and [g["name"] for g in build["gates"]] == ["unit", "lint"], done.stdout)
+    check("a gate that passed in the fast run is cached", build["gates"][0]["cached"] is True and build["tier"] == "build", build["gates"])
+    check("the build run leaves the fast result alone", (task / "gates.fast.json").is_file())
+    failing = tiered_repo(tmp / "tier-fail", unit="exit 3")
+    done = cli("--repo", str(failing), "--base", "main", "--tier", "fast", "--out", str(tmp / "f.json"), home=home)
+    check("a failed fast gate exits 1", done.returncode == 1, done.stdout)
+
+
+def test_tier_fast_with_only_a_build_gate_is_not_verified(tmp: Path) -> None:
+    root, home = tiered_repo(tmp / "tier-only"), tmp / "home-tier-only"
+    home.mkdir(parents=True)
+    code, out, _ = verify(root, home, "--tier", "fast", "--only", "lint")
+    check("no gate of the tier matches --only: exit 3 and the message says so", code == 3 and "NOT VERIFIED: no gate in tier fast matches --only" in out, out)
+
+
+def test_tier_fast_background_wait_gives_the_fast_answer(tmp: Path) -> None:
+    root, home, task = tiered_repo(tmp / "tier-bg"), tmp / "home-tier-bg", tmp / "task"
+    home.mkdir(parents=True)
+    started = cli("--repo", str(root), "--base", "main", "--task-dir", str(task), "--tier", "fast", "--background", home=home)
+    waited = cli("--wait", str(task / "gates.fast.json"), home=home)
+    out = waited.stdout + waited.stderr
+    check("the background fast run starts and writes the fast result", started.returncode == 0 and "gates.fast.json" in started.stdout, started)
+    check("--wait exits 5 and prints the FAST ONLY summary", waited.returncode == 5 and "FAST ONLY" in out and "unit exit=0" in out, out)
+
+
+def test_identical_placeholder_gates_are_all_scoped(tmp: Path) -> None:
+    from crew.core.task.task_verify_scope import scope_gates
+
+    gate = {"name": "unit", "command": "echo {changed}"}
+    runnable, scoped, unresolvable = scope_gates([dict(gate), dict(gate), {"name": "lint", "command": "echo lint"}], "", tmp, "no-such-ref")
+    check("both identical gates are split off; the plain gate stays", [g["name"] for g in runnable] == ["lint"] and len(unresolvable) == 2 and not scoped, (runnable, unresolvable))
+
+
+@pytest.mark.parametrize("crash", ["unresolvable-repo", "mid-run"])
+def test_crashed_run_overwrites_stale_results_in_the_task_dir(crash: str, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, home, task = tiered_repo(tmp / "crash"), tmp / "home-crash", tmp / "task"
+    home.mkdir(parents=True)
+    stale = json.dumps({"schema_version": 1, "state": "done", "verified": True, "gates": [{"name": "unit", "exit": 0}]})
+    write(task, "gates.json", stale)
+    write(task, "gates.fast.json", stale)
+    if crash == "mid-run":
+        from crew.core.task import task_verify
+
+        def boom(*_args: object, **_kwargs: object) -> dict:
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(task_verify, "run_gate", boom)
+    repo = root if crash == "mid-run" else tmp / "not-a-repo"
+    cli("--repo", str(repo), "--base", "main", "--task-dir", str(task), "--tier", "fast", home=home)
+    for name in ("gates.json", "gates.fast.json"):
+        result = json.loads((task / name).read_text(encoding="utf-8"))
+        check(f"{name} no longer holds the stale pass", result["state"] == "failed" and result["verified"] is False, result)
+
+
+def test_tier_is_ignored_without_a_declaration(tmp: Path) -> None:
+    root, home, task = fixture(tmp / "untiered", workflow=False), tmp / "home-untiered", tmp / "task"
+    home.mkdir(parents=True)
+    write(root, "AGENTS.md", "```gates\nunit: echo unit\nlint: echo lint\ntier fast: ghost\n```\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "gates")
+    write(task, "gates.fast.json", "{}")
+    done = cli("--repo", str(root), "--base", "main", "--task-dir", str(task), "--tier", "fast", home=home)
+    result = json.loads((task / "gates.json").read_text(encoding="utf-8"))
+    check("every gate runs and the run can pass", done.returncode == 0 and [g["name"] for g in result["gates"]] == ["unit", "lint"], done.stdout)
+    check("no tier is recorded and the stale fast result is removed", "tier" not in result and not (task / "gates.fast.json").exists(), result)
+
+
+def test_placeholder_expansion(tmp: Path) -> None:
+    from crew.core.task.task_verify_scope import CAP, expand, run_projects
+    from crew.lib.git import changed_paths
+
+    one = expand("t {changed} -- {projects}", ["a b.ts", "c'd"], ["app", "lib x"])
+    check("every value is shell-quoted and space-separated", one.outcome == "expanded" and one.command == "t 'a b.ts' 'c'\"'\"'d' -- app 'lib x'", one)
+    check("a command with no placeholder is untouched", expand("make", [], None) == expand("make", ["x"], []))
+    check("nothing changed is scoped out", expand("t {changed}", [], None).outcome == "scoped_out")
+    check("no affected project is scoped out", expand("t {projects}", ["a"], []).outcome == "scoped_out")
+    check("a missing or failed projects command is unresolvable", expand("t {projects}", ["a"], None).outcome == "unresolvable")
+    over = expand("t {changed}", ["x" * 1000] * (CAP // 1000 + 1), None)
+    check("past 64 KiB the gate is unresolvable", over.outcome == "unresolvable" and "KiB" in over.reason, over.reason)
+    root = fixture(tmp / "scope", workflow=False)
+    check("the projects command reads the paths on stdin", run_projects("sort -r", ["a", "b"], root) == ["b", "a"])
+    check("a failing or empty command is None", run_projects("exit 3", ["a"], root) is None and run_projects("", ["a"], root) is None)
+    write(root, "gone.txt", "x")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "gone")
+    (root / "gone.txt").unlink()
+    write(root, "check.sh", "changed\n")
+    write(root, "new.txt", "x")
+    check("changed paths: edited and untracked in, deleted out", changed_paths(root, "HEAD") == ["check.sh", "new.txt"], changed_paths(root, "HEAD"))
+
+
+def scoped_repo(tmp: Path, gates: str, projects: str = "cat") -> Path:
+    root = fixture(tmp, workflow=False)
+    write(root, "AGENTS.md", f"```gates\n{gates}\nprojects: {projects}\n```\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "gates")
+    return root
+
+
+def test_placeholder_gates_run_scope_out_and_miss_the_cache(tmp: Path) -> None:
+    home = tmp / "home-scope"
+    home.mkdir(parents=True)
+    root = scoped_repo(tmp / "scope", "unit: echo run {changed}\nlint: echo lint {projects}", projects="head -n 1")
+    code, out, data = verify(root, home)
+    check("nothing changed: both gates are scoped out and the run is not verified (exit 3)",
+          code == 3 and data["verified"] is False and [g["name"] for g in data["scoped_out"]] == ["unit", "lint"] and not data["gates"], out)
+    check("the output says nothing ran and names what was scoped out",
+          "NOT VERIFIED: every gate was scoped out; nothing ran" in out and "scoped out: unit (no changed paths), lint (no affected projects)" in out, out)
+    write(root, "gone.txt", "x")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "gone")
+    (root / "gone.txt").unlink()
+    code, out, data = verify(root, home)
+    check("a deletion-only diff scopes every `{changed}` gate out: exit 3, not verified", code == 3 and data["verified"] is False and not data["gates"], out)
+    write(root, "a b.txt", "x")
+    code, out, data = verify(root, home)
+    gates = {g["name"]: g for g in data["gates"]}
+    check("changed paths are quoted into the command", gates["unit"]["command"] == "echo run 'a b.txt'" and gates["lint"]["command"] == "echo lint 'a b.txt'", gates)
+    check("the run passes", code == 0 and data["verified"] is True and "scoped_out" not in data, out)
+    write(root, "c.txt", "x")
+    _, _, again = verify(root, home)
+    check("another path set misses the cache", again["gates"][0]["cached"] is False, again["gates"])
+    write(root, "AGENTS.md", "```gates\nunit: echo {projects}\nprojects: exit 3\n```\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "broken projects")
+    code, out, data = verify(root, home)
+    check("a failing projects command leaves the gate unresolvable and the run partial (exit 3)", code == 3 and data["partial"] is True and not data["gates"], out)
+
+
+def test_unreadable_changed_paths_leave_the_gate_unresolvable(tmp: Path) -> None:
+    home = tmp / "home-nobase"
+    home.mkdir(parents=True)
+    root = scoped_repo(tmp / "nobase", "unit: echo {changed}")
+    git(root, "update-ref", "-d", "refs/heads/main")
+    git(root, "checkout", "-q", "--orphan", "solo")
+    git(root, "commit", "-q", "-m", "only")
+    out = root.parent / "gates.json"
+    done = cli("--repo", str(root), "--out", str(out), home=home)
+    text = done.stdout + done.stderr
+    check("no base to diff against: exit 3, no traceback, the git error is the reason", done.returncode == 3 and "Traceback" not in text and "unit: unresolvable" in text, text)
+
+
+def test_sandbox_denial_adds_a_rerun_note(tmp: Path) -> None:
+    home = tmp / "home-sandbox"
+    home.mkdir(parents=True)
+    root = scoped_repo(tmp / "sandbox", "unit: echo 'rm: Operation not permitted' >&2; exit 1\nlint: exit 1")
+    code, out, data = verify(root, home)
+    check("the failure is still a failure", code == 1, out)
+    check("the note names the gate that hit the denial, not the other", "verify: unit failed with `Operation not permitted`" in out and "lint failed" not in out and "rerun with full permissions" in out, out)
+    check("the result records the denial", data["sandbox_denied"] == ["unit"], data)
+
+
+def test_cli_tier_fast_end_to_end_with_projects(tmp: Path) -> None:
+    home, task = tmp / "home-cli", tmp / "task"
+    home.mkdir(parents=True)
+    root = scoped_repo(tmp / "cli", "unit: echo unit {projects}\nlint: echo lint\ntier fast: unit")
+    write(root, "pkg/a.ts", "x")
+    done = cli("--repo", str(root), "--base", "main", "--task-dir", str(task), "--tier", "fast", home=home)
+    fast = json.loads((task / "gates.fast.json").read_text(encoding="utf-8"))
+    check("the flag reaches the runner: fast exit, the expanded command, the unrun gate",
+          done.returncode == 5 and fast["gates"][0]["command"] == "echo unit pkg/a.ts" and fast["not_run"] == [{"name": "lint", "tier": "build"}], done.stdout + done.stderr)

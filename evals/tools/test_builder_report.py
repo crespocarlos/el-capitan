@@ -167,6 +167,18 @@ def test_the_report_verb_saves_a_reply_and_checks_it(tmp: Path) -> None:
     assert completed == ["T6.13", "T6.13b"], f"`completed` is the ids SPEC.md ticks, never the report's word: {checked}"
 
 
+def test_report_check_tier_follows_the_fast_result_over_a_later_build_result(tmp: Path) -> None:
+    """A builder's report is held to `gates.fast.json` while it exists, so the conductor's build run (`gates.json`) never breaks it."""
+    home, task_dir = world(tmp)
+    (task_dir / "gates.fast.json").write_text(json.dumps(GATES), encoding="utf-8")
+    (task_dir / "gates.json").write_text(json.dumps({"gates": [{"name": "test", "exit": 0}, {"name": "build", "exit": 0}]}), encoding="utf-8")
+    checked = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "check", "--reply", REPORT, "--json", env={"HOME": str(home)})
+    assert checked.returncode == 0, checked
+    (task_dir / "gates.fast.json").write_text(json.dumps({"gates": [{"name": "other", "exit": 0}]}), encoding="utf-8")
+    refused = cli(TOOL, "task-report", "--task-dir", str(task_dir), "--action", "check", "--reply", REPORT, "--json", env={"HOME": str(home)})
+    assert refused.returncode != 0, "a gate missing from the report fails the check"
+
+
 def test_a_new_agents_report_supersedes_the_old_one_and_the_same_agent_is_refused(tmp: Path) -> None:
     """A re-dispatched batch (same part name, new agent) and a second round's REPORT.md save, keeping the old pair as
     `*.superseded-<utc>`; the agent that wrote the current report cannot save again."""

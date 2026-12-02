@@ -1,8 +1,8 @@
-"""A builder's report: saved by the subagent-stop hook or the `task-report` verb, and checked against `gates.json`.
+"""A builder's report: saved by the subagent-stop hook or the `task-report` verb, and checked against `gates.fast.json` when it exists, else `gates.json`.
 
 From the `## Implementation Report` heading on, a reply that ends with a valid `crew-reply` block goes atomically to
 `REPORT.md`, or for a batch to `REPORT.part-<a>-<b>.md` (the final batch: both), each beside `<name>.provenance.json`.
-One whose gates differ from `gates.json` is still saved, with one WARN entry in PROGRESS.md; a run it cannot save says why.
+One whose gates differ from that result is still saved, with one WARN entry in PROGRESS.md; a run it cannot save says why.
 Each save (the hook's or the verb's) appends a `builder_report` METRIC (`agent_id`, `part`), which the resume guard and
 `crew report` read.
 The machine part is the closing `crew-reply` block (`crew.core.replies.BuildReport`); its `gates` must equal the run's.
@@ -21,6 +21,7 @@ from crew.core.replies import ReplyError, parse, problem
 from crew.core.task.task_progress import BUILDER_REPORT, append_entry, append_metric
 from crew.core.task.task_state import TASK_ID
 from crew.core.task.task_usage import TASK_LINE, is_task, task_of
+from crew.core.task.task_verify_env import FAST_FILE, RESULT_FILE
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write, utc_stamp
 from crew.lib.markdown import render_round_trip, sections
@@ -43,8 +44,14 @@ def unverified_claims(text: str) -> list[tuple[str, str]]:
         return []
 
 
+def result_file(task_dir: Path) -> Path:
+    """The task's verify result a builder's report is held to: `gates.fast.json` while it exists, else `gates.json`."""
+    fast = task_dir / FAST_FILE
+    return fast if fast.is_file() else task_dir / RESULT_FILE
+
+
 def load_gates(path: Path | None) -> dict[str, int] | None:
-    """`{gate name: exit}` from a verify result file, or None when there is no such file."""
+    """`{gate name: exit}` from exactly the verify result file `path`, or None when there is none."""
     if path is None or not path.is_file():
         return None
     try:
@@ -140,7 +147,7 @@ def save_report(
     wrong = problem(text, BUILDER)
     if wrong:
         return UNSAVED + f"the reply has no valid crew-reply block ({wrong})"
-    found = problems(text, load_gates(task_dir / "gates.json"))
+    found = problems(text, load_gates(result_file(task_dir)))
     supersede(task_dir, names)
     completed, remaining = ids or task_ids(task_dir) or (None, None)
     for name in names:
@@ -246,7 +253,7 @@ class ReportCheck:
 def task_report(
     task_dir: Path, action: Literal["check", "claims", "save"], reply: str = "", task_range: str = "", final: bool = False, limit: int = 5, agent_id: str = ""
 ) -> ReportCheck:
-    """A builder's report: `check` a draft or REPORT.md against gates.json, its unverified `claims`, or `save` a reply.
+    """A builder's report: `check` a draft or REPORT.md against `gates.fast.json` when it exists, else `gates.json`, its unverified `claims`, or `save` a reply.
 
     Args:
         action: check (a `mismatch` error names each difference), claims (at most `limit`), or save (as the hook saves it)
@@ -272,9 +279,10 @@ def task_report(
         raise ToolError("unavailable", f"no REPORT.md in {task_dir}", "report")
     if action == "claims":
         return ReportCheck("", capped(text, limit), True)
-    found = problems(text, load_gates(task_dir / "gates.json"))
+    checked = result_file(task_dir)
+    found = problems(text, load_gates(checked))
     if found:
-        raise ToolError("mismatch", "; ".join(found), "check", "make the report's crew-reply gates equal gates.json")
+        raise ToolError("mismatch", "; ".join(found), "check", f"make the report's crew-reply gates equal {checked.name}")
     from crew.core.task.task_prepare import tasks  # deferred: the save hook never loads the prepare stack
 
     return ReportCheck("", [], True, [ident for ident, done, _ in tasks((task_dir / "SPEC.md").read_text(encoding="utf-8"))[0] if done])

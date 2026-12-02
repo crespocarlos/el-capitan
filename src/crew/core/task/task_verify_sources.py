@@ -253,20 +253,40 @@ def unique(gates: list[dict]) -> list[dict]:
     return gates
 
 
+def block_lines(text: str) -> list[tuple[str, str]]:
+    """`(name, value)` of every `<name>: <value>` line in the fenced `gates` block of AGENTS.md."""
+    found = fenced_blocks(text, "gates")
+    pairs = [line.partition(":") for line in found[0].splitlines()] if found else []
+    return [(name.strip(), value.strip()) for name, _, value in pairs if value.strip()]
+
+
+def is_declaration(name: str) -> bool:
+    """True for a `tier <kind>` or `projects` line of the gates block: a setting, never a gate."""
+    return name == "projects" or name.startswith("tier ")
+
+
+def tier_lines(text: str) -> dict[str, str]:
+    """`{gate name: "fast"}` from the `tier fast: a, b` lines of the `gates` block (names through `slug`)."""
+    return {slug(item): "fast" for name, value in block_lines(text) if name == "tier fast" for item in value.split(",") if item.strip()}
+
+
+def projects_line(text: str) -> str:
+    """The `projects: <command>` of the `gates` block, or ''."""
+    return next((value for name, value in block_lines(text) if name == "projects"), "")
+
+
 def block_gates(text: str) -> list[dict]:
     """Gates from the fenced `gates` block of AGENTS.md."""
-    found = fenced_blocks(text, "gates")
     gates: list[dict] = []
     shared: dict[str, str] = {}
-    for line in found[0].splitlines() if found else []:
-        name, _, command = line.partition(":")
-        if not command.strip():
+    for name, command in block_lines(text):
+        if is_declaration(name):
             continue
-        if name.strip() == "env" and "=" in command:
-            key, _, value = command.strip().partition("=")
+        if name == "env" and "=" in command:
+            key, _, value = command.partition("=")
             shared[key.strip()] = value.strip()
         else:
-            gates.append({"name": slug(name), "job": "", "command": command.strip(), "cwd": "", "env": shared})
+            gates.append({"name": slug(name), "job": "", "command": command, "cwd": "", "env": shared})
     return gates
 
 
@@ -290,7 +310,7 @@ def override_gates(text: str) -> list[dict]:
 
 
 def resolve(root: Path, base: str | None, spec: list[dict] | None = None) -> dict:
-    """`{source, gates, skipped, pin, notes, ci_unreadable, prose_checks}` from the base ref (or the tree); the task's
+    """`{source, gates, tiers, projects, skipped, pin, notes, ci_unreadable, prose_checks}` from the base ref (or the tree); the task's
     `spec` tests gates stand in only when the repository declares none, and its prose checks are kept beside them."""
     notes: list[str] = []
     ref = base if base and base_has(root, base) else None
@@ -301,12 +321,13 @@ def resolve(root: Path, base: str | None, spec: list[dict] | None = None) -> dic
     where = f"@{ref}" if ref else " (working tree)"
     texts = {p: read_at(root, ref, p) or "" for p in declared_paths(root, ref) if p.startswith(WORKFLOWS)}
     extra = override_gates(read_at(root, ref, ".agent/gates.json") or "")
+    agents = read_at(root, ref, "AGENTS.md") or ""
     gates, skipped = workflow_gates(texts)
     source, unreadable = f"ci-workflow {WORKFLOWS}{where}", []
     if not gates:
         unreadable = unreadable_ci(root, ref)
         notes += [f"CI not readable here ({name})" for name in unreadable]
-        gates = block_gates(read_at(root, ref, "AGENTS.md") or "")
+        gates = block_gates(agents)
         source = f"AGENTS.md gates block{where}" if gates else "none"
     if gates and extra:
         added, drift = merge_extra(gates, extra)
@@ -319,15 +340,30 @@ def resolve(root: Path, base: str | None, spec: list[dict] | None = None) -> dic
     if not gates and spec:  # the repository declares no gate: the spec's tests stand in, beside its prose checks
         gates, source = spec, "spec tests"
     source_pin, required = node_pin(lambda path: read_at(root, ref, path))
+    tiers = apply_tiers(gates, tier_lines(agents), notes)
     return {
         "source": source,
         "gates": gates,
+        "tiers": tiers,
+        "projects": projects_line(agents),
         "skipped": skipped,
         "notes": notes,
         "ci_unreadable": unreadable,
         "pin": {"source": source_pin, "required": required},
         "prose_checks": checks,
     }
+
+
+def apply_tiers(gates: list[dict], declared: dict[str, str], notes: list[str]) -> dict[str, str]:
+    """Set each gate's `tier` (`fast` when declared, else `build`); a declared name no gate has is a note and stays build.
+
+    Returns `{name: tier}` of the gates that are `fast`: empty means no tier is in force."""
+    names = {gate["name"] for gate in gates}
+    notes.extend(f"warning: tier fast names {name}, which no gate declares; it stays build" for name in declared if name not in names)
+    tiers = {name: tier for name, tier in declared.items() if name in names}
+    for gate in gates:
+        gate["tier"] = tiers.get(gate["name"], "build")
+    return tiers
 
 
 def merge_extra(gates: list[dict], extra: list[dict]) -> tuple[list[dict], list[str]]:

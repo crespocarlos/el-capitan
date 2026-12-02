@@ -7,14 +7,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from crew.core.task.task_state import DONE_ITEM, OPEN_ITEM
+from crew.core.task.task_state import DONE_ITEM, OPEN_ITEM, TASKS
 from crew.lib.markdown import sections
 
 PHASE_ID = re.compile(r"Phase[ \t]+([0-9A-Za-z.]+)")
 GROUP = re.compile(r"\*\*(Phase[ \t]+[^*\n]+?):?\*\*(.*)")  # a task group: **Phase 5c** (PRs `a`, then `b`; …)
 TAIL = re.compile(r"[ \t]*\(([^()\n]*)\)[ \t]*$")  # a heading's or group's closing parenthetical
 SPAN = re.compile(r"`([^`\n]+)`")
-CRITERIA, TASKS = "## Acceptance criteria", "## Tasks"
+CRITERIA = "## Acceptance criteria"
 
 
 def counted(text: str) -> tuple[int, int]:
