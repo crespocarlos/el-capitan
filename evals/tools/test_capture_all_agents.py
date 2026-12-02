@@ -696,7 +696,7 @@ VALID = {
     "reviewer-layers": {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "f", "hunks": ["h1"]}]},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
     "crew-builder": {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": []},
-    "crew-pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "run": "resolve o/r#1@x", "threads": [
+    "crew-pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "snapshot": ["T1"], "threads": [
         {"thread_id": "T1", "comment_id": 11, "file": "a.py:2", "reviewer": "@r", "verdict": "reject", "confidence": 4, "reply": "No."}]},
 }
 INVALID = {
@@ -768,9 +768,9 @@ def test_a_reason_is_capped_cut_and_safe_for_the_hook_line() -> None:
     assert "\n" not in hostile and "capture-reply:" not in hostile and "capture-continue:" not in hostile and "\x00" not in hostile, hostile
 
 
-def test_a_resolve_plan_without_its_run_is_refused() -> None:
-    """The plan's `run` is the run each thread call ends; a block that drops it fails rather than ending another run."""
-    assert parse(block("Prose.", VALID["crew-pr-resolver"]), "crew-pr-resolver").run == "resolve o/r#1@x"  # type: ignore[attr-defined]
-    without = {key: value for key, value in VALID["crew-pr-resolver"].items() if key != "run"}
-    with pytest.raises(ReplyError, match=r"\.run is missing"):
+def test_a_resolve_plan_without_its_snapshot_is_refused() -> None:
+    """The plan's `snapshot` is what the close validates before it acts; a block that drops it fails."""
+    assert parse(block("Prose.", VALID["crew-pr-resolver"]), "crew-pr-resolver").snapshot == ["T1"]  # type: ignore[attr-defined]
+    without = {key: value for key, value in VALID["crew-pr-resolver"].items() if key != "snapshot"}
+    with pytest.raises(ReplyError, match=r"\.snapshot is missing"):
         parse(block("Prose.", without), "crew-pr-resolver")

@@ -64,7 +64,7 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
     step = "view"
     try:
         view = pr_read("view", repo=repo, pr=pr, fields="branch,title,files,headRefOid").record
-        paths = list(view.get("files") or [])
+        paths = [str(entry["path"]) for entry in view.get("files") or []]  # gh returns each file as an object
         step = "threads"
         threads = pr_read("threads", repo=repo, pr=pr).record
         step = "guidance"

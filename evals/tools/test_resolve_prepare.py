@@ -18,14 +18,18 @@ def prepared(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict
     def read(kind: str, **kwargs: object) -> SimpleNamespace:
         calls.append((kind, kwargs))
         records = {
-            "view": {"branch": "feature", "title": "Title", "files": ["src/a.py"], "headRefOid": "remote"},
+            "view": {"branch": "feature", "title": "Title", "files": [{"path": "src/a.py", "additions": 1, "deletions": 0}], "headRefOid": "remote"},
             "threads": {"threads": [{"id": "THREAD_1", "comments": [{"body": "Please change this."}]}]},
             "head": {"files": ["src/a.py"]},
         }
         return SimpleNamespace(record=records[kind])
 
     monkeypatch.setattr(resolve_prepare, "pr_read", read)
-    monkeypatch.setattr(resolve_prepare, "guidance", lambda *args, **kwargs: SimpleNamespace(files={"AGENTS.md": "Rules"}, note=""))
+    def guide(root: str, paths: list[str], **kwargs: object) -> SimpleNamespace:
+        assert paths == ["src/a.py"]  # gh's file objects reduced to their paths
+        return SimpleNamespace(files={"AGENTS.md": "Rules"}, note="")
+
+    monkeypatch.setattr(resolve_prepare, "guidance", guide)
     monkeypatch.setattr(resolve_prepare, "task_context", lambda *args, **kwargs: SimpleNamespace(state="none"))
     monkeypatch.setattr(resolve_prepare, "mem_recall", lambda *args, **kwargs: SimpleNamespace(items=[]))
     monkeypatch.setattr(resolve_prepare, "repo_facts", lambda *args, **kwargs: SimpleNamespace(head="local"))
