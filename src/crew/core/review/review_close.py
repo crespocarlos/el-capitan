@@ -23,7 +23,7 @@ from crew.core.review.review_close_records import (
 )
 from crew.core.review.review_plan import Held, plan_file, read_plan, settled_plan
 from crew.core.review.review_pr_plan import pr_thread
-from crew.core.review.review_pr_reads import MAX_PAGES, thread_pages
+from crew.core.review.review_pr_reads import MAX_PAGES, pr_read, thread_pages
 from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import PUSHED, CloseMode
 from crew.core.task.task_next import Facts, close_answer, step
@@ -234,6 +234,16 @@ def discarded(repo: str, pr: int) -> Closed:
     return Closed("", [], next=step("respond.resolve.deferred", Facts(None)).next)
 
 
+def fresh_action_run(repo: str, pr: int, held: Held | None, resumed: bool) -> str:
+    """Start the run that owns the close's action; a first close validates the kept resolver snapshot first, a resumed
+    one does not (its answered threads already left the live set)."""
+    if held is None:
+        return ""
+    expected = None if resumed else list(held.plan.snapshot)
+    record = pr_read("threads", repo=repo, pr=pr, start_run=True, expected_thread_ids=expected).record
+    return str(record["run"])
+
+
 def review_close(
     root: Path,
     repo: str,
@@ -243,7 +253,7 @@ def review_close(
     replies: dict[str, dict] | None = None,
     attribution: str = "",
     threads_only: bool = False,
-    run: str = "",
+    snapshot: list[str] | None = None,
     paths: list[str] | None = None,
     no_review: bool = False,
     discard_plan: bool = False,
@@ -260,7 +270,7 @@ def review_close(
         attribution: the commit's trailer line
         threads_only: crew resolve PR's close: no findings' summary; the replies, run and paths are kept as its plan, and
             a call with neither replies nor paths resumes the kept plan (TOOLS.md "Respond's review")
-        run: the resolve run the threads read started, which each reply completes
+        snapshot: the plan's unresolved current thread ids; the action validates them before it starts its run
         paths: the files the rounds changed: a staged set that differs refuses
         no_review: with `threads_only`, the owner's per-run answer: commit `paths` with no review (wins over the kept plan's)
         discard_plan: with `threads_only`, remove the kept plan and post nothing (crew resolve PR's defer answer)
@@ -277,13 +287,14 @@ def review_close(
         git = Commit(tree=tree, branch=current_branch(tree), remote="origin", title=title.strip(), attribution=attribution.strip() or ATTRIBUTION, rerun=rerun)
     except GitError as error:
         raise ToolError("usage", f"{tree} is not a checkout: {error}; nothing was posted", "pr", exit=2) from error
-    held = settled_plan(repo, pr, tree, replies, run, paths, no_review) if threads_only else None
-    replies, run, paths = (held.plan.replies, held.plan.run, list(held.plan.paths) or None) if held else (replies, run, paths)
+    held = settled_plan(repo, pr, tree, replies, snapshot, paths, no_review) if threads_only else None
+    replies, paths = (held.plan.replies, list(held.plan.paths) or None) if held else (replies, paths)
     found = [] if threads_only else reviews(repo, pr, key, tree, review_dir)
     if not threads_only and not found:
         raise ToolError("review", f"no crew PR review of {repo}#{pr} among the review directories", "summary", "run `crew review PR` first", 2)
     loaded, closes, digest = review_findings(found), read_closes(repo, key), replies_hash(replies)
     resumed = resumable(closes, digest, mode)
+    run = fresh_action_run(repo, pr, held, resumed is not None)
     earlier = [close for close in closes if close is not resumed]
     body, still, reported = summary_comment(loaded, {each for close in earlier for each in close.reported}) if loaded else ("", [], [])
     fresh, named = commit_fixes(git, paths, held), [close.commit for close in earlier if close.commit and close.pushed]

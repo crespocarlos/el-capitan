@@ -40,6 +40,10 @@ def test_match_adds_nothing(checkout: Path) -> None:
     assert crew_mcp.stale_warning() == ""
 
 
+def test_resolve_prepare_is_an_ops_verb() -> None:
+    assert "resolve-prepare" in crew_mcp.SERVERS["crew-ops"]
+
+
 def test_moved_head_warns_with_the_install_command(checkout: Path) -> None:
     record(checkout, git(checkout, "rev-parse", "HEAD"))
     git(checkout, "commit", "-q", "--allow-empty", "-m", "two")

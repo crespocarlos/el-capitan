@@ -25,7 +25,7 @@ from crew.lib.cli import HARNESS_ENV, HARNESS_ID, Parser, ToolError, failed, ok,
 
 
 class Access(StrEnum):
-    """The MCP split (`crew-mcp.py`): a read-only agent is granted `crew`, never `crew-ops`, which serves the other two.
+    """The MCP split (`crew-mcp.py`): `crew` serves the reads and `crew-ops` the other two; a read-only agent is granted neither.
     A routine move is in the Claude Code allowlist; a gated one (`harness.adapters.OWNER_ONLY`) asks the owner each call.
     """
 
@@ -46,6 +46,7 @@ VERBS: dict[str, tuple[str, Access]] = {
     "review-rounds": ("crew.core.review.review_close:review_rounds", Access.READ),
     "next-step": ("crew.core.task.task_next:next_step", Access.READ),
     "review-prepare": ("crew.core.review.review_prepare:review_prepare", Access.ROUTINE),
+    "resolve-prepare": ("crew.core.review.resolve_prepare:resolve_prepare", Access.ROUTINE),
     "task-transition": ("crew.core.task.api:task_transition", Access.ROUTINE),
     "task-log": ("crew.core.task.api:task_log", Access.ROUTINE),
     "task-prepare": ("crew.core.task.api:task_prepare", Access.ROUTINE),

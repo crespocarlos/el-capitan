@@ -83,6 +83,7 @@
       "mcp__crew-ops__crew_mem_cite",
       "mcp__crew-ops__crew_mem_write",
       "mcp__crew-ops__crew_review_prepare",
+      "mcp__crew-ops__crew_resolve_prepare",
       "mcp__crew-ops__crew_review_dispatch",
       "mcp__crew-ops__crew_review_finish",
       "mcp__crew-ops__crew_review_record_outcome",

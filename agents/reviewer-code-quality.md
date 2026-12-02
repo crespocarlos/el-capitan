@@ -14,8 +14,8 @@ tool_budget: 8
 ---
 **Tool budget.** Stop calling tools at 8 and write the quality review.
 
-**Crew reads.** `crew_mem_recall` for repository conventions and past test failures. A `## Skills for
-this run` section, when present, binds like a preloaded skill. Whether a test would notice a break,
+**Evidence package.** Read its repository memory and guidance; `## Skills for
+this run`, when present, binds like a preloaded skill. Whether a test would notice a break,
 when reading cannot settle it, is `[needs more info]` naming the throwaway check that settles it; the
 probe worker runs it.
 

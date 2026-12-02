@@ -12,7 +12,7 @@ tool_budget: 8
 ---
 **Tool budget.** Stop calling tools at 8 and write the product review.
 
-**Crew reads.** `crew_mem_recall` for earlier product decisions on this flow.
+**Evidence package.** Read its repository memory and guidance.
 
 **Source of truth.** A spec, PR description or linked ticket in context sets the acceptance criteria
 and non-goals. In a PR review, mark each criterion satisfied, partially satisfied, contradicted or

@@ -17,8 +17,8 @@ PR out (`gh pr checkout` is denied). The one local input is repository guidance,
   definers of an imported symbol the changed lines use, and a capped sample of a changed
   signature's callers from the default branch's code search. `head/context.json` and every package's
   `## Unchanged files at the PR head` name each file and why, each limit hit, each failed fetch.
-- `crew-pr-resolver` writes the same layout with `crew_pr_read` `head` when it needs the PR's files at
-  the head rather than its worktree.
+- `resolve_prepare` writes the same layout beside the resolver package when the worktree is stale;
+  `crew-pr-resolver` reads it there.
 
 ## Context packages
 
