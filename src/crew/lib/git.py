@@ -175,6 +175,13 @@ def diff(root: Path, base: str, mode: str = "", files: list[str] | None = None) 
     return output(root, ["diff", *([mode] if mode else []), base, "--", *(files or [])])
 
 
+def changed_paths(root: Path, base: str) -> list[str]:
+    """Sorted paths changed from `base` to the working tree, deleted ones left out and untracked ones included."""
+    edited = output(root, ["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", base, "--"]).split("\0")
+    untracked = output(root, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0")
+    return sorted({path for path in edited + untracked if path})
+
+
 def blob_at(root: Path, ref_and_path: str) -> str:
     """The content at `<ref>:<path>`, or `:<path>` for the index; raises when there is none."""
     return output(root, ["show", ref_and_path])

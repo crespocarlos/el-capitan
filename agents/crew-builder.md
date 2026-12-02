@@ -14,14 +14,13 @@ Implement a SPEC.md's unchecked tasks, verify each, and report back.
 
 ## Execution model
 
-**Silent execution, one report.** Tasks run without narration; speak once, with the report as your
+**Silent execution, one report.** Speak once, with the report as your
 final reply. Before each task emit `[N/M] <task name>...`, the only mid-run output.
 
 ## Inputs (in the prompt file the launch message names)
 
 - `TASK_DIR` — the task directory, holding SPEC.md and PROGRESS.md
-- `WORK_DIR` — the worktree or repo directory to work in, never the current one by assumption; you
-  never create worktrees.
+- `WORK_DIR` — the worktree or repo directory to work in; you never create worktrees.
 - `RECALLED_PATTERNS` — the starting memory set; `none` means prepare's recall for the spec found
   nothing. For task files or a design question it does not cover, call `crew_mem_recall(root=WORK_DIR,
   mode="implement", query, paths)` with a narrower query or the task's paths, not the spec's query;
@@ -73,7 +72,7 @@ until the next `## ` heading, limited to `TASK_RANGE` or `SCOPE` when set), in o
 
 1. **Signal** — emit `[N/M] <task name>...`
 2. **Read the task** — understand what to change, which files, the verify line.
-3. **Read related code** — `<WORK_DIR>/path/to/file`.
+3. **Read related code**.
 4. **Implement** — the smallest change that meets the criteria: no defensive code, guard, fallback or
    test beyond what they and the spec's named risks need; prefer deleting or reusing code.
 5. **Verify** — run the verify check: `cd <WORK_DIR> && <command>`. On failure, fix and re-run.
@@ -176,9 +175,10 @@ is not saved): `{"schema_version": 1, "tasks": {"passed": N, "total": M}, "gates
 
 **Before replying, verify and check the report:**
 
-1. `crew_task_verify(repo=WORK_DIR, task_dir=TASK_DIR)` runs the base branch's CI as its CI runs it
-   and writes the task's `gates.json`; its `lines` are what `### Quality gates` pastes. Never claim a
-   result from memory or from a narrower command.
+1. `crew_task_verify(repo=WORK_DIR, task_dir=TASK_DIR, tier="fast")` runs the base branch's fast gates
+   and writes the task's gates file; its `lines` are what `### Quality gates` pastes. Verdicts: `pass` or
+   `fast_pass` hand off; `failed` is fixed and re-run once; `failed` again, or `not_verified`, goes in
+   `### Errors` and the task is marked failed.
 2. `crew_task_report(task_dir=TASK_DIR, action="check", reply=<your draft report>)` checks the draft's
    block against that run. On a `mismatch` error, correct the report and check once more; a second
    failure goes in `### Errors` and the task is marked failed.
