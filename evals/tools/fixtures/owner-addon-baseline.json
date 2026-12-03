@@ -70,8 +70,6 @@
     ".claude/agents/reviewer-product-flow.md",
     ".claude/agents/reviewer-prompt-quality.md",
     ".claude/el-capitan/agent-output.md",
-    ".claude/el-capitan/crew-router.md",
-    ".claude/el-capitan/memory-capture.md",
     ".claude/el-capitan/personal.md",
     ".claude/settings.json",
     ".claude/skills/crew-address-review",
@@ -166,9 +164,7 @@
   ],
   "always_on": [
     "personal",
-    "agent-output",
-    "crew-router",
-    "memory-capture"
+    "agent-output"
   ],
   "help": [
     "`crew spec` issue/URL/description",

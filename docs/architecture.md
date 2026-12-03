@@ -43,7 +43,6 @@ checked; no stage trailer or stage-command table is required.
 
 | Layer | File | Job |
 |---|---|---|
-| Trigger | `rules/crew-router.mdc` | Always on: plain requests edit and verify |
 | Specialized skills | `skills/crew-review`, `skills/crew-resolve` | Independently callable review and resolve flows |
 | Session start | `agents-refresh.sh` (`session_start` hook) | Re-renders an agent file that went stale |
 | Workers and personas | `agents/*.md` | The PR resolver, the reviewer personas |
@@ -112,8 +111,7 @@ Review runs write their own directory under `~/.agent`; nothing is deleted autom
 
 ## Context budget
 
-The always-loaded set (`personal.mdc`, the `crew` trigger, `agent-output.mdc`, `memory-capture.mdc`,
-`AGENTS.md`, `.claude/CLAUDE.md`) stays small; the engineering practices are skills, loaded when
+The always-loaded set (`personal.mdc`, `agent-output.mdc`, `AGENTS.md`, `.claude/CLAUDE.md`) stays small; the engineering practices are skills, loaded when
 used. `uv run crew-lint.py --budget` prints each file's estimated
 tokens and fails when the total passes `MAX_ALWAYS_RULE_TOKENS` (`lint_prompts.py`) or a prompt
 file passes 90% of its ceiling.

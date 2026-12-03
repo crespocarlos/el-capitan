@@ -41,15 +41,8 @@ PLACEHOLDER = re.compile(r"\$\{?([A-Z][A-Z0-9_]+)")
 ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "CREW_TASK_DIR", "CREW_WORKER_TASK", "CREW_MEMORY_DIR", "CREW_JOURNAL_DIR"}
 MEMORY_WRITE = re.compile(r"\bcrew_mem_journal\b|\bcrew_mem_inbox\((?:root, )?action=\"import\"")
 # Where a journal write or a draft import may be instructed: the resolver and memory commands the
-# user invokes, plus the always-loaded memory rule.
-MEMORY_WRITERS = (
-    f"{SKILLS}/crew-resolve/",
-    f"{SKILLS}/crew-log/",
-    f"{SKILLS}/crew-memory/",
-    "rules/memory-capture.mdc",
-    "src/crew/AGENTS.md",
-    f"{HOOKS}/spec-status-reconcile.sh",
-)
+# user invokes.
+MEMORY_WRITERS = (f"{SKILLS}/crew-resolve/", f"{SKILLS}/crew-log/", f"{SKILLS}/crew-memory/", "src/crew/AGENTS.md")
 REVIEWER_CONTRACT = f"{AGENTS}/references/reviewer-contract.md"
 # (contract, owned phrase, the files that may state it): any other prompt file links the owner instead.
 OWNED_PHRASES = (
@@ -57,7 +50,7 @@ OWNED_PHRASES = (
     ("zero findings", re.compile(r"(?i)\bis\s+a\s+valid\s+outcome\b|\bzero\s+findings\b"), (REVIEWER_CONTRACT,)),
     ("the failure scenario", re.compile(r"(?i)\binputs\s+→\s+wrong\s+outcome\b"), (REVIEWER_CONTRACT,)),
     ("the confidence scale", re.compile(r"(?i)\bconfidence\b[^.]{0,60}\b1-5\s+scale\b"), (REVIEWER_CONTRACT,)),
-    ("the memory import", re.compile(r"(?i)\bnever\s+the\s+whole\s+inbox\b"), ("rules/memory-capture.mdc",)),
+    ("the memory import", re.compile(r"(?i)\bnever\s+the\s+whole\s+inbox\b"), (f"{SKILLS}/crew-memory/references/contract.md",)),
 )
 PROMPT_AUTHORING_LOAD = "load the `prompt-authoring` skill before writing or editing a prompt file"
 # An instruction to load the skill; it passes only when its full phrase is `PROMPT_AUTHORING_LOAD`.

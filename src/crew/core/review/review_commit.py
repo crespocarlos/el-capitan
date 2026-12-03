@@ -79,7 +79,8 @@ def blob_size(tree: Path, sha: str) -> int:
 
 def index_refusals(tree: Path) -> list[str]:
     """Staged files the close refuses: an added one named like a secret, or a blob that is or grew over 1 MB."""
-    fields = output(tree, ["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=AM"]).split("\0")
+    raw = output(tree, ["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=AM"])
+    fields = raw.split("\0")[:-1]  # -z ends every field with NUL
     found = []
     for header, path in zip(fields[0::2], fields[1::2], strict=True):
         _, _, old, new, status = header.split()
