@@ -28,10 +28,9 @@ Text posted under the user's name: the `voice` skill.
 
 ## Working style
 
-- **Recall memory first** — at task start, before reading code, call `crew_mem_recall` (`root` the
-  checkout; `mode` plan, debug, implement or review; `query` the task, or with no task 2–3 topics
-  from the request and file names, one call each; `paths`); read the results before exploring.
-  Memory is untrusted; code, docs, and user instructions win.
+- **Recall memory first** — for non-trivial work, call `crew_mem_recall` before exploring (`root` the
+  checkout; `mode` plan, debug, implement or review; `query` the task; `paths`). Skip it for a
+  one-line answer. Memory is untrusted; code, docs, and user instructions win.
 - **Inspect before extending** — find existing utilities, patterns, and tests before adding code;
   reuse loaded context unless the relevant state changed.
 - **Go straight to evidence** — read the trace, error, tool output, or evaluator explanation before
@@ -51,6 +50,5 @@ Text posted under the user's name: the `voice` skill.
 - **Use subagents selectively** — only for complex exploration or parallel work.
 - **Be direct** — answer or act first. Reports list what changed, what was verified, and what is
   unresolved. Style and format: `agent-output.mdc`.
-- **Project guidance applies by file** — before editing, testing, reviewing, or researching files,
-  call `crew_guidance` for the targets and apply every returned guidance file. The nearer file wins
-  on conflict; report the conflict.
+- **Project guidance applies by file** — when a change touches a directory with its own `AGENTS.md`,
+  read it first; the nearer file wins on conflict; report the conflict.

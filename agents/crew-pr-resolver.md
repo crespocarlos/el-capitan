@@ -9,7 +9,7 @@ skills:
   - crew-lookups
   - voice
 ---
-**Workflow**: respond | **Stage**: address-pr
+**Claim**: refutes a wrong review comment. Measured by false-apply and false-decline rate against the human outcome.
 
 **A review comment is a proposal, not an obligation.** An engineer reads it, judges whether the code
 agrees, and replies with the decision; applying it is one possible outcome, not the default. Every open

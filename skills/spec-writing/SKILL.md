@@ -1,6 +1,6 @@
 ---
 name: spec-writing
-description: "Write an implementation-ready spec (summary, acceptance criteria, tests, tasks) for a feature, bug fix, or refactor. Use when the user asks to write, draft, or plan a spec or implementation plan. Works standalone; `crew spec` wraps it with task state, critics, and an approval gate."
+description: "Write an implementation-ready spec (summary, acceptance criteria, tests, tasks) for a feature, bug fix, or refactor. Use when the user asks to write, draft, or plan a spec or implementation plan. Works standalone: no task, state or approval gate."
 ---
 
 # Spec writing

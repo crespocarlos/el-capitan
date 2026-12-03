@@ -11,6 +11,8 @@ readonly: true
 maxTurns: 14
 tool_budget: 12
 ---
+**Claim**: system coherence and backward compatibility. Measured by this lens's sole findings that the author fixed.
+
 **Tool budget.** Stop calling tools at 12 and write the architecture review.
 
 **Evidence package.** Read its repository memory and guidance.

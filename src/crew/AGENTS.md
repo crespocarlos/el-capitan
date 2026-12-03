@@ -203,6 +203,9 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   speaks Claude Code ids. `tool_budget` is read by neither harness: it is a persona's tool-call budget,
   stated once in its text and kept two turns under `maxTurns` (`persona-turn-budget`). Frontmatter
   carries no harness comments and no `model:`.
+- **An agent states its claim.** Each file under `agents/` opens with one `**Claim**:` line: what it does
+  that the main agent or another lens does not, and how that is measured. An agent that has no measured
+  claim after the next `crew_review_outcomes` read is merged into a skill.
 - **Explorer budget** — `reviewer-explorer.md` declares 12 tool calls (the protocol and lookups reads
   included) and `maxTurns: 13` (one more for the report); change both together.
 - **A dispatched agent has an allowlist; the docs and code-search servers come from the role map.** A

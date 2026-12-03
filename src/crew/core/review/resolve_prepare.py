@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,9 +25,6 @@ class ResolvePrepared:
     package: str
     prompt: str
     stale: bool
-    repo: str
-    pr: int
-    worktree: str
 
 
 def package_text(
@@ -51,6 +49,7 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
     """Prepare one evidence package for `crew-pr-resolver`."""
     tree = Path(root).resolve()
     step = "view"
+    scratch: Path | None = None
     try:
         view = pr_read("view", repo=repo, pr=pr, fields="branch,title,files,headRefOid").record
         paths = [str(entry["path"]) for entry in view.get("files") or []]  # gh returns each file as an object
@@ -64,10 +63,13 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
         facts = repo_facts(str(tree), field="head")
         stale = not (facts.head and view.get("headRefOid") and facts.head == view["headRefOid"])
         step = "head"
-        package = Path(tempfile.mkdtemp(prefix="crew-resolver-")) / PACKAGE
+        scratch = Path(tempfile.mkdtemp(prefix="crew-resolver-"))
+        package = scratch / PACKAGE
         head = pr_read("head", repo=repo, pr=pr, out=str(package.parent / "head")).record if stale else None
         step = "package"
         package.write_text(package_text(view, threads, guide, memory, head, stale, utc_iso(), repo, pr, tree), encoding="utf-8")
     except (ToolError, OSError, ValueError) as error:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
         raise StepFailed(step, str(error)) from error
-    return ResolvePrepared(str(package), fill(__name__, "resolver-dispatch.md", package=package, repo=repo, pr=pr, worktree=tree), stale, repo, pr, str(tree))
+    return ResolvePrepared(str(package), fill(__name__, "resolver-dispatch.md", package=package, repo=repo, pr=pr, worktree=tree), stale)

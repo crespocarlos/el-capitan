@@ -12,6 +12,8 @@ readonly: true
 maxTurns: 10
 tool_budget: 8
 ---
+**Claim**: structured checklist quality defects. Measured by checklist findings no other lens duplicated, fixed by the author.
+
 **Tool budget.** Stop calling tools at 8 and write the quality review.
 
 **Evidence package.** Read its repository memory and guidance; `## Skills for
