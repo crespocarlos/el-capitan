@@ -67,10 +67,9 @@ change to the dev-stack script. Re-run `doctor` at the end and report the result
 - Nightshift resolves only PRs it already tracks: review-requested PRs, test-plan subjects, or PRs with
   an earlier nightshift review. A PR you authored fails with `PR not found`; start it once from the
   nightshift UI (`/pr/<key>/e2e`) and the key is known from then on. Not a bug in crew.
-- `~/worktrees/el-capitan-*` checkouts are not registered with nightshift. Runs use designated Kibana
-  worktrees only — `kibana.worktrees` in nightshift's `config.local.json`. Setting one up (a checkout
-  plus the config entry) is `crew e2e setup`'s job; this skill never creates the checkout or edits
-  `config.json`.
+- Runs use designated Kibana worktrees only: `kibana.worktrees` in nightshift's `config.local.json`.
+  Setting one up (a checkout plus the config entry) is `crew e2e setup`'s job; this skill never
+  creates the checkout or edits `config.json`.
 - Some blockers appear only inside a run, so `doctor` cannot predict them: a dev stack with no LLM
   connector (`No connector available`), or a missing vault entry in nightshift's setup. Report them as
   environment limits with the exact error string; the fix belongs to the stack or nightshift, not to

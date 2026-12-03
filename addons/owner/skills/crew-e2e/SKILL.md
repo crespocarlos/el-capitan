@@ -100,7 +100,7 @@ reset, not an incremental update.
 **Record the starting state** before any `--deploy` (skip for a worktree you are not deploying into)
 from `crew_repo_facts(root=<worktree path>)`. Write the branch, HEAD SHA, every dirty path, and the yaml hash to `$E2E_DIR/e2e-state.json`. The stash count and yaml hash come from the
 worktree: `git stash list | wc -l` and `shasum -a 256 kibana.dev.yml`. This is the
-baseline Step 4's teardown prints a diff against — record it even when you expect to restore nothing.
+baseline that `crew e2e teardown` prints a diff against — record it even when you expect to restore nothing.
 
 **Auto-generate `--instructions`**. Build one or two sentences of focus
 from what is available, and let the user edit it rather than write from scratch:
