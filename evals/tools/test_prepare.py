@@ -511,7 +511,7 @@ def decided(run: Path, rows: list[tuple[str, str, str, str, int]], repo_key: str
 
 def earlier_review(home: Path, origin: Path) -> None:
     """Earlier reviews of the origin's repository: a loose one whose rejected finding on `src/a.py` was later fixed,
-    with a fixed one, a deferred one elsewhere and a deferred one on `src/a.py`; and a task's, rejected on `src/a.py`."""
+    with a fixed one, a deferred one elsewhere and a deferred one on `src/a.py`; and a later one, rejected on `src/a.py`."""
     decided(
         RuntimePaths.default(home).reviews / "origin" / "20200101000000000000",
         [
@@ -523,10 +523,7 @@ def earlier_review(home: Path, origin: Path) -> None:
         ],
         "origin",
     )
-    task = RuntimePaths.default(home).tasks / "EARLIER"
-    task.mkdir(parents=True)
-    (task / ".task-id").write_text(json.dumps({"repo_remote_url": str(origin)}))
-    decided(task / "review" / "20200102000000000000", [("f5", "src/a.py", "Timeout unbounded", "rejected", 2)])
+    decided(RuntimePaths.default(home).reviews / "origin" / "20200102000000000000", [("f5", "src/a.py", "Timeout unbounded", "rejected", 2)], "origin")
 
 
 def package_outcomes(package: str) -> list[str]:
@@ -697,23 +694,18 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     assert json.loads(past.stdout)["ok"], "no_map dispatches past a bad map"
 
 
-def test_a_pr_review_records_nothing_on_a_task(tmp: Path) -> None:
-    """A PR review run from a task's checkout attaches to no task: its finish writes no PROGRESS line anywhere."""
+def test_a_pr_review_without_a_local_checkout_says_why_guidance_is_withheld(tmp: Path) -> None:
     env = environment(tmp, {"src/a.py": "a\nnew\n"})
-    task = RuntimePaths.default(tmp / "home").tasks / "T"
-    task.mkdir(parents=True)
-    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# The checkout's task\n")
-    pr = ["--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), "--json"]
+    pr = ["--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json"]
     prepared = json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tmp).stdout)["data"]
     review, lenses = Path(prepared["review_dir"]), prepared["recommended"]
     asked = json.dumps(dict.fromkeys(lenses, ["Who calls a?", "What if a is empty?"]))  # exactly the recommended lenses
     sent = json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=tmp).stdout)
-    assert sent["ok"] and "crew-task:" not in "".join(sent["data"]["prompts"].values()), sent
+    assert sent["ok"], sent
     for lens in lenses:
         (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "it holds"}, "findings": []}))
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)
     assert done["ok"] and done["data"]["status"] == "done", done
-    assert not list(RuntimePaths.default(tmp / "home").tasks.rglob("PROGRESS.md")), "a PR review logs no METRIC on any task"
     withheld = json.loads((review / "run.json").read_text())["guidance_withheld"]
     assert withheld.startswith("no local checkout") and f"- guidance withheld: {withheld}" in done["data"]["report"], "run.json and the report say why"
 
@@ -991,9 +983,8 @@ def prepared(repo: Path, env: dict, *flags: str, mode: str = "self") -> dict:
 
 def checkout_task(tmp: Path, branch: str = "feat/light") -> Path:
     """A task under the test HOME that resolves for `repository`'s origin and `branch`."""
-    task = RuntimePaths.default(tmp / "home").tasks / "LIGHT"
+    task = tmp / "home" / "work" / "LIGHT"
     task.mkdir(parents=True)
-    (task / ".task-id").write_text(json.dumps({"repo_remote_url": str(tmp / "origin.git"), "branch": branch}))
     (task / "SPEC.md").write_text("---\nstatus: DONE\n---\n\n# The checkout's task\n")
     return task
 

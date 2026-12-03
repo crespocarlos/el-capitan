@@ -390,8 +390,7 @@ grep -q 'Bash(mine \*)' "$cfg/settings.json"
 python3 - "$cfg/settings.json" "$two" <<'PY'
 import json, sys
 permissions = json.load(open(sys.argv[1]))["permissions"]
-assert permissions["additionalDirectories"] == ["~/mine", f"{sys.argv[2]}/.agent/tasks", f"{sys.argv[2]}/.agent/reviews"], permissions
-assert "Edit(~/.agent/tasks/**)" in permissions["allow"], permissions["allow"]
+assert permissions["additionalDirectories"] == ["~/mine", f"{sys.argv[2]}/.agent/reviews"], permissions
 PY
 # The blocks go into ~/.claude/CLAUDE.md only: Claude Code reads the user CLAUDE.md from there.
 grep -q 'el-capitan:imports' "$two/.claude/CLAUDE.md" && test ! -e "$cfg/CLAUDE.md" && test ! -e "$c2/CLAUDE.md"

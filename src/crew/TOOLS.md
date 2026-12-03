@@ -3,7 +3,7 @@
 `tools.json` lists the commands, nothing else: `install.sh` links each into `~/.agent/bin/`, to its launcher in
 `~/.agent/venv/bin` (`[project.scripts]` in `pyproject.toml`). Modules and data files are found on disk; each
 module's docstring says what it owns. This page holds what the code cannot say: naming, the catalog fields, the
-package edges, the agent envelope, the record formats, and the gates and cost. Exit codes: `src/crew/AGENTS.md`.
+package edges, the agent envelope, the review close, the record formats and lens selection. Exit codes: `src/crew/AGENTS.md`.
 
 ## Naming
 
@@ -11,7 +11,7 @@ package edges, the agent envelope, the record formats, and the gates and cost. E
   It is what `~/.agent/bin` links, whether or not a `crew` verb fronts it. Its module is `crew_<snake_case>.py`,
   the stem after `crew-` with `-` as `_` (`crew-mem.py` → `crew_mem.py`).
 - **A module is snake_case**: `^[a-z0-9_]+\.py$`. Python cannot import a hyphenated name, so a module and a
-  command never collide. A module the user never types is never installed (`task_status.py`).
+  command never collide. A module the user never types is never installed (`review_flow.py`).
 - **A command's directory fixes its audience** (`lint_catalog.AUDIENCES`): `tools/` agent, `scripts/` owner,
   `harness/` hook. Install links every entry; dev tools stay uncataloged under the root `scripts/dev/`.
 - **Basenames are public.** A rename is a breaking change applied in one change: the new basename, every caller,
@@ -28,6 +28,8 @@ package edges, the agent envelope, the record formats, and the gates and cost. E
 |---|---|---|
 | `name` | the basename `~/.agent/bin` links | install.sh, crew-lint, crew-doctor, the tests |
 | `dir` | the directory under `src/crew/` holding `crew_<snake_case>.py`; its audience | install.sh, crew-lint |
+| `disposition` | why the command exists: one of `DISPOSITIONS` in `lint_catalog.py` (`enforce`, `package`, `specialized skill`, `retained agent`, `merged`, `deleted`) | crew-lint |
+| `reason` | one sentence on that disposition | crew-lint |
 | `agent_shell` | the owning skill of a command that skill's prompts may run in a shell (the guard's open launchers) | the hook adapter (`agent-shell.txt`), crew-lint `tools-not-scripts` |
 | `json_smoke` | an invocation that must print valid JSON and nothing else (`@tmpdir` is a scratch directory) | `test_command_names.py` |
 | `flag_help` | subcommand `--help` invocations whose text, not the command's own, must name the `help_flags` | `test_command_names.py` |
@@ -69,24 +71,25 @@ lib ->
 `crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/task/api.py`'s `repo_facts` and `guidance`, `review_prepare`, `resolve_prepare`,
 `review_flow`, `review_report`, `review_pr_reads`, `memory_search`, `memory_add`) that returns a dataclass or raises
 `lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `crew-mcp.py`
-registers the same functions on the MCP SDK: `crew` serves the reads, `crew-ops` the moves (each `VERBS` entry names
-its class). Each server reports the revision install recorded and refuses a call once a later install recorded
+registers the same functions on the MCP SDK: `crew` serves the reads, `crew-ops` the routine and gated moves (each
+`VERBS` entry names its `Access` class). Each server reports the revision install recorded and refuses a call once a later install recorded
 another. A read-only agent is granted no `crew_*` tool; it reads an evidence package from `review-prepare` or
 `resolve-prepare`.
 
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
-- **Reads:** `repo-facts`, `pr-read`, `mem-recall`, `guidance`, `review-outcomes`, `review-rounds`. **Moves:**
-  `review-prepare`, `resolve-prepare`, `review-dispatch`, `review-finish`, `review-record-outcome`, `review-comments`,
-  `mem-write`. Each verb's contract is its function's docstring.
+- **Reads:** `repo-facts`, `guidance`, `pr-read`, `mem-recall`, `review-outcomes`, `review-rounds`. **Routine
+  moves:** `review-prepare`, `resolve-prepare`, `review-dispatch`, `review-finish`, `review-record-outcome`,
+  `review-comments`, `mem-write`, `mem-journal`, `mem-inbox`, `mem-cite`. **Gated moves** (the harness asks):
+  `pr-thread`, `review-close`, `mem-consolidate`, `mem-rescope`. Each verb's contract is its function's docstring.
 - **No verb reads git from the process's cwd**, because an MCP server starts wherever the session did. Git and gh
   run in the call's `root`, else the review directory's recorded checkout
   (`assemble.json` `repo`); a verb with none refuses, naming the argument to pass. Every `crew.lib.git` helper
   takes `root: Path`; `run_unrooted` alone runs outside a checkout. crew-lint `no-cwd-git` flags a cwd read under
   `core/` and `tools/` but an argparse option's `default=`.
 - **GitHub mutations stay literal `gh`** in prompts (`gh pr create`, `gh pr comment`, `gh issue create`), because
-  the deny rules and the shell guard decide on the command text. Two verbs mutate GitHub, both owner-only:
+  the deny rules and the shell guard decide on the command text. Two verbs mutate GitHub, both gated:
   `pr-thread`, only with `execute`, and `review-close`, which pushes the owner's PR fixes and answers the PR (the
   review loop's close and crew-resolve's Act step).
 
@@ -107,7 +110,7 @@ point to.
   the commit the last earlier close pushed. The summary reports the findings of the reviews `review-rounds` lists:
   each fixed or rejected decision no earlier close reported, and every open one.
 - **Records.** The reviews are found by their `run.json` (`mode`, `target`). Each close appends lines to
-  `closes.jsonl` beside the repository's PR reviews, which gc never prunes: `repo#pr`, its id and `mode` (`pr`, or
+  `closes.jsonl` beside the repository's PR reviews: `repo#pr`, its id and `mode` (`pr`, or
   `threads` for crew-resolve), `replies_hash`, the named commit and its push state, each thread replied to, and an
   end line with the fingerprints the summary reported. Every write before the posts refuses on failure; a failed end
   line is a `warning`. The runs ledger gets the same close as telemetry only.
@@ -186,8 +189,7 @@ packages or adding public types, and from the repository's own idioms: a changed
 invalid setting falls back to the next, with a note in prepare's summary and a doctor WARN; no idiom is a code default.
 
 The light tier (`review_vocabulary.LIGHT_FILES`, `LIGHT_LINES`) recommends `code-quality` alone for a `self` or `changes`
-review given no `task_dir` and the branch's
-change, the fork point against the working tree even when `changes` reviews a staged slice, holds at most 5 files and
+review given no `task_dir` and the branch's change, the fork point against the working tree even when `changes` reviews a staged slice, holds at most 5 files and
 150 changed lines. It yields to `full=true` (`crew review --full`, `crew review changes --full`), to any other recommended lens, to a changed path
 or rename's old path matching a `full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one
 that does not compile is noted and counts as a match), and to a change of that AGENTS.md. Prepare's `summary` names

@@ -566,7 +566,7 @@ def test_doctor_mcp(tmp: Path, case: str, files: dict[str, str], wanted: dict | 
     cli_load(DOCTOR)
     from crew.scripts.maintenance.doctor_mcp import check_mcp
     (tmp / "home" / ".claude").mkdir(parents=True)
-    files = {"home/.agent/tasks/t1/.task-id": json.dumps({"repo_remote_url": CREW}), **files}
+    files = {"home/.agent/memory/repos/crew/note.md": "x\n", **files}
     for name, text in files.items():
         (tmp / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp / name).write_text(text.replace("@TMP@", str(tmp)), encoding="utf-8")

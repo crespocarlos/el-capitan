@@ -137,7 +137,7 @@ def test_each_agent_kind_lands_where_its_orchestrator_reads_it(tmp: Path, harnes
     home, task = world(tmp)
     directory = task / place
     line = marker(directory, name, home)
-    prompt = f"{line}\ncrew-task: {task}\n\nDo the work."
+    prompt = f"{line}\n\nDo the work."
     if harness == "cursor":
         done = cursor_stop(home, cursor_transcript(tmp / "t.jsonl", prompt, ["Reading.", reply]), "s1", kind,
                            {"subagent_model": "model-x"})
@@ -309,7 +309,7 @@ def test_both_payload_variants_at_once_save_once(tmp: Path) -> None:
     `.prev.md`, and the second logs `already saved`."""
     home, task = world(tmp)
     directory = task / "review" / "1"
-    prompt = f"{marker(directory, 'adversarial', home)}\ncrew-task: {task}\nReview."
+    prompt = f"{marker(directory, 'adversarial', home)}\nReview."
     parent, sub = conversation(tmp, prompt, [PERSONA_REPLY])
     with_child = native(str(parent), agent_transcript_path=str(sub))
     without = {key: value for key, value in with_child.items() if key != "child_conversation_id"}
@@ -326,7 +326,7 @@ def test_a_transcript_whose_first_line_lands_after_a_second_is_found(tmp: Path, 
     """The subagent's file exists but is empty when the hook fires; its user line is written 1 s later: polled for at
     most 3 s, then found (and saved, as the `null` case above shows). The poll's clock is stubbed in its module, the
     line written by the first sleep that reaches 1 s: time-machine 3 does not stub `time.monotonic`."""
-    _, sub = conversation(tmp, "crew-task: T\nReview.", [PERSONA_REPLY])
+    _, sub = conversation(tmp, "crew-review-out: T\nReview.", [PERSONA_REPLY])
     body = sub.read_text(encoding="utf-8")
     sub.write_text("", encoding="utf-8")
 
@@ -344,7 +344,7 @@ def test_a_transcript_whose_first_line_lands_after_a_second_is_found(tmp: Path, 
                 sub.write_text(body, encoding="utf-8")
 
     monkeypatch.setattr(replies, "time", Clock)
-    found, _ = replies.resolve({"transcripts": [str(sub)], "transcript_dirs": []}, lambda line: "crew-task: " in line)
+    found, _ = replies.resolve({"transcripts": [str(sub)], "transcript_dirs": []}, lambda line: "crew-review-out: " in line)
     assert (found, Clock.now >= 1.0) == (sub, True), Clock.now
 
 
@@ -423,7 +423,7 @@ def test_a_half_written_final_line_keeps_the_dispatch_pending(tmp: Path) -> None
     assert not (directory / "adversarial.unanswered").exists()
 
 
-@pytest.mark.parametrize("body", ['{"role": "user", "message": {"content": [{"type": "text", "text": "crew-task: x',
+@pytest.mark.parametrize("body", ['{"role": "user", "message": {"content": [{"type": "text", "text": "crew-review-out: x',
                                   '{"role": "user", crew-review-out: x y z\nnot json either\n'],
                          ids=["a truncated line", "no JSON line"])
 def test_a_malformed_transcript_is_skipped_and_logged(tmp: Path, body: str) -> None:
@@ -477,7 +477,7 @@ def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
     dispatch = json.dumps({"message": line, "prompts": f"## next\n\n{later}\nReview.\n"})
     agent, user, reply = "reviewer-adversarial", "Review the pull request.", PERSONA_REPLY
     if case == "not forked":
-        dispatch, user = json.dumps({"message": "nothing dispatched here"}), f"{line}\ncrew-task: {task}\n\nReview."
+        dispatch, user = json.dumps({"message": "nothing dispatched here"}), f"{line}\n\nReview."
     values = {"agent_type": agent, "agent_path": "a1", "dispatch": dispatch, "user": user, "reply": reply, "assistant": FINAL_ANSWER}
     rollout = codex_rollout(tmp / "rollout.jsonl", values, CODEX_DROPS.get(case, ()), forked=case != "not forked")
     done = hook(home, {"hook_event_name": "SubagentStop", "session_id": "s", "agent_id": "c1", "agent_type": agent,

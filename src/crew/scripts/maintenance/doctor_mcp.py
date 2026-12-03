@@ -12,13 +12,14 @@ import os
 import re
 from pathlib import Path
 
-from crew.core.memory.memory_paths import task_remotes
+from crew.core.memory.memory_paths import known_repositories
 from crew.harness import claude_code, cursor, mcp_roles
 from crew.harness.adapters import OWNER_ONLY, REVISION_ENV, names_in, read_object
 from crew.harness.claude_code import config_files as claude_files
 from crew.harness.config import shown as tilde
 from crew.lib.files import agents_setting
-from crew.lib.git import slug_from_url
+from crew.lib.git import repo_name_from_url
+from crew.lib.runtime import RuntimePaths
 from crew.scripts.maintenance.doctor_checks import RERUN, Line, capped
 
 CAPABILITIES = tuple(mcp_roles.ROLES.items())
@@ -72,15 +73,9 @@ def check_role_servers(home: Path, wanted: dict[str, list[str]] | None, cwd: Pat
     return [*check_roles(home, wanted, cwd, environ), *checked]
 
 
-def crew_remotes(home: Path) -> set[str]:
-    """The repository key (`repo_key`) of every task's `repo_remote_url` under ~/.agent/tasks."""
-    return {repo_key(url) for url in task_remotes(home).values()}
-
-
-def repo_key(url: str) -> str:
-    """One spelling per repository: `owner/repo` (lowercase) when the URL names one, so ssh, https, a `.git` suffix
-    or a trailing slash compare equal; the URL itself otherwise."""
-    return (slug_from_url(url) or url.strip()).lower()
+def crew_repositories(home: Path) -> set[str]:
+    """The repositories crew keeps memory for: the ones it has worked in."""
+    return known_repositories(None, RuntimePaths.default(home))
 
 
 def available(
@@ -89,7 +84,7 @@ def available(
     """The user-level servers, and per project with crew work the servers it can reach: user ones it did not
     disable, its own, its enabled plugins', and the repo `.mcp.json` ones that are approved (by name, or all) and
     not disabled."""
-    remotes, projects = crew_remotes(home), config.get("projects")
+    known, projects = crew_repositories(home), config.get("projects")
     user = names_in(config, "mcpServers") | provided(installs, enabled_plugins(settings, None), None)
     pairs = projects.items() if isinstance(projects, dict) else []
     entries = {key: value for key, value in pairs if isinstance(value, dict)}
@@ -99,7 +94,7 @@ def available(
     reach = {}
     for project, entry in entries.items():
         url = origin_url(Path(project), home)
-        if url is None or repo_key(url) not in remotes:
+        if url is None or repo_name_from_url(url) not in known:
             continue
         approve_all = True in (entry.get("enableAllProjectMcpServers"), settings.get("enableAllProjectMcpServers"))
         approved = shared if approve_all else shared & (names_in(entry, "enabledMcpjsonServers") | names_in(settings, "enabledMcpjsonServers"))

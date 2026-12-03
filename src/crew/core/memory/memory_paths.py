@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
-import json
 import os
 import re
 from collections.abc import Iterator
@@ -97,24 +96,8 @@ def known_repositories(root: Path | None, paths: RuntimePaths | None = None) -> 
     found: set[str] = set()
     with contextlib.suppress(GitError):  # a directory that is no checkout names no repository
         found |= {repo_key(toplevel(root))} if root else set()
-    found |= {name for url in task_remotes(paths=runtime).values() if (name := repo_name_from_url(url))}
     found |= {path.name for path in (memory_root(runtime) / "repos").glob("*") if path.is_dir()}
     return found - PLACEHOLDER_SCOPES
-
-
-def task_remotes(home: Path | None = None, paths: RuntimePaths | None = None) -> dict[Path, str]:
-    """Each task directory under `<home>/.agent/tasks` (default the user's) with the remote URL its `.task-id`
-    records; an unreadable or remote-less record is skipped."""
-    found: dict[Path, str] = {}
-    tasks = home / ".agent" / "tasks" if home else (paths or RuntimePaths.default()).tasks
-    for record in sorted(tasks.glob("*/.task-id")):
-        try:
-            url = str(json.loads(record.read_text(encoding="utf-8")).get("repo_remote_url") or "")
-        except (OSError, ValueError, AttributeError):
-            continue
-        if url:
-            found[record.parent] = url
-    return found
 
 
 def scope_problem(scope: str, root: Path | None = None, paths: RuntimePaths | None = None) -> str:

@@ -1,9 +1,8 @@
 """Bounded output for model-facing commands: a size ceiling, a row limit, and an honest marker.
 
 A model that receives a silently cut list assumes the list was complete, so every truncation prints
-one marker naming what was dropped and how to get the rest. The edge rule is the one
-`task-context` already uses: append-only logs and reports whose identity fields come last keep
-their tail, everything else keeps its head.
+one marker naming what was dropped and how to get the rest. The edge rule: append-only logs and
+reports whose identity fields come last keep their tail, everything else keeps its head.
 """
 
 from __future__ import annotations
