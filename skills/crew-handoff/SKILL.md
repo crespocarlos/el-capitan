@@ -1,6 +1,6 @@
 ---
 name: crew-handoff
-description: "Only when the message starts with 'crew handoff' (save) or 'crew handoff resume': save or resume working state across a context reset or a new session."
+description: "Use when the user asks to save or resume working state across a context reset or a new session, or says 'crew handoff' (save) or 'crew handoff resume'."
 ---
 
 # Handoff

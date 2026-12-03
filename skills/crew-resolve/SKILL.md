@@ -1,6 +1,6 @@
 ---
 name: crew-resolve
-description: "Only when the message starts with 'crew resolve PR <#X or URL>': resolve a PR's unresolved review comments: a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
+description: "Use when the user asks to resolve a PR's unresolved review comments, or says 'crew resolve PR <#X or URL>': a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
 ---
 
 # Resolve PR comments

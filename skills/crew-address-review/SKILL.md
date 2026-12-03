@@ -1,6 +1,6 @@
 ---
 name: crew-address-review
-description: "Only when the message starts with 'crew review address' or 'crew review close': work through the last crew review's findings; close answers the owner's PR."
+description: "Use when the user asks to address or close the last crew review's findings, or says 'crew review address' or 'crew review close': work through the findings; close answers the owner's PR."
 ---
 
 > `crew review close`: run only [PR loop](references/pr-loop.md) "Close", plus Step 3b when its

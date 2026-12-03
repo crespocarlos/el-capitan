@@ -1,6 +1,6 @@
 ---
 name: crew-log
-description: "Only when the message starts with 'crew log': log an agentic engineering session to the journal."
+description: "Use when the user asks to log an agentic engineering session to the journal, or says 'crew log'."
 ---
 
 # Journal Entry
