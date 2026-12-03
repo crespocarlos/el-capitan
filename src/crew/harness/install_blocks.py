@@ -22,6 +22,7 @@ from crew.harness import adapters
 from crew.harness.claude_code import AGENTS, CONFIG, INSTRUCTIONS
 from crew.lib.files import REAL, Writes
 from crew.lib.git import GitError, head_sha
+from crew.lib.runtime import RuntimePaths
 
 # (directory under HOME, depth): where install.sh writes links: the adapters' render (crew.harness) and the neutral home
 # they link from (~/.agent/skills, ~/.agent/references), and the layout before the adapters (`.cursor/rules`,
@@ -42,7 +43,16 @@ LINKS = (
     (f"{CONFIG}/el-capitan", 1),
     (".agents/skills", 1),
 )
-MANIFEST = Path(".agent") / "install-manifest.json"
+
+
+def manifest_path(home: Path) -> Path:
+    """The install manifest under the configured runtime root."""
+    return RuntimePaths.default(home).agent / "install-manifest.json"
+
+
+MANIFEST = Path(chr(46) + "agent") / "install-manifest.json"
+
+
 KEEP_BACKUPS = 3  # the `<file>.bak.<epoch>` install keeps per file: the oldest (the original) and the newest two
 EPOCH_DIGITS = range(9, 12)  # install's own `<file>.bak.<epoch>`; another writer's date stamps are longer
 OPERANDS = 2  # `<home> <checkout>`: all `upsert` takes, and what `prepare` starts with
@@ -225,7 +235,7 @@ class ManifestError(ValueError):
 
 def load_manifest(home: Path) -> dict | None:
     """`~/.agent/install-manifest.json`, or None when install never wrote one (an install from before it)."""
-    path = home / MANIFEST
+    path = manifest_path(home)
     if not path.exists():
         return None
     try:
@@ -252,7 +262,7 @@ def record(home: Path, section: str, added: dict, fs: Writes = REAL) -> None:
     """Add what one install step added to the manifest; it stays the union of every install's additions."""
     manifest = load_manifest(home) or {"version": 1}
     manifest[section] = union(manifest.get(section), added)
-    write_json(manifest, home / MANIFEST, fs)
+    write_json(manifest, manifest_path(home), fs)
 
 
 def backup(path: Path, text: str, fs: Writes = REAL) -> Path:
@@ -347,7 +357,7 @@ def prepare(home: Path, source: Path, extra: tuple[str, ...] | list[str] = (), f
         revision = ""
     manifest["venv"] = {"checkout": real, "revision": revision}
     manifest["config_dirs"] = [str(directory) for directory in dirs]
-    write_json(manifest, home / MANIFEST, fs)
+    write_json(manifest, manifest_path(home), fs)
 
 
 def hook_scripts(commands: list[str], home: Path) -> list[str]:

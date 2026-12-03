@@ -86,6 +86,7 @@ if [ -z "$source_file" ] || [ ! -f "$source_file" ] \
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$source_file")" && pwd)"
+AGENT_HOME="${CREW_AGENT_HOME:-$HOME/.agent}"
 for addon in ${ADDONS[@]+"${ADDONS[@]}"}; do
   if [ ! -d "$SCRIPT_DIR/addons/$addon" ]; then
     echo "error: no add-on $addon in $SCRIPT_DIR/addons. Nothing was installed." >&2
@@ -101,7 +102,7 @@ trap 'status=$?; [ -z "$SCRATCH" ] || rm -rf "$SCRATCH"; if [ "$COMPLETED" -eq 0
 # el-capitan's environment: ~/.agent/venv, built from pyproject.toml and uv.lock on a uv-managed CPython 3.12+.
 # Every Python step below runs on it; ~/.agent/bin links the catalog's commands to its launchers. The package is
 # installed as a copy (not editable), so switching or deleting this checkout never breaks the tools.
-VENV="$HOME/.agent/venv"
+VENV="$AGENT_HOME/venv"
 PY="$VENV/bin/python"
 DRY_FLAG=()
 COARSE=0
@@ -131,7 +132,7 @@ if [ "$DRY_RUN" -eq 1 ]; then export UV_NO_CACHE=1; fi
 if [ "$UNINSTALL" -eq 0 ] && ! command -v gitleaks >/dev/null 2>&1 && [ ! -x "$HOME/.agent/bin/gitleaks" ]; then
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "  [dry-run] install the pinned gitleaks into ~/.agent/bin"
-  elif ! bash "$SCRIPT_DIR/scripts/install-bin.sh" gitleaks "$HOME/.agent/bin" >/dev/null; then
+  elif ! bash "$SCRIPT_DIR/scripts/install-bin.sh" gitleaks "$AGENT_HOME/bin" >/dev/null; then
     echo "  WARN: gitleaks is not installed, so the shell guard denies commits and pushes; re-run install.sh" >&2
   fi
 fi
@@ -236,11 +237,11 @@ else
 fi
 echo "  Source: $SCRIPT_DIR"
 
-run mkdir -p ~/.agent/tasks ~/.agent/journal ~/.agent/bin
+run mkdir -p "$AGENT_HOME/tasks" "$AGENT_HOME/journal" "$AGENT_HOME/bin"
 # The directories install links into (`install_blocks.LINKS`), and the record of which it created and
 # from which checkout, in ~/.agent/install-manifest.json: `--uninstall` removes only those.
 py_step "create the install directories and record them in ~/.agent/install-manifest.json" \
-  "$PY" -m crew.harness.install_blocks prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
+  env CREW_AGENT_HOME="$AGENT_HOME" "$PY" -m crew.harness.install_blocks prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
 # The Claude config dirs, ~/.claude first: the recorded ones and those this run names.
 CONFIG_DIRS=()
 while IFS= read -r config_dir; do
@@ -271,7 +272,7 @@ prune_broken_symlinks() {
   shopt -u nullglob
 }
 
-run mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.agent"
+run mkdir -p "$HOME/.claude" "$HOME/.codex" "$AGENT_HOME"
 py_step "upsert the memory and rule-import blocks in ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md" \
   "$PY" -m crew.harness.install_blocks upsert "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"
 
@@ -280,7 +281,7 @@ py_step "upsert the memory and rule-import blocks in ~/.claude/CLAUDE.md and ~/.
 # manifest, per config dir; uninstall removes only that.
 # Crew memory is the one memory store: Claude Code's auto-memory goes off in a dir (`autoMemoryEnabled:
 # false`) only once none of its entries is left to import, so nothing it remembered is lost.
-SETTINGS_SRC="$HOME/.agent/state/claude-settings.json"
+SETTINGS_SRC="$AGENT_HOME/state/claude-settings.json"
 CREW_MEM=("$VENV/bin/crew-mem.py")
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "  [dry-run] write $SETTINGS_SRC"
@@ -288,7 +289,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   SETTINGS_SRC="$SCRATCH/claude-settings.json"
   CREW_MEM=("$PY" -m crew.tools.crew_mem)
 else
-  mkdir -p "$HOME/.agent/state"
+  mkdir -p "$AGENT_HOME/state"
 fi
 [ "$COARSE" -eq 1 ] || "$PY" -m crew.harness.harness_install show claude-code .claude/settings.json "$HOME" "$SCRIPT_DIR" >"$SETTINGS_SRC"
 for config_dir in "${CONFIG_DIRS[@]}"; do

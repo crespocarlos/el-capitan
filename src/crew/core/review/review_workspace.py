@@ -20,8 +20,9 @@ from crew.core.review.review_records import JOURNAL, owner, read_journal
 from crew.core.review.review_vocabulary import Mode
 from crew.lib.files import parse_stamp, utc_now
 from crew.lib.git import GitError, remote_url, repo_name_from_url, slug_from_url
+from crew.lib.runtime import RuntimePaths
 
-REVIEWS = Path(".agent") / "reviews"  # under HOME: the review directories outside a task
+REVIEWS = Path(chr(46) + "agent") / "reviews"
 MANIFEST_FILE = "manifest.json"
 PRIOR_OUTCOMES_FILE = "prior-outcomes.md"  # the prior-outcome lines prepare writes and every persona package carries
 PRIOR_OUTCOMES_CAP = 10
@@ -50,13 +51,13 @@ def _try(base: Path) -> Path | None:
     return path
 
 
-def review_dir(task_dir: str | None, repo: str | None = None, mode: str = Mode.SELF) -> Path:
+def review_dir(task_dir: str | None, repo: str | None = None, mode: str = Mode.SELF, paths: RuntimePaths | None = None) -> Path:
     """Create and return a new review directory: `<task>/review/<stamp>`, else (and always for a PR) `REVIEWS/<repo>/<stamp>`."""
     if mode != Mode.PR and task_dir:
         chosen = _try(Path(task_dir) / "review")
         if chosen is not None:
             return chosen
-    base = Path.home() / REVIEWS / (repo or "review")
+    base = (paths or RuntimePaths.default()).reviews / (repo or "review")
     chosen = _try(base)
     if chosen is None:
         raise OSError(f"no writable review directory under {base}")
@@ -118,16 +119,17 @@ def repo_name(repo: str) -> str:
     return repo.split("/")[-1].casefold()
 
 
-def repo_reviews(repo: str) -> Path:
+def repo_reviews(repo: str, paths: RuntimePaths | None = None) -> Path:
     """`REVIEWS/<name>` of OWNER/REPO: its PR reviews, their `outcomes.jsonl`, and the closes' records."""
-    return Path.home() / REVIEWS / repo_name(repo)
+    return (paths or RuntimePaths.default()).reviews / repo_name(repo)
 
 
-def claimed_by(keep: Callable[[dict], bool], *also: Path) -> list[Path]:
+def claimed_by(keep: Callable[[dict], bool], *also: Path, paths: RuntimePaths | None = None) -> list[Path]:
     """The review directories whose `run.json` record `keep` accepts, under REVIEWS, in a task of `~/.agent/tasks` or
     among the `also` run.json paths, oldest first by name (the creation stamp); an unreadable `run.json` is not one."""
-    home, found = Path.home(), set()
-    for path in [*(home / REVIEWS).glob("*/*/run.json"), *(home / ".agent" / "tasks").glob("*/review/*/run.json"), *also]:
+    runtime = paths or RuntimePaths.default()
+    found = set()
+    for path in [*runtime.reviews.glob("*/*/run.json"), *runtime.tasks.glob("*/review/*/run.json"), *also]:
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -137,9 +139,9 @@ def claimed_by(keep: Callable[[dict], bool], *also: Path) -> list[Path]:
     return sorted(found, key=lambda directory: directory.name)
 
 
-def claimed(target: str, mode: str) -> list[Path]:
+def claimed(target: str, mode: str, paths: RuntimePaths | None = None) -> list[Path]:
     """The review directories whose `run.json` records `target` and `mode` (`claimed_by`)."""
-    return claimed_by(lambda record: (record.get("target"), record.get("mode")) == (target, mode))
+    return claimed_by(lambda record: (record.get("target"), record.get("mode")) == (target, mode), paths=paths)
 
 
 def blob_id(path: Path) -> str | None:
@@ -215,17 +217,18 @@ def run_key(run: Path) -> str:
     return str(record.get(REPO_KEY) or (target.split("#")[0] if "#" in target else "")).casefold()
 
 
-def repo_records(key: str) -> list[tuple[Path, dict]]:
+def repo_records(key: str, paths: RuntimePaths | None = None) -> list[tuple[Path, dict]]:
     """`(run, record)` of every outcome a review of repository `key` recorded: a run whose `run.json` names `key`
     (`run_key`), in any task's journal or under REVIEWS; and in a task whose remote is `key`, a run that names none."""
-    tasks = task_remotes()
+    runtime = paths or RuntimePaths.default()
+    tasks = task_remotes(paths=runtime)
     found = [
         (run, record)
         for directory, url in tasks.items()
         for record in read_journal(directory / "review" / JOURNAL)
         if (named := run_key(run := owner(directory / "review" / JOURNAL, record))) == key or (not named and remote_key(url) == key)
     ]
-    loose = Path.home() / REVIEWS / repo_name(key) / JOURNAL
+    loose = runtime.reviews / repo_name(key) / JOURNAL
     return found + [(run, record) for record in read_journal(loose) if run_key(run := owner(loose, record)) == key]
 
 

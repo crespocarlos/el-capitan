@@ -21,6 +21,8 @@ from pathlib import Path
 import pytest
 from harness_hook import run as run_hook
 
+from crew.lib.runtime import RuntimePaths
+
 ROOT = Path(__file__).resolve().parents[2]
 MEM = ROOT / "src" / "crew" / "tools" / "crew_mem.py"
 # Both harness shapes, with quotes and non-ASCII in the command and the session id.
@@ -79,6 +81,8 @@ def test_telemetry_records_both_payload_shapes(tmp: Path) -> None:
         check(f"log-tool-use answers {{}} for {payload['hook_event_name']}", (code, body) == (0, {}), (code, body))
     records = [json.loads(line) for path in (root / ".sessions").glob("*.jsonl") for line in path.read_text().splitlines()]
     check("each record carries event, action and target", len(records) == 2 and all(r["event"] and r["action"] and r["target"] for r in records), records)
+
+
 def test_inbox(tmp: Path) -> None:
     root = store(tmp)
     empty = inbox(root)["data"]
@@ -522,8 +526,9 @@ def test_import_claude(tmp: Path) -> None:
         return cli(MEM, *arguments, env=env, cwd=tmp, stdin=stdin)
 
     mem("init")
-    (tmp / "home" / ".agent" / "tasks" / "T-gadgets").mkdir(parents=True)  # a repository el-capitan has a task in is a scope
-    (tmp / "home" / ".agent" / "tasks" / "T-gadgets" / ".task-id").write_text(json.dumps({"repo_remote_url": "git@github.com:acme/gadgets.git"}))
+    runtime = RuntimePaths.default(tmp / "home")
+    (runtime.tasks / "T-gadgets").mkdir(parents=True)  # a repository el-capitan has a task in is a scope
+    (runtime.tasks / "T-gadgets" / ".task-id").write_text(json.dumps({"repo_remote_url": "git@github.com:acme/gadgets.git"}))
     stored = cli(
         MEM.with_name("crew_tool.py"),
         "mem-write",
@@ -613,7 +618,7 @@ def check_claude_archive(tmp: Path, mem: Callable[..., subprocess.CompletedProce
     dry = mem(*claude, "--archive", "--dry-run")
     check("an archive dry run moves nothing", "would archive" in dry.stdout and all(os.path.lexists(p) for p in paths.values()), dry.stdout)
     done = mem(*claude, "--archive")
-    names = sorted(p.name for p in (tmp / "home" / ".agent" / "archive").rglob("*.md"))
+    names = sorted(p.name for p in (RuntimePaths.default(tmp / "home").agent / "archive").rglob("*.md"))
     moved = ("feedback", "project", "worktree", "injected", "duplicate", "both repos")
     check(
         "archive moves imported and already-stored entries and a link-only MEMORY.md; it keeps the rest, saying why",

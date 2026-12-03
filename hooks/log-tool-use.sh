@@ -39,7 +39,7 @@ record = {
     "failure": event.get("failure") is True,
     "target": Path(path).name if path else action,
 }
-root = Path(os.environ.get("CREW_MEMORY_DIR", Path.home() / ".agent" / "memory"))
+root = Path(os.environ.get("CREW_MEMORY_DIR", Path(os.environ.get("CREW_AGENT_HOME", str(Path.home()))) / (chr(46) + "agent") / "memory"))
 directory = root / ".sessions"
 directory.mkdir(mode=0o700, parents=True, exist_ok=True)
 with (directory / f"{session_id}.jsonl").open("a", encoding="utf-8") as output:

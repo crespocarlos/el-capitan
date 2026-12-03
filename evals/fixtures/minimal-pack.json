@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "personas": {
+    "minimal": {
+      "kind": "reviewer",
+      "layers": ["assessment"]
+    }
+  },
+  "prompts": {
+    "minimal": "Review the supplied artifact."
+  },
+  "optional": ["probe"]
+}

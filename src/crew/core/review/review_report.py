@@ -39,6 +39,7 @@ from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
 from crew.lib.markdown import Section, render_document
+from crew.lib.runtime import RuntimePaths
 
 NO_REPLY = "no reply yet"  # a lens with no saved reply: shown, never written to `.unanswered`
 COUNTS = ("raised", "emitted", "cut", "deferred", "refuted", "refused")
@@ -77,7 +78,7 @@ class Persisted:
 def owner_of(request: Persist) -> Path:
     """The task directory the review directory belongs to; ValueError for a run persist cannot write."""
     in_task = request.review_dir.parent.name == "review"
-    if not in_task and request.review_dir.resolve().parent.parent != (Path.home() / REVIEWS).resolve():
+    if not in_task and request.review_dir.resolve().parent.parent != RuntimePaths.default().reviews.resolve():
         raise ValueError(f"--review-dir must be <task>/review/<timestamp> or ~/{REVIEWS}/<repo>/<timestamp>, got {request.review_dir}")
     owner = request.review_dir.parent.parent if in_task else request.review_dir.parent
     if request.mode in (Mode.SELF, Mode.CHANGES) and request.findings is None:
