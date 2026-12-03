@@ -16,7 +16,8 @@ pass that reconstructs it either guesses or skips. A lens requesting changes is 
 attached to the read: pass the final score with the outcome (`confidence=<n>`,
 `confidence_from=<old>`, `validation="<the read>"`) so the record keeps the score the finding was
 acted on under, not the score it arrived with. The raise is refused without that sentence, and an
-unchanged pair is refused outright. A `Needs Input` row keeps the score it arrived with. Raise by at
+unchanged pair is refused outright. A finding whose score did not move passes neither field:
+`confidence` alone is refused. A `Needs Input` row keeps the score it arrived with. Raise by at
 most 2; no gate enforces it.
 
 For each finding the user did not approve (a Needs Input row left unanswered counts as `deferred`):
