@@ -24,9 +24,8 @@ RETIRED_PLUGIN = ".cursor/plugins/local/el-capitan"
 STOPPED = ("error", "aborted")
 # A tool's fields Cursor may send at the top level instead of under `tool_input` (the Delete path key is undocumented).
 FIELDS = ("command", "file_path", "path", "target_file", "content", "old_string", "new_string", "replace_all", "edits")
-USAGE = {"input": "input_tokens", "output": "output_tokens", "cache_read": "cache_read_tokens", "cache_write": "cache_write_tokens"}
 STATS = {"duration_ms": "duration_ms", "tool_calls": "tool_call_count", "messages": "message_count"}
-FOLLOWS_UP = ("stop", "subagentStop")
+FOLLOWS_UP = ("subagentStop",)
 
 
 def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, names: frozenset[str]) -> set[str]:
@@ -65,20 +64,6 @@ def subagent_fields(payload: dict) -> dict:
     }
 
 
-def stop_fields(payload: dict) -> dict:
-    """A turn's end: its generation, model and loop, the workspace, and its token counts when all four are there."""
-    counts = {key: payload.get(field) for key, field in USAGE.items()}
-    roots = payload.get("workspace_roots")
-    first = roots[0] if isinstance(roots, list) and roots and isinstance(roots[0], str) else ""
-    return {
-        "generation": adapters.text(payload.get("generation_id")),
-        "model": adapters.text(payload.get("model_id") or payload.get("model")),
-        "loop": adapters.count(payload.get("loop_count")),
-        "workspace": first or adapters.text(payload.get("cwd")),
-        **({"usage": counts} if all(isinstance(value, int) and value >= 0 for value in counts.values()) else {}),
-    }
-
-
 def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
     spec = adapters.manifest(harness)
     tool = tool_of(native, payload)
@@ -101,7 +86,7 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
         event["agent_id"] = adapters.text(payload.get("subagent_id") or payload.get("agent_id"))
     if native == "subagentStop":
         return {**event, **subagent_fields(payload)}
-    return {**event, **stop_fields(payload)} if native == "stop" else event
+    return event
 
 
 def always_on() -> str:

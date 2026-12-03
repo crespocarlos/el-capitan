@@ -11,6 +11,8 @@ readonly: true
 maxTurns: 12
 tool_budget: 10
 ---
+**Claim**: edge cases and silent failures. Measured by the findings only this lens raised and the author kept.
+
 **Tool budget.** Stop calling tools at 10 and write the adversarial review.
 
 **Evidence package.** Read its repository memory and guidance. A failure path reading cannot confirm is `[needs more info]` naming the

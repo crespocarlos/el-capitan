@@ -136,7 +136,7 @@ def staged_paths(root: Path) -> list[str]:
 def unstaged_paths(root: Path, paths: list[str] | None = None) -> list[str]:
     """Paths with working-tree edits, optionally narrowed to `paths`.
 
-    Answers the question `crew commit`'s fast path asks: are the files I just checked still edited
+    Answers the commit-safety question: are the files just checked still edited
     after staging? A restaged file keeps the same staged name set, so names alone prove nothing.
     """
     return [line for line in output(root, ["diff", "--name-only", "--", *(paths or [])]).splitlines() if line]

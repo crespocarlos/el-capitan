@@ -10,7 +10,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 import typing
 from enum import StrEnum
 from pathlib import Path
@@ -19,7 +18,7 @@ import pytest
 from cli_runner import run as cli
 
 from crew.core.review.review_vocabulary import Label, Mode
-from crew.lib.cli import Code, ToolError
+from crew.lib.cli import Code
 from crew.tools.crew_tool import READ, VERBS, function
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,27 +26,17 @@ TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
 
 # One invocation per verb that the verb itself refuses (not argparse), run with HOME and the cwd a bare temp dir.
 REFUSED = {
-    "task-context": ["--task-dir", "{tmp}/none"],
-    "task-list": [],
     "repo-facts": [],
     "pr-read": ["--kind", "issue"],
     "mem-recall": ["--root", "{tmp}"],
     "guidance": ["--paths", "x.md"],
     "review-prepare": ["--mode", "changes", "--root", "{tmp}"],
-    "task-transition": ["--move", "approve", "--task-dir", "{tmp}/none"],
-    "task-log": ["--task-dir", "{tmp}/none", "--step", "a → b"],
-    "task-prepare": ["--stage", "implement", "--task-dir", "{tmp}/none", "--root", "{tmp}"],
-    "task-ship": ["--title", "t", "--body-file", "{tmp}/body", "--base", "main", "--repo", "o/r", "--task-dir", "{tmp}/none"],
     "review-dispatch": ["--review-dir", "{tmp}/none", "--questions", "{{}}"],
     "review-finish": ["--review-dir", "{tmp}/none"],
     "review-record-outcome": ["--review-dir", "{tmp}/none", "--fingerprint", "f", "--persona", "p", "--label", "nit", "--outcome", "fixed", "--reason", "r"],
     "mem-write": ["--type", "bogus", "--scope", "s", "--title", "t", "--body", "b"],
-    "task-stats": ["--root", "{tmp}"],
     "review-outcomes": ["--review-dir", "{tmp}/none"],
     "review-rounds": ["--root", "{tmp}", "--repo", "o/r", "--pr", "1"],
-    "task-report": ["--task-dir", "{tmp}/none", "--action", "complete"],
-    "task-worktree": ["--branch", "b", "--root", "{tmp}"],
-    "spec-agents": ["--task-dir", "{tmp}/none", "--action", "dispatch"],
     "review-comments": ["--review-dir", "{tmp}/none"],
     "pr-thread": ["--action", "reply", "--repo", "nope", "--pr", "1", "--thread-id", "T"],
     "review-close": ["--root", "{tmp}", "--repo", "o/r", "--pr", "1", "--title", "t", "--review-dir", "{tmp}/none"],
@@ -66,7 +55,7 @@ def tool(tmp: Path, *args: str, cwd: Path | None = None, env: dict | None = None
 
 def test_every_verb_has_an_error_case_and_no_read_verb_writes() -> None:
     assert set(REFUSED) == set(VERBS)
-    writes = ("prepare", "transition", "log", "lock", "ship", "dispatch", "finish", "record", "write")
+    writes = ("prepare", "dispatch", "finish", "record", "write")
     assert not [verb for verb in READ if any(word in verb.split("-") for word in writes)]
 
 
@@ -130,38 +119,22 @@ def test_only_print_based_commands_answer_in_captured_lines() -> None:
 
 def test_a_verb_reads_the_root_it_is_given_not_the_cwd(tmp: Path) -> None:
     """The MCP server's cwd is not the agent's checkout: each read verb called from checkout one with `root` two
-    answers for two (its repository, branch, guidance and tasks)."""
+    answers for two (its repository and guidance)."""
     two = tmp / "two"
     for name in ("one", "two"):
         subprocess.run(["git", "init", "-q", "-b", f"b-{name}", str(tmp / name)], check=True)
         subprocess.run(["git", "-C", str(tmp / name), "remote", "add", "origin", f"https://example.invalid/o/{name}.git"], check=True)
         (tmp / name / "AGENTS.md").write_text(f"# {name} rules\n")
-        task = tmp / ".agent" / "tasks" / name
-        task.mkdir(parents=True)
-        (task / "SPEC.md").write_text(f"---\nstatus: APPROVED\n---\n\n# Spec: {name}\n")
-        (task / ".task-id").write_text(json.dumps({"repo_remote_url": f"https://example.invalid/o/{name}.git", "branch": f"b-{name}", "slug": name}))
 
     def read(verb: str, *args: str) -> dict:
         return json.loads(tool(tmp, verb, "--json", "--root", str(two), *args, cwd=tmp / "one").stdout)["data"]
 
-    assert read("task-stats", "--repo", "here")["scope"] == "repo o/two"
-    assert [item["slug"] for item in read("task-list", "--repo", "here")["items"]] == ["two"]
     assert Path(read("repo-facts", "--field", "root")["root"]) == two.resolve()
     assert list(read("guidance", "--paths", "AGENTS.md")["files"].values()) == ["# two rules"]
-    found = read("task-context")
-    assert (found["slug"], found["branch"]) == ("two", "b-two"), found
 
 
 def test_a_record_line_names_every_number(tmp: Path) -> None:
-    """The text form of a record prints each count with its name: `task-list`'s idle days, `review-outcomes`' tallies."""
-    repo = tmp / "repo"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
-    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", "https://example.invalid/o/repo.git"], check=True)
-    task = tmp / ".agent" / "tasks" / "T"
-    task.mkdir(parents=True)
-    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# Spec: t\n\n## Tasks\n- [ ] T1: a\n")
-    (task / ".task-id").write_text(json.dumps({"repo_remote_url": "https://example.invalid/o/repo.git", "branch": "main", "slug": "t"}))
-    listed = tool(tmp, "task-list", "--root", str(repo), "--repo", "here").stdout
+    """The text form of a record prints each count with its name: `review-outcomes`' tallies."""
     review = tmp / "reviews" / "r1"
     review.mkdir(parents=True)
     (review / "consolidation.json").write_text(json.dumps({"findings": []}))
@@ -169,8 +142,8 @@ def test_a_record_line_names_every_number(tmp: Path) -> None:
         recorded = ["--fingerprint", fingerprint, "--persona", "adversarial", "--label", "nit", "--outcome", outcome, "--reason", "r"]
         assert tool(tmp, "review-record-outcome", "--review-dir", str(review), *recorded).returncode == 0
     outcomes = tool(tmp, "review-outcomes", "--review-dir", str(review)).stdout
-    assert "fixed=2 rejected=1" in outcomes and "idle_days=" in listed and "criteria=0/1" in listed, (outcomes, listed)
-    bare = [line for line in (listed + outcomes).splitlines() if re.search(r"(^|\s)\d+(/\d+)?(\s|$)", line)]
+    assert "fixed=2 rejected=1" in outcomes, outcomes
+    bare = [line for line in outcomes.splitlines() if re.search(r"(^|\s)\d+(/\d+)?(\s|$)", line)]
     assert not bare, f"an unexplained numeric field: {bare}"
 
 
@@ -184,179 +157,20 @@ def test_every_verb_is_shaped_for_an_mcp_server(verb: str) -> None:
     assert all(p.kind is p.POSITIONAL_OR_KEYWORD and p.name in hints for p in parameters), verb
 
 
-def test_task_context_subsets_and_cuts_each_artifact_at_its_identity_edge(tmp: Path) -> None:
-    """The cached task and its artifacts; a review keeps its tail (the footer persist appends), a spec its head; a
-    branch override resolves fresh, and no matching task is `state: none` with an empty `task_dir`."""
-    task = tmp / "task"
-    task.mkdir()
-    (task / ".task-id").write_text(json.dumps({"repo_remote_url": "git@example.invalid:o/demo.git", "branch": "demo", "slug": "demo"}))
-    (task / "SPEC.md").write_text("---\nstatus: APPROVED\n---\n\n# Spec: demo\n\n" + "body line\n" * 40)
-    (task / "REVIEW.md").write_text("# Review\n\n" + "finding text here\n" * 60 + "Verdict: WARN\nReviewed at: abcdef1\n")
-    cached = {"CREW_TASK_DIR": str(task)}
-    data = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "spec,review", "--max-chars", "200", env=cached).stdout)["data"]
-    assert (data["state"], data["task_dir"], data["status"], sorted(data["artifacts"])) == ("ok", str(task), "APPROVED", ["review", "spec"]), data
-    assert data["artifacts"]["review"].startswith("(TRUNCATED: last 200") and "Reviewed at: abcdef1" in data["artifacts"]["review"]
-    assert data["artifacts"]["spec"].startswith("(TRUNCATED: first 200") and "# Spec: demo" in data["artifacts"]["spec"]
-    shown = tool(tmp, "task-context", "--artifacts", "review", "--max-chars", "200", env=cached).stdout
-    assert "## review" in shown and "TRUNCATED" in shown and "## spec" not in shown, shown
-    nowhere = ["--remote", "https://example.invalid/none.git", "--branch", "none"]
-    assert json.loads(tool(tmp, "task-context", "--json", *nowhere, env=cached).stdout)["data"]["state"] == "none"
-    empty = tool(tmp, "task-context", "--field", "task_dir", *nowhere)
-    assert (empty.returncode, empty.stdout) == (0, "\n"), empty
-
-
-def test_task_context_report_is_the_newest_report_named_by_its_file(tmp: Path) -> None:
-    """A batch gate reads the report just saved: the newer of `REPORT.md` and a part report, under the file it read."""
-    task = tmp / "task"
-    task.mkdir()
-    (task / ".task-id").write_text(json.dumps({"branch": "demo", "slug": "demo"}))
-    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# Spec: demo\n")
-    (task / "REPORT.md").write_text("merged\n")
-    (task / "REPORT.part-T1-T6.md").write_text("batch T1-T6\n")
-    for older, newer, text in (("REPORT.md", "REPORT.part-T1-T6.md", "batch T1-T6"), ("REPORT.part-T1-T6.md", "REPORT.md", "merged")):
-        os.utime(task / older, (1, 1))
-        os.utime(task / newer, (2, 2))
-        read = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "report", env={"CREW_TASK_DIR": str(task)}).stdout)["data"]["artifacts"]
-        assert read["report"] == f"(from {newer})\n{text}\n", read
-
-
-def test_task_context_criteria_are_the_leftovers_crew_open_pr_walks(tmp: Path) -> None:
-    """Unchecked criteria citing no open task id (none, a finished one, or one that is not a task), read outside code
-    fences; only those of a phase naming the task's branch (each of its branches, in its heading or its `**Phase**`
-    task group), else only those under no phase heading, said so; cut under the marker."""
-    task = tmp / "task"
-    task.mkdir()
-    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# Spec: demo\n\n## Acceptance criteria\n- [ ] the follow-ups hold\n"
-                                  "### Phase 1: core (`feat/core`)\n- [ ] T1 cites a finished task\n- [ ] T2 cites an open task\n"
-                                  "- [ ] T9 cites no task\n- [ ] a fenced heading:\n```\n## Tasks\n```\n- [ ] after the fence\n  continued\n- [x] done\n"
-                                  "### Phase 2: views (`feat/views`)\n- [ ] the views render\n"
-                                  "### Phase 3b: live checks (owner note)\n- [ ] everything works live\n\n"
-                                  "## Tasks\n- [x] T1: one.\n- [ ] T2: two.\n\n**Phase 3b** (PRs `fix/live`, then `feat/everywhere`)\n")
-    under_core = ["- [ ] T1 cites a finished task", "- [ ] T9 cites no task", "- [ ] a fenced heading:", "- [ ] after the fence\n  continued"]
-    unnamed = ["(no `### Phase` heading names fix/followups: only the criteria under no phase heading)", "- [ ] the follow-ups hold"]
-    live = ["- [ ] everything works live"]
-    for branch, expected in (("fix/live", live), ("feat/everywhere", live), ("feat/core", under_core), ("fix/followups", unnamed)):
-        (task / ".task-id").write_text(json.dumps({"branch": branch, "slug": "demo"}))
-        read = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "criteria", env={"CREW_TASK_DIR": str(task)}).stdout)["data"]["artifacts"]
-        assert read["criteria"] == "\n".join(expected), read
-    cut = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "criteria", "--max-chars", "30", env={"CREW_TASK_DIR": str(task)}).stdout)
-    assert cut["data"]["artifacts"]["criteria"].startswith("(TRUNCATED: first 30 of "), cut
-    ticked = json.loads(tool(tmp, "task-context", "--json", "--artifacts", "ticked", env={"CREW_TASK_DIR": str(task)}).stdout)["data"]["artifacts"]
-    assert ticked == {"ticked": "T1"}, ticked
-
-
-def repo(tmp: Path) -> Path:
-    tree = tmp / "repo"
-    tree.mkdir()
-    for argv in (["init", "-q", "-b", "main"], ["config", "user.email", "t@t"], ["config", "user.name", "t"], ["commit", "-q", "--allow-empty", "-m", "c"]):
-        subprocess.run(["git", "-C", str(tree), *argv], check=True)
-    return tree
-
-
-def test_task_context_in_a_checkout_with_no_remote_answers_no_task(tmp: Path) -> None:
-    """With no origin the checkout's root path stands in for the remote: no task, never an error."""
-    done = tool(tmp, "task-context", "--json", cwd=repo(tmp))
-    data = json.loads(done.stdout)["data"]
-    assert done.returncode == 0 and (data["state"], data["task_dir"]) == ("none", "") and data["remote"].endswith("repo"), done
-
-
-def test_another_tasks_running_worker_refuses_a_stage_in_its_tree(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The rule lives in the core (`task_lock.worker_tree`): a task record whose worker runs in the tree refuses any other
-    task, by id or by directory, and not the worker's own task."""
-    from crew.core.task.task_lock import worker_tree
-    from crew.core.task.workflow_state import update
-
-    tree = repo(tmp)
-    monkeypatch.setenv("HOME", str(tmp))
-    monkeypatch.delenv("CREW_WORKER_TASK", raising=False)
-    held = tmp / ".agent" / "tasks" / "ABC"
-    update(held, lambda record: record.update(scope={"status": "running", "tasks": ["T1"]}, worker={"tree": str(tree), "started": int(time.time())}))
-    for other in ("mine", str(tmp / "tasks" / "mine")):
-        with pytest.raises(ToolError) as refused:
-            worker_tree(tree, other)
-        assert refused.value.code == "worker_tree"
-    worker_tree(tree, "ABC")
-    worker_tree(tree, str(held) + "/")
-    monkeypatch.setenv("CREW_WORKER_TASK", "ABC")
-    worker_tree(tree, "mine")
-    update(held, lambda record: record["worker"].update(started=int(time.time()) - 7 * 3600))
-    monkeypatch.delenv("CREW_WORKER_TASK")
-    worker_tree(tree, "mine")  # a worker older than the stale age holds nothing
-
-
-def test_a_secret_in_the_diff_refuses_ship(tmp: Path) -> None:
-    """The credential scan runs inside the core `ship_task`: the function refuses, and so does the verb."""
-    from test_ship import TOKEN, world
-
-    from crew.core.task.task_ship import ship_task
-
-    task, tree, env = world(tmp, "true")
-    (tree / "a.txt").write_text(f"token = {TOKEN}\n", encoding="utf-8")
-    (tmp / "body.md").write_text("body\n", encoding="utf-8")
-    args = ["task-ship", "--title", "t", "--body-file", str(tmp / "body.md"), "--base", "main", "--repo", "acme/widgets", "--task-dir", str(task), "--json"]
-    envelope = json.loads(cli(TOOL, *args, env=env, cwd=tree).stdout)
-    assert not envelope["ok"] and "credential-like token" in envelope["error"]["message"], envelope
-    assert callable(ship_task)
-
-
 def test_the_hook_path_loads_no_mcp_stack() -> None:
-    """The hook entry point and the commands hooks run (crew-task.py, crew-review-findings.py, crew-tool.py) import no
+    """The hook entry point and the commands hooks run (crew-review-findings.py, crew-tool.py) import no
     `pydantic`, `mcp`, `githubkit`, `jinja2`, `markdown_it` or `frontmatter`: those load on the MCP, template or parse
-    path only, so a hook's start-up never pays for them; nor `task_prepare`, whose graph (guidance, memory, worktrees)
-    the capture hook does not need."""
-    modules = ("crew.harness.crew_hook", "crew.scripts.crew_task", "crew.tools.crew_review_findings", "crew.tools.crew_tool")
-    heavy = {"pydantic", "mcp", "githubkit", "jinja2", "markdown_it", "frontmatter", "crew.core.task.task_prepare"}
+    path only, so a hook's start-up never pays for them."""
+    modules = ("crew.harness.crew_hook", "crew.tools.crew_review_findings", "crew.tools.crew_tool")
+    heavy = {"pydantic", "mcp", "githubkit", "jinja2", "markdown_it", "frontmatter"}
     code = f"import sys\nfor m in {modules!r}: __import__(m)\nprint(sorted(({{n.split('.')[0] for n in sys.modules}} | set(sys.modules)) & {heavy!r}))"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]", done.stdout
 
 
-def test_a_hook_run_parses_no_markdown_but_the_reply_capture(tmp: Path) -> None:
-    """Run, not just start-up: the session-start reconcile, the stop and record-pr, over a task whose SPEC.md has
-    fences and headings, end with `markdown_it` not in `sys.modules`. The one exception (docs/dependencies.md) is the
-    subagent-stop capture, which validates the reply's `crew-reply` block while the run can still be asked for it."""
-    from cli_runner import launcher
-    from harness_hook import run as hook
-    from test_capture_all_agents import REPORT, claude_transcript
-
-    tracer, log, home = tmp / "tracer", tmp / "loaded.log", tmp / "home"
-    tracer.mkdir()
-    (tracer / "sitecustomize.py").write_text(
-        "import atexit, os, sys\n"
-        "atexit.register(lambda: 'markdown_it' in sys.modules and open(os.environ['MDIT_LOG'], 'a').write(sys.argv[1] + '\\n'))\n")
-    (home / ".agent" / "bin").mkdir(parents=True)
-    for name in ("crew-review-findings.py", "crew-task.py"):
-        (home / ".agent" / "bin" / name).symlink_to(launcher(name))
-    task = home / ".agent" / "tasks" / "T"
-    task.mkdir(parents=True)
-    (task / "SPEC.md").write_text("---\nissue: '#1'\nstatus: IMPLEMENTING\n---\n\n# Spec: t\n\n## Tasks\n\n- [ ] a\n  ```bash\n  ls\n  ```\n\n"
-                                  "```\n## not a heading\n```\n\n## Hints\n\n- [ ] b\n", encoding="utf-8")
-    transcript = claude_transcript(tmp / "agent.jsonl", f"crew-task: {task}\n\nImplement.", REPORT)
-    payloads = [
-        {"hook_event_name": "SessionStart", "session_id": "s"},
-        {"hook_event_name": "Stop", "session_id": "s", "transcript_path": str(transcript)},
-        {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "gh pr create --fill"},
-         "tool_response": {"stdout": "https://github.com/o/r/pull/9", "stderr": ""}},
-        {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": "crew-builder", "agent_transcript_path": str(transcript)},
-    ]
-    for payload in payloads:
-        assert hook(home, payload, env={"PYTHONPATH": str(tracer), "MDIT_LOG": str(log)}, cwd=tmp).returncode == 0
-    assert (task / "REPORT.md").is_file()
-    assert log.read_text(encoding="utf-8").split() == ["capture"]
-
-
-def test_no_verb_offers_an_owner_only_move() -> None:
-    from crew.core.task.api import task_transition
-
-    moves = typing.get_args(typing.get_type_hints(task_transition)["move"])
-    assert set(moves) == {"approve", "implement", "done", "block"}
-    assert not {"force", "accept"} & set(inspect.signature(task_transition).parameters)
-    assert not {"gc", "restore-status"} & {name.removeprefix("task-") for name in VERBS}
-
-
 @pytest.mark.parametrize(("name", "call", "arguments", "expected"), [
     ("crew", "crew_repo_facts", {"field": "root", "root": str(ROOT)}, "root: "),
-    ("crew-ops", "crew_task_report", {"action": "complete", "task_dir": "/nonexistent"}, None),
+    ("crew-ops", "crew_review_finish", {"review_dir": "/nonexistent"}, None),
 ])
 def test_each_mcp_server_conforms(name: str, call: str, arguments: dict, expected: str | None) -> None:
     """Over stdio (initialize, list, call): the server names itself with its code version, lists exactly its verbs
@@ -391,8 +205,6 @@ def test_the_mcp_child_takes_its_arguments_as_json(tmp: Path) -> None:
                               env={**os.environ, "HOME": str(tmp)})
         return json.loads(done.stdout)
 
-    bulleted = child("task-report", {"task_dir": str(tmp), "action": "check", "reply": "- a draft that opens with a dash"})
-    assert bulleted["error"]["code"] == "not_a_task", bulleted
     records = child("review-dispatch", {"review_dir": str(tmp / "none"), "questions": {}, "excerpts": [{"path": "a.py", "start": 1, "end": 2, "reason": "-x"}]})
     assert records["error"]["code"] == "review", records
     stale = json.loads(subprocess.run([sys.executable, "-m", "crew.tools.crew_tool", CALL], capture_output=True, text=True, check=True,

@@ -75,7 +75,6 @@ class RunConfig:
     prompt_files: list[str] = field(default_factory=list)
     prior_review_dir: str = ""
     consumers: list[list] = field(default_factory=list)
-    report: str = ""
     guidance_keep: dict[str, list[str]] = field(default_factory=dict)
     skip_personas: dict[str, str] = field(default_factory=dict)
     slice: bool = False

@@ -3,11 +3,10 @@
 # Repository-specific rules (module cap, package edges, single owner) are crew-lint's.
 required-version = "==0.17.4"
 target-version = "py312"
-# Run by the system python3 (macOS: 3.9), never the venv: the fail-closed spec guard
-# (`check-task-spec-owner.sh`, the shell guard's task-files rule) loads these with `python3 -I`.
-per-file-target-version = { "src/crew/core/task/task_status.py" = "py39", "hooks/lib/*.py" = "py39" }
+# Run by the system python3 (macOS: 3.9), never the venv: the shell guard loads these with `python3 -I`.
+per-file-target-version = { "hooks/lib/*.py" = "py39" }
 line-length = 160
-src = ["src", "tui/src", "evals"]
+src = ["src", "evals"]
 
 [lint]
 # ANN: argument and return annotations; PLR0915 approximates the 50-line function limit by statements; PLR2004: a
@@ -24,13 +23,12 @@ max-statements = 50
 max-complexity = 15
 
 [lint.isort]
-known-first-party = ["crew", "crew_tui"]
+known-first-party = ["crew"]
 split-on-trailing-comma = false
 
 # Baseline: existing violations per file. Remove an entry when its file is clean; never add one for new code.
 [lint.per-file-ignores]
 "evals/**" = ["S101", "PLR2004"]  # a test asserts, against the literal it expects
-"hooks/lib/spec_guard.py" = ["B905", "E501", "PTH109", "PTH110", "PTH111", "PTH118", "PTH123", "PTH206"]
 "src/crew/harness/install_blocks.py" = ["PTH100", "PTH101", "PTH105", "PTH108", "PTH110", "PTH111", "PTH115", "PTH117", "PTH118", "PTH120"]
 "src/crew/harness/merge_claude_settings.py" = ["ANN001", "ANN201", "PTH110", "PTH111", "PTH123"]
 "src/crew/harness/settings_record.py" = ["ANN001", "ANN201"]  # moved out of merge_claude_settings.py with its baseline
@@ -51,15 +49,10 @@ split-on-trailing-comma = false
 "evals/tools/test_harness_parity.py" = ["ANN001", "PTH110", "PTH118", "PTH208", "S108"]
 "evals/tools/test_install_blocks.py" = ["PTH115"]
 "evals/tools/test_installed_commands.py" = ["SIM108"]
-"evals/tools/test_landed.py" = ["ANN201", "E501", "E731"]
-"evals/tools/test_lifecycle.py" = ["E501", "SIM115"]
 "evals/tools/test_lint_rules.py" = ["E501"]
 "evals/tools/test_nightshift_e2e.py" = ["ANN201"]
 "evals/tools/test_pr_reads.py" = ["ANN001", "ANN201"]
 "evals/tools/test_prepare.py" = ["ANN001"]
-"evals/tools/test_ship.py" = ["B905"]
-"evals/tools/test_task_progress.py" = ["S108"]
-"evals/tools/test_tui_model.py" = ["B905"]
 "evals/tools/test_upgrade.py" = ["PERF401", "PTH115"]
 "src/crew/scripts/evals/evals_diagnose.py" = ["ANN001", "B905", "RET503"]
 "src/crew/scripts/evals/evals_query.py" = ["S310"]
@@ -87,7 +80,6 @@ split-on-trailing-comma = false
 "src/crew/core/review/review_capture.py" = ["ANN001", "SIM118"]
 "src/crew/core/review/review_consolidate.py" = ["ANN001"]
 "src/crew/core/review/review_coverage.py" = ["E501"]
-"src/crew/core/review/review_dispatch_stats.py" = ["ANN001", "B905"]
 "src/crew/core/review/review_findings.py" = ["E501"]
 "src/crew/core/review/review_layers.py" = ["PERF401"]
 "src/crew/core/review/review_models.py" = ["ANN001", "E501", "PERF403", "S324", "SIM102"]
@@ -99,23 +91,7 @@ split-on-trailing-comma = false
 "src/crew/core/review/review_vocabulary.py" = ["ANN001"]
 "src/crew/core/review/review_workspace.py" = ["E501", "S324"]
 "src/crew/scripts/crew_evals_inspect.py" = ["B904", "S310"]
-"src/crew/core/task/ls_data.py" = ["B905"]
-"src/crew/core/task/ls_report.py" = ["PERF401"]
-"src/crew/core/task/task_cost.py" = ["E501"]
-"src/crew/core/task/task_gates.py" = ["E501"]
-"src/crew/core/task/task_gc.py" = ["ANN001", "PTH118"]
-"src/crew/core/task/task_live.py" = ["PTH111"]
-"src/crew/core/task/task_prepare.py" = ["ANN001", "E501"]
-"src/crew/core/task/task_prepare_spec.py" = ["ANN001"]
-"src/crew/core/task/task_record_pr.py" = ["E501", "PTH109", "SIM108"]
-"src/crew/core/task/task_report.py" = ["ANN001", "B905", "E501", "E731"]
-"src/crew/core/task/task_resolve.py" = ["SIM102"]
-"src/crew/core/task/task_ship.py" = ["E501", "SIM105"]
-"src/crew/core/task/task_ship_checks.py" = ["B905"]
-"src/crew/core/task/task_state.py" = ["ANN001", "E501"]
-"src/crew/core/task/task_usage.py" = ["ANN001", "PTH109"]
 "src/crew/tools/crew_mem.py" = ["ANN001", "E501"]
-"src/crew/tools/crew_task.py" = ["ANN001"]
 
 [format]
 skip-magic-trailing-comma = true

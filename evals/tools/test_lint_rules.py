@@ -3,7 +3,7 @@
 
 That the real tree reports nothing is CI's own `crew-lint.py --budget` step. One temp copy of `src/crew` carries every seeded Python and
 removed-form violation at once, each in its own file, and must report each rule at its path; small
-fixture roots hold one agent, rule, catalog or handoff shape each. Every reported rule is registered
+fixture roots hold one agent, rule or catalog shape each. Every reported rule is registered
 and `--list-rules` prints them all. Lint runs in this process. Generic Python style is Ruff's.
 """
 
@@ -23,7 +23,6 @@ from crew.scripts import crew_lint as LINT
 from crew.scripts.maintenance import lint_prompts as LINT_PROMPTS
 from crew.scripts.maintenance.lint_capabilities import write_capabilities
 from crew.scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, PROBE_AGENT_TOOLS, READONLY_AGENT_TOOLS
-from crew.scripts.maintenance.lint_references import NEXT_STEPS, lint_handoff, lint_next_steps
 from crew.scripts.maintenance.lint_writing import lint_local_state_tracked
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -62,14 +61,13 @@ SEEDED = (
     ("core-imports-the-harness-package", "package-direction", "core/task/task_seeded_package.py", "import crew.harness\n"),
     ("core-imports-a-harness-name-relatively", "package-direction", "core/seeded_relative.py", "from ..harness.crew_hook import hooks_registered\n"),
     ("second-read-json", "single-owner", "core/review/review_seeded_json.py", "def read_json_object() -> None:\n    pass\n"),
-    ("progress-append", "single-owner", "core/task/task_seeded_progress.py", "from pathlib import Path\n\nPath('t', 'PROGRESS.md').open('a').write('x')\n"),
     ("slug-regex", "single-owner", "core/task/task_seeded_slug.py", "import re\n\nSLUG = re.compile(r'[:/]([^/:]+)/([^/]+?)(?:\\.git)?$')\n"),
     ("fence-regex", "single-owner", "core/review/review_seeded_fence.py", "import re\n\nFENCE = re.compile(r'^```json\\n')\n"),
     ("removed-verify-form", "removed-command-form", "core/task/task_seeded_verify.py", "USAGE = 'crew-progress.py verify --repo .'\n"),
     ("removed-mark-flag", "removed-command-form", "TOOLS.md", '\nRun `crew-ls.py --mark-done "$TASK_DIR"`.\n'),
     ("removed-wrapped-form", "removed-command-form", "TOOLS.md", "\napplied by `crew-ls.py --reconcile\n--apply`.\n"),
     ("removed-flag-form", "removed-command-form", "TOOLS.md", "\nRun `crew-ls.py --apply out.json`.\n"),
-    ("removed-form-in-eval-task", "removed-command-form", "../../evals/tasks.json", '{"d": "run `crew-ls.py --mark-done x`"}\n'),
+    ("removed-form-in-eval-doc", "removed-command-form", "../../evals/README.md", "run `crew-ls.py --mark-done x`\n"),
     ("removed-form-in-workflow", "removed-command-form", "../../.github/workflows/seeded.yml", "run: crew-next.py --stages\n"),
     ("narrated-comment", "no-incident-narration", "core/task/task_seeded_story.py", "X = 1  # this used to crash\n"),
     ("measured-docstring", "no-incident-narration", "core/review/review_seeded_story.py", '"""A reader: measured over 9 runs, 3 of 9 failed."""\n'),
@@ -256,15 +254,7 @@ FIXTURES = (
         dict([classed("crew-pr-resolver", ", ".join(READONLY_AGENT_TOOLS) + MCP_PLACEHOLDER, False)]),
         {"missing-readonly": 1},
     ),
-    ("a worker that declares readonly", dict([agent("crew-builder", "readonly: true\n")]), {"unexpected-readonly": 1}),
-    ("the builder inherits", dict([agent("crew-builder", "")]), {}),
     ("a read-only agent with no tools: line inherits everything", dict([agent("lens-open", "readonly: true\n")]), {"agents-inherit-tools": 1}),
-    # 2026-11-30: a `tools: Read, Grep, Glob` line on crew-builder left every builder without Bash, Edit or crew-ops.
-    (
-        "a worker with a tools: line",
-        dict([agent("crew-builder", "access: worker\ntools: Read, Grep, Glob\n")]),
-        {"worker-tools-line": 1, "agents-inherit-tools": 1},
-    ),
     # An agent preloads the skills its text names; a command skill it names (its dispatcher) is exempt.
     (
         "an agent naming skills: unloaded, preloaded and a command",
@@ -316,7 +306,6 @@ FIXTURES = (
         dict([agent("reviewer-adversarial", READONLY + "maxTurns: 11\ntool_budget: 10\n", "Stop calling tools at 10 and write the review.\n")]),
         {"persona-turn-budget": 1},
     ),
-    ("a persona with no tool_budget", dict([agent("specwriter-scope", READONLY + "maxTurns: 10\n")]), {"persona-turn-budget": 1}),
     ("a new persona with no tool_budget", dict([agent("reviewer-security", READONLY + "maxTurns: 10\n")]), {"persona-turn-budget": 1}),
     ("an exempt explorer needs none", dict([agent("reviewer-explorer", READONLY + "maxTurns: 16\n")]), {}),
     (
@@ -439,11 +428,10 @@ FIXTURES = (
         },
     ),
     (
-        "a journal write or draft import outside the closing confirmation, the resolver and the memory commands",
+        "a journal write or draft import outside the resolver and memory commands",
         {
             SKILL.format("a"): "Then save a journal entry: `crew_mem_journal(title=x)`.\n",
             "hooks/stop.sh": 'crew_mem_inbox(action="import")\n',
-            "skills/crew-open-pr/references/closing-confirmation.md": "Call `crew_mem_journal`.\n",
             "skills/crew-resolve/references/acting-on-threads.md": "Call `crew_mem_journal`.\n",
             SKILL.format("crew-log"): 'Call `crew_mem_inbox(action="import", files=[x])`.\n',
         },
@@ -514,7 +502,6 @@ FIXTURE_RULES = {
     "skill-trigger-first",
     "project-rule-import",
     "agent-skill-not-preloaded",
-    "worker-tools-line",
     "agent-no-crew-tool",
     "shell-read-has-tool",
     "capabilities-current",
@@ -523,13 +510,6 @@ FIXTURE_RULES = {
     "skill-paths-regex",
     "readonly-agent-crew-tool",
 }
-# (case, files, the removed-surface rule that must fire, or None for none at all)
-HANDOFFS = (
-    ("a plain output", {SKILL.format("crew-review"): "State the next action in plain language.\n"}, None),
-    ("a removed trailer", {SKILL.format("crew-review"): "Prose.\n\n> Next: run the next stage.\n"}, "removed-handoff-trailer"),
-)
-
-
 def check(name: str, condition: bool, detail: object = "") -> None:
     assert condition, f"{name}: {detail}"
 
@@ -669,7 +649,6 @@ def test_contract_phrases_are_flagged_outside_their_owners(tmp: Path) -> None:
         "Zero findings is fine.",
         "Each finding names inputs → wrong outcome.",
         "Rate confidence on a 1-5 scale.",
-        "Return at most 5 findings.",
         "Import by name, never the whole inbox.",
         "Use the `prompt-authoring` skill for prompts.",
         "Read the `prompt-authoring` skill before editing one.",
@@ -683,50 +662,16 @@ def test_contract_phrases_are_flagged_outside_their_owners(tmp: Path) -> None:
             "src/crew/tools.json": json.dumps(CATALOG),
             SKILL.format("a"): "\n".join(lines) + "\n",
             SKILL.format("crew-dispatch"): "Continue it with `deliver now`.\n",
-            "agents/references/critic-contract.md": "Zero findings is a valid outcome.\n",
+            "agents/references/reviewer-contract.md": "Zero findings is a valid outcome.\n",
         },
     )
     (root / "rules").mkdir(exist_ok=True)
     found = [item for item in LINT.lint(root, False) if item[2] == "single-contract-owner"]
-    assert sorted((path, line) for path, line, _, _ in found) == [(SKILL.format("a"), line) for line in range(1, 11)], found
-    assert any("reviewer-contract.md or agents/references/critic-contract.md" in message for _, line, _, message in found if line == 4), found
-
-
-@pytest.mark.parametrize("case,files,rule", HANDOFFS, ids=[case for case, _, _ in HANDOFFS])
-def test_handoff(case: str, files: dict[str, str], rule: str | None, tmp: Path) -> None:
-    rules = [found[2] for found in lint_handoff(write(tmp, files))]
-    assert rule in rules if rule else rules == [], rules
-
-
-def test_a_stage_key_with_no_rule_is_a_gap(tmp: Path) -> None:
-    """crew-lint fails a key a stage tool can emit when the table has no rule for it."""
-    table = json.loads((ROOT / NEXT_STEPS).read_text())
-    del table["rules"]["respond.push.none"]
-    write(tmp, {NEXT_STEPS: json.dumps(table)})
-    assert [(rule, message) for _, _, rule, message in lint_next_steps(tmp)] == [("next-step-gap", "no next step defined for respond.push.none: add its rule")]
-    assert lint_next_steps(ROOT) == []
-
-
-@pytest.mark.parametrize(
-    ("arrow", "flagged"),
-    [
-        ('a -->|"build.review.pass"| b', False),
-        ('a -->|"Gate 2"| b', False),
-        ('a -.-|"recall"| b', False),
-        ('a -->|"auto"| b', True),
-        ("a --> b", True),
-        ('a -.->|"build.review.gone"| b', True),
-    ],
-)
-def test_a_diagram_arrow_names_a_rule_key_or_a_gate(tmp: Path, arrow: str, flagged: bool) -> None:
-    """The architecture diagram and `next-steps.json` cannot drift: an arrow names a rule key or a gate; a link with no
-    arrowhead (memory recall) is no step."""
-    write(tmp, {NEXT_STEPS: (ROOT / NEXT_STEPS).read_text(), "docs/architecture.md": f"# A\n\n```mermaid\nflowchart TB\n    {arrow}\n```\n"})
-    assert [(path, line, rule) for path, line, rule, _ in lint_next_steps(tmp)] == ([("docs/architecture.md", 5, "diagram-label")] if flagged else [])
+    assert sorted((path, line) for path, line, _, _ in found) == [(SKILL.format("a"), line) for line in range(1, 10)], found
+    assert any("reviewer-contract.md" in message for _, line, _, message in found if line == 4), found
 
 
 def test_findings_are_located(tmp: Path) -> None:
-    located = lint_handoff(write(tmp / "located", {SKILL.format("crew-review"): "Prose.\n\n> Next: run `crew review`.\n"}))
     write(tmp / "fixture-0", {"src/crew/tools.json": json.dumps(CATALOG), **dict([agent("lens-a", "tools: Read\n")])})
     (tmp / "fixture-0" / "rules").mkdir()
     printed = cli(LINT_PATH, "--root", str(tmp / "fixture-0"))
@@ -735,14 +680,6 @@ def test_findings_are_located(tmp: Path) -> None:
         printed.returncode == 1 and "agents/lens-a.md:1: missing-readonly: " in printed.stdout,
         printed.stdout,
     )
-    check(
-        "a removed trailer is reported at its file and line",
-        [(p, line, rule) for p, line, rule, _ in located]
-        == [(SKILL.format("crew-review"), 3, "removed-handoff-trailer"), (SKILL.format("crew-review"), 3, "removed-handoff-command")],
-        located,
-    )
-
-
 def test_tracked_state(tmp: Path) -> None:
     """Anything tracked under `.agent/` is reported; the tool tree is not."""
     scratch = write(tmp / "state", {"src/crew/keep.py": "x\n", ".agent/tasks/abc/SPEC.md": "leaked\n", ".agent/reviews/note.md": "leaked\n"})

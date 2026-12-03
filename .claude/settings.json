@@ -43,8 +43,6 @@
       "Bash(dirname *)",
       "Bash(realpath *)",
       "mcp__crew",
-      "mcp__crew-ops__crew_task_transition",
-      "mcp__crew-ops__crew_task_report",
       "mcp__crew-ops__crew_mem_journal",
       "mcp__crew-ops__crew_mem_inbox",
       "mcp__crew-ops__crew_mem_cite",
@@ -54,22 +52,16 @@
       "mcp__crew-ops__crew_review_dispatch",
       "mcp__crew-ops__crew_review_finish",
       "mcp__crew-ops__crew_review_record_outcome",
-      "mcp__crew-ops__crew_task_prepare",
-      "mcp__crew-ops__crew_spec_agents",
-      "mcp__crew-ops__crew_task_log",
-      "mcp__crew-ops__crew_task_worktree",
       "mcp__crew-ops__crew_review_comments",
       "Bash(bash hooks/fixtures/*)",
       "WebFetch(domain:github.com)",
-      "WebSearch",
-      "Edit(~/.agent/tasks/**)"
+      "WebSearch"
     ],
     "deny": [
       "Bash(gh pr checkout*)",
       "Bash(gh pr co *)"
     ],
     "additionalDirectories": [
-      "~/.agent/tasks",
       "~/.agent/reviews"
     ]
   }

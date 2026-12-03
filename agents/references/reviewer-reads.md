@@ -1,3 +1,9 @@
+## Package check
+
+Start by checking that the evidence package contains the files and sections named by its contract. If
+required material is absent, stop the review and report `package incomplete: <missing material>`; do
+not infer the missing context from the working tree.
+
 ## Finding things in the codebase
 
 Look up code and product facts as the preloaded `crew-lookups` skill says. When it sends you

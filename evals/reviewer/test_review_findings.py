@@ -1067,23 +1067,6 @@ def test_capture_hook_saves_nothing_it_cannot_trust(tmp: Path, case: str, says: 
     assert (review_dir / "adversarial.expect").exists() is (case != "quoted marker")
 
 
-@pytest.mark.parametrize("accepted", [True, False])
-def test_capture_hook_records_usage_through_an_accepted_marker_only(tmp: Path, accepted: bool) -> None:
-    """With no `crew-task:` line, the task above the review directory gets the persona's `agent_end` only when the marker
-    was accepted; a quoted marker the nonce check refused records nothing there."""
-    task = tmp / "home" / ".agent" / "tasks" / "T"
-    review_dir = task / "review" / "20261127000000"
-    review_dir.mkdir(parents=True)
-    (task / "SPEC.md").write_text("# T\n\n## Status\nIMPLEMENTING\n")
-    (review_dir / "adversarial.in.md").write_text("package")
-    line = marker(review_dir, "adversarial") if accepted else f"crew-review-out: {review_dir} adversarial {'0' * 32}"
-    done = capture_hook(tmp, f"{line}\nReview this package.", "a1", RAW_REPLY)
-    progress = (task / "PROGRESS.md").read_text() if (task / "PROGRESS.md").exists() else ""
-    recorded = '"event":"agent_end","agent":"general-purpose","persona":"adversarial","agent_id":"a1","tokens":150'
-    assert done.returncode == 0 and (recorded in progress) is accepted, (
-        done.stdout, progress)
-
-
 def test_capture_hook_resumes_its_own_reply_and_persist_accepts_the_folder(tmp: Path) -> None:
     """A second reply to the same marker is the reply, the first kept as `.prev.md` and the pending mark cleared;
     persist verifies the folder."""

@@ -6,14 +6,10 @@
   "paths": [".cursor/cli-config.json"],
   "events": {
     "session_start": {"native": "sessionStart"},
-    "prompt_submit": {"fallback": "none: beforeSubmitPrompt cannot add context, so the per-turn anchor is not shown"},
     "pre_shell": {"native": "beforeShellExecution"},
-    "pre_write": {"native": "preToolUse", "matcher": "Write|Edit|Delete"},
     "pre_read": {"fallback": "none: no recorded preToolUse payload names the subagent, so a PR review's read rule is the persona package's prose"},
     "post_tool": {"native": ["postToolUse", "postToolUseFailure"]},
-    "post_shell": {"native": "afterShellExecution"},
-    "subagent_stop": {"native": "subagentStop"},
-    "stop": {"native": "stop"}
+    "subagent_stop": {"native": "subagentStop"}
   },
   "deny": {
     "modes": {"*": false},
@@ -29,10 +25,7 @@
     "Shell(git:push *--force *)",
     "Shell(git:push * +*)",
     "Shell(gh:pr checkout*)",
-    "Shell(gh:pr co *)",
-    "Shell(rm:*.agent/tasks*)",
-    "Shell(unlink:*.agent/tasks*)",
-    "Shell(find:*.agent/tasks* -delete*)"
+    "Shell(gh:pr co *)"
   ],
   "always_on": {"value": "as the cursor manifest: sessionStart additional_context (cursor.encode)"},
   "rules": {"fallback": "as the cursor manifest"},
@@ -40,10 +33,9 @@
   "skills": {"value": "~/.cursor/skills/<skill>"},
   "access": {
     "readonly": "frontmatter readonly: true",
-    "probe": "frontmatter tools: with Write and Bash",
-    "worker": "every tool"
+    "probe": "frontmatter tools: with Write and Bash"
   },
-  "progress": {"fallback": "unverified: the CLI is not installed to probe for the app's to-do tool; the record (SPEC.md, PROGRESS.md, crew_task_list) carries the steps"},
+  "progress": {"fallback": "unverified: the CLI is not installed to probe for the app's to-do tool; the harness's own task list carries the steps"},
   "skills_preload": {"fallback": "none: Cursor subagents have no skills field, and the CLI reads no home-folder subagents (https://cursor.com/docs/agent/subagents)"},
   "model": {"value": "the cursor adapter's agents: frontmatter model: as in the cursor manifest"},
   "max_turns": {"fallback": "none: no turn cap"},

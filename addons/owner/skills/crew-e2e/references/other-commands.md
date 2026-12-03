@@ -1,7 +1,7 @@
 # Other commands
 
 The `crew e2e` verbs besides `start` and `status`, each mapped to its `crew-nightshift-e2e.py`
-subcommand. Input: `TASK_DIR` (the active task, empty for none).
+subcommand. Input: `E2E_DIR` (`/tmp/crew-e2e-<key>`).
 
 - `crew e2e ask "<text>"` → `followup <key> "<text>"`. Continues an existing session; needs a finished
   run and a still-deployed worktree, and nightshift errors clearly when neither holds.
@@ -13,7 +13,7 @@ subcommand. Input: `TASK_DIR` (the active task, empty for none).
   stop nightshift's own server, tell the user: Ctrl-C the `npm run dev` terminal, or `npm run
   launchd:uninstall` for the LaunchAgent; this skill does neither.
 
-  **Before and after.** If `$TASK_DIR/e2e-state.json` exists from Step 2, read the worktree's current
+  **Before and after.** If `$E2E_DIR/e2e-state.json` exists from Step 2, read the worktree's current
   state the same way and print both. Never restore automatically: nightshift exposes no verified
   previous ref, so show the diff and let the user decide. A stash count that grew means something was
   stashed during the run; say so.

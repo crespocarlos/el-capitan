@@ -29,7 +29,7 @@ Labels: `status:` `result:` `changed:` `checks:` `error:` `warning:` `fix:` `ris
 blocks, bullets, tables, diffs, code blocks, and compiler-style diagnostics (`error: <what>` /
 `file: <path:line>` / `fix:`).
 
-A question (when to ask: `personal.mdc`) lists options with pros and cons, then `recommendation:`
+A question lists options with pros and cons, then `recommendation:`
 and `default:`.
 
 ## Voice

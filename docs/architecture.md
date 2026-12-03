@@ -3,9 +3,10 @@
 How el-capitan is put together: the workflows, the crew, where files live, and how to extend it.
 Terms are defined in the [glossary](glossary.md).
 
-el-capitan is for people who already use a coding agent daily and want a reproducible process around
-it. It registers hooks that block some shell commands and expects you to work in its vocabulary
-(`spec`, `gate`, `review`, `handoff`); it is not an autocomplete assistant.
+el-capitan is for people who already use a coding agent daily and want focused tools around it.
+It registers hooks that protect secrets and destructive actions without requiring every change to
+pass through a workflow. Implementation stays with the harness, including any separate worker or
+worktree the agent starts.
 
 ## How it works
 
@@ -13,22 +14,16 @@ it. It registers hooks that block some shell commands and expects you to work in
 flowchart TB
     subgraph build["build"]
         direction LR
-        issue["create-issue"] -.->|"build.issue.filed"| spec["specwriter"]
-        spec -->|"Gate 1"| impl["builder + verify"]
-        impl -->|"build.implement.all_passed"| review["review"]
+        issue["create-issue"] -.->|"build.issue.filed"| impl["edit + verify"]
+        impl -->|"optional"| review["review"]
         review -->|"build.review.block"| address["address"]
         address -->|"build.address.self"| review
-        review -->|"build.review.pass"| openpr
-        subgraph openpr["open-pr (ship)"]
-            direction LR
-            describe["title, body, base"] -->|"Gate 2"| ship["commit, push, draft PR"]
-        end
-        ship -->|"build.open-pr.opened"| done(["PR opened"])
+        review --> ship["commit, push, or open PR"]
     end
 
     subgraph respond["respond: crew resolve PR"]
         direction LR
-        resolver["pr-resolver plan"] -->|"approval gate"| apply["apply + check, staged"]
+        resolver["pr-resolver plan"] --> apply["apply selected fixes + check"]
         apply -->|"respond.close.unreviewed"| rreview["review changes"]
         rreview -->|"respond.changes.block"| raddress["address"]
         raddress -->|"respond.address.any"| close
@@ -38,7 +33,6 @@ flowchart TB
     end
 
     memory[("memory")]
-    spec -.-|"recall"| memory
     review -.-|"recall"| memory
     resolver -.-|"recall"| memory
     reviewer["reviewer, standalone"] -.-|"recall"| memory
@@ -51,8 +45,8 @@ checked; no stage trailer or stage-command table is required.
 |---|---|---|
 | Trigger | `rules/crew-router.mdc` | Always on: plain requests edit and verify |
 | Specialized skills | `skills/crew-review`, `skills/crew-resolve` | Independently callable review and resolve flows |
-| Session start | `spec-status-reconcile.sh` (`session_start` hook) | Names the active task, its state and its next command |
-| Workers and personas | `agents/*.md` | The builder, the PR resolver, the reviewer and spec personas |
+| Session start | `agents-refresh.sh` (`session_start` hook) | Re-renders an agent file that went stale |
+| Workers and personas | `agents/*.md` | The PR resolver, the reviewer personas |
 | Runtime | `hooks/`, `src/crew/` | Guards, telemetry, and the tools the prompts call |
 
 A plain code change is edited and verified directly. Review and resolve remain independently callable
@@ -62,27 +56,19 @@ selected lenses.
 ### Plain changes
 
 Feature, bug fix, refactor or chore: the calling agent chooses whether a spec, review, or specialized
-skill adds value.
+skill adds value. No wrapper is required for a plain change.
 
 ```text
 edit the requested files
 run verification
 ```
 
-The next action is stated in plain language when it depends on external state. Read-only checks that
-are cheap run immediately.
+Plain output names only a dependency or decision that the checked facts actually establish.
 
 ## The crew
 
 Every agent and skill is a Markdown file you can read and edit.
 
-- **crew-spec** (a skill) sends the explorer research questions, asks up to three multiple-choice
-  questions, drafts `WHEN … THEN` acceptance criteria, then runs the scope and adversarial critics.
-  A spec with an open `[NEEDS CLARIFICATION]` marker cannot be approved. The drafting rules are the
-  `spec-writing` skill, which also works outside crew.
-- **crew-builder** (a worker) implements the tasks in order, checks each against the spec, runs the
-  spec's tests, lint and type-check, and writes `REPORT.md`. A spec runs in small batches, with a
-  fresh worker per batch from the implementation dispatch contract.
 - **crew-review** (a skill) reviews a branch, a PR, a spec, staged changes or an idea. It dispatches
   personas in parallel and merges their findings into one list labelled `[blocking]`, `[attention]`,
   `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the
@@ -91,13 +77,15 @@ Every agent and skill is a Markdown file you can read and edit.
 - **crew-pr-resolver** (a read-only worker) challenges each review thread against the code and
   proposes Apply, Adapt, Decide, Reject, Defer, Already Addressed or Ask. The main session applies
   only what you approve.
+- **spec-writing** is an independently callable skill: spec and bug-spec templates for changes where
+  explicit acceptance criteria are useful; it is not a predecessor to editing.
 
 ## File layout
 
 ```text
 el-capitan/
 ├── AGENTS.md, CLAUDE.md     # Guides for agents editing el-capitan itself
-├── README.md, docs/         # This documentation; the README's tables are generated
+├── README.md, docs/         # This documentation
 ├── VERSION, CHANGELOG.md    # Owned by release-please
 ├── rules/                   # Always-loaded rules (.mdc)
 ├── agents/                  # Workers and personas; references/
@@ -116,21 +104,17 @@ el-capitan/
 ├── bin/                     # One link per catalog command
 ├── install-manifest.json    # What install added to your settings files
 ├── memory/                  # Typed units, the search index, .inbox/, session telemetry
-├── archive/                 # DONE tasks that crew gc --apply archived
-├── config.json              # Optional settings (docs/install.md)
-└── tasks/<uuid>/            # SPEC.md, PROGRESS.md, REPORT.md, REVIEW.md, DEFERRED.md, HANDOFF.md
-    └── .task-id             # uuid, repo_remote_url, branch, slug, created_at
+├── journal/                 # `crew log` entries
+└── config.json              # Optional settings (docs/install.md)
 ```
 
-A task is found through `.task-id` against the current remote and branch, so several specs can
-share a branch. Nothing is deleted automatically: `crew gc` lists what the retention policy selects
-and `crew gc --apply` removes it.
+Review runs write their own directory under `~/.agent`; nothing is deleted automatically.
 
 ## Context budget
 
 The always-loaded set (`personal.mdc`, the `crew` trigger, `agent-output.mdc`, `memory-capture.mdc`,
-`AGENTS.md`, `.claude/CLAUDE.md`) stays small; routing, the state machine and the engineering
-practices are skills, loaded per command. `uv run crew-lint.py --budget` prints each file's estimated
+`AGENTS.md`, `.claude/CLAUDE.md`) stays small; the engineering practices are skills, loaded when
+used. `uv run crew-lint.py --budget` prints each file's estimated
 tokens and fails when the total passes `MAX_ALWAYS_RULE_TOKENS` (`lint_prompts.py`) or a prompt
 file passes 90% of its ceiling.
 

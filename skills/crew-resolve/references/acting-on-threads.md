@@ -68,7 +68,7 @@ with): `crew_review_close(root=<the worktree>, repo, pr, title, replies={<thread
 body, resolve}}, attribution, threads_only=true, snapshot, paths=[<the approved files>])`. `thread_id`,
 `comment_id` and `snapshot` come from the plan's block, `repo` and `pr` from its opening lines; the
 close checks `snapshot` against the live threads before it starts the run and refuses a changed set,
-and `paths` are the approved edits' files, relative to the worktree. The title is one line in the `crew-commit` skill's format, naming what the review asked for
+and `paths` are the approved edits' files, relative to the worktree. The title is one repository-format commit line, naming what the review asked for
 when that fits. `--no-review` adds `no_review=true`; the defer answer is `discard_plan=true` alone.
 
 The call keeps the plan; a later call without `replies`, `snapshot` and `paths` resumes it. A refusal with

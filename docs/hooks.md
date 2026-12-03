@@ -4,20 +4,16 @@ Every harness registration runs one command, `crew-hook.py <harness> <event>`: t
 (`src/crew/harness/`) normalises the payload, the rules `hooks/contract.json` names for each canonical event
 run from `~/.agent/hooks` (install's copy), and the adapter encodes the answer ([Harness adapters](#harness-adapters)). Each rule is
 one small file under `hooks/`; read any of them before you install. Two of them are guards, one process each
-per tool call: the shell guard and the file guard. The guards are a security boundary:
+per tool call: the shell guard and the read guard. The guards are a security boundary:
 [SECURITY.md](../SECURITY.md) says what they protect and how to report a bypass.
 
 | Canonical event (Claude Code / Cursor) | Trigger | What it does |
 |---|---|---|
 | `pre_shell` (`PreToolUse` / `beforeShellExecution`) | Bash | `guard/shell.sh`, the shell guard: one process that reads the payload once, normalises the command once and runs its rules (below, [Rules](#rules)). |
-| `pre_write` (`PreToolUse` / `preToolUse`) | Write, Edit, MultiEdit; Cursor Write, Edit, Delete | `check-task-spec-owner.sh`, the file guard, with its rules in `lib/spec_guard.py` (below). |
 | `pre_read` (`PreToolUse`; none in Cursor or Codex) | Read, Grep, Glob | `pr-review-reads.sh`, the read guard, with its rule in `lib/pr_reads.py`: during a PR review a reviewer persona reads its package and `head/`, never the local checkout (below). Any other agent passes before Python loads. |
-| `prompt_submit` (`UserPromptSubmit`; none in Cursor) | Each turn | `mode-anchor.sh` prints the active task, status, branch, and task directory so a long session does not drift out of the pipeline. The line is computed once by `spec-status-reconcile.sh` and cached. |
 | `post_tool` (`PostToolUse`, `PostToolUseFailure` / `postToolUse`, `postToolUseFailure`) | Bash, Write, Edit; Cursor every tool | Emits local JSON telemetry |
-| `post_shell` (`PostToolUse` / `afterShellExecution`) | Bash | `record-pr.sh` records the PR a successful `gh pr create` printed on the task whose repository and branch match its head (`crew-task.py record-pr`); an IMPLEMENTING match goes through `mark-done`. Output with several PR URLs, or several matching tasks, records nothing and says why. Session-start reconcile catches PRs opened any other way. |
-| `subagent_stop` (`SubagentStop` / `subagentStop`) | Subagent ends | `capture-reply.sh` (`crew-review-findings.py capture`) saves a persona's or the probe's reply as `<name>.out.md` when the dispatch prompt carries the `crew-review-out: <dir> <name> <nonce>` marker and `<name>.expect` holds the same nonce; no one saves a reply by hand. A reply with no valid `crew-reply` block leaves `<name>.unanswered`, and the hook asks the agent once to deliver. A repeated stop changes nothing; a later, different reply moves the earlier one to `<name>.prev.md`. For a `crew-builder` run it saves the reply from `## Implementation Report` on as the task's `REPORT.md`. It also appends an `agent_end` METRIC with the agent's token usage to the task. How the transcript is found in each harness: `src/crew/core/replies.py`. Outcomes go to `~/.agent/state/capture-reply.log`. |
-| `stop` (`Stop` / `stop`) | Agent loop ends | `memory-capture-prompt.sh` queues one memory review. `usage.sh` (`crew-task.py usage stop`) appends the token counts Cursor's `stop` carries as a `cursor_stop` METRIC to the conversation's task, fixed at its first stop so a branch switch never splits it. Cursor's counts may be per loop or a running total ([Harness facts](#harness-facts-2026-11-27)), so reports show them as approximate (`~`). Outcomes go to `~/.agent/state/usage.log`. |
-| `session_start` (`SessionStart` / `sessionStart`) | Session begins | Loads bounded memory context, re-renders a stale rendered file, applies the spec status policy, refreshes the anchor, and names the active task (`Active task: **<slug>** (<STATE>). Next: <command>.`, plus a saved handoff) in every adapter's session context |
+| `subagent_stop` (`SubagentStop` / `subagentStop`) | Subagent ends | `capture-reply.sh` (`crew-review-findings.py capture`) saves a persona's or the probe's reply as `<name>.out.md` when the dispatch prompt carries the `crew-review-out: <dir> <name> <nonce>` marker and `<name>.expect` holds the same nonce; no one saves a reply by hand. A reply with no valid `crew-reply` block leaves `<name>.unanswered`, and the hook asks the agent once to deliver. A repeated stop changes nothing; a later, different reply moves the earlier one to `<name>.prev.md`. How the transcript is found in each harness: `src/crew/core/replies.py`. Outcomes go to `~/.agent/state/capture-reply.log`. |
+| `session_start` (`SessionStart` / `sessionStart`) | Session begins | `agents-refresh.sh` re-renders an agent file gone stale; the adapter adds the always-on rules to the session context |
 
 ## Rules
 
@@ -27,24 +23,18 @@ skipped with one stderr line; credentials instead denies the commands it scans. 
 
 | Rule | Guard | Where | What it refuses |
 |---|---|---|---|
-| `owner-only` | shell | everywhere | `crew-task.py restore-status ... --acc*` from any agent shell; `task_gates.restore_status` also refuses `--accept` in code unless stdin is a terminal, and `crew-task.py` accepts no abbreviation of it; `crew-doctor.py --m*` (the MCP role map); `crew-task.py amend-tests` (a frozen spec `tests:` block), which `task_gates.amend_tests` also refuses without a terminal |
+| `owner-only` | shell | everywhere | `crew-doctor.py --m*` (the MCP role map) from any agent shell |
 | `crew-scripts` | shell | everywhere | an agent running a `~/.agent/bin/crew-*.py` launcher, by any spelling of HOME, behind an interpreter, a wrapper or `sh -c`: it calls the `crew_*` MCP tools instead; fails closed. The owner add-on's Kibana skills' commands (`crew-evals-*`, `crew-nightshift-e2e`) are exempt until they have verbs; hooks never pass through an agent's shell |
-| `worker-tree` | shell | everywhere | `git checkout`, `switch`, `restore`, `reset --hard` in a tree whose `.task-id` shows a running worker (younger than 6 hours); the builder is exempt through its `agent_type` or `CREW_WORKER_TASK`; the exemption is per agent type, not per task, so any `crew-builder` is exempt in every tree |
-| `worker-ownership` | file | Claude Code, Cursor | the builder's write to its task's `SPEC.md`, `.task-id` or `REPORT*` while its record shows a running worker (identified by the event's `agent_type` `crew-builder`, or the record's `agent_id`); a record with no agent id denies nothing, and the main session is never blocked |
 | `credentials` | shell | everywhere | a secret (gitleaks) in what `git commit` records, or in the commits on no remote that a push publishes: each refspec's local side, the current branch for a bare `git push` and `gh pr create`, every branch and tag for `--all`, `--branches`, `--tags`, `--mirror`, the matching refspec `:`, a glob refspec, and a bare push whose config pushes more (`push.default=matching`, `remote.<name>.push`); `--delete` and `:dst` publish nothing; a refspec naming no local commit, or a failed git read, denies with its cause; without gitleaks ("run install.sh", and `crew doctor` fails), or when gitleaks fails, only those commands are denied; a commit whose git index cannot be read is not scanned (one stderr line) |
 | `too-complex` | shell | everywhere | a command the parser rejects, or one with more than 64 characters that can nest (`\|`, `&`, `(`, `{`, a backtick), beyond which jq cannot read the tree; quoted text and quoted heredoc bodies count for nothing, so length alone never denies, and no count of `sh -c` or `eval` payloads does |
-| `spec-owner` | file | everywhere | a task `SPEC.md` titled for another task's slug, written over a spec past DRAFTING (a DRAFTING spec may be retitled; `mark-approved` records the approved title's slug) |
 | `destructive-git` | shell | everywhere | `reset --hard`, `clean` with force, force pushes (`-f`, `--force`, `+ref`, `--force-if-includes` without a lease) |
 | `local-pr-ref` | shell | Cursor | `gh pr checkout` |
 | `pr-repo` | shell | Cursor | `gh pr create` without `--repo` when an `upstream` remote exists |
-| `source-edit` | shell | everywhere | a `>`/`>>` redirect, `tee`, `sed -i`, `perl -i`, or a `python -c`, `node -e` or `perl -e` snippet or heredoc that writes an existing tracked file or a task's `SPEC.md`, `PROGRESS.md` or `.task-id`; scratch and new files pass, and a Python snippet whose write target is no literal counts every literal but dict data, read paths and read-only positions (a discarded `print`/`len`/`str`/`repr` argument, a comparison operand, a `subprocess` list or tuple argv running `cat`, `wc`, `head`, `tail`, `grep`, `rg`, `ls` or a read-only `git` verb), plus each word of a counted string split on whitespace, `; \| & < > ( ) , =` and quotes (a string over 2000 unique words denies) |
-| `task-files` | both | everywhere | an `rm`, `unlink` or `find -delete` of a task record, task directory or the tasks root; Cursor's Delete of a task record |
-| `status` | file | Cursor | a write that moves a task `SPEC.md`'s frontmatter `status:`, leaves a second `status:` key, or cannot be applied exactly |
-| `spec-tests` | file | everywhere | a write that changes the frontmatter `tests:` block of a task `SPEC.md` past DRAFTING: the spec's test commands are fixed at Gate 1 |
+| `source-edit` | shell | everywhere | a `>`/`>>` redirect, `tee`, `sed -i`, `perl -i`, or a `python -c`, `node -e` or `perl -e` snippet or heredoc that writes an existing tracked file; scratch and new files pass, and a Python snippet whose write target is no literal counts every literal but dict data, read paths and read-only positions (a discarded `print`/`len`/`str`/`repr` argument, a comparison operand, a `subprocess` list or tuple argv running `cat`, `wc`, `head`, `tail`, `grep`, `rg`, `ls` or a read-only `git` verb), plus each word of a counted string split on whitespace, `; \| & < > ( ) , =` and quotes (a string over 2000 unique words denies) |
 | `pr-review-reads` | read | Claude Code | a reviewer persona's (not the probe's) Read, Grep or Glob inside the local checkout an open PR review recorded in `~/.agent/state/runs.jsonl` (open until its `end` line or a later run's start on that tree, 6 hours at most); its package and `head/` stay readable, and a persona whose own dispatch marker names a non-PR review (self, changes, spec, idea) reads freely |
-`destructive-git`, `task-files` and `source-edit` stay dispatcher rules in Claude Code too: a deny rule matches a
-command's prefix, so it misses `git -C <tree> reset --hard` (the form crew agents use), a removal named by a variable or
-resolved against the cwd, and a write's target, which only these rules parse.
+`destructive-git` and `source-edit` stay dispatcher rules in Claude Code too: a deny rule matches a
+command's prefix, so it misses `git -C <tree> reset --hard` (the form crew agents use) and a write's target,
+which only these rules parse.
 
 **Demoted rules** run only where the harness's manifest declares no deny rule that holds in the session's mode
 (`deny` in `src/crew/harness/<id>.json`, the event's `deny_rules`): the Cursor app, the Cursor CLI and Codex until a
@@ -62,9 +52,8 @@ gets its own deny tokens (`deny_tokens` in `cursor-cli.json`) in `~/.cursor/cli-
 and Codex its `prefix_rule(decision = "forbidden")` rules in `~/.codex/rules/el-capitan.rules` (both unverified live).
 
 **Deleted** (no rule replaces them): the write boundary, a failed scan blocking every command, local PR ref reads,
-`cp`/`mv` into task dirs, inline imports of the task modules, a shell fed by an unreadable pipe, edits of evidence files,
-and the `SPEC.md` name and case. A shell write to a task record that `source-edit` cannot parse is caught after the fact
-by the Status integrity check (TAMPERED).
+a shell fed by an unreadable pipe, edits of evidence files, and every rule about task specs, task records and
+workers: there are no task records, and a separate worker or worktree is the harness's own.
 
 **Branch protection.** Protect `main` on GitHub (require a pull request, block force pushes and deletion): it is the
 boundary the force-push rules approximate. Nothing here sets it up.
@@ -155,8 +144,7 @@ values, while the owner ran one shell command, one file edit and two Task subage
 A harness is a manifest, `src/crew/harness/<id>.json` (each capability with a value or a declared `fallback`: the
 canonical events it maps, whether deny rules hold per mode, where rules, agents and skills go, the access classes,
 and `progress`: the tool that mirrors a workflow skill's steps in the harness's task panel, with its `live` status
-until a recorded probe verifies it; the record stays SPEC.md, PROGRESS.md and `crew ls`),
-and an adapter, `<id>.py`, with `render()`, `normalize()` and `encode()`. `install.sh` writes what every `render()`
+until a recorded probe verifies it), and an adapter, `<id>.py`, with `render()`, `normalize()` and `encode()`. `install.sh` writes what every `render()`
 returns (`harness_install apply`), and `crew doctor` compares the installed files with it. The Live column below comes
 from the manifest's `tested` (the harness version of the last live run, and its date): verified when it records a
 version, and `crew doctor` warns when the installed version differs; `live` is only a free-text note.
@@ -194,45 +182,6 @@ path the layout moved (the checkout's old hooks, Cursor agents and skills folder
 
 To probe a harness, `~/.agent/bin/crew-hook.py --record <dir>` saves each payload's structure (values replaced) until
 `crew-hook.py --record off`; the parity suite's fixtures (`evals/fixtures/harness/`) come from those files.
-
-## Status integrity
-
-**The threat model, honestly.** An agent with a shell that runs as your user can always forge local
-files: a path in a variable, `eval` of built text, an encoded command, or a script written now and run
-later all hide the target from any hook, and the same agent can write PROGRESS.md and SPEC.md that way.
-So the real approval gate is the harness's permission prompt on the gate commands (`mark-approved`,
-`mark-done --force`, `restore-status`, which have no allow rule) plus your review of the PR. The
-record and the tripwire below catch the accidental and literal routes, and make a deliberate bypass
-visible; they are not a lock.
-
-**The record.** Every status move `crew-task.py` makes (the gates, `mark-done --force`,
-`restore-status`) appends a `TRANSITION: <from> → <to> ... [gate]` line to the task's PROGRESS.md
-before it writes the spec (a failed spec write appends a stamped line back). A line counts only when
-its text, before any `CREW_WORKFLOW`/`CREW_MEMBER` JSON suffix, ends with the stamp, and the spec's
-`status:` must equal the target of the newest such line (DRAFTING when there is none; a spec with no
-Status yet passes). `crew-tool.py task-log --step` refuses a status target or the stamp in its text or in those
-variables (exit 2). `crew ls`, the TUI and `crew-task.py reconcile` read both files they already read
-and show a mismatch as `TAMPERED (spec says X, crew-task recorded Y)`; `mark-approved`,
-`mark-implementing`, `mark-done` and `ship` refuse it with the same words and
-write nothing.
-
-**The tripwire.** Where deny rules do not hold (Cursor) the `status` and `task-files` rules refuse an Edit or Write that moves the
-Status and a Delete or `rm` of a task record; in Claude Code the `ask` rule on task specs and the `deny`
-rules on `rm` under `~/.agent/tasks` do. The `owner-only` rule refuses `restore-status --acc*` from an
-agent, and `crew-task.py` accepts no abbreviated option. Every other write to a task record is caught
-by the integrity check above.
-
-A task with no stamped line is legacy, from before the stamp: its recorded status is the newest
-transition line, typed or untyped. A legacy DONE spec recorded IMPLEMENTING, or nothing, was closed by
-hand before `mark-done` stamped: `crew ls --all` notes it `closed outside crew-task`; recorded
-DRAFTING, APPROVED or ON-HOLD it skipped implementation and is TAMPERED. A stamped task is strict: a
-DONE spec without a stamped DONE is TAMPERED. So is a task with a `.task-id` and a missing or empty
-PROGRESS.md, unless its Status is DRAFTING or absent, so deleting the record never makes a task lenient.
-
-`crew-task.py restore-status <TASK_DIR>` writes the stamped status back (or DRAFTING when nothing is
-recorded; it refuses a legacy status no gate stamped) and prompts like the gates. `--accept <note>`
-records the spec's status with the note; only the owner runs it, in their own terminal: the
-`owner-only` rule refuses it from any agent shell, and the command itself refuses it without a terminal.
 
 ## The contract
 
@@ -276,8 +225,8 @@ Every blocking hook honours an off switch read from the harness's own environmen
 shell that starts Claude Code or Cursor; a prefix on the agent's command does not reach the hook):
 `EL_CAPITAN_GUARDS=off` turns them all off, and `EL_CAPITAN_GUARD_<RULE>=off` turns off one rule,
 where `<RULE>` is the rule name upper-cased with `-` as `_` (`EL_CAPITAN_GUARD_CREDENTIALS`,
-`..._WORKER_TREE`, `..._OWNER_ONLY`, `..._TOO_COMPLEX`, `..._SPEC_OWNER`, `..._STATUS`,
-`..._DESTRUCTIVE_GIT`, `..._LOCAL_PR_REF`, `..._PR_REPO`, `..._SOURCE_EDIT`, `..._TASK_FILES`). Every
+`..._OWNER_ONLY`, `..._TOO_COMPLEX`, `..._DESTRUCTIVE_GIT`, `..._LOCAL_PR_REF`, `..._PR_REPO`,
+`..._SOURCE_EDIT`). Every
 denial names both switches on its one line. The guards are a safety boundary, so turn one off for a session, not as a standing setting.
 
 The review-address gate is the user's answer in `crew-address-review` Step 3; no hook or permission

@@ -10,10 +10,10 @@ None: skip the bootstrap step in any worktree.
 ## Tests
 
 Hermetic suites, also run in CI (`.github/workflows/validate.yml`). Verification of a change means
-those plus the **Acceptance criteria** in SPEC.md. Suites and full-permission runs:
+those plus any acceptance criteria the change's spec or issue states. Suites and full-permission runs:
 `src/crew/AGENTS.md`. Paths never given a light review:
 
-full_review: ^hooks/ ^src/crew/harness/ spec_guard\.py review_vocabulary\.py review_prepare\.py review_flow\.py
+full_review: ^hooks/ ^src/crew/harness/ review_vocabulary\.py review_prepare\.py review_flow\.py
 
 ## Layout
 
@@ -24,7 +24,6 @@ full_review: ^hooks/ ^src/crew/harness/ spec_guard\.py review_vocabulary\.py rev
 | `.claude/` | This repo's Claude Code settings, `CLAUDE.md` and `skills` link; no agents link (install renders them) |
 | `src/crew/` | Every command and module; catalog in `tools.json`, prose in `TOOLS.md` |
 | `evals/` | Hermetic suites, one file per tool or family |
-| `tui/` | Dashboard over `crew ls` data (own package, Textual); `s` runs a confirmed `crew-task.py` move, nothing else writes; not catalogued or installed |
 | `install.sh` | Links skills and references into `~/.agent/`, and each harness from there |
 
 Tool-tree layout, module naming, exit codes, output contracts, and the glossary:
@@ -42,9 +41,10 @@ scratch files (temp, `artifacts/`, `review/`) only.
 - **Prompt growth** — a change that adds rule or prompt text names what it replaces, or justifies the
   net growth in its PR body; `crew-lint --budget` prints the byte delta since the merge base with
   `origin/main`, and fails a file above 90% of its ceiling.
-- **Routing and state** — the `crew` skill owns the routing table, the state machine and autopilot.
 - **Templates** — edit `skills/spec-writing/references/`, the only copies; a change affects every
   future spec.
+- **Implementation** — plain requests are edited and verified by the harness itself; an agent may
+ use its own separate worker or worktree. Crew adds review, resolve, memory and the shell guard.
 - **Guards are hooks, not prose** — a rule that must hold every time lives in `hooks/`,
   named in `hooks/contract.json` with an allow and a deny case in `evals/tools/hook_cases.py`.
 - **Reviewer personas** — the procedure is

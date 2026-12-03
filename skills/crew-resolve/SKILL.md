@@ -1,9 +1,7 @@
 ---
 name: crew-resolve
-description: "Only when the message starts with 'crew resolve PR <#X or URL>': resolve a PR's unresolved review comments: a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
+description: "Use when the user asks to resolve a PR's unresolved review comments, or says 'crew resolve PR <#X or URL>': a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
 ---
-
-**Workflow**: respond | **Stage**: address-pr → review → commit → push → reply
 
 # Resolve PR comments
 
@@ -13,8 +11,8 @@ session asks once and acts; the approved commit, push, replies and resolves are 
 ## Step 1: The worktree and the dispatch
 
 Read the PR's head branch with `crew_pr_read(kind="view", repo=OWNER/REPO, pr=N,
-fields="headRefName")`; `crew_task_worktree(root, branch=<headRefName>)` returns the PR worktree,
-reusing or creating it. `crew_review_rounds(root=<the worktree>, repo, pr)` returns `owner`, the
+fields="headRefName")`; the PR worktree is `root` when it is on that branch, else a git worktree of
+it that this session creates. `crew_review_rounds(root=<the worktree>, repo, pr)` returns `owner`, the
 close's own ownership check. If false, the PR is someone else's: stop after the plan, with no edits or
 close, and say the replies are the PR author's to post. A returned `plan` is already approved: it is
 this run's answer, so go to Step 3's close (unless the owner asked to plan again: discard it as option

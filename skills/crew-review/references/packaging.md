@@ -85,5 +85,4 @@ idea, the guidance and the questions. A PR review adds its `excerpts` ([PR revie
 
 ## The reply marker
 
-Each prompt `crew_review_dispatch` and `crew_review_finish` return opens with its marker line (and,
-with a task, the `crew-task:` line the hook records usage by): send it unchanged.
+Each prompt `crew_review_dispatch` and `crew_review_finish` return opens with its marker line: send it unchanged.

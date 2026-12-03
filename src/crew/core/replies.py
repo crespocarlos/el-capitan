@@ -78,23 +78,6 @@ class Review:
 
 
 @dataclass
-class CriticFinding:
-    severity: Literal["critical", "important", "consider"]
-    reference: str
-    summary: str
-    explanation: str
-    fix: str
-
-
-@dataclass
-class Critique:
-    """A spec critic: its verdict on the spec and at most five findings."""
-
-    verdict: Literal["proceed", "revisit", "blocked"]
-    findings: list[CriticFinding]
-
-
-@dataclass
 class Exploration:
     """An explorer: its sections by heading, each a list of grounded items (`path:line` first); `{}` found nothing."""
 
@@ -187,8 +170,7 @@ class ResolvePlan:
 
 KINDS: dict[str, type] = {
     **dict.fromkeys(Lens, Review),
-    **dict.fromkeys((EXPLORER, "specwriter-explorer"), Exploration),
-    **dict.fromkeys(("specwriter-scope", "specwriter-adversarial"), Critique),
+    EXPLORER: Exploration,
     "layers": LayerMap,
     "probe": Probe,
     "crew-builder": BuildReport,

@@ -32,8 +32,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, PAYLOADS, READS, SAYS, SECRET, SILENT, STATUS_SPEC, TESTS_SPEC
-from task_fixture import register_hooks
+from hook_cases import ALLOW, DENY, ENV, MESSAGES, MISSING, PAYLOADS, READS, SAYS, SECRET, SILENT
+from review_fixture import register_hooks
 
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install, install_blocks
 from crew.lib.files import utc_stamp
@@ -41,7 +41,7 @@ from crew.lib.files import utc_stamp
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"
 FIXTURES = ROOT / "evals" / "fixtures" / "harness"
-FILE_HOOKS = [HOOKS / "check-task-spec-owner.sh", HOOKS / "check-worker-ownership.sh", HOOKS / "pr-review-reads.sh"]
+FILE_HOOKS = [HOOKS / "pr-review-reads.sh"]
 GUARDS = [HOOKS / "guard" / "shell.sh"]
 # The rules a harness with a deny capability holds with its own deny and ask rules (docs/hooks.md).
 DEMOTED = {"local-pr-ref", "pr-repo"}
@@ -84,10 +84,6 @@ def shell_harnesses() -> list[str]:
     return [harness for harness in adapters.IDS if adapters.manifest(harness)["events"]["pre_shell"].get("native")]
 
 
-def write_harnesses() -> list[str]:
-    return [harness for harness in adapters.IDS if adapters.manifest(harness)["events"]["pre_write"].get("native")]
-
-
 def git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, env={**os.environ, **GIT_ID})
 
@@ -113,7 +109,7 @@ def stage(repo: Path, name: str, text: str) -> None:
 
 
 def fixture(home: Path) -> dict[str, Path]:
-    names = ("clean", "locked", "stale", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt", "ctrlleak", "sidepush")
+    names = ("clean", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt", "ctrlleak", "sidepush")
     base = repository(home / "base-repo", {})  # every tree with only the base commit is a copy of one repository
     trees = {name: Path(shutil.copytree(base, home / name, symlinks=True)) for name in names}
     trees["source"] = repository(home / "source", {"tracked.txt": "one\n", "src/pull/handler.ts": "x\n"})
@@ -147,41 +143,9 @@ def fixture(home: Path) -> dict[str, Path]:
     (trees["nested"] / "leak.txt").write_text(SECRET + "\n", encoding="utf-8")
     trees["nogit"] = home / "nogit"
     trees["nogit"].mkdir()
-    task_records(home, trees)
+    (home / ".agent").mkdir(exist_ok=True)
     (home / ".agent" / "hooks").symlink_to(HOOKS)
     return trees
-
-
-def running(tasks: Path, name: str, tree: Path, age: int, agent_id: str = "") -> None:
-    """Task `name` with a worker running in `tree` since `age` seconds ago, as `workflow.start` records it."""
-    (tasks / name).mkdir(parents=True, exist_ok=True)
-    record = {"slug": name.lower(), "schema_version": 1, "scope": {"status": "running", "tasks": ["T1"]}, "report": {"status": "none"}}
-    record["worker"] = {"tree": str(tree), "agent_id": agent_id, "harness": "claude-code", "started": int(time.time()) - age}
-    (tasks / name / ".task-id").write_text(json.dumps(record), encoding="utf-8")
-
-
-def task_records(home: Path, trees: dict[str, Path]) -> None:
-    """The fixture's `~/.agent/tasks`: the specs the file rows judge and the
-    running workers (a task whose worker holds a tree, a stale one, one with and one without an agent id)."""
-    tasks = home / ".agent" / "tasks"
-    running(tasks, "T-1", trees["locked"], 60)
-    running(tasks, "T-stale", trees["stale"], 7 * 3600)
-    for name, slug in (("AAA-other", "align-agent-tool-frontmatter"), ("CCC-fresh", "cut-duplicated-is-it-normal-work-in-discovery-and-")):
-        (tasks / name).mkdir(parents=True)
-        (tasks / name / ".task-id").write_text(json.dumps({"slug": slug}), encoding="utf-8")
-    (tasks / "AAA-other" / "SPEC.md").write_text("# Spec: Align agent tool frontmatter\n", encoding="utf-8")
-    (tasks / "BBB-new").mkdir()
-    (tasks / "DDD-status").mkdir()
-    (tasks / "DDD-status" / ".task-id").write_text(json.dumps({"slug": "status-guard"}), encoding="utf-8")
-    (tasks / "DDD-status" / "SPEC.md").write_text(STATUS_SPEC, encoding="utf-8")
-    elsewhere = home / "elsewhere"  # a tree no row runs git in, so these workers guard nothing the shell rows use
-    running(tasks, "EEE-tests", elsewhere, 0, "worker-allow")
-    (tasks / "EEE-tests" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
-    running(tasks, "GGG-stale", elsewhere, 21601, "stale-worker")
-    (tasks / "GGG-stale" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
-    running(tasks, "HHH-noid", elsewhere, 0)
-    (tasks / "HHH-noid" / "SPEC.md").write_text(TESTS_SPEC, encoding="utf-8")
-    (home / "linked-task").symlink_to(tasks / "DDD-status")
 
 
 def decode(code: int, out: str, err: str, loose: bool = False) -> tuple[str, str]:
@@ -298,33 +262,6 @@ def shell_rows(kind: str, table: list, places: dict[str, Path], env: dict, harne
     return rows
 
 
-def file_rows(places: dict[str, Path]) -> list[dict]:
-    """Each file row in each harness's `pre_write` shape, for a tool its registration's matcher serves; the tool is the
-    row's `tool_name`, else the one whose fields the row carries."""
-    rows = []
-    for fields, tree, by in FILES:
-        filled = {key: expand(value, places) if isinstance(value, str) else value for key, value in fields.items()}
-        agent_type, agent_id = filled.pop("agent_type", ""), filled.pop("agent_id", "")
-        tool = filled.pop("tool_name", None) or ("MultiEdit" if "edits" in filled else "Edit" if "old_string" in filled else "Write")
-        for harness in write_harnesses():
-            native, payload = fixture_for(harness, "pre_write")
-            if "pre_write" not in adapters.events_for(adapters.manifest(harness), native, tool):
-                continue  # the harness never sends this tool to the file guard
-            added = {"agent_type": agent_type, "agent_id": agent_id} if agent_type else {}
-            rows.append(
-                {
-                    "label": f"file {fields}",
-                    "harness": harness,
-                    "native": native,
-                    "cwd": places[tree],
-                    "env": {},
-                    "payload": {**fill(payload, {"tool": tool, "fields": filled, "cwd": str(places[tree]), "session": "s"}), **added},
-                    "by": expected(by, harness),
-                }
-            )
-    return rows
-
-
 def read_rows(places: dict[str, Path]) -> list[dict]:
     """Each read row in each harness's `pre_read` shape, as the row's subagent; a row naming a review gets a subagent
     transcript beside the session's whose dispatch prompt carries that review's marker."""
@@ -370,7 +307,7 @@ def cases(places: dict[str, Path]) -> list[dict]:
             }
             for payload in payloads
         ]
-    return rows + file_rows(places) + read_rows(places)
+    return rows + read_rows(places)
 
 
 def path_without(home: Path, *tools: str) -> str:
@@ -622,15 +559,14 @@ def test_a_deep_pipeline_is_denied_quickly(world: tuple) -> None:
     assert '"deny"' in done.stdout and elapsed < 15, f"{done.stdout[:200]} after {elapsed:.1f}s: {done.stderr[:300]}"
 
 
-@pytest.mark.parametrize("event", ["pre_shell", "pre_write", "post_shell", "subagent_stop", "stop", "session_start"])
+@pytest.mark.parametrize("event", ["pre_shell", "subagent_stop", "session_start"])
 def test_cursors_copy_of_a_claude_registration_does_nothing_beside_cursors_own(event: str, world: tuple) -> None:
     """Cursor also runs the Claude-format registrations: while ~/.cursor/hooks.json registers el-capitan's hooks, that
     copy (`cursor_version` in the payload) answers nothing and changes nothing; without them it is judged, even beside
     a retired plugin's hooks file, which Cursor may not load."""
     env, places, _ = world
     native, payload = fixture_for("claude-code", event)
-    spec = str(places["tasks"] / "DDD-status" / "SPEC.md")
-    values = {"command": "git reset --hard", "cwd": str(places["clean"]), "tool": "Write", "fields": {"file_path": spec}}
+    values = {"command": "git reset --hard", "cwd": str(places["clean"]), "tool": "Write", "fields": {"file_path": str(places["clean"] / "x.txt")}}
     copy = {**fill(payload, values), "cursor_version": "2.1.0"}
     hooks = places["home"] / cursor.HOOKS
     hooks.parent.mkdir(parents=True, exist_ok=True)
@@ -656,7 +592,7 @@ def test_an_unreadable_payload_is_denied_where_a_closed_rule_judges(harness: str
     """An internal error (here a payload that is not JSON) answers deny for an event a closed rule serves, and allow for
     one only open rules serve, with one stderr line either way."""
     env, places, _ = world
-    for event, verdict in (("pre_shell", "deny"), ("stop", "allow")):
+    for event, verdict in (("pre_shell", "deny"), ("subagent_stop", "allow")):
         native, _ = fixture_for(harness, event)
         done = subprocess.run([sys.executable, "-m", "crew.harness.crew_hook", harness, native], input="{not json", capture_output=True, text=True, env=env)
         assert decode(done.returncode, done.stdout.strip(), done.stderr.strip(), loose=True)[0] == verdict, (event, done)
@@ -667,11 +603,11 @@ def test_each_hook_call_stamps_the_heartbeat_and_a_failed_stamp_changes_nothing(
     """crew-hook stamps each canonical event a call serves in the heartbeat, before its rules; a heartbeat it cannot
     write leaves the answer and stderr as they were."""
     env, places, _ = world
-    native, payload = fixture_for(harness, "stop")
+    native, payload = fixture_for(harness, "session_start")
     beat = places["home"] / crew_hook.HEARTBEAT
     beat.unlink(missing_ok=True)
     done = hook(harness, native, payload, env, places["home"])
-    assert "stop" in crew_hook.hooks_seen(places["home"]).get(harness, {}), (beat.read_text() if beat.exists() else "no heartbeat", done)
+    assert "session_start" in crew_hook.hooks_seen(places["home"]).get(harness, {}), (beat.read_text() if beat.exists() else "no heartbeat", done)
     beat.unlink()
     beat.mkdir()
     try:
@@ -687,10 +623,10 @@ def test_a_fresh_heartbeat_stamp_is_not_rewritten(tmp: Path) -> None:
     beat, now = tmp / crew_hook.HEARTBEAT, time.time()
     beat.parent.mkdir(parents=True)
     fresh, stale = utc_stamp(now - crew_hook.FRESH / 2), utc_stamp(now - 2 * crew_hook.FRESH)
-    beat.write_text(json.dumps({"codex": {"stop": fresh, "pre_shell": stale}}))
-    crew_hook.heartbeat(tmp, "codex", ["stop"])
-    assert crew_hook.hooks_seen(tmp)["codex"] == {"stop": fresh, "pre_shell": stale}, "a fresh stamp: no write"
-    for events in (["pre_shell"], ["stop", "subagent_stop"]):
+    beat.write_text(json.dumps({"codex": {"session_start": fresh, "pre_shell": stale}}))
+    crew_hook.heartbeat(tmp, "codex", ["session_start"])
+    assert crew_hook.hooks_seen(tmp)["codex"] == {"session_start": fresh, "pre_shell": stale}, "a fresh stamp: no write"
+    for events in (["pre_shell"], ["session_start", "subagent_stop"]):
         crew_hook.heartbeat(tmp, "codex", events)
         seen = crew_hook.hooks_seen(tmp)["codex"]
         assert all(seen[event] not in (fresh, stale) for event in events), (events, seen)
@@ -893,7 +829,7 @@ def test_reviewers_critics_and_the_probe_run_on_the_session_model() -> None:
     from crew.lib.markdown import frontmatter
 
     for agent in adapters.agents(ROOT):
-        judges = agent.stem.startswith(("reviewer-", "specwriter-")) and not agent.stem.endswith(("explorer", "layers"))
+        judges = agent.stem.startswith("reviewer-") and not agent.stem.endswith(("explorer", "layers"))
         assert ((frontmatter(agent.read_text(encoding="utf-8"))[0] or {}).get("model") == "inherit") == judges, agent.stem
 
 
@@ -991,7 +927,7 @@ def test_a_cursor_hooks_file_install_created_goes_at_uninstall(earlier: bool, tm
     assert created and cursor.merge_hooks(hooks, cursor.hooks(ROOT), remove=True, created=created) and not hooks.exists()
 
 
-@pytest.mark.parametrize("text", ["not json", "[]", '{"hooks": []}', '{"version": 1, "hooks": {"stop": "mine"}}'])
+@pytest.mark.parametrize("text", ["not json", "[]", '{"hooks": []}', '{"version": 1, "hooks": {"sessionStart": "mine"}}'])
 def test_an_unusable_cursor_hooks_file_is_left_with_a_warning(text: str, tmp: Path) -> None:
     """A ~/.cursor/hooks.json install cannot merge into is left byte for byte, with one warning naming what still
     guards Cursor, and the retired plugin goes all the same; the rest installs and is recorded."""
@@ -1051,7 +987,7 @@ def test_a_cursor_session_starts_with_the_always_on_rules(tmp: Path, monkeypatch
         heading = next(line for line in (ROOT / "rules" / f"{stem}.mdc").read_text(encoding="utf-8").splitlines() if line.startswith("# "))
         assert f"<!-- {stem}.mdc -->\n{heading}" in context, stem
     assert context.endswith("memory")
-    assert json.loads(cursor.encode("stop", {"context": "memory"})[0]) == {}
+    assert json.loads(cursor.encode("subagentStop", {"context": "memory"})[0]) == {}
 
 
 # The fixture add-on: one always-on rule, one skill of its own, and a `voice` that replaces the core one.

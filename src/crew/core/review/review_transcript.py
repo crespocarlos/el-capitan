@@ -11,11 +11,18 @@ from pathlib import Path
 
 from crew.core.replies import expected, problem, resolve
 from crew.core.review.review_render import provenance_path, saved_persona
-from crew.core.task.task_usage import text_of
 from crew.lib.cli import MARKER
 
 HANDBACK = "SubagentHandback"
-TASK_LINE = re.compile(r"^crew-task: \S.*$", re.M)
+
+
+def text_of(content: object) -> str:
+    """The text of a message's content: a string, or its text blocks joined."""
+    if isinstance(content, str):
+        return content
+    blocks = content if isinstance(content, list) else []
+    texts = [block for block in blocks if isinstance(block, dict) and block.get("type") == "text"]
+    return "\n".join(str(block.get("text") or "") for block in texts)
 
 
 def entries(path: Path) -> list[dict]:
@@ -99,23 +106,20 @@ def saved_nonce(review_dir: Path, persona: str) -> str | None:
 
 
 def needle_of(text: str) -> str:
-    """What identifies a dispatch in a transcript's first user line: its marker's nonce, else its task line."""
+    """What identifies a dispatch in a transcript's first user line: its marker's nonce."""
     match = MARKER.search(text)
-    if match:
-        return match.group(3)
-    task = TASK_LINE.search(text)
-    return task.group(0).strip() if task else ""
+    return match.group(3) if match else ""
 
 
 def located(payload: dict) -> tuple[Path | None, list[Path], str]:
-    """The transcript, the candidates tried, and the dispatch prompt when the event's `prompt` names a marker or a task
-    (else ""): the transcript must then carry the same nonce or task line."""
+    """The transcript, the candidates tried, and the dispatch prompt when the event's `prompt` names a marker
+    (else ""): the transcript must then carry the same nonce."""
     task = payload["prompt"] if isinstance(payload.get("prompt"), str) else ""
     needle = needle_of(task)
     if needle:
         path, tried = resolve(payload, lambda line: needle in line, needle)
         return path, tried, task
-    path, tried = resolve(payload, lambda line: "crew-review-out: " in line or "crew-task: " in line)
+    path, tried = resolve(payload, lambda line: "crew-review-out: " in line)
     return path, tried, ""
 
 
@@ -130,7 +134,7 @@ def answers(match: re.Match, persona: str) -> tuple[float, bool]:
 
 
 def named_persona(name: str) -> str:
-    """The persona a name or agent type stands for (`saved_persona`), "" for an agent that is none (a builder)."""
+    """The persona a name or agent type stands for (`saved_persona`), "" for an agent that is none."""
     try:
         return saved_persona(name)
     except ValueError:
@@ -140,14 +144,14 @@ def named_persona(name: str) -> str:
 def dispatch_of(payload: dict) -> str:
     """The dispatch prompt of an event its adapter read: its own `prompt` when that names a dispatch, else the newest
     pending marker for its agent among the inherited `candidates` (the newest review directory first), else the last
-    marker for it; an agent that is no persona (a builder) takes the last `crew-task:` line."""
+    marker for it; an agent that is no persona has none."""
     prompt = payload["prompt"] if isinstance(payload.get("prompt"), str) else ""
     if needle_of(prompt):
         return prompt
     lines = [line for line in payload.get("candidates") or [] if isinstance(line, str)]
     persona = named_persona(str(payload.get("agent_type") or "").rsplit(":", 1)[-1])
     if not persona:
-        return next((line for line in reversed(lines) if TASK_LINE.fullmatch(line)), "")
+        return ""
     mine = [found for line in lines if (found := MARKER.fullmatch(line)) and named_persona(found.group(2)) == persona]
     ranked = [(answers(found, persona), index) for index, found in enumerate(mine)]
     live = [(stamp, index) for (stamp, pending), index in ranked if pending]

@@ -30,21 +30,18 @@ an unreadable input is one stderr line and exit `0`; the adapter in `src/crew/ha
 
 - **One guard per event, a function per rule.** A new shell rule is a `rule_<name>` function in
   `guard/shell.sh`, called through `rule` (its own subshell, off switch and failure handling); a file
-  rule is a verdict in `lib/spec_guard.py`. A rule a harness's deny rules hold goes in `DEMOTED`.
+  rule is its own script listed in `hooks/contract.json`. A rule a harness's deny rules hold goes in `DEMOTED`.
 - **Register a new hook in both configs;** `crew-lint.py` fails an unregistered one, which guards nothing.
 - **Pin both directions in `evals/tools/hook_cases.py`,** the verdict contract: a new rule adds its allow
   and deny cases there, and a new hook file is classified in it.
 
 ## Hard stops
 
-A refusal stays only when it protects data, a secret, an irreversible action or the workflow's record.
+A refusal stays only when it protects data, a secret or an irreversible action.
 
 | Where | Stops |
 |---|---|
-| `guard/shell.sh` | `destructive-git`, `credentials`, `too-complex`, `owner-only`, `crew-scripts`, `source-edit`, `task-files`, `worker-tree` |
-| `spec_guard.py` | `worker-ownership`, `status`, `spec-owner`, `spec-tests` |
-| `task_prepare.py`, `workflow.py` | unapproved spec, closed PR, dirty tree, other branch, blind re-dispatch |
-| `task_ship.py`, `task_gates.py` | conflicts, failed push, `done` without a PR, a tampered status |
+| `guard/shell.sh` | `destructive-git`, `credentials`, `too-complex`, `owner-only`, `crew-scripts`, `source-edit` |
 
 ## Interpreter and dependencies
 
@@ -64,17 +61,6 @@ disk and carry no entry. Fields, naming and the steps to add a command: `TOOLS.m
 A feature that fits an existing command is a subcommand or flag plus modules, never a new top-level
 command (it costs always-on router budget). Added this way:
 
-- `task-report` (`task_builder_report.py`, over `workflow.py`) is the implement controller: `complete`
-  runs no process: it ticks tasks, prints the changed test files' `tests.unit` command and ticks criteria on `verified`; `save` writes `REPORT.md`; `workflow_state.py` is the record.
-- `crew-task.py` writes task state (`task_gates.py`, `task_worktrees.py`, `task_gc.py`; subcommands in
-  `--help`). The worker-tree rule reads the record's running worker (`task_lock.py`); the builder is
-  exempt through its `agent_type` or `CREW_WORKER_TASK`; `worktree check <tree>` answers `ok`,
-  `on-feature-branch` exit 4 or `dirty` exit 5; `gc` applies the retention policy of
-  `~/.agent/config.json`.
-- `crew-ls.py` only reads, but for `--report --write-readme DIR`, which rewrites the README's
-  review-numbers block (`ls_report.py`); its flags are in `--help`, and all its views run over
-  `ls_data.py`, which the TUI imports too. `crew-tool.py task-log --metric` validates `stage_start`,
-  `stage_end` and `tokens_reported` (`task_progress.py`).
 - `crew-doctor.py` (`doctor_checks.py`): install health; `--mcp` (owner only) writes the MCP role map.
 - `crew-review-findings.py capture` and `crew-tool.py review-finish` (`review_render.py`,
   `review_consolidate.py`, `review_findings.py`); `crew-tool.py review-dispatch` records skips and
@@ -90,17 +76,13 @@ code fence is not a setting). Each setting is optional, with one default.
 | Setting | Format | Default when absent |
 |---|---|---|
 | `landing_bases` | `landing_bases: ^\d+\.\d+$ ^\d+\.x$` (space separated), or a fenced block, one pattern per line | the default branch is the only normal base |
-| `worktree` | `worktree: true` | the worker branches off the default branch in the current checkout |
 | `e2e` | `e2e: npm run e2e` (the script `crew-e2e` runs) | no e2e run; job names are never guessed |
 | `mcp` | `mcp: docs=a,b code_search=c`: every role's servers (`mcp_roles.py`); a role left out has none | the home role map |
 | `architecture` | `architecture: <label>=<regex>; …` (`TOOLS.md` → Lens selection) | its key in `~/.agent/config.json` |
 | `full_review` | `full_review: ^hooks/ \.sql$` (space-separated regular expressions searched in each changed path): a match rules out the light review | size and the lens rules decide |
 
 - A `landing_bases` pattern must match the whole branch name (`^\d+\.x$` matches `9.x`, not
-  `feat/9.x-fix`). A merged PR into a matching base is `landed: yes (backport to <base>)` in `crew ls`,
-  and `crew open pr` opens against it without the stack message; any other non-default base is `no`.
-- The worktree question is asked once per repo (`worker-dispatch.md`); the choice lives in
-  `<git dir>/crew-worktree` and in a `WORKTREE:` line of the task's PROGRESS.md.
+  `feat/9.x-fix`).
 
 ## Naming
 
@@ -123,7 +105,7 @@ src/crew/
 Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is Ruff):
 
 - No module over 600 lines, entry points included, in every package under `src/crew/` and in
-  `tui/` (`module-size`). An entry point holds argument handling and exit codes; logic lives in modules.
+  `evals/` (`module-size`). An entry point holds argument handling and exit codes; logic lives in modules.
 - No function over 50 statements (Ruff `PLR0915`): the branch boundary inside it is a function.
 - Every function carries a return annotation (Ruff `ANN201`/`ANN202`).
 - No docstring or comment narrates history: earlier behavior, measurements, incidents
@@ -142,13 +124,13 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
   imports the `---` separator (`RULE`).
 - An import crosses packages only along an edge the `package-edges` block in TOOLS.md declares
   (`package-direction`).
-- `atomic_write`, `gh`, `read_json_object`, `slug_from_url` and the UTC stamp are each defined once, and
-  PROGRESS.md is touched only by `core/task/task_progress.py` (`single-owner`).
+- `atomic_write`, `gh`, `read_json_object`, `slug_from_url` and the UTC stamp are each defined once
+  (`single-owner`).
 - **Git lives in `lib/git.py`, and `gh` in `lib/github.py`** (`direct-git`). No other Python module
   builds a `git` or `gh` argv, because a hand-rolled call reads empty output when git fails and then
   acts on it. Import the helper for the question (root, branch, remote, ancestry, blob, diff base) and
   let `GitError` reach the caller. A prompt asks a tool (`crew_repo_facts`,
-  `crew_task_worktree`, `crew_pr_read` for a PR, its diff, threads, head files, a repository or an
+  `crew_pr_read` for a PR, its diff, threads, head files, a repository or an
   issue), never git; raw git stays only where the user approved a mutation, and raw `gh` only for a
   mutation or a search, because the hooks decide on the command text the caller wrote. Local reads use
   git alone; the network reads (`default_branch`, `fetch_remote`, `remote_tip`, `behind_count`) try
@@ -156,27 +138,8 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 
 ## Imports
 
-Every `crew` import is `crew.<package>.<module>`, in tools and tests alike; `crew_tui` is the one other
-root and imports `crew`, never the reverse. Nothing touches `sys.path`. A module never runs a sibling command as a
+Every `crew` import is `crew.<package>.<module>`, in tools and tests alike. Nothing touches `sys.path`. A module never runs a sibling command as a
 process to reach its logic (`no-sibling-subprocess`): it imports the module that holds it.
-
-## The task status contract
-
-A spec's metadata is its YAML frontmatter, a typed `SpecMeta` (`spec_meta.py`). `task_status.py` owns
-`status:`, read and written by line with the py39 guard's stdlib reader; no writer invents a spelling.
-
-- The states are `DRAFTING`, `APPROVED`, `IMPLEMENTING`, `ON-HOLD`, and `DONE`; `ABANDONED` is a
-  user-only side state. They are uppercase, and a status may carry a suffix after the token
-  (`ON-HOLD (auto-hold: …; was APPROVED)`).
-- Reads normalize (`head`): a legacy `done` and a `DONE` are one state. `token` rejects anything
-  outside the set and names the allowed values, so a typo fails there.
-- Writers emit the canonical spelling. `DONE` is written only by the done move
-  (`crew-tool.py task-transition done`), once a PR for the task is open; the builder never writes a
-  status, and a hand-written value skips the gate that records the PR and checks the criteria and the
-  reviewed commit.
-- A task's PR list is the PR URLs in its PROGRESS.md (`task_progress.pr_urls`): the `PR opened:` of
-  its DONE transition and a `PR:` entry for each later one. `mark-done` and `reconcile --apply`
-  (`task_prs.py`) append through `task_progress.append_pr`; the issue is the spec's `issue:`, else its first issue URL.
 
 ## Persistent memory
 
@@ -199,8 +162,6 @@ Every other code is a named `EXIT_*` constant in its source module and has one r
 
 | Command | Code | Meaning | Source |
 |---|---|---|---|
-| `crew-task.py worktree check` | `4` | on a feature branch: use it as is | `core/task/task_worktrees.py` |
-| `crew-task.py worktree check` | `5` | the tree is dirty | `core/task/task_worktrees.py` |
 | `crew-tool.py mem-write` | `3` | duplicate candidates; nothing written | `core/memory/memory_add.py` |
 | `crew-mem.py import-inbox` | `3` | every draft was a duplicate; nothing imported | `core/memory/memory_inbox.py` |
 | `crew-nightshift-e2e.py` | `3` | the server did not answer | `scripts/crew_nightshift_e2e.py` |
@@ -225,13 +186,13 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
 
 | Term | Meaning |
 | --- | --- |
-| persona | A dispatched reviewer, critic or explorer: one lens over one artifact, read-only (`reviewer-*`, `specwriter-*`) |
-| orchestrator | The `crew-review` or `crew-spec` skill, run inline in the main session; it dispatches personas |
-| worker | A dispatched agent that produces a stage's work: `crew-builder` (writes) or `crew-pr-resolver` (read-only) |
-| gate | A user approval only: Gate 1 approves SPEC.md, Gate 2 approves the PR in `crew open pr` |
+| persona | A dispatched reviewer or explorer: one lens over one artifact, read-only (`reviewer-*`) |
+| orchestrator | A skill that coordinates several independent personas or steps in the main session |
+| worker | A dispatched agent that produces a bounded work product: `crew-pr-resolver` (read-only) |
+| gate | A user approval for an action that is hard to reverse or costly to get wrong |
 | verification | The checks a stage runs (tests, lint, a criterion's `verify:` command); never called a gate |
 | label | A finding's severity, from the one table in `agents/references/reviewer-contract.md` (code, spec and idea modes) |
-| closing confirmation | The build workflow's one journal and memory question, asked after `crew open pr` opens the PR (the respond workflow's: `+ journal`) |
+| closing confirmation | An optional user decision recorded after a workflow completes |
 
 ## Authoring agent and skill files
 
@@ -242,7 +203,10 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   speaks Claude Code ids. `tool_budget` is read by neither harness: it is a persona's tool-call budget,
   stated once in its text and kept two turns under `maxTurns` (`persona-turn-budget`). Frontmatter
   carries no harness comments and no `model:`.
-- **Explorer budget** — `specwriter-explorer.md` declares 12 tool calls (the protocol and lookups reads
+- **An agent states its claim.** Each file under `agents/` opens with one `**Claim**:` line: what it does
+  that the main agent or another lens does not, and how that is measured. An agent that has no measured
+  claim after the next `crew_review_outcomes` read is merged into a skill.
+- **Explorer budget** — `reviewer-explorer.md` declares 12 tool calls (the protocol and lookups reads
   included) and `maxTurns: 13` (one more for the report); change both together.
 - **A dispatched agent has an allowlist; the docs and code-search servers come from the role map.** A
   deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later, so
@@ -256,8 +220,6 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   `crew-lint`'s `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:
   - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, explorer, critic and resolver): `Read, Grep, Glob`.
   - **`reviewer-probe`** (`PROBE_AGENT_TOOLS`): plus `Write` and `Bash`, for its throwaway artifact.
-  - **`crew-builder`**: no `tools:` line; it inherits.
-
   Cursor's `readonly: true` blocks MCP as well as native tools; a read-only agent calls no `crew_*`
   tool. With Bash, "no edit outlives the run" (the probe) is an instruction, not a deny. Every
   `mcp__<server>__<tool>` id resolves against
@@ -266,7 +228,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   read-only (search, read and list tools); name only such servers in `mcp`.
 - **`readonly: true` is enforced, not copied.** `crew-lint`'s `missing-readonly` rule fails any agent
   under `agents/` that omits it, except the classes `AGENT_CLASSES` in `lint_prompts.py` exempts.
-  Two workers write: `crew-builder` the change it was dispatched to make, and `reviewer-probe` one
+  One agent writes: `reviewer-probe`, one
   throwaway artifact, run and deleted; the orchestrators are skills, where `readonly` never applies.
   `crew-pr-resolver` is a read-only analysis subagent: the main session creates its worktree before
   dispatch and applies the plan it returns as its final message. Add a class there when an agent
@@ -274,17 +236,12 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
 - **Backgrounding is a call-site field.** Set `run_in_background: true` on the dispatch that needs it;
   `is_background` in frontmatter would state the same fact twice with no check that the copies agree.
 - **Skill files** follow the workflow header, execution model, numbered steps shape;
-  `crew-commit/SKILL.md` is the canonical example. Material a step needs only sometimes goes in
+  `verification/SKILL.md` is the canonical standalone example. Material a step needs only sometimes goes in
   `references/` and is linked, not inlined. An agent or skill file stays under 11,500 bytes, and
   `crew-lint --budget` fails one above 90% of that and the always-on set above 95% of its token ceiling
   (`prompt-headroom`), so the next edit has room.
-- **A handoff trailer prints a tool's `next`.** The step after a stage has one owner,
-  `core/task/next-steps.json`, resolved from facts by `core/task/task_next.py`: a stage tool returns it as `next`
-  (review-finish, review-close, task-ship, task-prepare), and `crew_next_step` answers for a stage that ends in no
-  tool, which the skill names (`stage`, with a `subject` the command takes). A file that hands work on ends with one
-  `> Next: <the \`next\` of \`crew_…\`>` line, printed as written. `crew-lint` fails a trailer not at the end,
-  duplicated, or naming no such tool, a `> Next:` naming a `crew` command, a stray `Next:`, and a stage key
-  the table has no rule for.
+- **Next actions are plain output.** A skill or tool states the next action only when checked facts
+  leave one, and names any dependency. There is no required handoff trailer or next-step table.
 
 ## Editing and tests
 

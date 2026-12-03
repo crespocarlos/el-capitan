@@ -10,7 +10,7 @@ Repo owner's personal profile; replace or delete it in a fork.
 Apply to text written as Carlos for other people: issues, PR descriptions, review comments he writes
 by hand, review replies, Slack messages, Impact Connection / IDP answers, and prose in documents he
 authors (spikes, architecture docs, design notes, READMEs, RFCs). Not for agent status output, code
-comments, commit messages (they follow `crew commit` or the repo's convention), or `crew review`
+comments, commit messages (they follow the repo's convention), or `crew review`
 findings (they keep their own labels). Structure (sections, headers, footers, length limits) comes
 from the target repo's template or the invoking skill; this file governs wording and tone only.
 Inside these artifacts, write in first person ("I", "we"); the no-first-person rule in

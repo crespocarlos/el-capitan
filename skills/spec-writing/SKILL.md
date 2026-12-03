@@ -1,6 +1,6 @@
 ---
 name: spec-writing
-description: "Write an implementation-ready spec (summary, acceptance criteria, tests, tasks) for a feature, bug fix, or refactor. Use when the user asks to write, draft, or plan a spec or implementation plan. Works standalone; `crew spec` wraps it with task state, critics, and an approval gate."
+description: "Write an implementation-ready spec (summary, acceptance criteria, tests, tasks) for a feature, bug fix, or refactor. Use when the user asks to write, draft, or plan a spec or implementation plan. Works standalone: no task, state or approval gate."
 ---
 
 # Spec writing
@@ -17,9 +17,8 @@ structured-question tool.
   the directory does not exist.
 - Template: `references/bug-spec-template.md` when the request has reproduction steps, a `bug`
   label, or words such as "broken", "regression", "error", or "crash"; otherwise
-  `references/spec-template.md`. The metadata (`type`, `branch`, `base`, `issue`, `status`, `tests`)
-  is the template's YAML frontmatter; outside a pipeline that tracks state, omit the `branch` and
-  `status` keys.
+  `references/spec-template.md`. The metadata (`type`, `branch`, `base`, `issue`, `tests`) is the
+  template's YAML frontmatter; omit the `branch` key when no branch is chosen.
 
 ## Step 1: Research the code as it is
 

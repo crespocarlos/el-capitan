@@ -7,14 +7,10 @@
   "paths": [".codex/", ".agents/skills/"],
   "events": {
     "session_start": {"native": "SessionStart"},
-    "prompt_submit": {"native": "UserPromptSubmit"},
     "pre_shell": {"native": "PreToolUse", "matcher": "Bash"},
-    "pre_write": {"fallback": "none: file edits go through apply_patch, which no hook names"},
     "pre_read": {"fallback": "none: Codex reads files through its shell, so a PR review's read rule is the persona package's prose"},
     "post_tool": {"native": "PostToolUse", "matcher": "Bash"},
-    "post_shell": {"native": "PostToolUse", "matcher": "Bash"},
-    "subagent_stop": {"native": "SubagentStop"},
-    "stop": {"native": "Stop"}
+    "subagent_stop": {"native": "SubagentStop"}
   },
   "deny": {
     "modes": {"*": false},
@@ -37,13 +33,12 @@
   "skills": {"value": "~/.agents/skills/<skill>, a link to ~/.agent/skills/<skill>"},
   "access": {
     "readonly": "sandbox_mode = \"read-only\"",
-    "probe": "sandbox_mode = \"workspace-write\"",
-    "worker": "sandbox_mode = \"workspace-write\""
+    "probe": "sandbox_mode = \"workspace-write\""
   },
   "progress": {"fallback": "none: Codex reads no always-on rules, so the crew skill's progress rule reaches it only when the skill's description loads it; its update_plan tool (one item per step, pending, in_progress or completed) goes unused (unverified: built from the Codex docs only)"},
   "skills_preload": {"fallback": "unverified: a Codex agent file declares no skills; install appends each listed skill's body to developer_instructions (adapters.with_skills)"},
   "model": {"fallback": "not rendered: an agent's TOML carries no model, so it runs on the session's"},
-  "sandbox": {"readonly": "read-only", "probe": "workspace-write", "worker": "workspace-write"},
+  "sandbox": {"readonly": "read-only", "probe": "workspace-write"},
   "max_turns": {"fallback": "none: no turn cap in an agent file"},
   "mcp": {"fallback": "the session's MCP servers: crew and crew-ops in ~/.codex/config.toml; a read-only agent's sandbox keeps it from writing"}
 }

@@ -1,6 +1,6 @@
 ---
 name: crew-memory
-description: "Only when the message starts with 'crew memory add <text>' or 'crew memory seed|consolidate': add a durable lesson to memory, draft candidates from the journal, or consolidate the inbox."
+description: "Use when the user asks to add a durable lesson to memory, draft candidates from the journal, or consolidate the inbox, or says 'crew memory add <text>' or 'crew memory seed|consolidate'."
 ---
 
 # Memory

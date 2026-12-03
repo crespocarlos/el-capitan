@@ -1,17 +1,19 @@
 ---
 name: crew-explorer-protocol
-description: "Use only inside specwriter-explorer or reviewer-explorer, which preload it: how they spend their search budget and return their summary."
+description: "Use only inside reviewer-explorer, which preloads it: how they spend their search budget and return their summary."
 ---
 
 # Explorer protocol
 
-How the read-only explorers (`specwriter-explorer`, `reviewer-explorer`) search. Each explorer file
+How the read-only explorer (`reviewer-explorer`) searches. Its file
 sets its own questions, budget counts, and output sections; this skill sets how the calls are spent.
 
 ## Tool priority
 
 Look up code and product facts as the `crew-lookups` skill says. Read only the ranges a search
 identified, never a whole file: the summary you return is what the consumer reads instead of the file.
+Validate the launch package before searching. If its questions, project context, or repository
+identity is missing, return `package incomplete: <missing material>` and no invented summary.
 
 ## Budget slots
 

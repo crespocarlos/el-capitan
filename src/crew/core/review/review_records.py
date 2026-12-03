@@ -11,14 +11,12 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import sys
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from crew.core.review.review_models import Finding, score_move
 from crew.core.review.review_render import label_with_score
-from crew.core.review.review_vocabulary import ACTED_LABELS, EMITTED, LABELS, OUTCOMES, PERSONAS, PROBE_OUTCOMES, canonical_personas
-from crew.core.task.task_progress import append_metric, has_metric
+from crew.core.review.review_vocabulary import LABELS, OUTCOMES, PROBE_OUTCOMES, canonical_personas
 from crew.lib.files import parse_stamp, utc_date, utc_iso, utc_stamp
 
 # Disposition → the file it is recorded in, and the reason written when the finding states none.
@@ -58,75 +56,6 @@ def append(owner: Path, rows: list[Finding]) -> dict[str, int]:
                 written += 1
         counts[filename] = written
     return counts
-
-
-def total_bytes(review_dir: Path, personas: list[str], suffix: str) -> int:
-    """The summed size of every `<persona><suffix>` in the run directory, missing files as zero."""
-    return sum((review_dir / f"{persona}{suffix}").stat().st_size for persona in personas if (review_dir / f"{persona}{suffix}").is_file())
-
-
-def measured_personas(review_dir: Path) -> list[str]:
-    """The personas this run actually wrote a package for, in canonical order.
-
-    Derived from the directory rather than from `--personas`: a persist that names a subset would
-    otherwise record one package's bytes as the run's cost, and `shared_prefix=0` for a run whose
-    head is in fact shared, which is indistinguishable from a head that diverges at byte 0.
-
-    `explorer` is dispatched by hand and never gets a lens package, so it is excluded — the same
-    rule `assemble_inputs.reviewer_personas` applies to the same registry.
-    """
-    lenses = [persona for persona in PERSONAS if persona != "explorer"]
-    return [persona for persona in canonical_personas(lenses, split_commas=False) if (review_dir / f"{persona}.in.md").is_file()]
-
-
-def shared_prefix(review_dir: Path, personas: list[str]) -> int:
-    """The longest byte prefix common to every `<persona>.in.md`, or 0 with fewer than two."""
-    return common_prefix([(review_dir / f"{persona}.in.md").read_bytes() for persona in personas if (review_dir / f"{persona}.in.md").is_file()])
-
-
-def common_prefix(texts: list[bytes]) -> int:
-    """The length of the longest byte prefix common to every text, or 0 with fewer than two."""
-    return len(os.path.commonprefix(texts)) if len(texts) >= 2 else 0  # noqa: PLR2004 - a prefix is shared by two
-
-
-def cost_line(review_dir: Path, personas: list[str], mapped: bool) -> str:
-    """What the run cost, as one METRIC payload, so a later run can be compared with it.
-
-    `run=` carries the review directory's name, which is its timestamp: it is what lets a later
-    aggregate tell one review from a re-persist of the same packages.
-    """
-    return (
-        f"review run={review_dir.name} "
-        f"in_bytes={total_bytes(review_dir, personas, '.in.md')} "
-        f"out_bytes={total_bytes(review_dir, personas, '.out.md')} "
-        f"personas={len(personas)} "
-        f"shared_prefix={shared_prefix(review_dir, personas)} "
-        f"mapped={1 if mapped else 0}"
-    )
-
-
-def record_cost(owner: Path | None, review_dir: Path, mapped: bool) -> str:
-    """Append the cost line through `task_progress.append_metric`; "" when the run has no task directory.
-
-    `owner` is the task directory `persist` already resolved, so the `.task-id`-versus-`SPEC.md`
-    question is answered once, and a review that fell back to a temp path still records its cost
-    because its owner came from the caller rather than from parent links. `append_metric` is the one
-    METRIC writer (`crew-tool.py task-log` calls it too). Nothing here may fail a review that already
-    persisted, so a rejected payload or a failed write is reported and swallowed.
-    """
-    if owner is None or not owner.is_dir():
-        return ""
-    personas = measured_personas(review_dir)
-    if not personas:
-        return ""
-    payload = cost_line(review_dir, personas, mapped)
-    if has_metric(owner, "review", run=review_dir.name):
-        return payload
-    try:
-        append_metric(owner, payload)
-    except (OSError, ValueError) as error:
-        print(f"warning: cost metric not recorded: {error}", file=sys.stderr)
-    return payload
 
 
 def journals(review_dir: Path) -> list[Path]:
@@ -204,43 +133,6 @@ def missing(review_dir: Path, acted: list[str]) -> list[str]:
     """
     outcomes = decided(review_dir)
     return [fingerprint for fingerprint in acted if fingerprint not in outcomes]
-
-
-def unhandled(review_dir: Path) -> list[str]:
-    """Each adversarial finding stamped `uncapped` (blocking or attention as raised, whatever its label now) the review
-    neither emitted nor has an outcome for, as `title [fingerprint]`; a probe's refutation settles one, and a
-    pre-existing one deferred to DEFERRED.md never holds. A review written before the stamp holds on the label alone.
-    Raises OSError or ValueError when `consolidation.json` is missing or holds no findings list."""
-    path = review_dir / "consolidation.json"
-    data = json.loads(path.read_text(encoding="utf-8"))
-    findings = data.get("findings") if isinstance(data, dict) else None
-    if not isinstance(findings, list) or not all(isinstance(f, dict) for f in findings):
-        raise ValueError(f"{path} holds no findings list")
-    outcomes = decided(review_dir)
-    return [
-        f"{f.get('title')} [{f.get('fingerprint')}]"
-        for f in findings
-        if "adversarial" in f.get("persona", [])
-        and (f.get("uncapped") or f.get("label") in ACTED_LABELS)
-        and f.get("disposition") not in (*EMITTED, "merged", "defer")
-        and f.get("probe") != "refuted"
-        and f.get("fingerprint") not in outcomes
-    ]
-
-
-def ship_hold(review_dir: Path) -> str:
-    """Why ship waits on this finished review (the one `task_review.branch_review` picks): its `unhandled` findings,
-    each named with the directory an outcome is recorded against; "" when none. Raises OSError or ValueError on an
-    unreadable file."""
-    open_findings = unhandled(review_dir)
-    if not open_findings:
-        return ""
-    listed = "".join(f"\n- {finding}" for finding in open_findings)
-    return (
-        f"the review {review_dir} neither emitted nor recorded an outcome for:{listed}\n"
-        "Decide each like an emitted finding and record it with crew_review_record_outcome (that review_dir and fingerprint): "
-        "fixed when the fix round fixed it, deferred with a reason when it is left for later, rejected when it is wrong."
-    )
 
 
 @dataclass

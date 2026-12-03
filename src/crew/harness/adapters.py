@@ -42,11 +42,11 @@ CREW_SERVERS = ("crew", "crew-ops")  # el-capitan's own servers, which no role n
 # a dispatch (the checkout's `agents/references`).
 SKILLS = ".agent/skills"
 REFERENCES = ".agent/references"
-ACCESS = ("readonly", "probe", "worker")  # an agent's frontmatter `access:`, which `lint_prompts` checks
+ACCESS = ("readonly", "probe")  # an agent's frontmatter `access:`, which `lint_prompts` checks
 REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the installed revision
 # crew-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
 # (harness may not import tools; `test_install_blocks` holds the two equal).
-OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_pr_thread", "crew_review_close", "crew_task_ship")
+OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_pr_thread", "crew_review_close")
 # `addons/<name>/`: an opt-in add-on's own `rules/`, `skills/` and `agents/`, rendered beside core once
 # `install.sh --addon <name>` records it in the manifest's `addons`.
 ADDONS = "addons"
@@ -204,7 +204,7 @@ def agents(checkout: Path, addons: Sequence[Path] = ()) -> list[Path]:
 
 
 def access(agent: Path) -> str:
-    """The agent's frontmatter `access:` class: `readonly`, `probe` or `worker`."""
+    """The agent's frontmatter `access:` class: `readonly` or `probe`."""
     from crew.lib.markdown import frontmatter
 
     return str((frontmatter(agent.read_text(encoding="utf-8"))[0] or {}).get("access"))
@@ -297,8 +297,7 @@ def shared(checkout: Path, addons: Sequence[Path] = ()) -> dict[str, tuple[str, 
         for path in sorted(hooks.rglob("*"))
         if path.is_file() and "fixtures" not in path.relative_to(hooks).parts and "__pycache__" not in path.parts
     }
-    # The file guard's Status reader (stdlib only) and the shell guard's open launchers beside it: the copy needs no checkout.
-    found[".agent/hooks/lib/task_status.py"] = ("file", (checkout / "src" / "crew" / "core" / "task" / "task_status.py").read_text(encoding="utf-8"))
+    # The shell guard's open launchers beside it: the copy needs no checkout.
     catalog = json.loads((checkout / "src" / "crew" / "tools.json").read_text(encoding="utf-8"))["tools"]
     found[".agent/hooks/lib/agent-shell.txt"] = ("file", "".join(f"{entry['name']}\n" for entry in catalog if entry.get("agent_shell")))
     # Each body names its file, so a prompt citing `personal.mdc "Recall memory first"` finds the section.

@@ -37,7 +37,6 @@ from crew.core.review.review_layers import read_layers
 from crew.core.review.review_parse import HUNK_HEADER
 from crew.core.review.review_vocabulary import Mode
 from crew.core.review.review_workspace import MANIFEST_FILE
-from crew.core.task.task_builder_report import capped
 from crew.core.task.task_guidance import SKILLS_HEADING, PathSkills, path_skills, skills_section
 from crew.lib.cli import ToolError
 from crew.lib.git import GitError, blob_at, rev_parse
@@ -55,7 +54,6 @@ MIN_NAME = 4
 CONTEXT_HEADING = "## Unchanged files at the PR head"  # what prepare fetched beyond the diff, and what it skipped
 PR_READS_HEADING = "## What a PR review reads"  # the read rule the `pr-review-reads` hook enforces
 SCHEMA_VERSION = 1  # of the `personas` record in manifest.json
-CLAIMS_SHOWN = 20  # the builder's unverified claims a package carries before pointing at REPORT.md
 
 
 @dataclass
@@ -90,14 +88,12 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
     """Everything after the diff, in the order a lens reads it: what the run decided, then what it read from the repo."""
     repo, prior = Path(config.repo or ".").resolve(), config.prior_review_dir
     spec = review_dir.parent.parent / "SPEC.md"  # the task's spec, when the review belongs to one
-    claims = capped(text_of(Path(config.report)), CLAIMS_SHOWN) if config.report else []
     consumers = [excerpt(repo, *consumer) for consumer in config.consumers] if persona in CONSUMER_LENSES else []
     prompts = config.prompt_files if persona == "prompt-quality" else []
     table = path_skills()
     guidance, narrowed.guidance = guidance_block(review_dir, persona, config)
     return [
         Section("# Size gate", config.size_gate.rstrip() + "\n" if config.size_gate else ""),
-        Section("## Builder's unverified claims (from REPORT.md)", "\n".join(claims) + "\n" if claims else ""),
         Section("## Spec", spec_for(persona, spec.read_text(encoding="utf-8")) + "\n" if spec.is_file() else ""),
         *reading_map(persona, layers_of(review_dir)),
         Section("# Repository guidance", guidance),

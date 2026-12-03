@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Install health on one screen: links, hooks, blocks, auto-memory, agents, tools, gh, harnesses, state, MCP servers.
+"""Install health on one screen: links, hooks, blocks, auto-memory, agents, tools, gh, harnesses, MCP servers.
 
 Read only, but `--mcp docs=a,b code_search=c` (owner only: the shell guard denies an agent), which writes the MCP role
 map from registered servers (else exit 2), or any name with `--allow-unregistered`. Exit 0 healthy, 1 at least one
 problem (each `FAIL` line names its fix; a `WARN` is not one). The checks are `doctor_checks.py` and `doctor_mcp.py`;
-the limits and the role map are `doctor` and `mcp` of `~/.agent/config.json` (`task_gc.py`'s defaults if invalid).
+the role map is `mcp` of `~/.agent/config.json` (`lib/config.py`'s defaults if invalid).
 """
 
 from __future__ import annotations
@@ -14,10 +14,10 @@ import os
 import sys
 from pathlib import Path
 
-from crew.core.task.task_gc import DEFAULTS, ConfigError, Places, load_config
 from crew.harness import mcp_roles
+from crew.harness.config import ConfigError, load_config
 from crew.scripts.maintenance.doctor_checks import ROOT, Line, check_auto_memory, check_blocks, check_harness_files, check_hooks, check_links
-from crew.scripts.maintenance.doctor_env import check_architecture, check_environment, check_harnesses, check_hooks_ran, check_state, check_tools
+from crew.scripts.maintenance.doctor_env import check_architecture, check_environment, check_harnesses, check_hooks_ran, check_tools
 from crew.scripts.maintenance.doctor_mcp import check_crew_servers, check_role_servers, repo_root
 
 
@@ -40,18 +40,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mcp", nargs="+", metavar="ROLE=SERVERS", help="write the MCP role map (docs=a,b code_search=c) and exit")
     parser.add_argument("--allow-unregistered", action="store_true", help="with --mcp: accept a name no local config registers")
     args = parser.parse_args(argv)
-    home, places = Path.home(), Places.here()
+    home = Path.home()
     if args.mcp:
         return set_roles(home, args.mcp, args.allow_unregistered)
     lines = []
     mcp: dict | None
     try:
-        config = load_config(places.agent)
-        limits, mcp = config["doctor"], config["mcp"]
-        lines.append(Line("ok", "config", f"crew ls scope (ls.repo): {config['ls']['repo']}"))
+        mcp = load_config(home / ".agent")["mcp"]
     except ConfigError as error:
-        limits, mcp = dict(DEFAULTS["doctor"]), None
-        lines.append(Line("FAIL", "config", f"{error}; fix the file (the default limits apply meanwhile)"))
+        mcp = None
+        lines.append(Line("FAIL", "config", f"{error}; fix the file"))
     lines += [
         *check_links(home),
         *check_hooks(home),
@@ -62,7 +60,6 @@ def main(argv: list[str] | None = None) -> int:
         *check_environment(home),
         *check_tools(sign_in=not args.offline),
         *check_harnesses(),
-        *check_state(places, limits),
         *check_architecture(home, repo_root(Path.cwd())),
         *check_role_servers(home, mcp, Path.cwd(), dict(os.environ)),
         *check_crew_servers(home, dict(os.environ)),

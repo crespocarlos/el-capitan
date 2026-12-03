@@ -172,7 +172,7 @@ Import valid drafts even when another inbox file is malformed.
 """)
         inbox.joinpath('commas.md').write_text("""---
 id: candidate-commas
-type: failure-shield
+type: procedure
 scope: acme-alpha
 title: Comma evidence survives import
 evidence: ["2026-05-31: staged 985 files, then git checkout aborted", "second item"]
@@ -291,9 +291,9 @@ Body.
                 and (store / 'repos' / 'acme-alpha' / 'procedure_valid-inbox-import.md').exists()
             ),
             'inbox_import_keeps_commas_inside_evidence_items': (
-                (store / 'repos' / 'acme-alpha' / 'failure-shield_comma-evidence-survives-import.md').exists()
+                (store / 'repos' / 'acme-alpha' / 'procedure_comma-evidence-survives-import.md').exists()
                 and 'evidence: ["2026-05-31: staged 985 files, then git checkout aborted", "second item"]'
-                in (store / 'repos' / 'acme-alpha' / 'failure-shield_comma-evidence-survives-import.md').read_text()
+                in (store / 'repos' / 'acme-alpha' / 'procedure_comma-evidence-survives-import.md').read_text()
             ),
             'cite_preserves_unmodeled_frontmatter': (
                 (store / 'global' / 'procedure_cite-unmodeled.md').exists()

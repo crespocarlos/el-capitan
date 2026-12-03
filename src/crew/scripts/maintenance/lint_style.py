@@ -3,7 +3,7 @@
 Vale (`.vale.ini`) owns the generic prose rules. Here, with frontmatter and fenced code masked: history
 narration, a 12-word passage shared by two files, a contract phrase outside its owner, the one glossary,
 Elastic-only identifiers outside an opt-in section, an undefined `$PLACEHOLDER`, and a journal write or
-draft import instructed anywhere but the closing confirmation, the resolver and the memory commands.
+draft import instructed anywhere but the resolver and memory commands.
 """
 
 from __future__ import annotations
@@ -40,12 +40,9 @@ VENDOR_SCOPED = (f"{ADDONS}/",)
 PLACEHOLDER = re.compile(r"\$\{?([A-Z][A-Z0-9_]+)")
 ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "CREW_TASK_DIR", "CREW_WORKER_TASK", "CREW_MEMORY_DIR", "CREW_JOURNAL_DIR"}
 MEMORY_WRITE = re.compile(r"\bcrew_mem_journal\b|\bcrew_mem_inbox\((?:root, )?action=\"import\"")
-CLOSING_OWNER = f"{SKILLS}/crew-open-pr/references/closing-confirmation.md"
-# Where a journal write or a draft import may be instructed: the build workflow's closing confirmation,
-# the respond workflow's resolver, and the memory commands the user invokes (their skills, the rule,
-# the exit-code table, the session-start inbox listing).
+# Where a journal write or a draft import may be instructed: the resolver and memory commands the
+# user invokes, plus the always-loaded memory rule.
 MEMORY_WRITERS = (
-    CLOSING_OWNER,
     f"{SKILLS}/crew-resolve/",
     f"{SKILLS}/crew-log/",
     f"{SKILLS}/crew-memory/",
@@ -54,14 +51,12 @@ MEMORY_WRITERS = (
     f"{HOOKS}/spec-status-reconcile.sh",
 )
 REVIEWER_CONTRACT = f"{AGENTS}/references/reviewer-contract.md"
-CRITIC_CONTRACT = f"{AGENTS}/references/critic-contract.md"
 # (contract, owned phrase, the files that may state it): any other prompt file links the owner instead.
 OWNED_PHRASES = (
     ("the no-reply retry", re.compile(r"(?i)\bdeliver\s+now\b|\bresumed\s+once\b"), (DISPATCH_SKILL, DELIVER_NOW)),
-    ("zero findings", re.compile(r"(?i)\bis\s+a\s+valid\s+outcome\b|\bzero\s+findings\b"), (REVIEWER_CONTRACT, CRITIC_CONTRACT)),
-    ("the failure scenario", re.compile(r"(?i)\binputs\s+→\s+wrong\s+outcome\b"), (REVIEWER_CONTRACT, CRITIC_CONTRACT)),
+    ("zero findings", re.compile(r"(?i)\bis\s+a\s+valid\s+outcome\b|\bzero\s+findings\b"), (REVIEWER_CONTRACT,)),
+    ("the failure scenario", re.compile(r"(?i)\binputs\s+→\s+wrong\s+outcome\b"), (REVIEWER_CONTRACT,)),
     ("the confidence scale", re.compile(r"(?i)\bconfidence\b[^.]{0,60}\b1-5\s+scale\b"), (REVIEWER_CONTRACT,)),
-    ("the critic shape", re.compile(r"(?i)\bat\s+most\s+5\s+findings\b|`proceed`\s+\(nothing\s+critical"), (CRITIC_CONTRACT,)),
     ("the memory import", re.compile(r"(?i)\bnever\s+the\s+whole\s+inbox\b"), ("rules/memory-capture.mdc",)),
 )
 PROMPT_AUTHORING_LOAD = "load the `prompt-authoring` skill before writing or editing a prompt file"
@@ -175,12 +170,7 @@ def memory_writes(name: str, text: str) -> Findings:
     if name.startswith(MEMORY_WRITERS):
         return []
     return [
-        (
-            name,
-            line_no(text, m.start()),
-            "one-closing-confirmation",
-            f"`{m.group(0)}` writes memory; only {CLOSING_OWNER} (build) or the resolver (respond) asks and writes",
-        )
+        (name, line_no(text, m.start()), "one-closing-confirmation", f"`{m.group(0)}` writes memory; only the resolver or memory commands may instruct it")
         for m in MEMORY_WRITE.finditer(text)
     ]
 

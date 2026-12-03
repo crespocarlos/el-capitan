@@ -273,16 +273,9 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
 
 
 def task_fact(args: Request) -> str:
-    """Whether a task owns the review: `TASK_RESOLVED` (a `task_dir` passed counts, and so does a mode outside the
-    light tier, which never runs the resolver), `NO_TASK`, or the resolver's error."""
-    from crew.core.task.api import task_context
-
-    if args.task_dir or args.mode not in tier.LIGHT_MODES:
-        return tier.TASK_RESOLVED
-    try:
-        return tier.NO_TASK if task_context(str(args.root)).state == "none" else tier.TASK_RESOLVED
-    except ToolError as error:
-        return str(error)
+    """Whether a task directory owns the review: `TASK_RESOLVED` (a `task_dir` passed counts, and so does a mode outside
+    the light tier), else `NO_TASK`."""
+    return tier.TASK_RESOLVED if args.task_dir or args.mode not in tier.LIGHT_MODES else tier.NO_TASK
 
 
 def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, notes: list[str]) -> tuple[dict[str, str], str, str]:

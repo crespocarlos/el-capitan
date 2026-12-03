@@ -1,4 +1,4 @@
-"""Explicit runtime locations shared by task, review, memory and harness APIs."""
+"""Explicit runtime locations shared by review, memory and harness APIs."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ class RuntimePaths:
 
     home: Path
     agent: Path
-    tasks: Path
     reviews: Path
     memory: Path
     journal: Path
@@ -29,9 +28,7 @@ class RuntimePaths:
         """Build the installed default configuration at the process home."""
         base = (home or Path.home()).expanduser()
         agent = base / ".agent"
-        return cls(
-            base, agent, agent / "tasks", agent / "reviews", agent / "memory", agent / "journal", agent / "state", agent / "references", agent / "config.json"
-        )
+        return cls(base, agent, agent / "reviews", agent / "memory", agent / "journal", agent / "state", agent / "references", agent / "config.json")
 
     @classmethod
     def from_agent(cls, agent: Path) -> RuntimePaths:

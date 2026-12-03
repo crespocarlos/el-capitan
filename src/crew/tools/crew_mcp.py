@@ -75,9 +75,9 @@ def tool(verb: str) -> typing.Callable[..., str]:
             envelope = None
         if not isinstance(envelope, dict) or "ok" not in envelope:
             raise McpError(f"error failed [{verb}]: {err.strip()[-600:] or 'no envelope'}")
-        if not envelope["ok"]:
-            raise McpError(text(envelope))
         warning = stale_warning()
+        if not envelope["ok"]:
+            raise McpError(f"{text(envelope)}\n{warning}" if warning else text(envelope))
         return f"{text(envelope)}\n{warning}" if warning else text(envelope)
 
     call.__annotations__ = {**core.__annotations__, "return": "str"}
