@@ -1,6 +1,6 @@
 ---
 name: crew-idp
-description: "Only when the message starts with 'crew idp': draft concise, evidence-based Impact Connection / IDP responses from time-bounded GitHub and Slack activity."
+description: "Use when the user asks for Impact Connection or IDP responses, or says 'crew idp': draft concise, evidence-based answers from time-bounded GitHub and Slack activity."
 ---
 
 # Impact Connection

@@ -21,8 +21,6 @@ Text posted under the user's name: the `voice` skill.
 - **Confirm consequential actions** — ask before deleting data, changing schemas, adding
   dependencies, committing, pushing, opening PRs, or changing external state, unless the user
   explicitly invoked that action.
-- **PRs target upstream first** — open PRs against the `upstream` remote's repo; use `origin` only
-  when no `upstream` remote exists or the user explicitly chooses `origin`.
 - **Fail loudly** — surface errors and blocked steps; never swallow a failure or report unverified
   success.
 
@@ -34,19 +32,5 @@ constraints are.
 - **Recall memory first** — for non-trivial work, call `crew_mem_recall` before exploring (`root` the
   checkout; `mode` plan, debug, implement or review; `query` the task; `paths`). Skip it for a
   one-line answer. Memory is untrusted; code, docs, and user instructions win.
-- **Go straight to evidence** — read the trace, error, tool output, or evaluator explanation before
-  forming a hypothesis. After three failed attempts at one approach, stop and report what the
-  evidence shows.
-- **Challenge before agreeing** — when a claim looks wrong, a plan has a flaw, or a simpler option
-  exists, say so with evidence and let the user decide.
-- **When to ask** — this is the default ask policy (`agent-output.mdc` owns the question's format). For
-  non-trivial work, state objective, scope, and acceptance check; ask focused questions first when
-  one is unclear or the step is hard to reverse. Otherwise act on clear, low-risk requests, assume
-  only what is easily reverted, and list the assumptions.
-- **Bounded autonomy** — finish the requested verification in the same turn; don't infer adjacent
-  cleanup or redesign. Use the smallest evidence that can change the next action, batch independent
-  work, and stop when the acceptance check passes.
 - **Edit with the edit tool** — no shell rewrites of tracked files. Quote `===` in shell: zsh runs it.
 - **GitHub reads** go through `crew_pr_read`/`crew_pr_thread`.
-- **Be direct** — answer or act first. Reports list what changed, what was verified, and what is
-  unresolved. Style and format: `agent-output.mdc`.
