@@ -84,7 +84,7 @@ def seed(home: Path) -> Path:
         task = tasks / uuid
         task.mkdir(parents=True)
         (task / "SPEC.md").write_text(spec_doc(slug, status, body, **({"branch": "feat/gadgets"} if uuid == "T2" else {})))
-        (task / ".task-id").write_text(json.dumps({"slug": slug, "repo_remote_url": f"git@github.com:{repo}.git"}))
+        (task / ".task-id").write_text(json.dumps({"schema_version": 1, "slug": slug, "repo_remote_url": f"git@github.com:{repo}.git"}))
         (task / "PROGRESS.md").write_text("".join(f"[{stamp(h)}] {line}\n" for h, line in progress))
         record_status(task, status)
         old = NOW - max(h for h, _ in progress) * HOUR
@@ -234,7 +234,7 @@ def program(home: Path) -> Path:
     task = home / ".agent" / "tasks" / "T6"
     task.mkdir()
     (task / "SPEC.md").write_text(PROGRAM)
-    (task / ".task-id").write_text(json.dumps({"slug": "program", "repo_remote_url": "git@github.com:acme/widgets.git"}))
+    (task / ".task-id").write_text(json.dumps({"schema_version": 1, "slug": "program", "repo_remote_url": "git@github.com:acme/widgets.git"}))
     (task / "PROGRESS.md").write_text("".join(f"[{stamp(1)}] PR: {PR.format(n)}\n" for n in (20, 21, 22)))
     record_status(task, "IMPLEMENTING")
     return task
@@ -278,7 +278,7 @@ def test_phase_rows_on_edge_specs(home: Path, tasks: str, progress: str, rows: l
     task = home / ".agent" / "tasks" / "T6"
     task.mkdir()
     (task / "SPEC.md").write_text(f"---\nstatus: IMPLEMENTING\n---\n\n# edge\n\n## Acceptance criteria\n### Phase 1: core (`feat/core`)\n\n## Tasks\n{tasks}")
-    (task / ".task-id").write_text(json.dumps({"slug": "edge", "repo_remote_url": "git@github.com:acme/widgets.git"}))
+    (task / ".task-id").write_text(json.dumps({"schema_version": 1, "slug": "edge", "repo_remote_url": "git@github.com:acme/widgets.git"}))
     record_status(task, "IMPLEMENTING")
     view = views(home, Filters())["ongoing"]
     row = [r[1] for r in view.rows].index("edge")

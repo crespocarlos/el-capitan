@@ -88,7 +88,7 @@ def config_dir_links(directory: Path, source_dir: Path, root: Path) -> tuple[lis
         if path.is_symlink() and os.path.realpath(path) != os.path.realpath(source):
             kept.append(name)
         elif path.is_dir() and not path.is_symlink():
-            for entry in sorted(p.name for p in (root / name).iterdir() if not p.name.startswith(".")):
+            for entry in sorted(p.name for p in (root / name).iterdir() if not p.name.startswith(".") and (name != "skills" or (p / "SKILL.md").is_file())):
                 link = path / entry
                 if os.path.realpath(link) == os.path.realpath(source / entry):
                     continue

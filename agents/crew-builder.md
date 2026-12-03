@@ -1,10 +1,11 @@
 ---
 name: crew-builder
-description: "Implementation worker. Launched by crew-implement — do not invoke directly."
+description: "Implementation worker. Launched for scoped implementation tasks — do not invoke directly."
 access: worker
 skills:
   - crew-testing
   - crew-lookups
+  - verification
   - engineering
 ---
 
@@ -78,8 +79,8 @@ heading, limited to `SCOPE` when set), in order, never reordered:
    effects, or the spec is contradictory; then mark the task failed with the question.
 
 When every task has run, return the report. Leave `status:` and the checkboxes alone: the
-orchestrator's `complete` call ticks the tasks, and the criteria once it has run `tests.unit`. Never commit,
-push or create a PR; those belong to `crew-commit` and `crew-open-pr`.
+orchestrator's `complete` call ticks the tasks, and the criteria once it has run `tests.unit`. Never
+publish changes; commit and PR publication are owner actions outside verification.
 
 ## Report
 

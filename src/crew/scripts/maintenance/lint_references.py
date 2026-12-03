@@ -34,9 +34,6 @@ GIT_FACT = re.compile(
 GIT_FACT_EXEMPT_PREFIX = f"{HOOKS}/"
 TRAILER = re.compile(r"^\s*> Next: (?P<body>.*)$")
 ANY_NEXT = re.compile(r"Next:")
-# The tools whose `next` a trailer prints: the stage tools and `crew_next_step` (`core/task/task_next.py`).
-NEXT_TOOLS = ("crew_next_step", "crew_review_finish", "crew_review_close", "crew_task_ship", "crew_task_prepare")
-NEXT_TOOL = re.compile(rf"`next`.*`({'|'.join(NEXT_TOOLS)})\b")
 HARD_CODED = re.compile(r"> Next:(?P<body>.*)")
 CREW_COMMAND = re.compile(r"`crew [a-z]")
 NEXT_STEPS = "src/crew/core/task/next-steps.json"
@@ -116,13 +113,7 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
         agent = match.group(1)
         if agent.startswith("crew-") and agent not in agents:
             findings.append((name, line_no(text, match.start()), "missing-agent", f"{agent} is not in {AGENTS}"))
-    if path != router:
-        for line, value in enumerate(text.splitlines(), 1):
-            for command in re.findall(r"\bcrew\s+([a-z-]+)", value):
-                if command in {"member", "command", "commands", "triggers", "protocol"}:
-                    continue
-                if command not in routed_commands:
-                    findings.append((name, line, "unrouted-command", f"crew {command} has no routing row"))
+    # Specialized skills are selected by their names, not by a stage-command routing table.
     findings.extend(lint_swallowed_calls(name, text.splitlines()))
     if path.suffix == ".md" and (core_name(name).startswith(f"{AGENTS}/") or path.name == "SKILL.md"):
         if text.startswith("---"):
@@ -244,33 +235,19 @@ def prose_lines(text: str) -> list[tuple[int, str]]:
 
 
 def trailer_problems(name: str, text: str) -> Findings:
-    """The rules for a file that emits a trailer: exactly one, last, and printing a tool's `next`."""
+    """Reject the removed workflow trailer everywhere it appears."""
     lines = unfenced_lines(text)
     trailers = [(number, line) for number, line in lines if TRAILER.match(line)]
-    if not trailers:
-        return []
-    if len(trailers) > 1:
-        return [
-            (name, number, "handoff-multiple-trailers", f"a file declares one handoff trailer; this is number {index} of {len(trailers)}")
-            for index, (number, _) in enumerate(trailers, 1)
-            if index > 1
-        ]
-    number, line = trailers[0]
-    last = next((candidate for candidate, value in reversed(lines) if value.strip()), 0)
-    if last != number:
-        return [(name, number, "handoff-trailer-not-last", "the trailer must be the file's last non-empty line, or nothing after it runs")]
-    if not NEXT_TOOL.search(line):
-        return [(name, number, "handoff-no-tool", f"a trailer prints the `next` of one of {', '.join(NEXT_TOOLS)}, never its own step")]
-    return []
+    message = "state the next action in the ordinary output shape; workflow trailers are removed"
+    return [(name, number, "removed-handoff-trailer", message) for number, _ in trailers]
 
 
 def hard_coded_problems(name: str, text: str) -> Findings:
-    """A `> Next:` anywhere, quoted or fenced, naming a `crew <verb>` without printing a tool's `next`: the step is
-    `next-steps.json`'s."""
+    """Reject command-shaped handoff examples from the removed workflow."""
     return [
-        (name, number, "handoff-hard-coded", "the next step comes from a tool's `next` (`next-steps.json`); print it instead")
+        (name, number, "removed-handoff-command", "state the next action in plain language")
         for number, line in enumerate(lines_of(text), 1)
-        if (found := HARD_CODED.search(line)) and CREW_COMMAND.search(found.group("body")) and not NEXT_TOOL.search(found.group("body"))
+        if (found := HARD_CODED.search(line)) and CREW_COMMAND.search(found.group("body"))
     ]
 
 
@@ -290,14 +267,13 @@ def stray_next_problems(name: str, text: str, claimed: set[int] | None = None) -
 
 
 def lint_handoff(root: Path) -> Findings:
-    """Check every governed file: trailers print a tool's `next`, none is hard-coded, no stray `Next:` claims to be one."""
+    """Check that governed prompt files use plain output without workflow handoffs."""
     findings: Findings = []
     for path in handoff_files(root):
         name = rel(root, path)
         text = path.read_text(encoding="utf-8", errors="replace")
         trailers = [number for number, line in unfenced_lines(text) if TRAILER.match(line)]
-        if trailers:
-            findings.extend(trailer_problems(name, text))
+        findings.extend(trailer_problems(name, text))
         findings.extend(hard_coded_problems(name, text))
         findings.extend(stray_next_problems(name, text, set(trailers)))
     return findings

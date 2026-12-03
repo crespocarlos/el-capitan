@@ -20,9 +20,7 @@
     {"name": "log-tool-use", "event": "post_tool", "run": "log-tool-use.sh", "fail": "open", "timeout": 30},
     {"name": "record-pr", "event": "post_shell", "run": "record-pr.sh", "fail": "open", "timeout": 30},
     {"name": "capture-reply", "event": "subagent_stop", "run": "capture-reply.sh", "fail": "open", "timeout": 30},
-    {"name": "memory-capture-prompt", "event": "stop", "run": "memory-capture-prompt.sh", "fail": "open", "timeout": 30},
     {"name": "usage", "event": "stop", "run": "usage.sh", "fail": "open", "timeout": 30},
-    {"name": "memory-context", "event": "session_start", "run": "memory-context.sh", "fail": "open", "timeout": 30},
     {"name": "agents-refresh", "event": "session_start", "run": "agents-refresh.sh", "fail": "open", "timeout": 30},
     {"name": "spec-status", "event": "session_start", "run": "spec-status-reconcile.sh", "fail": "open", "timeout": 30},
     {"name": "mode-anchor", "event": "prompt_submit", "run": "mode-anchor.sh", "fail": "open", "timeout": 30}

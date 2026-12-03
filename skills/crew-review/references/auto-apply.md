@@ -24,8 +24,8 @@ action?
      Auto-applied: N fixes (N blocking, N attention, N nit) across M file(s)
      Sibling fixes: N additional instances fixed
      ```
-  6. Then output the `crew log` line, then the handoff: the `next` of
-     `crew_next_step(root, task_dir, stage="review-auto")`, as written, as the `> Next:` line.
+  6. State the next action in plain language, including any check that still depends on external
+     state.
 
 **Loop extension (`--auto --loop` only):** after the summary above, instead of stopping:
 
@@ -33,12 +33,12 @@ action?
 - Check convergence: does a fresh review of the updated branch diff produce ≤2 findings, all `[nit]`
   or `[needs more info]`?
   - **Yes (converged):** stop. Output: `Loop complete: converged after N iteration(s).` Then output
-    `crew log` + `crew commit` handoff.
+    the verification result and the plain-language next action.
   - **Gate fails on next pass (any `[needs more info]`):** stop. Output: `Loop paused at iteration
     N: N finding(s) need input.` Then surface the questions.
   - **Hard cap reached (3 iterations):** stop regardless. Output: `Loop stopped: 3 iterations
-    reached without full convergence. N finding(s) remain.` Then output `crew log` + next-step
-    handoff.
+    reached without full convergence. N finding(s) remain.` Then output the verification result and
+    the plain-language next action.
   - **Otherwise:** increment iteration counter, run the full review+apply cycle again on the updated
     branch diff, prepending each cycle's output with `--- Iteration N ---`.
 
@@ -70,7 +70,7 @@ action?
      Sibling fixes: N additional instances fixed
      ```
   6. Then output the `crew log` line, then the handoff: the `next` of
-     `crew_next_step(root, task_dir, stage="review-auto")`, as written, as the `> Next:` line.
+     the next action in plain language, including any check that still depends on external state.
 
 **Loop extension (`changes --auto --loop` only):** after the summary above, instead of stopping:
 
@@ -78,12 +78,12 @@ action?
 - Check convergence: does a fresh review of the updated staged diff produce ≤2 findings, all `[nit]`
   or `[needs more info]`?
   - **Yes (converged):** stop. Output: `Loop complete: converged after N iteration(s).` Then output
-    `crew log` + `crew commit` handoff.
+    the verification result and the plain-language next action.
   - **Gate fails on next pass (any `[needs more info]`):** stop. Output: `Loop paused at iteration
     N: N finding(s) need input.` Then surface the questions.
   - **Hard cap reached (3 iterations):** stop regardless. Output: `Loop stopped: 3 iterations
-    reached without full convergence. N finding(s) remain.` Then output `crew log` + next-step
-    handoff.
+    reached without full convergence. N finding(s) remain.` Then output the verification result and
+    the plain-language next action.
   - **Otherwise:** increment iteration counter, run the full review+apply cycle again on the updated
     staged diff, prepending each cycle's output with `--- Iteration N ---`.
 
@@ -117,14 +117,14 @@ After outputting the consolidated report, check:
      Self-review: clean  ← or: N fixed inline
      ```
   9. Then output the convergence check, the `crew log` line, and the handoff: the `next` of
-     `crew_next_step(root, task_dir, stage="review-auto")`, as written, as the `> Next:` line.
+     the next action in plain language, including any check that still depends on external state.
 
 **Loop extension (`idea --auto --loop` only):** after step 9 above, instead of stopping:
 
 - Check the convergence criterion: is the revised idea stable (total findings ≤2, all `[nit]` or
   `[needs more info]`)?
   - **Yes (converged):** stop. Output: `Loop complete: converged after N iteration(s).` Then output
-    the `crew log` + `crew spec` handoff.
+    the verification result and the plain-language next action.
   - **Gate fails on next pass (any `[needs more info]`):** stop. Output: `Loop paused at iteration
     N: N finding(s) need input.` Then surface the questions.
   - **Hard cap reached (3 iterations):** stop regardless. Output: `Loop stopped: 3 iterations

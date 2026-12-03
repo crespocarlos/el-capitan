@@ -562,5 +562,5 @@ PAYLOADS = [
 ]
 
 # Rule scripts whose stdout is their product: only their failure handling is checked here.
-SILENT = ("mode-anchor.sh", "memory-context.sh", "log-tool-use.sh", "memory-capture-prompt.sh",
-          "spec-status-reconcile.sh", "record-pr.sh", "capture-reply.sh", "agents-refresh.sh", "usage.sh")
+SILENT = ("mode-anchor.sh", "log-tool-use.sh", "spec-status-reconcile.sh", "record-pr.sh",
+          "capture-reply.sh", "agents-refresh.sh", "usage.sh")

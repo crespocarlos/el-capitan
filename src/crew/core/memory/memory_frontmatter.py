@@ -15,7 +15,7 @@ from crew.core.memory.memory_paths import canonical_scope, memory_root, scope_fr
 from crew.lib.files import atomic_write
 from crew.lib.markdown import with_frontmatter
 
-TYPES = {"user", "feedback", "project", "reference", "failure-shield", "procedure", "observation"}
+TYPES = {"user", "feedback", "project", "reference", "procedure", "observation"}
 STATUSES = {"active", "superseded", "archived"}
 UNKNOWN_TYPE = "unknown memory type: "  # the ValueError prefix the inbox remedy parses the type from
 

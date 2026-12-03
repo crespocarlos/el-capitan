@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""The owner's and the hooks' task commands: the moves the TUI offers, restore-status, reconcile, record-pr, gc,
-and the hook rules `usage` and `next-step`.
+"""The owner's and the hooks' task commands: the moves the TUI offers, restore-status, reconcile, record-pr and gc.
 
 Agents use the crew tools (a move is `task-transition`); `mark-done --force`, `restore-status --accept`,
 `amend-tests` and `gc` are the owner's. `crew-ls.py` only reads task state. `worktree` and `usage` parse their
@@ -96,21 +95,6 @@ def reconcile_tasks(args: argparse.Namespace) -> int:
         return 2
 
 
-def next_step_of(args: argparse.Namespace) -> int:
-    """The session-start hook's `{slug, status, next}` for one task, as JSON (`task_next.session_step`)."""
-    import json
-
-    from crew.core.task.task_next import session_step
-    from crew.core.task.task_state import load
-
-    try:
-        print(json.dumps(session_step(load(Path(args.task_dir)))))
-    except (OSError, ValueError) as error:
-        print(f"error: {error}", file=sys.stderr)
-        return 1
-    return 0
-
-
 def record_pr(args: argparse.Namespace) -> int:
     """The PR hook: record the PR a `gh pr create` opened on its task (`task_record_pr.py`)."""
     from crew.core.task.task_record_pr import main as record
@@ -159,9 +143,6 @@ def make_parser() -> argparse.ArgumentParser:
         "--pr-budget", type=float, default=None, metavar="SECONDS", help="stop asking GitHub for branch PRs after SECONDS (the session-start hook: 3)"
     )
     reconciler.set_defaults(run=reconcile_tasks)
-    stepper = commands.add_parser("next-step", help="the session-start hook: one task's slug, status and next step, as JSON")
-    stepper.add_argument("task_dir", metavar="TASK_DIR")
-    stepper.set_defaults(run=next_step_of)
     recorder = commands.add_parser("record-pr", help="the PR hook: record a `gh pr create` PR on its task (stdin)")
     recorder.add_argument("--tasks-dir", type=Path, default=Path.home() / ".agent/tasks")
     recorder.set_defaults(run=record_pr)

@@ -403,6 +403,6 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
     if mode in METRIC_MODES and (owner / "SPEC.md").is_file():  # the pipeline's record; a PR or an idea attaches to no task
         append_metric(owner, f"review verdict={written.verdict.lower()}")
     report = review.read_text(encoding="utf-8")
-    done = Finished("done", next=written.next, report=report, review=str(review), verdict=written.verdict, comments=written.comments)
-    done.unanswered, done.reasons, done.completed, done.warning = unanswered, reasons, completed, written.warning
+    done = Finished("done", report=report, review=str(review), verdict=written.verdict, comments=written.comments)
+    done.unanswered, done.reasons, done.completed = unanswered, reasons, completed
     return done

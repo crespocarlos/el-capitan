@@ -147,10 +147,10 @@ def rank_context(rows: list[sqlite3.Row], query: str, requested_paths: list[str]
     raw = [float(row["rank"]) for row in rows]
     low, high = (min(raw), max(raw)) if raw else (0, 0)
     priorities = {
-        "debug": ["failure-shield", "procedure"],
+        "debug": ["procedure", "feedback"],
         "review": ["feedback"],
         "plan": ["project", "feedback"],
-        "implement": ["procedure", "project", "failure-shield"],
+        "implement": ["procedure", "project", "feedback"],
     }.get(mode, [])
     query_tokens = set(tokens(query))
     result = []

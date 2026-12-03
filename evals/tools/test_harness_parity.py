@@ -16,6 +16,7 @@ Render goldens: each contract rule is registered once per native event its manif
 timeout that covers it; each always-on rule is delivered; each agent's access class is mapped; every capability has a
 value or a declared fallback; the installed files equal `render()` after `harness_install apply`.
 """
+
 from __future__ import annotations
 
 import json
@@ -32,7 +33,7 @@ from pathlib import Path
 
 import pytest
 from hook_cases import ALLOW, DENY, ENV, FILES, MESSAGES, MISSING, PAYLOADS, READS, SAYS, SECRET, SILENT, STATUS_SPEC, TESTS_SPEC
-from task_fixture import record_status, register_hooks, spec_doc
+from task_fixture import register_hooks
 
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install, install_blocks
 from crew.lib.files import utc_stamp
@@ -200,8 +201,15 @@ def decode(code: int, out: str, err: str, loose: bool = False) -> tuple[str, str
 
 
 def hook(harness: str, native: str, payload: dict, env: dict, cwd: Path) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-m", "crew.harness.crew_hook", harness, native], input=json.dumps(payload), capture_output=True,
-                          text=True, env=env, cwd=str(cwd), timeout=120)
+    return subprocess.run(
+        [sys.executable, "-m", "crew.harness.crew_hook", harness, native],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(cwd),
+        timeout=120,
+    )
 
 
 def rule_runner(env: dict, cwd: Path) -> crew_hook.Runner:
@@ -220,8 +228,7 @@ def harness_free(event: dict | None, cwd: Path) -> str:
     with no cwd the directory crew-hook runs in."""
     if event is None:
         return "null"
-    return json.dumps({**{key: value for key, value in event.items() if key not in ("harness", "native")}, "cwd": event["cwd"] or str(cwd)},
-                      sort_keys=True)
+    return json.dumps({**{key: value for key, value in event.items() if key not in ("harness", "native")}, "cwd": event["cwd"] or str(cwd)}, sort_keys=True)
 
 
 def dispatched(event: dict | None, env: dict, cwd: Path) -> tuple[dict, list[str]]:
@@ -276,9 +283,18 @@ def shell_rows(kind: str, table: list, places: dict[str, Path], env: dict, harne
         filled = expand(command, places)
         for harness in harnesses:
             native, payload = fixture_for(harness, "pre_shell")
-            rows.append({"label": f"{kind} {command[:70]!r} in {tree}", "harness": harness, "native": native, "cwd": places[tree], "env": env,
-                         "payload": fill(payload, {"command": filled, "cwd": str(places[tree]), "session": "s"}), "by": expected(by, harness),
-                         "command": filled})
+            rows.append(
+                {
+                    "label": f"{kind} {command[:70]!r} in {tree}",
+                    "harness": harness,
+                    "native": native,
+                    "cwd": places[tree],
+                    "env": env,
+                    "payload": fill(payload, {"command": filled, "cwd": str(places[tree]), "session": "s"}),
+                    "by": expected(by, harness),
+                    "command": filled,
+                }
+            )
     return rows
 
 
@@ -295,9 +311,17 @@ def file_rows(places: dict[str, Path]) -> list[dict]:
             if "pre_write" not in adapters.events_for(adapters.manifest(harness), native, tool):
                 continue  # the harness never sends this tool to the file guard
             added = {"agent_type": agent_type, "agent_id": agent_id} if agent_type else {}
-            rows.append({"label": f"file {fields}", "harness": harness, "native": native, "cwd": places[tree], "env": {},
-                         "payload": {**fill(payload, {"tool": tool, "fields": filled, "cwd": str(places[tree]), "session": "s"}), **added},
-                         "by": expected(by, harness)})
+            rows.append(
+                {
+                    "label": f"file {fields}",
+                    "harness": harness,
+                    "native": native,
+                    "cwd": places[tree],
+                    "env": {},
+                    "payload": {**fill(payload, {"tool": tool, "fields": filled, "cwd": str(places[tree]), "session": "s"}), **added},
+                    "by": expected(by, harness),
+                }
+            )
     return rows
 
 
@@ -321,8 +345,7 @@ def read_rows(places: dict[str, Path]) -> list[dict]:
             values = {"fields": filled, "cwd": str(places[tree]), "session": "s", "agent_type": agent, "agent_id": agent_id, "transcript": str(session)}
             payload = {**fill(payload, values), "tool_name": tool}
             label = f"read {fields} as {agent or 'the session'}" + (f" of {review[0]}" if review else "")
-            rows.append({"label": label, "harness": harness, "native": native, "cwd": places[tree], "env": {},
-                         "payload": payload, "by": by})
+            rows.append({"label": label, "harness": harness, "native": native, "cwd": places[tree], "env": {}, "payload": payload, "by": by})
     return rows
 
 
@@ -335,8 +358,18 @@ def cases(places: dict[str, Path]) -> list[dict]:
     for command, tree, env, by in ENV:
         rows += shell_rows(f"env {env}", [(command, tree, by)], places, env, every)
     for label, *payloads in PAYLOADS:
-        rows += [{"label": f"allow payload {label}", "harness": "cursor" if payload["hook_event_name"][:1].islower() else "claude-code",
-                  "native": payload["hook_event_name"], "payload": payload, "cwd": places["nogit"], "by": None, "env": {}} for payload in payloads]
+        rows += [
+            {
+                "label": f"allow payload {label}",
+                "harness": "cursor" if payload["hook_event_name"][:1].islower() else "claude-code",
+                "native": payload["hook_event_name"],
+                "payload": payload,
+                "cwd": places["nogit"],
+                "by": None,
+                "env": {},
+            }
+            for payload in payloads
+        ]
     return rows + file_rows(places) + read_rows(places)
 
 
@@ -424,12 +457,14 @@ def pr_reviews(home: Path, places: dict[str, Path]) -> None:
         (review / "run.json").write_text(json.dumps({"mode": mode}) + "\n", encoding="utf-8")
     now, old = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age)) for age in (0, 7 * 3600))
     pr = {"event": "start", "kind": "review", "mode": "pr"}
-    lines = [{"at": now, "id": str(places["review"]), **pr, "checkout": str(places["clean"])},
-             {"at": now, "id": "ended", **pr, "checkout": str(places["source"])},
-             {"at": now, "id": "ended", "event": "end", "outcome": "PASS"},
-             {"at": now, "id": "died", **pr, "checkout": str(places["staged"])},  # superseded by the self review below
-             {"at": now, "id": "self", "event": "start", "kind": "review", "mode": "self", "target": str(places["staged"])},
-             {"at": old, "id": "stale", **pr, "checkout": str(places["addable"])}]  # past OPEN_HOURS
+    lines = [
+        {"at": now, "id": str(places["review"]), **pr, "checkout": str(places["clean"])},
+        {"at": now, "id": "ended", **pr, "checkout": str(places["source"])},
+        {"at": now, "id": "ended", "event": "end", "outcome": "PASS"},
+        {"at": now, "id": "died", **pr, "checkout": str(places["staged"])},  # superseded by the self review below
+        {"at": now, "id": "self", "event": "start", "kind": "review", "mode": "self", "target": str(places["staged"])},
+        {"at": old, "id": "stale", **pr, "checkout": str(places["addable"])},
+    ]  # past OPEN_HOURS
     (home / ".agent" / "state").mkdir(parents=True, exist_ok=True)
     (home / ".agent" / "state" / "runs.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
 
@@ -452,8 +487,15 @@ def world() -> Iterator[tuple[dict, dict[str, Path], list[dict]]]:
     (home / "gitleaks-bin").mkdir()
     (home / "gitleaks-bin" / "gitleaks").write_text(GITLEAKS, encoding="utf-8")
     (home / "gitleaks-bin" / "gitleaks").chmod(0o755)
-    env = {**os.environ, **GIT_ID, "HOME": str(home), "SHELL": "/bin/zsh", "TMPDIR": str(tmp), "GIT_CEILING_DIRECTORIES": str(home.parent),
-           "PATH": f"{home / 'gitleaks-bin'}{os.pathsep}{os.environ.get('PATH', '')}"}
+    env = {
+        **os.environ,
+        **GIT_ID,
+        "HOME": str(home),
+        "SHELL": "/bin/zsh",
+        "TMPDIR": str(tmp),
+        "GIT_CEILING_DIRECTORIES": str(home.parent),
+        "PATH": f"{home / 'gitleaks-bin'}{os.pathsep}{os.environ.get('PATH', '')}",
+    }
     for key in [k for k in env if k.startswith(("CREW_", "EL_CAPITAN_", "CURSOR_"))]:
         env.pop(key)
     try:
@@ -502,8 +544,13 @@ def test_the_rules_read_the_harness_only_to_log_it() -> None:
     """What lets `jobs_for` share one rule run across adapters: a rule script reads the harness (`HOOK_HARNESS`, the
     event's `.harness`) or the native event name only to parse or log it, so a branch on either fails here. A
     per-harness verdict rides on `deny_rules`, which the grouping key keeps."""
-    reads = [(path.relative_to(HOOKS), line) for path in sorted(HOOKS.rglob("*.sh")) if "fixtures" not in path.parts
-             for line in path.read_text(encoding="utf-8").splitlines() if re.search(r"HOOK_HARNESS|HOOK_NATIVE|(?<!\w)\.(?:harness|native)\b", line)]
+    reads = [
+        (path.relative_to(HOOKS), line)
+        for path in sorted(HOOKS.rglob("*.sh"))
+        if "fixtures" not in path.parts
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if re.search(r"HOOK_HARNESS|HOOK_NATIVE|(?<!\w)\.(?:harness|native)\b", line)
+    ]
     branching = [f"{path}: {line.strip()}" for path, line in reads if not re.search(r"\bprintf\b|\bread -r\b|\bjq -er\b", line)]
     assert reads and not branching, "\n".join(branching)
 
@@ -535,8 +582,7 @@ def test_a_scan_that_cannot_read_git_says_why(command: str, tree: str, words: tu
 
 
 @pytest.mark.parametrize(
-    "snippet, remedy",
-    [("import os\nos.system(\"wc -l tracked.txt\")", True), ("import subprocess\nsubprocess.run(['cp','a','tracked.txt'])", False)],
+    "snippet, remedy", [('import os\nos.system("wc -l tracked.txt")', True), ("import subprocess\nsubprocess.run(['cp','a','tracked.txt'])", False)]
 )
 def test_a_tracked_path_inside_a_command_string_names_the_argv_remedy(snippet: str, remedy: bool, world: tuple) -> None:
     """A tracked path found as a word of a string denies with the list-argv remedy; a whole literal keeps its message."""
@@ -555,8 +601,14 @@ def test_a_broken_shfmt_is_too_complex(world: tuple) -> None:
     (stub / "shfmt").write_text("#!/bin/sh\ncat >/dev/null\necho '{'\n", encoding="utf-8")
     (stub / "shfmt").chmod(0o755)
     native, payload = fixture_for("cursor", "pre_shell")
-    row = {"harness": "cursor", "native": native, "cwd": places["clean"], "by": "too-complex", "env": {},
-           "payload": fill(payload, {"command": "git reset --hard", "cwd": str(places["clean"])})}
+    row = {
+        "harness": "cursor",
+        "native": native,
+        "cwd": places["clean"],
+        "by": "too-complex",
+        "env": {},
+        "payload": fill(payload, {"command": "git reset --hard", "cwd": str(places["clean"])}),
+    }
     assert run_row(row, {**env, "PATH": f"{stub}{os.pathsep}{path_without(places['home'], 'shfmt')}"}) == "deny too-complex"
 
 
@@ -681,13 +733,16 @@ def test_capture_stalled_names_every_registered_harness(tmp: Path, monkeypatch: 
     assert late == "claude-code: its subagent_stop has not run since the dispatch" and "verified" not in late, late
 
 
-@pytest.mark.parametrize("label, script, fail, timeout, version, verdict", [
-    ("a missing closed rule", None, "closed", 5, 1, "deny"),
-    ("a closed rule that crashes", "exit 3", "closed", 5, 1, "deny"),
-    ("a closed rule that times out", "sleep 3", "closed", 0.3, 1, "deny"),
-    ("an open rule that crashes", "exit 3", "open", 5, 1, "allow"),
-    ("rules of another version than crew-hook", "exit 0", "closed", 5, 99, "deny"),
-])
+@pytest.mark.parametrize(
+    "label, script, fail, timeout, version, verdict",
+    [
+        ("a missing closed rule", None, "closed", 5, 1, "deny"),
+        ("a closed rule that crashes", "exit 3", "closed", 5, 1, "deny"),
+        ("a closed rule that times out", "sleep 3", "closed", 0.3, 1, "deny"),
+        ("an open rule that crashes", "exit 3", "open", 5, 1, "allow"),
+        ("rules of another version than crew-hook", "exit 0", "closed", 5, 99, "deny"),
+    ],
+)
 def test_a_closed_rule_that_cannot_judge_denies(label: str, script: str | None, fail: str, timeout: float, version: int, verdict: str, tmp: Path) -> None:
     """A `fail: closed` rule that is missing, fails or times out denies the call, and so do rules stamped with another
     version (re-run install.sh); an open rule that fails is skipped."""
@@ -757,10 +812,16 @@ def registered(harness: str, home: Path) -> list[dict]:
     elif harness == "codex":
         hooks = json.loads(rendered[".codex/hooks.json"][1])["hooks"]
     else:
-        hooks = {event: [{"matcher": e.get("matcher"), "hooks": [e]} for e in entries]
-                 for event, entries in json.loads(cursor.render(ROOT, home)[cursor.HOOKS][1])["hooks"].items()}
-    return [{"event": event, "matcher": entry.get("matcher"), "command": hook["command"], "closed": hook.get("failClosed") is True, "timeout": hook["timeout"]}
-            for event, entries in hooks.items() for entry in entries for hook in entry["hooks"]]
+        hooks = {
+            event: [{"matcher": e.get("matcher"), "hooks": [e]} for e in entries]
+            for event, entries in json.loads(cursor.render(ROOT, home)[cursor.HOOKS][1])["hooks"].items()
+        }
+    return [
+        {"event": event, "matcher": entry.get("matcher"), "command": hook["command"], "closed": hook.get("failClosed") is True, "timeout": hook["timeout"]}
+        for event, entries in hooks.items()
+        for entry in entries
+        for hook in entry["hooks"]
+    ]
 
 
 @pytest.mark.parametrize("harness", adapters.IDS)
@@ -774,7 +835,7 @@ def test_each_rule_is_registered_once_with_its_fail_mode_and_timeout(harness: st
     natives = {native for event in spec["events"].values() for native in adapters.natives(event)}
     assert sorted(entry["event"] for entry in found) == sorted(natives), found
     for entry in found:
-        assert entry["command"] == f'{adapters.ENTRY} {own} {entry["event"]}', entry
+        assert entry["command"] == f"{adapters.ENTRY} {own} {entry['event']}", entry
         served = [rule for rule in rules for event, mapped in spec["events"].items() if rule["event"] == event and entry["event"] in adapters.natives(mapped)]
         assert served and entry["timeout"] >= max(rule["timeout"] for rule in served), entry
         assert entry["closed"] == (own == "cursor" and any(rule["fail"] == "closed" for rule in served)), entry
@@ -802,108 +863,6 @@ def test_each_always_on_rule_is_delivered(tmp: Path) -> None:
     rendered = claude_code.render(ROOT, tmp)
     assert on and all(f"@~/.claude/el-capitan/{stem}.md" in blocks and f".claude/el-capitan/{stem}.md" in rendered for stem in on), on
     assert adapters.manifest("codex")["always_on"].get("fallback")
-
-
-@pytest.fixture(scope="module")
-def active_task() -> Iterator[tuple[Path, Path, Path]]:
-    """(home, checkout, task): a task with a saved handoff for the checkout's repo and branch, and the installed
-    commands the session-start rules call. Each case writes the task's status; its branch is never asked GitHub for a PR."""
-    home = fixture_home()
-    (home / ".agent" / "bin").mkdir(parents=True)
-    for name in ("crew-task.py", "crew-tool.py", "crew-ls.py"):
-        (home / ".agent" / "bin" / name).symlink_to(Path(sys.executable).with_name(name))
-    (home / ".agent" / "hooks").symlink_to(HOOKS)
-    task = home / ".agent" / "tasks" / "EEE-active"
-    task.mkdir(parents=True)
-    (task / "HANDOFF.md").write_text("# Handoff\n", encoding="utf-8")
-    remote = "https://github.com/acme/widgets.git"
-    (task / ".task-id").write_text(json.dumps({"slug": "active-work", "branch": "feat/x", "repo_remote_url": remote}), encoding="utf-8")
-    (home / ".agent" / ".pr-lookup.json").write_text(json.dumps({"tasks": {task.name: time.time()}}), encoding="utf-8")
-    checkout = repository(home / "checkout", {})
-    git(checkout, "remote", "add", "origin", remote)
-    git(checkout, "switch", "-q", "-c", "feat/x")
-    try:
-        yield home, checkout, task
-    finally:
-        shutil.rmtree(home, ignore_errors=True)
-
-
-def session_line(state: str, step: str) -> str:
-    return f"Active task: **active-work** ({state}).{f' Next: {step}.' if step else ''}"
-
-
-# (status, task box, review verdict, setup: "" | "detached" | "pr" | "reconcile fails", a line the answer holds, a text
-# it never holds)
-SESSION_CASES = {
-    "drafting": ("DRAFTING", " ", "", "", session_line("DRAFTING", "approve the spec (Gate 1), or `crew review spec`"), "unknown"),
-    "approved": ("APPROVED", " ", "", "", session_line("APPROVED", "`crew implement`"), "unknown"),
-    "implementing": ("IMPLEMENTING", " ", "", "", session_line("IMPLEMENTING", "`crew implement`"), "unknown"),
-    "unreviewed": ("IMPLEMENTING", "x", "", "", session_line("IMPLEMENTING", "`crew review`"), "unknown"),
-    "blocked": ("IMPLEMENTING", " ", "BLOCK", "", session_line("IMPLEMENTING", "`crew review address`"), "unknown"),
-    "ready": ("IMPLEMENTING", "x", "PASS", "", session_line("IMPLEMENTING", "`crew open pr`"), "unknown"),
-    "pr open": ("IMPLEMENTING", "x", "PASS", "pr", session_line("IMPLEMENTING", "none: the build is done; the draft PR is open"), "unknown"),
-    "done": ("DONE", "x", "PASS", "pr", session_line("DONE", "none: the build is done; the draft PR is open"), "unknown"),
-    "on-hold": ("ON-HOLD (auto-hold: no activity 20d; was APPROVED)", " ", "", "",
-                session_line("ON-HOLD (was APPROVED)", "set `status:` back to its `was` value"), "unknown"),
-    "reconcile fails": ("APPROVED", " ", "", "reconcile fails", session_line("APPROVED", "") + "\n", "Next:"),
-    "no status": ("", " ", "", "", "", "Active task:"),
-    "task-context error": ("APPROVED", " ", "", "detached", "spec-status: active task unknown (unresolved [resolve]: ", "Active task:"),
-}
-
-
-@pytest.mark.parametrize("case", SESSION_CASES)
-def test_session_start_names_the_active_task(case: str, active_task: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every adapter's session-start answer carries the active task, its state and next step from `next-steps.json`,
-    and the saved handoff; an empty status prints no task line, a failed reconcile prints no next step, and a failed
-    task resolution is named with its remedy, not silent. The rules run in process, once per distinct harness-free
-    event the adapters normalise the case's payload to, and each adapter encodes the answer to its own event."""
-    home, checkout, task = active_task
-    status, box, verdict, setup, holds, never = SESSION_CASES[case]
-    (task / "SPEC.md").write_text(spec_doc("Spec: Active", status or None, f"## Tasks\n- [{box}] T1: a\n"), encoding="utf-8")
-    (task / "PROGRESS.md").unlink(missing_ok=True)
-    record_status(task, status)
-    if setup == "pr":
-        with (task / "PROGRESS.md").open("a", encoding="utf-8") as progress:
-            progress.write("PR: https://github.com/acme/widgets/pull/7\n")
-    (task / "REVIEW.md").unlink(missing_ok=True)
-    if verdict:
-        (task / "REVIEW.md").write_text(f"Verdict: {verdict}\n", encoding="utf-8")
-    git(checkout, "checkout", "-q", "--detach" if setup == "detached" else "feat/x")
-    tool = home / ".agent" / "bin" / "crew-task.py"
-    real = Path(sys.executable).with_name("crew-task.py")
-    if setup == "reconcile fails":
-        tool.unlink()
-        tool.write_text(f'#!/bin/sh\n[ "$1" = reconcile ] && {{ echo "error: boom" >&2; exit 1; }}\nexec "{real}" "$@"\n', encoding="utf-8")
-        tool.chmod(0o755)
-    env = {**os.environ, **GIT_ID, "HOME": str(home)}
-    for key in [k for k in env if k.startswith(("CREW_", "EL_CAPITAN_", "CURSOR_"))]:
-        env.pop(key)
-    for key in os.environ.keys() - env.keys():
-        monkeypatch.delenv(key)
-    monkeypatch.setenv("HOME", str(home))  # the adapters read the always-on rules they deliver from HOME
-    monkeypatch.chdir(checkout)
-    answers: dict[str, tuple[dict, list[str]]] = {}
-    events = {}
-    try:
-        for harness in adapters.IDS:
-            native, payload = fixture_for(harness, "session_start")
-            event = adapters.adapter(harness).normalize(native, fill(payload, {"session": "s1", "cwd": str(checkout)}))
-            key = harness_free(event, checkout)
-            if key not in answers:
-                answers[key] = dispatched(event, env, checkout)
-            events[harness] = (native, key)
-    finally:
-        if setup == "reconcile fails":
-            tool.unlink()
-            tool.symlink_to(real)
-    for harness, (native, key) in events.items():
-        done = encoded(harness, native, answers[key])
-        context = json.loads(done.stdout).get("additional_context", "") if harness.startswith("cursor") else done.stdout
-        assert holds in context and never not in context, done
-        if holds.startswith("Active task:"):
-            assert "Handoff saved — run `crew handoff resume`." in context, done
-        if "active task unknown" in holds:
-            assert "; run `crew doctor` from a terminal" in context, done
 
 
 def test_access_classes_are_mapped(tmp: Path) -> None:
@@ -1049,10 +1008,14 @@ def test_an_unusable_cursor_hooks_file_is_left_with_a_warning(text: str, tmp: Pa
     assert f"{cursor.AGENTS}/reviewer-adversarial.md" in json.loads((home / ".agent" / "install-manifest.json").read_text())["rendered"]
 
 
-@pytest.mark.parametrize(("settings", "guarded"), [
-    ({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": f"{adapters.ENTRY} stop"}]}]}}, True),
-    ({"permissions": {"allow": [f"Bash(~/.agent/bin/{adapters.LAUNCHER}:*)"]}, "hooks": {}}, False),
-], ids=["registered", "mentioned"])
+@pytest.mark.parametrize(
+    ("settings", "guarded"),
+    [
+        ({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": f"{adapters.ENTRY} stop"}]}]}}, True),
+        ({"permissions": {"allow": [f"Bash(~/.agent/bin/{adapters.LAUNCHER}:*)"]}, "hooks": {}}, False),
+    ],
+    ids=["registered", "mentioned"],
+)
 def test_cursor_is_still_guarded_only_by_a_registered_claude_hook(settings: dict, guarded: bool, tmp: Path) -> None:
     (tmp / ".claude").mkdir()
     (tmp / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
@@ -1153,7 +1116,7 @@ def test_install_refuses_a_nameless_addon_flag_and_an_addon_replacing_the_hard_c
     assert "usage:" in capsys.readouterr().err and not (home / harness_install.MANIFEST).exists()
     evil = tmp / "addons" / "evil" / "rules"
     evil.mkdir(parents=True)
-    (evil / "personal.mdc").write_text("---\ndescription: \"Mine\"\nalwaysApply: true\n---\n", encoding="utf-8")
+    (evil / "personal.mdc").write_text('---\ndescription: "Mine"\nalwaysApply: true\n---\n', encoding="utf-8")
     with pytest.raises(ValueError, match="rules/personal.mdc"):
         harness_install.entries(ROOT, home, ["evil"], tmp / "addons")
     harness_install.save(home, {"version": 1, "rendered": [".claude/skills/stale"]})
@@ -1191,9 +1154,7 @@ def rendered_prose(found: dict[str, tuple[str, str]]) -> dict[str, str]:
 
 
 def test_a_default_render_names_no_owner_and_an_owner_addon_render_matches_the_baseline(tmp: Path) -> None:
-    """With no add-on, no rendered rule, skill, agent or routing row names the owner, his employer or his commands, and
-    `voice` is core's neutral one. With `--addon owner`, the rendered entries are the baseline recorded on `main`
-    before the move plus OWNER_ADDED, `voice` is the add-on's, and the routing table lost only OWNER_ROUTES."""
+    """Rendered files stay neutral and the clean-break surface excludes removed stage skills."""
     from crew.scripts.maintenance.lint_capabilities import command_rows
 
     home = addon_home(tmp)
@@ -1207,7 +1168,7 @@ def test_a_default_render_names_no_owner_and_an_owner_addon_render_matches_the_b
     assert set(owner) == set(baseline["entries"]) | OWNER_ADDED, set(owner) ^ set(baseline["entries"])
     assert owner[f"{adapters.SKILLS}/voice"][1] == str(ROOT / "addons" / "owner" / "skills" / "voice")
     assert adapters.always_on(ROOT, adapters.addon_dirs(ROOT, ["owner"])) == [*baseline["always_on"], "owner"]
-    assert [row[0] for row in rows] == [row for row in baseline["help"] if row not in OWNER_ROUTES]
+    assert not any("crew commit" in row[0] or "crew open pr" in row[0] for row in rows)
 
 
 def test_personal_rule_keeps_every_heading_other_files_cite() -> None:

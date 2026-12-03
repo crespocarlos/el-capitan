@@ -124,6 +124,10 @@ def mem_write(
         draft: write it to the inbox, where it waits for the owner's approval; false only for an add the owner approved
         root: the checkout whose repository is a valid scope even before the store holds it
     """
+    if draft and type == "failure-shield":
+        raise ToolError(
+            "usage", "failure-shield drafts are not captured; record a durable procedure or feedback claim", "type", "choose procedure or feedback", 2
+        )
     if type not in TYPES:
         raise ToolError("usage", f"invalid type: {type}", "type", f"choose from {', '.join(sorted(TYPES))}", 2)
     if not body.strip():

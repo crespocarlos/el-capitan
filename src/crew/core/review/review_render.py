@@ -115,10 +115,9 @@ def label_with_score(finding: Finding) -> str:
     return f"[{finding.label}{score_suffix(finding)}]"
 
 
-def footer(word: Verdict | Literal[""], head: str, step: str) -> str:
-    """The decision block persisted last: the verdict (none for a review without findings), the next step
-    (`task_next.review_answer`), and the reviewed commit when there is one."""
-    lines = [f"> Next: {step}"]
+def footer(word: Verdict | Literal[""], head: str) -> str:
+    """The decision block persisted last: the verdict and reviewed commit when available."""
+    lines: list[str] = []
     if word:
         lines.insert(0, f"Verdict: {word}")
     if head:

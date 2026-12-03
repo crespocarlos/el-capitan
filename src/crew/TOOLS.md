@@ -45,7 +45,7 @@ new id is added here in the same change.
 2. Keep `--help` within 40 lines: purpose, one line per flag, one example when the invocation is not obvious.
 3. Add `json_smoke` when it prints JSON. `help_flags` names each bound (`--limit`, `--max-chars`) and `--json` when
    the command takes one; `agent_shell` names the owning skill when a skill's prompts run it in a shell.
-4. For a command a `crew` verb fronts, add its `routes` entry and the verb's row in `skills/crew/SKILL.md`.
+4. Specialized skills are independently callable; do not add a stage-command route.
 5. A feature that fits an existing command is a subcommand or a flag, never a new command (`src/crew/AGENTS.md`).
 6. Run `uv run crew-lint.py` and `bash evals/test.sh evals/tools/test_command_names.py`.
 
@@ -78,10 +78,9 @@ another. A read-only agent is granted no `crew_*` tool; it reads an evidence pac
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
-- **Reads:** `task-context`, `task-list`, `repo-facts`, `pr-read`, `mem-recall`, `guidance`, `next-step` (the
-  step the stage tools' `next` names, for a stage that ends in no tool). **Moves:**
+- **Reads:** `task-context`, `task-list`, `repo-facts`, `pr-read`, `mem-recall`, `guidance`. **Moves:**
   `review-prepare`, `resolve-prepare`, `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only move:
-  amending frozen `tests:` is the owner's terminal-only `crew-task.py amend-tests`; see the gates in `skills/crew/SKILL.md`),
+  amending frozen `tests:` is the owner's terminal-only `crew-task.py amend-tests`),
   `task-log`, `task-prepare`, `task-report`, `task-ship`, `review-dispatch`, `review-finish`,
   `review-record-outcome`, `mem-write`. Each verb's contract is its function's docstring.
 - **No verb reads git from the process's cwd**, because an MCP server starts wherever the session did. Git and gh
@@ -269,7 +268,7 @@ change, the fork point against the working tree even when `changes` reviews a st
 or rename's old path matching a `full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one
 that does not compile is noted and counts as a match), and to a change of that AGENTS.md. Prepare's `summary` names
 the tier (`light: …` or `full: <reason>`), `assemble.json` records `light` and `required` for dispatch and the
-report, and a change made with no task learns of the review from `crew_next_step(root, stage="change")`.
+report, and a change made with no task is verified directly by the calling agent.
 
 #### Kibana example (opt-in)
 

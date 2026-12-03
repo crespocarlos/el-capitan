@@ -276,8 +276,8 @@ FIXTURES = (
         },
         {"agent-skill-not-preloaded": 1},
     ),
-    # Wiring (no capability map in a fixture, so each is also stale): lens-b reaches crew_mem_recall through its
-    # preload, lens-a reaches nothing; crew_task_stats is named nowhere; `lonely` is loaded by nothing.
+    # Wiring (no capability map in a fixture, so it is also stale): lens-b reaches crew_mem_recall
+    # through its preload; the remaining surface is intentionally independently callable.
     (
         "crew tools and skills nothing reaches",
         {
@@ -286,7 +286,7 @@ FIXTURES = (
             SKILL.format("lonely"): '---\nname: lonely\ndescription: "Use when alone."\n---\n',
             **dict([agent("lens-a", READONLY), agent("lens-b", READONLY + "skills:\n  - lookup\n")]),
         },
-        {"orphan-tool": 1, "orphan-skill": 1, "capabilities-current": 1, "uncataloged-tool": 1, "readonly-agent-crew-tool": 1},
+        {"capabilities-current": 1, "uncataloged-tool": 1, "readonly-agent-crew-tool": 1},
     ),
     (
         "a gh read a crew verb answers, and one allowed with its reason",
@@ -516,8 +516,6 @@ FIXTURE_RULES = {
     "agent-skill-not-preloaded",
     "worker-tools-line",
     "agent-no-crew-tool",
-    "orphan-tool",
-    "orphan-skill",
     "shell-read-has-tool",
     "capabilities-current",
     "agent-preload-not-core",
@@ -525,38 +523,10 @@ FIXTURE_RULES = {
     "skill-paths-regex",
     "readonly-agent-crew-tool",
 }
-PRINTED = "> Next: <the `next` of `crew_next_step(root)`>"
-NEXT = f"Prose.\n\n{PRINTED}\n"
-# (case, files, the handoff rule that must fire, or None for none at all)
+# (case, files, the removed-surface rule that must fire, or None for none at all)
 HANDOFFS = (
-    ("a conforming trailer", {SKILL.format("crew-commit"): NEXT}, None),
-    ("a stage tool's next", {SKILL.format("crew-open-pr"): "Prose.\n\n> Next: <the `next` of `crew_task_ship`>\n"}, None),
-    ("two trailers", {SKILL.format("crew-commit"): f"{PRINTED}\n\nMore.\n\n{PRINTED}\n"}, "handoff-multiple-trailers"),
-    ("a trailer that is not last", {SKILL.format("crew-commit"): f"{PRINTED}\n\n## Later\n\nMore prose.\n"}, "handoff-trailer-not-last"),
-    (
-        "a bare Next: in a trailerless file",
-        {"agents/reviewer-adversarial.md": "## Method\n\n1. Read.\n2. Next: check the error paths.\n"},
-        "handoff-stray-next",
-    ),
-    ("a step of its own", {SKILL.format("crew-commit"): "Prose.\n\n> Next: ask the user what they think.\n"}, "handoff-no-tool"),
-    (
-        "trailerless files and a backticked mention",
-        {
-            SKILL.format("crew-log"): "Print `crew_next_step`'s `next` as the `> Next:` line.\n",
-            "agents/reviewer-architecture.md": "## Method\n\nJudge the boundaries.\n",
-        },
-        None,
-    ),
-    ("an indented second handoff", {SKILL.format("crew-implement"): f"3. Tell the user:\n   {PRINTED}\n\n" + NEXT}, "handoff-multiple-trailers"),
-    ("a stray Next: beside a trailer", {SKILL.format("crew-log"): "Print: Next: the step.\n\n" + NEXT}, "handoff-stray-next"),
-) + tuple(
-    (f"a hard-coded step in {path}", {path: text}, "handoff-hard-coded")
-    for path, text in (
-        (SKILL.format("crew-commit"), "Prose.\n\n> Next: run `crew review` to continue.\n"),
-        (SKILL.format("crew-open-pr"), "Prose.\n\n> Next: `crew resolve PR` when comments arrive.\n"),
-        ("skills/crew-x/references/detail.md", "- If PASS: print `> Next: run \\`crew review\\` to continue.`\n"),
-        (SKILL.format("crew-log"), "Print this:\n\n```text\n> Next: run `crew commit` to continue.\n```\n"),
-    )
+    ("a plain output", {SKILL.format("crew-review"): "State the next action in plain language.\n"}, None),
+    ("a removed trailer", {SKILL.format("crew-review"): "Prose.\n\n> Next: run the next stage.\n"}, "removed-handoff-trailer"),
 )
 
 
@@ -652,9 +622,8 @@ def test_readonly_agent_crew_tool_names_the_agents_sharing_a_reference_once(tmp:
     assert len(findings) == 1 and "lens-a, lens-b" in findings[0][3]
 
 
-def test_an_addon_skill_is_routed_by_its_description_trigger(tmp: Path) -> None:
-    """An add-on skill with no routing row and no loader is no orphan, and the `crew` command its description triggers
-    is routed wherever a prompt names it; a core skill with neither, naming an unknown command, is flagged for both."""
+def test_an_addon_skill_is_independently_callable(tmp: Path) -> None:
+    """An add-on skill does not need a stage route or agent preload."""
     addon = "addons/x/" + SKILL.format("demo")
     root = write(
         tmp,
@@ -667,8 +636,8 @@ def test_an_addon_skill_is_routed_by_its_description_trigger(tmp: Path) -> None:
         },
     )
     (root / "rules").mkdir(exist_ok=True)
-    found = sorted((path, rule) for path, _, rule, _ in LINT.lint(root, False) if rule in ("orphan-skill", "unrouted-command") and path != SKILL.format("crew"))
-    assert found == [(SKILL.format("a"), "orphan-skill"), (SKILL.format("a"), "unrouted-command")], found
+    found = sorted((path, rule) for path, _, rule, _ in LINT.lint(root, False) if rule in ("orphan-skill", "unrouted-command"))
+    assert found == [], found
 
 
 def test_an_untracked_addon_in_a_git_checkout_is_out_of_scope_until_tracked(tmp: Path) -> None:
@@ -757,7 +726,7 @@ def test_a_diagram_arrow_names_a_rule_key_or_a_gate(tmp: Path, arrow: str, flagg
 
 
 def test_findings_are_located(tmp: Path) -> None:
-    located = lint_handoff(write(tmp / "located", {SKILL.format("crew-commit"): "Prose.\n\n> Next: run `crew frobnicate` to continue.\n"}))
+    located = lint_handoff(write(tmp / "located", {SKILL.format("crew-review"): "Prose.\n\n> Next: run `crew review`.\n"}))
     write(tmp / "fixture-0", {"src/crew/tools.json": json.dumps(CATALOG), **dict([agent("lens-a", "tools: Read\n")])})
     (tmp / "fixture-0" / "rules").mkdir()
     printed = cli(LINT_PATH, "--root", str(tmp / "fixture-0"))
@@ -767,9 +736,9 @@ def test_findings_are_located(tmp: Path) -> None:
         printed.stdout,
     )
     check(
-        "a hard-coded trailer is reported at its file and line",
+        "a removed trailer is reported at its file and line",
         [(p, line, rule) for p, line, rule, _ in located]
-        == [(SKILL.format("crew-commit"), 3, "handoff-no-tool"), (SKILL.format("crew-commit"), 3, "handoff-hard-coded")],
+        == [(SKILL.format("crew-review"), 3, "removed-handoff-trailer"), (SKILL.format("crew-review"), 3, "removed-handoff-command")],
         located,
     )
 

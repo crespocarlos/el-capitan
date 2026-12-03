@@ -20,17 +20,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def record(task: Path, **keys: object) -> None:
     task.mkdir(parents=True, exist_ok=True)
-    (task / ".task-id").write_text(json.dumps({"uuid": "U", "slug": "s", **keys}), encoding="utf-8")
-
-
-def test_update_keeps_unknown_keys_and_legacy_record_has_no_scope(tmp_path: Path) -> None:
-    record(tmp_path, future_key={"a": 1})
-    ws.update(tmp_path, lambda r: r.update(slug="t"))
-    saved = ws.read(tmp_path)
-    assert saved["future_key"] == {"a": 1}
-    assert saved["slug"] == "t"
-    assert "scope" not in saved
-    assert not ws.worker_running(tmp_path)
+    (task / ".task-id").write_text(
+        json.dumps({"schema_version": ws.SCHEMA_VERSION, "uuid": "U", "slug": "s", **keys}),
+        encoding="utf-8",
+    )
 
 
 def test_newer_schema_fails_closed_and_is_not_rewritten(tmp_path: Path) -> None:
