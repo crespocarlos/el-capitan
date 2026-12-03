@@ -97,7 +97,9 @@ each step.
    packages and returns `prompts`, one per agent, and `steps`, one per lens: send each prompt
    verbatim to its agent, all in parallel, per `crew-dispatch`. A refusal names the lens, count or package rule; fix it and dispatch again.
 2. Wait for each agent's completion notice, then call `crew_review_finish(review_dir)` once; never
-   poll, sleep or list the review directory (finish names any lens still unanswered). It reads each saved reply's block,
+   poll, sleep or list the review directory (finish names any lens still unanswered). Fixing a finding from one
+   lens's notice before the rest reply invalidates their in-flight reads of the pre-fix diff; wait for every
+   notice first. It reads each saved reply's block,
    names the lenses without one, and either returns `status: probe` with a `prompt` for
    `reviewer-probe` and its `next` call (a probe that cannot run here: the `crew-probing` skill,
    "Saving the reply") or persists the review and
