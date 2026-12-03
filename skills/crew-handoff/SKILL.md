@@ -3,8 +3,6 @@ name: crew-handoff
 description: "Only when the message starts with 'crew handoff' (save) or 'crew handoff resume': save or resume working state across a context reset or a new session."
 ---
 
-**Workflow**: any | **Stage**: session boundary
-
 # Handoff
 
 Preserve the state a fresh session needs, so it continues instead of re-deriving or redoing work.

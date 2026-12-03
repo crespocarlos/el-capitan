@@ -3,8 +3,6 @@ name: crew-resolve
 description: "Only when the message starts with 'crew resolve PR <#X or URL>': resolve a PR's unresolved review comments: a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
 ---
 
-**Workflow**: respond | **Stage**: address-pr → review → commit → push → reply
-
 # Resolve PR comments
 
 Two parts, one approval gate: a background `crew-pr-resolver` analysis returns the plan, then this

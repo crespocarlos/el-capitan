@@ -3,8 +3,6 @@ name: crew-address-review
 description: "Only when the message starts with 'crew review address' or 'crew review close': work through the last crew review's findings; close answers the owner's PR."
 ---
 
-**Workflow**: build | **Stage**: post-review
-
 > `crew review close`: run only [PR loop](references/pr-loop.md) "Close", plus Step 3b when its
 > outcome check asks for it. Threads alone: `crew resolve PR`.
 

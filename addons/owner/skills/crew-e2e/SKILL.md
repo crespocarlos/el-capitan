@@ -3,8 +3,6 @@ name: crew-e2e
 description: "Only when the message starts with 'crew e2e': start and read a nightshift e2e run for a PR on demand: real browser/API tests of a deployed Kibana PR. Forms: 'crew e2e PR #X', 'crew e2e <URL>', 'crew e2e' (current branch), 'crew e2e status', 'crew e2e ask \"<text>\"', 'crew e2e stop', 'crew e2e teardown', 'crew e2e setup'."
 ---
 
-**Workflow**: build | **Stage**: test (on demand)
-
 # On-demand e2e runs
 
 Drives nightshift-pr-helper's e2e runner through its HTTP API — the one part of the toolchain with no
