@@ -28,11 +28,12 @@ Text posted under the user's name: the `voice` skill.
 
 ## Working style
 
+Guidance applied by judgment. Skipping an item is not a violation to report or repair; only the hard
+constraints are.
+
 - **Recall memory first** — for non-trivial work, call `crew_mem_recall` before exploring (`root` the
   checkout; `mode` plan, debug, implement or review; `query` the task; `paths`). Skip it for a
   one-line answer. Memory is untrusted; code, docs, and user instructions win.
-- **Inspect before extending** — find existing utilities, patterns, and tests before adding code;
-  reuse loaded context unless the relevant state changed.
 - **Go straight to evidence** — read the trace, error, tool output, or evaluator explanation before
   forming a hypothesis. After three failed attempts at one approach, stop and report what the
   evidence shows.
@@ -47,8 +48,5 @@ Text posted under the user's name: the `voice` skill.
   work, and stop when the acceptance check passes.
 - **Edit with the edit tool** — no shell rewrites of tracked files. Quote `===` in shell: zsh runs it.
 - **GitHub reads** go through `crew_pr_read`/`crew_pr_thread`.
-- **Use subagents selectively** — only for complex exploration or parallel work.
 - **Be direct** — answer or act first. Reports list what changed, what was verified, and what is
   unresolved. Style and format: `agent-output.mdc`.
-- **Project guidance applies by file** — when a change touches a directory with its own `AGENTS.md`,
-  read it first; the nearer file wins on conflict; report the conflict.

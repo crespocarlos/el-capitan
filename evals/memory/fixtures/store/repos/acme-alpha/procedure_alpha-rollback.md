@@ -1,6 +1,6 @@
 ---
 id: alpha-rollback
-type: failure-shield
+type: procedure
 scope: repo:acme-alpha
 title: "Alpha rollback"
 keywords: [alpha-rollback]

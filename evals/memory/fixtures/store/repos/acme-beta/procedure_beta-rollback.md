@@ -1,6 +1,6 @@
 ---
 id: beta-rollback
-type: failure-shield
+type: procedure
 scope: repo:acme-beta
 title: "Beta rollback"
 keywords: [beta-rollback]
