@@ -15,11 +15,12 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from crew.harness import adapters, claude_code, codex, cursor, mcp_roles
+from crew.harness import adapters, claude_code, codex, cursor, install_blocks, mcp_roles
 from crew.harness.hooks_retirement import retired
 from crew.lib.files import REAL, Writes, atomic_write
 
-MANIFEST = adapters.MANIFEST
+MANIFEST = install_blocks.MANIFEST
+
 # Where the layout before the adapters linked rule and hook files (each a directory under HOME); the cursor adapter
 # renders ~/.cursor/agents now, and retires only the links into its old plugin there.
 LEGACY_LINKS = (".cursor/rules", ".claude/hooks")
@@ -72,12 +73,12 @@ def missing_addons(checkout: Path, home: Path, extra: Sequence[str] = (), addons
 
 
 def load(home: Path) -> dict:
-    path = home / MANIFEST
+    path = install_blocks.manifest_path(home)
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"version": 1}
 
 
 def save(home: Path, manifest: dict, fs: Writes = REAL) -> None:
-    fs.write(home / MANIFEST, json.dumps(manifest, indent=2) + "\n")
+    fs.write(install_blocks.manifest_path(home), json.dumps(manifest, indent=2) + "\n")
 
 
 def roots_of(checkout: Path, manifest: dict) -> set[str]:

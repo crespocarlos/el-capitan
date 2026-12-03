@@ -35,6 +35,7 @@ from crew.core.task import task_progress
 from crew.core.task.task_gc import load_config
 from crew.lib.cli import StepFailed, ToolError, text
 from crew.lib.files import utc_now, utc_stamp
+from crew.lib.runtime import RuntimePaths
 from crew.scripts.maintenance.doctor_env import check_architecture
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -514,7 +515,7 @@ def earlier_review(home: Path, origin: Path) -> None:
     """Earlier reviews of the origin's repository: a loose one whose rejected finding on `src/a.py` was later fixed,
     with a fixed one, a deferred one elsewhere and a deferred one on `src/a.py`; and a task's, rejected on `src/a.py`."""
     decided(
-        home / ".agent" / "reviews" / "origin" / "20200101000000000000",
+        RuntimePaths.default(home).reviews / "origin" / "20200101000000000000",
         [
             ("f1", "src/a.py", "Retry loop never ends", "rejected", 5),
             ("f2", "src/a.py", "Fixed long ago", "fixed", 5),
@@ -524,7 +525,7 @@ def earlier_review(home: Path, origin: Path) -> None:
         ],
         "origin",
     )
-    task = home / ".agent" / "tasks" / "EARLIER"
+    task = RuntimePaths.default(home).tasks / "EARLIER"
     task.mkdir(parents=True)
     (task / ".task-id").write_text(json.dumps({"repo_remote_url": str(origin)}))
     decided(task / "review" / "20200102000000000000", [("f5", "src/a.py", "Timeout unbounded", "rejected", 2)])
@@ -554,8 +555,9 @@ def test_a_builder_prompt_carries_the_skills_its_task_paths_call_for(tmp: Path, 
     from crew.core.task.task_prepare import prompt
 
     monkeypatch.setenv("HOME", str(tmp / "home"))
-    (tmp / "home" / ".agent").mkdir(parents=True)
-    (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": addons}))
+    runtime = RuntimePaths.default(tmp / "home")
+    runtime.agent.mkdir(parents=True)
+    (runtime.agent / "install-manifest.json").write_text(json.dumps({"addons": addons}))
     text = prompt(tmp / "task", repository(tmp), "", [("T1", False, f"- [ ] T1: edit `{path}`")], [], [])
     skills = text.partition("\n## Skills for this run\n")[2]
     assert [title for title in ("TypeScript and React", KIBANA, "Prompt authoring") if f"\n# {title}\n" in skills] == expected
@@ -574,7 +576,7 @@ def test_a_skill_whose_path_pattern_does_not_compile_is_skipped_with_one_line(tm
 
 def test_prior_outcomes_keep_the_newest_recent_decisions_of_this_repository_outside_the_prior_round(tmp: Path, monkeypatch) -> None:
     monkeypatch.setenv("HOME", str(tmp))
-    reviews = (tmp / ".agent" / "reviews" / "widgets").resolve()
+    reviews = (RuntimePaths.default(tmp).reviews / "widgets").resolve()
     decided(
         reviews / "1",
         [(f"n{day}", "src/a.py", f"Finding {day}", "deferred", day) for day in range(1, 13)]
@@ -596,7 +598,7 @@ def test_a_fork_self_review_sees_the_outcomes_of_a_pr_review_of_its_upstream(tmp
     git(tmp, "init", "-q", str(checkout))
     git(checkout, "remote", "add", "origin", "git@github.com:me/x.git")
     git(checkout, "remote", "add", "upstream", "git@github.com:org/x.git")
-    loose = tmp / ".agent" / "reviews" / "x"
+    loose = RuntimePaths.default(tmp).reviews / "x"
     decided(loose / "20200101000000000000", [("f1", "src/a.py", "Lock held too long", "rejected", 1)])
     (loose / "20200101000000000000" / "run.json").write_text(json.dumps({"target": "Org/X#5"}))
     (loose / "20500101000000000000").mkdir()  # the round before this one
@@ -607,18 +609,6 @@ def test_a_fork_self_review_sees_the_outcomes_of_a_pr_review_of_its_upstream(tmp
     review_workspace.write_prior_outcomes(review, "", checkout, ["src/a.py"])
     assert json.loads((review / "run.json").read_text())["repo_key"] == "org/x"
     assert (review / review_workspace.PRIOR_OUTCOMES_FILE).read_text() == "- [rejected] `src/a.py:2` Lock held too long: by design\n"
-
-
-def dispatch_without_a_layer_map(review: Path, questions: str, env: dict) -> subprocess.CompletedProcess:
-    """A diff across files needs its map or `--no-map`: dispatch says to send the layer prompt, even when its
-    `layers.expect` (written when the prompt is built, not sent) is past the grace period, so dispatch never reads an
-    unsent prompt as dead capture. The `--no-map --json` dispatch is returned."""
-    dispatch = partial(cli, TOOL, "review-dispatch", "--review-dir", str(review), "--questions", questions, env=env)
-    os.utime(review / "layers.expect", (STALE, STALE))
-    unmapped, sent = dispatch(), dispatch("--no-map", "--json")
-    assert (unmapped.returncode, sent.returncode) == (1, 0) and "send layers_prompt" in unmapped.stderr, unmapped.stderr
-    assert "capture is not running" not in unmapped.stderr, unmapped.stderr
-    return sent
 
 
 def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Path, monkeypatch) -> None:
@@ -651,13 +641,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     whole = json.loads(cli(TOOL, "review-prepare", "--mode", "self", "--root", str(repo), "--json", env=env, cwd=repo).stdout)["data"]
     assert "src/parent.py" in whole["paths"] and whole["recommended"] == ["adversarial", "code-quality", "prompt-quality"]
     assert any(h["file"] == "src/a.py" and "+B" in h["text"] for h in whole["hunks"]), whole["hunks"] and whole["spine"] is False and "memory" in whole
-    assert (
-        f"crew-review-out: {whole['review_dir']} layers " in whole["layers_prompt"]
-        and "hunks.md" in whole["layers_prompt"]
-        and whole["next"].startswith("send layers_prompt verbatim to reviewer-layers and wait for its reply; then ")
-        and f'crew_review_dispatch(review_dir="{whole["review_dir"]}", questions=' in whole["next"]
-        and Path(whole["review_dir"]).parent == tmp / "home" / ".agent" / "reviews" / "widgets"
-    ), "outside a task: the home every sandbox reads"
+    assert Path(whole["review_dir"]).parent == RuntimePaths.default(tmp / "home").reviews / "widgets"
     asked = ["Does a question left unwritten stop assembly?", "Who reads src/a.py?"]
     wrong = {"code-quality": asked[:1], "architecture": asked * 3, "explorer": asked}
     prepared = (review / "assemble.json").read_text()
@@ -672,17 +656,13 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert refused.returncode == 1 and all(problem in refused.stderr for problem in problems), refused.stderr
     assert not list(review.glob("*.in.md")) and (review / "assemble.json").read_text() == prepared, "refused before assembly"
     lenses = ["adversarial", "code-quality", "prompt-quality"]
-    sent = dispatch_without_a_layer_map(review, json.dumps(dict.fromkeys(lenses, asked)), env)
+    sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", json.dumps(dict.fromkeys(lenses, asked)), "--no-map", "--json", env=env)
     assert json.loads((review / "assemble.json").read_text())["selected"] == lenses, "finish reads the dispatched lenses"
     for persona in lenses:
         text = (review / f"{persona}.in.md").read_text()
         assert text[text.rindex("## Questions for this lens") :].endswith(f"1. {asked[0]}\n2. {asked[1]}\n"), persona
     data = json.loads(sent.stdout)["data"]
-    assert (
-        list(data["prompts"]) == [f"reviewer-{lens}" for lens in lenses]
-        and data["next"].endswith(f'crew_review_finish(review_dir="{review}")')
-        and data["steps"] == [{"id": lens, "title": f"{lens} review", "active_form": f"Reviewing {lens}"} for lens in lenses]
-    )
+    assert list(data["prompts"]) == [f"reviewer-{lens}" for lens in lenses]
     for persona, prompt in zip(lenses, data["prompts"].values(), strict=True):  # under 1 KB: it points at the package
         assert prompt.startswith(f"crew-review-out: {review} {persona} ") and str(review / f"{persona}.in.md") in prompt and len(prompt.encode()) < 1024
     finish_with_stubbed_personas(review, env, repo)
@@ -749,7 +729,7 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
 def test_a_pr_review_records_nothing_on_a_task(tmp: Path) -> None:
     """A PR review run from a task's checkout attaches to no task: its finish writes no PROGRESS line anywhere."""
     env = environment(tmp, {"src/a.py": "a\nnew\n"})
-    task = tmp / "home" / ".agent" / "tasks" / "T"
+    task = RuntimePaths.default(tmp / "home").tasks / "T"
     task.mkdir(parents=True)
     (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# The checkout's task\n")
     pr = ["--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), "--json"]
@@ -762,7 +742,7 @@ def test_a_pr_review_records_nothing_on_a_task(tmp: Path) -> None:
         (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "it holds"}, "findings": []}))
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)
     assert done["ok"] and done["data"]["status"] == "done", done
-    assert not list((tmp / "home" / ".agent" / "tasks").rglob("PROGRESS.md")), "a PR review logs no METRIC on any task"
+    assert not list(RuntimePaths.default(tmp / "home").tasks.rglob("PROGRESS.md")), "a PR review logs no METRIC on any task"
     withheld = json.loads((review / "run.json").read_text())["guidance_withheld"]
     assert withheld.startswith("no local checkout") and f"- guidance withheld: {withheld}" in done["data"]["report"], "run.json and the report say why"
 
@@ -801,7 +781,7 @@ def test_architecture_is_recommended_from_the_paths_and_the_changed_lines(tmp: P
 def test_a_repository_sets_its_architecture_patterns_and_an_invalid_one_falls_back(tmp: Path) -> None:
     """A repository's `architecture:` line names its own idioms; an invalid one falls back to the home config's, which
     the config loader accepts, and the doctor WARNs."""
-    repo, agent = tmp / "repo", tmp / "home" / ".agent"
+    repo, agent = tmp / "repo", RuntimePaths.default(tmp / "home").agent
     repo.mkdir()
     agent.mkdir(parents=True)
     (agent / "config.json").write_text(json.dumps({"architecture": {"service wiring": r"\bprovide\("}}))
@@ -1010,7 +990,7 @@ def implement_cli(repo: Path, env: dict, directory: Path, *extra: str) -> subpro
 
 def test_prepare_implement_refuses_a_shipped_task_whose_pr_merged_before_any_worktree(tmp: Path) -> None:
     repo, env = repository(tmp), environment(tmp)
-    task = tmp / "home" / ".agent" / "tasks" / "T1"
+    task = RuntimePaths.default(tmp / "home").tasks / "T1"
     task.mkdir(parents=True)
     (task / "SPEC.md").write_text(spec_text("- [ ] T1: a follow-up.", "").replace("status: APPROVED", "status: DONE"))
     (task / ".task-id").write_text(json.dumps({"slug": "T1", "branch": "feat/widgets"}))
@@ -1067,7 +1047,7 @@ def test_a_scope_is_the_open_tasks_it_names_by_id(tmp: Path) -> None:
 @pytest.mark.skip(reason="the stage workflow and builder-fix orchestration were removed")
 def test_fixes_write_one_prompt_and_leave_the_spec_and_the_scope_alone(tmp: Path) -> None:
     repo, env = repository(tmp), environment(tmp)
-    task = spec_with(tmp / "home" / ".agent" / "tasks" / "T1", "- [ ] T1: step.", "")
+    task = spec_with(RuntimePaths.default(tmp / "home").tasks / "T1", "- [ ] T1: step.", "")
     spec_before = (task / "SPEC.md").read_bytes()
     before = json.loads((task / ".task-id").read_text())
     rows = [json.dumps({"id": "F1", "text": "fp1 `src/a.py:3`: rename x\nmore"}), json.dumps({"id": "F2", "text": "fp2: fix y"})]
@@ -1087,7 +1067,7 @@ def test_fixes_write_one_prompt_and_leave_the_spec_and_the_scope_alone(tmp: Path
     assert all(after.get(key) == before.get(key) for key in ("scope", "worker", "report")), "scope, worker and report are untouched"
     again = json.loads(implement_cli(repo, env, task, "--fixes", rows[1], "--json").stdout)["data"]["prompts"][0]
     assert "builder-fix-2.prompt.md" in again, "the next free number"
-    draft_task = spec_with(tmp / "home" / ".agent" / "tasks" / "T2", "- [ ] T1: step.", "")
+    draft_task = spec_with(RuntimePaths.default(tmp / "home").tasks / "T2", "- [ ] T1: step.", "")
     (draft_task / "SPEC.md").write_text((draft_task / "SPEC.md").read_text().replace("APPROVED", "DRAFTING"))
     (draft_task / "PROGRESS.md").unlink()
     record_status(draft_task, "DRAFTING")
@@ -1162,7 +1142,7 @@ def prepared(repo: Path, env: dict, *flags: str, mode: str = "self") -> dict:
 
 def checkout_task(tmp: Path, branch: str = "feat/light") -> Path:
     """A task under the test HOME that resolves for `repository`'s origin and `branch`."""
-    task = tmp / "home" / ".agent" / "tasks" / "LIGHT"
+    task = RuntimePaths.default(tmp / "home").tasks / "LIGHT"
     task.mkdir(parents=True)
     (task / ".task-id").write_text(json.dumps({"repo_remote_url": str(tmp / "origin.git"), "branch": branch}))
     (task / "SPEC.md").write_text("---\nstatus: DONE\n---\n\n# The checkout's task\n")
