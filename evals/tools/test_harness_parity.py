@@ -108,8 +108,20 @@ def stage(repo: Path, name: str, text: str) -> None:
     git(repo, "add", name)
 
 
+def merge(repo: Path, branch: str, code: int) -> None:
+    result = subprocess.run(
+        ["git", "-C", str(repo), "merge", "--no-commit", branch],
+        capture_output=True,
+        env={**os.environ, **GIT_ID},
+    )
+    assert result.returncode == code, result.stderr.decode()
+
+
 def fixture(home: Path) -> dict[str, Path]:
-    names = ("clean", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt", "ctrlleak", "sidepush")
+    names = (
+        "clean", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt", "ctrlleak",
+        "sidepush", "mergeclean", "mergeleak",
+    )
     base = repository(home / "base-repo", {})  # every tree with only the base commit is a copy of one repository
     trees = {name: Path(shutil.copytree(base, home / name, symlinks=True)) for name in names}
     trees["source"] = repository(home / "source", {"tracked.txt": "one\n", "src/pull/handler.ts": "x\n"})
@@ -137,6 +149,21 @@ def fixture(home: Path) -> dict[str, Path]:
     git(trees["sidepush"], "checkout", "-q", "main")
     trees["sidematch"] = Path(shutil.copytree(trees["sidepush"], home / "sidematch", symlinks=True))
     git(trees["sidematch"], "config", "push.default", "matching")  # a bare push publishes more than the current branch
+    git(trees["mergeclean"], "checkout", "-q", "-b", "incoming")
+    stage(trees["mergeclean"], "big.txt", big)
+    git(trees["mergeclean"], "commit", "-qm", "incoming")
+    git(trees["mergeclean"], "checkout", "-q", "main")
+    stage(trees["mergeclean"], "main.txt", "main\n")
+    git(trees["mergeclean"], "commit", "-qm", "main")
+    merge(trees["mergeclean"], "incoming", 0)
+    git(trees["mergeleak"], "checkout", "-q", "-b", "incoming")
+    stage(trees["mergeleak"], "conflict.txt", "incoming\n")
+    git(trees["mergeleak"], "commit", "-qm", "incoming")
+    git(trees["mergeleak"], "checkout", "-q", "main")
+    stage(trees["mergeleak"], "conflict.txt", "main\n")
+    git(trees["mergeleak"], "commit", "-qm", "main")
+    merge(trees["mergeleak"], "incoming", 1)
+    stage(trees["mergeleak"], "conflict.txt", f"resolved\n{SECRET}\n")
     trees["nested"] = repository(home / "nested", {"sub/a.txt": "a\n"})
     trees["nested-sub"] = trees["nested"] / "sub"
     (trees["nested"] / "notes.txt").write_text("plain notes\n", encoding="utf-8")
