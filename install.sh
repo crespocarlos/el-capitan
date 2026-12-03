@@ -176,7 +176,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
     exit "$status"
   fi
   if [ "$DRY_RUN" -eq 1 ]; then echo "Dry-run finished; nothing was changed."; exit 0; fi
-  echo "Uninstalled. ~/.agent (tasks, journal, memory) stays; delete it yourself if you want it gone."
+  echo "Uninstalled. ~/.agent (journal, memory) stays; delete it yourself if you want it gone."
   exit 0
 fi
 
@@ -237,7 +237,7 @@ else
 fi
 echo "  Source: $SCRIPT_DIR"
 
-run mkdir -p "$AGENT_HOME/tasks" "$AGENT_HOME/journal" "$AGENT_HOME/bin"
+run mkdir -p "$AGENT_HOME/journal" "$AGENT_HOME/bin"
 # The directories install links into (`install_blocks.LINKS`), and the record of which it created and
 # from which checkout, in ~/.agent/install-manifest.json: `--uninstall` removes only those.
 py_step "create the install directories and record them in ~/.agent/install-manifest.json" \
@@ -425,7 +425,6 @@ fi
 echo "Done. Installed el-capitan for the harnesses listed above."
 echo "  Claude config dirs: ${CONFIG_DIRS[*]}"
 echo "  Journal:  ~/.agent/journal/ (monthly files, not tracked by git)"
-echo "~/.agent/tasks/ is ready for per-repo/branch task state."
 if command -v codex >/dev/null 2>&1; then
   echo "  Codex: its hooks run only after you review them once in the Codex CLI's /hooks (open \`codex\` in a terminal)."
 fi

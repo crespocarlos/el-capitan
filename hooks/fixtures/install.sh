@@ -281,7 +281,7 @@ def has(entries, command, matcher=None):
     return any(command in hook.get("command", "") and (matcher is None or entry.get("matcher") == matcher)
                for entry in entries for hook in entry.get("hooks", [entry]))
 assert has(claude["PostToolUse"], "crew-hook.py\" claude-code PostToolUse", "Bash|Write|Edit") and has(claude["SubagentStop"], "crew-hook.py\" claude-code SubagentStop")
-assert has(cursor["afterShellExecution"], "crew-hook.py\" cursor afterShellExecution") and has(cursor["stop"], "bash mine.sh")
+assert has(cursor["subagentStop"], "crew-hook.py\" cursor subagentStop") and has(cursor["stop"], "bash mine.sh")
 PY
 installed=$(tree_state "$round")
 HOME="$round" bash "$root/install.sh" --uninstall --dry-run >/dev/null
@@ -304,13 +304,13 @@ python3 - "$odd" <<'PY'
 import json, sys
 home = sys.argv[1]
 claude = json.load(open(f"{home}/settings.good"))
-claude["hooks"]["Stop"] = {"x": 1}
+claude["hooks"]["SubagentStop"] = {"x": 1}
 claude["hooks"]["PreToolUse"].append("a string")
 json.dump(claude, open(f"{home}/.claude/settings.json", "w"))
 PY
 HOME="$odd" bash "$root/install.sh" --uninstall > "$odd/out"
-grep -q 'warning: ~/.claude/settings.json: hooks.Stop is not a list' "$odd/out"
-python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["hooks"]["Stop"] == {"x": 1}' "$odd/.claude/settings.json"
+grep -q 'warning: ~/.claude/settings.json: hooks.SubagentStop is not a list' "$odd/out"
+python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["hooks"]["SubagentStop"] == {"x": 1}' "$odd/.claude/settings.json"
 
 # A settings.json that is a link (dotfiles) keeps its link; a rule install added that the template has
 # since dropped is named when it goes.
@@ -390,8 +390,7 @@ grep -q 'Bash(mine \*)' "$cfg/settings.json"
 python3 - "$cfg/settings.json" "$two" <<'PY'
 import json, sys
 permissions = json.load(open(sys.argv[1]))["permissions"]
-assert permissions["additionalDirectories"] == ["~/mine", f"{sys.argv[2]}/.agent/tasks", f"{sys.argv[2]}/.agent/reviews"], permissions
-assert "Edit(~/.agent/tasks/**)" in permissions["allow"], permissions["allow"]
+assert permissions["additionalDirectories"] == ["~/mine", f"{sys.argv[2]}/.agent/reviews"], permissions
 PY
 # The blocks go into ~/.claude/CLAUDE.md only: Claude Code reads the user CLAUDE.md from there.
 grep -q 'el-capitan:imports' "$two/.claude/CLAUDE.md" && test ! -e "$cfg/CLAUDE.md" && test ! -e "$c2/CLAUDE.md"

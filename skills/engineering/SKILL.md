@@ -18,6 +18,9 @@ style that apply on top.
   designing abstractions; add one at the third concrete use case.
 - **One concern per change** — keep diffs reviewable and revertable; unrelated refactors get their own
   commit.
+- **Commits and PRs** — a commit subject is a Conventional Commit (`feat:`, `fix:`, `refactor:`),
+  imperative, within 72 characters; check `git log -1` after committing. Open a PR against the
+  `upstream` remote's repo when one exists, else `origin`; check `git remote -v` before `gh pr create`.
 - **Performance is a requirement** — consider latency and bundle size; prefer patterns that scale.
 - **Explicit dependencies** — pass configuration and dependencies explicitly; no hidden module state.
 - **Keep changes coherent** — update related code, docs, diagrams, and references in the same change;

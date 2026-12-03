@@ -6,14 +6,10 @@
   "paths": [".cursor/hooks.json", ".cursor/agents/", ".cursor/mcp.json", ".cursor/skills/"],
   "events": {
     "session_start": {"native": "sessionStart"},
-    "prompt_submit": {"fallback": "none: beforeSubmitPrompt cannot add context, so the per-turn anchor is not shown"},
     "pre_shell": {"native": "beforeShellExecution"},
-    "pre_write": {"native": "preToolUse", "matcher": "Write|Edit|Delete"},
     "pre_read": {"fallback": "none: no recorded preToolUse payload names the subagent, so a PR review's read rule is the persona package's prose"},
     "post_tool": {"native": ["postToolUse", "postToolUseFailure"]},
-    "post_shell": {"native": "afterShellExecution"},
-    "subagent_stop": {"native": "subagentStop"},
-    "stop": {"native": "stop"}
+    "subagent_stop": {"native": "subagentStop"}
   },
   "deny": {
     "modes": {"*": false},
@@ -25,8 +21,7 @@
   "skills": {"value": "~/.cursor/skills/<skill>/<file>, each a link into ~/.agent/skills, which Cursor loads natively"},
   "access": {
     "readonly": "frontmatter readonly: true",
-    "probe": "frontmatter tools: with Write and Bash",
-    "worker": "every tool"
+    "probe": "frontmatter tools: with Write and Bash"
   },
   "progress": {"value": "the agent's to-do tool (todo_write: one item per step, pending, in_progress, completed); the main session only, never a subagent (unverified: the name is from the agent's own tool list, not a recorded probe; the owner's Cursor trace confirms it)"},
   "skills_preload": {"fallback": "none: a Cursor subagent has no skills field (https://cursor.com/docs/agent/subagents), so install appends each listed skill's body to the rendered agent (adapters.with_skills)"},

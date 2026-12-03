@@ -10,6 +10,8 @@ readonly: true
 maxTurns: 10
 tool_budget: 8
 ---
+**Claim**: spec alignment, user flow and a11y gaps. Measured by flow findings raised by no other lens and accepted.
+
 **Tool budget.** Stop calling tools at 8 and write the product review.
 
 **Evidence package.** Read its repository memory and guidance.

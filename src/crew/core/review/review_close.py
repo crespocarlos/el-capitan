@@ -21,24 +21,23 @@ from crew.core.review.review_close_records import (
     summary_comment,
     write_close,
 )
+from crew.core.review.review_commit import ATTRIBUTION, Commit, Stop, commit, push, stage
 from crew.core.review.review_plan import Held, plan_file, read_plan, settled_plan
 from crew.core.review.review_pr_plan import pr_thread
 from crew.core.review.review_pr_reads import MAX_PAGES, pr_read, thread_pages
 from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import PUSHED, CloseMode
-from crew.core.task.task_next import Facts, close_answer, step
-from crew.core.task.task_ship import ATTRIBUTION, Commit, Stop, commit, push, stage
 from crew.lib.cli import ToolError
 from crew.lib.git import GitError, current_branch, head_sha, is_ancestor, remote_url, slug_from_url, staged_paths
-from crew.lib.github import gh, pr_url
+from crew.lib.github import gh
 
 RERUN = {False: "run `crew review close` again", True: "run `crew resolve PR` again"}  # by threads_only
 
 
 @dataclass
 class Closed:
-    """The close in order: fix commit, threads replied, resolved and skipped, summary comment, task move, what stays open,
-    and the next step (`task_next.close_answer`)."""
+    """The close in order: fix commit, threads replied, resolved and skipped, summary comment, what stays open,
+    and any warning produced while recording the close."""
 
     commit: str
     open: list[str]
@@ -46,7 +45,6 @@ class Closed:
     resolved: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     comment: str = ""
-    task: str = ""
     warning: str = ""
     next: str = ""
 
@@ -146,34 +144,6 @@ def publish(git: Commit, repo: str, close: CloseRecord, head: str) -> None:
         write_close(repo, close, commit=head, push=PUSHED)
 
 
-def close_task(tree: Path, repo: str, pr: int) -> tuple[str, list[str]]:
-    """The `mark_done` move of the checkout's IMPLEMENTING task of this PR, or what holds it; ("", []) for any other task."""
-    from crew.core.task.task_gates import load_task, mark_done
-    from crew.core.task.task_resolve import ResolverUnavailable, resolve_record
-    from crew.core.task.task_review import close_review, done_problems
-    from crew.core.task.task_state import head, name
-    from crew.core.task.vocabulary import TaskStatus
-
-    try:
-        task_dir = resolve_record(tree).get("task_dir")
-    except ResolverUnavailable:
-        return "", []
-    if not task_dir:
-        return "", []
-    state = load_task(task_dir, check=False)
-    url = next((each for each in state.prs if each.casefold() == pr_url(repo, pr).casefold()), "")
-    if head(state) != TaskStatus.IMPLEMENTING or not url:
-        return "", []
-    review = close_review(state.task, tree)  # the close runs in the PR's checkout, maybe not the reviewed worktree
-    problems = done_problems(state, tree, review)
-    if problems:
-        return "", [f"task {name(state)}: {problem}" for problem in problems]
-    try:
-        return mark_done(task_dir, url, root=tree, review=review), []
-    except ToolError as error:
-        return "", [f"task {name(state)}: {error}"]
-
-
 def thread_call(closed: Closed, thread: str, rerun: str, call: Callable[[], object]) -> None:
     """One `pr_thread` call of the close; a gh error stops it, naming what was done."""
     try:
@@ -231,7 +201,7 @@ def discarded(repo: str, pr: int) -> Closed:
         plan_file(repo, pr).unlink(missing_ok=True)
     except OSError as error:
         raise ToolError("failed", f"{plan_file(repo, pr)} could not be removed: {error}; nothing was posted", "plan") from error
-    return Closed("", [], next=step("respond.resolve.deferred", Facts(None)).next)
+    return Closed("", [])
 
 
 def fresh_action_run(repo: str, pr: int, held: Held | None, resumed: bool) -> str:
@@ -264,7 +234,7 @@ def review_close(
         root: the PR's worktree (PR_TREE), on its head branch, holding the uncommitted fixes
         repo: OWNER/REPO
         pr: the PR number
-        title: the commit message, in crew commit's format
+        title: the commit message, in the repository's configured format
         review_dir: the crew PR review the summary reports (default: the newest PR review of repo#pr among the review directories)
         replies: thread id → {comment_id, body, resolve (default true)}; `{commit}` in a body becomes the fix commit
         attribution: the commit's trailer line
@@ -309,8 +279,6 @@ def review_close(
     closed = Closed(head_sha(tree, short=True) if has_commit else "", still)
     if has_commit:
         publish(git, repo, close, head)
-        closed.task, problems = close_task(tree, repo, pr)
-        closed.open += problems
     closed.open += [f"thread {thread}: replied, left open" for thread, reply in replies.items() if reply.get("resolve") is False]
     answer(closed, close, repo, pr, replies, run, rerun)
     if body:
@@ -320,8 +288,4 @@ def review_close(
         closed.comment = posted.stdout.strip()
     finish(closed, close, repo, reported, held)
     unanswered(closed, repo, pr)
-    try:
-        closed.next = close_answer(key).next
-    except (ToolError, ValueError) as error:  # no end line (`warning` says so) or a table gap: every post is done
-        closed.warning = "; ".join(filter(None, (closed.warning, f"no next step: {error}")))
     return closed

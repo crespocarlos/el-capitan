@@ -1,6 +1,6 @@
 ---
 name: crew-create-issue
-description: "Only when the message starts with 'crew create issue': structure a rough idea into a well-formed GitHub issue and file it."
+description: "Use when the user asks to turn a rough idea into a GitHub issue and file it, or says 'crew create issue': structure it into a well-formed issue."
 ---
 
 # Create Issue

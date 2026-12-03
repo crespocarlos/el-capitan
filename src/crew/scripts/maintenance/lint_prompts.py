@@ -55,11 +55,11 @@ PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
 # other agent is (True, READONLY_AGENT_TOOLS).
 AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {"reviewer-probe": (False, PROBE_AGENT_TOOLS), "crew-builder": (False, None)}
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)
-# Every `reviewer-*` and `specwriter-*` agent (the review lenses and spec critics) declares its tool-call budget once
+# Every `reviewer-*` agent (the review lenses) declares its tool-call budget once
 # (`tool_budget:`), says it in its text, and gets two turns past it, so the reply never competes with a tool call for
 # the last turn. The exempt ones are not personas: explorers, the layer pre-pass and the probe set their own budgets.
-BUDGETED_PREFIXES = ("reviewer-", "specwriter-")
-BUDGET_EXEMPT = ("reviewer-explorer", "reviewer-layers", "reviewer-probe", "specwriter-explorer")
+BUDGETED_PREFIXES = ("reviewer-",)
+BUDGET_EXEMPT = ("reviewer-explorer", "reviewer-layers", "reviewer-probe")
 REPLY_TURNS = 2
 STATED_BUDGET = re.compile(r"stop calling tools at (\d+)\b", re.IGNORECASE)
 MANIFEST = "src/crew/tools.json"

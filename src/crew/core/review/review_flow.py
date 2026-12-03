@@ -41,7 +41,6 @@ from crew.core.review.review_vocabulary import (
     EMITTED,
     MAX_FINDINGS,
     MAX_NITS,
-    METRIC_MODES,
     OVER_CAP,
     PROBE,
     QUESTIONS_MAX,
@@ -54,8 +53,6 @@ from crew.core.review.review_vocabulary import (
     uncapped,
 )
 from crew.core.review.review_workspace import read_run
-from crew.core.task.api import Step
-from crew.core.task.task_progress import append_metric
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
@@ -63,6 +60,15 @@ from crew.lib.markdown import Section, fence, fill, render_joined
 
 PROBE_STRENGTH = 4  # a confirmed probe is a measurement: `strong`
 UNPROBED = (Label.NIT, Label.CONCERN)  # a polish or a judgement call: no command settles either
+
+
+@dataclass
+class Step:
+    """A dispatched lens, as the harness's progress panel shows it."""
+
+    id: str
+    title: str
+    active_form: str
 
 
 @dataclass
@@ -86,10 +92,8 @@ def run_mode(review_dir: Path) -> Mode:
 
 
 def opening(review_dir: Path, name: str) -> str:
-    """The marker (a fresh nonce in `<name>.expect`, which the capture hook checks), then the task line when the review
-    belongs to a task (the hook records usage there)."""
-    task = review_dir.parent.parent
-    return write_expect(review_dir, name) + (f"\ncrew-task: {task}" if (task / "SPEC.md").is_file() else "")
+    """The marker: a fresh nonce in `<name>.expect`, which the capture hook checks."""
+    return write_expect(review_dir, name)
 
 
 def dispatch_prompt(review_dir: Path, persona: str) -> str:
@@ -399,9 +403,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         written = persist_review(Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo, reviewers=lines))
     except (OSError, ValueError, KeyError) as error:
         raise ToolError("review", str(error), "finish", "fix the named reply or artifact and finish again") from error
-    review, owner = Path(written.review), review_dir.parent.parent
-    if mode in METRIC_MODES and (owner / "SPEC.md").is_file():  # the pipeline's record; a PR or an idea attaches to no task
-        append_metric(owner, f"review verdict={written.verdict.lower()}")
+    review = Path(written.review)
     report = review.read_text(encoding="utf-8")
     done = Finished("done", report=report, review=str(review), verdict=written.verdict, comments=written.comments)
     done.unanswered, done.reasons, done.completed = unanswered, reasons, completed

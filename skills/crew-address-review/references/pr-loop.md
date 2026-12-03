@@ -5,23 +5,22 @@ Someone else's PR gets none of this: its review writes `comments.md` and posts n
 
 ## Whose PR
 
-`PR_TREE` is `crew_task_worktree(root, branch=<headRefName from crew_pr_read(kind="view", repo,
-pr)>)`. The PR is the owner's when `crew_review_rounds(root=PR_TREE, repo, pr)` returns `owner: true`,
+`PR_TREE` is the checkout of the PR's head branch (`headRefName` from `crew_pr_read(kind="view", repo,
+pr)`): `root` when it is checked out there, else a worktree of it that the session or harness creates. The PR is the owner's when `crew_review_rounds(root=PR_TREE, repo, pr)` returns `owner: true`,
 the close's own check; a colleague's PR in the same org repository is not. A self review is a round
 when `crew_pr_read(kind="view", root, fields="number")` names `root`'s PR and that call on `root`
 returns `owner: true` and lists this review.
 
 ## Rounds
 
-Every read, edit and builder run of the loop happens in `PR_TREE`, never in the checkout the review
-ran from.
+Every read and edit of the loop happens in `PR_TREE`, never in the checkout the review ran from. A
+long batch of fixes may go to a separate harness worker in that tree; the worker's changes come back
+as edits to review, never as a commit.
 
-1. Decide the [task route](task-route.md) with `root=PR_TREE`: it says when accepted findings go
-   to crew-builder as `fixes`, and when to edit inline in `PR_TREE`.
-2. Commit and push nothing: the close does both.
-3. End the round by showing what the close will post: each finding with its outcome and recorded
+1. Commit and push nothing: the close does both.
+2. End the round by showing what the close will post: each finding with its outcome and recorded
    reason. Rejection reasons become public text on the PR, so the owner sees them before the go.
-4. A further round starts from the owner's reply, or from `crew review` (self mode) in `PR_TREE` and
+3. A further round starts from the owner's reply, or from `crew review` (self mode) in `PR_TREE` and
    another `crew review address`. Only a self review sees the uncommitted fixes; `crew review PR`
    reads GitHub's head.
 
@@ -40,14 +39,13 @@ because the close must not post a decision the owner never made.
    reads the outcomes and their reasons. After a session reset nothing says what was acted on: call
    `crew_review_outcomes(review_dir=<it>)` for each listed review, ask the owner about every finding
    with no outcome, and record the answers before the close.
-2. **Commit message.** One line in the `crew-commit` skill's format.
+2. **Commit message.** One line in the repository's conventional format.
 3. **Replies.** Read unresolved threads with `crew_pr_read(kind="threads", repo, pr)`. A thread a fix
    answers gets a reply per the `voice` skill, `Fixed in {commit}: <what changed and why>`, with
    `resolve: false` when answered only in part. Other threads get no reply; the close lists them as open.
 4. **Run** `crew_review_close(root=PR_TREE, repo, pr, title, replies={<thread_id>: {comment_id, body,
-   resolve}}, attribution, paths)`, `paths` being the files the rounds changed (builder reports, inline
-   edits); if unknown, omit it and list the staged files in the go message. Its refusals, order, bodies and re-run are `src/crew/TOOLS.md` → "The
+   resolve}}, attribution, paths)`, `paths` being the files the rounds changed; if unknown, omit it and list the staged files in the go message. Its refusals, order, bodies and re-run are `src/crew/TOOLS.md` → "The
    close". After an error, fix the cause (in a round, when it is the fixes) and run the same close
    again, with the same replies.
-5. **Report** the commit, threads replied to, resolved and skipped, the comment URL, the task's move,
-   `open` unchanged, and any `warning`, then end with the close's `next` as the `> Next:` line.
+5. **Report** the commit, threads replied to, resolved and skipped, the comment URL,
+   `open` unchanged, and any `warning`. State the next action only when the resulting facts require one.

@@ -21,8 +21,6 @@ from pathlib import Path
 from crew.core.replies import describe, diagnostic, expected, problem
 from crew.core.review.review_render import Saver, provenance_path, saved_persona, store_reply
 from crew.core.review.review_transcript import block_turn, first_prompt, model_of, needle_of, reply_and_origin, reply_of, saved_nonce, transcript_of
-from crew.core.task.task_usage import record_usage, task_of
-from crew.core.task.workflow import BUILDER, UNSAVED, save_report
 from crew.lib.cli import MARKER
 from crew.lib.files import atomic_write
 from crew.lib.markdown import fill
@@ -124,16 +122,6 @@ def save_reply(payload: dict, found: list[dict], match: re.Match | None) -> str:
     return f"saved {saved['saved']} ({saved['outcome']}{how}){flag}{via}"
 
 
-def recorded_usage(payload: dict, found: list[dict], prompt: str, match: re.Match | None, accepted: bool) -> str:
-    """Record the run's usage on its task (`task_usage`): the event's `stats` when its harness sends them, else the
-    transcript's tokens. The marker's review directory names the task only when `save_reply` accepted that marker.
-    "" when no task is named."""
-    persona = match.group(2).strip().lower().removeprefix("reviewer-") if match else ""
-    review_dir = Path(match.group(1)) if match and accepted else None
-    stats = payload.get("stats") if isinstance(payload.get("stats"), dict) else None
-    return record_usage(prompt, found, payload["agent_type"] or "agent", persona, payload["agent_id"], review_dir, payload["harness"], stats)
-
-
 def continue_text(payload: dict, found: list[dict], match: re.Match | None) -> str:
     """The resume text (`prompts/deliver-now.md`, shared with dispatch.md's no-reply rule) when the reply just handled
     left `<name>.unanswered`, this nonce was never continued and the harness can resume the run now (`resumable`),
@@ -201,10 +189,7 @@ def process(payload: dict) -> tuple[list[str], str]:
     if not needle:
         readable = path or any(candidate.is_file() for candidate in tried)
         why = "no marker; nothing saved" if readable else "no transcript and no marker; nothing saved"
-        lines = [why + ("" if path else f" ({diagnostic(payload, tried)})")]
-        if payload["agent_type"].rsplit(":", 1)[-1] == "crew-builder":
-            lines.append("no report saved: the dispatch prompt has no `crew-task: <TASK_DIR>` line")
-        return lines, ""
+        return [why + ("" if path else f" ({diagnostic(payload, tried)})")], ""
     note = [f"no transcript; the marker is from the payload's task ({diagnostic(payload, tried)})"] if not path else []
     seen = Seen()
     if seen.busy:
@@ -222,22 +207,12 @@ def process(payload: dict) -> tuple[list[str], str]:
 
 
 def wrote(line: str) -> bool:
-    """Whether an outcome line says state was written: a save, an already-saved reply, a pending mark, a usage line."""
-    return line.startswith(("saved ", "recorded ")) or ALREADY in line or ".unanswered" in line
-
-
-def capture_builder(payload: dict, prompt: str, reply: str, model: str | None, harness: str = "claude-code") -> str:
-    """The hook's save for a `crew-builder` run, into the task its `crew-task:` line names; "" for any other agent."""
-    if str(payload.get("agent_type") or "").rsplit(":", 1)[-1] != BUILDER:
-        return ""
-    task_dir = task_of(prompt, None)
-    if task_dir is None:
-        return UNSAVED + "the dispatch prompt has no `crew-task: <TASK_DIR>` line"
-    return save_report(task_dir, reply, harness, str(payload.get("agent_id") or ""), model)
+    """Whether an outcome line says state was written: a save, an already-saved reply, a pending mark."""
+    return line.startswith("saved ") or ALREADY in line or ".unanswered" in line
 
 
 def handle(payload: dict, found: list[dict], prompt: str) -> tuple[list[str], str]:
-    """Save the reply, then record the usage and the builder's report, unless the reply was already saved."""
+    """Save the reply, unless it was already saved; the line says what happened and `cont` the resume text, if any."""
     match = MARKER.search(prompt)
     try:
         lines = [save_reply(payload, found, match)]
@@ -247,14 +222,6 @@ def handle(payload: dict, found: list[dict], prompt: str) -> tuple[list[str], st
         return lines, ""
     accepted = lines[0].startswith("saved ")
     cont = continue_text(payload, found, match) if accepted or "the reply is empty" in lines[0] else ""
-    try:
-        lines.append(recorded_usage(payload, found, prompt, match, accepted))
-    except (OSError, ValueError) as error:
-        lines.append(f"usage not recorded: {error}")
-    try:
-        lines.append(capture_builder(payload, prompt, reply_of(found, payload), model_of(found, payload), payload["harness"]))
-    except (OSError, ValueError) as error:
-        lines.append(f"no report saved: {error}")
     return lines, cont
 
 

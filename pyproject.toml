@@ -16,27 +16,17 @@ dependencies = [
 [project.scripts]
 "crew-lint.py" = "crew.scripts.crew_lint:main"
 "crew-doctor.py" = "crew.scripts.crew_doctor:main"
-"crew-ls.py" = "crew.scripts.crew_ls:main"
 "crew-review-findings.py" = "crew.tools.crew_review_findings:main"
 "crew-nightshift-e2e.py" = "crew.scripts.crew_nightshift_e2e:main"
 "crew-evals-compare.py" = "crew.scripts.crew_evals_compare:main"
 "crew-evals-inspect.py" = "crew.scripts.crew_evals_inspect:main"
-"crew-task.py" = "crew.scripts.crew_task:main"
 "crew-mem.py" = "crew.tools.crew_mem:main"
 "crew-hook.py" = "crew.harness.crew_hook:main"
 "crew-tool.py" = "crew.tools.crew_tool:main"
 "crew-mcp.py" = "crew.tools.crew_mcp:main"
 
 [dependency-groups]
-tui = ["crew-tui", "pytest-textual-snapshot==1.1.0"]  # crew-tui (tui/) pins textual
-dev = [{ include-group = "tui" }, "pytest==8.4.2", "pytest-xdist==3.8.0", "pytest-timeout==2.4.0", "basedpyright==1.40.2"]
-
-# The dashboard is its own package, so the `crew` wheel carries none of it; the workspace shares one venv.
-[tool.uv.workspace]
-members = ["tui"]
-
-[tool.uv.sources]
-crew-tui = { workspace = true }
+dev = ["pytest==8.4.2", "pytest-xdist==3.8.0", "pytest-timeout==2.4.0", "basedpyright==1.40.2"]
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -48,7 +38,7 @@ module-name = "crew"
 # Type checking: `uv run basedpyright` (pyright with a baseline file); `.basedpyright/baseline.json` holds
 # today's errors, and a fixed one leaves it on the next run, so the baseline only shrinks.
 [tool.basedpyright]
-include = ["src", "tui/src"]
+include = ["src"]
 typeCheckingMode = "standard"
 pythonVersion = "3.12"
 venvPath = "."

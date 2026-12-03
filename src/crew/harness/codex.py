@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from crew.harness import adapters, claude_code
-from crew.lib.cli import MARKER_ANYWHERE, TASK_ANYWHERE
+from crew.lib.cli import MARKER_ANYWHERE
 
 ID = "codex"
 CONFIG = ".codex/config.toml"  # under HOME: the MCP servers, `[mcp_servers.<name>]`
@@ -24,7 +24,6 @@ TOML_KEY = re.compile(r"""[ \t]*(?:([A-Za-z0-9_-]+)|"((?:[^"\\]|\\.)*)"|'([^']*)
 HEADER_END = re.compile(r"\][ \t]*(?:#.*)?")
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 OURS = ("command", "args", "env")  # the keys el-capitan writes in a server's table; every other one is the owner's
-DISPATCH_LINE = re.compile(f"{MARKER_ANYWHERE.pattern}|{TASK_ANYWHERE.pattern}")  # a marker or a task line, anywhere
 
 
 def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
@@ -75,7 +74,7 @@ def rollout(path: Path) -> dict | None:
     for index, item in enumerate(items):
         payload, ordinal = item["payload"], item.get("ordinal")
         if (ordinal if isinstance(ordinal, int) else index) < start:
-            candidates.extend(found.group(0) for text in strings(payload) for found in DISPATCH_LINE.finditer(text))
+            candidates.extend(found.group(0) for text in strings(payload) for found in MARKER_ANYWHERE.finditer(text))
         elif payload.get("type") == "task_complete" and adapters.text(payload.get("last_agent_message")).strip():
             final = payload["last_agent_message"]
         elif item.get("type") == "response_item" and payload.get("type") == "message" and payload.get("role") in ("user", "assistant"):

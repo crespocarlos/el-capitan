@@ -1,7 +1,7 @@
 # Reading the report
 
 Step 4 detail for `crew e2e`. Render the report from the JSON only; never retell it from memory.
-`TASK_DIR` is the task `task-context` resolved, empty for none.
+`E2E_DIR` is `/tmp/crew-e2e-<key>`.
 
 Once `state` is `done`, `report` returns the verdict, summary, `prIntent`, `approach`, `setup`,
 `checks` (each with `status`, `via`, `category`, `details`, `evidence`, `screenshots`, and a computed
@@ -55,11 +55,9 @@ point at it. Do not offer a rerun until the cause is addressed, and name the `do
 
 ## Persist the report
 
-Write it to `$TASK_DIR/E2E.md` when `task-context` resolves a task, otherwise to
-`/tmp/crew-e2e-<key>/E2E.md`, prefixed with the date.
+Write it to `$E2E_DIR/E2E.md`, prefixed with the date.
 
 **Keep a history.** Nightshift replaces a PR key's run directory on its next run, so a report cited
 today can be gone when someone rereads the conversation. As soon as a run finishes, copy the rendered
-report, the raw `report` JSON, and `testedHead` into `$TASK_DIR/e2e/<testedHead7>/` (or
-`/tmp/crew-e2e-<key>/e2e/<testedHead7>/` without a task) before reporting the summary — this is the
+report, the raw `report` JSON, and `testedHead` into `$E2E_DIR/e2e/<testedHead7>/` before reporting the summary — this is the
 durable copy, not nightshift's run directory.

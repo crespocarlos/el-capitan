@@ -526,9 +526,7 @@ def test_import_claude(tmp: Path) -> None:
         return cli(MEM, *arguments, env=env, cwd=tmp, stdin=stdin)
 
     mem("init")
-    runtime = RuntimePaths.default(tmp / "home")
-    (runtime.tasks / "T-gadgets").mkdir(parents=True)  # a repository el-capitan has a task in is a scope
-    (runtime.tasks / "T-gadgets" / ".task-id").write_text(json.dumps({"repo_remote_url": "git@github.com:acme/gadgets.git"}))
+    (tmp / "memory" / "repos" / "gadgets").mkdir(parents=True)  # a repository with a memory directory is a scope
     stored = cli(
         MEM.with_name("crew_tool.py"),
         "mem-write",

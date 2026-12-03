@@ -2,7 +2,6 @@
 type: bugfix
 branch: '[bugfix/short-description]'
 issue: '[the GitHub issue URL when the spec starts from one; delete the key otherwise]'
-status: DRAFTING
 # keep only the layers that apply; each value is a runnable command or a list of them
 tests:
   unit: '[command]'

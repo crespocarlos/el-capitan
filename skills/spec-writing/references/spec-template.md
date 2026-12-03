@@ -1,9 +1,8 @@
 ---
 type: '[feature | bugfix | refactor | chore | docs]'
 branch: '[type/short-description, e.g. feat/sigevents-verdict-rename]'
-base: '[optional: the parent branch this stacks on, read by crew open pr; delete the key otherwise]'
-issue: '[the GitHub issue URL when the spec starts from one, read by crew ls and the TUI; delete the key otherwise]'
-status: DRAFTING
+base: '[optional: the parent branch this stacks on; delete the key otherwise]'
+issue: '[the GitHub issue URL when the spec starts from one; delete the key otherwise]'
 # keep only the layers that apply; each value is a runnable command or a list of them
 tests:
   unit: '[command]'

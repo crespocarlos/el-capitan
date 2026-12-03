@@ -1,7 +1,6 @@
 ## Step 5: Context packaging
 
-Inputs from `crew-review`: `REVIEW_ROOT` (the review directory) and `TASK_DIR` (the task, empty
-for none).
+Input from `crew-review`: `REVIEW_ROOT` (the review directory).
 
 Build context packages for each reviewer before dispatching. Reviewers receive pre-built context
 first and should prefer it. They may do up to **8 targeted fetch calls** (repository search and
@@ -41,8 +40,8 @@ signatures of changed functions. Assigned to: **Code Quality**
 type definitions + import statements. Assigned to: **Product Flow**
 
 **Spec in every code-mode package.** Code modes are self, changes, and PR (`CODE_MODES` in
-`review_vocabulary.py`); spec and idea reviews already send the whole artifact. When the review
-belongs to a task, `crew_review_dispatch` adds its SPEC.md under a `## Spec` heading. Product Flow
+`review_vocabulary.py`); spec and idea reviews already send the whole artifact. When a
+`task_dir` holding a SPEC.md was given, `crew_review_dispatch` adds it under a `## Spec` heading. Product Flow
 gets the whole spec; every other persona gets it without `## Tasks` and `## Hints`,
 which are implementation steps only Product Flow checks against the diff.
 
@@ -137,7 +136,7 @@ mode](pr-mode.md), "Context packages".
 
 ### Spec review mode
 
-No context tiers — all reviewers receive the full SPEC.md text.
+No context tiers — all reviewers receive the full spec text.
 
 ### Idea review mode
 

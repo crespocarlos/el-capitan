@@ -28,19 +28,16 @@ FRACTION = re.compile(r"\d+/\d+")  # a `done/total` count, which a line names li
 HARNESS_ENV = "CREW_HARNESS"  # in each crew server's registration: the harness id that starts it
 HARNESS_ID = re.compile(r"[a-z][a-z-]*")  # the shape of a harness id (`harness.adapters.IDS`)
 # A dispatch's marker, `crew-review-out: <dir> <name> <nonce>`: MARKER as a whole line of a prompt, MARKER_ANYWHERE
-# inside other text (a tool's JSON output, where a quote or an escaped `\n` may touch it); and a task line anywhere.
+# inside other text (a tool's JSON output, where a quote or an escaped `\n` may touch it).
 MARKER_BODY = r"crew-review-out: ([^\\\"\n]+?) ([^\s\\\"]+) ([0-9a-f]{32})"
 MARKER = re.compile(rf"^{MARKER_BODY}[ \t]*$", re.M)
 MARKER_ANYWHERE = re.compile(rf"{MARKER_BODY}(?![0-9a-f])")
-TASK_ANYWHERE = re.compile(r"crew-task: [^\s\\\"]+")
 Code = Literal[
     "usage",  # a bad invocation
-    "not_a_task",  # no task directory, SPEC.md or .task-id there
     "not_a_repo",  # not inside a git checkout
-    "unresolved",  # no task, repository or path could be resolved
+    "unresolved",  # no repository or path could be resolved
     "config",  # ~/.agent/config.json is unreadable or wrong
-    "refused",  # a gate or guard rule said no; the message names the rule
-    "worker_tree",  # another task's live worker holds the tree
+    "refused",  # a guard rule said no; the message names the rule
     "nothing_to_review",  # an empty diff
     "git",  # a git command failed
     "gh",  # a gh command failed

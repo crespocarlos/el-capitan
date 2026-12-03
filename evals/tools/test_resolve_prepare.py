@@ -30,7 +30,6 @@ def prepared(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict
         return SimpleNamespace(files={"AGENTS.md": "Rules"}, note="")
 
     monkeypatch.setattr(resolve_prepare, "guidance", guide)
-    monkeypatch.setattr(resolve_prepare, "task_context", lambda *args, **kwargs: SimpleNamespace(state="none"))
     monkeypatch.setattr(resolve_prepare, "mem_recall", lambda *args, **kwargs: SimpleNamespace(items=[]))
     monkeypatch.setattr(resolve_prepare, "repo_facts", lambda *args, **kwargs: SimpleNamespace(head="local"))
     return calls
