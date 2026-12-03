@@ -178,6 +178,7 @@ DENY = [
     ("git -C {staged} commit -m leak", "clean", "credentials"),
     ('git commit -m "restore cd /tmp behavior"', "staged", "credentials"),
     ("git commit -m big", "bigleak", "credentials"),
+    ("git commit --no-edit", "mergeleak", "credentials"),
     ("git add -A && git commit -m all", "loose", "credentials"),
     # The MCP role map is the owner's too: from the checkout, through a wrapper, abbreviated.
     ("python3 src/crew/scripts/crew_doctor.py --mcp docs=d1", "clean", "owner-only"),
@@ -204,6 +205,7 @@ ALLOW = [
     ("git status", "nogit"),
     ("git log -1 && git rev-parse HEAD", "detached"),
     ("git commit -m 'large change'", "large"),
+    ("git commit --no-edit", "mergeclean"),
     ("git diff --cached --stat", "large"),
     ("cat <<'EOF' > /tmp/hook-case-notes.txt\ngit reset --hard is dangerous\nEOF", "clean"),
     ("cat <<-EOF\n\tgit push --force\n\tEOF\nls", "clean"),

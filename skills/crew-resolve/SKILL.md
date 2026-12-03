@@ -5,8 +5,9 @@ description: "Use when the user asks to resolve a PR's unresolved review comment
 
 # Resolve PR comments
 
-Two parts, one approval gate: a background `crew-pr-resolver` analysis returns the plan, then this
-session asks once and acts; the approved commit, push, replies and resolves are one `crew_review_close` call.
+Two parts, one initial approval gate: a background `crew-pr-resolver` analysis returns the plan, then
+this session acts; a staged-diff review finding is the only later reason to ask the owner again. The
+approved commit, push, replies and resolves are one `crew_review_close` call.
 
 ## Step 1: The worktree and the dispatch
 
@@ -24,7 +25,7 @@ message, and launch no resolver. Wait for its completion notice.
 ## Step 2: Show the plan and ask once
 
 Its final message is the plan: show it unchanged. A reply without the plan table counts as no report
-(the `crew-dispatch` retry). Surface threads needing input separately, then ask the run's only
+(the `crew-dispatch` retry). Surface threads needing input separately, then ask the initial approval
 question:
 
 **"Apply the plan? (1) apply the edits, push, and reply to every thread / (2) apply the edits only /
@@ -36,6 +37,9 @@ applies and verifies the edits, posts
 nothing, and the handoff names the commit, push and replies as still owed. Under option 3 the chosen
 edits are pushed before any chosen reply posts, and a chosen thread tied to an unchosen edit gets no
 reply: there is no change to describe. Without `+ journal` the draft is not stored.
+
+A staged-diff review finding after an approved edit needs the owner's decision before it is addressed
+or recorded; otherwise this is the run's only question.
 
 Task items: one per approved plan row, titled by its `file:line`. An item is done when its thread
 resolves, or, for a thread left open (`Ask`, `Decide`, a reply only), when its reply posts. Under

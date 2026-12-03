@@ -222,6 +222,18 @@ deny_unread() {
   deny "Commit blocked: the secret scan could not read what this command commits, so it was not checked: ${said%%$'\n'*}. Stage only paths inside this repository, then commit."
 }
 
+# The staged additions a commit creates. During a merge, `AUTO_MERGE` is Git's automatic result; only
+# its difference from the index was written by conflict resolution, so scanning it avoids re-scanning
+# either already-committed parent. Without that tree, fall back to the full staged diff.
+credential_diff() {
+  local auto
+  if git -C "$REPO" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+    auto=$(git -C "$REPO" rev-parse -q --verify AUTO_MERGE) || auto=""
+    [ -z "$auto" ] || { git -C "$REPO" diff --cached -U0 "$auto" --; return; }
+  fi
+  git -C "$REPO" diff --cached -U0
+}
+
 # A secret in what `git commit` records (the index, the working tree with `-a`, what a `git add` in the same command
 # stages, resolved in that segment's directory), or in the commits `git push` and `gh pr create` publish
 # (`push_revs`; the current branch for `gh pr create`), scanned by gitleaks.
@@ -260,7 +272,7 @@ rule_credentials() {
       added+=$'\n'$(hook_git_added "$REPO" yes ${GIT_ARGS[@]+"${GIT_ARGS[@]}"}) || deny_unread "$REPO" yes ${GIT_ARGS[@]+"${GIT_ARGS[@]}"}
       continue
     fi
-    if ! staged=$(git -C "$REPO" diff --cached -U0 2>/dev/null); then
+    if ! staged=$(credential_diff 2>/dev/null); then
       printf 'shell: credentials: cannot read the git index in %s; this commit is not scanned\n' "$REPO" >&3
       continue
     fi
