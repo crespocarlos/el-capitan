@@ -304,13 +304,13 @@ python3 - "$odd" <<'PY'
 import json, sys
 home = sys.argv[1]
 claude = json.load(open(f"{home}/settings.good"))
-claude["hooks"]["Stop"] = {"x": 1}
+claude["hooks"]["SubagentStop"] = {"x": 1}
 claude["hooks"]["PreToolUse"].append("a string")
 json.dump(claude, open(f"{home}/.claude/settings.json", "w"))
 PY
 HOME="$odd" bash "$root/install.sh" --uninstall > "$odd/out"
-grep -q 'warning: ~/.claude/settings.json: hooks.Stop is not a list' "$odd/out"
-python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["hooks"]["Stop"] == {"x": 1}' "$odd/.claude/settings.json"
+grep -q 'warning: ~/.claude/settings.json: hooks.SubagentStop is not a list' "$odd/out"
+python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["hooks"]["SubagentStop"] == {"x": 1}' "$odd/.claude/settings.json"
 
 # A settings.json that is a link (dotfiles) keeps its link; a rule install added that the template has
 # since dropped is named when it goes.
