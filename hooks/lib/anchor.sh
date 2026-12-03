@@ -57,29 +57,20 @@ unknown_task() {
   printf 'spec-status: active task unknown (%s); run `crew doctor` from a terminal\n' "$1"
 }
 
-# Session-start awareness from an anchor line ($1): the active task's slug, state and next step as
-# `crew-task.py next-step` resolves them, and a saved handoff. With no task, a task-context error in the file
-# $2 names is reported, unless the session is outside a checkout. $3 `bare` leaves out the next step.
+# Session-start awareness from an anchor line ($1): the active task's slug and state. With no task,
+# a task-context error in the file $2 names is reported.
 active_task() {
-  local task found slug status next failure
+  local task slug status failure
   task=$(anchor_field task_dir "$1")
   if [ -z "$task" ]; then
     failure=$(grep -m1 '^error ' "$2" 2>/dev/null) || return 0
     case "$failure" in "error not_a_repo"*) ;; *) unknown_task "${failure#error }" ;; esac
     return 0
   fi
-  if ! found=$(~/.agent/bin/crew-task.py next-step "$task" 2>"$2"); then
-    # A traceback has no `error:` line; its last line names the exception.
-    failure=$(sed -n 's/^error: //p' "$2" | head -n 1)
-    unknown_task "${failure:-$(tail -n 1 "$2")}"
-    return 0
-  fi
-  # A non-whitespace separator, so an empty field is kept rather than merged with the next.
-  IFS=$'\x1f' read -r slug status next <<<"$(jq -r '[.slug, .status, .next] | join("\u001f")' <<<"$found")"
+  slug=${task##*/}
+  status=$(~/.agent/bin/crew-ls.py --status-file "$task/SPEC.md" 2>"$2" | tr -d '[:space:]') || status=""
   [ -n "$status" ] || return 0
-  [ "${3:-}" = bare ] && next=""
-  printf 'Active task: **%s** (%s).%s\n' "$slug" "$status" "${next:+ Next: $next.}"
-  [ -f "$task/HANDOFF.md" ] && printf 'Handoff saved — run `crew handoff resume`.\n'
+  printf 'Active task: **%s** (%s).\n' "$slug" "$status"
   return 0
 }
 

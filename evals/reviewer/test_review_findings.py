@@ -405,14 +405,12 @@ def test_persist_spec_mode_keeps_code_review(tmp: Path) -> None:
     persist(review_dir, report, mode="spec", personas=["adversarial"])
     assert (task / "REVIEW.md").read_text() == "## Verdict: PASS\n"
     # A spec review persists beside the code review rather than over it, and the body it writes keeps
-    # its own heading. No `--findings` was supplied, so the footer carries the next step and no derived
-    # verdict: `persist` compared nothing, and a `PASS` here would sit under a body that never said so.
+    # its own heading. No `--findings` was supplied, so no derived verdict is added.
     spec_text = (task / "REVIEW.spec.md").read_text()
     assert spec_text.startswith("## Review: Spec\n"), spec_text
     assert "### Files reviewed" not in spec_text
     assert (review_dir / "REVIEW.md").read_text() == spec_text
-    assert spec_text.rstrip().endswith(
-        "> Next: approve SPEC.md (Gate 1), then run `crew implement`; or run `crew review spec` again"), spec_text
+    assert "> Next:" not in spec_text
     assert "Verdict: PASS" not in spec_text, spec_text
 
 

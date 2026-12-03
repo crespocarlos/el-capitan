@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 
 event = json.loads(os.environ["INPUT"])
-session_id = hashlib.sha256(str(event.get("session") or "unknown").encode()).hexdigest()[:24]
+session_id = hashlib.sha256(str(event.get("session") or event.get("session_id") or "unknown").encode()).hexdigest()[:24]
 fields = event.get("input") or {}
 command = str(fields.get("command") or "")
 path = str(fields.get("file_path") or "")

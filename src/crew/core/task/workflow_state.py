@@ -59,11 +59,11 @@ def _parse(task_dir: Path, text: str) -> dict:
         ) from error
     if not isinstance(record, dict):
         raise ToolError("not_a_task", f"{task_dir / TASK_ID_FILE} is not a JSON object", "task-record", "restore .task-id", 2)
-    version = record.get("schema_version", 0)
-    if not isinstance(version, int) or version > SCHEMA_VERSION:
+    version = record.get("schema_version")
+    if version != SCHEMA_VERSION:
         raise ToolError(
             "config",
-            f"{task_dir / TASK_ID_FILE} has schema_version {version!r}; this install reads up to {SCHEMA_VERSION}",
+            f"{task_dir / TASK_ID_FILE} has unsupported schema_version {version!r}; expected {SCHEMA_VERSION}",
             "task-record",
             "update el-capitan (run install.sh)",
             2,
@@ -94,7 +94,7 @@ def update(task_dir: str | Path, mutate: Callable[[dict], object]) -> dict:
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX)
         path = directory / TASK_ID_FILE
-        record = _parse(directory, path.read_text(encoding="utf-8")) if path.is_file() else {}
+        record = _parse(directory, path.read_text(encoding="utf-8")) if path.is_file() else new_record()
         result = mutate(record)
         record = result if isinstance(result, dict) else record
         atomic_write(path, json.dumps(record, indent=2) + "\n")

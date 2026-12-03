@@ -135,12 +135,7 @@ active work.
 Filed/Updated: https://github.com/OWNER/REPO/issues/N
 ```
 
-**Create mode** emits the quoted handoff in that output block, so the next session's first command is
-the one the issue was filed for:
-
-```
-> Next: <the `next` of `crew_next_step(root, stage="issue", subject="OWNER/REPO#N")`>
-```
+**Create mode** states in plain language what can happen after the issue is filed.
 
 **Update mode** suggests the next step based on context (implement, review, or done) in prose.
 
@@ -149,4 +144,4 @@ the one the issue was filed for:
 - Read `issue-templates.md` every invocation — never draft from memory
 - Output shape matches the template, not the shape of the conversation
 - Confirm before `gh issue create` — never file without `yes`
-- This skill does **not** explore the codebase; depth belongs in `crew spec`
+- This skill does **not** explore the codebase; use the standalone `spec-writing` skill for depth

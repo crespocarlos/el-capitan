@@ -1,15 +1,18 @@
 ---
-description: "el-capitan trigger — a message starting with `crew` loads the `crew` skill."
+description: "el-capitan trigger — plain requests edit and verify; specialized skills remain callable."
 alwaysApply: true
 ---
 
 # el-capitan
 
-A message that starts with `crew` is a command: load the `crew` skill and follow its routing table.
-Anything else gets an ordinary answer, except a plain code request for an open task of the
-checkout's `IMPLEMENTING` task (`crew_task_context`): it runs as `crew implement`, scoped to that
-task. For a change no spec task covers, ask whether to add a task line (`personal.mdc` "When to
-ask"); never append one unasked. After editing files as an ordinary answer, end the reply with the
-`next` that `crew_next_step(root, stage="change")` returns.
-A missing or stale `crew_*` tool stops the run and names the cause; no script fallback.
-At session start, repeat the hook's `Active task:`, `Handoff saved` and `active task unknown` lines.
+Plain code requests are the default workflow: inspect the request, edit the smallest relevant
+surface, run the applicable verification, and state the next action in ordinary language when one
+depends on the owner or external state. An existing task records context but does not route the
+request through a stage command.
+
+Specialized skills are independently callable by their names. Review and resolve may read their
+evidence packages; a missing required package refuses with a visible reason, while optional context
+warns and continues. Read-only agents do not call workflow tools.
+
+There is no stage-command router or required trailer. Commands from the removed workflow surface are
+not compatibility entry points.

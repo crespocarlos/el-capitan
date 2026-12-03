@@ -44,63 +44,33 @@ flowchart TB
     reviewer["reviewer, standalone"] -.-|"recall"| memory
 ```
 
-Each arrow names a gate or a rule key in `src/crew/core/task/next-steps.json`, the one table every
-`next:` line comes from; `crew-lint` fails an arrow that names neither. A stage's next step is read
-from facts the tools record (the task state, the review verdict, the PR), so it is the same in every
-harness and after a context reset; `crew_next_step` answers it for a stage that ends with no stage
-tool.
+Each arrow names a current capability. Plain output states the next action from facts already
+checked; no stage trailer or stage-command table is required.
 
 | Layer | File | Job |
 |---|---|---|
-| Trigger | `rules/crew-router.mdc` | Always on: a `crew` message loads the `crew` skill |
-| Router and state machine | `skills/crew/SKILL.md` | Maps `crew <command>` to its handler; `crew help` renders the routing table |
+| Trigger | `rules/crew-router.mdc` | Always on: plain requests edit and verify |
+| Specialized skills | `skills/crew-review`, `skills/crew-resolve` | Independently callable review and resolve flows |
 | Session start | `spec-status-reconcile.sh` (`session_start` hook) | Names the active task, its state and its next command |
 | Workers and personas | `agents/*.md` | The builder, the PR resolver, the reviewer and spec personas |
 | Runtime | `hooks/`, `src/crew/` | Guards, telemetry, and the tools the prompts call |
 
-A plain code change made where no task resolves ends by naming `crew review` (the `change` stage of
-`crew_next_step`). That review takes the light tier: one lens, `code-quality`, when the branch's change
-has at most 5 files and 150 changed lines and nothing calls for another lens. A path matching the
-`full_review:` line of the repository's `AGENTS.md`, a change to that file, or `crew review --full` keeps the change
-off the light tier: it gets the lenses the change selects.
+A plain code change is edited and verified directly. Review and resolve remain independently callable
+specialized skills; small changes can use a light review, while `full_review:` paths receive the
+selected lenses.
 
-### build
+### Plain changes
 
-Feature, bug fix, refactor or chore: the pipeline is the same, and `crew spec` picks the standard or
-bug template from your request.
+Feature, bug fix, refactor or chore: the calling agent chooses whether a spec, review, or specialized
+skill adds value.
 
 ```text
-crew spec https://github.com/org/repo/issues/123
-crew spec <plain description>
+edit the requested files
+run verification
 ```
 
-1. **Spec.** `crew spec` drafts `SPEC.md` and stops. Your approval is Gate 1; it moves the spec to
-   `APPROVED` and freezes its `tests:` block.
-2. **Implement.** `crew implement` runs the builder over the tasks, runs verification, and hands
-   straight to `crew review`.
-3. **Review.** A blocking verdict goes to `crew review address`, whose fixes are reviewed again; a
-   passing one goes to `crew open pr`.
-4. **Ship.** `crew open pr` shows the title, body, base and target repository. Your approval is
-   Gate 2: it commits, merges the base once, pushes and opens a draft PR. It runs no tests;
-   verification ran in implement, and the PR's CI runs after.
-
-Autopilot chains between gates, never through them. A task is `DONE` once its PR is open; the
-review cycle and the merge come after and do not change its state. The done move refuses an
-unchecked acceptance criterion and a review that does not cover `HEAD`. `--force` skips those checks
-and takes a note instead of a PR URL; it is your decision.
-
-A spec's status is one of `DRAFTING`, `APPROVED`, `IMPLEMENTING`, `ON-HOLD` or `DONE`.
-
-### respond
-
-`crew resolve PR #456` reads every unresolved review thread on an open PR and proposes a verdict,
-an edit and a reply for each. After your approval it applies the edits, runs `crew review changes`
-on exactly the staged files, and only then commits, pushes, replies and resolves the threads.
-Findings stop the run for `crew review address`; the approved plan is kept, so the close resumes
-after it or in a new session. A `--no-review` answer skips the review for that run.
-
-Worktrees come from the tools: `crew implement` creates the implementation worktree and
-`crew resolve PR` the PR's. Each run first prunes the worktrees whose remote branch is gone.
+The next action is stated in plain language when it depends on external state. Read-only checks that
+are cheap run immediately.
 
 ## The crew
 
@@ -112,7 +82,7 @@ Every agent and skill is a Markdown file you can read and edit.
   `spec-writing` skill, which also works outside crew.
 - **crew-builder** (a worker) implements the tasks in order, checks each against the spec, runs the
   spec's tests, lint and type-check, and writes `REPORT.md`. A spec runs in small batches, with a
-  fresh worker per batch (`skills/crew-implement/references/worker-dispatch.md`).
+  fresh worker per batch from the implementation dispatch contract.
 - **crew-review** (a skill) reviews a branch, a PR, a spec, staged changes or an idea. It dispatches
   personas in parallel and merges their findings into one list labelled `[blocking]`, `[attention]`,
   `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the
@@ -204,9 +174,8 @@ explorers use file reads and grep, and say so in their report.
 
 ## Extending el-capitan
 
-- **A skill:** create `~/.cursor/skills/<name>/SKILL.md` and add a routing row to the `crew` skill
-  (`skills/crew/SKILL.md`).
+- **A skill:** create `~/.cursor/skills/<name>/SKILL.md` with an independent trigger and contract.
 - **An agent:** create `~/.cursor/agents/<name>.md` with `name` and a `description` that names its
-  trigger, then add a routing row.
+  independent trigger.
 
 Regular files (not links) under `~/.cursor/` are your add-ons: `install.sh` never overwrites them.

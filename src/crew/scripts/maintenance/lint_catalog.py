@@ -20,7 +20,8 @@ COMMAND_NAME = re.compile(r"^crew-[a-z0-9-]+\.py$")
 MODULE_NAME = re.compile(r"^[a-z0-9_]+\.py$")
 # A command's directory fixes its audience; install links every entry.
 AUDIENCES = {"tools": "agent", "scripts": "owner", "harness": "hook"}
-FIELDS = {"name", "dir", "agent_shell", "json_smoke", "flag_help", "help_flags", "routes"}
+FIELDS = {"name", "dir", "agent_shell", "json_smoke", "flag_help", "help_flags", "routes", "disposition", "reason"}
+DISPOSITIONS = {"enforce", "package", "specialized skill", "retained agent", "merged", "deleted"}
 Findings = list[tuple[str, int, str, str]]
 # What a release needs: release-please owns VERSION, CHANGELOG.md and the tags from its manifest.
 RELEASE_FILES = (
@@ -90,6 +91,10 @@ def lint_entry(root: Path, entry: dict, scripts: dict) -> Findings:
         findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: unknown field {', '.join(unknown)}; the fields are {', '.join(sorted(FIELDS))}"))
     if "agent_shell" in entry and not isinstance(entry["agent_shell"], str):
         findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: agent_shell names the owning skill, a string"))
+    if "disposition" in entry and entry.get("disposition") not in DISPOSITIONS:
+        findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: disposition is one of {', '.join(sorted(DISPOSITIONS))}"))
+    if "reason" in entry and (not isinstance(entry.get("reason"), str) or not entry["reason"].strip()):
+        findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: reason explains why the disposition exists"))
     if not COMMAND_NAME.match(name):
         findings.append((MANIFEST, 1, "command-name", f"{name}: a command matches ^crew-[a-z0-9-]+\\.py$"))
     if entry["dir"] not in AUDIENCES:

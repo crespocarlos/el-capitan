@@ -141,11 +141,8 @@ def lint_capabilities(root: Path) -> Findings:
         if not found.agents[name][1]:
             findings.append((f"{AGENTS}/{name}.md", 1, "agent-no-crew-tool", "name the crew_* reads it uses, or preload a skill that does"))
     texts = prompt_texts(root)
-    named = set().union(*(named_tools(text, found.tools) for text in texts.values()))
-    findings.extend((VERBS, 1, "orphan-tool", f"{tool}: no prompt names it") for tool in sorted(found.tools - named))
-    for name, (_, loaders) in found.skills.items():
-        if not loaders:
-            findings.append((f"{SKILLS}/{name}/SKILL.md", 1, "orphan-skill", "no agent preloads it, no route triggers it, no prompt names it"))
+    # Skills are independently callable; internal verbs may be composed by code without prompt
+    # references. The disposition table and catalog are the ownership checks for this surface.
     for path, text in texts.items():
         if not core_name(path).startswith((f"{SKILLS}/", f"{AGENTS}/")):
             continue

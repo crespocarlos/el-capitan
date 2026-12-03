@@ -54,4 +54,5 @@ only. Every reply follows the `voice` skill. An `Ask` or `Decide` thread gets th
 reply alone and stays open, never resolved. An unsettled thread's named probe runs here, with the
 user's approval, as the `crew-probing` skill says.
 
-> Next: <the `next` of `crew_review_close`; when every thread was deferred and no close ran, of `crew_next_step(root=PR_TREE, stage="resolve")`; after a refusal with step `review` (a hold, not an error), its `hint`; after any other error, no trailer>
+State the next action in plain language after the resolve result, or explain why no action is
+available.
