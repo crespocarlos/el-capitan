@@ -36,8 +36,8 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `crew-testing` | none | named: agents/reviewer-code-quality.md; named: skills/crew-address-review/SKILL.md; named: skills/engineering/SKILL.md; preload: reviewer-adversarial; preload: reviewer-code-quality |
 | `crew-thread-method` | none | named: agents/crew-pr-resolver.md; preload: crew-pr-resolver |
 | `engineering` | none | named: rules/personal.mdc; named: skills/crew-testing/SKILL.md; preload: reviewer-architecture; preload: reviewer-code-quality |
-| `prompt-authoring` | none | by path `(^\|/)(\.cursor\|\.claude\|rules\|agents\|skills\|prompts?)/.*\.mdc?$\|prompt`: builder prompt; named: agents/reviewer-prompt-quality.md; named: skills/engineering/SKILL.md; preload: reviewer-prompt-quality |
+| `prompt-authoring` | none | by path `(^\|/)(\.cursor\|\.claude\|rules\|agents\|skills\|prompts?)/.*\.mdc?$\|prompt`: ; named: agents/reviewer-prompt-quality.md; named: skills/engineering/SKILL.md; preload: reviewer-prompt-quality |
 | `spec-writing` | none | named: skills/crew-create-issue/SKILL.md |
-| `typescript` | none | by path `\.tsx?$`: builder prompt, code-quality package; named: addons/owner/skills/kibana/SKILL.md; named: skills/engineering/SKILL.md |
+| `typescript` | none | by path `\.tsx?$`: code-quality package; named: addons/owner/skills/kibana/SKILL.md; named: skills/engineering/SKILL.md |
 | `verification` | none | none |
-| `voice` | none | named: addons/owner/skills/crew-idp/SKILL.md; named: agents/crew-pr-resolver.md; named: rules/personal.mdc; named: skills/crew-address-review/references/pr-loop.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-resolve/references/acting-on-threads.md; named: skills/crew-review/references/evidence-and-comments.md; preload: crew-pr-resolver |
+| `voice` | none | named: addons/owner/skills/crew-idp/SKILL.md; named: agents/crew-pr-resolver.md; named: rules/personal.mdc; named: skills/crew-address-review/references/pr-loop.md; named: skills/crew-create-issue/SKILL.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-resolve/references/acting-on-threads.md; named: skills/crew-review/references/evidence-and-comments.md; preload: crew-pr-resolver |

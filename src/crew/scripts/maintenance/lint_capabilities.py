@@ -84,7 +84,7 @@ def capabilities(root: Path) -> Capabilities:
                 loaders[name].add(f"route: {verb}")
     table = declared_path_skills(root)
     for name, (pattern, _) in table.items():
-        readers = ["builder prompt", *(f"{lens} package" for lens in PACKAGE_SKILLS_LEFT_OUT if name in package_skills(lens, table))]
+        readers = [f"{lens} package" for lens in PACKAGE_SKILLS_LEFT_OUT if name in package_skills(lens, table)]
         escaped = pattern.pattern.replace("|", "\\|")  # a table cell
         loaders.setdefault(name, set()).add(f"by path `{escaped}`: {', '.join(readers)}")
     for path, text in texts.items():

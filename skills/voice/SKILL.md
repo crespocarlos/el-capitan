@@ -1,6 +1,6 @@
 ---
 name: voice
-description: "Use before writing text posted or submitted under the user's name: an issue or PR body, a review comment or reply, a chat message, or authored document prose. Sets a neutral writing voice; an add-on's `voice` skill replaces it."
+description: "Use before writing text posted or submitted under the user's name, and before any `gh issue create|comment|edit`, `gh pr create|comment|edit|review`, or chat send or draft: an issue or PR body, a review comment or reply, a chat message, or authored document prose. Sets a neutral writing voice; an add-on's `voice` skill replaces it."
 ---
 
 # Writing voice
