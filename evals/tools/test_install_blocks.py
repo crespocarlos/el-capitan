@@ -207,8 +207,6 @@ def test_permission_rules() -> None:
           bool(allow) and not any(":" in c.split(" ")[0] for c in ask), ask_rules)
     shadowed = [(a, s) for s in ask for a in allow if a.startswith(s) or s.startswith(a)]
     check("no allow rule shadows an ask rule", not shadowed, shadowed)
-    check("an ask rule on a task directory targets a file, not its whole tree",
-          all(not r.endswith("/**") for r in ask_rules if ".agent/tasks" in r), ask_rules)
     ops = {rule.removeprefix("mcp__crew-ops__") for rule in allow_rules if rule.startswith("mcp__crew-ops")}
     check("no crew script is allowed: the read server and named ops tools are, never the whole ops server",
           not [c for c in allow if "agent/bin" in c] and "mcp__crew" in allow_rules and "mcp__crew-ops" not in allow_rules, allow_rules)
@@ -265,26 +263,6 @@ def test_settings_merge(tmp: Path) -> None:
           result.returncode == 0 and merged["ask"] == ["Edit(~/.agent/tasks/**)", "Edit(~/.claude/**)"]
           and "Bash(my-own *)" in merged["allow"] and not recorded.get("rules", {}).get("ask"),
           (result.stderr[-200:], merged, recorded))
-
-
-def test_settings_merge_task_directory(tmp: Path) -> None:
-    """The task directory, written as an absolute path under HOME, and its Edit rule are merged beside the
-    user's own; the unmerge of the record takes back only them."""
-    home, dest = tmp / "home", tmp / "home" / "cfg" / "settings.json"
-    dest.parent.mkdir(parents=True)
-    before = {"permissions": {"allow": ["Bash(my-own *)"], "additionalDirectories": ["~/mine"]}}
-    dest.write_text(json.dumps(before), encoding="utf-8")
-    merged = subprocess.run([*MERGE, str(fragment(tmp)), str(dest), "--manifest", str(home)],
-                            capture_output=True, text=True, env={**os.environ, "HOME": str(home)})
-    permissions = json.loads(dest.read_text(encoding="utf-8"))["permissions"]
-    unmerge = UNMERGE + "print(json.dumps(m.unmerge(d, r, json.load(open(sys.argv[3])), print)['permissions']))"
-    undone = subprocess.run([sys.executable, "-c", unmerge, str(dest), str(home / ".agent/install-manifest.json"),
-                             str(fragment(tmp))], capture_output=True, text=True)
-    check("both keys merged beside the user's directory, and uninstall leaves only the user's",
-          merged.returncode == 0 and permissions["additionalDirectories"] == ["~/mine", f"{home}/.agent/tasks", f"{home}/.agent/reviews"]
-          and "Edit(~/.agent/tasks/**)" in permissions["allow"] and undone.returncode == 0
-          and json.loads(undone.stdout.splitlines()[-1]) == before["permissions"],
-          (merged.stderr[-300:], permissions, undone.stdout[-300:], undone.stderr[-300:]))
 
 
 @pytest.mark.parametrize("case, before, flag, after", [
@@ -380,26 +358,15 @@ def drop_claude_guard(data: dict) -> None:
 
 
 def tilde_hook(home: Path) -> None:
-    edit_json(home / ".claude/settings.json", lambda data: data["hooks"]["Stop"].append(
+    edit_json(home / ".claude/settings.json", lambda data: data["hooks"]["SessionStart"].append(
         {"hooks": [{"type": "command", "command": "bash ~/.claude/hooks/tilde-gone.sh"}]}))
 
 
 CURSOR_HOOKS = ".cursor/hooks.json"
 
 
-def over_limit(home: Path) -> None:
-    (home / ".agent" / "config.json").write_text(json.dumps({"doctor": {"tasks_mb": 0}}), encoding="utf-8")
-    (home / ".agent" / "tasks" / "t").mkdir(parents=True)
-    (home / ".agent" / "tasks" / "t" / "SPEC.md").write_text("x" * 2000, encoding="utf-8")
-
-
-def telemetry(home: Path) -> None:
-    (home / ".agent" / "telemetry").mkdir()
-    (home / ".agent" / "telemetry" / "raw.jsonl").write_text('{"command": "x"}\n', encoding="utf-8")
-
-
 STALE_BLOCK = "<!-- el-capitan:memory -->\nx\n<!-- /el-capitan:memory -->\n"
-BAD_CONFIG = '{"gc": {"artifact_days": 1}}'
+BAD_CONFIG = '{"mcp": {"docs": 1}}'
 
 
 @pytest.mark.parametrize("case, damage, area, text", [
@@ -423,9 +390,7 @@ BAD_CONFIG = '{"gc": {"artifact_days": 1}}'
      "hooks", "missing or different PreToolUse Bash"),
     ("a Cursor registration missing", lambda home: edit_json(home / CURSOR_HOOKS, drop_guard),
      "harness", "~/.cursor/hooks.json does not register el-capitan's hooks as rendered"),
-    ("over-limit state", over_limit, "state", "tasks 0.0 MB (limit 0 MB); crew gc"),
-    ("telemetry", telemetry, "state", "crew-task.py gc --only telemetry --apply"),
-    ("bad config", lambda home: (home / ".agent/config.json").write_text(BAD_CONFIG), "config", "artifact_days"),
+    ("bad config", lambda home: (home / ".agent/config.json").write_text(BAD_CONFIG), "config", "mcp.docs"),
     ("a rendered agent stale after a config change",
      lambda home: (home / ".agent/config.json").write_text(json.dumps({"mcp": {"docs": ["docs-a"]}})),
      "harness", "reviewer-adversarial.md differs from its render"),
@@ -652,11 +617,10 @@ def test_rendered_agents(tmp: Path) -> None:
     for directory in AGENT_DIRS:
         lines = tools_lines(home, directory)
         check(f"{directory}: every templated agent is a rendered file ending with the three servers, recorded",
-              done.returncode == 0 and sorted(lines) == templated and len(templated) == 12
+              done.returncode == 0 and sorted(lines) == templated and len(templated) == 9
               and lines["reviewer-adversarial.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and lines["reviewer-probe.md"] == f"tools: Read, Grep, Glob, Write, Bash{servers_part}"
               and lines["crew-pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
-              and (home / directory / "crew-builder.md").is_symlink() == (directory == AGENT_DIRS[0])  # Cursor's carries its skills
               and all(f"{directory}/{name}" in recorded for name in templated), (done.stderr[-400:], lines))
     check("install warns once that no local config registers the role map's servers",
           done.stdout.count("WARNING: MCP roles name servers no local config registers (docs: docs-a; docs: docs-b; code_search: search-x)") == 1,
@@ -668,10 +632,10 @@ def test_rendered_agents(tmp: Path) -> None:
     first, second = (subprocess.run(["bash", str(hook)], capture_output=True, text=True, env=env, timeout=60) for _ in range(2))
     check("the session-start refresh re-renders every stale file, the always-on copy included, once, in one line, and exits 0",
           first.returncode == second.returncode == 0 and second.stdout == "" and first.stderr == ""
-          and first.stdout.strip() == "crew: re-rendered 25 stale file(s) (agents, always-on rules)"
+          and first.stdout.strip() == "crew: re-rendered 19 stale file(s) (agents, always-on rules)"
           and always_on.read_text(encoding="utf-8") == adapters.shared(PROJECT)[adapters.ALWAYS_ON][1]
           and tools_lines(home, AGENT_DIRS[1])["reviewer-adversarial.md"] == "tools: Read, Grep, Glob, mcp__crew__*, mcp__docs-a__*", (first, second))
-    config.write_text(json.dumps({"gc": {"artifacts_days": 7}}), encoding="utf-8")
+    config.write_text("{}", encoding="utf-8")
     done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
     lines = tools_lines(home, AGENT_DIRS[0])
     check("a re-install with no mcp section renders the read server alone",
@@ -691,16 +655,16 @@ def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tm
     from crew.scripts.maintenance.doctor_mcp import check_crew_servers
 
     (tmp / ".claude").mkdir()
-    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew", "mcp__crew-ops__crew_task_ship"]}}))
+    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew", "mcp__crew-ops__crew_review_close"]}}))
     (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"CREW_REVISION": ""}}}}))
     found = " | ".join(line.text for line in check_crew_servers(tmp, {}))
-    check("both are named", "mcp__crew-ops__crew_task_ship" in found and "empty CREW_REVISION" in found, found)
-    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew-ops__crew_task_log"]}}))
+    check("both are named", "mcp__crew-ops__crew_review_close" in found and "empty CREW_REVISION" in found, found)
+    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew-ops__crew_review_finish"]}}))
     (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"CREW_REVISION": "abc"}}}}))
     check("a named ops tool and a recorded revision pass", check_crew_servers(tmp, {}) == [], check_crew_servers(tmp, {}))
 
 
-@pytest.mark.parametrize("catalog", [None, "{not json", '{"tools": "crew-ls.py"}'], ids=["missing", "unparsable", "tools not a list"])
+@pytest.mark.parametrize("catalog", [None, "{not json", '{"tools": "crew-mem.py"}'], ids=["missing", "unparsable", "tools not a list"])
 def test_doctor_fails_on_an_unreadable_catalog(tmp: Path, catalog: str | None) -> None:
     """A checkout whose tools.json is missing or unparsable is a FAIL row naming the file, never zero commands."""
     from crew.scripts.maintenance.doctor_checks import check_links
@@ -749,7 +713,7 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
     whether any hook ran since install and whether its subagent_stop did: a harness whose other hooks run but whose
     subagent_stop does not is named, a stamp older than the install counts as never, and Codex's cause (hooks not
     reviewed in /hooks) is named only while none of its hooks ran."""
-    from task_fixture import register_hooks
+    from review_fixture import register_hooks
 
     from crew.harness.crew_hook import HEARTBEAT
     from crew.lib.files import checkout, utc_stamp
@@ -770,12 +734,12 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
         ran = {harness: line.level for harness, text, line in named if not text.startswith("subagent_stop")}
         return ran, {harness: line for harness, text, line in named if text.startswith("subagent_stop")}, lines
 
-    ran, capture, lines = doctor({"cursor": {"stop": after, "subagent_stop": after}, "claude-code": {"pre_shell": after, "subagent_stop": before}})
+    ran, capture, lines = doctor({"cursor": {"pre_shell": after, "subagent_stop": after}, "claude-code": {"pre_shell": after, "subagent_stop": before}})
     assert ran == {"claude-code": "ok", "codex": "WARN", "cursor": "ok"}, lines
     assert {harness: line.level for harness, line in capture.items()} == {"claude-code": "WARN", "codex": "WARN", "cursor": "ok"}, lines
     assert "cause" not in capture["claude-code"].text and "/hooks" in capture["codex"].text, capture
     assert any(line.level == "WARN" and "~/.codex/hooks.json never ran" in line.text and "/hooks" in line.text for line in lines), lines
-    ran, capture, lines = doctor({"codex": {"stop": after}})  # Codex's stop ran: its hooks were reviewed, only subagent_stop is silent
+    ran, capture, lines = doctor({"codex": {"pre_shell": after}})  # Codex's pre_shell ran: its hooks were reviewed, only subagent_stop is silent
     assert ran["codex"] == "ok" and capture["codex"].level == "WARN" and "cause" not in capture["codex"].text, lines
 
 
@@ -848,7 +812,7 @@ def test_render_rules(tmp: Path) -> None:
     """Server names keep only the characters a tool id keeps, matched whole; only the frontmatter `tools:` line is
     templated, so the placeholder in prose is text."""
     cli_load(DOCTOR)
-    from crew.core.task.task_gc import ConfigError, load_config
+    from crew.harness.config import ConfigError, load_config
     for bad in ("elastic.docs", "docs\n", "docs a"):
         install_with_config(tmp, {"docs": [bad]})
         check(f"{bad!r} is rejected by install and by the config", mcp_roles.mcp_server_names(tmp)[0] == []
@@ -866,7 +830,7 @@ def test_render_rules(tmp: Path) -> None:
 def test_mcp_config_section(tmp: Path) -> None:
     """The shared defaults name no server; a list of names is accepted and anything else is a config error."""
     cli_load(DOCTOR)
-    from crew.core.task.task_gc import ConfigError, load_config
+    from crew.harness.config import ConfigError, load_config
     check("the defaults are empty", load_config(tmp)["mcp"] == {"docs": [], "code_search": []})
     (tmp / "config.json").write_text(json.dumps({"mcp": {"docs": ["docs-a"]}}), encoding="utf-8")
     check("a list of names is merged over the defaults",
@@ -911,15 +875,11 @@ def test_doctor_auto_memory(installed: Path, tmp: Path, case: str, damage: Calla
 
 def test_installed_hook_python_runs_under_the_system_python_without_crew(installed: Path, tmp: Path) -> None:
     """The hooks run their Python as `python3 -I` from `~/.agent/hooks`, outside the venv: no file there imports a
-    `crew.*` module (a moved package would break every guard), and spec_guard answers a payload from the copy."""
+    `crew.*` module (a moved package would break every guard)."""
     hooks = installed / ".agent" / "hooks"
     scripts = sorted(hooks.rglob("*.py"))
     crew = [str(p) for p in scripts if re.search(r"^\s*(from|import) crew\b", p.read_text(encoding="utf-8"), re.M)]
     check("no installed hook Python imports crew", bool(scripts) and not crew, crew)
-    python = "/usr/bin/python3" if Path("/usr/bin/python3").is_file() else "python3"
-    payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": str(tmp / "x.md"), "content": "x"}})
-    done = subprocess.run([python, "-I", str(hooks / "lib" / "spec_guard.py"), str(tmp / "tasks")], input=payload, capture_output=True, text=True)
-    check("spec_guard runs from the installed copy", done.returncode == 0 and done.stdout.strip() and "Traceback" not in done.stderr, done)
 
 
 def test_installed_venv_carries_the_prompt_templates(installed: Path) -> None:

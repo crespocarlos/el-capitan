@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.memory.memory_claude import remaining
-from crew.core.task.task_gc import shown as tilde
 from crew.harness import adapters, claude_code, harness_install, install_blocks
+from crew.harness.config import shown as tilde
 from crew.lib.files import checkout
 from crew.scripts.maintenance.lint_catalog import installed_tool_names
 

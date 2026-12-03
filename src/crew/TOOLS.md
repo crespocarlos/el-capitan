@@ -7,9 +7,9 @@ package edges, the agent envelope, the record formats, and the gates and cost. E
 
 ## Naming
 
-- **A command is kebab-case with the `crew-` prefix**: `^crew-[a-z0-9-]+\.py$`, for example `crew-ls.py`.
+- **A command is kebab-case with the `crew-` prefix**: `^crew-[a-z0-9-]+\.py$`, for example `crew-mem.py`.
   It is what `~/.agent/bin` links, whether or not a `crew` verb fronts it. Its module is `crew_<snake_case>.py`,
-  the stem after `crew-` with `-` as `_` (`crew-ls.py` → `crew_ls.py`).
+  the stem after `crew-` with `-` as `_` (`crew-mem.py` → `crew_mem.py`).
 - **A module is snake_case**: `^[a-z0-9_]+\.py$`. Python cannot import a hyphenated name, so a module and a
   command never collide. A module the user never types is never installed (`task_status.py`).
 - **A command's directory fixes its audience** (`lint_catalog.AUDIENCES`): `tools/` agent, `scripts/` owner,
@@ -52,22 +52,21 @@ new id is added here in the same change.
 ## Package edges
 
 A module's role is its top-level directory under `src/crew/`. An import crosses roles only along an edge this block
-declares (crew-lint `package-direction`): the entry points and the TUI reach the domain through `core`, the
-owner's scripts read the harness adapters (`core` only the names `lint_imports.CORE_HARNESS_NAMES` lists, the TUI
-only the config dirs, `install_blocks.config_dirs`), and `lib` imports nothing from crew.
+declares (crew-lint `package-direction`): the entry points reach the domain through `core`, the
+owner's scripts read the harness adapters (`core` only the names `lint_imports.CORE_HARNESS_NAMES` lists), and `lib`
+imports nothing from crew.
 
 ```package-edges
 core -> harness lib
 harness -> lib
 tools -> core lib
 scripts -> core harness lib
-tui -> core harness lib
 lib ->
 ```
 
 ## The envelope
 
-`crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/task/api.py`, `review_prepare`, `resolve_prepare`,
+`crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/task/api.py`'s `repo_facts` and `guidance`, `review_prepare`, `resolve_prepare`,
 `review_flow`, `review_report`, `review_pr_reads`, `memory_search`, `memory_add`) that returns a dataclass or raises
 `lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `crew-mcp.py`
 registers the same functions on the MCP SDK: `crew` serves the reads, `crew-ops` the moves (each `VERBS` entry names
@@ -78,13 +77,11 @@ another. A read-only agent is granted no `crew_*` tool; it reads an evidence pac
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
-- **Reads:** `task-context`, `task-list`, `repo-facts`, `pr-read`, `mem-recall`, `guidance`. **Moves:**
-  `review-prepare`, `resolve-prepare`, `task-transition MOVE TASK_DIR` (approve, implement, done, block; no owner-only move:
-  amending frozen `tests:` is the owner's terminal-only `crew-task.py amend-tests`),
-  `task-log`, `task-prepare`, `task-report`, `task-ship`, `review-dispatch`, `review-finish`,
-  `review-record-outcome`, `mem-write`. Each verb's contract is its function's docstring.
+- **Reads:** `repo-facts`, `pr-read`, `mem-recall`, `guidance`, `review-outcomes`, `review-rounds`. **Moves:**
+  `review-prepare`, `resolve-prepare`, `review-dispatch`, `review-finish`, `review-record-outcome`, `review-comments`,
+  `mem-write`. Each verb's contract is its function's docstring.
 - **No verb reads git from the process's cwd**, because an MCP server starts wherever the session did. Git and gh
-  run in the call's `root`, else the task's recorded worktree, else the review directory's recorded checkout
+  run in the call's `root`, else the review directory's recorded checkout
   (`assemble.json` `repo`); a verb with none refuses, naming the argument to pass. Every `crew.lib.git` helper
   takes `root: Path`; `run_unrooted` alone runs outside a checkout. crew-lint `no-cwd-git` flags a cwd read under
   `core/` and `tools/` but an argparse option's `default=`.
@@ -103,8 +100,7 @@ point to.
   loop close with no PR review or an unreadable one; refuses (`refused`) staged files other than `paths`, and a
   reply or summary claiming a fix in `{commit}` when no commit may be named. A failed commit or push (`failed`)
   posts nothing either.
-- **Order.** Commit after the credential scan, push (never forced); once the named commit is on origin, move the
-  checkout's IMPLEMENTING task of the PR to DONE when `done_problems` finds nothing (else its problems join `open`),
+- **Order.** Commit after the credential scan, push (never forced); once the named commit is on origin,
   reply to and resolve each thread, post the summary, then list what stays open: findings with no fixed or rejected
   outcome, threads left open or unanswered, a `warning` when the last threads read failed or left pages unread.
 - **Bodies.** `{commit}` becomes HEAD's short SHA when this close committed, HEAD is unpushed, or HEAD differs from
@@ -130,59 +126,6 @@ point to.
   `respond.close.findings` step, and the message names the resume and the way out.
 
 ## Record formats
-
-### PROGRESS.md and METRIC lines
-
-- **PROGRESS.md** is a task's append-only event log, owned by `core/task/task_progress.py`: every entry is
-  `[YYYY-MM-DDTHH:MM:SSZ] KIND: body` (TRANSITION, METRIC, BLOCKED, WORKTREE, PR, SHIP, WARN, TESTS); legacy local
-  `[YYYY-MM-DD HH:MM:SS]` and `[YYYY-MM-DD HH:MM]` stamps still parse. Its one gate input is the status integrity
-  check: the newest `[gate]`-stamped transition, which only the gates write, must match SPEC.md's Status, else the
-  task is TAMPERED. `task-log --step` writes a pipeline step only and refuses a status target or the stamp.
-- **METRIC lines** are audit records, never parsed for gates. `task-log --metric <event> [key=value ...]` stores one
-  JSON object (`schema_version`, `event`, the fields, counts as numbers); `stage_start stage=<implement|review>` and
-  `stage_end stage=... tokens_reported=<n|unknown>` are validated. `task_progress.metric` also reads the older
-  `event key=value` form.
-- **`agent_end`** is written by the `capture-reply.sh` hook (`task_usage.py`), one per subagent whose prompt carries
-  `crew-task: <TASK_DIR>`, with `agent_id` and `harness`. In Claude Code `tokens` is the last call's context and
-  `input`, `output`, `cache_read`, `cache_write` are summed over the calls; a Cursor entry has `tokens=unknown` and
-  counts toward no total. Only an agent's latest entry counts, so a resumed agent is not added twice; an entry
-  belongs to the stage of the `stage_start` before it, else `other`.
-- **`builder_report`** is written by the same hook after it saves a `crew-builder` report (`task_builder_report.py`),
-  so it follows that run's `agent_end`: `agent_id` and `part` (always `final`); `task-report save`
-  with `agent_id` writes the same line.
-
-### Builder completion
-
-`task-report --action complete --task-dir TASK_DIR [--repo WORK_DIR] [--reply TEXT] [--verified]` is the one call after
-a builder returns (`workflow.complete`). It saves the reply as `REPORT.md` (the one writer is `workflow.save_report`,
-which the capture hook also calls; with no reply it reads the saved file), ticks the completed tasks in SPEC.md, and
-prints `run: <command>`, the `tests.unit` command narrowed to the test files the build's diff against its base changed
-or added (`changed_tests`). It runs no process, so it cannot outlast an MCP request: the main session runs the
-command in its shell and calls `complete` again with `verified=true`, which ticks the met criteria the report lists.
-With no command to run, met criteria tick at once and it says so, and the PR's CI runs the rest. The match key is a
-criterion's text before its ` — verify:` (the first outside backticks, a line break before `verify:` folded). A criterion
-citing a task not yet completed waits; an `inspect` criterion is ticked by the main session with `inspected=[ids]`. An
-unmatched item stays unticked and is named, and a failed report ticks only its completed ids and answers the exact
-`task-prepare` call for the rest. It never runs a task's or criterion's own `verify:`, `tests.integration` or
-`tests.validation`: CI runs the full check after the push. `task-report --action save` saves a reply for a harness with no capture hook.
-
-Builders never write SPEC.md, `.task-id` or `REPORT*`; ticks are tool-owned.
-
-The task record is `.task-id` (`workflow_state.py`): `scope` (`open|running|done|failed`, with its task ids),
-`worker` (tree, harness, agent id, start time) and `report` (`none|saved|failed`). A worker older than six hours is
-dead. `workflow.start` (the `implement` stage of `task-prepare`) writes the scope and worker, resets a dead worker's
-`running` scope, and refuses a whole-scope dispatch over commits already on the task branch (name the unticked ids
-instead). `task-prepare --fixes` (review follow-ups) records no scope or worker, writes no SPEC.md, and returns one
-`builder-fix-<n>.prompt.md` dispatch without a `crew-task:` line; the reply goes to the main session, not to `complete`.
-
-### One token measure
-
-`task_progress.task_usage_totals` is what `crew ls --cost`, `crew ls --json`, `crew report` and the TUI show: **new**
-tokens (`input + output + cache_write`) and **cache reads**, each summed over an agent's calls and over the task's
-agents. A stage run with no `agent_end` adds its `stage_end`'s `tokens_reported` as new, marked `~` (a final context,
-not a sum). `crew report` labels its line `tokens (last 30 days, all tasks)`: its window includes DONE tasks, and an
-agent counts when its latest `agent_end` falls inside it. Cursor sessions (`cursor_stop`) and running agents
-(`task_live.py`) are shown apart, labelled.
 
 ### Findings
 
@@ -219,24 +162,6 @@ prints `Relabelled: <reason>` under each emitted finding whose reason starts wit
 under `### Over the cap` (with `file:line` and `[fingerprint]`) and every other finding neither emitted nor merged
 under `### Not emitted`.
 
-`task-ship` fails closed, the backstop for a review written before adversarial findings were exempt from the caps: it
-checks the task's newest finished code review (`self` or `changes`, with `consolidation.json`) whose manifest records the
-shipped worktree, or, with no recorded root, whose `Reviewed at:` is an ancestor of its HEAD (`task_review.branch_review`,
-which `mark-done` reads too), and names it as the first entry of `steps`. When reviews exist and none fits, it refuses
-naming every candidate and why it was passed over; a newer unfinished review of the shipped worktree, or of none
-recorded yet, holds it ("finish that review or run a new one"). A task with no review at all is unchanged.
-With no task, it ships only what the newest `self` or `changes` review of the checkout (its `run.json` `target`)
-saw: a finished `self` review of no task (a `changes` manifest records working-tree bytes, not the staged ones it
-read), checked by content (`task_ship_checks.no_task_ship_review`). After fetching `<base_remote>/<base>`, every path
-changed since the merge base, committed, staged, unstaged or untracked and not ignored, must be in the review's
-`manifest.json` `files` (`{}` is valid) at its current blob id (a deleted path matches one the manifest does not
-hold), so ship's own commit keeps a review valid and an edit after it does not. The check runs again after the merge
-step, before push, so a base merge that changes a reviewed path refuses on the first run as on a rerun. Its first
-step names the review. Otherwise it refuses offering `unreviewed=<reason>`, naming up to 10 paths "changed since
-review <dir>", "the base merge changed", "not in review <dir>", or "review held back" (an untracked file over the
-review's size limit: `git add -N` it). `unreviewed=<reason>` ships anyway; it is refused when blank or with
-`task_dir`. The steps name it, and each body sent to `gh`, never `body_file`, carries one
-`Shipped without a review: <reason>` line.
 `review-close` runs in the PR's checkout, so with no review of it, it takes the newest finished code review whose
 `Reviewed at:` is an ancestor of its HEAD (`close_review`). It refuses while an adversarial finding of that
 review stamped `uncapped` (an unstamped `blocking` or `attention` one in a review written before the stamp) is neither emitted, deferred as pre-existing, nor given an outcome (`fixed`, `deferred` or `rejected`), naming
@@ -247,8 +172,7 @@ each as `title [fingerprint]` on its own line with the review directory.
 - **`assemble.json`** (`schema_version` 1; a missing file is refused as missing; `mode` is required, any other missing key means no such
   section): `repo`, `mode`,
   `mode_kind` (`pr` refuses `consumers` and `prompt_files`, which read the local index), `size_gate`, `consumers`
-  (`[path, start, end, label]`), `prompt_files`, `guidance_keep` (`{persona: [level-2 heading prefix]}`), `report`
-  (its Unverified claims go to every persona), `slice` (needs `layers.json`), `skip_personas` (`{persona: why}`),
+  (`[path, start, end, label]`), `prompt_files`, `guidance_keep` (`{persona: [level-2 heading prefix]}`), `slice` (needs `layers.json`), `skip_personas` (`{persona: why}`),
   `selected` and `questions` (`{lens: [question]}`, written by `review-dispatch`).
 - **Provenance:** the capture hook stores each reply beside `<persona>.provenance.json` (`harness`, `agent_id|null`,
   `model|null`, `time`, `sha256`); `persist` verifies the hash, and a directory without one is
@@ -262,13 +186,13 @@ packages or adding public types, and from the repository's own idioms: a changed
 invalid setting falls back to the next, with a note in prepare's summary and a doctor WARN; no idiom is a code default.
 
 The light tier (`review_vocabulary.LIGHT_FILES`, `LIGHT_LINES`) recommends `code-quality` alone for a `self` or `changes`
-review where no task resolves (`task_context` answers `none`; a resolver error runs the full set) and the branch's
+review given no `task_dir` and the branch's
 change, the fork point against the working tree even when `changes` reviews a staged slice, holds at most 5 files and
 150 changed lines. It yields to `full=true` (`crew review --full`, `crew review changes --full`), to any other recommended lens, to a changed path
 or rename's old path matching a `full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one
 that does not compile is noted and counts as a match), and to a change of that AGENTS.md. Prepare's `summary` names
-the tier (`light: …` or `full: <reason>`), `assemble.json` records `light` and `required` for dispatch and the
-report, and a change made with no task is verified directly by the calling agent.
+the tier (`light: …` or `full: <reason>`), and `assemble.json` records `light` and `required` for dispatch and the
+report.
 
 #### Kibana example (opt-in)
 
@@ -276,11 +200,7 @@ DI anchored on a container, so `fn.bind(this)` does not match:
 
 `architecture: plugin setup=\b(?:setup|start)\s*\(\s*core\b|\bCore(?:Setup|Start)\b|\bPlugin(?:Initializer|Context)\b; dependency-injection wiring=\bcontainer\.(?:re)?bind\s*[<(]|\.toSelf\(\)|@injectable\b|\bContainerModule\b; a cross-service contract=\b(?:DataStream|IndexTemplate|ComponentTemplate)\w*|\brouter\.(?:get|post|put|patch|delete)\(|\bversioned\.\w+\(`
 
-## Cost
+## Review yield
 
-There is no verify gate: a builder runs its own scoped checks, `task-report complete` prints the spec's `tests.unit`
-command for the main session to run once, and the PR's CI is the full check after the push (see "Builder completion").
-
-Cost is the METRIC lines above: `crew ls --cost` totals them per task, stage, agent kind and harness, and `crew
-report` over a window. **Review yield** counts accepted `[blocking]` and `[attention]` findings only (disposition
-`patch` or `decide`) per persona run, never `[nit]`, `[concern]`, `[needs more info]`, deferred or dropped ones.
+**Review yield** counts accepted `[blocking]` and `[attention]` findings only (disposition `patch` or `decide`) per
+persona run, never `[nit]`, `[concern]`, `[needs more info]`, deferred or dropped ones.

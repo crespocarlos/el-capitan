@@ -235,26 +235,6 @@ def test_a_layer_map_missing_a_field_is_refused_by_name(tmp: Path) -> None:
     assert "Traceback" not in result.stderr
 
 
-def test_the_builders_unverified_claims_reach_every_persona(tmp: Path) -> None:
-    report = tmp / "REPORT.md"
-    data = {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "checks": [],
-            "unverified_claims": [{"claim": "cursor runs the hook", "verify": "bash run.sh"}]}
-    report.write_text(f"## Implementation Report\n\n```crew-reply\n{json.dumps(data)}\n```\n")
-    run = build(tmp / "new", {"report": str(report)})
-    for persona in ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality"):
-        text = read(run, persona)
-        assert "## Builder's unverified claims" in text and "cursor runs the hook — verify: `bash run.sh`" in text, persona
-
-
-def test_a_report_without_the_section_changes_nothing(tmp: Path) -> None:
-    old = tmp / "REPORT.md"
-    old.write_text("## Implementation Report\n\n### Quality gates\n- `npm test` — pass\n")
-    plain = read(build(tmp / "plain"), "adversarial")
-    for config in ({"report": str(old)}, {"report": str(tmp / "missing.md")}):
-        text = read(build(tmp / f"with{len(str(config))}", config), "adversarial")
-        assert "unverified claims" not in text and text.count("# Diff") == plain.count("# Diff")
-
-
 def test_missing_inputs_are_reported(tmp: Path) -> None:
     run = tmp / "review" / "20260101000001"
     run.mkdir(parents=True)

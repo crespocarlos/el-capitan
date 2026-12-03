@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # The `subagent_stop` rule (`crew-review-findings.py capture`): saves a dispatched agent's reply (a reviewer persona,
-# the probe, a spec critic or explorer) when the dispatch prompt carries the `crew-review-out:` marker its `.expect`
-# nonce confirms, records the run's usage on the task a `crew-task:` line names, and saves a `crew-builder` reply as
-# that task's REPORT.md. Never blocks. Each outcome is one line, on stdout and in ~/.agent/state/capture-reply.log. When the reply answers nothing, Python's `capture-continue:` line becomes, once per
+# the probe or an explorer) when the dispatch prompt carries the `crew-review-out:` marker its `.expect` nonce
+# confirms. Never blocks. Each outcome is one line, on stdout and in ~/.agent/state/capture-reply.log. When the reply answers nothing, Python's `capture-continue:` line becomes, once per
 # dispatch, `{"followup": ...}` (then the only stdout). A crash is `failed (exit N)`; exit 0.
 set -uo pipefail
 HOOK_NAME=capture-reply

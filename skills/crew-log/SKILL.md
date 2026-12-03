@@ -7,8 +7,7 @@ description: "Only when the message starts with 'crew log': log an agentic engin
 
 ## Step 1: Context and draft
 
-Resolve context with `crew_task_context(root, artifacts="report,progress", max_chars=4000)` and the recent
-`git log -5 --format="%h %s"`. With no active task, synthesize from the current session instead.
+Synthesize from the current session and the recent `git log -5 --format="%h %s"`.
 
 Show the draft and ask: **"Anything to add before I write this?"** If the user says nothing or "no",
 write immediately. Do not prompt for specific fields.

@@ -1,7 +1,6 @@
 ## Step 5: Context packaging
 
-Inputs from `crew-review`: `REVIEW_ROOT` (the review directory) and `TASK_DIR` (the task, empty
-for none).
+Input from `crew-review`: `REVIEW_ROOT` (the review directory).
 
 Build context packages for each reviewer before dispatching. Reviewers receive pre-built context
 first and should prefer it. They may do up to **8 targeted fetch calls** (repository search and

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from cli_runner import run as cli
-from task_fixture import ANSWERED
+from review_fixture import ANSWERED
 
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_report import Persist, Persisted, persist_review

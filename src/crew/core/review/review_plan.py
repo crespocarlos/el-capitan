@@ -20,7 +20,7 @@ from crew.lib.files import atomic_write, read_json_object
 from crew.lib.git import GitError, head_sha
 
 PLAN_VERSION = 2
-# The rule keys (`next-steps.json`) a held close answers with: review the staged bytes, or address the findings.
+# A held close answers with either a review of the staged bytes or an explicit owner decision.
 UNREVIEWED, FINDINGS = "respond.close.unreviewed", "respond.close.findings"
 
 
@@ -91,17 +91,14 @@ class Held:
     path: Path
 
     def check(self, tree: Path) -> None:
-        """Refuse (`refused`, step `review`) the commit until the edits' review lets them through; the hint is the
-        table's step, and the message names the way back and the way out."""
+        """Refuse (`refused`, step `review`) the commit until the edits' review lets them through."""
         if not self.plan.paths or self.plan.no_review:
             return
         key, why = unreviewed(tree, self.plan)
         if key:
-            from crew.core.task.task_next import Facts, step
-
             target = self.plan.target
             kept = f"the plan for {target} is kept: `crew resolve PR {target}` resumes it, and its defer answer discards it"
-            raise ToolError("refused", f"{why}; nothing was committed or posted; {kept}", "review", step(key, Facts(None)).next)
+            raise ToolError("refused", f"{why}; nothing was committed or posted; {kept}", "review", "review the staged changes before closing")
 
     def committed(self, tree: Path) -> None:
         write_plan(self.path, replace(self.plan, head=head_sha(tree)))

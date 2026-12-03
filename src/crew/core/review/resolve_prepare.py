@@ -9,7 +9,7 @@ from pathlib import Path
 
 from crew.core.memory.memory_search import mem_recall
 from crew.core.review.review_pr_reads import current_ids, pr_read
-from crew.core.task.api import guidance, repo_facts, task_context
+from crew.core.task.api import guidance, repo_facts
 from crew.lib.cli import StepFailed, ToolError
 from crew.lib.files import utc_iso
 from crew.lib.markdown import Section, fill, render_spaced
@@ -30,17 +30,7 @@ class ResolvePrepared:
 
 
 def package_text(
-    view: dict,
-    threads: dict,
-    context: object,
-    guide: object,
-    memory: object,
-    head: dict | None,
-    stale: bool,
-    fetched_at: str,
-    repo: str,
-    pr: int,
-    worktree: Path,
+    view: dict, threads: dict, guide: object, memory: object, head: dict | None, stale: bool, fetched_at: str, repo: str, pr: int, worktree: Path
 ) -> str:
     """The one evidence package the resolver consumes instead of crew tools."""
     parts = [
@@ -49,7 +39,6 @@ def package_text(
         Section("## PR", json.dumps(view, indent=2, sort_keys=True)),
         Section("## Threads", json.dumps(threads, indent=2, sort_keys=True)),
         Section("## Current thread ids", json.dumps(current_ids(threads.get("threads") or []), indent=2)),
-        Section("## Task context", json.dumps(context, default=lambda item: item.__dict__, indent=2, sort_keys=True)),
         Section("## Guidance", json.dumps(guide, default=lambda item: item.__dict__, indent=2, sort_keys=True)),
         Section("## Memory", json.dumps(memory, default=lambda item: item.__dict__, indent=2, sort_keys=True)),
     ]
@@ -69,8 +58,6 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
         threads = pr_read("threads", repo=repo, pr=pr).record
         step = "guidance"
         guide = guidance(str(tree), paths, kind="resolver")
-        step = "task"
-        context = task_context(str(tree), branch=str(view.get("branch") or ""), artifacts="task_id,handoff", max_chars=2000)
         step = "memory"
         memory = mem_recall(str(tree), mode="review", query=str(view.get("title") or ""), paths=paths)
         step = "worktree"
@@ -80,7 +67,7 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
         package = Path(tempfile.mkdtemp(prefix="crew-resolver-")) / PACKAGE
         head = pr_read("head", repo=repo, pr=pr, out=str(package.parent / "head")).record if stale else None
         step = "package"
-        package.write_text(package_text(view, threads, context, guide, memory, head, stale, utc_iso(), repo, pr, tree), encoding="utf-8")
+        package.write_text(package_text(view, threads, guide, memory, head, stale, utc_iso(), repo, pr, tree), encoding="utf-8")
     except (ToolError, OSError, ValueError) as error:
         raise StepFailed(step, str(error)) from error
     return ResolvePrepared(str(package), fill(__name__, "resolver-dispatch.md", package=package, repo=repo, pr=pr, worktree=tree), stale, repo, pr, str(tree))

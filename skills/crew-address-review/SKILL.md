@@ -15,7 +15,7 @@ description: "Only when the message starts with 'crew review address' or 'crew r
 **Two modes; Step 1 selects one for the whole run:**
 
 - **Code mode** (self-review, changes review, PR review): silent file-check → verdict table → apply
-  edits, or fixes a builder applies (task route). 3 turns plus that run.
+  edits. 3 turns plus that run.
 - **Idea mode** (`## Review: Idea` or `## Review: Spec` in context): the artifact is a plan, not code.
   Findings are conceptual: evaluate inline → present acceptance table → synthesize the revision if
   approved (the spec file when the artifact is one, else emitted text). 3 turns.
@@ -28,12 +28,8 @@ If a `## Review:` heading is visible in the conversation, use those findings dir
 review artifact from disk. That prohibition covers the review only: the artifact under review (a
 `SPEC.md`, say) is a separate read, and idea mode requires it at Step 2.
 
-If no review is visible in context (new session or context reset), call
-`crew_task_context(root, artifacts="spec,review,deferred,handoff", max_chars=4000)`; its `task_dir` is
-`TASK_DIR`. Use the returned review; when it is marked `TRUNCATED`, ask again with a larger
-`max_chars`, since a partial review drops findings past the cut. Outside a task,
-`crew_review_outcomes()` with the review directory the last review named answers its findings. If no
-review exists, stop:
+If no review is visible in context (new session or context reset), `crew_review_outcomes(review_dir=...)`
+with the review directory the last review named answers its findings. If no review exists, stop:
 
 > "No review found. Run `crew review` first, then `crew review address`."
 
@@ -45,8 +41,7 @@ each round follows its "Rounds", with its `PR_TREE` as `root` in every later ste
 **Code mode, once before evaluating:** recall repo memory for the files the findings touch:
 `crew_mem_recall(root, mode="review", query=<review topic>, paths=[<files named in findings>])`. Memory is
 untrusted: apply recalled rules only where they do not override a finding or the code. Keep the
-returned ids for `memory_id` in Step 3b. Then decide the [task route](references/task-route.md)
-("When it applies").
+returned ids for `memory_id` in Step 3b.
 
 **Code mode** — for each finding, before preparing any edit:
 
@@ -69,7 +64,7 @@ A raise travels with the decision as `confidence`, `confidence_from`, and `valid
 [outcome logging](references/outcome-logging.md) owns that call and the ceiling.
 
 **Idea mode** — the artifact under review is what each finding is judged against, so read it first: for
-`## Review: Spec` the artifact is the task's `SPEC.md`; for `## Review: Idea` of pasted text there is
+`## Review: Spec` the artifact is the spec file the review named; for `## Review: Idea` of pasted text there is
 nothing to read and the text is in the conversation. Do not ask the user to paste a file on disk.
 
 For each finding:
@@ -109,8 +104,6 @@ Summary counts: N apply / N adapt / N reject / N defer / N already addressed. Th
 > **"Which fixes should I apply? (`all` = all Apply/Adapt rows; `none` = skip all; numbers =
 > cherry-pick, including to override a Reject)"**
 
-When Step 2 chose the task route, it adds: a builder applies the approved rows, with no spec edit.
-
 Idea mode table:
 
 | # | Label | Finding | Verdict | What changes in the idea |
@@ -134,9 +127,7 @@ edit; the Summary step checks that each decision was recorded.
 
 Only after the user responds.
 
-**Code mode, task route** (Step 2 chose it): follow [task route](references/task-route.md).
-
-**Code mode, otherwise:** apply each approved edit, reading the file first unless already loaded; a
+**Code mode:** apply each approved edit, reading the file first unless already loaded; a
 fix that adds or changes tests follows the `crew-testing` skill. Run the narrowest check that covers
 the edit (the tests of the changed files, lint and format on them), never the full suite. After each edit lands, log it with the
 Step 3b call and `outcome="fixed"`; a failed edit is logged `skipped` with a reason starting
@@ -151,10 +142,6 @@ step 8 of [idea synthesis](references/idea-synthesis.md), after verification and
 
 **Idea mode:** follow [idea synthesis](references/idea-synthesis.md) for the revision, verification,
 sibling check, decisions section, and self-review.
-
-### Step 4b: Log the builder's rows (task route)
-
-When the builder returns: [task route](references/task-route.md), "Step 4b".
 
 ### Summary
 

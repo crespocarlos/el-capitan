@@ -13,10 +13,10 @@ import re
 from pathlib import Path
 
 from crew.core.memory.memory_paths import task_remotes
-from crew.core.task.task_gc import shown as tilde
 from crew.harness import claude_code, cursor, mcp_roles
 from crew.harness.adapters import OWNER_ONLY, REVISION_ENV, names_in, read_object
 from crew.harness.claude_code import config_files as claude_files
+from crew.harness.config import shown as tilde
 from crew.lib.files import agents_setting
 from crew.lib.git import slug_from_url
 from crew.scripts.maintenance.doctor_checks import RERUN, Line, capped

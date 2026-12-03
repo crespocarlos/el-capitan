@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 
 import pytest
-from task_fixture import ANSWERED
+from review_fixture import ANSWERED
 
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_layers import write_map

@@ -29,7 +29,6 @@ INSTALL = ROOT / "install.sh"
 HELP_LINE_CEILING = 40
 # (case, module, parser function, text the --help must show, text it must not)
 HELP_TEXTS = (
-    ("crew-task.py worktree --help lists every action, check included", "crew.core.task.task_worktrees", "pref_main", ("pref", "record", "check <TREE>"), ()),
 )
 SAMPLE_DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,3 @@\n one\n-two\n+two\n+three\n"
 EXIT_ROW = re.compile(r"^\| `(crew-[a-z0-9-]+\.py[^`]*)` \| `([3-9])` \| [^|]+ \| `([a-z0-9_/-]+\.py)` \|$")
@@ -49,13 +48,6 @@ def command(entry: dict, *arguments: str, env: dict | None = None, cwd: Path = R
     if path.suffix == ".py":
         return cli(path, *arguments, env=env, cwd=cwd)
     return subprocess.run(["bash", str(path), *arguments], capture_output=True, text=True, env={**os.environ, **(env or {})}, cwd=cwd, timeout=120)
-
-
-def scratch_repo(path: Path) -> Path:
-    """A one-commit repository with no remote, so `task-worktree` resolves without the network."""
-    subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
-    subprocess.run(["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"], check=True)
-    return path
 
 
 def dry_run(home: str) -> subprocess.CompletedProcess:
@@ -124,7 +116,6 @@ def output_cases(tmp: Path, texts: dict[str, str]) -> None:
     diff.write_text(SAMPLE_DIFF, encoding="utf-8")
     memory = {"CREW_MEMORY_DIR": str(tmp / "memory"), "CREW_TASK_DIR": None}
     by_name = {entry["name"]: entry for entry in commands()}
-    repo = scratch_repo(tmp / "repo")
     initialized = command(by_name["crew-mem.py"], "init", env=memory)
     check("crew-mem.py init prepares a scratch store", initialized.returncode == 0, initialized.stderr[-300:])
     for entry in commands():
@@ -137,24 +128,6 @@ def output_cases(tmp: Path, texts: dict[str, str]) -> None:
             check(f"{name}: stdout is valid JSON with nothing human before it",
                   is_json(result.stdout) and not result.stdout.lstrip().startswith(("pass:", "FAIL", "usage:")),
                   f"exit {result.returncode}; stdout starts {result.stdout[:160]!r}")
-    tasks = tmp / "tasks"
-    for index in range(6):
-        (tasks / f"task-{index}").mkdir(parents=True)
-        (tasks / f"task-{index}" / "SPEC.md").write_text(f"---\nstatus: DRAFTING\n---\n\n# Task {index}\n\n- [ ] a\n", encoding="utf-8")
-    limited = command(by_name["crew-ls.py"], "--tasks-dir", str(tasks), "--limit", "2").stdout
-    clipped = command(by_name["crew-ls.py"], "--tasks-dir", str(tasks), "--max-chars", "120").stdout
-    check("crew-ls.py: --limit and --max-chars print a marker naming the bound",
-          "[truncated:" in limited and "--limit" in limited and "[truncated:" in clipped, (limited, clipped))
-    for flags, truncated in (((), False), (("--status", "drafting"), False), (("--limit", "2"), True), (("--max-chars", "1000"), True)):
-        out = command(by_name["crew-ls.py"], "--tasks-dir", str(tasks), "--json", *flags).stdout
-        payload = json.loads(out) if is_json(out) else None
-        check(f"crew-ls.py --json {' '.join(flags)}: one object shape, bounded or not",
-              isinstance(payload, dict) and payload["total"] == 6 and payload["truncated"] is truncated
-              and payload["returned"] == len(payload["items"]) and (len(payload["items"]) < 6) is truncated, out)
-    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", "feat", str(tmp / "feat")], check=True)
-    held = command(by_name["crew-tool.py"], "task-worktree", "--branch", "feat", "--root", str(repo), "--json", cwd=repo).stdout
-    check("task-worktree: a branch another worktree holds resolves to that worktree",
-          is_json(held) and Path(json.loads(held)["data"]["path"]).resolve() == (tmp / "feat").resolve(), held)
     for name in ("alpha", "beta", "gamma"):
         write_unit(tmp / "memory", name)
     listed = command(by_name["crew-mem.py"], "list", "--json", "--limit", "1", env=memory).stdout
@@ -178,7 +151,7 @@ def test_exit_codes() -> None:
             if (isinstance(node, ast.Return) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, int)
                     and not isinstance(node.value.value, bool) and node.value.value >= 3):
                 bare.append(f"{source}:{node.lineno} return {node.value.value}")
-    check("the exit-code table lists the known non-standard codes", len(documented) >= 5, sorted(documented))
+    check("the exit-code table lists the known non-standard codes", len(documented) >= 3, sorted(documented))
     check("no bare `return <3..9>`: a non-standard code is a named EXIT_* constant", not bare, bare)
     check("every EXIT_* constant is documented, and every documented code declared", declared == documented, sorted(declared ^ documented))
 

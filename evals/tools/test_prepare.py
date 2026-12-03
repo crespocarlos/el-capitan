@@ -1,6 +1,6 @@
 """The `prepare` commands: one call sets a stage up, on a temporary repository, with no network.
 
-One test per verb (`review-prepare` in self mode, `task-prepare implement`, `task-prepare spec`) plus the PR-mode case,
+One test per verb (`review-prepare` in self mode) plus the PR-mode case,
 where a stub `gh` first on PATH answers `pr view`, `pr diff` and GraphQL and logs each call, so the test sees the
 head files fetched in exactly one GraphQL call. HOME is a temporary directory, so the memory store, the templates
 and the review directories of the real owner are never touched.
@@ -21,7 +21,6 @@ from pathlib import Path
 
 import pytest
 from cli_runner import run as cli
-from task_fixture import record_status
 
 from crew.core.review import review_context, review_workspace
 from crew.core.review.review_capture import GRACE, no_reply
@@ -31,9 +30,8 @@ from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
 from crew.core.review.review_records import read_runs
 from crew.core.review.review_report import coverage, reviewer_lines
 from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
-from crew.core.task import task_progress
-from crew.core.task.task_gc import load_config
-from crew.lib.cli import StepFailed, ToolError, text
+from crew.harness.config import load_config
+from crew.lib.cli import ToolError, text
 from crew.lib.files import utc_now, utc_stamp
 from crew.lib.runtime import RuntimePaths
 from crew.scripts.maintenance.doctor_env import check_architecture
@@ -536,33 +534,6 @@ def package_outcomes(package: str) -> list[str]:
     return [line for line in package[package.index("\n## Prior outcomes\n") :].split("\n---", 1)[0].splitlines() if line.startswith("- [")]
 
 
-KIBANA = "Kibana and EUI (opt-in: Kibana and EUI code)"  # the owner add-on's path skill, declared like typescript's
-
-
-@pytest.mark.parametrize(
-    "path,addons,expected",
-    [
-        ("web/App.tsx", [], ["TypeScript and React"]),
-        ("web/App.tsx", ["owner"], ["TypeScript and React", KIBANA]),
-        ("agents/x.md", [], ["Prompt authoring"]),
-        (".claude/CLAUDE.md", [], ["Prompt authoring"]),
-        ("src/a.py", ["owner"], []),
-    ],
-    ids=["typescript", "typescript-with-owner-addon", "agent-file", "claude-rules", "python-only"],
-)
-def test_a_builder_prompt_carries_the_skills_its_task_paths_call_for(tmp: Path, monkeypatch, path: str, addons: list[str], expected: list[str]) -> None:
-    """The skills declaring `skill_paths` among core's and the add-ons the install manifest enables."""
-    from crew.core.task.task_prepare import prompt
-
-    monkeypatch.setenv("HOME", str(tmp / "home"))
-    runtime = RuntimePaths.default(tmp / "home")
-    runtime.agent.mkdir(parents=True)
-    (runtime.agent / "install-manifest.json").write_text(json.dumps({"addons": addons}))
-    text = prompt(tmp / "task", repository(tmp), "", [("T1", False, f"- [ ] T1: edit `{path}`")], [], [])
-    skills = text.partition("\n## Skills for this run\n")[2]
-    assert [title for title in ("TypeScript and React", KIBANA, "Prompt authoring") if f"\n# {title}\n" in skills] == expected
-
-
 def test_a_skill_whose_path_pattern_does_not_compile_is_skipped_with_one_line(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
     from crew.core.task.task_guidance import declared_path_skills
 
@@ -972,133 +943,11 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     assert resolver.returncode == 0 and (tmp / "resolver" / "files" / "index.json").is_file(), resolver.stderr
 
 
-def spec_text(tasks: str, note: str) -> str:
-    return f"---\nbranch: feat/widgets\nstatus: APPROVED\n---\n\n# Widgets\n\n## Tasks\n{tasks}\n\n{note}\n\n## Hints\n`src/a.py` uses atomic_write.\n"
-
-
-def spec_with(task: Path, tasks: str, note: str) -> Path:
-    task.mkdir(parents=True, exist_ok=True)
-    (task / "SPEC.md").write_text(spec_text(tasks, note))
-    (task / ".task-id").write_text(json.dumps({"schema_version": 1, "slug": task.name, "branch": "main"}))
-    record_status(task, "APPROVED")
-    return task
-
-
-def implement_cli(repo: Path, env: dict, directory: Path, *extra: str) -> subprocess.CompletedProcess:
-    return cli(TOOL, "task-prepare", "--stage", "implement", "--root", str(repo), "--task-dir", str(directory), *extra, env=env, cwd=repo)
-
-
-def test_prepare_implement_refuses_a_shipped_task_whose_pr_merged_before_any_worktree(tmp: Path) -> None:
-    repo, env = repository(tmp), environment(tmp)
-    task = RuntimePaths.default(tmp / "home").tasks / "T1"
-    task.mkdir(parents=True)
-    (task / "SPEC.md").write_text(spec_text("- [ ] T1: a follow-up.", "").replace("status: APPROVED", "status: DONE"))
-    (task / ".task-id").write_text(json.dumps({"slug": "T1", "branch": "feat/widgets"}))
-    record_status(task, "DONE")
-    task_progress.append_pr(task, "https://github.com/acme/widgets/pull/7")
-    refused = implement_cli(repo, {**env, "GH_STATE": "MERGED"}, task, "--where", "worktree")
-    assert refused.returncode == 1 and "is MERGED, not OPEN" in refused.stderr, refused.stderr
-    assert git(repo, "worktree", "list").count("\n") == 1 and not (tmp / "widgets-feat-widgets").exists()
-
-
-@pytest.mark.parametrize(
-    "lines,expected",
-    [
-        ("- [ ] **T3**: bold label", [("T3", "bold label")]),
-        ("- [ ] T5.11: dotted\n- [ ] T5.12 dotted too", [("T5.11", "dotted"), ("T5.12", "dotted too")]),
-        ("- [x] T5.6b: done\n- [ ] T5.6c: letter suffix", [("T5.6c", "letter suffix")]),
-        ("- [ ] Do the **first** thing\n- [ ] Second", [("T1", "Do the first thing"), ("T2", "Second")]),
-        ("- [ ] 1) From the template", [("T1", "From the template")]),
-        ("- [ ] Setup\n- [ ] T3 fix", [("T1", "Setup"), ("T3", "fix")]),  # mixed labels: the ids SCOPE names
-        ("- [ ] T1: real\n\n## Notes\n```md\n## Tasks\n- [ ] T9: an example\n```", [("T1", "real")]),
-    ],
-    ids=["bold", "dotted", "suffix", "unlabelled", "template", "mixed", "fenced"],
-)
-def test_each_open_task_is_one_step_keyed_by_its_full_label(lines: str, expected: list[tuple[str, str]]) -> None:
-    from crew.core.task.task_prepare import task_steps, tasks
-
-    found, _ = tasks(f"## Tasks\n{lines}\n")
-    assert [(step.id, step.title) for step in task_steps([item for item in found if not item[1]])] == expected
-
-
-def test_a_scope_is_the_open_tasks_it_names_by_id(tmp: Path) -> None:
-    """The scope keys on task ids in spec order and has no size bound; an id that is not an open task refuses."""
-    from crew.core.task.task_prepare import scoped, tasks
-
-    def scope_of(body: str, *scope: str) -> list[tuple[str, str]]:
-        every = tasks(spec_text(body, ""))[0]
-        return [(ident, block) for ident, _, block in (scoped(every, list(scope)) if scope else [item for item in every if not item[1]])]
-
-    def refusal(body: str, *scope: str) -> str:
-        with pytest.raises(StepFailed) as refused:
-            scope_of(body, *scope)
-        return str(refused.value)
-
-    labelled = "\n".join(f"- [ ] T{n}: step {n}." for n in range(10))
-    numbered = scope_of("\n".join(f"- [ ] Step {n}." for n in range(1, 11)))
-    assert [ident for ident, _ in numbered] == [f"T{n}" for n in range(1, 11)], "unlabelled tasks take their position ids, however many"
-    assert scope_of(labelled + "\n- [ ] Fix the flaky test.", "T5") == [("T5", "- [ ] T5: step 5.")], "one unlabelled task renumbers no label"
-    assert [ident for ident, _ in scope_of(labelled, "T1", "T2", "T3", "T4", "T5")] == ["T1", "T2", "T3", "T4", "T5"], "no bound on a scope"
-    assert "no open task T42" in refusal(labelled, "T42"), "an id that is not open refuses"
-    collides = scope_of("- [ ] T1: one.\n- [ ] Fix the flaky test.\n- [ ] T2: two.", "T3")
-    assert collides == [("T3", "- [ ] Fix the flaky test.")], "an unlabelled task takes the next free id"
-
-
-@pytest.mark.skip(reason="the stage workflow and builder-fix orchestration were removed")
-def test_fixes_write_one_prompt_and_leave_the_spec_and_the_scope_alone(tmp: Path) -> None:
-    repo, env = repository(tmp), environment(tmp)
-    task = spec_with(RuntimePaths.default(tmp / "home").tasks / "T1", "- [ ] T1: step.", "")
-    spec_before = (task / "SPEC.md").read_bytes()
-    before = json.loads((task / ".task-id").read_text())
-    rows = [json.dumps({"id": "F1", "text": "fp1 `src/a.py:3`: rename x\nmore"}), json.dumps({"id": "F2", "text": "fp2: fix y"})]
-    done = implement_cli(repo, env, task, "--where", "here", "--fixes", *rows, "--json")
-    assert done.returncode == 0, done.stderr
-    data = json.loads(done.stdout)["data"]
-    (dispatch,) = data["prompts"]
-    assert "crew-task:" not in dispatch, "no capture-hook line: the build's REPORT.md stays"
-    assert [(s["id"], s["title"]) for s in data["steps"]] == [("F1", "fp1 `src/a.py:3`: rename x"), ("F2", "fp2: fix y")]
-    prompt = written(dispatch)
-    assert "SCOPE: none" in prompt and "## Fixes\n\n- F1: fp1" in prompt and "- F2: fp2: fix y" in prompt and "\n## Tasks" not in prompt
-    assert "builder-fix-1.prompt.md" in dispatch and '"event":"implement_start","fixes":"F1,F2"' in (task / "PROGRESS.md").read_text()
-    assert (task / "SPEC.md").read_bytes().replace(b"status: IMPLEMENTING", b"status: APPROVED") == spec_before, (
-        "only the status line moves: no task added or ticked"
-    )
-    after = json.loads((task / ".task-id").read_text())
-    assert all(after.get(key) == before.get(key) for key in ("scope", "worker", "report")), "scope, worker and report are untouched"
-    again = json.loads(implement_cli(repo, env, task, "--fixes", rows[1], "--json").stdout)["data"]["prompts"][0]
-    assert "builder-fix-2.prompt.md" in again, "the next free number"
-    draft_task = spec_with(RuntimePaths.default(tmp / "home").tasks / "T2", "- [ ] T1: step.", "")
-    (draft_task / "SPEC.md").write_text((draft_task / "SPEC.md").read_text().replace("APPROVED", "DRAFTING"))
-    (draft_task / "PROGRESS.md").unlink()
-    record_status(draft_task, "DRAFTING")
-    refused = implement_cli(repo, env, draft_task, "--where", "here", "--fixes", rows[0])
-    assert refused.returncode == 1 and "expected APPROVED" in refused.stderr, refused.stderr
-
-
-def written(dispatch: str) -> str:
-    """The prompt file a builder dispatch points at."""
-    return Path(dispatch.rsplit("Your prompt is the file ", 1)[1].split(": read it", 1)[0]).read_text(encoding="utf-8")
-
-
 def test_no_prepared_prompt_leaves_a_hand_filled_entry() -> None:
     """Review and spec take their questions at the call: no prompt or code names a hand-filled entry."""
     grep = ["git", "grep", "--untracked", "-lF", "TODO(prepare)", "--", "agents", "skills", "rules", "src"]
     found = subprocess.run(grep, cwd=ROOT, capture_output=True, text=True, check=False)
     assert found.stdout == "", found.stdout
-
-
-QUESTIONS = ["Where does retry live?", "How are timeouts set today?", "Which tests cover the client?"]
-
-
-def test_spec_authoring_guidance_uses_post_pr_for_pr_only_checks() -> None:
-    """The bug template selected during prepare gives CI-only checks metadata, not acceptance checkboxes."""
-    from crew.core.task.task_prepare_spec import template_path
-
-    skill = (ROOT / "skills" / "spec-writing" / "SKILL.md").read_text(encoding="utf-8")
-    template = template_path("bug-spec-template.md").read_text(encoding="utf-8")
-    example = 'post_pr: ["Scout suite passes on stateful classic"]'
-    assert example in skill and example in template
-    assert "not this list" in skill and "not as acceptance-criteria checkboxes" in template
 
 
 LIGHT, BASE = ["code-quality"], ["adversarial", "code-quality"]
@@ -1210,25 +1059,18 @@ def test_a_changes_review_whose_branch_cannot_be_measured_runs_the_full_set(tmp:
     assert found["recommended"] == BASE and "full: the branch's change could not be measured" in found["summary"], found["summary"]
 
 
-@pytest.mark.parametrize("case", ["task", "task-dir", "detached", "pr"])
-def test_light_tier_never_applies_with_a_task_or_in_pr_mode(tmp: Path, case: str) -> None:
-    """A small diff that a task owns, a PR's, or one whose task cannot be resolved keeps both lenses; only the resolver
-    error is named."""
+@pytest.mark.parametrize("case", ["task-dir", "pr"])
+def test_light_tier_never_applies_with_a_task_dir_or_in_pr_mode(tmp: Path, case: str) -> None:
+    """A small diff reviewed under a given task directory, or a PR's, keeps both lenses."""
     repo, env = light_checkout(tmp)
     edit(repo, {"src/new.py": 1})
     if case == "pr":
         env = environment(tmp, {"src/a.py": "a\nnew\n"})
         done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json", env=env, cwd=tmp)
         found = json.loads(done.stdout)["data"]
-    elif case == "detached":
-        git(repo, "checkout", "-q", "--detach")
-        found = prepared(repo, env)
     else:
-        task = checkout_task(tmp, "feat/light" if case == "task" else "another")
-        found = prepared(repo, env, *(["--task-dir", str(task)] if case == "task-dir" else []))
-    assert found["recommended"] == BASE and "light:" not in found["summary"], found["summary"]
-    named = found["summary"].count("Cannot resolve repo and branch") == 1 and "full: the task resolver failed" in found["summary"]
-    assert named if case == "detached" else "full:" not in found["summary"], found["summary"]
+        found = prepared(repo, env, "--task-dir", str(checkout_task(tmp)))
+    assert found["recommended"] == BASE and "light:" not in found["summary"] and "full:" not in found["summary"], found["summary"]
 
 
 def test_light_tier_yields_to_a_path_rule(tmp: Path) -> None:
@@ -1282,7 +1124,7 @@ def test_prepare_summary_names_the_tier(tmp: Path, files: dict[str, int], flags:
     edit(repo, files)
     git(repo, "add", "-A")
     if task:
-        checkout_task(tmp)
+        flags = [*flags, "--task-dir", str(checkout_task(tmp))]
     summary = prepared(repo, env, *flags, mode=mode)["summary"]
     assert summary.endswith(said) and ("light:" in summary or "full:" in summary) == bool(said), summary
 

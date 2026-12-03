@@ -1,6 +1,6 @@
 ---
 name: crew-dispatch
-description: "How el-capitan's workflows dispatch subagents (reviewer personas, spec critics and explorers, the probe, crew-builder, crew-pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
+description: "How el-capitan's workflows dispatch subagents (reviewer personas and explorers, the probe, crew-pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
 ---
 
 # Dispatching personas
@@ -16,7 +16,7 @@ never dispatch that way. When the agent type is not registered in this session, 
 the agents are not installed for this config dir and to re-run `install.sh`.
 
 **Send each prompt the tools return verbatim** to its agent (`crew_review_dispatch`,
-`crew_spec_agents`, `crew_review_finish` for the probe): line one is the marker the hook saves the
+`crew_review_finish` for the probe): line one is the marker the hook saves the
 reply by.
 
 **PR mode:** the package is the only repository evidence a persona may use. Every code excerpt must
@@ -29,24 +29,23 @@ path or excerpt. The one exception, repository guidance the orchestrator collect
 **The hook saves the reply; you never do.** The hook saves the agent's last `crew-reply` block with its
 harness, agent id and model, read from the transcript when the final message has none; a resume's
 reply supersedes the earlier one. The tools say which dispatches are answered: `crew_review_finish`
-for a review, `crew_spec_agents(action="replies")` for a spec. Never write, copy or edit a saved reply
+for a review. Never write, copy or edit a saved reply
 yourself.
 
-**A persona or spec critic dispatch that ends with no reply is resumed once, never re-dispatched.**
+**A persona dispatch that ends with no reply is resumed once, never re-dispatched.**
 One stopped by its turn limit still holds what it read; a relaunch starts cold. The subagent-stop
-hook resumes it once with `deliver now: write your findings (a critic: your critique) from what you
+hook resumes it once with `deliver now: write your findings from what you
 have read, and name what you did not check`. Still pending: if `crew_review_finish` says capture is
 not running, stop the run as that error says. Otherwise resume it yourself once with that line and
-the tool's reason (a spec critic always: it gets no such signal); a harness that cannot resume
-re-dispatches once, the same prompt with those two lines after it. Still unanswered, finish names the lens (`crew-spec`: name the
-lens and what it could not check).
+the tool's reason; a harness that cannot resume
+re-dispatches once, the same prompt with those two lines after it. Still unanswered, finish names the lens.
 
-**Workers run in the background.** `crew-builder` and `crew-pr-resolver` are launched asynchronously
-(Cursor's synchronous turn limit, about 30 seconds, ends a healthy run), with no `model` in their
-frontmatter, so they inherit the session's. Without native dispatch, stop and say so. A worker run that ends without its durable result
-(the saved report, or a resolver reply without its plan table) is retried once, asynchronously; a run
-that produced one is never restarted or resumed, since its context is a finished run's; a builder's
-fix round goes through crew-address-review's task route.
+**Workers run in the background.** `crew-pr-resolver` is launched asynchronously (Cursor's synchronous
+turn limit, about 30 seconds, ends a healthy run), with no `model` in its frontmatter, so it inherits
+the session's. Without native dispatch, stop and say so. A run that ends without its durable result
+(a resolver reply without its plan table) is retried once, asynchronously; a run that produced one is
+never restarted or resumed, since its context is a finished run's. Implementation is not a crew
+worker: any harness worker or worktree the agent starts for it is the harness's own.
 
 **A message that arrives during a run** goes to the worker or persona, not to you; say so only when
 the harness reports a run in flight. In the first reply after it, start with one line:

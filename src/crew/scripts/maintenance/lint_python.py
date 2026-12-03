@@ -24,27 +24,12 @@ from crew.scripts.maintenance.lint_imports import (
 )
 
 MAX_MODULE_LINES = 600
-SINGLE_OWNER_FUNCTIONS = (
-    "atomic_write",
-    "gh",
-    "read_json_object",
-    "slug_from_url",
-    "utc_stamp",
-    "parse_stamp",
-    "fenced_blocks",
-    "frontmatter",
-    "front_lines",
-    "spec_meta",
-    "status_of",
-    "with_status",
-)
+SINGLE_OWNER_FUNCTIONS = ("atomic_write", "gh", "read_json_object", "slug_from_url", "utc_stamp", "parse_stamp", "fenced_blocks", "frontmatter")
 # A string in code (not a docstring) only its owner may hold: the PROGRESS.md path, a remote-URL regex, and the
 # fence, frontmatter, hunk-header and spec-status patterns.
 SINGLE_OWNER_TEXT = (
     ("lib/markdown.py", re.compile(r"\^`{3}|\\A-{3}|-\{3,"), "fences and frontmatter are read by lib.markdown"),
     ("core/review/review_parse.py", re.compile(r"\^@{2} -"), "a hunk header is parsed by review_parse.HUNK_HEADER"),
-    ("core/task/task_status.py", re.compile(r"\^statu[s]:"), "a spec's status: is read by task_status.status_of"),
-    ("core/task/task_progress.py", re.compile(r"^(?:.*/)?PROGRESS\.md$"), "PROGRESS.md is read and appended through task_progress"),
     ("lib/git.py", re.compile(r"\[:/\].*\(\?:\\\.git\)\?"), "owner/repo is parsed by lib.git.slug_from_url"),
 )
 # A literal this long with two sentences is prose a model reads: it belongs in a `prompts/*.md` template (`lib.markdown.fill`).

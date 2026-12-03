@@ -3,7 +3,7 @@
 # (lib/hook.sh), then runs each rule below in its own subshell, cheapest first; the first objection denies, naming
 # that rule's off switch (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped with one stderr line;
 # credentials handles its own failures and denies the commands it scans when it cannot scan them.
-# Everywhere: owner-only, crew-scripts, worker-tree, destructive-git, task-files, source-edit, credentials, and too-complex (a
+# Everywhere: owner-only, crew-scripts, destructive-git, source-edit, credentials, and too-complex (a
 # command the parser cannot read); a deny rule matches the command's prefix and misses
 # `git -C <tree>`, the cwd and a write's target, which these parse. Demoted (`DEMOTED`): they run only where the
 # harness's manifest declares no deny rule that holds in this mode (`deny_rules` false in the event); elsewhere its
@@ -17,8 +17,6 @@ cmd=$(hook_field command)
 [ -n "$cmd" ] || hook_allow
 HOOK_SUBJECT=$cmd
 DEMOTED="local-pr-ref:LOCAL_PR_REF pr-repo:PR_REPO"
-TASKS_ROOT=$HOME/.agent/tasks
-
 # A rule's objection: its message on stdout, and the rule's subshell ends.
 deny() {
   printf '%s\n' "$1"
@@ -40,71 +38,23 @@ operands() {
   done
 }
 
-# `crew-task.py restore-status ... --acc*`: it records a Status written outside the gates as the task's own, so only
-# the owner runs it, in their own terminal (`task_gates.restore_status` refuses it in code too). Found by file name
-# behind an interpreter, a wrapper, `sh -c` or `$(...)`; any `--acc*` word counts. Likewise `crew-doctor.py --mcp`
-# (any `--m*` word, an abbreviation argparse accepts): the MCP role map, which sets every read-only agent's allowlist.
-# And `crew-task.py amend-tests`: it rewrites a spec's frozen `tests:` gates (`task_gates.amend_tests` refuses it in code too).
+# `crew-doctor.py --mcp` (any `--m*` word, an abbreviation argparse accepts): the MCP role map, which sets every
+# read-only agent's allowlist, so only the owner runs it, in their own terminal. Found by file name behind an
+# interpreter, a wrapper, `sh -c` or `$(...)`.
 rule_owner_only() {
-  case "$cmd" in *--acc* | *--m* | *amend-tests*) ;; *) return 0 ;; esac
-  local i=0 tool sub accept word
+  case "$cmd" in *--m*) ;; *) return 0 ;; esac
+  local i=0 tool word
   while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
     hook_seg "$i"
     i=$((i + 1))
-    tool="" sub="" accept=0
+    tool=""
     for word in "${SEG_WORDS[@]}"; do
       if [ -z "$tool" ]; then
-        case "${word##*/}" in crew-task.py | crew_task.py) tool=task ;; crew-doctor.py | crew_doctor.py) tool=doctor ;; esac
+        case "${word##*/}" in crew-doctor.py | crew_doctor.py) tool=doctor ;; esac
         continue
       fi
-      case "$tool $word" in "task --acc"* | "doctor --m"*) accept=1 ;; *" -"*) ;; *) [ -n "$sub" ] || sub=$word ;; esac
+      case "$word" in --m*) deny "Owner only: crew-doctor.py --mcp writes the MCP role map, which sets every read-only agent's allowlist; report the fix, and the owner runs it in their own terminal." ;; esac
     done
-    if [ "$tool" = task ] && [ "$sub" = restore-status ] && [ "$accept" = 1 ]; then
-      deny "Owner only: crew-task.py restore-status --accept records a Status written outside the gates as the task's own; the owner runs it in their own terminal."
-    fi
-    if [ "$tool" = task ] && [ "$sub" = amend-tests ]; then
-      deny "Owner only: crew-task.py amend-tests rewrites a spec's frozen tests: gates; ask the user, who runs it in their own terminal."
-    fi
-    if [ "$tool" = doctor ] && [ "$accept" = 1 ]; then
-      deny "Owner only: crew-doctor.py --mcp writes the MCP role map, which sets every read-only agent's allowlist; report the fix, and the owner runs it in their own terminal."
-    fi
-  done
-}
-
-# `git checkout`, `switch`, `restore` and `reset --hard` in a tree a task record shows a running worker in
-# (`task_lock` prints `<task> <seconds>`). Each segment is judged in its own tree (cwd, `cd`, `git -C`). The builder is
-# exempt: `agent_type` crew-builder, or CREW_WORKER_TASK equal to the record's task (the hook's environment, or an
-# inline `CREW_WORKER_TASK=<id>` prefix).
-rule_worker_tree() {
-  local i=0 who=${CREW_WORKER_TASK:-} root held task age py agent
-  local inline='(^|[[:space:];&|])CREW_WORKER_TASK=["'"'"']?([^[:space:]"'"'"';&|]*)'
-  if [[ $cmd =~ $inline ]]; then who=${BASH_REMATCH[2]}; fi
-  agent=$(printf '%s' "$HOOK_INPUT" | jq -r '.agent_type // ""' 2>/dev/null || true)
-  [ "${agent##*:}" = crew-builder ] && return 0
-  py="$HOME/.agent/venv/bin/python"
-  [ -x "$py" ] || py=python3
-  while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
-    hook_seg "$i"
-    i=$((i + 1))
-    hook_git || continue
-    case "$GIT_SUB" in
-      checkout | switch | restore) ;;
-      reset) hook_git_arg '^--hard$' || continue ;;
-      *) continue ;;
-    esac
-    root=$(git -C "$GIT_TREE" rev-parse --show-toplevel 2>/dev/null) || continue
-    if ! "$py" -I -c 'import crew' 2>/dev/null; then
-      printf 'shell: worker-tree: the worker guard is inactive (%s lacks the el-capitan modules); allowed\n' "$py" >&3
-      return 0
-    fi
-    held=$("$py" -I -m crew.core.task.task_lock "$TASKS_ROOT" "$root" 2>/dev/null) || continue
-    [ -n "$held" ] || continue
-    task=${held%% *}
-    age=${held##* }
-    case "$age" in '' | *[!0-9]*) continue ;; esac
-    if [ -n "$who" ] && [ "$who" = "$task" ]; then continue; fi
-    # No task id and no way to clear the record: the denied agent cannot tell a live worker from a crashed one.
-    deny "A worker holds $root (running $((age / 60)) min). Do not change its branch from outside: wait, or use git -C on another tree; if you believe the worker has ended, ask the user whether to end it."
   done
 }
 
@@ -156,24 +106,19 @@ rule_pr_repo() {
   done
 }
 
-# Deny when $1, resolved against $2, is an existing tracked file of its checkout or a task's SPEC.md, PROGRESS.md or
-# `.task-id`; a scratch or new file is neither. $3, when set, is appended to the tracked-file denial.
+# Deny when $1, resolved against $2, is an existing tracked file of its checkout; a scratch or new file is not. $3,
+# when set, is appended to the denial.
 guarded() {
-  local dir tasks
+  local dir
   hook_path "$1" "$2"
   [ -f "$HOOK_PATH" ] || return 0
   dir=$(cd "${HOOK_PATH%/*}/" && pwd -P) || return 0
-  tasks=$(cd "$TASKS_ROOT" 2>/dev/null && pwd -P) || tasks=$TASKS_ROOT
-  case "${dir#"$tasks"/}/${HOOK_PATH##*/}" in
-    /* | */*/*) ;;
-    */SPEC.md | */PROGRESS.md | */.task-id) deny "Shell rewrite blocked: '$1' is a task record. Use the Edit tool." ;;
-  esac
   if git --literal-pathspecs -C "$dir" ls-files --error-unmatch -- "${HOOK_PATH##*/}" >/dev/null 2>&1; then
     deny "Shell rewrite blocked: '$1' is a tracked file. Use the Edit or Write tool; shell writes are for scratch and new files.${3:+ $3}"
   fi
 }
 
-# Every harness: a `>`/`>>` redirect, `tee`, `sed -i` or `perl -i` onto a tracked file or task record, or a
+# Every harness: a `>`/`>>` redirect, `tee`, `sed -i` or `perl -i` onto a tracked file, or a
 # `python -c`, `node -e`, `perl -e` snippet or heredoc that writes one. A Python snippet is parsed, never run
 # (`lib/py_write_targets.py`), so only a write's target counts; Node, Perl and a Python snippet that does not parse
 # count any quoted literal.
@@ -232,33 +177,6 @@ rule_source_edit() {
       [ -z "$candidate" ] || guarded "$candidate" "$SEG_DIR" "$remedy"
     done <<<"$candidates"
   done
-}
-
-# An `rm`, `unlink` or `find -delete` of a task record (SPEC.md, PROGRESS.md, `.task-id`, review
-# evidence), a task directory or the tasks root; the path is decided by `lib/spec_guard.py --shell`.
-rule_task_files() {
-  case "$cmd:$HOOK_CWD/" in *.agent* | *:"$HOME/.agent/"*) ;; *) return 0 ;; esac
-  local i=0 j word verdict cands=()
-  while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
-    hook_seg "$i"
-    i=$((i + 1))
-    case "${SEG_WORDS[0]##*/}" in
-      rm | unlink)
-        operands
-        for word in ${OPS[@]+"${OPS[@]}"}; do cands+=("$SEG_DIR" "$word"); done ;;
-      find)
-        case " ${SEG_WORDS[*]} " in *" -delete "*) ;; *) continue ;; esac
-        j=1
-        while [ "$j" -lt "${#SEG_WORDS[@]}" ]; do
-          case "${SEG_WORDS[$j]}" in -* | "(" | "!") break ;; esac
-          cands+=("$SEG_DIR" "${SEG_WORDS[$j]}")
-          j=$((j + 1))
-        done ;;
-    esac
-  done
-  [ "${#cands[@]}" -gt 0 ] || return 0
-  verdict=$(printf '%s\0' "${cands[@]}" | python3 -I "$HOOK_LIB/spec_guard.py" --shell "$TASKS_ROOT")
-  case "$verdict" in "deny "*) deny "${verdict#deny }" ;; esac
 }
 
 # The commits the loaded `git push` publishes, as gitleaks `--log-opts`, in REVS: every local branch and tag for
@@ -401,9 +319,7 @@ hook_segments "$cmd"
 [ -z "$HOOK_UNPARSED" ] || hook_deny "Blocked: the guard could not parse this command $HOOK_UNPARSED."
 rule owner-only OWNER_ONLY
 rule crew-scripts CREW_SCRIPTS
-rule worker-tree WORKER_TREE
 rule destructive-git DESTRUCTIVE_GIT
-rule task-files TASK_FILES
 rule source-edit SOURCE_EDIT
 if [ "$HOOK_DENY_RULES" = 0 ]; then
   for pair in $DEMOTED; do rule "${pair%:*}" "${pair#*:}"; done

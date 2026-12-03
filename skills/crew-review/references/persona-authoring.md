@@ -11,10 +11,10 @@ no package, or never dispatched at all.
    lens's label table, and its `Assessment:` question (the appended `reviewer-contract.md` owns the
    output shape). The file stays at most 6 KB, so the attacks are not buried; an attack states the
    general behaviour it hunts, never one past defect's shape or wording.
-   `test_reviewer_eval.py` holds every `reviewer-*` and `specwriter-*` file to the size, and each to
+   `test_reviewer_eval.py` holds every `reviewer-*` file to the size, and each to
    the section except these exemptions: `reviewer-adversarial`, deliberately kept in its focus-area
    shape as the reference the others were rewritten from, and the workers that are not review lenses
-   (`reviewer-explorer`, `reviewer-layers`, `reviewer-probe`, `specwriter-explorer`). `persona-turn-budget` fails a
+   (`reviewer-explorer`, `reviewer-layers`, `reviewer-probe`). `persona-turn-budget` fails a
    `reviewer-*` file without `tool_budget`, and holds `maxTurns` at `tool_budget + 2` or more. Copy the
    frontmatter from an existing persona rather than inventing tool ids; install fills the placeholder
    with the configured docs and code-search servers, and `agents-inherit-tools` fails any other line.

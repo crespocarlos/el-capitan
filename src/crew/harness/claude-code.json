@@ -5,14 +5,10 @@
   "paths": [".claude/settings.json", ".claude.json", ".claude/el-capitan/", ".claude/agents/", ".claude/skills/"],
   "events": {
     "session_start": {"native": "SessionStart"},
-    "prompt_submit": {"native": "UserPromptSubmit"},
     "pre_shell": {"native": "PreToolUse", "matcher": "Bash"},
-    "pre_write": {"native": "PreToolUse", "matcher": "Write|Edit|MultiEdit"},
     "pre_read": {"native": "PreToolUse", "matcher": "Read|Grep|Glob"},
     "post_tool": {"native": ["PostToolUse", "PostToolUseFailure"], "matcher": "Bash|Write|Edit"},
-    "post_shell": {"native": "PostToolUse", "matcher": "Bash"},
-    "subagent_stop": {"native": "SubagentStop"},
-    "stop": {"native": "Stop"}
+    "subagent_stop": {"native": "SubagentStop"}
   },
   "deny": {
     "modes": {"*": true},
@@ -24,8 +20,7 @@
   "skills": {"value": "~/.claude/skills/<skill>, a link to ~/.agent/skills/<skill>"},
   "access": {
     "readonly": "frontmatter tools: the class list plus the MCP servers",
-    "probe": "frontmatter tools: with Write and Bash",
-    "worker": "every tool (no tools: line)"
+    "probe": "frontmatter tools: with Write and Bash"
   },
   "progress": {"value": "TaskCreate per step (subject the title, activeForm the active_form), TaskUpdate to in_progress then completed; the main session only, never a subagent (unverified: no recorded trace yet; the T5.13 live matrix records one)"},
   "skills_preload": {"value": "frontmatter skills: injects each listed skill's full content at the subagent's start (https://code.claude.com/docs/en/sub-agents)"},
@@ -76,8 +71,6 @@
       "Bash(dirname *)",
       "Bash(realpath *)",
       "mcp__crew",
-      "mcp__crew-ops__crew_task_transition",
-      "mcp__crew-ops__crew_task_report",
       "mcp__crew-ops__crew_mem_journal",
       "mcp__crew-ops__crew_mem_inbox",
       "mcp__crew-ops__crew_mem_cite",
@@ -87,17 +80,12 @@
       "mcp__crew-ops__crew_review_dispatch",
       "mcp__crew-ops__crew_review_finish",
       "mcp__crew-ops__crew_review_record_outcome",
-      "mcp__crew-ops__crew_task_prepare",
-      "mcp__crew-ops__crew_spec_agents",
-      "mcp__crew-ops__crew_task_log",
-      "mcp__crew-ops__crew_task_worktree",
       "mcp__crew-ops__crew_review_comments",
       "Bash(bash hooks/fixtures/*)",
       "WebFetch(domain:github.com)",
-      "WebSearch",
-      "Edit(~/.agent/tasks/**)"
+      "WebSearch"
     ],
     "deny": ["Bash(gh pr checkout*)", "Bash(gh pr co *)"],
-    "additionalDirectories": ["~/.agent/tasks", "~/.agent/reviews"]
+    "additionalDirectories": ["~/.agent/reviews"]
   }
 }

@@ -85,5 +85,5 @@ def test_served_answer_carries_the_warning(checkout: Path, monkeypatch: pytest.M
 
     stub = SimpleNamespace(Popen=lambda *args, **kwargs: Child(), TimeoutExpired=subprocess.TimeoutExpired)
     monkeypatch.setattr(crew_mcp, "subprocess", stub)
-    answer = crew_mcp.tool("task-list")()
+    answer = crew_mcp.tool("repo-facts")()
     assert answer.startswith("answer: fine") and answer.endswith(f"stale: run bash {checkout}/install.sh")

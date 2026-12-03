@@ -1,9 +1,8 @@
-"""Reference integrity in documents, and the handoff trailer grammar.
+"""Reference integrity in documents and the plain-output handoff grammar.
 
 A backticked repo path, an installed `~/.agent/bin/<name>`, an `.mdc` or agent, and a `crew <verb>`
-must resolve; a failure hidden by `2>/dev/null` is reported. A trailer is one `> Next:` line, last, printing a
-tool's `next`; a hard-coded `> Next: run` sentence fails, and so do a stage key `next-steps.json` has no rule for and a
-diagram arrow that names none of its keys or a gate.
+must resolve; a failure hidden by `2>/dev/null` is reported. Workflow trailers and command-shaped
+handoffs are rejected.
 """
 
 from __future__ import annotations
@@ -11,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from crew.lib.markdown import fence_lines, fences, frontmatter, frontmatter_text, lines_of
+from crew.lib.markdown import frontmatter
 from crew.scripts.maintenance.lint_files import ADDONS, AGENTS, HOOKS, SKILLS, core_name, glob, line_no, rel, sources
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
@@ -32,13 +31,6 @@ GIT_FACT = re.compile(
     r"|remote\s+get-url|worktree\s+list)|\$\(git\s+(?:-\S+\s+)*(?:rev-parse|branch|remote)"
 )
 GIT_FACT_EXEMPT_PREFIX = f"{HOOKS}/"
-TRAILER = re.compile(r"^\s*> Next: (?P<body>.*)$")
-ANY_NEXT = re.compile(r"Next:")
-HARD_CODED = re.compile(r"> Next:(?P<body>.*)")
-CREW_COMMAND = re.compile(r"`crew [a-z]")
-NEXT_STEPS = "src/crew/core/task/next-steps.json"
-DIAGRAM = "docs/architecture.md"
-ARROW = re.compile(r'(?:-->|-\.->|==>)(?:\|"?(?P<label>[^|"]*)"?\|)?')
 Findings = list[tuple[str, int, str, str]]
 
 
@@ -158,18 +150,14 @@ def lint_git_facts(name: str, text: str) -> Findings:
     """
     if name.startswith(GIT_FACT_EXEMPT_PREFIX):
         return []
-    return [
-        (name, line_no(text, match.start()), "git-fact-in-prompt", "ask crew_repo_facts (or crew_task_worktree for worktrees) instead of running git")
-        for match in GIT_FACT.finditer(text)
-    ]
+    return [(name, line_no(text, match.start()), "git-fact-in-prompt", "ask crew_repo_facts instead of running git") for match in GIT_FACT.finditer(text)]
 
 
 def lint_agent_skills(root: Path) -> Findings:
-    """An agent preloads every skill its text names as `` `<name>` skill ``, a core agent only core skills, and a
-    `worker` agent has no `tools:` line.
+    """An agent preloads every skill its text names as `` `<name>` skill ``, and a core agent only core skills.
 
     A command skill (its description carries a `'crew ...'` trigger) is exempt: an agent names the command that
-    dispatches it, it does not run one. A worker inherits the session's tools; any `tools:` line narrows them.
+    dispatches it, it does not run one.
     """
     commands, known = set(), set()
     for path in sources(root, f"{SKILLS}/*/SKILL.md"):
@@ -189,124 +177,4 @@ def lint_agent_skills(root: Path) -> Findings:
             skill = match.group(1)
             if skill in known and skill not in commands and skill not in preloads:
                 findings.append((name, line_no(text, match.start()), "agent-skill-not-preloaded", f"add {skill} to skills:, or stop naming it"))
-        block = frontmatter_text(text)[0] or ""
-        if fields.get("access") == "worker" and (tools := TOOLS_KEY.search(block)):
-            findings.append((name, line_no(block, tools.start()) + 1, "worker-tools-line", "drop the tools: line: a worker inherits the session's tools"))
-    return findings
-
-
-def handoff_files(root: Path) -> list[Path]:
-    """Every file the grammar governs: skills, agents and their references, and rules, core's and the add-ons'."""
-    # The shared references load beside every agent, so the grammar governs them too: a trailer rule
-    # stated in `dispatch.md` and a stray `Next:` beside it belong to the same contract.
-    patterns = (f"{SKILLS}/*/SKILL.md", f"{AGENTS}/*.md", f"{AGENTS}/*/references/*.md", f"{AGENTS}/references/*.md")
-    patterns += (f"{SKILLS}/*/references/*.md", "rules/*.mdc")
-    return [path for pattern in patterns for path in sources(root, pattern)]
-
-
-def unfenced_lines(text: str) -> list[tuple[int, str]]:
-    """Each line outside fenced blocks, with its 1-based number."""
-    fenced = fence_lines(text)
-    return [(number, line.rstrip("\r\n")) for number, line in enumerate(lines_of(text), 1) if number - 1 not in fenced and line]
-
-
-def prose_lines(text: str) -> list[tuple[int, str]]:
-    """`unfenced_lines` with every code span blanked, a span tracked across lines and closed by a run of its length."""
-    kept: list[tuple[int, str]] = []
-    span = 0
-    for number, line in unfenced_lines(text):
-        visible: list[str] = []
-        index = 0
-        while index < len(line):
-            char = line[index]
-            if char != "`":
-                visible.append(" " if span else char)
-                index += 1
-                continue
-            run = len(line) - len(line[index:].lstrip("`"))
-            if span == 0:
-                span = run
-            elif run == span:
-                span = 0
-            visible.append(" " * run)
-            index += run
-        kept.append((number, "".join(visible).rstrip()))
-    return kept
-
-
-def trailer_problems(name: str, text: str) -> Findings:
-    """Reject the removed workflow trailer everywhere it appears."""
-    lines = unfenced_lines(text)
-    trailers = [(number, line) for number, line in lines if TRAILER.match(line)]
-    message = "state the next action in the ordinary output shape; workflow trailers are removed"
-    return [(name, number, "removed-handoff-trailer", message) for number, _ in trailers]
-
-
-def hard_coded_problems(name: str, text: str) -> Findings:
-    """Reject command-shaped handoff examples from the removed workflow."""
-    return [
-        (name, number, "removed-handoff-command", "state the next action in plain language")
-        for number, line in enumerate(lines_of(text), 1)
-        if (found := HARD_CODED.search(line)) and CREW_COMMAND.search(found.group("body"))
-    ]
-
-
-def stray_next_problems(name: str, text: str, claimed: set[int] | None = None) -> Findings:
-    """A file may not carry an unbackticked `Next:` that reads as one, beyond its own trailer.
-
-    `claimed` holds the line numbers the trailer check already accounted for, so a file with one
-    trailer is still checked everywhere else: two handoff sentences in one file is the shape this
-    rule exists to stop, and treating "has a trailer" as "is done" hid exactly that.
-    """
-    seen = claimed or set()
-    return [
-        (name, number, "handoff-stray-next", "`Next:` outside a quoted trailer is not a handoff; wrap the example in backticks")
-        for number, line in prose_lines(text)
-        if ANY_NEXT.search(line) and number not in seen
-    ]
-
-
-def lint_handoff(root: Path) -> Findings:
-    """Check that governed prompt files use plain output without workflow handoffs."""
-    findings: Findings = []
-    for path in handoff_files(root):
-        name = rel(root, path)
-        text = path.read_text(encoding="utf-8", errors="replace")
-        trailers = [number for number, line in unfenced_lines(text) if TRAILER.match(line)]
-        findings.extend(trailer_problems(name, text))
-        findings.extend(hard_coded_problems(name, text))
-        findings.extend(stray_next_problems(name, text, set(trailers)))
-    return findings
-
-
-def lint_next_steps(root: Path) -> Findings:
-    """Every key a stage tool can emit (`task_next.stage_keys`) has a rule in the root's `next-steps.json`, and every
-    arrow of the architecture diagram names one of its rule keys or a gate."""
-    from crew.core.task.task_next import stage_keys
-    from crew.lib.next_steps import load_table
-
-    table = root / NEXT_STEPS
-    if not table.is_file():
-        return []
-    try:
-        rules = load_table(table)
-    except ValueError as error:
-        return [(NEXT_STEPS, 1, "next-step-gap", str(error))]
-    gaps = [(NEXT_STEPS, 1, "next-step-gap", f"no next step defined for {key}: add its rule") for key in stage_keys() if key not in rules]
-    return gaps + lint_diagram(root, set(rules))
-
-
-def lint_diagram(root: Path, keys: set[str]) -> Findings:
-    """Every arrow in a `mermaid` block of the architecture doc names a rule key or a gate (`next_steps.GATES`); an
-    arrow's endpoints are not checked."""
-    from crew.lib.next_steps import GATES
-
-    path, findings = root / DIAGRAM, []
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
-    for block in (found for found in fences(text) if found.info == "mermaid"):
-        for number, line in enumerate(block.body.splitlines(), block.start + 2):
-            for label in ((match.group("label") or "").strip() for match in ARROW.finditer(line)):
-                if label not in keys and label not in GATES:
-                    said = f"the arrow label {label!r} is" if label else "an unlabelled arrow is"
-                    findings.append((DIAGRAM, number, "diagram-label", f"{said} no {NEXT_STEPS} rule key or gate ({', '.join(GATES)})"))
     return findings

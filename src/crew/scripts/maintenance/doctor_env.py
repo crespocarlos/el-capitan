@@ -1,5 +1,5 @@
 """The doctor's environment checks: the interpreter and the lock, the required tools, the harness versions, the hooks
-that never ran, the state sizes, the review `architecture` setting."""
+that never ran, the review `architecture` setting."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 from crew.core.review.review_vocabulary import architecture_lines
-from crew.core.task.task_gc import TELEMETRY_NOTICE, Places, shown, size_of
 from crew.harness import adapters, crew_hook
+from crew.harness.config import shown
 from crew.lib.files import read_json_object
 from crew.lib.git import GitError, run_git, run_unrooted
 from crew.lib.github import gh
@@ -151,18 +151,3 @@ def check_architecture(home: Path, repo: Path | None) -> list[Line]:
     what review selection falls back to."""
     invalid = architecture_lines(repo, home)[1]
     return [Line("WARN", "review", invalid)] if invalid else []
-
-
-def check_state(places: Places, limits: dict) -> list[Line]:
-    """Task and session state against the `doctor` limits of ~/.agent/config.json, and the legacy telemetry."""
-    lines = []
-    for label, path, key in (("tasks", places.tasks, "tasks_mb"), ("sessions", places.memory / ".sessions", "sessions_mb")):
-        size = size_of(path) / 1e6 if path.exists() else 0.0
-        hint = "; crew gc lists what it would collect" if size > limits[key] else ""
-        lines.append(Line("FAIL" if hint else "ok", "state", f"{label} {size:.1f} MB (limit {limits[key]} MB){hint}"))
-    telemetry = places.agent / "telemetry"
-    if telemetry.exists():
-        size = size_of(telemetry) / 1e6
-        text = f"~/.agent/telemetry {size:.1f} MB: {TELEMETRY_NOTICE}; crew-task.py gc --only telemetry --apply removes only it"
-        lines.append(Line("FAIL", "state", text))
-    return lines

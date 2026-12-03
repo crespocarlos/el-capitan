@@ -24,7 +24,6 @@ from pathlib import Path
 
 from score import HERE, PATH_ANCHOR, PERSONAS, PLAIN, AuditFileError, Case, load_cases, render, tally
 
-from crew.core.task.task_prepare_spec import critic_prompt
 from crew.harness.adapters import with_skills
 
 ROOT = HERE.parents[1]
@@ -36,7 +35,7 @@ TIMEOUT = 900  # seconds per dispatch
 MAX_FAILURES = 3  # consecutive failed dispatches before the run stops (exit 3)
 FAILED = "status: failed"
 TOOLS = ("Read", "Grep", "Glob")
-AGENTS = {persona: persona if persona.startswith("specwriter-") else f"reviewer-{persona}" for persona in PERSONAS}
+AGENTS = {persona: f"reviewer-{persona}" for persona in PERSONAS}
 # `claude --help` documents each: --restricted ignores user, project and local settings files (their hooks and
 # plugins with them) and confines the file tools to the working directories; --strict-mcp-config with no
 # --mcp-config loads no MCP server; --disable-slash-commands turns skills off; --tools limits the built-in tools;
@@ -84,9 +83,7 @@ def contract(*names: str) -> str:
 
 
 def package(case: Case) -> str:
-    """The dispatch prompt: what a real review or critique sends this persona, with no lookup servers to use."""
-    if case.kind == "spec":
-        return critic_prompt([], case.text(), contract("critic-contract.md"))
+    """The dispatch prompt: what a real review sends this persona, with no lookup servers to use."""
     unchanged = ", ".join(f"`{path}`" for path in case.context) or "none"
     return "".join([
         contract("reviewer-contract.md", "reviewer-reads.md"), "\n---\n\n", MODE,
@@ -97,16 +94,13 @@ def package(case: Case) -> str:
 
 
 def plain_package(case: Case) -> str:
-    """The plain arm's prompt: `PLAIN_PROMPT`, the change summary, and the diff or spec, nothing else."""
-    fence = "diff" if case.kind == "diff" else "markdown"
-    return f"{PLAIN_PROMPT}\n\n{case.summary}\n\n```{fence}\n{case.text()}```\n"
+    """The plain arm's prompt: `PLAIN_PROMPT`, the change summary, and the diff, nothing else."""
+    return f"{PLAIN_PROMPT}\n\n{case.summary}\n\n```diff\n{case.text()}```\n"
 
 
 def scratch_tree(case: Case, root: Path) -> None:
-    """The files a persona may read: the changed files after the change, the unchanged context, and the spec."""
+    """The files a persona may read: the changed files after the change and the unchanged context."""
     files = {**case.context, **case.after}
-    if case.kind == "spec":
-        files["SPEC.md"] = case.text()
     for relative, text in files.items():
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)

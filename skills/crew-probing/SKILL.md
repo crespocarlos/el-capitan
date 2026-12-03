@@ -102,7 +102,7 @@ the tree comparison mean something; a claim that arrives later joins a second ru
 reopening the first.
 
 Give the worker each claim, its `path:line`, and the question a read could not answer, after the
-marker line and, with a task, the line `crew-task: <TASK_DIR>` (its token usage). The worker
+marker line. The worker
 returns the command, the observed output, and an outcome per claim; the orchestrator sets the score
 from that evidence and records that outcome as `probe`. A claim nobody could probe is not a claim
 nobody dispatched: name it and what blocked it. Surface the worker's closing tree check to the user,

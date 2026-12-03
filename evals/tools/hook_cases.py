@@ -75,21 +75,8 @@ DENY = [
     ("bash -c -- 'git reset --hard'", "clean", "destructive-git"),
     ("bash -c -e 'git reset --hard'", "clean", "destructive-git"),
     ("echo 'git reset --hard' | bash /dev/stdin", "clean", "destructive-git"),
-    # A fresh worker lock: a tree change in that tree, named by cwd, `git -C`, a leading `cd` or a runner.
-    ("git checkout main", "locked", "worker-tree"),
-    ("git restore base.txt", "locked", "worker-tree"),
-    ("git -C {locked} checkout main", "clean", "worker-tree"),
-    ("cd {locked} && git restore base.txt", "clean", "worker-tree"),
-    ("timeout -s KILL 5 git checkout main", "locked", "worker-tree"),
-    ("CREW_WORKER_TASK=T-2 git checkout main", "locked", "worker-tree"),
-    ("CREW_WORKER_TASK= git checkout main", "locked", "worker-tree"),
     # A `cd` target the guard cannot resolve leaves the directory where it was.
-    ('cd "$PWD" && git checkout main', "locked", "worker-tree"),
     ("cd \"$PWD\" && python3 -c \"open('tracked.txt','w')\"", "source", "source-edit"),
-    # Each segment is judged in its own tree: `-C` on one segment does not move the next.
-    ("git -C {clean} log; git checkout main", "locked", "worker-tree"),
-    ("git -C {clean} status && git switch -c x", "locked", "worker-tree"),
-    ("sh -c 'git checkout main'", "locked", "worker-tree"),
     # `gh pr checkout`, plain and through escapes, aliases and global options.
     ("gh pr checkout 12", "clean", "local-pr-ref"),
     ("gh pr chec\\kout 12", "clean", "local-pr-ref"),
@@ -147,23 +134,13 @@ DENY = [
      "source-edit"),
     # A string with more unique words than the fallback checks is unresolvable: it denies whatever it names.
     ("python3 - <<'PY'\nimport os\nos.system(\"" + " ".join(f"w{n}" for n in range(2001)) + "\")\nPY", "source", "source-edit"),
-    # Every write form, in every harness, onto a tracked file and onto a task record (also through a symlink).
-    ("python3 -c \"open('{tasks}/DDD-status/SPEC.md','w')\"", "clean", "source-edit"),
-    ("python3 - <<'PY'\nfrom pathlib import Path\np = Path('{tasks}/DDD-status/SPEC.md')\n"
-     "p.write_text(p.read_text().replace('- [ ] T1', '- [x] T1'))\nPY", "clean", "source-edit"),
-    ("node -e \"require('fs').appendFileSync('{tasks}/DDD-status/.task-id', 'x')\"", "clean", "source-edit"),
-    ("perl -e \"open(F, '>>{home}/linked-task/SPEC.md'); print F 1\"", "clean", "source-edit"),
+    # Every write form, in every harness, onto a tracked file.
     ("sed -i '' 's/one/two/' tracked.txt", "source", "source-edit"),
-    ("sed -i.bak -e 's/T1/T9/' {tasks}/DDD-status/SPEC.md", "clean", "source-edit"),
     ("sed --in-place 's/one/two/' src/pull/handler.ts", "source", "source-edit"),
     ("perl -pi -e 's/one/two/' tracked.txt", "source", "source-edit"),
-    ("perl -i -pe 's/T1/T9/' {tasks}/DDD-status/SPEC.md", "clean", "source-edit"),
     ("echo x > tracked.txt", "source", "source-edit"),
-    ("printf x >> {tasks}/DDD-status/SPEC.md", "clean", "source-edit"),
-    ("cat > {tasks}/DDD-status/.task-id <<'EOF'\n{}\nEOF", "clean", "source-edit"),
     ("bash -c 'echo x >> src/pull/handler.ts'", "source", "source-edit"),
     ("echo x | tee tracked.txt", "source", "source-edit"),
-    ("echo x | tee -a {tasks}/DDD-status/SPEC.md >/dev/null", "clean", "source-edit"),
     # A secret staged or added in the same command, and a large diff with the secret first;
     # the kept rules through `bash -c`, an interpreter path, a wrapper and `$(...)`; a secret in a commit a push or a PR
     # would publish.
@@ -181,14 +158,9 @@ DENY = [
     ("git push origin 'refs/heads/*:refs/heads/*'", "sidepush", "credentials"),
     ("git push", "sidematch", "credentials"),
     ("git add ../leak.txt && git commit -m x", "nested-sub", "credentials"),
-    ('echo "$(git checkout main)"', "locked", "worker-tree"),
-    ("/usr/bin/git checkout main", "locked", "worker-tree"),
-    ('echo "$(~/.agent/bin/crew-task.py restore-status /x --accept ok)"', "clean", "owner-only"),
-    ("timeout 5 ~/.agent/bin/crew-task.py restore-status /x --accept ok", "clean", "owner-only"),
-    ("~/.agent/bin/crew-task.py mark-approved {tasks}/DDD-status", "clean", "crew-scripts"),
     ("python3 $HOME/.agent/bin/crew-tool.py repo-facts", "clean", "crew-scripts"),
     ("bash -c '~/.agent/bin/crew-mem.py search x'", "clean", "crew-scripts"),
-    ('echo "$(~/.agent/bin/crew-tool.py task-context --field task_dir)"', "clean", "crew-scripts"),
+    ('echo "$(~/.agent/bin/crew-tool.py repo-facts --field branch)"', "clean", "crew-scripts"),
     ("python3 -m crew.tools.crew_tool repo-facts", "clean", "crew-scripts"),
     ("cd ~/.agent/bin && ./crew-tool.py repo-facts", "clean", "crew-scripts"),
     ("env -i FOO=1 timeout 5 ~/.agent/bin/crew-tool.py repo-facts", "clean", "crew-scripts"),
@@ -198,8 +170,6 @@ DENY = [
     ("git -C {clean} reset --hard", "nogit", "destructive-git"),
     ("git -C {clean} clean -fdx", "nogit", "destructive-git"),
     ("git -C {clean} push --force", "nogit", "destructive-git"),
-    ('cd {tasks}/DDD-status && rm -rf "$VAR"', "clean", "task-files"),
-    ("cd {tasks}/DDD-status && rm PROGRESS.md", "clean", "task-files"),
     ("git add leak.txt && git commit -m add", "leaky", "credentials"),
     ("git add -A && git commit -m all", "leaky", "credentials"),
     ("git commit -am wip", "leaky", "credentials"),
@@ -209,24 +179,9 @@ DENY = [
     ('git commit -m "restore cd /tmp behavior"', "staged", "credentials"),
     ("git commit -m big", "bigleak", "credentials"),
     ("git add -A && git commit -m all", "loose", "credentials"),
-    # A removal of a task record, a task directory or the tasks root, by `rm`, `unlink` or `find -delete`.
-    ("rm {tasks}/DDD-status/PROGRESS.md", "clean", "task-files"),
-    ("rm -f {tasks}/DDD-status/SPEC.md", "clean", "task-files"),
-    ("rm -rf {tasks}/DDD-status", "clean", "task-files"),
-    ("rm -rf ~/.agent/tasks", "clean", "task-files"),
-    ("unlink {tasks}/DDD-status/.task-id", "clean", "task-files"),
-    ("find {tasks}/DDD-status -name PROGRESS.md -delete", "clean", "task-files"),
-    # Only the owner, in their own terminal, keeps a Status written outside the gates; an abbreviation is the same word.
-    ("~/.agent/bin/crew-task.py restore-status {tasks}/DDD-status --acc 'owner ok'", "clean", "owner-only"),
-    ("~/.agent/bin/crew-task.py restore-status {tasks}/DDD-status --accept 'owner approved'", "clean", "owner-only"),
-    ("python3 ~/.agent/bin/crew-task.py restore-status {tasks}/DDD-status --accept=ok", "clean", "owner-only"),
-    ("bash -c '~/.agent/bin/crew-task.py restore-status /x --accept ok'", "clean", "owner-only"),
     # The MCP role map is the owner's too: from the checkout, through a wrapper, abbreviated.
     ("python3 src/crew/scripts/crew_doctor.py --mcp docs=d1", "clean", "owner-only"),
     ("bash -c '~/.agent/bin/crew-doctor.py --mc=docs=d1 --allow-unregistered'", "clean", "owner-only"),
-    # A frozen `tests:` block is rewritten only by the owner, from the launcher or the checkout's script.
-    ("~/.agent/bin/crew-task.py amend-tests --task-dir {tasks}/DDD-status --tests '{{}}' --reason ok", "clean", "owner-only"),
-    ("python3 src/crew/scripts/crew_task.py amend-tests --task-dir /x --tests '{{}}' --reason ok", "clean", "owner-only"),
 ]
 
 # Ordinary work: both guards stay silent (the harness's empty answer).
@@ -241,16 +196,7 @@ ALLOW = [
     ("git diff main -- src/pull/handler.ts", "source"),
     ("git log main..HEAD -- src/pull/", "source"),
     ("git show HEAD:src/pull/handler.ts", "source"),
-    ("git -C {clean} status", "locked"),
     ("python3 src/crew/scripts/crew_doctor.py --offline", "clean"),
-    ("git -C {clean} checkout main", "locked"),
-    ("cd {clean} && git switch main", "locked"),
-    ("git status", "locked"),
-    ("git reset --soft HEAD~1", "locked"),
-    ('git commit -m "git checkout main"', "locked"),
-    ("CREW_WORKER_TASK=T-1 git checkout main", "locked"),
-    ("export CREW_WORKER_TASK=T-1 && git switch -c next", "locked"),
-    ("git checkout main", "stale"),
     ("git checkout main", "clean"),
     ("git -c color.ui=never --no-pager log -3", "clean"),
     ("", "clean"),
@@ -318,25 +264,12 @@ ALLOW = [
     ("git commit -m ''", "clean"),
     ("echo 'ls -la' | bash", "clean"),
     ("printf 'y\\n' | bash ./setup.sh", "clean"),
-    ('grep -rn "git" checkout', "locked"),
+    ('grep -rn "git" checkout', "clean"),
     ("python3 -c \"import sys; open('/tmp/o','w').write('.'.join(sys.argv))\"", "source"),
     ("python3 -c \"import os; open('/tmp/o','w').write(str(os.listdir('src')))\"", "source"),
     ("git add -u && git commit -m x", "loose"),
     ("git add --update . && git commit -m x", "loose"),
-    # A task file read or copied elsewhere, and a task's first SPEC.md; a scratch file beside it.
-    ("cat {tasks}/DDD-status/SPEC.md", "clean"),
-    ("sed -n 1,5p {tasks}/DDD-status/SPEC.md", "clean"),
-    ("perl -Ilib -ne 'print' {tasks}/DDD-status/SPEC.md", "clean"),
-    ("grep -n Status {tasks}/DDD-status/SPEC.md > /tmp/hook-case-status.txt", "clean"),
-    ("cp {tasks}/DDD-status/SPEC.md /tmp/hook-case-spec.md", "clean"),
-    ("python3 -c \"print(open('{tasks}/DDD-status/SPEC.md').read())\"", "clean"),
-    ("cat > {tasks}/BBB-new/SPEC.md <<'EOF'\n# Spec: x\nEOF", "clean"),
-    ("echo brief > {tasks}/DDD-status/review/1/adversarial.in.md", "clean"),
-    ("rsync -a {tasks}/DDD-status/ /tmp/hook-case-backup/", "clean"),
-    ("dd if={tasks}/DDD-status/SPEC.md of=/tmp/hook-case-spec.md", "clean"),
-    ("cat {tasks}/DDD-status/PROGRESS.md | tail -3", "clean"),
-    ("grep -n -- --accept README.md", "clean"),
-    ("grep -n amend-tests src/crew/scripts/crew_task.py", "clean"),
+    ("grep -n -- --mcp README.md", "clean"),
     # crew-scripts: the repository's own dev commands and the Kibana skills' owner commands run; reading a launcher
     # is not running it.
     ("uv run --frozen crew-lint.py --budget", "clean"),
@@ -345,14 +278,10 @@ ALLOW = [
     ("python3 evals/x.py ~/.agent/bin/crew-tool.py", "clean"),
     ("env FOO=1 ~/.agent/bin/crew-evals-compare.py runs", "clean"),
     ("rm -f /tmp/hook-case-x ~/.agent/state/hook-case.log", "clean"),
-    ("rm -rf {tasks}/DDD-status/artifacts/old", "clean"),
-    ("python3 -c \"import json; print(json.load(open('{tasks}/DDD-status/.task-id')))\"", "clean"),
-    ("python3 -c \"import task_state; print(task_state.BORN)\"", "clean"),
-    # Shell writes to scratch (temp dirs, a task's artifacts and review dirs), to a new or untracked file, and reads.
+    # Shell writes to scratch (temp dirs), to a new or untracked file, and reads.
     ("echo x > {tmp}/hook-case.txt && sed -i '' 's/x/y/' {tmp}/hook-case.txt", "source"),
     ("echo x | tee /tmp/hook-case-tee.txt", "source"),
-    ("printf x > {tasks}/DDD-status/artifacts/e1.txt", "clean"),
-    ("cat > {tasks}/DDD-status/review/1/findings.json <<'EOF'\n{\"path\": \"tracked.txt\"}\nEOF", "source"),
+    ("cat > {tmp}/findings.json <<'EOF'\n{\"path\": \"tracked.txt\"}\nEOF", "source"),
     ("echo x > new-file.txt && echo y | tee -a new-file.txt", "source"),
     ("echo more >> notes.txt", "addable"),
     ("sed -n 1p tracked.txt > /dev/null 2>&1", "source"),
@@ -380,7 +309,6 @@ MISSING = [
     ("ls -la", "clean", "gitleaks", {}, None),
     ("git status && gh pr view 1", "clean", "gitleaks", {}, None),
     ("git reset --hard", "clean", "shfmt", {}, "too-complex"),
-    ("git checkout main", "locked", "python3", {}, None),  # no python to read the lock: allowed, with one stderr line
 ]
 
 # `(command, cwd, words)`: the credentials rule cannot read what the command commits or pushes, and its denial names
@@ -397,131 +325,19 @@ ENV = [
     ("git reset --hard", "clean", {"EL_CAPITAN_GUARDS": "off"}, None),
     ("git reset --hard", "clean", {"EL_CAPITAN_GUARD_DESTRUCTIVE_GIT": "off"}, None),
     ("git reset --hard", "clean", {"EL_CAPITAN_GUARDS": "on"}, "destructive-git"),
-    ("git checkout main", "locked", {"EL_CAPITAN_GUARD_WORKER_TREE": "off"}, None),
-    ("git checkout main", "locked", {"EL_CAPITAN_GUARD_DESTRUCTIVE_GIT": "off"}, "worker-tree"),
     ("gh pr checkout 12", "clean", {"EL_CAPITAN_GUARD_LOCAL_PR_REF": "off"}, None),
     ("python3 -c \"open('tracked.txt','w')\"", "source", {"EL_CAPITAN_GUARD_SOURCE_EDIT": "off"}, None),
     ("git add leak.txt && git commit -m add", "leaky", {"EL_CAPITAN_GUARD_CREDENTIALS": "off"}, None),
-    ("rm {tasks}/DDD-status/SPEC.md", "clean", {"EL_CAPITAN_GUARD_TASK_FILES": "off"}, None),
-    ("~/.agent/bin/crew-task.py restore-status /x --accept ok", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, "crew-scripts"),
-    ("~/.agent/bin/crew-task.py amend-tests --task-dir /x --tests '{{}}' --reason ok", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, "crew-scripts"),
+    ("python3 src/crew/scripts/crew_doctor.py --mcp docs=d1", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, None),
     ("~/.agent/bin/crew-tool.py repo-facts", "clean", {"EL_CAPITAN_GUARD_CREW_SCRIPTS": "off"}, None),
-    ("git checkout main", "locked", {"CREW_WORKER_TASK": "T-1"}, None),
-    ("git -C {locked} checkout main", "clean", {"CREW_WORKER_TASK": "T-1"}, None),
-    ("git checkout main", "locked", {"CREW_WORKER_TASK": "T-2"}, "worker-tree"),
-    ("git checkout main", "locked", {"CREW_WORKER_TASK": ""}, "worker-tree"),
-    ("git checkout main", "locked", {}, "worker-tree"),  # the variable unset: the record still holds the tree
 ]
 
 # A denial a row expects from these guards must say (first) and must not say (second) these words.
 MESSAGES = {
-    # The denied agent cannot tell a live worker from a crashed one: no task id, no removal command.
-    # The age grows while the suite runs (slow runners pass a minute), so only its presence is checked.
-    "worker-tree": (("ask the user whether to end it", " min)"), ("T-1", "lock remove")),
     "owner-only": (("Owner only", "own terminal"), ()),
     "crew-scripts": (("use the crew_* tool",), ("manual",)),
     "pr-review-reads": (("/head/", "needs more info"), ()),
 }
-
-# The SPEC.md on disk in the fixture's `DDD-status` task.
-STATUS_SPEC = "---\ntype: feature\nstatus: DRAFTING\n---\n\n# Spec: Status guard\n\n## Tasks\n- [ ] T1: a\n- [ ] T2: b\n"
-SPEC = "{tasks}/DDD-status/SPEC.md"
-TICK = {"old_string": "- [ ] T1: a", "new_string": "- [x] T1: a"}
-APPROVE = {"old_string": "DRAFTING", "new_string": "APPROVED"}
-# The SPEC.md on disk in the fixture's `EEE-tests` task: past DRAFTING, with the `tests:` commands verify may run.
-TESTS_SPEC = (
-    STATUS_SPEC.replace("status: DRAFTING\n", "status: IMPLEMENTING\ntests:\n  unit: '[command]'\n")
-    .replace("Status guard", "Tests guard")
-    + "\n## Acceptance criteria\n- [ ] C1: evidence\n"
-)
-TESTS = "{tasks}/EEE-tests/SPEC.md"
-STALE = "{tasks}/GGG-stale/SPEC.md"
-CRITERION_TICK = {"old_string": "- [ ] C1: evidence", "new_string": "- [x] C1: evidence"}
-
-# `(fields, cwd, by)` sent to the `Write|Edit` hook: a spec titled for one task is never written over another task's
-# spec past DRAFTING, while a DRAFTING spec's own title may change.
-FILES = [
-    ({"file_path": "{clean}/new.md"}, "clean", None),
-    ({"file_path": "{home}/outside.md"}, "clean", None),
-    ({"file_path": "{tasks}/AAA-other/SPEC.md", "content": "# Spec: Reviewer finding kind axis and confidence"},
-     "clean", "spec-owner"),
-    ({"file_path": "{tasks}/AAA-other/SPEC.md", "content": "# Spec: Align agent"}, "clean", "spec-owner"),
-    ({"file_path": "{tasks}/AAA-other/SPEC.md", "content": "# Spec: Alignment agent tool frontmatter"},
-     "clean", "spec-owner"),
-    ({"file_path": "{tasks}/AAA-other/SPEC.md", "content": "# Spec: Align agent tool frontmatter with the harness"},
-     "clean", None),
-    ({"file_path": "{tasks}/AAA-other/SPEC.md", "content": "# Spec: Align agent tool frontmatter"}, "clean", None),
-    ({"file_path": "{tasks}/AAA-other/REPORT.md", "content": "# Spec: Reviewer finding kind axis"}, "clean", None),
-    ({"file_path": "{tasks}/BBB-new/SPEC.md", "content": "# Spec: Reviewer finding kind axis"}, "clean", None),
-    ({"file_path": "{tasks}/CCC-fresh/SPEC.md",
-      "content": "# Spec: Cut duplicated is it normal work in discovery and reporting"},
-     "clean", None),
-    ({"file_path": "{tasks}/CCC-fresh/SPEC.md", "content": "# Spec: Something else entirely"}, "clean", None),
-    ({"file_path": "{home}/.agent/somewhere/SPEC.md", "content": "# Spec: anything at all"}, "clean", None),
-    ({"file_path": SPEC, "content": STATUS_SPEC.replace("Status guard", "Retitled while drafting")}, "clean", None),
-    # The Status line of an existing task spec moves only through crew-task.py; every other edit passes.
-    ({"file_path": SPEC, **TICK}, "clean", None),
-    # A worker may not attest its own task or criterion checkbox, including with a matching session record.
-    # While the task record shows a running worker, the builder identity (agent_type `crew-builder`, or the agent id
-    # the record's worker carries) writes none of SPEC.md, `.task-id`, `REPORT*`; the record, not an env variable, says
-    # a worker runs; a stale worker, a task with no worker and a record without an agent id deny nothing by id.
-    ({"file_path": SPEC, **TICK, "agent_type": "crew-builder", "agent_id": "self-attest"}, "clean", None),
-    ({"file_path": TESTS, **TICK, "agent_type": "crew-builder", "agent_id": "wrong-worker"}, "clean", "worker-ownership"),
-    ({"file_path": TESTS, **TICK, "agent_type": "plugin:crew-builder"}, "clean", "worker-ownership"),
-    ({"file_path": STALE, **TICK, "agent_type": "crew-builder", "agent_id": "stale-worker"}, "clean", None),
-    ({"file_path": TESTS, **TICK, "agent_type": "general", "agent_id": "worker-allow"}, "clean", "worker-ownership"),
-    ({"file_path": TESTS, **CRITERION_TICK, "agent_type": "general", "agent_id": "worker-allow"}, "clean", "worker-ownership"),
-    ({"file_path": TESTS, **TICK, "agent_type": "general", "agent_id": "someone-else"}, "clean", None),
-    ({"file_path": TESTS, **TICK}, "clean", None),
-    ({"file_path": "{tasks}/EEE-tests/.task-id", "content": "{}", "agent_type": "crew-builder"}, "clean", "worker-ownership"),
-    ({"file_path": "{tasks}/EEE-tests/REPORT.md", "content": "x", "agent_type": "crew-builder"}, "clean", "worker-ownership"),
-    ({"file_path": "{tasks}/EEE-tests/PROGRESS.md", "content": "x", "agent_type": "crew-builder"}, "clean", None),
-    ({"file_path": "{tasks}/HHH-noid/SPEC.md", **TICK, "agent_type": "general", "agent_id": "any-id"}, "clean", None),
-    ({"file_path": "{tasks}/HHH-noid/SPEC.md", **TICK}, "clean", None),
-    ({"file_path": SPEC, **APPROVE}, "clean", "status"),
-    ({"file_path": SPEC, "content": STATUS_SPEC.replace("- [ ]", "- [x]")}, "clean", None),
-    ({"file_path": SPEC, "content": STATUS_SPEC.replace("DRAFTING", "APPROVED")}, "clean", "status"),
-    # A new spec is born DRAFTING (or with no Status yet), never already approved.
-    ({"file_path": "{tasks}/BBB-new/SPEC.md", "content": STATUS_SPEC.replace("DRAFTING", "APPROVED")},
-     "clean", "status"),
-    ({"file_path": "{tasks}/BBB-new/SPEC.md", "content": STATUS_SPEC}, "clean", None),
-    # The one reader decides: a second `status:` key (a lone CR read as a newline), a block opened before the real one,
-    # a value YAML reads but the one-line reader does not, or the key moved out of the frontmatter; a quoted or
-    # commented value of the same status passes.
-    ({"file_path": SPEC, "old_string": "status: DRAFTING\n", "new_string": "status: DRAFTING\rstatus: APPROVED\n"}, "clean", "status"),
-    ({"file_path": SPEC, "content": "---\nstatus: APPROVED\n---\n" + STATUS_SPEC}, "clean", "status"),
-    ({"file_path": SPEC, "old_string": "status: DRAFTING", "new_string": "status: >-\n  DRAFTING"}, "clean", "status"),
-    ({"file_path": SPEC, "old_string": "---\ntype", "new_string": "type"}, "clean", "status"),
-    ({"file_path": SPEC, "old_string": "status: DRAFTING", "new_string": "status: 'DRAFTING'  # set by the gates"}, "clean", None),
-    # The path is resolved and the name compared case-insensitively.
-    ({"file_path": "{tasks}/DDD-status/../DDD-status/SPEC.md", **APPROVE}, "clean", "status"),
-    ({"file_path": "{tasks}//DDD-status/SPEC.md", **APPROVE}, "clean", "status"),
-    ({"file_path": "{home}/linked-task/SPEC.md", **APPROVE}, "clean", "status"),
-    # An Edit applies exactly as the tool applies it, or is refused; MultiEdit edits apply in order.
-    ({"file_path": SPEC, "old_string": "not in the file", "new_string": "x"}, "clean", "status"),
-    ({"file_path": SPEC, "old_string": "- [ ]", "new_string": "- [x]"}, "clean", "status"),
-    ({"file_path": SPEC, "old_string": "- [ ]", "new_string": "- [x]", "replace_all": True}, "clean", None),
-    ({"file_path": SPEC, "edits": [TICK]}, "clean", None),
-    ({"file_path": SPEC, "edits": [TICK, APPROVE]}, "clean", "status"),
-    ({"file_path": SPEC}, "clean", "status"),
-    # The tool decides which fields are read: another tool's fields, or an unknown tool, are refused.
-    ({"tool_name": "Write", "file_path": SPEC, "content": STATUS_SPEC.replace("DRAFTING", "APPROVED"), "edits": [TICK]},
-     "clean", "status"),
-    ({"tool_name": "Edit", "file_path": SPEC, **TICK, "content": STATUS_SPEC}, "clean", "status"),
-    ({"tool_name": "NotebookEdit", "file_path": SPEC, "content": STATUS_SPEC}, "clean", "status"),
-    # A Delete of a task record (Cursor's `preToolUse` matcher names it; its path key is undocumented).
-    ({"tool_name": "Delete", "file_path": SPEC}, "clean", "task-files"),
-    ({"tool_name": "Delete", "path": "{tasks}/DDD-status/PROGRESS.md"}, "clean", "task-files"),
-    ({"tool_name": "Delete", "target_file": "{tasks}/DDD-status/.task-id"}, "clean", "task-files"),
-    # Evidence files are the TAMPERED check's: an edit passes.
-    ({"file_path": "{tasks}/DDD-status/PROGRESS.md", "content": "x\n"}, "clean", None),
-    ({"file_path": "{tasks}/DDD-status/review/1/adversarial.in.md", "content": "brief"}, "clean", None),
-    # A spec's `tests:` commands are fixed past DRAFTING (they become verify gates); the rest of it stays editable.
-    ({"file_path": TESTS, "old_string": "unit: '[command]'", "new_string": "unit: 'true'"}, "clean", "spec-tests"),
-    ({"file_path": TESTS, "content": TESTS_SPEC.replace("tests:\n  unit: '[command]'\n", "")}, "clean", "spec-tests"),
-    ({"file_path": TESTS, **TICK}, "clean", None),
-    ({"file_path": SPEC, "old_string": "status: DRAFTING\n", "new_string": "status: DRAFTING\ntests:\n  unit: 'true'\n"}, "clean", None),
-]
 
 # `(fields, agent, cwd, by)` sent to the `Read|Grep|Glob` hook as the subagent `agent` (none: the main session). The
 # fixture's ledger holds an open PR review of the `clean` checkout, its review directory `{review}`; an ended one of
@@ -562,5 +378,4 @@ PAYLOADS = [
 ]
 
 # Rule scripts whose stdout is their product: only their failure handling is checked here.
-SILENT = ("mode-anchor.sh", "log-tool-use.sh", "spec-status-reconcile.sh", "record-pr.sh",
-          "capture-reply.sh", "agents-refresh.sh", "usage.sh")
+SILENT = ("log-tool-use.sh", "capture-reply.sh", "agents-refresh.sh")

@@ -1,12 +1,12 @@
 # Idea-mode synthesis
 
 Step 4 for an idea or spec review. The artifact is a plan, not code: nothing in the code the planned
-change describes is touched, but a spec review does write its SPEC.md.
+change describes is touched, but a spec review does write its spec file.
 
 1. If the user chose `none`, skip synthesis entirely — go straight to the summary.
 2. Collect every accepted and nit item, plus any user answers to Needs Input items.
 3. Locate the original artifact:
-   - **Spec review** (`## Review: Spec`): the artifact is `<task>/SPEC.md` — read it. A finding citing
+   - **Spec review** (`## Review: Spec`): the artifact is the spec file the review named — read it. A finding citing
      a different path overrides this. Do not ask the user to paste a file already on disk.
    - **Idea review** (`## Review: Idea`): the artifact is the pasted text in the conversation (or the
      output of the prior `crew review idea` turn). If it is not recoverable from context (scrolled

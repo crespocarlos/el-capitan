@@ -14,15 +14,7 @@
       "dir": "scripts",
       "disposition": "enforce",
       "reason": "checks installation and harness readiness",
-      "routes": {"crew doctor": "One screen of install health: links, hook registrations, managed blocks, tool versions, each harness's installed and tested version, `gh` sign-in, state sizes; exit 1 on a problem."}
-    },
-    {
-      "name": "crew-ls.py",
-      "dir": "scripts",
-      "disposition": "package",
-      "reason": "renders task and report records for owners",
-      "help_flags": ["--limit", "--max-chars"],
-      "json_smoke": ["--json", "--tasks-dir", "@tmpdir"]
+      "routes": {"crew doctor": "One screen of install health: links, hook registrations, managed blocks, tool versions, each harness's installed and tested version, `gh` sign-in; exit 1 on a problem."}
     },
     {
       "name": "crew-review-findings.py",
@@ -58,13 +50,6 @@
       "help_flags": ["--limit", "--max-chars"]
     },
     {
-      "name": "crew-task.py",
-      "dir": "scripts",
-      "disposition": "enforce",
-      "reason": "moves persisted task state and retention safely",
-      "routes": {"crew gc": "Retention from `~/.agent/config.json`: artifacts of DONE tasks after 14 days, DONE tasks archived after 90, session files after 30, the legacy telemetry; a dry run unless `--apply`."}
-    },
-    {
       "name": "crew-mem.py",
       "dir": "tools",
       "disposition": "package",
@@ -86,8 +71,6 @@
       "reason": "exposes state-changing and read-only workflow records",
       "json_smoke": ["repo-facts", "--json"],
       "routes": {
-        "crew ls": "Task table for the current repo, or the `ls.repo` scope of `~/.agent/config.json` (`repo` all for every one, here for the current one), newest activity first; DONE tasks with `all`.",
-        "crew report": "Tasks opened and closed, review verdicts, findings by label and fixed rate, stage costs and durations, tool failures, and the review in numbers per repository.",
         "crew pr": "Read a PR, its diff, the repository or an issue through one read-only tool; writes stay `gh`.",
         "crew review close": "Commit, push and answer the owner's PR: the review loop's fixes, the thread replies and one summary of the findings."
       }

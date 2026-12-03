@@ -31,7 +31,7 @@ def test_every_template_takes_exactly_its_callers_fields() -> None:
     callers = caller_fields()
     assert set(callers) == set(templates), "a template no caller fills, or a fill of a missing template"
     for name, path in templates.items():
-        declared = meta.find_undeclared_variables(environment("crew.core.task").parse(path.read_text(encoding="utf-8")))
+        declared = meta.find_undeclared_variables(environment("crew.core.review.assemble_inputs").parse(path.read_text(encoding="utf-8")))
         assert declared == callers[name], f"{name}: template fields {sorted(declared)}, callers pass {sorted(callers[name])}"
 
 
@@ -42,4 +42,4 @@ def test_an_undefined_field_raises_key_error() -> None:
 
 def test_a_literal_dollar_renders_verbatim() -> None:
     text = "Write transcripts under `$TASK_DIR/artifacts/` and ${HOME}."
-    assert environment("crew.core.task").from_string(text).render() == text
+    assert environment("crew.core.review.assemble_inputs").from_string(text).render() == text

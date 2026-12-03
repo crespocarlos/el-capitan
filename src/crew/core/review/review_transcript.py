@@ -11,11 +11,19 @@ from pathlib import Path
 
 from crew.core.replies import expected, problem, resolve
 from crew.core.review.review_render import provenance_path, saved_persona
-from crew.core.task.task_usage import text_of
 from crew.lib.cli import MARKER
 
 HANDBACK = "SubagentHandback"
 TASK_LINE = re.compile(r"^crew-task: \S.*$", re.M)
+
+
+def text_of(content: object) -> str:
+    """The text of a message's content: a string, or its text blocks joined."""
+    if isinstance(content, str):
+        return content
+    blocks = content if isinstance(content, list) else []
+    texts = [block for block in blocks if isinstance(block, dict) and block.get("type") == "text"]
+    return "\n".join(str(block.get("text") or "") for block in texts)
 
 
 def entries(path: Path) -> list[dict]:

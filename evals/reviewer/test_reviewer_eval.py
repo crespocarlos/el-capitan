@@ -7,7 +7,6 @@ line, a missing keyword, a failed, missing and tainted run), not model output; a
 """
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import json
 import re
@@ -37,12 +36,6 @@ def finding(title: str, file: str, line: int, comment: str = "", label: str = "a
             "evidence": f"{file}:{line}", "verified": True, "validation": "read it", "comment": comment}
 
 
-def critique(*references: tuple[str, str, str]) -> str:
-    """A critic's reply; each finding as `(reference, summary, explanation)`."""
-    items = [{"severity": "critical", "reference": ref, "summary": summary, "explanation": why, "fix": "reorder"} for ref, summary, why in references]
-    return reply({"verdict": "blocked" if items else "proceed", "findings": items})
-
-
 def case_by_id(case_id: str) -> score.Case:
     return next(case for case in score.load_cases() if case.id == case_id)
 
@@ -52,28 +45,14 @@ def test_every_lens_has_three_resolvable_cases_with_specific_keywords() -> None:
     for persona in score.PERSONAS:
         assert sum(case.lens == persona for case in cases) >= score.MIN_CASES, persona
     for case in cases:
-        files = {**case.context, **case.after, **({"SPEC.md": case.text()} if case.kind == "spec" else {})}
+        files = {**case.context, **case.after}
         assert case.lens in score.PERSONAS and case.keywords and all(case.keywords), case.id
         generic = {term for group in case.keywords for term in group if term.rstrip("*").lower() in score.GENERIC_TERMS}
         assert not generic, (case.id, generic)
         for path, line in case.locations:
             assert 1 <= line <= len(files[path].splitlines()), (case.id, path, line)
-        if case.kind == "spec":
-            assert case.refs and case.hand_seeded and len(case.keywords) >= 2, case.id
         assert case.hand_seeded == case.source.startswith("hand-seeded"), case.id
         assert not case.match_code or case.hand_seeded, f"{case.id}: match_code is for hand-seeded design cases"
-
-
-def test_a_design_case_matches_its_keywords_inside_code_spans() -> None:
-    """`match_code` is a property of the case: a design reply names its mechanism in backticks, so for such a case
-    a keyword inside code counts; for any other case code stays a quote and does not."""
-    plain = case_by_id("spec-task-order")
-    design = dataclasses.replace(plain, match_code=True)
-    text = critique(("Task 1 / Task 3", "reorder so `slug_from_url` exists before Task 1 runs",
-                     "Task 1's verify fails because the function arrives two tasks later."))
-    assert score.catches(text, design) and not score.catches(text, plain)
-    loaded = score.load_case(plain.directory)
-    assert loaded.match_code is False, "a case without the key keeps prose-only matching"
 
 
 def test_each_diff_agrees_with_the_files_after_it() -> None:
@@ -94,14 +73,13 @@ def test_each_diff_agrees_with_the_files_after_it() -> None:
 
 
 # Exempt from the `## Attacks` section, as `persona-authoring.md` documents: the reference shape, and the workers.
-ATTACK_SHAPE_EXEMPT = ("reviewer-adversarial", "reviewer-explorer", "reviewer-layers", "reviewer-probe",
-                       "specwriter-explorer")
+ATTACK_SHAPE_EXEMPT = ("reviewer-adversarial", "reviewer-explorer", "reviewer-layers", "reviewer-probe")
 
 
 def test_every_persona_fits_the_attack_shape() -> None:
-    """Every reviewer and critic file stays at most 6 KB, so its attacks are not buried (the shared rules live in
+    """Every reviewer file stays at most 6 KB, so its attacks are not buried (the shared rules live in
     the contracts appended to every dispatch), and every lens but the documented exemptions has `## Attacks`."""
-    files = sorted([*live.AGENTS_DIR.glob("reviewer-*.md"), *live.AGENTS_DIR.glob("specwriter-*.md")])
+    files = sorted(live.AGENTS_DIR.glob("reviewer-*.md"))
     assert {path.stem for path in files} >= set(live.AGENTS.values())
     assert {path.stem: path.stat().st_size for path in files if path.stat().st_size > 6 * 1024} == {}
     shapeless = [path.stem for path in files if path.stem not in ATTACK_SHAPE_EXEMPT
@@ -113,16 +91,14 @@ def test_every_persona_fits_the_attack_shape() -> None:
 
 def test_the_scorer_reads_recorded_replies_per_run() -> None:
     result = score.tally(SAMPLE, score.load_cases())
-    adversarial, scope = result["adversarial"], result["specwriter-scope"]
+    adversarial = result["adversarial"]
     assert adversarial["cases"]["status-guard-cr-heading"] == [True, False, False], "wrong line and wrong keywords miss"
     assert adversarial["cases"]["force-before-approval"] == [True, True, False], "an absolute anchor counts"
     own = sum(case.lens == "adversarial" for case in score.load_cases())  # the rate's denominator: every own case
     assert adversarial["runs"] == [round(2 / own, 3), round(1 / own, 3), 0.0]
     assert adversarial["mean"] == round((3 / own) / 3, 3)
     assert "force-before-approval run-3" in adversarial["missing"], "a missing reply is a listed miss"
-    assert scope["cases"]["spec-task-order"] == [True, False, False], "a clean pass and a tainted hit both miss"
-    assert scope["tainted"] == ["spec-task-order run-3"]
-    assert set(result) == {"adversarial", "specwriter-scope"}, "a persona with no replies is not scored"
+    assert set(result) == {"adversarial"}, "a persona with no replies is not scored"
 
 
 HOOK = ".claude/hooks/check-task-spec-owner.sh"
@@ -144,8 +120,6 @@ def test_a_finding_at_the_right_spot_about_something_else_is_not_a_catch(text: s
 
 DOCTOR = ".agent/tools/maintenance/doctor_mcp.py"
 ADDRESS = ".cursor/skills/crew-address-review/SKILL.md"
-GC_CRITERION = "`gc` lists every task whose status is DONE and whose last PROGRESS.md line is older than `retention_days`"
-
 
 # Modelled on findings recorded in the program-360 final eval (#132): each found its case's defect in words the case
 # missed. One row per new term, so dropping either fails.
@@ -156,11 +130,6 @@ GC_CRITERION = "`gc` lists every task whose status is DONE and whose last PROGRE
         "the prefix match credits a plugin with the servers of plugins whose names extend it", DOCTOR, 16))),
     ("address-idea-no-files-to-read", review(finding(
         "Idea-mode Step 2 still forbids reading the spec that Step 4 now edits", ADDRESS, 71))),
-    ("spec-gc-deletes-unmerged", critique((GC_CRITERION, "DONE does not mean the PR merged",
-                                            "A task whose PR is still in review is deleted for good."))),
-    ("spec-bundled-contract-rewrite", critique((
-        "Task 4", "Task 4 serves no acceptance criterion and is a separate concern",
-        "Rewriting the reviewer contract changes every lens with nothing to measure it."))),
 ])
 def test_the_missed_finding_credits_the_catch(case_id: str, text: str) -> None:
     assert score.catches(text, case_by_id(case_id))
@@ -182,17 +151,6 @@ def test_the_missed_finding_credits_the_catch(case_id: str, text: str) -> None:
     ("address-idea-no-files-to-read", review(finding(
         "Step 3's approval prompt contradicts Step 1's all-or-nothing wording", ADDRESS, 63,
         "Step 1 promises the whole verdict table; Step 3 then applies chosen rows only."))),
-    # The new ref, with one keyword group: the age source.
-    ("spec-gc-deletes-unmerged", critique((GC_CRITERION, "the age comes from a line any edit rewrites",
-                                            "A task appended to yesterday is never deleted, however old."))),
-    # Both keyword groups, citing DONE but not the criterion: only the ref decides.
-    ("spec-gc-deletes-unmerged", critique((
-        "DONE tasks in the landed column", "reading landed from GitHub per task slows the retention pass",
-        "Every gc run makes one API call per DONE task; cache the merged state."))),
-    # The new ref, near-missing `separate concern`: the severity wording.
-    ("spec-bundled-contract-rewrite", critique((
-        "Task 4", "Task 4 rewrites the severity wording but not its examples",
-        "The contract then concerns two severity scales at once."))),
 ])
 def test_an_edited_case_does_not_overcredit(case_id: str, text: str) -> None:
     assert not score.catches(text, case_by_id(case_id))
@@ -209,37 +167,14 @@ Fix: read the status with `read_status`.
 
 2. [needs more info · 2] **no test covers the hook** — is it installed?
 """
-LEGACY_CRITIQUE = """**Critical**
-
-**Task 1** — the helper does not exist yet.
-
-Task 1 runs its verify line first.
-
-**Important**
-
-**Important — Task 2, no verify line**
-
-The builder cannot check it.
-
-**Unverified:** I did not read the hook.
-
-Verdict: 2 finding(s), 1 unverified
-"""
-
 
 def test_a_reply_without_a_block_is_scored_from_its_legacy_items() -> None:
-    """Replies recorded before the `crew-reply` block: each numbered reviewer item, or critic item, up to the next
+    """Replies recorded before the `crew-reply` block: each numbered reviewer item up to the next
     item, section or verdict, is a finding; a reply with a valid block reads only the block."""
     found = score.findings(LEGACY_REVIEW, "adversarial")
     assert [(item.file, item.line) for item in found] == [(HOOK, 27), ("", 0)]
     assert "slips past" in found[0].text and "installed" not in found[0].text
     assert score.catches(LEGACY_REVIEW, case_by_id("status-guard-cr-heading"))
-    critiqued = score.findings(LEGACY_CRITIQUE, "specwriter-scope")
-    assert [item.reference for item in critiqued] == ["Task 1 — the helper does not exist yet.", "Task 2, no verify line"]
-    assert "verify line first" in critiqued[0].text and "Unverified" not in critiqued[1].text
-    straight = "**Critical**\n\n**Task 1** — the helper does not exist yet.\nVerdict: 1 finding(s), helper unverified\n"
-    assert [item.text.strip() for item in score.findings(straight, "specwriter-scope")] == [
-        "Task 1 — the helper does not exist yet."]
     blocked = LEGACY_REVIEW + review(finding("the comment is long", HOOK, 27, label="nit"))
     assert [item.text.split()[:2] for item in score.findings(blocked, "adversarial")] == [["the", "comment"]]
 
@@ -286,6 +221,9 @@ def test_a_plain_reply_is_scored_by_its_file_line_items_and_printed_beside_the_p
     assert result[score.PLAIN]["cases"][case.id] == [True]
     assert result[score.PLAIN]["lenses"][case.lens] == round(1 / own, 3)
     assert f"on {case.lens} cases: plain {1 / own:.2f}, persona {2 / own:.2f}" in score.render(result)
+    assert result[case.lens]["plain_delta"] == round(1 / own, 3)
+    assert result[case.lens]["unique_to_plain_rate"] == round(0.5, 3)
+    assert result[case.lens]["unique_sample_status"] == "not measurable"
     assert score.PLAIN not in score.compare(result, result)
 
 
@@ -439,19 +377,15 @@ def test_the_scorer_counts_findings_and_the_ones_at_no_case_location() -> None:
     """Per reply, over the replies recall scores: a failure record and a tainted run are left out; a finding counts as
     matched when it anchors at a case location, whatever it says."""
     result = score.tally(SAMPLE, score.load_cases())
-    adversarial, scope = result["adversarial"], result["specwriter-scope"]
+    adversarial = result["adversarial"]
     # Five replies hold 1 + 1 + 2 + 1 + 1 findings; only cr-heading run-2's anchor (line 10) is far from line 27.
     assert (adversarial["findings"], adversarial["unmatched"]) == (1.2, 0.2)
-    # spec-task-too-wide holds only a failure record, spec-task-order run-3 is tainted; runs 1 and 2 hold 1 and 0.
-    assert (scope["findings"], scope["unmatched"]) == (0.5, 0.0)
     assert score.volume(review(), case_by_id("force-before-approval")) == (0, 0)
 
 
 @pytest.mark.parametrize(("persona", "fields", "rise", "fails"), [
     ("adversarial", {"unmatched": 0.7}, None, False),  # a 0.2 baseline: the +0.5 floor allows more than 1.5x
     ("adversarial", {"unmatched": 0.71}, None, True),
-    ("specwriter-scope", {"unmatched": 0.5}, None, False),  # a clean baseline does not demand zero noise forever
-    ("specwriter-scope", {"unmatched": 0.51}, None, True),
     ("adversarial", {"unmatched": 3.0}, "inside", True),  # a recall rise inside one spread exempts nothing
     ("adversarial", {"unmatched": 3.0}, "past", False),  # a rise past one spread does
 ])
@@ -471,21 +405,7 @@ def test_against_prints_and_records_the_noise_counts(capsys) -> None:
     assert score.main([str(SAMPLE), "--against", str(SAMPLE)]) == 0
     assert "noise adversarial: findings/reply 1.2 -> 1.2, unmatched/reply 0.2 -> 0.2" in capsys.readouterr().out
     assert score.main([str(SAMPLE), "--against", str(SAMPLE), "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["noise"]["specwriter-scope"] == {"findings": [0.5, 0.5],
-                                                                                "unmatched": [0.0, 0.0]}
-
-
-def test_a_critic_finding_is_located_by_the_reference_it_names() -> None:
-    """A ref anywhere in the reference locates a critic's finding, a glob inside it included; a `SPEC.md:N` near the
-    defect also counts, but no line number is required."""
-    case = case_by_id("spec-task-order")
-    text = critique(("Files under `**/*.py`, Task 1", "the helper does not exist yet",
-                     "Task 1 runs its verify line before the helper is added, so the sequential loop fails there."),
-                    ("Task 2", "no verify line", "The builder cannot check it."))
-    found = score.findings(text, case.lens)
-    assert len(found) == 2 and score.located(found[0], case) and score.catches(text, case)
-    numbered = critique(("Ordering, SPEC.md:22", "the helper does not exist yet when it is called", "it fails"))
-    assert score.located(score.findings(numbered, case.lens)[0], case)
+    assert json.loads(capsys.readouterr().out)["noise"]["adversarial"] == {"findings": [1.2, 1.2], "unmatched": [0.2, 0.2]}
 
 
 def test_against_needs_a_baseline_with_replies(tmp: Path, capsys) -> None:

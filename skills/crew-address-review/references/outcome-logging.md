@@ -1,7 +1,6 @@
 # Outcome logging and memory candidates
 
-Step 3b. Input: `TASK_DIR` from Step 1 (empty for none). Applies to both modes whenever a finished
-review exists: `crew_review_outcomes(task_dir=TASK_DIR)` (or `review_dir=<the run>` outside a task)
+Step 3b. Applies to both modes whenever a finished review exists: `crew_review_outcomes(review_dir=<the run>)`
 answers the review directory, every finding's `fingerprint`, `persona`, `label` and `confidence`, and
 the outcomes recorded so far. A `review` error means there is no finished review: skip outcome
 logging and say so; never invent a fingerprint.
@@ -23,7 +22,7 @@ most 2; no gate enforces it.
 For each finding the user did not approve (a Needs Input row left unanswered counts as `deferred`):
 `crew_review_record_outcome(review_dir, fingerprint, persona, label, outcome=<"rejected"|"deferred"|"skipped">,
 reason, memory_id=[...])`. It appends an immutable record to the review's outcomes. Record `fixed`
-only in Step 4, after the edit lands (on the task route, in Step 4b, from the ticked tasks).
+only in Step 4, after the edit lands.
 
 ## Before the summary
 

@@ -16,7 +16,7 @@ report. There is nothing to reimplement, only to call.
 A run takes roughly 30 minutes and lives in nightshift's own process, so this skill **starts and
 returns**. Never block waiting for a report; `crew e2e status` is a separate invocation. Nothing polls
 unless the user opts in (Step 3) — say that in the start message instead of waiting to be asked.
-`TASK_DIR` is the active task (`task_dir` of `crew_task_context`), empty without one.
+`E2E_DIR` is `/tmp/crew-e2e-<key>`, where this skill keeps a run's files.
 
 ## Step 0: preflight (always first)
 
@@ -100,14 +100,13 @@ checkout --force --detach <headRefOid>`, removes untracked files, clears the rsp
 reset, not an incremental update.
 
 **Record the starting state** before any `--deploy` (skip for a worktree you are not deploying into)
-from `crew_repo_facts(root=<worktree path>)`. Write the branch, HEAD SHA, every dirty path, and the yaml hash to `$TASK_DIR/e2e-state.json` (or
-`/tmp/crew-e2e-<key>/e2e-state.json` without a task). The stash count and yaml hash come from the
+from `crew_repo_facts(root=<worktree path>)`. Write the branch, HEAD SHA, every dirty path, and the yaml hash to `$E2E_DIR/e2e-state.json`. The stash count and yaml hash come from the
 worktree: `git stash list | wc -l` and `shasum -a 256 kibana.dev.yml`. This is the
 baseline Step 4's teardown prints a diff against — record it even when you expect to restore nothing.
 
 **Auto-generate `--instructions`**. Build one or two sentences of focus
 from what is available, and let the user edit it rather than write from scratch:
-- the SPEC's acceptance criteria (`crew_task_context(root, artifacts="spec")`), when a task is active;
+- the spec's acceptance criteria, when the user names a spec;
 - the PR description (`crew_pr_read(kind="view", root, pr=N, fields="body")`);
 - a changed-file classification from Step 1's diff — server route/service, UI component, or
   prompt/agent file — each implying a different check worth asking the tester to run.

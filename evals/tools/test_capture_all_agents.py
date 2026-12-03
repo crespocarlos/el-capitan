@@ -6,8 +6,7 @@ Each payload goes through `crew-hook.py`, as the harness sends it: `capture-repl
 Claude Code's `SubagentStop`: each agent kind lands where its orchestrator reads it, a marker with no `.expect` saves
 nothing, the latest reply to a marker is the reply (the earlier one `.prev.md`), a reply that answers nothing leaves
 `.unanswered` and asks once for the reply, the subagent's transcript is found when the payload's path misses, a
-repeated stop changes nothing, and Cursor's Claude-format copy does nothing. `usage.sh` records each Cursor `stop`'s
-raw counts on its conversation's first task; readers count only rises. A reply answers when its closing `crew-reply`
+repeated stop changes nothing, and Cursor's Claude-format copy does nothing. A reply answers when its closing `crew-reply`
 block validates against its agent kind's record (`crew.core.replies`): one case per kind, valid and broken.
 """
 from __future__ import annotations
@@ -21,7 +20,6 @@ from pathlib import Path
 
 import pytest
 from cli_runner import launcher
-from cli_runner import run as cli
 from harness_hook import command
 from harness_hook import run as hook
 
@@ -29,14 +27,13 @@ from crew.core import replies
 from crew.core.replies import KINDS as REPLY_KINDS
 from crew.core.replies import ReplyError, kind_of, parse, write_expect
 from crew.core.review.review_render import saved_persona
-from crew.core.task.task_progress import metric, read_entries
 from crew.harness import cursor
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"
 FINDINGS = TOOLS / "tools" / "crew_review_findings.py"
-TASK = TOOLS / "scripts" / "crew_task.py"
-LS = TOOLS / "scripts" / "crew_ls.py"
+
+
 def block(prose: str, record: dict) -> str:
     """A reply: prose for people, then the crew-reply block a tool reads."""
     return f"{prose}\n\n```crew-reply\n{json.dumps(record)}\n```\n"
@@ -46,35 +43,22 @@ def persona(clause: str) -> str:
     return block("Nothing in this lane.", {"assessment": {"word": "approve", "clause": clause}, "findings": []})
 
 
-def critic(verdict: str) -> str:
-    finding = {"severity": "consider", "reference": "T1", "summary": "name the test file", "explanation": "a reader looks for it", "fix": "name it"}
-    return block("One thing to consider.", {"verdict": verdict, "findings": [finding]})
-
-
 PERSONA_REPLY = persona("nothing in this lane, read in full")
-CRITIC_REPLY = critic("proceed")
 EXPLORER_REPLY = block("Found the files.", {"sections": {"Files involved": ["a.py"], "Tests": ["test_a.py"]}})
 PROBE_REPLY = block("Ran it.", {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "confirmed"}], "tree": "clean"})
 LAYERS_REPLY = block("Here is the map.", {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "f", "hunks": ["h1"]}]})
 POINTER = "The findings are listed above.\n"
-REPORT = ("## Implementation Report\n\n**Tasks:** 1/1 passed\n**Harness:** cursor\n\n### Checks\ntest exit=0\n\n```crew-reply\n"
-          '{"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": ["test exit=0"]}\n```\n')
 
 
 def world(tmp: Path) -> tuple[Path, Path]:
     """A HOME with the crew tools on its bin path and one IMPLEMENTING task with a gates file."""
     home = tmp / "home"
     (home / ".agent" / "bin").mkdir(parents=True)
-    for name in ("crew-review-findings.py", "crew-task.py"):
-        (home / ".agent" / "bin" / name).symlink_to(launcher(name))
+    (home / ".agent" / "bin" / "crew-review-findings.py").symlink_to(launcher("crew-review-findings.py"))
     task = home / ".agent" / "tasks" / "T"
     task.mkdir(parents=True)
     (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# T\n", encoding="utf-8")
     return home, task
-
-
-def metrics(task: Path, event: str) -> list[dict]:
-    return [given for found, given in map(metric, read_entries(task)) if found == event]
 
 
 def marker(directory: Path, name: str, home: Path) -> str:
@@ -141,10 +125,6 @@ KINDS = [
     ("reviewer-explorer", "review/1/claims/1", "explorer", EXPLORER_REPLY, "explorer.out.md"),
     ("reviewer-probe", "review/1", "probe", PROBE_REPLY, "probe.out.md"),
     ("reviewer-layers", "review/1", "layers", LAYERS_REPLY, "layers.out.md"),
-    ("specwriter-scope", "spec-agents/1", "specwriter-scope", CRITIC_REPLY, "specwriter-scope.out.md"),
-    ("specwriter-adversarial", "spec-agents/1", "specwriter-adversarial", CRITIC_REPLY,
-     "specwriter-adversarial.out.md"),
-    ("specwriter-explorer", "spec-agents/1", "specwriter-explorer", EXPLORER_REPLY, "specwriter-explorer.out.md"),
 ]
 
 
@@ -153,8 +133,7 @@ KINDS = [
 def test_each_agent_kind_lands_where_its_orchestrator_reads_it(tmp: Path, harness: str, kind: str, place: str,
                                                                name: str, reply: str, saved: str) -> None:
     """The marker's reply is saved in its directory with the harness, agent id, model and nonce; `.expect` stays, no
-    `.unanswered` is left, the run's `agent_end` (tokens unknown in Cursor) goes to the task, and Cursor's stdout is
-    `{}` with the line logged."""
+    `.unanswered` is left, and Cursor's stdout is `{}` with the line logged."""
     home, task = world(tmp)
     directory = task / place
     line = marker(directory, name, home)
@@ -173,24 +152,6 @@ def test_each_agent_kind_lands_where_its_orchestrator_reads_it(tmp: Path, harnes
         (harness, "s1", model, line.split()[-1]), record
     assert (directory / f"{name}.expect").exists() and not (directory / f"{name}.unanswered").exists()
     assert "capture-reply: saved" in state(home, "capture-reply.log")
-    ends = metrics(task, "agent_end")
-    expected = ({"tokens": "unknown", "duration_ms": "61000", "tool_calls": "7", "messages": "9", "harness": "cursor"}
-                if harness == "cursor" else {"tokens": "150", "input": "100", "output": "50", "cache_read": "0", "cache_write": "0",
-                "started": "2026-11-28T10:00:00Z", "first_input": "100", "first_cache_read": "0", "first_cache_write": "0",
-                "harness": "claude-code"})
-    assert len(ends) == 1 and {"agent": kind, "persona": name, "agent_id": "s1", **expected}.items() <= ends[0].items(), ends
-
-
-def test_a_cursor_builder_report_is_saved_from_its_transcript(tmp: Path) -> None:
-    """Cursor's `subagent_type` `crew-builder` and its last assistant text: REPORT.md with `harness: cursor`."""
-    home, task = world(tmp)
-    transcript = cursor_transcript(tmp / "b.jsonl", f"crew-task: {task}\n\nImplement T1.",
-                                   ["Working.", "Done.\n\n" + REPORT])
-    done = cursor_stop(home, transcript, "b1", "crew-builder")
-    assert (done.returncode, done.stdout) == (0, "{}\n"), done
-    assert (task / "REPORT.md").read_text(encoding="utf-8") == REPORT
-    record = json.loads((task / ".task-id").read_text(encoding="utf-8"))["report"]
-    assert (record["status"], record["harness"], record["agent_id"]) == ("saved", "cursor", "b1"), record
 
 
 def test_claude_codes_last_assistant_message_is_the_reply_when_the_transcript_lags(tmp: Path) -> None:
@@ -215,15 +176,15 @@ def test_claude_codes_last_assistant_message_is_the_reply_when_the_transcript_la
 def test_a_quoted_marker_with_no_expect_saves_nothing(tmp: Path, harness: str) -> None:
     """A non-crew subagent whose prompt quotes a marker line: no `.expect` holds its nonce, so nothing is written."""
     home, task = world(tmp)
-    directory = task / "spec-agents" / "1"
+    directory = task / "review" / "1"
     directory.mkdir(parents=True)
-    prompt = f"Explain this line:\ncrew-review-out: {directory} specwriter-scope {'a' * 32}\n"
+    prompt = f"Explain this line:\ncrew-review-out: {directory} adversarial {'a' * 32}\n"
     if harness == "cursor":
-        done = cursor_stop(home, cursor_transcript(tmp / "q.jsonl", prompt, [CRITIC_REPLY]))
+        done = cursor_stop(home, cursor_transcript(tmp / "q.jsonl", prompt, [PERSONA_REPLY]))
     else:
-        done = claude_stop(home, claude_transcript(tmp / "q.jsonl", prompt, CRITIC_REPLY), "q1", "general-purpose")
-    assert done.returncode == 0 and not (directory / "specwriter-scope.out.md").exists(), done
-    assert "no specwriter-scope.expect for this marker; nothing saved" in state(home, "capture-reply.log")
+        done = claude_stop(home, claude_transcript(tmp / "q.jsonl", prompt, PERSONA_REPLY), "q1", "general-purpose")
+    assert done.returncode == 0 and not (directory / "adversarial.out.md").exists(), done
+    assert "no adversarial.expect for this marker; nothing saved" in state(home, "capture-reply.log")
     assert progress(task) == ""
 
 
@@ -231,10 +192,7 @@ def test_a_quoted_marker_with_no_expect_saves_nothing(tmp: Path, harness: str) -
     ("adversarial", "review/1", POINTER, PERSONA_REPLY, "s1"),
     ("adversarial", "review/1", PERSONA_REPLY, persona("re-checked every hunk again"), "s1"),
     ("adversarial", "review/1", PERSONA_REPLY, persona("corrected after a second read"), "s9"),
-    ("specwriter-scope", "spec-agents/1", "I could not finish.\n", CRITIC_REPLY, "s1"),
-    ("specwriter-scope", "spec-agents/1", CRITIC_REPLY, critic("revisit"), "s9"),
-], ids=["a pointer is replaced", "an answered persona is replaced, kept as prev", "a resume with a new agent id",
-        "a critic with no verdict is replaced", "an answered critic's resume under a new id"])
+], ids=["a pointer is replaced", "an answered persona is replaced, kept as prev", "a resume with a new agent id"])
 def test_the_latest_reply_to_a_marker_is_the_reply(tmp: Path, name: str, place: str, first: str, again: str,
                                                     second_agent: str) -> None:
     """A second stop for the same marker (a resume, whatever its agent id) becomes `<name>.out.md`, the earlier reply
@@ -347,7 +305,7 @@ def test_a_stop_that_wrote_nothing_is_retried_by_its_repeat(tmp: Path) -> None:
 
 
 def test_both_payload_variants_at_once_save_once(tmp: Path) -> None:
-    """Cursor fires `subagentStop` twice, with and without `child_conversation_id`: one save, one `agent_end`, no
+    """Cursor fires `subagentStop` twice, with and without `child_conversation_id`: one save, no
     `.prev.md`, and the second logs `already saved`."""
     home, task = world(tmp)
     directory = task / "review" / "1"
@@ -361,7 +319,6 @@ def test_both_payload_variants_at_once_save_once(tmp: Path) -> None:
     assert outs == ["{}\n", "{}\n"]
     assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
     assert not (directory / "adversarial.prev.md").exists()
-    assert len([entry for entry in progress(task).splitlines() if "agent_end" in entry]) == 1, progress(task)
     assert "already saved" in state(home, "capture-reply.log")
 
 
@@ -498,12 +455,12 @@ CODEX_SAVED = {"the last assistant message": FINAL_ANSWER, "no assistant message
 
 
 @pytest.mark.parametrize("case", ["task_complete's last_agent_message", "the last assistant message", "an answered dispatch of its role after it",
-                                  "two pending dispatches of its role", "no assistant message", "a marker mismatch", "not forked", "a builder"])
+                                  "two pending dispatches of its role", "no assistant message", "a marker mismatch", "not forked"])
 def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
     """Codex's SubagentStop names the subagent's rollout: the reply is the newest `task_complete`'s `last_agent_message`,
     else the last assistant message, saved with provenance. A fork's dispatch is in the history it inherited, a marker
     filling a whole JSON string value: the newest review directory's dispatch of its role still waiting on a reply
-    (another persona's marker after it and an answered dispatch are not taken); a builder's is its last task line. A
+    (another persona's marker after it and an answered dispatch are not taken). A
     subagent that is no fork has its marker in its own first user message. With no assistant message the dispatch stays
     pending (`.unanswered`); a marker whose nonce is not `.expect`'s saves nothing."""
     home, task = world(tmp)
@@ -521,17 +478,11 @@ def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
     agent, user, reply = "reviewer-adversarial", "Review the pull request.", PERSONA_REPLY
     if case == "not forked":
         dispatch, user = json.dumps({"message": "nothing dispatched here"}), f"{line}\ncrew-task: {task}\n\nReview."
-    if case == "a builder":
-        agent, reply = "crew-builder", REPORT
-        dispatch = json.dumps({"message": f"crew-task: {tmp / 'another-task'}", "prompts": f"crew-task: {task}\n\nImplement T1."})
     values = {"agent_type": agent, "agent_path": "a1", "dispatch": dispatch, "user": user, "reply": reply, "assistant": FINAL_ANSWER}
     rollout = codex_rollout(tmp / "rollout.jsonl", values, CODEX_DROPS.get(case, ()), forked=case != "not forked")
     done = hook(home, {"hook_event_name": "SubagentStop", "session_id": "s", "agent_id": "c1", "agent_type": agent,
                        "agent_transcript_path": str(rollout)}, "codex")
     assert done.returncode == 0, done
-    if case == "a builder":
-        assert (task / "REPORT.md").read_text(encoding="utf-8") == REPORT, state(home, "capture-reply.log")
-        return
     target = other if case == "two pending dispatches of its role" else directory
     saved, nonce = CODEX_SAVED.get(case, PERSONA_REPLY), (later if target == other else line).split()[-1]
     out = target / "adversarial.out.md"
@@ -562,129 +513,6 @@ def test_the_claude_format_copy_in_cursor_never_processes(tmp: Path) -> None:
     assert cursor_stop(home, transcript).returncode == 0 and (directory / "adversarial.out.md").exists()
 
 
-def git(*args: str, cwd: Path) -> None:
-    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
-
-
-def usage_world(tmp: Path) -> tuple[Path, Path, Path]:
-    """A checkout on `feat/x` whose task `T` records that remote and branch."""
-    home, task = world(tmp)
-    repo = tmp / "repo"
-    repo.mkdir()
-    git("init", "-q", "-b", "feat/x", cwd=repo)
-    git("remote", "add", "origin", "git@example.invalid:o/r.git", cwd=repo)
-    (task / ".task-id").write_text(json.dumps({"repo_remote_url": "git@example.invalid:o/r.git", "branch": "feat/x",
-                                               "slug": "t", "created_at": "2026-11-28T00:00:00Z"}), encoding="utf-8")
-    return home, task, repo
-
-
-def stop_payload(repo: Path, generation: str, counts: tuple[int, int, int, int], conversation: str = "c1") -> dict:
-    return {"hook_event_name": "stop", "cursor_version": "2.1.0", "conversation_id": conversation,
-            "generation_id": generation, "model_id": "model-x", "loop_count": 1, "status": "completed",
-            "workspace_roots": [str(repo)], "input_tokens": counts[0], "output_tokens": counts[1],
-            "cache_read_tokens": counts[2], "cache_write_tokens": counts[3]}
-
-
-def usage_stop(home: Path, payload: dict) -> subprocess.CompletedProcess:
-    return hook(home, payload)
-
-
-@pytest.mark.parametrize("series, new, cache_read", [
-    ([(1000, 100, 5000, 200), (2500, 300, 9000, 200)], 3000, 9000),
-    ([(1000, 100, 5000, 200), (1500, 200, 4000, 0)], 1900, 9000),
-], ids=["running totals: the last values", "per-loop counts: never more than their sum"])
-def test_two_consecutive_cursor_stops_are_recorded_raw_and_read_once(tmp: Path, series: list, new: int,
-                                                                     cache_read: int) -> None:
-    """Each `stop` appends its raw counts with its ids; a repeated `generation_id` adds nothing; the readers take each
-    count's rise over the previous stop (all of it after a fall), so running totals read as their last value and
-    per-loop counts as at most their sum. `crew ls --cost` and `crew report` show it approximate."""
-    home, task, repo = usage_world(tmp)
-    for index, counts in enumerate(series):
-        done = usage_stop(home, stop_payload(repo, f"g{index}", counts))
-        assert (done.returncode, done.stdout) == (0, "{}\n"), done
-    usage_stop(home, stop_payload(repo, "g1", series[1]))
-    lines = metrics(task, "cursor_stop")
-    first = {"conversation_id": "c1", "generation_id": "g0", "model": "model-x", "loop_count": "1"}
-    assert len(lines) == 3 and first.items() <= lines[0].items(), lines
-    cost = cli(LS, "--tasks-dir", str(task.parent), "--cost", env={"HOME": str(home)}).stdout
-    shown = f"cursor sessions: new ~{round(new / 1000)}k, cache reads ~{round(cache_read / 1000)}k (2 stops)"
-    assert shown in cost, cost
-    report = cli(LS, "--tasks-dir", str(task.parent), "--report", "--since", "36500d", "--repo", "all",
-                 env={"HOME": str(home)}).stdout
-    assert shown in report, report
-
-
-def test_a_conversation_stays_on_its_first_task_across_a_branch_switch(tmp: Path) -> None:
-    """The first stop binds the conversation to its task in ~/.agent/state; after a switch to another task's branch
-    its stops still go to the first task, so summing tasks never counts a running total twice."""
-    home, task, repo = usage_world(tmp)
-    other = task.parent / "U"
-    other.mkdir()
-    (other / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# U\n", encoding="utf-8")
-    (other / ".task-id").write_text(json.dumps({"repo_remote_url": "git@example.invalid:o/r.git", "branch": "feat/y",
-                                                "slug": "u", "created_at": "2026-11-28T00:00:00Z"}), encoding="utf-8")
-    usage_stop(home, stop_payload(repo, "g0", (1000, 100, 0, 0)))
-    git("checkout", "-q", "-b", "feat/y", cwd=repo)
-    usage_stop(home, stop_payload(repo, "g1", (1500, 200, 0, 0)))
-    usage_stop(home, stop_payload(repo, "g2", (10, 1, 0, 0), "c2"))
-    assert len(metrics(task, "cursor_stop")) == 2
-    assert metrics(other, "cursor_stop")[0]["conversation_id"] == "c2"
-    assert f"c1 {task}" in state(home, "cursor-conversations.txt")
-
-
-@pytest.mark.parametrize("missing", ["conversation_id", "generation_id"])
-def test_a_stop_missing_an_id_is_skipped_and_logged(tmp: Path, missing: str) -> None:
-    home, task, repo = usage_world(tmp)
-    payload = {key: value for key, value in stop_payload(repo, "g0", (1, 1, 1, 1)).items() if key != missing}
-    assert usage_stop(home, payload).stdout == "{}\n"
-    assert progress(task) == ""
-    assert "no session or generation id in the event; skipped" in state(home, "usage.log")
-
-
-def test_a_cursor_stop_without_a_task_records_nothing_and_logs_nothing(tmp: Path) -> None:
-    home, task, repo = usage_world(tmp)
-    git("checkout", "-q", "-b", "other", cwd=repo)
-    done = usage_stop(home, stop_payload(repo, "g0", (1, 1, 1, 1)))
-    assert (done.returncode, done.stdout) == (0, "{}\n") and progress(task) == "", done
-    assert state(home, "usage.log") == "" and state(home, "cursor-conversations.txt") == ""
-
-
-def test_gc_telemetry_prunes_the_hook_logs_by_age(tmp: Path) -> None:
-    """`crew-task.py gc --only telemetry --apply` drops each hook log's lines older than `sessions_days`, keeps the
-    rest, and leaves a log with nothing old untouched."""
-    home, _ = world(tmp)
-    logs = home / ".agent" / "state"
-    logs.mkdir(parents=True)
-    old = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 40 * 86400))
-    new = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    (logs / "capture-reply.log").write_text(f"{old} SubagentStop a\n{new} SubagentStop b\n", encoding="utf-8")
-    (logs / "usage.log").write_text(f"{new} usage: c\n", encoding="utf-8")
-    dry = cli(TASK, "gc", "--only", "telemetry", env={"HOME": str(home)})
-    assert "would prune" in dry.stdout and "capture-reply.log" in dry.stdout and "usage.log" not in dry.stdout
-    done = cli(TASK, "gc", "--only", "telemetry", "--apply", env={"HOME": str(home)})
-    assert done.returncode == 0, done
-    assert (logs / "capture-reply.log").read_text(encoding="utf-8") == f"{new} SubagentStop b\n"
-    assert (logs / "usage.log").read_text(encoding="utf-8") == f"{new} usage: c\n"
-
-
-def test_the_readers_label_both_harnesses_per_agent_kind(tmp: Path) -> None:
-    """A Claude Code builder with tokens and a Cursor builder without: `crew ls --cost` and `crew report` list each
-    kind with its harness, and the Cursor one adds nothing to the token totals."""
-    home, task = world(tmp)
-    (task / "PROGRESS.md").write_text(
-        "[2026-11-28T10:00:00Z] METRIC: stage_start stage=implement\n"
-        "[2026-11-28T10:30:00Z] METRIC: agent_end agent=crew-builder persona=crew-builder agent_id=a1 tokens=9000 "
-        "input=1000 output=2000 cache_read=40000 cache_write=4000 harness=claude-code\n"
-        "[2026-11-28T11:00:00Z] METRIC: agent_end agent=crew-builder persona=crew-builder agent_id=s1 tokens=unknown "
-        "duration_ms=600000 tool_calls=31 messages=40 harness=cursor\n", encoding="utf-8")
-    cost = cli(LS, "--tasks-dir", str(task.parent), "--cost", env={"HOME": str(home)}).stdout
-    assert ("T: new 7k, cache reads 40k; implement: 1 workers, new 7k; agents: crew-builder (claude-code) 1 run, "
-            "new 7k, cache reads 40k / crew-builder (cursor) 1 run, tokens unknown, 31 tool calls, 10m") in cost, cost
-    report = cli(LS, "--tasks-dir", str(task.parent), "--report", "--since", "36500d", "--repo", "all",
-                 env={"HOME": str(home)}).stdout
-    assert "agent crew-builder (claude-code): 1 run, new 7k, cache reads 40k" in report, report
-    assert "agent crew-builder (cursor): 1 run, tokens unknown, 31 tool calls, 10m" in report, report
-
 
 FINDING = {"label": "attention", "title": "t", "kind": "correctness", "confidence": 4, "file": "a.py", "line": 2,
            "evidence": "a.py:2", "validation": "read it", "verified": True}
@@ -692,7 +520,6 @@ FINDING = {"label": "attention", "title": "t", "kind": "correctness", "confidenc
 VALID = {
     "reviewer-adversarial": {"assessment": {"word": "comment", "clause": "cannot judge the spec from here"}, "findings": [FINDING]},
     "reviewer-explorer": {"sections": {"Similar patterns": ["a.py:3 retries the same way"]}},
-    "specwriter-scope": {"verdict": "revisit", "findings": [{"severity": "important", "reference": "T2", "summary": "s", "explanation": "e", "fix": "f"}]},
     "reviewer-layers": {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "f", "hunks": ["h1"]}]},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
     "crew-builder": {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": []},
@@ -702,7 +529,6 @@ VALID = {
 INVALID = {
     "reviewer-adversarial": ("findings", [{**FINDING, "confidence": 6}], "confidence"),
     "reviewer-explorer": ("sections", {"Similar patterns": "a.py:3"}, "must be a list"),
-    "specwriter-scope": ("verdict", "pass", "not one of"),
     "reviewer-layers": ("layers", [{"id": "a"}], "is missing"),
     "reviewer-probe": ("tree", "dirty", "not one of"),
     "crew-builder": ("status", "done", "not one of"),

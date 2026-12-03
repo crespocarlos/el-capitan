@@ -1,7 +1,7 @@
 # Reviewer eval
 
-Measures how often each reviewer persona and spec critic catches a known defect. Each case is a
-small diff (or a small spec, for the critics) that hides one defect a real review found, labelled
+Measures how often each reviewer persona catches a known defect. Each case is a
+small diff that hides one defect a real review found, labelled
 with the lens that should catch it.
 
 ## Layout
@@ -68,6 +68,10 @@ while each lens's mean is unaffected. It has no bar of its own.
 A persona's rate in one run is the share of its own lens's cases it caught. Its mean is over the runs,
 reported with each run's rate and the spread, so the variance is visible. A missing reply and a tainted
 run (one that touched a path outside its case) count as misses and are listed.
+When the plain arm covers the same cases, the JSON and text reports also show the persona's catch delta
+over plain and the share of its catches that plain missed. That is a unique-to-plain signal, not a claim
+that the persona is unique among all other personas; it is `not measurable` when fewer than
+`MIN_CASES` persona catches exist.
 
 The rate is recall only, so a persona that sprays findings would score higher. Next to the mean, each
 persona's line shows two means over the replies recall scores (failure records and tainted runs are
@@ -236,9 +240,6 @@ adversarial persona was not rewritten and has no held-out cases. The table gives
 | architecture | 1.00 [1.00 1.00 1.00] · 2.67 · 1.11 | 1.00 [1.00 1.00 1.00] · 2.67 · 1.00 | 1.00 · 3.50 · 2.00 | 0.83 [1.00 0.50 1.00] · 3.80 · 2.20 |
 | product-flow | 0.89 [0.67 1.00 1.00] · 2.33 · 1.00 | 1.00 · 2.89 · 1.00 | 0.83 [0.50 1.00 1.00] · 3.17 · 0.83 | 1.00 · 3.17 · 0.83 |
 | prompt-quality | 0.67 [0.67 0.67 0.67] · 3.78 · 1.44 | 1.00 · 5.00 · 2.67 | 0.83 [1.00 0.50 1.00] · 3.33 · 2.00 | 0.83 [1.00 1.00 0.50] · 4.33 · 1.83 |
-| specwriter-adversarial | 0.56 [0.33 0.67 0.67] · 5.11 · 4.11 | 0.89 [1.00 0.67 1.00] · 3.78 · 2.11 | 0.83 [1.00 0.50 1.00] · 4.83 · 2.17 | 1.00 · 4.33 · 1.33 |
-| specwriter-scope | 0.89 [1.00 0.67 1.00] · 4.78 · 2.78 | 0.78 [0.67 1.00 0.67] · 4.67 · 2.89 | 1.00 · 5.00 · 3.67 | 1.00 · 4.67 · 3.17 |
-
 **The bar** (`score.py recorded/after-final --against recorded/baseline-2026-11-27`, all 36 cases; recording removed)
 holds for six personas. It fails for architecture on one run, `task-review-import-cycle` run-2, which
 is recorded as tainted and so counts as a miss. The reply itself catches the case.

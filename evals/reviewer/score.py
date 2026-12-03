@@ -23,14 +23,13 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from crew.core.replies import BLOCK_INFO, Critique, ReplyError, Review, kind_of, parse
+from crew.core.replies import BLOCK_INFO, ReplyError, Review, kind_of, parse
 from crew.lib.markdown import fences
 
 HERE = Path(__file__).resolve().parent
 CASES_DIR = HERE / "cases"
-# Every lens the eval measures: the five review personas and the two spec critics.
-PERSONAS = ("adversarial", "code-quality", "architecture", "product-flow", "prompt-quality",
-            "specwriter-adversarial", "specwriter-scope")
+# Every lens the eval measures: the five review personas.
+PERSONAS = ("adversarial", "code-quality", "architecture", "product-flow", "prompt-quality")
 PLAIN = "plain"  # the arm with no persona (`live.py --plain`): every case, one generic prompt, no crew-reply block
 MIN_CASES = 3  # per persona
 WINDOW = 5  # lines between a finding's anchor and the defect; a range wider than 2 * WINDOW locates nothing
@@ -68,8 +67,6 @@ LINE_ANCHOR = re.compile(r"\b(?:lines?|L)\s*(?P<start>\d+)(?:\s*[-–]\s*(?P<end
 # ends at the blank line after its `Fix:` paragraph, or at a closing line (README "Scoring").
 # Retire the LEGACY_* parsing once no `--against` baseline predates the block (baseline-2026-11-27 re-recorded or retired).
 LEGACY_REVIEW_ITEM = re.compile(r"^[ \t]*\d+\.[ \t]+\[[^\]\n]*\][ \t]+\*\*(?P<head>[^\n]+?)\*\*(?P<rest>[^\n]*)$", re.M)
-LEGACY_CRITIC_ITEM = re.compile(r"^\*\*(?!Unverified)(?P<severity>(?:Critical|Important|Consider)[ \t]*[:—–-][ \t]*)?"
-                                r"(?P<head>[^\n]+?)\*\*(?P<rest>[ \t]*[:—–-][^\n]*)?$", re.M)
 LEGACY_SECTION = re.compile(r"^\*\*(?:Critical|Important|Consider)\*\*[ \t]*$", re.M)
 LEGACY_FIX = re.compile(r"^(?:\*\*)?(?:Suggested fix|Fix/Response|Fix)\b", re.M)
 LEGACY_CLOSING = re.compile(r"^(?:Verdict:|#{1,6} |Files\b|---\s*$|Handoff to |\*\*Unverified)", re.M)
@@ -88,7 +85,7 @@ class Case:
 
     id: str
     lens: str
-    kind: str  # "diff" or "spec"
+    kind: str  # "diff"
     locations: tuple[tuple[str, int], ...]
     refs: tuple[str, ...]
     keywords: tuple[tuple[str, ...], ...]
@@ -104,8 +101,8 @@ class Case:
     match_code: bool = False
 
     def text(self) -> str:
-        """The diff, or the spec, the persona reviews."""
-        return (self.directory / ("change.diff" if self.kind == "diff" else "spec.md")).read_text(encoding="utf-8")
+        """The diff the persona reviews."""
+        return (self.directory / "change.diff").read_text(encoding="utf-8")
 
 
 def load_case(directory: Path) -> Case:
@@ -154,8 +151,6 @@ def pre_block(reply: str) -> bool:
 def findings(reply: str, lens: str) -> list[Scored]:
     """Each finding of the reply's block; for a pre-block reply, each of its legacy items; none for a bad block."""
     found = record(reply, lens)
-    if isinstance(found, Critique):
-        return [Scored("", 0, f.reference, " ".join((f.reference, f.summary, f.explanation, f.fix))) for f in found.findings]
     if isinstance(found, Review):
         return [Scored(f.file, f.line, "", " ".join((f.title, f.comment, f.validation))) for f in found.findings]
     return legacy_findings(reply, lens) if lens == PLAIN or pre_block(reply) else []
@@ -180,20 +175,14 @@ def legacy_findings(reply: str, lens: str) -> list[Scored]:
     by the `file:line` fallback, `plain_findings`."""
     if lens == PLAIN:
         return plain_findings(reply)
-    critic = kind_of(lens) is Critique
-    heads = [head for head in (LEGACY_CRITIC_ITEM if critic else LEGACY_REVIEW_ITEM).finditer(reply)
-             if not critic or head["severity"] or head["rest"]]
+    heads = list(LEGACY_REVIEW_ITEM.finditer(reply))
     found = []
     for index, head in enumerate(heads):
         last = index + 1 == len(heads)
         body = reply[head.end():item_end(reply, head.end(), len(reply) if last else heads[index + 1].start(), last)]
-        if critic:
-            reference = f"{head['head']}{head['rest'] or ''}"  # the item's first line, as the pre-block scorer read it
-            found.append(Scored("", 0, reference, " ".join((reference, body))))
-        else:
-            anchor = PATH_ANCHOR.search(head["head"])
-            found.append(Scored(anchor["path"] if anchor else "", int(anchor["start"]) if anchor else 0, "",
-                                " ".join((head["rest"], body))))
+        anchor = PATH_ANCHOR.search(head["head"])
+        found.append(Scored(anchor["path"] if anchor else "", int(anchor["start"]) if anchor else 0, "",
+                            " ".join((head["rest"], body))))
     return found
 
 
@@ -232,20 +221,14 @@ def near(start: int, end: int, line: int) -> bool:
 
 
 def located(found: Scored, case: Case) -> bool:
-    """The finding anchors at a defect location, or (a critic's) its reference cites a line near one or names a ref."""
+    """The finding anchors at a defect location, or its reference cites a line near one."""
     if found.file and any(same_file(found.file, file) and near(found.line, found.line, line) for file, line in case.locations):
         return True
     for match in PATH_ANCHOR.finditer(found.reference):
         start = int(match.group("start"))
         if any(same_file(match.group("path"), file) and near(start, int(match.group("end") or start), line) for file, line in case.locations):
             return True
-    if case.kind != "spec":
-        return False
-    for match in LINE_ANCHOR.finditer(found.reference):
-        start = int(match.group("start"))
-        if any(near(start, int(match.group("end") or start), line) for _, line in case.locations):
-            return True
-    return any(term_in(ref, found.reference) for ref in case.refs)
+    return False
 
 
 def term_in(term: str, text: str) -> bool:
@@ -339,6 +322,22 @@ def tally(run_dir: Path, cases: list[Case]) -> dict[str, dict]:
         plain["lenses"] = {lens: round(sum(sum(plain["cases"][case_id]) for case_id in ids)
                                        / (len(ids) * len(plain["runs"])), 3) for lens, ids in lenses.items() if ids}
         result[PLAIN] = plain
+        for persona in PERSONAS:
+            row = result.get(persona)
+            if row is None:
+                continue
+            shared = [case.id for case in cases if case.lens == persona and case.id in plain["cases"]]
+            persona_hits = sum(sum(row["cases"][case_id]) for case_id in shared)
+            plain_hits = sum(sum(plain["cases"][case_id]) for case_id in shared)
+            total = len(shared) * len(row["runs"])
+            unique = sum(
+                persona_hit and not plain_hit
+                for case_id in shared
+                for persona_hit, plain_hit in zip(row["cases"][case_id], plain["cases"][case_id])
+            )
+            row["plain_delta"] = round(persona_hits / total - plain_hits / total, 3) if total else None
+            row["unique_to_plain_rate"] = round(unique / persona_hits, 3) if persona_hits else None
+            row["unique_sample_status"] = "measured" if persona_hits >= MIN_CASES else "not measurable"
     return result
 
 
@@ -541,6 +540,10 @@ def render(result: dict[str, dict]) -> str:
         lines.append(f"{persona:<24} mean {row['mean']:.2f}  runs [{runs}]  spread {row['spread']:.2f}  "
                      f"findings/reply {row.get('findings', 0.0):.2f}  unmatched/reply {row.get('unmatched', 0.0):.2f}"
                      f"{spent}")
+        if persona != PLAIN and "plain_delta" in row:
+            delta = "—" if row["plain_delta"] is None else f"{row['plain_delta']:+.2f}"
+            unique = "—" if row["unique_to_plain_rate"] is None else f"{row['unique_to_plain_rate']:.2f}"
+            lines.append(f"  over plain: catch delta {delta}, unique catches {unique} ({row['unique_sample_status']})")
         for lens, mean in row.get("lenses", {}).items():
             own = f"{result[lens]['mean']:.2f}" if lens in result else "not recorded"
             lines.append(f"  on {lens} cases: plain {mean:.2f}, persona {own}")

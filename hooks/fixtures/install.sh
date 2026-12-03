@@ -281,7 +281,7 @@ def has(entries, command, matcher=None):
     return any(command in hook.get("command", "") and (matcher is None or entry.get("matcher") == matcher)
                for entry in entries for hook in entry.get("hooks", [entry]))
 assert has(claude["PostToolUse"], "crew-hook.py\" claude-code PostToolUse", "Bash|Write|Edit") and has(claude["SubagentStop"], "crew-hook.py\" claude-code SubagentStop")
-assert has(cursor["afterShellExecution"], "crew-hook.py\" cursor afterShellExecution") and has(cursor["stop"], "bash mine.sh")
+assert has(cursor["subagentStop"], "crew-hook.py\" cursor subagentStop") and has(cursor["stop"], "bash mine.sh")
 PY
 installed=$(tree_state "$round")
 HOME="$round" bash "$root/install.sh" --uninstall --dry-run >/dev/null

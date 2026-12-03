@@ -80,7 +80,6 @@ SCANNED = (
     "docs/*.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
-    "evals/tasks.json",
     "evals/*.md",
     ".github/workflows/*.yml",
     ".claude/settings.json",

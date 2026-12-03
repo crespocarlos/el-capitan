@@ -20,7 +20,7 @@ Text posted under the user's name: the `voice` skill.
   prompts, memory, or external tools.
 - **Confirm consequential actions** — ask before deleting data, changing schemas, adding
   dependencies, committing, pushing, opening PRs, or changing external state, unless the user
-  explicitly invoked that action (for example, `crew commit`).
+  explicitly invoked that action.
 - **PRs target upstream first** — open PRs against the `upstream` remote's repo; use `origin` only
   when no `upstream` remote exists or the user explicitly chooses `origin`.
 - **Fail loudly** — surface errors and blocked steps; never swallow a failure or report unverified
