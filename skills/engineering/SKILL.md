@@ -1,6 +1,6 @@
 ---
 name: engineering
-description: "Use before researching, writing, editing or testing code or prompts, a shell or bulk change, a GitHub read, or a storage question: the owner's research, engineering, testing and LLM-work practices."
+description: "Use before researching, writing, editing or testing code or prompts, a shell or bulk change, a commit or PR, a GitHub read, or a storage question: the owner's research, engineering, testing and LLM-work practices."
 ---
 
 # Engineering practices

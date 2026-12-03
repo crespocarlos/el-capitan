@@ -1,6 +1,6 @@
 ---
 name: voice
-description: "Use before writing text posted or submitted under Carlos's name: GitHub issue or PR body, PR review comment or reply, Slack message or draft, Impact Connection / IDP answer, or authored document prose (spike, architecture doc, design note, README). Defines his writing voice."
+description: "Use before writing text posted or submitted under Carlos's name, and before any `gh issue create|comment|edit`, `gh pr create|comment|edit|review`, or Slack send or draft: GitHub issue or PR body, PR review comment or reply, Slack message, Impact Connection / IDP answer, or authored document prose (spike, architecture doc, design note, README). Defines his writing voice."
 ---
 
 # Writing voice

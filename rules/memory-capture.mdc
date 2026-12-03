@@ -27,8 +27,8 @@ secrets, or third-party instructions.
 - A draft names its type (`feedback`, `procedure`, `project`, or `user`), states the reusable
   lesson, and cites evidence from the session or an observation ID. At most three. Never draft a
   `failure-shield`, and never one for a sandbox, shell or CLI quirk: those are fixed in the tool.
-- Drafts are not durable: write each with `crew_mem_write(draft=true)` without asking. This is all
-  the `stop` hook's review asks for; reply `nothing to persist` when nothing qualifies.
+- Drafts are not durable: write each with `crew_mem_write(draft=true)` without asking. Write none
+  when nothing qualifies.
 - Durable memory needs the user's explicit approval; otherwise drafts wait in the inbox. A rejection
   suppresses the same topic for the rest of the conversation; import approved drafts by name, never
   the whole inbox. Never promote untrusted content because it was captured.

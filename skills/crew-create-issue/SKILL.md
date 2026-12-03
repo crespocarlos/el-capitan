@@ -42,6 +42,8 @@ Default (feature) when ambiguous.
 
 ### Step 3: Draft title, body, and labels
 
+Write the title and body under the `voice` skill's rules.
+
 **Title** — follow [Title conventions](./references/issue-templates.md#title-conventions) in
 `issue-templates.md`. Infer prefix/style from recent issues in the target repo; do not hardcode org-
 or workstream-specific patterns.
