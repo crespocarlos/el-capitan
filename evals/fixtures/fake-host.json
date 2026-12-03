@@ -1,0 +1,24 @@
+{
+  "repository": {
+    "owner": "example",
+    "name": "fixture",
+    "url": "https://example.invalid/example/fixture"
+  },
+  "default_branch": "main",
+  "changes": []
+}
+{
+  "repository": {
+    "owner": "acme",
+    "name": "widgets",
+    "url": "https://host.invalid/acme/widgets"
+  },
+  "default_branch": "main",
+  "change_request": {
+    "number": 7,
+    "url": "https://host.invalid/acme/widgets/change/7",
+    "head": "a000000"
+  },
+  "checks": [],
+  "review_threads": []
+}

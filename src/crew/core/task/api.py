@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Literal, TypedDict
 
 from crew.lib.cli import ToolError, checkout_root
+from crew.lib.runtime import RuntimePaths
 
 
 @dataclass
@@ -145,7 +146,7 @@ def collection(items: list, limit: int) -> Collection:
     return Collection(kept, len(kept), len(items), cut, f"{len(items) - len(kept)} more: raise --limit" if cut else "")
 
 
-def task_list(root: str, repo: str = "", status: list[str] | None = None, all: bool = False, limit: int = 30) -> Collection:
+def task_list(root: str, repo: str = "", status: list[str] | None = None, all: bool = False, limit: int = 30, paths: RuntimePaths | None = None) -> Collection:
     """Tasks, one compact item each, newest activity first; DONE only with `all` or a `status` naming it.
 
     Args:
@@ -159,7 +160,7 @@ def task_list(root: str, repo: str = "", status: list[str] | None = None, all: b
     from crew.core.task.task_state import head
     from crew.core.task.vocabulary import TaskStatus
 
-    tasks_dir = Path.home() / ".agent" / "tasks"
+    tasks_dir = (paths or RuntimePaths.default()).tasks
     if not tasks_dir.is_dir():  # "no tasks" must not be read from a store that is not there
         raise ToolError("unavailable", f"no tasks directory {tasks_dir}", "tasks", "run install.sh", 2)
     try:

@@ -19,6 +19,7 @@ from types import ModuleType
 from crew.lib.cli import HARNESS_ENV, MARKER_ANYWHERE
 from crew.lib.files import first_user_line
 from crew.lib.markdown import FRONTMATTER, frontmatter, skill_body
+from crew.lib.runtime import RuntimePaths
 
 HERE = Path(__file__).resolve().parent
 IDS = tuple(sorted(path.stem for path in HERE.glob("*.json")))
@@ -46,7 +47,6 @@ REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the instal
 # crew-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
 # (harness may not import tools; `test_install_blocks` holds the two equal).
 OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_pr_thread", "crew_review_close", "crew_task_ship")
-MANIFEST = Path(".agent") / "install-manifest.json"
 # `addons/<name>/`: an opt-in add-on's own `rules/`, `skills/` and `agents/`, rendered beside core once
 # `install.sh --addon <name>` records it in the manifest's `addons`.
 ADDONS = "addons"
@@ -150,7 +150,7 @@ def registrations(harness: str, hooks: Path) -> list[dict]:
 
 def enabled(home: Path, extra: Sequence[str] = ()) -> list[str]:
     """The add-ons install enables: those the install manifest records (`addons`), then `extra`, each once."""
-    recorded = read_object(home / MANIFEST).get("addons")
+    recorded = read_object(RuntimePaths.default(home).agent / "install-manifest.json").get("addons")
     names = [name for name in recorded if isinstance(name, str)] if isinstance(recorded, list) else []
     return list(dict.fromkeys([*names, *extra]))
 
