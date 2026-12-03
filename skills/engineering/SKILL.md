@@ -21,8 +21,9 @@ style that apply on top.
 - **Commits and PRs** — a commit subject is a Conventional Commit (`feat:`, `fix:`, `refactor:`),
   imperative, within 72 characters; check `git log -1` after committing. Open a PR against the
   `upstream` remote's repo when one exists, else `origin`; check `git remote -v` before `gh pr create`.
-- **Multi-task work uses the harness task list** — one item per spec task or step, ticked as it
-  lands; the spec file stays the record, and a reset needs `crew-handoff`.
+- **Multi-item work uses the harness task list** — any run with several tasks, plan rows or findings
+  keeps one list item each, ticked as it lands; a skill names only what its items are and when they
+  are done. The list is session-only: the spec file is the record, and a reset needs `crew-handoff`.
 - **Performance is a requirement** — consider latency and bundle size; prefer patterns that scale.
 - **Explicit dependencies** — pass configuration and dependencies explicitly; no hidden module state.
 - **Keep changes coherent** — update related code, docs, diagrams, and references in the same change;
