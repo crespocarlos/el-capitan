@@ -242,7 +242,12 @@ def retire_dangling(home: Path, roots: set[str], keep: frozenset[str], fs: Write
     """Remove each dangling link into an install checkout that no adapter renders now: in ~/.cursor/skills at any depth (a
     skill or reference deleted from the checkout, with the folders it alone filled), and directly under `DANGLING` when
     it points at a source path the layout moved (`MOVED`)."""
-    deep = [Path(top) / name for top, _, names in os.walk(home / cursor.SKILLS) for name in names]
+    deep = [
+        Path(top) / name
+        for base in (home / cursor.SKILLS, home / claude_code.CONFIG / "skills")
+        for top, directories, names in os.walk(base)
+        for name in [*directories, *names]
+    ]
     flat = [link for name in DANGLING if (home / name).is_dir() for link in sorted((home / name).iterdir()) if moved(link, roots)]
     stale = [link for link in [*deep, *flat] if link.is_symlink() and not link.exists() and into(link, roots) and str(link.relative_to(home)) not in keep]
     for link in stale:

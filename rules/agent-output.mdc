@@ -48,8 +48,8 @@ and `default:`.
 Treat each message as a command or query, and a short follow-up as a continuation. Pivot immediately
 when direction changes. Reference only explicit decisions, files, messages, or task state. Silence is valid for "thanks" / "ok".
 
-A workflow's handoff trailer is one line at the very end, `> Next: …`, printing the `next` a crew
-tool returned (the stage's tool, else `crew_next_step`) as written, never a step of your own.
+State the next action in the ordinary `next:` block only when it follows from facts already checked.
+Read-only checks that are cheap run directly; do not turn them into a command-shaped handoff.
 
 ## Artifact boundary
 

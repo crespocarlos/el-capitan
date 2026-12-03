@@ -280,7 +280,7 @@ def test_gates(tmp: Path) -> None:
     check("mark-implementing and mark-done refuse a missing spec",
           refuses(task("mark-implementing", str(tasks / "missing")), "no SPEC.md") and refuses(task("mark-done", str(tasks / "missing"), "--pr-url", PR_ONE), "no SPEC.md"))
     approved = spec(tasks / "approved", "APPROVED", review="Verdict: warn")
-    (approved / ".task-id").write_text('{"slug":"approved","branch":"main"}', encoding="utf-8")
+    (approved / ".task-id").write_text('{"schema_version":1,"slug":"approved","branch":"main"}', encoding="utf-8")
     task("mark-implementing", str(approved), "--branch", "feat/a")
     check("APPROVED → IMPLEMENTING is written and logged", status_of(approved) == "IMPLEMENTING" and "APPROVED → IMPLEMENTING" in progress_text(approved))
     check("a second mark-implementing says already implementing", "already implementing" in task("mark-implementing", str(approved), "--branch", "feat/a").stdout)
@@ -347,7 +347,7 @@ def test_gates(tmp: Path) -> None:
     blocked = spec(tasks / "blocked", "APPROVED", "- [ ] a", extra="## Open questions\n- [NEEDS CLARIFICATION: which API?]\n\n")
     check("an APPROVED spec with an open clarification cannot be implemented", refuses(task("mark-implementing", str(blocked)), "NEEDS CLARIFICATION"))
     recorded = spec(tasks / "recorded", "APPROVED", "- [ ] a")
-    (recorded / ".task-id").write_text('{"slug":"recorded","branch":"main"}', encoding="utf-8")
+    (recorded / ".task-id").write_text('{"schema_version":1,"slug":"recorded","branch":"main"}', encoding="utf-8")
     task("mark-implementing", str(recorded), "--branch", "feat/worktree")
     check(".task-id records the implementing branch", '"branch": "feat/worktree"' in (recorded / ".task-id").read_text())
 
@@ -395,7 +395,7 @@ def test_a_status_written_outside_crew_task_is_tampered(tmp: Path, monkeypatch: 
     nothing, and `restore-status` writes the recorded status back, or with `--accept <note>` records the spec's."""
     tasks = tmp / "tampered"
     draft = spec(tasks / "draft", "DRAFTING", "- [ ] a")
-    (draft / ".task-id").write_text('{"slug":"draft","branch":"main"}', encoding="utf-8")
+    (draft / ".task-id").write_text('{"schema_version":1,"slug":"draft","branch":"main"}', encoding="utf-8")
     task("mark-approved", str(draft))
     check("mark-approved records the approved title's slug", json.loads((draft / ".task-id").read_text())["slug"] == "t")
     spec_path = draft / "SPEC.md"
@@ -624,10 +624,12 @@ def test_mark_implementing_branch(tmp: Path, branch_trees: dict[str, Path], wher
     trees = branch_trees
     if sibling:
         other = spec(tmp / "tasks" / "s", "IMPLEMENTING", "- [ ] a")
-        (other / ".task-id").write_text(json.dumps({"slug": "s", "branch": "feat/x", "repo_remote_url": "git@github.com:acme/widgets.git"}),
-                                        encoding="utf-8")
+        (other / ".task-id").write_text(
+            json.dumps({"schema_version": 1, "slug": "s", "branch": "feat/x", "repo_remote_url": "git@github.com:acme/widgets.git"}),
+            encoding="utf-8",
+        )
     directory = spec(tmp / "tasks" / "t", status, "- [ ] a")
-    (directory / ".task-id").write_text(json.dumps({"slug": "t", "branch": before, "repo_remote_url": "https://github.com/Acme/widgets"}),
+    (directory / ".task-id").write_text(json.dumps({"schema_version": 1, "slug": "t", "branch": before, "repo_remote_url": "https://github.com/Acme/widgets"}),
                                         encoding="utf-8")
     result = task("mark-implementing", str(directory), *(("--branch", given) if given else ()), cwd=trees[where])
     meta = json.loads((directory / ".task-id").read_text(encoding="utf-8"))
@@ -822,9 +824,11 @@ def test_bad_transitions(tmp: Path) -> None:
     shutil.copytree(ROOT / "src" / "crew", tmp / "bad" / "crew", ignore=shutil.ignore_patterns("__pycache__"))
     tools, env = tmp / "bad" / "crew" / "core" / "task", {**os.environ, "PYTHONPATH": str(tmp / "bad")}
     tasks = spec(tmp / "bad-tasks" / "a", "DRAFTING", "- [ ] a").parent
-    for text, words in (("{bad", "error: transitions.json"),
-                        ('{"idle_days":14,"auto":[{"from":["DRAFTING"],"kind":"hold","when":["bogus"],"status":"x","log":"y"}]}', "unknown predicate"),
-                        ('{"idle_days":14,"auto":[{"from":["DRAFTING"],"kind":"hold","when":["idle"],"status":"{typo}","log":"y"}]}', "error: transitions.json")):
+    for text, words in (
+        ("{bad", "error: transitions.json"),
+        ('{"idle_days":14,"auto":[{"from":["DRAFTING"],"kind":"hold","when":["bogus"],"status":"x","log":"y"}]}', "unknown predicate"),
+        ('{"idle_days":14,"auto":[{"from":["DRAFTING"],"kind":"hold","when":["idle"],"status":"{typo}","log":"y"}]}', "error: transitions.json"),
+    ):
         (tools / "transitions.json").write_text(text, encoding="utf-8")
         done = subprocess.run([sys.executable, "-m", "crew.scripts.crew_task", "reconcile", "--tasks-dir", str(tasks), "--apply"],
                               capture_output=True, text=True, env=env)
@@ -886,7 +890,7 @@ def test_review_location(tmp: Path) -> None:
 
 def test_reviewed_at(tmp: Path) -> None:
     """The verdict and `Reviewed at:` come from one file, and only its footer line counts."""
-    footer = "Verdict: WARN\n> Next: run `crew review address` to continue\nReviewed at: 0123456789abcdef\n"
+    footer = "Verdict: WARN\nReviewed at: 0123456789abcdef\n"
     for name, text in (("identity", "Verdict: pass\n\nReviewed at: 0123456789abcdef\n"),
                        ("quote", "# Review\n\n1. [attention · 4] **`a.ts:3`** — The line reads `Reviewed at: deadbee` early.\n\n" + footer),
                        ("addendum", "# Review\n\n" + footer + "\n## Addendum\n\n" + "".join(f"- note {i}\n" for i in range(6)))):
@@ -1072,8 +1076,6 @@ RECORD_TASKS = {"wt": ("IMPLEMENTING", "acme/widgets", "feat/wt", ""), "head": (
                 "twin-b": ("IMPLEMENTING", "acme/widgets", "feat/two", ""), "shipped": ("DONE", "acme/widgets", "feat/d", ""),
                 "reuse-old": ("DONE", "acme/widgets", "feat/reuse", ""), "reuse-new": ("IMPLEMENTING", "acme/widgets", "feat/reuse", "")}
 PR_NEW = "https://github.com/acme/widgets/pull/21"
-OPEN_PR_COMMAND = ('PR_URL=$(GH_PAGER=cat gh pr create --draft --title "TITLE" --body "BODY" --base BASE --repo "$TARGET_REPO")'
-                   ' && echo "$PR_URL"')  # crew-open-pr's own command, verbatim
 
 
 def record_world(tmp: Path) -> tuple[Path, Path, dict]:
@@ -1128,7 +1130,6 @@ def record_hook(tmp: Path, shape: str, command: str, output: str, branch: str, o
      "applied: head -> DONE", True),
     ("-R", "cursor", "gh pr create -R acme/widgets --fill", PR_NEW, "feat/r", "acme", {"repo": "DONE"}, "applied: repo -> DONE", True),
     ("fork head", "claude", "cd x && gh pr create --repo acme/widgets", PR_NEW, "feat/f", "me", {"fork": "DONE"}, "applied: fork -> DONE", True),
-    ("crew open pr's command", "claude", OPEN_PR_COMMAND, f"{PR_NEW}\n", "feat/h", "acme", {"head": "DONE"}, "applied: head -> DONE", True),
     ("a chained comment URL is not a PR URL", "claude", "gh pr create --fill && gh pr comment 21 --body hi",
      f"{PR_NEW}\n{PR_NEW}#issuecomment-123\n", "feat/h", "acme", {"head": "DONE"}, "applied: head -> DONE", True),
     ("two PR URLs", "claude", "gh pr create --fill && gh pr list", f"{PR_NEW}\nhttps://github.com/acme/widgets/pull/7\n", "feat/h", "acme", {},
@@ -1193,7 +1194,7 @@ def extra_tasks(*rows: tuple[str, str, str, str, bool]) -> Callable[[Path], None
     def prepare(tasks: Path) -> None:
         for name, status, branch, spec_branch, holds in rows:
             directory = spec(tasks / name, status, branch=spec_branch)
-            meta = {"slug": name, "branch": branch, "repo_remote_url": "git@github.com:acme/widgets.git"}
+            meta = {"schema_version": 1, "slug": name, "branch": branch, "repo_remote_url": "git@github.com:acme/widgets.git"}
             (directory / ".task-id").write_text(json.dumps(meta), encoding="utf-8")
             if holds:
                 (directory / "PROGRESS.md").write_text(f"[2026-01-01T00:00:00Z] PR: {PR_NEW}\n", encoding="utf-8")

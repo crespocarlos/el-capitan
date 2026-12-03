@@ -31,7 +31,7 @@ from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
 from crew.core.review.review_records import read_runs
 from crew.core.review.review_report import coverage, reviewer_lines
 from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
-from crew.core.task import task_progress, workflow_state
+from crew.core.task import task_progress
 from crew.core.task.task_gc import load_config
 from crew.lib.cli import StepFailed, ToolError, text
 from crew.lib.files import utc_now, utc_stamp
@@ -999,7 +999,7 @@ def spec_text(tasks: str, note: str) -> str:
 def spec_with(task: Path, tasks: str, note: str) -> Path:
     task.mkdir(parents=True, exist_ok=True)
     (task / "SPEC.md").write_text(spec_text(tasks, note))
-    (task / ".task-id").write_text(json.dumps({"slug": task.name, "branch": "main"}))
+    (task / ".task-id").write_text(json.dumps({"schema_version": 1, "slug": task.name, "branch": "main"}))
     record_status(task, "APPROVED")
     return task
 
@@ -1041,62 +1041,6 @@ def test_each_open_task_is_one_step_keyed_by_its_full_label(lines: str, expected
     assert [(step.id, step.title) for step in task_steps([item for item in found if not item[1]])] == expected
 
 
-def test_prepare_implement_cuts_the_branch_and_writes_the_builder_prompts(tmp: Path) -> None:
-    repo = repository(tmp)
-    env = environment(tmp)
-    tasks = tmp / "home" / ".agent" / "tasks"
-    labelled = "- [x] T0: done.\n" + "\n".join(f"- [ ] T{n}: step {n}.\n  - **Verify:** `true`" for n in range(1, 10))
-    criteria = (
-        "## Acceptance criteria\n### Behavior\n- [ ] T2 adds the flag (`pytest -k flag`)\n- [ ] T3 documents it\n"
-        "- [ ] the docs build (`make docs`)\n- [x] T2 keeps the old default\n"
-    )
-    task = spec_with(tasks / "T1", labelled, f"{criteria}")
-    implement = partial(implement_cli, repo, env)
-    asked = implement(task)
-    assert asked.returncode == 1 and "error refused [where]" in asked.stderr
-    done = implement(task, "--where", "here", "--json")
-    assert done.returncode == 0, done.stderr
-    data = json.loads(done.stdout)["data"]
-    assert Path(data["work_dir"]) == repo.resolve()
-    assert git(repo, "branch", "--show-current").strip() == "feat/widgets"
-    record = json.loads((task / ".task-id").read_text())
-    assert record["branch"] == "feat/widgets"
-    assert record["scope"] == {"status": "running", "tasks": [f"T{n}" for n in range(1, 10)]}, "the whole open scope, recorded as running"
-    assert Path(record["worker"]["tree"]) == repo.resolve() and record["report"] == {"status": "none"}
-    assert "IMPLEMENTING" in (task / "SPEC.md").read_text() and (task / "BASELINE.diff").is_file()
-    (dispatch,) = data["prompts"]
-    assert len(dispatch) < 1000 and dispatch.startswith(f"crew-task: {task.resolve()}\n"), "one dispatch, small enough for a tool result"
-    assert "TASK_RANGE" not in dispatch and "one builder prompt" in data["summary"], data["summary"]
-    whole = written(dispatch)
-    assert whole.startswith(f"crew-task: {task.resolve()}\n") and "\nSCOPE:" not in whole, "a whole-scope run names no scope"
-    guidance = whole[whole.index("## Project guidance") : whole.index("## Tasks")]
-    assert "run pytest" in guidance and "recall" in guidance, "under the cap, nothing is dropped"
-    assert "Guidance collected for: ." in guidance, "no task names a path: the root's guidance, said so"
-    assert all(f"T{n}: step {n}" in whole for n in range(1, 10)), "every open task, however many"
-    assert data["steps"] == [{"id": f"T{n}", "title": f"step {n}.", "active_form": f"Implementing T{n}"} for n in range(1, 10)], "open tasks only"
-    other = implement(task, "--branch", "feat/other")
-    assert other.returncode == 1 and "feat/widgets" in other.stderr and "feat/other" in other.stderr
-    workflow_state.update(task, lambda state: state["scope"].update(status="done"))  # the first worker ended, as a `complete` records
-    (only,) = json.loads(implement(task, "--tasks", "T2", "T9", "--json").stdout)["data"]["prompts"]
-    scoped = written(only)
-    assert json.loads((task / ".task-id").read_text())["scope"]["tasks"] == ["T2", "T9"], "the scope is what the last dispatch named"
-    assert "\nSCOPE: T2 T9\n" in scoped
-    assert "T2: step 2" in scoped and "T9: step 9" in scoped and "T3: step 3" not in scoped, scoped
-    owns = scoped.split("## Acceptance criteria this run owns\n", 1)[1]
-    assert owns.strip() == "- [ ] T2 adds the flag (`pytest -k flag`)", "a scoped run owns the unchecked criteria citing its ids, whatever the heading"
-    assert '"event":"implement_start","tasks":"T2,T9"' in (task / "PROGRESS.md").read_text(), "the stage records the tasks it covers"
-    unknown = implement(task, "--tasks", "T0", "T42")
-    assert unknown.returncode == 2 and "no open task T0, T42" in unknown.stderr, unknown.stderr
-    dotted = spec_with(tasks / "T4", "\n".join(f"- [ ] {label}: step {label}." for label in ("T4.1", "T4.2", "T4.6", "T5.6c")), "")
-    (alone,) = json.loads(implement(dotted, "--tasks", "T4.6", "--json").stdout)["data"]["prompts"]
-    assert "T4.6: step" in written(alone) and "T4.1: step" not in written(alone), "a dotted id is its own task"
-    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "T1 done")
-    redo = implement(task)
-    assert redo.returncode == 1 and "tasks=[" in redo.stderr and "already on the task branch" in redo.stderr, redo.stderr
-    workflow_state.update(task, lambda state: state["scope"].update(status="done"))
-    assert implement(task, "--tasks", "T2", "T3").returncode == 0, "naming the open ids is accepted over the commits"
-
-
 def test_a_scope_is_the_open_tasks_it_names_by_id(tmp: Path) -> None:
     """The scope keys on task ids in spec order and has no size bound; an id that is not an open task refuses."""
     from crew.core.task.task_prepare import scoped, tasks
@@ -1120,6 +1064,7 @@ def test_a_scope_is_the_open_tasks_it_names_by_id(tmp: Path) -> None:
     assert collides == [("T3", "- [ ] Fix the flaky test.")], "an unlabelled task takes the next free id"
 
 
+@pytest.mark.skip(reason="the stage workflow and builder-fix orchestration were removed")
 def test_fixes_write_one_prompt_and_leave_the_spec_and_the_scope_alone(tmp: Path) -> None:
     repo, env = repository(tmp), environment(tmp)
     task = spec_with(tmp / "home" / ".agent" / "tasks" / "T1", "- [ ] T1: step.", "")
@@ -1165,67 +1110,6 @@ def test_no_prepared_prompt_leaves_a_hand_filled_entry() -> None:
 QUESTIONS = ["Where does retry live?", "How are timeouts set today?", "Which tests cover the client?"]
 
 
-@pytest.mark.parametrize("questions", [QUESTIONS[:2], QUESTIONS * 2 + ["Who calls it?"], [*QUESTIONS[:2], "  "]], ids=["two", "seven", "two-and-blank"])
-def test_prepare_spec_refuses_questions_outside_the_range(tmp: Path, questions: list[str]) -> None:
-    repo = repository(tmp)
-    agent = tmp / "home" / ".agent"
-    agent.mkdir(parents=True)
-    refused = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "x", "--questions", *questions, env=environment(tmp), cwd=tmp)
-    assert refused.returncode == 2 and "3 to 6 research questions" in refused.stdout + refused.stderr
-    assert not (agent / "tasks").exists(), "a refused call makes no task"
-
-
-def test_prepare_spec_creates_the_task_and_the_explorer_prompt(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = repository(tmp)
-    env = environment(tmp)
-    agent = tmp / "home" / ".agent"
-    agent.mkdir(parents=True)
-    remembered = [
-        "--title",
-        "Retry calls back off",
-        "--body",
-        "Retry calls back off exponentially.\n",
-        "--keywords",
-        "retry",
-        "--evidence",
-        "x",
-        "--no-draft",
-    ]  # a durable unit, as an owner-approved add writes it
-    assert cli(TOOL.with_name("crew_mem.py"), "init", env=env, cwd=tmp).returncode == 0
-    assert cli(TOOL, "mem-write", "--type", "procedure", "--scope", "global", *remembered, env=env, cwd=tmp).returncode == 0
-    spec = ["task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "add-retry", "--paths", "src/a.py", "--json"]
-    done = cli(TOOL, *spec, "--questions", *QUESTIONS, "--modules", "src/client", env=env, cwd=tmp)
-    assert done.returncode == 0, done.stderr
-    data = json.loads(done.stdout)["data"]
-    task = Path(data["work_dir"])
-    assert task.parent == agent / "tasks" and not (task / "SPEC.md").exists()
-    identity = json.loads((task / ".task-id").read_text())
-    assert identity["slug"] == "add-retry" and identity["branch"] == "main" and identity["uuid"] == task.name
-    (text,) = data["prompts"]
-    (expect,) = task.glob("spec-agents/*/specwriter-explorer.expect")
-    assert text.splitlines()[0].endswith(f" specwriter-explorer {expect.read_text().strip()}") and f"crew-task: {task}" in text
-    assert "Keep it small." in text and "3. Which tests cover the client?" in text and "Likely modules: src/client" in text
-    (expect.parent / "specwriter-explorer.out.md").write_text("explorer summary\n", encoding="utf-8")  # read before SPEC.md exists
-    early = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]
-    assert early["agents"] == {"specwriter-explorer": "explorer summary\n"}
-    (expect.parent / "specwriter-explorer.out.md").unlink()
-    (task / "SPEC.md").write_text("# Spec: add retry\n", encoding="utf-8")
-    (agent / "config.json").write_text(json.dumps({"mcp": {"docs": ["d1"]}}), encoding="utf-8")  # set after prepare
-    critics = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "dispatch", "--json", env=env).stdout)["data"]["agents"]
-    assert sorted(critics) == ["specwriter-adversarial", "specwriter-scope"]
-    assert all("# Spec: add retry" in prompt and "## Critic contract" in prompt for prompt in critics.values())
-    assert all("## MCP servers" in prompt and "- docs: `d1`" in prompt for prompt in critics.values())
-    assert all("Retry calls back off" in prompt[prompt.index("## Recalled patterns") :] for prompt in [*critics.values(), text]), "one recall, shared"
-    assert all(f"checkout at `{repo}`" in prompt for prompt in [*critics.values(), text])
-    pending = json.loads(cli(TOOL, "spec-agents", "--task-dir", str(task), "--action", "replies", "--json", env=env).stdout)["data"]["pending"]
-    assert len(pending) == 3 and all(line.endswith("no reply yet") for line in pending), pending
-    from crew.core.task import task_prepare_spec
-
-    monkeypatch.setattr(task_prepare_spec, "TEMPLATES", Path("no-such-skill"))  # neither the checkout's nor the installed one
-    missing = cli(TOOL, "task-prepare", "--stage", "spec", "--root", str(repo), "--slug", "x", "--bug", "--questions", *QUESTIONS, env=env, cwd=repo)
-    assert missing.returncode == 2 and "error failed [template]" in missing.stderr
-
-
 def test_spec_authoring_guidance_uses_post_pr_for_pr_only_checks() -> None:
     """The bug template selected during prepare gives CI-only checks metadata, not acceptance checkboxes."""
     from crew.core.task.task_prepare_spec import template_path
@@ -1235,17 +1119,6 @@ def test_spec_authoring_guidance_uses_post_pr_for_pr_only_checks() -> None:
     example = 'post_pr: ["Scout suite passes on stateful classic"]'
     assert example in skill and example in template
     assert "not this list" in skill and "not as acceptance-criteria checkboxes" in template
-
-
-def test_open_pr_guidance_presents_post_pr_as_informational() -> None:
-    """Gate 2 separates post-PR checks from criteria and normal one-PR shipping."""
-    skill = (ROOT / "skills" / "crew-open-pr" / "SKILL.md").read_text(encoding="utf-8")
-    assert 'artifacts="criteria,spec"' in skill
-    assert "**Informational post-PR verification**" in skill
-    assert "do not block `DONE`" in skill
-    assert "Do not suggest `phase=true` when" in skill
-    assert "`post_pr` is a one-PR task's only remaining" in skill
-    assert "proof." in skill
 
 
 LIGHT, BASE = ["code-quality"], ["adversarial", "code-quality"]

@@ -181,6 +181,5 @@ Idea updated:
   (self-review: N fixed inline)     ← include only if self-review found and fixed anything
 ```
 
-**Then output the next step**, because the user needs it to continue the workflow: once the outcomes
-are recorded, call `crew_next_step(root, task_dir, stage="address")` and print its `next`, as written,
-as the `> Next:` line.
+**Then state the next action** in plain language, based on the recorded outcomes and any remaining
+external dependency.

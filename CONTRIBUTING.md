@@ -46,9 +46,7 @@ literals, and never pin prose. A guard change adds an allow and a deny case to
 
 - A rule, agent, skill or reference file is a prompt: load the `prompt-authoring` skill before
   writing or editing a prompt file (`skills/prompt-authoring/SKILL.md`).
-- A new command goes in `src/crew/tools.json` with its launcher (`src/crew/TOOLS.md`, "Adding or retiring a command"); a command a `crew`
-  verb routes to also needs a routing row in the `crew` skill (`skills/crew/SKILL.md`) and a `routes` summary in the
-  catalog.
+- A new command goes in `src/crew/tools.json` with its launcher (`src/crew/TOOLS.md`, "Adding or retiring a command").
 - A renamed or removed command, flag or verb is removed outright, with every caller and doc moved in
   the same change; `crew-lint`'s `removed-command-form` rule fails on the old form.
 - A hook rule is a line in `hooks/contract.json` (its canonical event, fail mode and timeout); each

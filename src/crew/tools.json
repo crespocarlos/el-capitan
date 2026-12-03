@@ -4,27 +4,37 @@
     {
       "name": "crew-lint.py",
       "dir": "scripts",
+      "disposition": "enforce",
+      "reason": "validates the installed contract and prompt surface",
       "json_smoke": ["--json", "--root", "."],
       "routes": {"crew help": "List every crew command and what it does, generated from the router and tools.json."}
     },
     {
       "name": "crew-doctor.py",
       "dir": "scripts",
+      "disposition": "enforce",
+      "reason": "checks installation and harness readiness",
       "routes": {"crew doctor": "One screen of install health: links, hook registrations, managed blocks, tool versions, each harness's installed and tested version, `gh` sign-in, state sizes; exit 1 on a problem."}
     },
     {
       "name": "crew-ls.py",
       "dir": "scripts",
+      "disposition": "package",
+      "reason": "renders task and report records for owners",
       "help_flags": ["--limit", "--max-chars"],
       "json_smoke": ["--json", "--tasks-dir", "@tmpdir"]
     },
     {
       "name": "crew-review-findings.py",
       "dir": "tools"
+      ,"disposition": "enforce",
+      "reason": "captures and validates review findings"
     },
     {
       "name": "crew-nightshift-e2e.py",
       "dir": "scripts",
+      "disposition": "specialized skill",
+      "reason": "runs the owner-only live harness workflow",
       "agent_shell": "crew-e2e",
       "flag_help": [["worktrees", "--help"]],
       "help_flags": ["--limit", "--max-chars"]
@@ -32,6 +42,8 @@
     {
       "name": "crew-evals-compare.py",
       "dir": "scripts",
+      "disposition": "specialized skill",
+      "reason": "compares recorded evaluation experiments",
       "agent_shell": "crew-evals",
       "flag_help": [["diagnose", "--help"]],
       "help_flags": ["--json"]
@@ -39,6 +51,8 @@
     {
       "name": "crew-evals-inspect.py",
       "dir": "scripts",
+      "disposition": "specialized skill",
+      "reason": "inspects recorded evaluation failures",
       "agent_shell": "crew-evals",
       "flag_help": [["failures", "--help"]],
       "help_flags": ["--limit", "--max-chars"]
@@ -46,11 +60,15 @@
     {
       "name": "crew-task.py",
       "dir": "scripts",
+      "disposition": "enforce",
+      "reason": "moves persisted task state and retention safely",
       "routes": {"crew gc": "Retention from `~/.agent/config.json`: artifacts of DONE tasks after 14 days, DONE tasks archived after 90, session files after 30, the legacy telemetry; a dry run unless `--apply`."}
     },
     {
       "name": "crew-mem.py",
       "dir": "tools",
+      "disposition": "package",
+      "reason": "maintains the persistent memory store",
       "flag_help": [["list", "--help"]],
       "help_flags": ["--limit", "--max-chars"],
       "json_smoke": ["list", "--json", "--limit", "1"]
@@ -58,10 +76,14 @@
     {
       "name": "crew-hook.py",
       "dir": "harness"
+      ,"disposition": "enforce",
+      "reason": "normalizes hook events and applies harness policy"
     },
     {
       "name": "crew-tool.py",
       "dir": "tools",
+      "disposition": "package",
+      "reason": "exposes state-changing and read-only workflow records",
       "json_smoke": ["repo-facts", "--json"],
       "routes": {
         "crew ls": "Task table for the current repo, or the `ls.repo` scope of `~/.agent/config.json` (`repo` all for every one, here for the current one), newest activity first; DONE tasks with `all`.",
@@ -72,7 +94,9 @@
     },
     {
       "name": "crew-mcp.py",
-      "dir": "tools"
+      "dir": "tools",
+      "disposition": "enforce",
+      "reason": "serves the configured agent tool boundary"
     }
   ],
   "mcp_servers": {
