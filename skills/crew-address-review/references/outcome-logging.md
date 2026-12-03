@@ -34,7 +34,7 @@ missing the evidence. Findings left alone need no record and are not passed in `
 Draft zero to three durable, evidence-backed memory candidates with `crew_mem_write(draft=true)` from
 the accepted outcomes, including the rejected-finding candidates below; nothing derivable from the
 changed files or the review record. Show their titles (or `none`) with the summary and ask nothing:
-they wait for the approval point `memory-capture.mdc` names.
+they wait for approval, per the memory contract's "Drafting".
 
 ## Rejected-finding candidates
 

@@ -35,5 +35,6 @@ when it enforces a costly invariant, packages state, or provides an independentl
 | Removed commit stage source | deleted surface | Commit stage command is replaced by direct enforcement. |
 | Removed PR stage source | deleted surface | PR stage command is replaced by direct enforcement. |
 | `rules/agent-output.mdc` | merged | Output guidance is part of plain-request behavior, without a trailer. |
-| `rules/memory-capture.mdc` | enforce | Prevents unsafe or low-value memory capture. |
+| Removed memory-capture rule | merged | Capture criteria live in the `crew-memory` skill's contract, loaded when a lesson qualifies. |
+| Removed router rule | deleted | Plain requests are the default; nothing needed a trigger. |
 | `hooks/**` | enforce | Hooks protect secrets, pushes, ownership, and evidence capture. |

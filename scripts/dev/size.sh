@@ -13,7 +13,7 @@ if [ "${1:-}" = --files ]; then
   exit 0
 fi
 PROMPTS='^((\.cursor/)?agents/|(\.cursor/)?skills/|rules/|src/crew/.*/prompts/.*\.md$)'
-ALWAYS='^rules/(personal|agent-output|crew-router|crew-orchestrator|memory-capture)\.mdc$'
+ALWAYS='^rules/(personal|agent-output)\.mdc$'
 now() { git ls-files | grep -E "$1" | while read -r f; do [ -f "$f" ] && cat "$f"; done | wc "$2" | tr -d ' '; }
 base() { git ls-tree -r --name-only "$BASE" | grep -E "$1" | while read -r f; do git show "$BASE:$f"; done | wc "$2" | tr -d ' '; }
 for row in "code $CODE -l" "tests $TESTS -l" "prompts $PROMPTS -c" "always-on $ALWAYS -c"; do

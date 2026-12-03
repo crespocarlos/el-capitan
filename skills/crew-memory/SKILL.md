@@ -1,11 +1,17 @@
 ---
 name: crew-memory
-description: "Use when the user asks to add a durable lesson to memory, draft candidates from the journal, or consolidate the inbox, or says 'crew memory add <text>' or 'crew memory seed|consolidate'."
+description: "Use when the user asks to add a durable lesson to memory, draft candidates from the journal, or consolidate the inbox, or says 'crew memory add <text>' or 'crew memory seed|consolidate'; also at a stopping point after the user states a durable preference or corrects an instruction, a root cause or measured outcome is found, or the same failure repeats."
 ---
 
 # Memory
 
 Follow the [memory contract](references/contract.md). Every step is a `crew_*` tool call.
+
+## Capture
+
+At a stopping point that meets the contract's "What qualifies", draft up to three candidates with
+`crew_mem_write(draft=true)` without asking, and write none when nothing qualifies. Promotion needs
+the user's approval.
 
 ## Add
 

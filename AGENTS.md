@@ -19,7 +19,7 @@ full_review: ^hooks/ ^src/crew/harness/ review_vocabulary\.py review_prepare\.py
 
 | Path | Contents |
 |---|---|
-| `rules/` | Always-loaded rules; `crew-router.mdc` is the `crew` trigger |
+| `rules/` | Always-loaded rules: `personal.mdc` and `agent-output.mdc` |
 | `agents/`, `skills/`, `hooks/` | Canonical agent, skill and hook rule sources — edit only here |
 | `.claude/` | This repo's Claude Code settings, `CLAUDE.md` and `skills` link; no agents link (install renders them) |
 | `src/crew/` | Every command and module; catalog in `tools.json`, prose in `TOOLS.md` |
