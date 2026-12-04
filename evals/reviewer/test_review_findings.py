@@ -1098,7 +1098,8 @@ def test_a_refused_reply_is_resumed_with_its_violations_and_every_writer_and_rea
     resume = json.loads(capture_hook(tmp, line, "a1", bad).stdout)["reason"]
     base = fill("crew.core.review.review_capture", "deliver-now.md", reason="")
     pending = review_dir / "adversarial.unanswered"
-    assert resume == f"{base}; your reply was refused: {why}; send the full crew-reply block again" and "\n" not in resume, resume
+    assert resume.startswith(base) and "`crew-reply`" in resume
+    assert f"previous reply was refused: {why}" in resume and "\n" not in resume, resume
     assert pending.read_text() == why + "\n", "the reason only, no suffix"
     assert candidates(review_dir, ["adversarial"])[1] == {"adversarial": why} and pending.read_text() == why + "\n", "finish writes the same text"
     assert no_reply(review_dir, ["adversarial"]) == (f"an empty reply from adversarial: {why}", "resume each once with those violations")

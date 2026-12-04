@@ -651,6 +651,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert list(data["prompts"]) == [f"reviewer-{lens}" for lens in lenses]
     for persona, prompt in zip(lenses, data["prompts"].values(), strict=True):  # under 1 KB: it points at the package
         assert prompt.startswith(f"crew-review-out: {review} {persona} ") and str(review / f"{persona}.in.md") in prompt and len(prompt.encode()) < 1024
+        assert '"Your reply" section' in prompt and "`crew-reply`" in prompt
     finish_with_stubbed_personas(review, env, repo)
     nothing = tmp / "clean"
     git(tmp, "clone", "-q", str(tmp / "origin.git"), str(nothing))
