@@ -848,6 +848,26 @@ def test_access_classes_are_mapped(tmp: Path) -> None:
     assert 'prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden")' in rendered[".codex/rules/el-capitan.rules"][1]
 
 
+def test_commit_and_pr_skills_install_for_every_harness(tmp: Path) -> None:
+    """The standalone skills are available through both natural-language descriptions and every harness install."""
+    from crew.lib.markdown import frontmatter
+
+    codex_files = codex.render(ROOT, tmp)
+    claude_files = claude_code.render(ROOT, tmp)
+    cursor_files = cursor.render(ROOT, tmp)
+    shared = adapters.shared(ROOT)
+    for name, trigger in (("crew-commit", "`crew commit`"), ("crew-open-pr", "`crew open pr`")):
+        source = ROOT / "skills" / name
+        meta, _ = frontmatter((source / "SKILL.md").read_text(encoding="utf-8"))
+        description = (meta or {}).get("description", "")
+        neutral = str(tmp / adapters.SKILLS / name)
+        assert "plain-language" in description and trigger in description, description
+        assert shared[f"{adapters.SKILLS}/{name}"][1] == str(source)
+        assert claude_files[f".claude/skills/{name}"][1] == neutral
+        assert codex_files[f".agents/skills/{name}"][1] == neutral
+        assert cursor_files[f"{cursor.SKILLS}/{name}/SKILL.md"][1] == f"{neutral}/SKILL.md"
+
+
 def test_reviewers_critics_and_the_probe_run_on_the_session_model() -> None:
     """`model: inherit` on each persona, critic and the probe (Cursor's and Claude Code's frontmatter take it);
     explorers and the layer map keep the harness default."""

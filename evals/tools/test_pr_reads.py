@@ -276,3 +276,155 @@ def test_writes(box):
           replied.stdout)
     refused = box.run("pr-thread", "--action", "resolve", "--repo", "nope", "--pr", "7", "--thread-id", "T_1", "--execute")
     check("a repo without a slash is refused before any call", refused.returncode == 2 and len(box.calls()) == 2)
+
+
+def test_related_prs(box):
+    """Related history is path-scoped, bounded, and returns labels as evidence."""
+    records = [
+        {
+            "number": 17,
+            "title": "fix: repair replay",
+            "url": "https://github.com/owner/repo/pull/17",
+            "state": "MERGED",
+            "isDraft": False,
+            "updatedAt": "2026-11-30T12:00:00Z",
+            "labels": [{"name": "Team:nightshift"}],
+            "files": [{"path": "src/replay.py"}],
+            "changedFiles": 1,
+        },
+        {
+            "number": 18,
+            "title": "docs: update guide",
+            "url": "https://github.com/owner/repo/pull/18",
+            "state": "OPEN",
+            "isDraft": True,
+            "updatedAt": "2026-11-29T12:00:00Z",
+            "labels": [],
+            "files": [{"path": "docs/guide.md"}],
+            "changedFiles": 1,
+        },
+        {
+            "number": 19,
+            "title": "test: unrelated change",
+            "url": "https://github.com/owner/repo/pull/19",
+            "state": "MERGED",
+            "isDraft": False,
+            "updatedAt": "2026-11-28T12:00:00Z",
+            "labels": [],
+            "files": [{"path": "src/other.py"}],
+            "changedFiles": 1,
+        },
+    ]
+    box.stub(json.dumps(records))
+    result = box.read("related", "--repo", "owner/repo", "--paths", "src/replay.py", "docs/guide.md")
+    payload = json.loads(result.stdout)["data"]["record"]
+    check(
+        "only PRs sharing changed paths are returned with their labels",
+        [item["number"] for item in payload["pullRequests"]] == [17, 18]
+        and payload["pullRequests"][0]["labels"] == ["Team:nightshift"]
+        and payload["pullRequests"][0]["overlap"] == ["src/replay.py"],
+        payload,
+    )
+    called = box.calls()[0]
+    check(
+        "the history query is explicitly scoped and bounded",
+        "--repo owner/repo" in called and "--state all" in called and "--limit 30" in called,
+        called,
+    )
+
+
+def test_related_prs_caps_paths_and_results(box):
+    """Large inputs and results report truncation instead of implying complete history."""
+    records = [
+        {
+            "number": number,
+            "title": f"fix: change {number}",
+            "url": f"https://github.com/owner/repo/pull/{number}",
+            "state": "MERGED",
+            "isDraft": False,
+            "updatedAt": "2026-11-30T12:00:00Z",
+            "labels": [{"name": "Bug"}],
+            "files": [{"path": "src/000"}],
+            "changedFiles": 1,
+        }
+        for number in range(9)
+    ]
+    box.stub(json.dumps(records))
+    paths = [f"src/{index:03}" for index in range(101)]
+    result = box.read("related", "--repo", "owner/repo", "--paths", *paths)
+    payload = json.loads(result.stdout)["data"]["record"]
+    check(
+        "matches and requested paths are capped with explicit truncation",
+        len(payload["pullRequests"]) == 8
+        and payload["totalMatches"] == 9
+        and payload["pathsConsidered"] == 100
+        and payload["pathsOmitted"] == 1
+        and payload["truncated"] is True,
+        payload,
+    )
+
+
+def test_related_prs_marks_scan_and_file_list_truncation(box):
+    """The scan bound and a known partial file list both make the result incomplete."""
+    records = [
+        {
+            "number": number,
+            "title": f"fix: change {number}",
+            "url": f"https://github.com/owner/repo/pull/{number}",
+            "state": "MERGED",
+            "isDraft": False,
+            "updatedAt": "2026-11-30T12:00:00Z",
+            "labels": [],
+            "files": [{"path": "src/match.py" if number == 0 else f"src/{number}.py"}],
+            "changedFiles": 1,
+        }
+        for number in range(30)
+    ]
+    box.stub(json.dumps(records))
+    result = box.read("related", "--repo", "owner/repo", "--paths", "src/match.py")
+    payload = json.loads(result.stdout)["data"]["record"]
+    check(
+        "exact scan limit is truncated without relying on result or path caps",
+        payload["scanned"] == 30 and payload["totalMatches"] == 1 and payload["truncated"] is True,
+        payload,
+    )
+
+    partial = {
+        "number": 17,
+        "title": "fix: repair replay",
+        "url": "https://github.com/owner/repo/pull/17",
+        "state": "MERGED",
+        "isDraft": False,
+        "updatedAt": "2026-11-30T12:00:00Z",
+        "labels": [],
+        "files": [{"path": "src/match.py"}],
+        "changedFiles": 2,
+    }
+    box.stub(json.dumps([partial]))
+    result = box.read("related", "--repo", "owner/repo", "--paths", "src/match.py")
+    payload = json.loads(result.stdout)["data"]["record"]
+    check("a file count larger than the returned paths is truncated", payload["scanned"] == 1 and payload["truncated"] is True, payload)
+
+
+@pytest.mark.parametrize(
+    "count_fields",
+    [{"changedFiles": None}, {"changedFiles": "1"}, {"changedFiles": True}, {"changedFiles": 0}, {}],
+    ids=["null", "string", "bool", "smaller-than-file-list", "missing"],
+)
+def test_related_prs_rejects_invalid_changed_file_counts(box, count_fields):
+    """Invalid or absent completeness metadata fails instead of implying a complete file list."""
+    record = {
+        "number": 17,
+        "title": "fix: repair replay",
+        "url": "https://github.com/owner/repo/pull/17",
+        "state": "MERGED",
+        "isDraft": False,
+        "updatedAt": "2026-11-30T12:00:00Z",
+        "labels": [],
+        "files": [{"path": "src/match.py"}],
+    }
+    record.update(count_fields)
+    box.stub(json.dumps([record]))
+    result = box.read("related", "--repo", "owner/repo", "--paths", "src/match.py")
+    error = json.loads(result.stdout)["error"]
+    check("invalid changed-file counts fail loudly", result.returncode != 0 and "invalid changed-file count" in error["message"], error)

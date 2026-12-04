@@ -23,6 +23,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | Skill | Crew tools | Loaded by |
 | --- | --- | --- |
 | `crew-address-review` | crew_mem_cite, crew_mem_recall, crew_mem_write, crew_pr_read, crew_review_close, crew_review_outcomes, crew_review_record_outcome, crew_review_rounds | none |
+| `crew-commit` | none | none |
 | `crew-create-issue` | crew_pr_read, crew_repo_facts | none |
 | `crew-dispatch` | crew_review_dispatch, crew_review_finish | named: skills/crew-resolve/SKILL.md; named: skills/crew-review/SKILL.md |
 | `crew-explorer-protocol` | none | named: agents/reviewer-explorer.md; preload: reviewer-explorer |
@@ -30,6 +31,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `crew-log` | crew_mem_inbox, crew_mem_journal, crew_mem_write | none |
 | `crew-lookups` | none | named: agents/crew-pr-resolver.md; named: agents/references/reviewer-reads.md; named: agents/reviewer-layers.md; named: agents/reviewer-probe.md; named: skills/crew-explorer-protocol/SKILL.md; named: skills/engineering/SKILL.md; named: skills/spec-writing/SKILL.md; preload: crew-pr-resolver; preload: reviewer-adversarial; preload: reviewer-architecture; preload: reviewer-code-quality; preload: reviewer-explorer; preload: reviewer-layers; preload: reviewer-probe; preload: reviewer-product-flow; preload: reviewer-prompt-quality |
 | `crew-memory` | crew_mem_cite, crew_mem_consolidate, crew_mem_inbox, crew_mem_journal, crew_mem_rescope, crew_mem_write | none |
+| `crew-open-pr` | crew_pr_read | none |
 | `crew-probing` | crew_review_finish | named: agents/reviewer-probe.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-review/SKILL.md; named: skills/crew-thread-method/SKILL.md; preload: reviewer-probe |
 | `crew-resolve` | crew_mem_journal, crew_pr_read, crew_resolve_prepare, crew_review_close, crew_review_outcomes, crew_review_record_outcome, crew_review_rounds | named: agents/crew-pr-resolver.md |
 | `crew-review` | crew_guidance, crew_pr_read, crew_repo_facts, crew_review_comments, crew_review_dispatch, crew_review_finish, crew_review_prepare | none |
@@ -40,4 +42,4 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `spec-writing` | none | named: skills/crew-create-issue/SKILL.md |
 | `typescript` | none | by path `\.tsx?$`: code-quality package; named: addons/owner/skills/kibana/SKILL.md; named: skills/engineering/SKILL.md |
 | `verification` | none | none |
-| `voice` | none | named: addons/owner/skills/crew-idp/SKILL.md; named: agents/crew-pr-resolver.md; named: rules/personal.mdc; named: skills/crew-address-review/references/pr-loop.md; named: skills/crew-create-issue/SKILL.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-review/references/evidence-and-comments.md; preload: crew-pr-resolver |
+| `voice` | none | named: addons/owner/skills/crew-idp/SKILL.md; named: agents/crew-pr-resolver.md; named: rules/personal.mdc; named: skills/crew-address-review/references/pr-loop.md; named: skills/crew-create-issue/SKILL.md; named: skills/crew-open-pr/SKILL.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-review/references/evidence-and-comments.md; preload: crew-pr-resolver |
