@@ -53,10 +53,9 @@ reply as part of the fix.
 
 ## Thread comments
 
-Every reply follows the `voice` skill: `Apply`, `Reject`, `Ask`, `Decide`, and `Already Addressed`
-alike. A reply is public text under the user's name going to a reviewer, so the voice rules are part of
-the deliverable rather than a style preference. If the skill is unavailable, stop and report it: post
-nothing.
+Before drafting a reply, follow the post-as-user rule in `rules/personal.mdc` to load the active voice
+skill. This applies to `Apply`, `Reject`, `Ask`, `Decide`, and `Already Addressed` alike. If the skill
+is unavailable, stop and report it: post nothing.
 
 Each reply is the draft the user approved: say what changed and why, name the check that backs it, or
 why it remains as-is. No verdict label. Put every code symbol, path, command, field, API, and

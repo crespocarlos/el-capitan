@@ -29,6 +29,12 @@
   ],
   "always_on": {"value": "as the cursor manifest: sessionStart additional_context (cursor.encode)"},
   "rules": {"fallback": "as the cursor manifest"},
+  "questionnaire": {
+    "value": {
+      "tool": "AskQuestion",
+      "availability": "The CLI-specific tool list is unverified; call it only when exposed in the current turn."
+    }
+  },
   "agents": {"fallback": "the cursor adapter's ~/.cursor/agents, which the CLI is not documented to read; unprobed"},
   "skills": {"value": "~/.cursor/skills/<skill>"},
   "access": {

@@ -29,6 +29,7 @@ import tempfile
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -109,19 +110,30 @@ def stage(repo: Path, name: str, text: str) -> None:
 
 
 def merge(repo: Path, branch: str, code: int) -> None:
-    result = subprocess.run(
-        ["git", "-C", str(repo), "merge", "--no-commit", branch],
-        capture_output=True,
-        env={**os.environ, **GIT_ID},
-    )
+    result = subprocess.run(["git", "-C", str(repo), "merge", "--no-commit", branch], capture_output=True, env={**os.environ, **GIT_ID})
     assert result.returncode == code, result.stderr.decode()
 
 
+def merge_fixtures(trees: dict[str, Path], big: str) -> None:
+    git(trees["mergeclean"], "checkout", "-q", "-b", "incoming")
+    stage(trees["mergeclean"], "big.txt", big)
+    git(trees["mergeclean"], "commit", "-qm", "incoming")
+    git(trees["mergeclean"], "checkout", "-q", "main")
+    stage(trees["mergeclean"], "main.txt", "main\n")
+    git(trees["mergeclean"], "commit", "-qm", "main")
+    merge(trees["mergeclean"], "incoming", 0)
+    git(trees["mergeleak"], "checkout", "-q", "-b", "incoming")
+    stage(trees["mergeleak"], "conflict.txt", "incoming\n")
+    git(trees["mergeleak"], "commit", "-qm", "incoming")
+    git(trees["mergeleak"], "checkout", "-q", "main")
+    stage(trees["mergeleak"], "conflict.txt", "main\n")
+    git(trees["mergeleak"], "commit", "-qm", "main")
+    merge(trees["mergeleak"], "incoming", 1)
+    stage(trees["mergeleak"], "conflict.txt", f"resolved\n{SECRET}\n")
+
+
 def fixture(home: Path) -> dict[str, Path]:
-    names = (
-        "clean", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt", "ctrlleak",
-        "sidepush", "mergeclean", "mergeleak",
-    )
+    names = ("clean", "detached", "large", "addable", "staged", "bigleak", "loose", "corrupt", "ctrlleak", "sidepush", "mergeclean", "mergeleak")
     base = repository(home / "base-repo", {})  # every tree with only the base commit is a copy of one repository
     trees = {name: Path(shutil.copytree(base, home / name, symlinks=True)) for name in names}
     trees["source"] = repository(home / "source", {"tracked.txt": "one\n", "src/pull/handler.ts": "x\n"})
@@ -149,21 +161,7 @@ def fixture(home: Path) -> dict[str, Path]:
     git(trees["sidepush"], "checkout", "-q", "main")
     trees["sidematch"] = Path(shutil.copytree(trees["sidepush"], home / "sidematch", symlinks=True))
     git(trees["sidematch"], "config", "push.default", "matching")  # a bare push publishes more than the current branch
-    git(trees["mergeclean"], "checkout", "-q", "-b", "incoming")
-    stage(trees["mergeclean"], "big.txt", big)
-    git(trees["mergeclean"], "commit", "-qm", "incoming")
-    git(trees["mergeclean"], "checkout", "-q", "main")
-    stage(trees["mergeclean"], "main.txt", "main\n")
-    git(trees["mergeclean"], "commit", "-qm", "main")
-    merge(trees["mergeclean"], "incoming", 0)
-    git(trees["mergeleak"], "checkout", "-q", "-b", "incoming")
-    stage(trees["mergeleak"], "conflict.txt", "incoming\n")
-    git(trees["mergeleak"], "commit", "-qm", "incoming")
-    git(trees["mergeleak"], "checkout", "-q", "main")
-    stage(trees["mergeleak"], "conflict.txt", "main\n")
-    git(trees["mergeleak"], "commit", "-qm", "main")
-    merge(trees["mergeleak"], "incoming", 1)
-    stage(trees["mergeleak"], "conflict.txt", f"resolved\n{SECRET}\n")
+    merge_fixtures(trees, big)
     trees["nested"] = repository(home / "nested", {"sub/a.txt": "a\n"})
     trees["nested-sub"] = trees["nested"] / "sub"
     (trees["nested"] / "notes.txt").write_text("plain notes\n", encoding="utf-8")
@@ -1015,6 +1013,24 @@ def test_a_cursor_session_starts_with_the_always_on_rules(tmp: Path, monkeypatch
         assert f"<!-- {stem}.mdc -->\n{heading}" in context, stem
     assert context.endswith("memory")
     assert json.loads(cursor.encode("subagentStop", {"context": "memory"})[0]) == {}
+
+
+@pytest.mark.parametrize("harness", adapters.IDS)
+def test_session_start_delivers_its_manifest_questionnaire(
+    harness: str, tmp: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The session-start answer includes each harness's native questionnaire guidance alongside dispatched context."""
+    native, payload = fixture_for(harness, "session_start")
+    monkeypatch.setenv("HOME", str(tmp))
+    monkeypatch.setattr(crew_hook.sys, "stdin", StringIO(json.dumps(payload)))
+    monkeypatch.setattr(crew_hook, "heartbeat", lambda *_: None)
+    monkeypatch.setattr(crew_hook, "dispatch", lambda *_: {"context": "dispatched context"})
+
+    assert crew_hook.main([harness, native]) == 0
+    output = capsys.readouterr().out
+    context = json.loads(output)["additional_context"] if harness in ("cursor", "cursor-cli") else output
+    assert "dispatched context" in context
+    assert adapters.questionnaire_context(harness) in context
 
 
 # The fixture add-on: one always-on rule, one skill of its own, and a `voice` that replaces the core one.

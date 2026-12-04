@@ -15,6 +15,12 @@
     "why": "permissions.deny and ask hold in default, headless (-p), background and bypassPermissions modes (docs/hooks.md, Harness facts)"
   },
   "always_on": {"value": "~/.claude/CLAUDE.md imports each always-on rule from ~/.claude/el-capitan"},
+  "questionnaire": {
+    "value": {
+      "tool": "AskUserQuestion",
+      "availability": "Call it only when exposed in the current turn."
+    }
+  },
   "rules": {"value": "~/.claude/el-capitan/<rule>.md, read by the imports and the Read pointers"},
   "agents": {"value": "~/.claude/agents/<agent>.md, and references, a link to ~/.agent/references"},
   "skills": {"value": "~/.claude/skills/<skill>, a link to ~/.agent/skills/<skill>"},

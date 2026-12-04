@@ -557,6 +557,17 @@ def test_one_validator_per_kind_parses_a_valid_block_and_names_a_broken_one(agen
         parse(block("Prose.", {**VALID[agent], "score": 1}), agent)
 
 
+def test_reviewer_label_notation_is_accepted_and_canonicalized() -> None:
+    record = {**VALID["reviewer-adversarial"], "findings": [{**FINDING, "label": "[blocking]"}]}
+
+    parsed = parse(block("Found a blocker.", record), "reviewer-adversarial")
+
+    assert parsed.findings[0].label == "blocking"
+    record["findings"][0]["label"] = "[ blocking ]"
+    with pytest.raises(ReplyError):
+        parse(block("Found a blocker.", record), "reviewer-adversarial")
+
+
 def adversarial_reason(findings: list, nonjson: bool = False) -> str:
     """The reason `parse` refuses a reviewer reply holding `findings` (or a block that is not JSON)."""
     text = '```crew-reply\n{"findings": [,]}\n```\n' if nonjson else block("Prose.", {**VALID["reviewer-adversarial"], "findings": findings})

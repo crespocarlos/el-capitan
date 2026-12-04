@@ -243,6 +243,9 @@ def gather(kind: object, value: object, where: str, found: list[str]) -> object:
     origin, args = typing.get_origin(kind), typing.get_args(kind)
     if isinstance(kind, type) and dataclasses.is_dataclass(kind):
         return record(kind, value, where, found)
+    if kind is Label and isinstance(value, str):
+        label = value.strip()
+        value = label[1:-1] if label.startswith("[") and label.endswith("]") else label
     if isinstance(kind, type) and issubclass(kind, StrEnum):  # a closed set, checked as a Literal's
         origin, args = Literal, tuple(member.value for member in kind)
     if origin is Literal:

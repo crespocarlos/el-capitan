@@ -18,7 +18,7 @@ from types import ModuleType
 
 from crew.lib.cli import HARNESS_ENV, MARKER_ANYWHERE
 from crew.lib.files import first_user_line
-from crew.lib.markdown import FRONTMATTER, frontmatter, skill_body
+from crew.lib.markdown import FRONTMATTER, fill, frontmatter, skill_body
 from crew.lib.runtime import RuntimePaths
 
 HERE = Path(__file__).resolve().parent
@@ -193,6 +193,19 @@ def always_on(checkout: Path, addons: Sequence[Path] = ()) -> list[str]:
     the hard constraints, then the rest sorted."""
     on = [path.stem for path in rules(checkout, addons) if re.search(r"^alwaysApply:[ \t]*true[ \t]*$", path.read_text(encoding="utf-8"), re.M)]
     return sorted(on, key=lambda stem: (stem != "personal", stem))
+
+
+def questionnaire_context(harness: str) -> str:
+    """The question guidance with `harness`'s native tool and availability, delivered at session start."""
+    path = HERE / f"{harness}.json"
+    questionnaire = manifest(harness).get("questionnaire")
+    value = questionnaire.get("value") if isinstance(questionnaire, dict) else None
+    if not isinstance(value, dict):
+        raise ValueError(f"{path}: `questionnaire.value` must declare a tool and its availability")
+    tool, availability = value.get("tool"), value.get("availability")
+    if not isinstance(tool, str) or not tool or not isinstance(availability, str) or not availability:
+        raise ValueError(f"{path}: `questionnaire.value` needs non-empty `tool` and `availability`")
+    return fill(__name__, "questionnaire.md", tool=tool, availability=availability)
 
 
 def skills(checkout: Path, addons: Sequence[Path] = ()) -> list[Path]:
