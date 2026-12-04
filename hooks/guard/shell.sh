@@ -3,7 +3,7 @@
 # (lib/hook.sh), then runs each rule below in its own subshell, cheapest first; the first objection denies, naming
 # that rule's off switch (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped with one stderr line;
 # credentials handles its own failures and denies the commands it scans when it cannot scan them.
-# Everywhere: owner-only, crew-scripts, destructive-git, source-edit, credentials, and too-complex (a
+# Everywhere: owner-only, crew-scripts, destructive-git, pr-draft, source-edit, credentials, and too-complex (a
 # command the parser cannot read); a deny rule matches the command's prefix and misses
 # `git -C <tree>`, the cwd and a write's target, which these parse. Demoted (`DEMOTED`): they run only where the
 # harness's manifest declares no deny rule that holds in this mode (`deny_rules` false in the event); elsewhere its
@@ -103,6 +103,35 @@ rule_pr_repo() {
     if [ "$named" = 0 ] && [ -n "$REPO" ] && git -C "$REPO" remote get-url upstream >/dev/null 2>&1; then
       deny 'PR blocked: an upstream remote exists, so pass --repo explicitly. Target upstream unless the user chose origin.'
     fi
+  done
+}
+
+# A PR created by an agent must stay a draft until the user asks to mark it ready.
+rule_pr_draft() {
+  local i=0 word skip=0 draft undo
+  while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
+    hook_seg "$i"
+    i=$((i + 1))
+    hook_gh || continue
+    if [ "$GH_CMD $GH_SUB" = "pr ready" ]; then
+      undo=0
+      for word in "${GH_ARGS[@]}"; do [ "$word" != --undo ] || undo=1; done
+      [ "$undo" = 1 ] && continue
+      deny 'PR blocked: mark it ready only after the user explicitly asks.'
+    fi
+    [ "$GH_CMD $GH_SUB" = "pr create" ] || continue
+    skip=0
+    draft=0
+    for word in "${GH_ARGS[@]}"; do
+      if [ "$skip" = 1 ]; then skip=0; continue; fi
+      [ "$word" = -- ] && break
+      case "$word" in
+        -d | --draft) draft=1 ;;
+        -a | --assignee | -B | --base | -b | --body | -F | --body-file | -H | --head | -l | --label | -m | --milestone | --project | --recover | -r | --reviewer | --repo | --template | -t | --title)
+          skip=1 ;;
+      esac
+    done
+    [ "$draft" = 1 ] || deny 'PR blocked: open it as a draft. The user must ask before it is marked ready.'
   done
 }
 
@@ -332,6 +361,7 @@ hook_segments "$cmd"
 rule owner-only OWNER_ONLY
 rule crew-scripts CREW_SCRIPTS
 rule destructive-git DESTRUCTIVE_GIT
+rule pr-draft PR_DRAFT
 rule source-edit SOURCE_EDIT
 if [ "$HOOK_DENY_RULES" = 0 ]; then
   for pair in $DEMOTED; do rule "${pair%:*}" "${pair#*:}"; done

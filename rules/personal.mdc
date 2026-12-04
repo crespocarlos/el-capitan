@@ -7,7 +7,12 @@ alwaysApply: true
 
 **Precedence:** the current user instruction, then `crew` workflow rules and the repo's `AGENTS.md`,
 then this file. Hard constraints always apply. Code and prompt practices: the `engineering` skill.
-Text posted under the user's name: the `voice` skill.
+**Post as the user:** Before drafting text to post or send under the user's name, load the active
+`voice` skill. This covers replies, comments, reviews, issues, PRs and chat; an enabled owner add-on
+replaces the core skill. If the active skill is unavailable, stop without posting. A reference to the
+skill is not a substitute for loading it.
+**Draft PRs:** Open every PR created on the user's behalf as a draft. Do not mark one ready unless the
+user explicitly asks.
 
 ## Hard constraints
 

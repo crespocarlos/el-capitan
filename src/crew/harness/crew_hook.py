@@ -142,6 +142,8 @@ def main(argv: list[str] | None = None) -> int:
         if event is not None:
             heartbeat(Path.home(), event.get("ran_in") or harness, event["events"])
             result = dispatch(event, adapters.hooks_dir(), errors)
+            if "session_start" in event["events"] and not result.get("deny"):
+                result["context"] = "\n\n".join(part for part in (result.get("context", ""), adapters.questionnaire_context(harness)) if part)
     except Exception as error:  # the harness must get an answer whatever failed here
         result = {"deny": f"crew-hook could not judge this {native} call ({error}); run crew doctor"} if guarded(harness, native) else {}
         errors.append(f"crew-hook: internal error on {native}: {error}")

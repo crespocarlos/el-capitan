@@ -17,6 +17,12 @@
   },
   "always_on": {"value": "sessionStart additional_context: the always-on rules' bodies install copies to ~/.agent/always-on.md (cursor.encode); Cursor reads no user-level rules file, and a plugin does not load where local plugins are off"},
   "rules": {"value": "every rule is always-on, so each arrives at session start (always_on)"},
+  "questionnaire": {
+    "value": {
+      "tool": "AskQuestion",
+      "availability": "Call it only when exposed in the current turn."
+    }
+  },
   "agents": {"value": "~/.cursor/agents/<agent>.md, and references, a link to ~/.agent/references"},
   "skills": {"value": "~/.cursor/skills/<skill>/<file>, each a link into ~/.agent/skills, which Cursor loads natively"},
   "access": {

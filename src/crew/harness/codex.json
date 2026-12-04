@@ -29,6 +29,12 @@
   ],
   "always_on": {"fallback": "none: ~/.codex/AGENTS.md carries the memory block only"},
   "rules": {"fallback": "none: Codex reads ~/.codex/AGENTS.md, not rule files"},
+  "questionnaire": {
+    "value": {
+      "tool": "request_user_input",
+      "availability": "In Default mode, this may require enabling the default_mode_request_user_input feature; call it only when exposed in the current turn."
+    }
+  },
   "agents": {"value": "~/.codex/agents/<agent>.toml"},
   "skills": {"value": "~/.agents/skills/<skill>, a link to ~/.agent/skills/<skill>"},
   "access": {

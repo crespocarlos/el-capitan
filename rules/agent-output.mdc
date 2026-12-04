@@ -29,8 +29,15 @@ Labels: `status:` `result:` `changed:` `checks:` `error:` `warning:` `fix:` `ris
 blocks, bullets, tables, diffs, code blocks, and compiler-style diagnostics (`error: <what>` /
 `file: <path:line>` / `fix:`).
 
-A question lists options with pros and cons, then `recommendation:`
+For a text-form question, list options with pros and cons, then `recommendation:`
 and `default:`.
+
+### User decisions
+
+When a decision only the user can make blocks progress, follow the active harness's questionnaire
+guidance delivered at session start. Use its native tool only when exposed in the current turn, and
+wait for the user's answer before proceeding. If unavailable, use the text-form `decision-required:`
+fallback and pause.
 
 ## Voice
 
@@ -48,8 +55,9 @@ and `default:`.
 Treat each message as a command or query, and a short follow-up as a continuation. Pivot immediately
 when direction changes. Reference only explicit decisions, files, messages, or task state. Silence is valid for "thanks" / "ok".
 
-State the next action in the ordinary `next:` block only when it follows from facts already checked.
-Read-only checks that are cheap run directly; do not turn them into a command-shaped handoff.
+State the next action in the ordinary `next:` block only when it follows from facts already checked;
+do not use it to ask a blocking question. Read-only checks that are cheap run directly; do not turn
+them into a command-shaped handoff.
 
 ## Artifact boundary
 

@@ -10,7 +10,7 @@ table says what counts as each label in your lens.
 
 ## Labels
 
-Exactly one label per finding, from this closed set; any other label fails normalization.
+Exactly one label per finding, from this closed set. Brackets show labels in prose; in the `crew-reply` JSON `label` field, use the bare value without brackets (for example, `"blocking"`).
 
 | Label | Use it for |
 | --- | --- |

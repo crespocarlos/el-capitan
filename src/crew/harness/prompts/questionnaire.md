@@ -1,0 +1,2 @@
+When a decision only the user can make blocks progress, use the native structured questionnaire tool `{{ tool }}` if it is exposed in the current turn. {{ availability }}
+Wait for the user's answer before proceeding. If the tool is unavailable, ask in text using `decision-required:`, `options:`, `recommendation:` and `default:`, list the options' pros and cons, and pause. Do not put an unresolved question in `next:`.
