@@ -134,6 +134,8 @@ point to.
 
 `crew-review-findings.py` and `review-finish` hold every finding that reaches a gate to these fields:
 
+- `file`/`line`: the actionable comment anchor, normally a changed line; `evidence` can cite a different `path:line`
+  where the cause was verified. The diff gate checks the anchor, while evidence and its excerpt retain the verified source.
 - `kind`: what sort of defect, one of `KINDS` (`security`, `correctness`, `reliability`, `documentation`,
   `testing`, `other`); kept out of the fingerprint.
 - `confidence`: the reviewer's belief it is real, 1-5 (`5 confirmed` … `1 suspicion`), never a severity and never
@@ -142,11 +144,14 @@ point to.
   `probe: refuted` (`PROBE_OUTCOMES`) and the same pair; `review-record-outcome` holds a decision's score to the
   same halves.
 - `validation`: one sentence on what a `verified: true` check read and concluded.
+- `fix`: optional prose guidance for how to address the defect, distinct from `suggestion`.
+- `suggestion`: optional exact replacement code for the anchored lines; `comments.md` renders it as a one-click
+  GitHub suggestion. Keep prose guidance in `fix`.
 - `excerpt`: the 2-3 lines read at `path:line@sha`, optional (a finding lacking only an excerpt keeps its label). When prepare fetched a PR head (`head/files`), `review-finish`
-  and an anchor's remap take them from it, and a head lacking that file or line keeps none; with no head fetched, the
-  `excerpt` the reply's finding carries is kept, in a self or changes review only when every non-blank line of it is
-  a whole line of that file within 3 lines of the cited one at that sha (`git show <sha>:<path>`; kept unchecked when
-  git cannot run).
+  takes them from the evidence path and line; an anchor remap refreshes them only when evidence is aligned with the
+  anchor. A head lacking that evidence file or line keeps none; with no head fetched, the reply's excerpt is kept, in
+  a self or changes review only when every non-blank line is a whole line of the cited evidence file within 3 lines
+  of the cited line at that sha (`git show <sha>:<path>`; kept unchecked when git cannot run).
 
 A reply's `crew-reply` block is refused only for its own shape; a finding these rules refuse (an empty `evidence` or
 `validation` included) stays in it. `review-finish` sets a finding `dropped` only on a probe's refutation (reason

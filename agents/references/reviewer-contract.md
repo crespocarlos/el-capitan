@@ -75,7 +75,8 @@ nothing after it; tools read only the block, and a reply without a valid one cou
 {"assessment": {"word": "approve", "clause": "fixes the loop the spec measured; one guard is left to add"},
  "findings": [{"label": "attention", "title": "one line", "kind": "correctness", "confidence": 4,
    "file": "src/a.ts", "line": 42, "evidence": "src/a.ts:42", "verified": true,
-   "validation": "what the read showed", "excerpt": "", "comment": "the failure scenario", "suggestion": "", "hunks": ["h7"],
+   "validation": "what the read showed", "excerpt": "", "comment": "the failure scenario", "fix": "guard the call when the value is absent",
+   "suggestion": "", "hunks": ["h7"],
    "preexisting": false}]}
 ```
 
@@ -93,21 +94,26 @@ takes the empty branch, so the report says nothing was exported" are scenarios; 
 fragile" is not. Such a finding whose scenario you cannot state is `[needs more info]`, with the
 question that would settle it.
 
-- Anchor to `file` and the `line` a diff gutter (`81│`) or excerpt shows; for a removed row, the
-  next. In a spec or idea, `file` is the spec and `line` that of the sentence `comment` quotes (1
-  for the whole spec). Every finding needs a non-empty `file`: one empty value voids the whole reply.
-  A claim with no path of its own anchors to a diff's nearest changed file, or the file the package
-  names for a discussion.
+- `file` and `line` are the comment anchor: choose the changed line where the author can act on the
+  defect, such as a caller that should guard or change its use of a helper. `evidence` is where you
+  verified the cause; it may be a different file and line. Keep `excerpt` with that evidence, not
+  the comment anchor. For a removed row, anchor to the next line. In a spec or idea, `file` is the
+  spec and `line` that of the sentence `comment` quotes (1 for the whole spec). Every finding needs
+  a non-empty `file`: one empty value voids the whole reply. A claim with no path of its own anchors
+  to a diff's nearest changed file, or the file the package names for a discussion.
 - With a hunk index in the package, a `[blocking]` or `[attention]` finding lists in `hunks` the ids
   that cause it.
 - Quote the wording, line, or behavior verbatim; a paraphrase is an anchor nobody can verify.
 - At a PR head, `evidence` is `path:line@sha7`. A `[blocking]` or `[attention]` finding whose
   evidence carries `@sha` pastes the 2-3 lines it read under `excerpt`. The tool replaces them with
-  the fetched head's lines where it has them (checks: `src/crew/TOOLS.md`). A claim you could only verify against a base
-  revision is `[needs more info]` naming the base excerpt.
+  the fetched head's lines where it has them (checks: `src/crew/TOOLS.md`). A claim you could only
+  verify against a base revision is `[needs more info]` naming the base excerpt.
 - One issue per finding: split two problems even when they share a root cause.
-- **A concrete fix is `suggestion`**: the exact replacement for the anchored line, which
-  `comments.md` fences as a one-click GitHub suggestion. A fix that is a decision asks the question.
+- `fix` is optional prose guidance for how to address the defect; keep it distinct from the failure
+  scenario in `comment`. Use it when the change is clear, without pretending to provide an exact
+  patch. `suggestion` is optional code only: the exact replacement for the anchored lines, which
+  `comments.md` fences as a one-click GitHub suggestion. Do not put prose in `suggestion`; a choice
+  that needs the author's decision belongs in the comment as a question.
 - Set `preexisting` when the cause is in code or text the change does not touch; the review defers
   it instead of blocking on it.
 

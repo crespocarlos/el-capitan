@@ -39,6 +39,7 @@ from crew.core.review.review_vocabulary import (
     CODE_MODES,
     DISPOSITION,
     EMITTED,
+    EVIDENCE_LOCATION,
     MAX_FINDINGS,
     MAX_NITS,
     OVER_CAP,
@@ -245,7 +246,9 @@ def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[l
             if "@" in finding.evidence:  # the record keeps the lines read, so it re-reads offline
                 pasted = finding.excerpt if not repo or pasted_holds(repo, finding.evidence, finding.excerpt) else ""
                 record.pop("excerpt", None)
-                record |= {"excerpt": lines} if (lines := kept_excerpt(review_dir, finding.file, finding.line, pasted)) else {}
+                evidence = EVIDENCE_LOCATION.match(finding.evidence)
+                lines = kept_excerpt(review_dir, evidence.group("path"), int(evidence.group("line")), pasted) if evidence and evidence.group("sha") else ""
+                record |= {"excerpt": lines} if lines else {}
             stamp = {"uncapped": True} if uncapped(finding.label, persona) else {}  # read from the label as raised, before any relabel
             found.append({**record, "persona": persona, "disposition": disposition, **stamp})
     return found, unanswered
@@ -395,7 +398,8 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         sha = reviewed_head(review_dir, mode, head, config.repo)
         normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == Mode.PR)
         atomic_write(review_dir / "consolidation.json", json.dumps(normalized.to_json(), indent=2, sort_keys=True) + "\n")
-        source = ReviewedSource(config.repo, sha) if mode == Mode.PR else None
+        repo_key = str(run.get("repo_key") or "")
+        source = ReviewedSource(repo_key, sha) if mode == Mode.PR and repo_key else None
         report = Path(render_report(review_dir, mode, source=source).path).read_text(encoding="utf-8")
         completed = [persona for persona in personas if persona not in unanswered]
         append_run(str(review_dir), "steps", completed=completed)  # before persist's end line, which stays the last

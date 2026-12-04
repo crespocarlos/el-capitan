@@ -84,3 +84,10 @@ def test_a_moved_anchor_rereads_its_excerpt_only_from_a_fetched_head(tmp: Path, 
     finding = {"file": "a.py", "line": 9, "evidence": "a.py:9@abc1234", "excerpt": "pasted"}
     remap(tmp, finding, 9, 3, [None] * 8 + [("a.py", 3, "c")])
     assert (finding["line"], finding["evidence"], finding.get("excerpt")) == (3, "a.py:3@abc1234", excerpt)
+
+
+def test_remapping_a_caller_anchor_preserves_distinct_evidence(tmp: Path) -> None:
+    """Anchor line adjustment must not rewrite a helper's line or replace its evidence excerpt."""
+    finding = {"file": "caller.py", "line": 9, "evidence": "helper.py:9@abc1234", "excerpt": "helper code"}
+    remap(tmp, finding, 9, 3, [None] * 8 + [("caller.py", 3, "call()")])
+    assert (finding["line"], finding["evidence"], finding["excerpt"]) == (3, "helper.py:9@abc1234", "helper code")
