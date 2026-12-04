@@ -2,7 +2,8 @@
 
 Remote questions (default branch, tip, fetch, behind count) try `gh` first, because it carries the authentication,
 and fall back to git through `lib.git`; when both fail the error names both. `read_argv` and `add_read_parser` build
-one gh read (`view`, `repo`, `issue`, `diff`) for the `pr-read` verb and for crew-ls alike.
+one gh read (`view`, `repo`, `issue`, `diff`) for the `pr-read` verb and for crew-ls alike; `pr_list_argv` builds its
+bounded related-PR history read.
 """
 
 from __future__ import annotations
@@ -205,6 +206,11 @@ def read_argv(command: str, repo: str | None, pr: int | None, number: int = 0, f
     if command == "issue":
         return ["issue", "view", str(number), *scope, "--json", names]
     return ["pr", "view", *numbered, *scope, "--json", names]
+
+
+def pr_list_argv(repo: str, limit: int, fields: list[str]) -> list[str]:
+    """A bounded PR-history read scoped to an explicit repository."""
+    return ["pr", "list", "--repo", repo, "--state", "all", "--limit", str(limit), "--json", ",".join(fields)]
 
 
 def add_read_parser(commands: argparse._SubParsersAction, name: str) -> argparse.ArgumentParser:

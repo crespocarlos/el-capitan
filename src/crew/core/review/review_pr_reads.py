@@ -1,5 +1,5 @@
-"""PR, repository, issue, review-thread and PR-head facts: `crew-tool.py pr-read` (the `crew` MCP server's
-`crew_pr_read`), so a read-only agent reads GitHub without a shell.
+"""PR, related PR history, repository, issue, review-thread and PR-head facts: `crew-tool.py pr-read` (the `crew`
+MCP server's `crew_pr_read`), so a read-only agent reads GitHub without a shell.
 
 `pr_read` returns the fields asked for; `threads` is a flat object (`pageInfo`, `threads`, three counts) over every
 page; `head` writes the changed files at the head (`review_head`). The gh argv of one read is `lib.github.read_argv`,
@@ -17,10 +17,14 @@ from typing import Literal
 
 from crew.lib.cli import ToolError, checkout_root
 from crew.lib.files import utc_stamp
-from crew.lib.github import ALIASES, DEFAULT_FIELDS, field_list, flag, gh, read_argv
+from crew.lib.github import ALIASES, DEFAULT_FIELDS, field_list, flag, gh, pr_list_argv, read_argv
 
 THREADS_PATH = ("data", "repository", "pullRequest", "reviewThreads")
 MAX_PAGES = 20
+RELATED_SCAN_LIMIT = 30
+RELATED_RESULT_LIMIT = 8
+RELATED_PATH_LIMIT = 100
+RELATED_FIELDS = ["number", "title", "url", "state", "isDraft", "updatedAt", "labels", "files", "changedFiles"]
 
 
 class ReadError(RuntimeError):
@@ -37,7 +41,7 @@ class PrRecord:
 
 
 def pr_read(
-    kind: Literal["view", "diff", "repo", "issue", "threads", "head"],
+    kind: Literal["view", "diff", "repo", "issue", "threads", "head", "related"],
     repo: str = "",
     pr: int = 0,
     number: int = 0,
@@ -46,11 +50,12 @@ def pr_read(
     root: str = "",
     start_run: bool = False,
     expected_thread_ids: list[str] | None = None,
+    paths: list[str] | None = None,
 ) -> PrRecord:
-    """A PR, its diff, its review threads or its head files, a repository or an issue, read through gh.
+    """A PR, its diff, related PR history, review threads or head files, a repository or an issue, read through gh.
 
     Args:
-        kind: view (a PR), diff (its patch), threads (every review thread), head (the changed files at the head), repo or issue
+        kind: view (a PR), diff (its patch), related (recent PRs sharing paths), threads (every review thread), head (changed files), repo or issue
         repo: OWNER/REPO (default: the repository of `root`; threads and head need it)
         pr: the PR number (default: the PR of the branch checked out in `root`)
         number: the issue number (issue)
@@ -59,6 +64,7 @@ def pr_read(
         root: the checkout a read without `repo`, or a view or diff without `pr`, resolves against
         start_run: threads: start a resolve run in the runs ledger after validating expected_thread_ids
         expected_thread_ids: threads: the snapshot's unresolved current ids; a differing fresh read refuses
+        paths: related: changed paths to match against at most 30 recent PRs
     """
     if kind == "issue" and not number:
         raise ToolError("usage", "issue needs --number", "arguments", exit=2)
@@ -68,6 +74,8 @@ def pr_read(
         return PrRecord(kind, review_threads(repo, pr, start_run, expected_thread_ids))
     if kind == "head":
         return PrRecord(kind, head_files(repo, pr, Path(out) if out else Path(tempfile.mkdtemp(prefix="crew-pr-head-"))))
+    if kind == "related":
+        return PrRecord(kind, related_prs(repo, paths or []))
     names = field_list(fields or DEFAULT_FIELDS.get(kind, ""))
     local = not repo or (kind in ("view", "diff") and not pr)  # gh answers from the checkout it runs in
     if local and not root:
@@ -82,6 +90,73 @@ def pr_read(
     except ValueError as error:
         raise ToolError("gh", f"{kind} returned no JSON ({error})", f"pr {kind}") from error
     return PrRecord(kind, {name: record.get(ALIASES.get(name, name)) for name in names})
+
+
+def related_prs(repo: str, paths: list[str]) -> dict:
+    """The bounded PR history overlapping `paths`, with attached labels as evidence."""
+    owner, separator, project = repo.partition("/")
+    if not owner or not separator or not project or "/" in project:
+        raise ToolError("usage", "related needs --repo OWNER/REPO", "repo", exit=2)
+    requested = sorted({path.strip() for path in paths if isinstance(path, str) and path.strip()})
+    if not requested:
+        raise ToolError("usage", "related needs at least one changed path", "paths", exit=2)
+    selected = requested[:RELATED_PATH_LIMIT]
+    result = gh(*pr_list_argv(repo, RELATED_SCAN_LIMIT, RELATED_FIELDS), cwd=None)
+    if result.returncode:
+        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", "pr related", "check `gh auth status` and the repo", result.returncode)
+    try:
+        records = json.loads(result.stdout)
+    except ValueError as error:
+        raise ToolError("gh", f"pr list returned no JSON ({error})", "pr related") from error
+    if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
+        raise ToolError("gh", "pr list returned an unexpected record shape", "pr related")
+
+    matches = []
+    incomplete_files = False
+    wanted = set(selected)
+    for record in records:
+        files = record.get("files")
+        labels = record.get("labels")
+        if not isinstance(files, list) or not isinstance(labels, list):
+            raise ToolError("gh", "pr list omitted files or labels", "pr related")
+        file_paths = []
+        for item in files:
+            path = item.get("path") if isinstance(item, dict) else item if isinstance(item, str) else None
+            if not isinstance(path, str):
+                raise ToolError("gh", "pr list returned an invalid file path", "pr related")
+            file_paths.append(path)
+        changed_files = record.get("changedFiles")
+        if not isinstance(changed_files, int) or isinstance(changed_files, bool) or changed_files < len(files):
+            raise ToolError("gh", "pr list returned an invalid changed-file count", "pr related")
+        if changed_files > len(files):
+            incomplete_files = True
+        overlap = sorted(wanted.intersection(file_paths))
+        if not overlap:
+            continue
+        if any(not isinstance(label, dict) or not isinstance(label.get("name"), str) for label in labels):
+            raise ToolError("gh", "pr list returned an invalid label", "pr related")
+        matches.append(
+            {
+                "number": record.get("number"),
+                "title": record.get("title"),
+                "url": record.get("url"),
+                "state": record.get("state"),
+                "isDraft": record.get("isDraft"),
+                "updatedAt": record.get("updatedAt"),
+                "labels": [label["name"] for label in labels],
+                "overlap": overlap,
+            }
+        )
+    truncated = len(records) >= RELATED_SCAN_LIMIT or len(matches) > RELATED_RESULT_LIMIT or incomplete_files or len(requested) > RELATED_PATH_LIMIT
+    return {
+        "pullRequests": matches[:RELATED_RESULT_LIMIT],
+        "scanned": len(records),
+        "totalMatches": len(matches),
+        "pathsConsidered": len(selected),
+        "pathsOmitted": len(requested) - len(selected),
+        "scanLimit": RELATED_SCAN_LIMIT,
+        "truncated": truncated,
+    }
 
 
 def page_of(payload: dict) -> dict:
