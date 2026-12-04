@@ -382,6 +382,24 @@ def test_a_reply_excerpt_is_optional_and_kept_only_when_it_holds(tmp: Path, exce
     assert unanswered == {} and found[0]["label"] == "blocking" and found[0].get("excerpt", "") == kept, found
 
 
+def test_a_pr_excerpt_comes_from_evidence_not_the_comment_anchor(tmp: Path) -> None:
+    """A changed caller can anchor the comment while the verified helper supplies the excerpt."""
+    source = tmp / "head" / "files" / "src"
+    source.mkdir(parents=True)
+    (source / "helper.py").write_text("before\nhelper evidence\nnext\n", encoding="utf-8")
+    record = {
+        **finding("Caller uses helper unsafely", 4, "correctness"),
+        "file": "src/caller.py",
+        "line": 8,
+        "evidence": "src/helper.py:2@abc1234",
+        "excerpt": "pasted helper evidence",
+    }
+    (tmp / "adversarial.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "fine"}, "findings": [record]}))
+    found, unanswered = candidates(tmp, ["adversarial"])
+    assert unanswered == {} and found[0]["file"] == "src/caller.py"
+    assert found[0]["excerpt"] == "before\nhelper evidence\nnext", found[0]
+
+
 def test_the_stamp_is_read_before_the_probe_relabels(tmp: Path) -> None:
     """An adversarial attention finding the probe leaves unsettled becomes `needs more info`, yet stays `uncapped`: never
     cut, and named by `ship_hold` were it ever left unemitted."""
@@ -694,20 +712,41 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     assert json.loads(past.stdout)["ok"], "no_map dispatches past a bad map"
 
 
-def test_a_pr_review_without_a_local_checkout_says_why_guidance_is_withheld(tmp: Path) -> None:
+@pytest.mark.parametrize("legacy_identity", [False, True])
+def test_a_pr_review_without_a_local_checkout_says_why_guidance_is_withheld(tmp: Path, legacy_identity: bool) -> None:
     env = environment(tmp, {"src/a.py": "a\nnew\n"})
     pr = ["--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json"]
     prepared = json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tmp).stdout)["data"]
     review, lenses = Path(prepared["review_dir"]), prepared["recommended"]
+    if legacy_identity:
+        run = json.loads((review / "run.json").read_text())
+        run.pop("repo_key")
+        (review / "run.json").write_text(json.dumps(run))
+        config = json.loads((review / "assemble.json").read_text())
+        config["repo"] = "local/checkout"
+        (review / "assemble.json").write_text(json.dumps(config))
     asked = json.dumps(dict.fromkeys(lenses, ["Who calls a?", "What if a is empty?"]))  # exactly the recommended lenses
     sent = json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=tmp).stdout)
     assert sent["ok"], sent
-    for lens in lenses:
-        (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "it holds"}, "findings": []}))
+    link_finding = {
+        **finding("Changed line lacks a guard", 4, "correctness"),
+        "line": 1,
+        "evidence": "src/a.py:1@aaaaaaa",
+        "excerpt": "a",
+        "comment": "When this value is missing, the caller proceeds without a guard.",
+    }
+    for index, lens in enumerate(lenses):
+        findings = [link_finding] if index == 0 else []
+        (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "it holds"}, "findings": findings}))
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)
     assert done["ok"] and done["data"]["status"] == "done", done
     withheld = json.loads((review / "run.json").read_text())["guidance_withheld"]
     assert withheld.startswith("no local checkout") and f"- guidance withheld: {withheld}" in done["data"]["report"], "run.json and the report say why"
+    report = done["data"]["report"]
+    if legacy_identity:
+        assert "Anchor: src/a.py:1" in report and "https://github.com/local/checkout/blob/" not in report
+    else:
+        assert "https://github.com/acme/widgets/blob/" + "a" * 40 + "/src/a.py#L1" in report
 
 
 @pytest.mark.parametrize(

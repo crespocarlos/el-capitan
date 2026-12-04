@@ -16,7 +16,7 @@ from typing import Literal
 from crew.core.review.review_models import Finding, to_finding
 from crew.core.review.review_records import append_run, open_run, read_runs
 from crew.core.review.review_render import label_with_score
-from crew.core.review.review_vocabulary import ABSENT, Label, Mode
+from crew.core.review.review_vocabulary import ABSENT, EVIDENCE_LOCATION, Label, Mode
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write, read_json_object
 from crew.lib.github import gh
@@ -139,6 +139,18 @@ def suggestion_block(finding: Finding) -> str:
     return fence(body, "suggestion")
 
 
+def fix_guidance(finding: Finding) -> str:
+    """Optional prose guidance, distinct from the replacement GitHub can apply."""
+    fix = finding.text("fix").strip()
+    return f"Fix: {fix}" if fix else ""
+
+
+def evidence_reference(finding: Finding) -> str:
+    """The cited source location when recorded, else ""."""
+    match = EVIDENCE_LOCATION.match(finding.text("evidence"))
+    return f"{match.group('path')}:{match.group('line')}" if match else ""
+
+
 def missing_comments(findings: list[Finding], mode: str) -> list[str]:
     """Titles of a PR review's emitted findings that still need a comment body, in report order."""
     if mode != Mode.PR:
@@ -155,11 +167,15 @@ def render(findings: list[Finding], head: str = "") -> str:
     comments = []
     for index, finding in enumerate(drafted, 1):
         excerpt = finding.text("excerpt").strip()
+        evidence = evidence_reference(finding)
+        verified_label = f"Verified lines from `{evidence}`" if evidence and evidence != anchor(finding) else "Verified lines"
+        verified = f"{verified_label}:\n\n{fence(excerpt)}"
         parts = [
             f"_{label_with_score(finding)} {finding.title}_",
             comment_body(finding),
+            fix_guidance(finding),
             suggestion_block(finding),  # ends the pasted comment: GitHub reads the suggestion from its text
-            f"Verified lines:\n\n{fence(excerpt)}" if excerpt else "",
+            verified if excerpt else "",
         ]
         comments.append(Section(f"## {index}. {anchor(finding) or 'no anchor'}", render_spaced([Section("", part) for part in parts])))
     return render_spaced([Section("", render_section(top)), Section("", render_joined(comments))])

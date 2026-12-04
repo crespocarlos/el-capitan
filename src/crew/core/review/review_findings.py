@@ -104,10 +104,10 @@ def evidence_path(finding: Finding) -> str:
 
 
 def mark_outside(findings: list[Finding], files: list[str], pr: bool) -> None:
-    """Mark each emitted finding anchored outside `files` `outside_diff`, never refused; in PR mode (read from the local
+    """Mark each emitted comment anchor outside `files` `outside_diff`, never refused; in PR mode (read from the local
     checkout, not the head) and for a blocking one with no `line_read`, its label is capped at `needs more info`."""
     for finding in findings:
-        path = evidence_path(finding)
+        path = finding.text("file") or evidence_path(finding)
         if not finding.is_emitted() or not path or any(is_path_prefix(name, path) for name in files):
             continue
         finding.outside_diff = True

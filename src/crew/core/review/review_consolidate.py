@@ -212,14 +212,17 @@ def quotes(finding: dict, code: str) -> bool:
 
 
 def remap(review_dir: Path, finding: dict, line: int, cited: int, rows: list[Row | None]) -> None:
-    """Move the anchor, its range end and its evidence's line from package line `line` to `cited`, the file line it shows."""
+    """Move the anchor and aligned evidence from package line `line` to the file line it shows."""
     path, end = finding["file"], finding.pop("line_end", None)
     finding.update(line=cited, anchor_from=line)
     if isinstance(end, int) and (last := row_at(rows, end, path)) and last[1] >= cited:
         finding["line_end"] = last[1]
-    if isinstance(finding.get("evidence"), str):
+    raw_evidence = finding.get("evidence")
+    evidence = EVIDENCE_LOCATION.match(raw_evidence) if isinstance(raw_evidence, str) else None
+    evidence_aligned = bool(evidence and is_path_prefix(path, evidence.group("path")) and int(evidence.group("line")) == line)
+    if evidence_aligned:
         finding["evidence"] = re.sub(rf":{line}(?!\d)", f":{cited}", finding["evidence"], count=1)
-    if "excerpt" in finding:
+    if "excerpt" in finding and (not finding.get("evidence") or evidence_aligned):
         finding["excerpt"] = kept_excerpt(review_dir, path, cited, finding["excerpt"])
         if not finding["excerpt"]:
             del finding["excerpt"]
@@ -333,15 +336,30 @@ def markdown_escape(text: str) -> str:
 
 def permalink(finding: Finding, source: ReviewedSource | None) -> str:
     """A PR-head blob link for a valid anchor, else the report's plain anchor text."""
-    anchor = anchor_text(finding)
-    path, line = finding.text("file"), finding.text("line")
+    return location_link(finding.text("file"), finding.text("line"), source, anchor_text(finding))
+
+
+def location_link(path: str, line: str, source: ReviewedSource | None, fallback: str) -> str:
+    """A PR-head blob link for a valid path and line, else its plain fallback."""
     if not source or not path or not line.isdigit() or int(line) < 1:
-        return anchor
+        return fallback
     owner, separator, repository = source.repository.partition("/")
     if not separator or not owner or not repository or not source.sha:
-        return anchor
+        return fallback
     destination = "https://github.com/" + "/".join(quote(part, safe="") for part in (owner, repository, "blob", source.sha, *path.split("/")))
     return f"[{markdown_escape(f'{path}:{line}')}]({destination}#L{line})"
+
+
+def evidence_reference(finding: Finding, source: ReviewedSource | None) -> str:
+    """The linked evidence location when it differs from the comment anchor, else ""."""
+    location = EVIDENCE_LOCATION.match(finding.text("evidence"))
+    if not location:
+        return ""
+    path, line = location.group("path"), location.group("line")
+    if is_path_prefix(finding.text("file"), path) and finding.text("line") == line:
+        return ""
+    fallback = f"{path}:{line}"
+    return location_link(path, line, source, fallback)
 
 
 def originals(findings: list[Finding], representative: Finding) -> list[Finding]:
@@ -361,11 +379,20 @@ def body_text(finding: Finding) -> str:
 
 
 def excerpt_block(finding: Finding) -> list[str]:
-    """A finding's `excerpt` as an indented fence (finding formats: its anchored snippet), else []."""
+    """A finding's `excerpt` as an indented evidence fence, else []."""
     excerpt = finding.text("excerpt").strip("\n")
     if not excerpt.strip():
         return []
-    return [f"   {line}" for line in fence(excerpt).splitlines()]
+    return ["   Evidence excerpt:", *(f"   {line}" for line in fence(excerpt).splitlines())]
+
+
+def fix_lines(finding: Finding) -> list[str]:
+    """The optional prose direction, separate from a one-click replacement."""
+    fix = finding.text("fix").strip()
+    if not fix:
+        return []
+    lines = fix.splitlines()
+    return [f"   Fix: {lines[0]}", *(f"   {line}" for line in lines[1:])]
 
 
 def suggestion_lines(finding: Finding) -> list[str]:
@@ -376,12 +403,15 @@ def suggestion_lines(finding: Finding) -> list[str]:
 def entry(number: int, finding: Finding, absorbed: list[Finding], source: ReviewedSource | None = None) -> list[str]:
     """One emitted finding's lines in the report, empty ones dropped."""
     anchor, body = anchor_text(finding), body_text(finding)
+    evidence = evidence_reference(finding, source)
     lines = [
         f"{number}. {label_with_score(finding)} — {finding.title}",
         f"   Anchor: {permalink(finding, source)}" if anchor else "",
+        f"   Evidence: {evidence}" if evidence else "",
         f"   The persona cited line {finding.text('anchor_from')} of its review input; mapped to the file line." if finding.text("anchor_from") else "",
         f"   {finding.text('reason')}." if finding.text("reason").startswith("line dropped:") else "",
         f"   {body}" if body else "",
+        *fix_lines(finding),
         *suggestion_lines(finding),
         *excerpt_block(finding),
         "   Outside the diff: read at the reviewed head, not a changed hunk." if finding.outside_diff else "",

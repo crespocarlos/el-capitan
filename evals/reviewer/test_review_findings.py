@@ -1224,9 +1224,18 @@ def test_consolidation_links_pr_anchors_and_keeps_invalid_anchors_plain(tmp: Pat
     from crew.core.review.review_models import to_finding
 
     source = ReviewedSource("owner/repo", "0123456789abcdef0123456789abcdef01234567")
-    review_dir, _ = consolidate_raw(tmp / "review", [
-        candidate("Escaped anchor", 3, file="dir with space/a_[b].py"),
-    ])
+    review_dir, _ = consolidate_raw(
+        tmp / "review",
+        [
+            candidate(
+                "Escaped anchor",
+                3,
+                file="dir with space/a_[b].py",
+                evidence="src/helper.ts:7@0123456789abcdef0123456789abcdef01234567",
+                fix="guard the caller before invoking the helper",
+            )
+        ],
+    )
     consolidate_to(review_dir / "candidates.json", review_dir / "consolidation.json")
     render_report(review_dir, "pr", source=source)
     text = (review_dir / "report.md").read_text()
@@ -1234,26 +1243,29 @@ def test_consolidation_links_pr_anchors_and_keeps_invalid_anchors_plain(tmp: Pat
         "Anchor: [dir with space/a\\_\\[b\\]\\.py:3]"
         "(https://github.com/owner/repo/blob/0123456789abcdef0123456789abcdef01234567/dir%20with%20space/a_%5Bb%5D.py#L3)"
     ) in text
+    assert ("Evidence: [src/helper\\.ts:7](https://github.com/owner/repo/blob/0123456789abcdef0123456789abcdef01234567/src/helper.ts#L7)") in text
+    assert "Fix: guard the caller before invoking the helper" in text
     invalid = to_finding({**candidate("No link", 0), "line": 0}, 1)
     assert entry(1, invalid, [], source) == ["1. [attention · 4] — No link", "   Anchor: a.ts:0", "   read the call site"]
 
 
 def test_consolidation_renders_non_blocking_context_without_empty_blocks(tmp: Path) -> None:
-    review_dir, _ = consolidate_raw(tmp / "review", [
-        candidate(
-            "Replace the fallback",
-            3,
-            excerpt="old = value",
-            suggestion="```suggestion\nnew = value\n```",
-        ),
-        candidate("No context", 20),
-    ])
+    review_dir, _ = consolidate_raw(
+        tmp / "review",
+        [
+            candidate(
+                "Replace the fallback", 3, excerpt="old = value", fix="use the default when the value is absent", suggestion="```suggestion\nnew = value\n```"
+            ),
+            candidate("No context", 20),
+        ],
+    )
     consolidate_to(review_dir / "candidates.json", review_dir / "consolidation.json")
     render(review_dir)
     text = (review_dir / "report.md").read_text()
     assert "1. [attention · 4] — Replace the fallback" in text
+    assert "Fix: use the default when the value is absent" in text
     assert "   ```suggestion\n   new = value\n   ```" in text
-    assert "   ```\n   old = value\n   ```" in text
+    assert "   Evidence excerpt:\n   ```\n   old = value\n   ```" in text
     no_context = text.split("2. [attention · 4] — No context", 1)[1]
     assert "```" not in no_context
 
@@ -1360,6 +1372,9 @@ def test_a_finding_outside_the_diff_is_kept_never_refused(tmp: Path) -> None:
     assert capped["label"] == "needs more info" and "not the PR head" in capped["reason"], capped
     assert not one({**candidate("Inside", 1, "attention"), "outside_diff": True}).get("outside_diff")
     assert one({**doc, "label": "nit", "verified": False, "evidence": "caller.ts"})["outside_diff"] is True, "line-less evidence keeps its path"
+    assert not one({**candidate("Changed caller", 4, "attention"), "file": "a.ts", "evidence": "helper.ts:9"}).get("outside_diff"), (
+        "the changed comment anchor is in the reviewed files even when its evidence is in a helper"
+    )
 
 
 def test_persist_needs_findings_outside_pr_mode(tmp: Path) -> None:

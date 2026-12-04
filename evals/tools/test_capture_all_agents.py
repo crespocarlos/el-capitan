@@ -514,8 +514,18 @@ def test_the_claude_format_copy_in_cursor_never_processes(tmp: Path) -> None:
 
 
 
-FINDING = {"label": "attention", "title": "t", "kind": "correctness", "confidence": 4, "file": "a.py", "line": 2,
-           "evidence": "a.py:2", "validation": "read it", "verified": True}
+FINDING = {
+    "label": "attention",
+    "title": "t",
+    "kind": "correctness",
+    "confidence": 4,
+    "file": "a.py",
+    "line": 2,
+    "evidence": "a.py:2",
+    "validation": "read it",
+    "verified": True,
+    "fix": "guard the call when absent",
+}
 # One valid block per kind, each from a different agent that carries it, and the same block with one field broken.
 VALID = {
     "reviewer-adversarial": {"assessment": {"word": "comment", "clause": "cannot judge the spec from here"}, "findings": [FINDING]},

@@ -172,7 +172,7 @@ def score_move(args) -> dict:
 @dataclass
 class Finding:
     """One review finding: what the persona's block carried, then what consolidation and normalize decided
-    (`group`, `merged_into`, `group_severity`; `outside_diff` for a tracked file outside the diff, read at its line;
+    (`group`, `merged_into`, `group_severity`; `outside_diff` for an anchor outside the diff;
     `uncapped`, stamped by `cap` from the label as raised, for one the caps never cut nor count; `anchor_from`, the
     package line `check_anchors` mapped `line` from)."""
 
@@ -194,6 +194,7 @@ class Finding:
     validation: object = ABSENT
     excerpt: object = ABSENT
     comment: object = ABSENT
+    fix: object = ABSENT
     suggestion: object = ABSENT
     reason: object = ABSENT
     memory_ids: object = ABSENT
@@ -230,7 +231,7 @@ class Finding:
         The score reconciles to the higher of the two, not to whichever lens ran first: candidate
         order must not decide whether the run clears the floor gate. `confidence_from` and `probe`
         drop with it, because a merge is not a read — a refutation one lens recorded cannot survive
-        beside a merged score that rose. `excerpt`, `comment`, and `suggestion` keep the first value
+        beside a merged score that rose. `excerpt`, `comment`, `fix`, and `suggestion` keep the first value
         either lens supplied, since candidate order must not decide which reaches `comments.md`.
         """
         self.persona = list(dict.fromkeys(self.persona + other.persona))
@@ -246,7 +247,7 @@ class Finding:
             # measurement settled the finding one way the merged score may contradict.
             self.confidence_from = ABSENT
             self.probe = ABSENT
-        for name in ("excerpt", "comment", "suggestion"):
+        for name in ("excerpt", "comment", "fix", "suggestion"):
             if getattr(self, name) is ABSENT and getattr(other, name) is not ABSENT:
                 setattr(self, name, getattr(other, name))
 

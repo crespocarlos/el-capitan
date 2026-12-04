@@ -100,13 +100,26 @@ def test_persist_drafts_comments_for_a_pr_review(tmp: Path) -> None:
     assert (directory / "comments.md").is_file()
 
 
-def test_a_concrete_fix_renders_a_github_suggestion_block_after_the_prose(tmp: Path) -> None:
-    """GitHub commits the lines in a bare ```suggestion fence read from the end of the body; the renderer owns it."""
-    directory = review_dir(tmp, [finding(comment="Safer as ?? null.", suggestion="const first = rows[0] ?? null;")])
+def test_prose_fix_and_exact_github_suggestion_render_as_distinct_fields(tmp: Path) -> None:
+    """Prose direction is readable guidance; only the exact code replacement gets GitHub's suggestion fence."""
+    directory = review_dir(
+        tmp,
+        [
+            finding(
+                comment="The caller can receive no rows.",
+                fix="return early when the list is empty.",
+                suggestion="if (!rows.length) return;",
+                evidence="src/helper.ts:3@abc1234",
+                excerpt="helper line",
+            )
+        ],
+    )
     review_comments(directory)
     text = (directory / "comments.md").read_text()
-    assert "```suggestion\nconst first = rows[0] ?? null;\n```" in text, text
-    assert text.index("Safer as ?? null.") < text.index("```suggestion"), text
+    assert "Fix: return early when the list is empty." in text, text
+    assert "```suggestion\nif (!rows.length) return;\n```" in text, text
+    assert "Verified lines from `src/helper.ts:3`:" in text, text
+    assert text.index("Fix:") < text.index("```suggestion"), text
 
 
 @pytest.mark.parametrize("suggestion", [None, "  \n\t\n"])
@@ -121,7 +134,7 @@ def test_a_carried_suggestion_survives_a_merge(tmp: Path) -> None:
     """Two lenses flagging one defect: the one that supplied the code keeps it through the merge."""
     body = {
         "findings": [
-            finding(comment="First lens.", suggestion="const first = rows[0] ?? null;"),
+            finding(comment="First lens.", fix="handle the empty list.", suggestion="const first = rows[0] ?? null;"),
             finding(comment="Second lens."),
         ]
     }
@@ -130,6 +143,7 @@ def test_a_carried_suggestion_survives_a_merge(tmp: Path) -> None:
     merged = normalize_findings(read_findings(directory / "consolidation.json"), []).to_json()
     kept = [f for f in merged["findings"] if f.get("suggestion")]
     assert kept and kept[0]["suggestion"] == "const first = rows[0] ?? null;", merged
+    assert kept[0]["fix"] == "handle the empty list.", merged
 
 
 def test_a_suggestion_is_only_code(tmp: Path) -> None:
