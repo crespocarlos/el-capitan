@@ -1,1 +1,1 @@
-deliver now: write your findings from what you have read, and name what you did not check{% if reason %}; your reply was refused: {{ reason }}; send the full crew-reply block again{% endif %}
+deliver now: re-submit the complete response from what you have read, and name anything you did not check. Use the dispatched package's required `crew-reply` schema, include all required fields even when the result is empty, and end with its fenced JSON block; nothing may follow it{% if reason %}. The previous reply was refused: {{ reason }}{% endif %}

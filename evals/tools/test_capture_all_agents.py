@@ -382,7 +382,8 @@ def test_an_unanswered_first_stop_asks_for_the_reply_once(tmp: Path) -> None:
     prompt = marker(directory, "adversarial", home)
     parent, sub = conversation(tmp, prompt, [POINTER])
     first = run_hook(home, native(str(parent), agent_transcript_path=str(sub)))
-    assert json.loads(first.stdout)["followup_message"].startswith("deliver now:"), first
+    followup = json.loads(first.stdout)["followup_message"]
+    assert followup.startswith("deliver now:") and "dispatched package" in followup and "`crew-reply`" in followup, first
     cursor_transcript(sub, prompt, [POINTER, POINTER + "Still looking."])
     again = run_hook(home, native(str(parent), agent_transcript_path=str(sub), loop_count=1))
     assert again.stdout == "{}\n" and (directory / "adversarial.unanswered").exists(), again
