@@ -7,7 +7,7 @@ import pytest
 
 from crew.core.review.outcome_schema import metric, quality_verdict, report_record
 from crew.core.review.review_metrics import review_metrics
-from crew.lib.cli import ToolError
+from crew.lib.cli import ToolError, ok, text
 
 
 def test_insufficient_review_outcomes_are_not_measurable() -> None:
@@ -65,8 +65,11 @@ def test_review_metrics_count_each_finding_once_and_mark_a_small_sample(tmp: Pat
 
     found = review_metrics(repo="app")
     assert (found.reviews, found.decisions) == (2, 5)
-    assert found.personas["adversarial"] == {"fixed": 3, "rejected": 1, "accepted": 0.75, "status": "measured"}
-    assert found.personas["architecture"]["status"] == "not measurable" and found.personas["architecture"]["accepted"] is None
+    lenses = {str(row["name"]): row for row in found.personas}
+    assert lenses["adversarial"] == {"name": "adversarial", "fixed": 3, "rejected": 1, "accepted": 0.75, "status": "measured"}
+    assert lenses["architecture"]["status"] == "not measurable" and lenses["architecture"]["accepted"] is None
+    answer = text(ok(found, [])).splitlines()  # the MCP answer: each rate must name its lens
+    assert "adversarial fixed=3 rejected=1 accepted=0.75 measured" in answer, answer
     assert review_metrics(since="2026-12-01").decisions == 2
     with pytest.raises(ToolError):
         review_metrics(since="last week")
