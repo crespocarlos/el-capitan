@@ -38,6 +38,7 @@ def subagent_fields(payload: dict) -> dict:
         "loop": int(active),
         "transcripts": places[0],
         "transcript_dirs": places[1],
+        "session_transcript": adapters.text(payload.get("transcript_path")),
     }
 
 

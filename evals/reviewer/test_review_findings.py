@@ -795,9 +795,31 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
     for persona in ("adversarial", "probe"):
         (folder / f"{persona}.a1.usage.json").write_text(json.dumps({"persona": persona, **used}))
     monkeypatch.setenv("HOME", str(tmp / "home"))
+    assert review_metrics().usd_per_review is None, "a review is not counted without its orchestrator"
+
+    def said(text: str, at: str, kind: str = "", **message: object) -> dict:
+        role = "user" if kind else "assistant"
+        return {"type": role, "timestamp": at, "origin": {"kind": kind}, "message": {"role": role, "content": [{"type": "text", "text": text}], **message}}
+
+    def turn(text: str, message_id: str, at: str) -> dict:
+        return said(text, at, id=message_id, model="claude-opus-5-5", usage={"output_tokens": 50_000})
+
+    session = tmp / "session.jsonl"
+    lines = [
+        turn("earlier work", "o0", "2000-01-01T00:00:00Z"),
+        said("review it", "2000-01-01T00:00:01Z", "human"),
+        turn("prepared r1", "o1", "2000-01-01T00:00:02Z"),
+        said("a lens finished", "2000-01-01T00:00:03Z", "task-notification"),
+        turn("the report", "o2", "2999-01-01T00:00:00Z"),
+        said("thanks", "2999-01-01T00:00:01Z", "human"),
+        turn("later work", "o3", "2999-01-01T00:00:02Z"),
+    ]
+    session.write_text("".join(json.dumps(item) + "\n" for item in lines))
+    (folder / "session-transcript").write_text(f"{session}\n")
+    (folder / "REVIEW.md").write_text("done\n")
     metrics = review_metrics()
-    assert metrics.usd_per_review == 5.02, "the probe is outside the review's cost"
-    assert [row["name"] for row in metrics.costs] == ["adversarial", "probe"]
+    assert metrics.usd_per_review == 7.02, "the lens, plus the two turns of this review alone; the probe is outside it"
+    assert [row["name"] for row in metrics.costs] == ["adversarial", "orchestrator", "probe"]
 
 
 @pytest.mark.parametrize(
