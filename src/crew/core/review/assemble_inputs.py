@@ -103,7 +103,7 @@ def check_inputs(review_dir: Path, config: RunConfig) -> None:
     needed = (SOURCE_FILE,) if config.mode_kind in SOURCE_MODES else ("package.diff", "hunks.index.md")
     missing = [name for name in needed if not (review_dir / name).is_file()]
     if missing:
-        raise ToolError("review", f"{review_dir} has no {missing[0]}; run review-prepare first", "assemble", exit=2)
+        raise ToolError("review", f"{review_dir} has no {missing[0]}; pass the review_dir crew_review_prepare returned", "assemble", exit=2)
     leaked = [key for key in INDEX_READING_KEYS if getattr(config, key)] if config.mode_kind == Mode.PR else []
     if leaked:
         raise ToolError("review", f"{', '.join(leaked)} read the local git index, which PR mode forbids; excerpt them at the PR head", "assemble", exit=2)

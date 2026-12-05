@@ -18,7 +18,7 @@ from typing import Literal
 
 from crew.lib.cli import ToolError, checkout_root
 from crew.lib.files import utc_stamp
-from crew.lib.github import ALIASES, DEFAULT_FIELDS, field_list, flag, gh, pr_list_argv, read_argv
+from crew.lib.github import ALIASES, DEFAULT_FIELDS, field_list, flag, gh, gh_hint, pr_list_argv, read_argv
 
 THREADS_PATH = ("data", "repository", "pullRequest", "reviewThreads")
 MAX_PAGES = 20
@@ -43,7 +43,7 @@ class PrRecord:
 
 
 def pr_read(
-    kind: Literal["view", "diff", "repo", "issue", "threads", "head", "related", "file"],
+    kind: Literal["view", "diff", "repo", "issue", "threads", "head", "related"],
     repo: str = "",
     pr: int = 0,
     number: int = 0,
@@ -53,14 +53,11 @@ def pr_read(
     start_run: bool = False,
     expected_thread_ids: list[str] | None = None,
     paths: list[str] | None = None,
-    at: Literal["head", "base"] = "head",
-    lines: str = "",
 ) -> PrRecord:
     """A PR, its diff, related PR history, review threads or head files, a repository or an issue, read through gh.
 
     Args:
-        kind: view (a PR), diff (its patch), file (one file at the head or base), related (recent PRs sharing paths),
-            threads (every review thread), head (changed files), repo or issue
+        kind: view (a PR), diff (its patch), related (recent PRs sharing paths), threads (every review thread), head (changed files), repo or issue
         repo: OWNER/REPO (default: the repository of `root`; threads and head need it)
         pr: the PR number (default: the PR of the branch checked out in `root`)
         number: the issue number (issue)
@@ -70,9 +67,7 @@ def pr_read(
         start_run: threads: start a resolve run in the runs ledger after validating expected_thread_ids
         expected_thread_ids: threads: the snapshot's unresolved current ids; a differing fresh read refuses
         paths: related: changed paths to match against at most 30 recent PRs. diff: only these files or folders;
-            without them a large patch is cut between files, and the cut files are named. file: the one file
-        at: file: head (default) or base
-        lines: file: a range such as 40-120
+            without them a large patch is cut between files, and the cut files are named
     """
     if kind == "issue" and not number:
         raise ToolError("usage", "issue needs --number", "arguments", exit=2)
@@ -84,17 +79,13 @@ def pr_read(
         return PrRecord(kind, head_files(repo, pr, Path(out) if out else Path(tempfile.mkdtemp(prefix="crew-pr-head-"))))
     if kind == "related":
         return PrRecord(kind, related_prs(repo, paths or []))
-    if kind == "file":
-        if not ("/" in repo and pr and len(paths or []) == 1):
-            raise ToolError("usage", "file needs repo OWNER/REPO, pr and one path", "arguments", 'paths=["src/a.py"]', 2)
-        return PrRecord(kind, file_at(repo, pr, (paths or [""])[0], at, lines))
     names = field_list(fields or DEFAULT_FIELDS.get(kind, ""))
     local = not repo or (kind in ("view", "diff") and not pr)  # gh answers from the checkout it runs in
     if local and not root:
         raise ToolError("usage", f"{kind} without repo or pr reads a checkout", "arguments", "pass root (the checkout)", 2)
     result = gh(*read_argv(kind, repo, pr or None, number, names), cwd=checkout_root(root) if local else None)
     if result.returncode:
-        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", f"pr {kind}", "check `gh auth status` and the repo", result.returncode)
+        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", f"pr {kind}", gh_hint(result.stderr), result.returncode)
     if kind == "diff":
         return PrRecord(kind, {}, narrowed(result.stdout, paths or []))
     try:
@@ -102,30 +93,6 @@ def pr_read(
     except ValueError as error:
         raise ToolError("gh", f"{kind} returned no JSON ({error})", f"pr {kind}") from error
     return PrRecord(kind, {name: record.get(ALIASES.get(name, name)) for name in names})
-
-
-def file_at(repo: str, pr: int, path: str, at: str, lines: str) -> dict:
-    """`{"<path>@<sha7> lines a-b": text}`, the lines numbered; past `DIFF_CAP` it stops and says where to resume."""
-    span = re.fullmatch(r"(\d+)-(\d+)", lines) if lines else None
-    if lines and not span:
-        raise ToolError("usage", f"lines is not a range: {lines}", "lines", "pass FIRST-LAST, such as 40-120", 2)
-    field = "headRefOid" if at == "head" else "baseRefOid"
-    found = gh("pr", "view", str(pr), "--repo", repo, "--json", field, "--jq", f".{field}", cwd=None)
-    sha = found.stdout.strip()
-    text = gh("api", "-H", "Accept: application/vnd.github.raw+json", f"repos/{repo}/contents/{path}?ref={sha}", cwd=None) if sha else found
-    if text.returncode:
-        raise ToolError("gh", text.stderr.strip() or f"gh exit {text.returncode}", "pr file", f"check that {path} exists at the {at}", text.returncode)
-    rows = text.stdout.splitlines()
-    first, last = (max(int(span[1]), 1), min(int(span[2]), len(rows))) if span else (1, len(rows))
-    shown, room = [], DIFF_CAP
-    for number in range(first, last + 1):
-        row = f"{number}: {rows[number - 1]}"
-        room -= len(row.encode()) + 1
-        if room < 0 and shown:
-            shown.append(f"[cut at the {DIFF_CAP}-byte cap; read on with lines={number}-{last}]")
-            break
-        shown.append(row)
-    return {f"{path}@{sha[:7]} lines {first}-{last} of {len(rows)}": "\n".join(shown) + "\n"}
 
 
 def narrowed(patch: str, paths: list[str]) -> str:
@@ -158,7 +125,7 @@ def related_prs(repo: str, paths: list[str]) -> dict:
     selected = requested[:RELATED_PATH_LIMIT]
     result = gh(*pr_list_argv(repo, RELATED_SCAN_LIMIT, RELATED_FIELDS), cwd=None)
     if result.returncode:
-        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", "pr related", "check `gh auth status` and the repo", result.returncode)
+        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", "pr related", gh_hint(result.stderr), result.returncode)
     try:
         records = json.loads(result.stdout)
     except ValueError as error:

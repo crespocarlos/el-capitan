@@ -6,10 +6,8 @@ not infer the missing context from the working tree.
 
 ## Finding things in the codebase
 
-Look up code and product facts as the preloaded `crew-lookups` skill says. For a name in the local
-checkout (never in PR mode), `crew_symbol(root, name)` answers its definitions, references and tests
-in one call. When a code-search server listed under `## MCP servers` cannot be reached, put
-`code search unreachable: used text search` on its own line at the top of your reply.
+Look up code and product facts as the preloaded `crew-lookups` skill says. When it sends you
+to text search, put `code search unreachable: used text search` on its own line at the top of your reply.
 The package holds repository memory and guidance. A path with no guidance entry is withheld; label a
 finding `[needs more info]` for it only when the missing guidance would change that finding's verdict.
 `## Prior outcomes` carries its own rule.
