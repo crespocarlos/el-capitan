@@ -22,7 +22,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from score import HERE, PATH_ANCHOR, PERSONAS, PLAIN, AuditFileError, Case, load_cases, render, tally
+from score import GENERAL, HERE, PATH_ANCHOR, PERSONAS, PLAIN, AuditFileError, Case, load_cases, render, tally
 
 from crew.harness.adapters import with_skills
 
@@ -35,7 +35,7 @@ TIMEOUT = 900  # seconds per dispatch
 MAX_FAILURES = 3  # consecutive failed dispatches before the run stops (exit 3)
 FAILED = "status: failed"
 TOOLS = ("Read", "Grep", "Glob")
-AGENTS = {persona: f"reviewer-{persona}" for persona in PERSONAS}
+AGENTS = {persona: f"reviewer-{persona}" for persona in (*PERSONAS, GENERAL)}
 # `claude --help` documents each: --restricted ignores user, project and local settings files (their hooks and
 # plugins with them) and confines the file tools to the working directories; --strict-mcp-config with no
 # --mcp-config loads no MCP server; --disable-slash-commands turns skills off; --tools limits the built-in tools;
@@ -72,7 +72,8 @@ def command(claude: str, case: Case, arm: str = "") -> list[str]:
     flag, so the plain run has the harness's own turn limit, not the persona's `maxTurns` (README "Isolation")."""
     if arm == PLAIN:
         return [claude, "-p", *ISOLATION]
-    return [claude, "-p", *ISOLATION, "--agents", json.dumps(agent_definition(case.lens)), "--agent", AGENTS[case.lens]]
+    lens = GENERAL if arm == GENERAL else case.lens  # the general reviewer answers every lens's cases
+    return [claude, "-p", *ISOLATION, "--agents", json.dumps(agent_definition(lens)), "--agent", AGENTS[lens]]
 
 
 def contract(*names: str) -> str:
@@ -267,16 +268,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=int, default=TIMEOUT, help=f"seconds per dispatch (default {TIMEOUT})")
     parser.add_argument("--plain", action="store_true",
                         help=f"record the plain arm (no persona, one generic prompt) under <label>/{PLAIN}")
+    parser.add_argument("--general", action="store_true",
+                        help=f"record reviewer-general on every selected case under <label>/{GENERAL}")
     args = parser.parse_args(argv)
+    if args.plain and args.general:
+        print("live: --plain and --general are separate arms; record one per run", file=sys.stderr)
+        return 2
+    arm = PLAIN if args.plain else GENERAL if args.general else ""
     cases = selected(load_cases(), args.persona, args.case)
     out = args.out / args.label
     if not cases or args.runs < 1:
         print("live: no case selected", file=sys.stderr)
         return 2
-    targets = [(case, out / (PLAIN if args.plain else case.lens) / case.id / f"run-{n}.md")
+    targets = [(case, out / (arm or case.lens) / case.id / f"run-{n}.md")
                for case in cases for n in range(1, args.runs + 1)]
     todo = [(case, target) for case, target in targets if args.redo or not recorded(target)]
-    print(plan(cases, len(targets), len(todo), out) + (f"\n{PLAIN} arm: no persona, one generic prompt" if args.plain else ""))
+    print(plan(cases, len(targets), len(todo), out) + (f"\n{arm} arm: every selected case" if arm else ""))
     if not args.yes_spend:
         print("dry run: nothing dispatched. Add --yes-spend to run it.")
         return 0
@@ -286,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
     if shutil.which(args.claude) is None:
         print(f"live: {args.claude} is not on PATH", file=sys.stderr)
         return 2
-    code = run_all(args.claude, args.timeout, todo, PLAIN if args.plain else "")
+    code = run_all(args.claude, args.timeout, todo, arm)
     try:
         print(render(tally(out, cases)))
     except AuditFileError as error:  # the replies are recorded; only the summary cannot be printed
