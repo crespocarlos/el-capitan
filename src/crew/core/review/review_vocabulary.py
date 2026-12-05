@@ -128,7 +128,6 @@ DISPOSITION: dict[str, Disposition] = {
     Label.NEEDS_MORE_INFO: Disposition.DECIDE,
 }
 PROBE = "probe"  # the reviewer-probe reply: saved with provenance like a persona's, never a lens
-LAYERS = "layers"  # the reviewer-layers reply (the layer map): saved like the probe's, never a lens
 CODE_MODES = {Mode.SELF, Mode.CHANGES, Mode.PR}
 METRIC_MODES = {Mode.SELF, Mode.CHANGES, Mode.SPEC}  # the modes whose review records its METRICs on its task; never pr or idea
 # The orchestrator's per-lens questions, passed to `review_dispatch` (which refuses a count outside the range) and
@@ -177,8 +176,10 @@ def uncapped(label: str, persona: str | list[str]) -> bool:
 
 
 def is_prompt_path(path: str) -> bool:
-    """A prompt file the prompt-files lens reads whole: an agent, skill, eval, rule or template path that is not generated output."""
-    return any(lens.paths.search(path) for lens in registry.ALL if lens.prompt_files and lens.paths) and not GENERATED.search(path)
+    """A prompt file the prompt-files lens reads whole: a Markdown agent, skill, eval, rule or template path that is
+    not generated output; an eval's code is never prompt text."""
+    selected = any(lens.paths.search(path) for lens in registry.ALL if lens.prompt_files and lens.paths)
+    return selected and Path(path).suffix in {".md", ".mdc"} and not GENERATED.search(path)
 
 
 def compiled(pairs: list[tuple[str, object]]) -> dict[str, re.Pattern[str]]:

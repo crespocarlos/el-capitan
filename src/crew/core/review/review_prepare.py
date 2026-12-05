@@ -19,7 +19,6 @@ from crew.core.review import review_personas as registry
 from crew.core.review import review_vocabulary as tier
 from crew.core.review.assemble_inputs import SOURCE_FILE, RunConfig, mode_text
 from crew.core.review.review_context import head_listing, head_step
-from crew.core.review.review_flow import layers_prompt
 from crew.core.review.review_head import MAX_FILE_BYTES, pr_checkout, pr_head, pr_remote, probe_target
 from crew.core.review.review_hunks import changed_text, check_diff, package_diff, write_hunks
 from crew.core.review.review_layers import write_one_layer
@@ -210,21 +209,11 @@ def prior_step(chosen: Path, root: Path, paths: list[str], parts: list[str]) -> 
     return str(previous)
 
 
-def next_call(chosen: Path, spine: bool, pr: bool, layers_pending: bool = False) -> str:
-    """The dispatch call the orchestrator makes next, its arguments named; with `layers_pending`, the layer map's dispatch first."""
+def next_call(chosen: Path, spine: bool, pr: bool) -> str:
+    """The dispatch call the orchestrator makes next, its arguments named."""
     gate = (', size_gate="<the spine size-gate line>"' if spine else "") + (", excerpts=[{path, start, end, reason}, ...]" if pr else "")
     asked = f'{{"<lens>": [{QUESTIONS_MIN} to {QUESTIONS_MAX} questions], ...}}'
-    first = "send layers_prompt verbatim to reviewer-layers and wait for its reply; then " if layers_pending else ""
-    return f'{first}crew_review_dispatch(review_dir="{chosen}", questions={asked}{gate}): one key per lens you dispatch, every recommended one included'
-
-
-def layer_step(chosen: Path, parsed: dict) -> str:
-    """Across files, the `layers_prompt` reviewer-layers maps and dispatch checks; one file is one layer, written here."""
-    if len(parsed["files"]) > 1:
-        return layers_prompt(chosen)
-    if parsed["files"]:
-        write_one_layer(chosen, parsed["files"][0]["path"])
-    return ""
+    return f'crew_review_dispatch(review_dir="{chosen}", questions={asked}{gate}): one key per lens you dispatch, every recommended one included'
 
 
 def run_steps(args: Request, root: Path | None) -> Prepared:
@@ -260,13 +249,13 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
         notes, memory, extra["checkout"] = context_step(chosen, paths, args, found)
         step = "select"
         recommended, light, why = select_step(args, paths, parsed, extra["checkout"], notes, chosen, target)
-        personas, step, spine, follow, source, layers_prompt = sorted(recommended), "assemble.json", False, "", "", ""
+        personas, step, spine, follow, source = sorted(recommended), "assemble.json", False, "", ""
         if mode in CODE_MODES:
             extra["mode"], extra["spec"] = mode_block(mode, root, args, found["sha"]), code_spec(args.spec)
             config = skeleton(mode, root, parsed, extra)
             parts.insert(0, f"{len(parsed['files'])} files, {len(parsed['hunks'])} hunks; {config.size_gate or 'size gate: spine strategy'}")
-            layers_prompt = layer_step(chosen, parsed)
-            spine, follow = not config.size_gate, next_call(chosen, not config.size_gate, pr, bool(layers_prompt))
+            write_one_layer(chosen)
+            spine, follow = not config.size_gate, next_call(chosen, not config.size_gate, pr)
         else:
             mode_line, source = source_step(chosen, mode, args)
             config = RunConfig(mode=mode_text(f"{mode_line}\n"), mode_kind=mode, repo=str(root or ""))
@@ -278,7 +267,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
     line = "; ".join([f"prepare: {mode}", *parts[:1], f"recommended: {' '.join(personas)}", *parts[1:], *notes])
     note_run(chosen, recommended=recommended, summary=line)  # without the tier, which is the run config's: dispatch may leave it
     tiered = f"; {light} ({tier.FULL_ASK})" if light else f"; {why}" if why else ""
-    return Prepared(str(chosen), line + tiered, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source, layers_prompt)
+    return Prepared(str(chosen), line + tiered, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source)
 
 
 def required_lenses(mode: str, personas: list[str]) -> list[str]:
@@ -390,7 +379,6 @@ class Prepared:
     next: str
     head_files: list[str] = field(default_factory=list)  # PR mode: `<path> (<n> lines)`, what excerpts may span
     source: str = ""  # spec mode: the spec's headings; idea mode: the idea text
-    layers_prompt: str = ""  # a diff across files: the reviewer-layers dispatch `next` sends before review-dispatch
 
 
 def review_prepare(

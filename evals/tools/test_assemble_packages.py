@@ -396,7 +396,7 @@ def test_package_keeps_surviving_reference_and_deletion_note_for_a_deleted_file(
     (run / "mem.md").write_text("none\n")
     (tmp / "SPEC.md").write_text("# Spec\n")
     (run / "assemble.json").write_text(json.dumps({"mode": MODE, "repo": str(repo), "size_gate": GATE}))
-    result = dispatch(run, "--no-map", lenses=("adversarial", "code-quality", "general"))
+    result = dispatch(run, lenses=("adversarial", "code-quality", "general"))
     assert result.returncode == 0, result.stderr
     text = read(run, "adversarial")
     assert "Dangling reference: target.txt is deleted but still referenced." in text

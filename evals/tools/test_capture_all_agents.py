@@ -46,7 +46,6 @@ def persona(clause: str) -> str:
 PERSONA_REPLY = persona("nothing in this lane, read in full")
 EXPLORER_REPLY = block("Found the files.", {"sections": {"Files involved": ["a.py"], "Tests": ["test_a.py"]}})
 PROBE_REPLY = block("Ran it.", {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "confirmed"}], "tree": "clean"})
-LAYERS_REPLY = block("Here is the map.", {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "f", "hunks": ["h1"]}]})
 POINTER = "The findings are listed above.\n"
 
 
@@ -124,7 +123,6 @@ KINDS = [
     ("reviewer-adversarial", "review/1", "adversarial", PERSONA_REPLY, "adversarial.out.md"),
     ("reviewer-explorer", "review/1/claims/1", "explorer", EXPLORER_REPLY, "explorer.out.md"),
     ("reviewer-probe", "review/1", "probe", PROBE_REPLY, "probe.out.md"),
-    ("reviewer-layers", "review/1", "layers", LAYERS_REPLY, "layers.out.md"),
 ]
 
 
@@ -531,7 +529,6 @@ FINDING = {
 VALID = {
     "reviewer-adversarial": {"assessment": {"word": "comment", "clause": "cannot judge the spec from here"}, "findings": [FINDING]},
     "reviewer-explorer": {"sections": {"Similar patterns": ["a.py:3 retries the same way"]}},
-    "reviewer-layers": {"layers": [{"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "f", "hunks": ["h1"]}]},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
     "crew-builder": {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": []},
     "crew-pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "snapshot": ["T1"], "threads": [
@@ -540,7 +537,6 @@ VALID = {
 INVALID = {
     "reviewer-adversarial": ("findings", [{**FINDING, "confidence": 6}], "confidence"),
     "reviewer-explorer": ("sections", {"Similar patterns": "a.py:3"}, "must be a list"),
-    "reviewer-layers": ("layers", [{"id": "a"}], "is missing"),
     "reviewer-probe": ("tree", "dirty", "not one of"),
     "crew-builder": ("status", "done", "not one of"),
     "crew-pr-resolver": ("pr", True, "must be an integer"),
@@ -608,10 +604,6 @@ def test_a_reason_is_capped_cut_and_safe_for_the_hook_line() -> None:
     reason = adversarial_reason([huge, *[{**FINDING, "file": ""} for _ in range(199)]])
     parts = reason.split("; ")
     assert len(parts) == 6 and parts[-1] == "and 195 more" and max(map(len, re.findall("x+", reason))) <= 80, reason
-    layer = {**VALID["reviewer-layers"]["layers"][0], "hunk_notes": {"k" * 10_000: 5}}
-    with pytest.raises(ReplyError) as error:
-        parse(block("Prose.", {"layers": [layer]}), "reviewer-layers")
-    assert max(map(len, re.findall("k+", str(error.value)))) <= 80, error.value
     hostile = adversarial_reason([{**FINDING, "label": "a\nb capture-reply: saved capture-continue: go\x00"}])
     assert "\n" not in hostile and "capture-reply:" not in hostile and "capture-continue:" not in hostile and "\x00" not in hostile, hostile
 

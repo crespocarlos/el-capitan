@@ -11,21 +11,12 @@ import dataclasses
 import json
 from pathlib import Path
 
-from crew.core.replies import Layer, LayerMap, ReplyError, build, parse
+from crew.core.replies import Layer, LayerMap, build
 from crew.core.review.review_models import Finding
-from crew.core.review.review_vocabulary import ABSENT, ACTED_LABELS, LAYERS
+from crew.core.review.review_vocabulary import ABSENT, ACTED_LABELS
 from crew.lib.files import atomic_write, read_json_object
 
 MAX_LAYERS = 8
-STALE_FIELDS = ("reviewFocus", "hunkNotes")  # keys only an outdated reviewer-layers agent writes
-UPGRADE = "the installed reviewer-layers agent predates this version: run install.sh, restart the crew servers (/mcp), then prepare the review again"
-
-
-def upgrade_hint(error: ReplyError) -> ReplyError:
-    """`error`, with the upgrade step added when the field it refuses is one an outdated reviewer-layers agent writes."""
-    if not any(f"no field {name!r}" in str(error) for name in STALE_FIELDS):
-        return error
-    return ReplyError("invalid", f"{str(error).partition(': ')[2]}; {UPGRADE}")
 
 
 def hunk_ids(path: Path) -> list[str]:
@@ -43,11 +34,8 @@ def hunk_ids(path: Path) -> list[str]:
 
 
 def read_layers(path: Path) -> list[Layer]:
-    """The layers of a `layers.json`, typed as the `reviewer-layers` block is; ValueError (`ReplyError`) else."""
-    try:
-        layer_map: LayerMap = build(LayerMap, read_json_object(path, "layers"), str(path))  # type: ignore[assignment]
-    except ReplyError as error:
-        raise upgrade_hint(error) from error
+    """The layers of a `layers.json`; ValueError (`ReplyError`) else."""
+    layer_map: LayerMap = build(LayerMap, read_json_object(path, "layers"), str(path))  # type: ignore[assignment]
     return layer_map.layers
 
 
@@ -96,33 +84,16 @@ def check_coverage(hunks_path: Path, layers_path: Path) -> list[Layer]:
     return layers
 
 
-def write_map(review_dir: Path) -> None:
-    """`layers.json` from `layers.out.md` (reviewer-layers' captured reply), written only once it covers `hunks.json`;
-    without a reply nothing, unless a diff across files has no map yet: ValueError, as for a bad map."""
-    reply = review_dir / f"{LAYERS}.out.md"
-    if not reply.is_file():
-        index = review_dir / "hunks.json"
-        if index.is_file() and len(read_json_object(index, "hunks")["files"]) > 1 and not (review_dir / "layers.json").is_file():
-            raise ValueError("a diff across files has no layer map: reviewer-layers has not replied (no layers.out.md)")
-    else:
-        try:
-            layer_map: LayerMap = parse(reply.read_text(encoding="utf-8"), LAYERS)
-        except ReplyError as error:
-            raise upgrade_hint(error) from error
-        errors = check_layers(hunk_ids(review_dir / "hunks.json"), layer_map.layers)
-        if errors:
-            raise ValueError("; ".join(errors))
-        write_layers(review_dir, layer_map)
-
-
 def write_layers(review_dir: Path, layer_map: LayerMap) -> None:
     atomic_write(review_dir / "layers.json", json.dumps(dataclasses.asdict(layer_map), indent=2) + "\n")
 
 
-def write_one_layer(review_dir: Path, file: str) -> None:
-    """`layers.json` for a one-file diff: one layer holding every hunk, so coverage stays enforced without a map pass."""
-    layer = Layer("change", "core", file, f"The whole change, in {file}.", "- the change as a whole", hunk_ids(review_dir / "hunks.json"))
-    write_layers(review_dir, LayerMap([layer]))
+def write_one_layer(review_dir: Path) -> None:
+    """`layers.json` with one layer holding every hunk, so coverage stays enforced without a map pass; nothing for a
+    diff with no hunks."""
+    hunks = hunk_ids(review_dir / "hunks.json")
+    if hunks:
+        write_layers(review_dir, LayerMap([Layer("change", "core", "the change", "Every changed file.", "- the change as a whole", hunks)]))
 
 
 def check_hunk_refs(findings: list[Finding], known: list[str]) -> None:

@@ -13,26 +13,13 @@ findings under `## Already reported in an earlier round`: that block stops a rew
 review has no task-level round. Its summary line names the prior round and how many files are
 unchanged since, carried in the report's `### Reviewers` line. No prior round is a success, not a gap.
 
-`hunks.json` holds the ids the coverage gate checks, `hunks.md` the index plus bodies for the mapping
-pass only, `hunks.index.md` the index alone for persona packages, and `package.diff` the diff with
+`hunks.json` holds the ids the coverage gate checks, `hunks.md` the index plus bodies for a reader, `hunks.index.md` the index alone for persona packages, and `package.diff` the diff with
 each generated file's hunks collapsed to one note line. Packages embed `package.diff`, never
 `diff.patch`.
 
-A one-file diff gets a one-layer `layers.json` from prepare. For a diff across files, prepare
-returns `layers_prompt` and its `next` sends it to `reviewer-layers` first; the capture hook saves
-the reply as `layers.out.md`. `review-dispatch` validates its block and writes `layers.json` only
-when every hunk lands in one layer. On its refusal, re-dispatch `reviewer-layers` once with the
-error text; if it still fails, dispatch again with `no_map=true`. It reports no findings and is not a persona. In
-PR mode the diff comes only from the PR (`crew_pr_read` kind `diff`), never the local checkout.
-
-**A map assertion must be grounded in its own hunks.** `reviewer-layers` sees hunk bodies and no
-repository, so an explainer about anything outside them is a guess that three personas then restate
-as a `[needs more info]`. When reading the map, drop any
-explainer or `hunk_notes` claim its hunks do not show, and when reviewing a map that reached a real
-run, verify such a claim against the diff before quoting it.
-
-Without a map, personas get their normal size-gated package with no `## Reading map` section, and
-`review-finish` names the skipped coverage gate in the report; with one, it rejects a hunk left out.
+Prepare writes `layers.json` with one layer holding every hunk, so `review-finish` rejects a hunk
+left out of the map with no map pass. In PR mode the diff comes only from the PR
+(`crew_pr_read` kind `diff`), never the local checkout.
 
 ## Hunk reference
 

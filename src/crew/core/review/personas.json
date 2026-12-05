@@ -31,7 +31,6 @@
     "code-quality": {
       "layers": ["core", "tests", "mechanical"],
       "guidance": {"topics": ["code", "edit", "verify", "layout"], "cap": 16000},
-      "select": {"full": true},
       "sliced": true,
       "path_skills_left_out": ["prompt-authoring"]
     },

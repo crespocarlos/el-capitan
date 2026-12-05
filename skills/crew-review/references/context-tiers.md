@@ -149,8 +149,7 @@ summary).
 `crew_review_dispatch` emits one order: shared head (contract, lookups, mode, `## Hunk reference`,
 `# Repo memory`), then `# Diff` with `package.diff` in full, then the per-persona tail (`# Size gate`,
 `## Spec`, `## Reading map`, `# Repository guidance`, prior-round block, consumers, `# Prompt tier`,
-`## Questions for this lens`). Absent sections are omitted; the rest keep this order. Head and diff are
-identical in a run's packages, so a prefix cache pays once (`test_assemble_packages.py` pins it).
+`## Questions for this lens`). Absent sections are omitted; the rest keep this order.
 
 ## Repo memory and guidance
 

@@ -73,7 +73,7 @@ def test_each_diff_agrees_with_the_files_after_it() -> None:
 
 
 # Exempt from the `## Attacks` section, as `persona-authoring.md` documents: the reference shape, and the workers.
-ATTACK_SHAPE_EXEMPT = ("reviewer-adversarial", "reviewer-explorer", "reviewer-layers", "reviewer-probe")
+ATTACK_SHAPE_EXEMPT = ("reviewer-adversarial", "reviewer-explorer", "reviewer-probe")
 
 
 def test_every_persona_fits_the_attack_shape() -> None:

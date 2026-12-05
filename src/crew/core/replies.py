@@ -100,7 +100,7 @@ class Layer:
 
 @dataclass
 class LayerMap:
-    """`reviewer-layers`: every hunk id in exactly one layer, in reading order."""
+    """`layers.json`, which prepare builds from the changed paths: every hunk id in exactly one layer, in reading order."""
 
     layers: list[Layer]
 
@@ -169,14 +169,7 @@ class ResolvePlan:
     threads: list[ThreadPlan]
 
 
-KINDS: dict[str, type] = {
-    **dict.fromkeys(LENSES, Review),
-    EXPLORER: Exploration,
-    "layers": LayerMap,
-    "probe": Probe,
-    "crew-builder": BuildReport,
-    "crew-pr-resolver": ResolvePlan,
-}
+KINDS: dict[str, type] = {**dict.fromkeys(LENSES, Review), EXPLORER: Exploration, "probe": Probe, "crew-builder": BuildReport, "crew-pr-resolver": ResolvePlan}
 
 
 def describe(violations: list[str], limit: int = 5) -> str:

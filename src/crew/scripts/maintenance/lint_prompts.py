@@ -59,7 +59,7 @@ TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)
 # (`tool_budget:`), says it in its text, and gets two turns past it, so the reply never competes with a tool call for
 # the last turn. The exempt ones are not personas: explorers, the layer pre-pass and the probe set their own budgets.
 BUDGETED_PREFIXES = ("reviewer-",)
-BUDGET_EXEMPT = ("reviewer-explorer", "reviewer-layers", "reviewer-probe")
+BUDGET_EXEMPT = ("reviewer-explorer", "reviewer-probe")
 REPLY_TURNS = 2
 STATED_BUDGET = re.compile(r"stop calling tools at (\d+)\b", re.IGNORECASE)
 MANIFEST = "src/crew/tools.json"

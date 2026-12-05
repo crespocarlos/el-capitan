@@ -596,8 +596,6 @@ def test_coverage_checks_each_layer_shape(tmp: Path) -> None:
         ([{**layer, "hunks": known[:1]}, {**layer, "hunks": known[1:]}], "'L1' is duplicated"),
         ([{**layer, "hunks": known[:1]}, {**layer, "id": "L2", "hunks": known[1:], "hunk_notes": {"h1": "note"}}], "not in its hunks"),
         ([{**layer, "hunk_notes": {"h2": "note"}}], None),
-        # an outdated reviewer-layers agent's key: the refusal names the upgrade, not only the field
-        ([{**layer, "reviewFocus": "- verify"}], "no field 'reviewFocus'.*predates this version: run install.sh"),
     )
     layers = tmp / "shaped.json"
     for mapping, needle in cases:
