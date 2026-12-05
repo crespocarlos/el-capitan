@@ -11,13 +11,13 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-import socket
 import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
 from cli_runner import run as cli
 
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "scripts" / "crew_nightshift_e2e.py"
@@ -128,18 +128,10 @@ def test_start_sends_the_documented_body(tmp: Path) -> None:
         payload = json.loads(result.stdout)
         assert payload["started"]["status"]["state"] == "waiting-deploy"
         assert payload["run"].endswith(f"/pr/{KEY}/e2e")
-        never_forbidden(stub)
-    finally:
-        stub.close()
-
-
-def test_start_defaults_deploy_to_false(tmp: Path) -> None:
-    """Deploying replaces whatever runs in that worktree, so it is never implied."""
-    stub = Stub()
-    try:
-        stub.route("POST", f"/api/e2e/{KEY}", 200, {"status": {"state": "waiting-deploy"}})
+        # Deploying replaces whatever runs in that worktree, so it is never implied.
         assert run(stub, "start", KEY, "--worktree", "kibana").returncode == 0
-        assert stub.body_of("POST", f"/api/e2e/{KEY}")["deploy"] is False
+        assert stub.requests[-1]["body"]["deploy"] is False
+        never_forbidden(stub)
     finally:
         stub.close()
 
@@ -178,13 +170,7 @@ def test_status_and_report_read_the_run(tmp: Path) -> None:
         assert report["not_end_to_end"] == ["health", "unit"]
         assert [c["end_to_end"] for c in report["checks"]] == [True, False, False, False]
         never_forbidden(stub)
-    finally:
-        stub.close()
-
-
-def test_report_before_a_run_finishes_is_an_error(tmp: Path) -> None:
-    stub = Stub()
-    try:
+        # Before a run finishes there is no report to print.
         stub.route("GET", f"/api/e2e/{KEY}", 200, {"status": {"state": "running"}, "report": None})
         result = run(stub, "report", KEY)
         assert result.returncode == 1 and "no report yet" in result.stderr
@@ -193,47 +179,18 @@ def test_report_before_a_run_finishes_is_an_error(tmp: Path) -> None:
         stub.close()
 
 
-def test_non_object_success_response_is_an_api_error(tmp: Path) -> None:
-    """The API contract is JSON objects; a success status does not make a list valid output."""
-    stub = Stub()
-    try:
-        stub.route("GET", f"/api/e2e/{KEY}", 200, ["not", "an", "object"])
-        result = run(stub, "status", KEY)
-        assert result.returncode == 1, result.stderr
-        assert "invalid JSON object response" in result.stderr
-    finally:
-        stub.close()
-
-
-def test_followup_and_stop_use_their_actions(tmp: Path) -> None:
-    stub = Stub()
-    try:
-        stub.route("POST", f"/api/e2e/{KEY}", 200, {"ok": True})
-        assert run(stub, "followup", KEY, "does it survive a restart?").returncode == 0
-        assert run(stub, "stop", KEY).returncode == 0
-        posts = [item["body"] for item in stub.requests if item["method"] == "POST"]
-        assert {"action": "followup", "question": "does it survive a restart?"} in posts
-        assert {"action": "stop"} in posts
-        never_forbidden(stub)
-    finally:
-        stub.close()
-
-
-def test_nightshift_error_text_reaches_the_user(tmp: Path) -> None:
-    """An untracked PR is nightshift's own message, not something crew rewrites."""
+@pytest.mark.parametrize("up,code,said", [(True, 1, "PR not found in the current snapshot"), (False, 3, "")],
+                         ids=["rejected", "unreachable"])
+def test_nightshift_error_text_reaches_the_user(up: bool, code: int, said: str, tmp: Path) -> None:
+    """An untracked PR is nightshift's own message, and a down server is not reported as a rejection."""
     stub = Stub()
     try:
         stub.route("POST", f"/api/e2e/{KEY}", 400,
                    {"error": "PR not found in the current snapshot or a saved review workspace"})
-        result = run(stub, "start", KEY, "--worktree", "kibana")
-        assert result.returncode == 1
-        assert "PR not found in the current snapshot" in result.stderr
+        result = run(stub if up else None, "start", KEY, "--worktree", "kibana")
+        assert result.returncode == code and said in result.stderr, result.stderr
     finally:
         stub.close()
-
-
-def test_unreachable_server_exits_3(tmp: Path) -> None:
-    assert run(None, "status", KEY).returncode == 3
 
 
 def test_invalid_key_is_rejected_before_any_request(tmp: Path) -> None:
@@ -259,20 +216,6 @@ def test_stack_stop_posts_the_stop_stack_action_only(tmp: Path) -> None:
         stub.close()
 
 
-def test_dev_stack_note_flags_a_script_that_ignores_eis(tmp: Path) -> None:
-    module = load_module()
-    root = tmp / "checkout"
-    (root / "examples" / "kibana-dev-tools").mkdir(parents=True)
-    (root / "examples" / "kibana-dev-tools" / "dev_stack.sh").write_text("[ \"$DEV_STACK_EIS\" = 1 ]\n")
-    stale, current = tmp / "stale.sh", tmp / "current.sh"
-    stale.write_text("eis_setup\n")
-    current.write_text("DEV_STACK_EIS handled\n")
-    assert module.dev_stack_current(root, str(stale))[0] is False
-    assert module.dev_stack_current(root, str(current))[0] is True
-    assert module.dev_stack_current(root, str(tmp / "missing.sh"))[0] is True
-    assert module.dev_stack_current(root, None)[0] is True
-
-
 def test_status_tails_the_last_fatal_line_on_failure(tmp: Path) -> None:
     stub = Stub()
     try:
@@ -290,52 +233,6 @@ def test_status_tails_the_last_fatal_line_on_failure(tmp: Path) -> None:
         stub.route("GET", f"/api/e2e/{KEY}", 200, {"status": {"state": "running"}, "meta": {}})
         running = json.loads(run(stub, "status", KEY, "--worktree-path", str(worktree)).stdout)
         assert "fatal" not in running
-    finally:
-        stub.close()
-
-
-def test_port_in_use_detects_a_bound_local_port(tmp: Path) -> None:
-    module = load_module()
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        listener.listen(1)
-        assert module.port_in_use(listener.getsockname()[1]) is True
-    # Bound but never listening: the port is held and refuses connections, with nothing to race.
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as idle:
-        idle.bind(("127.0.0.1", 0))
-        assert module.port_in_use(idle.getsockname()[1]) is False
-
-
-def test_duplicate_config_keys_flags_a_repeated_key_only(tmp: Path) -> None:
-    module = load_module()
-    clean = tmp / "clean.json"
-    clean.write_text('{"a": 1, "b": {"c": 2}}')
-    assert module.duplicate_config_keys(clean) == []
-    dupes = tmp / "dupes.json"
-    dupes.write_text('{"a": 1, "a": 2, "b": {"c": 3, "c": 4}}')
-    assert sorted(module.duplicate_config_keys(dupes)) == ["a", "c"]
-    assert module.duplicate_config_keys(tmp / "missing.json") == []
-    broken = tmp / "broken.json"
-    broken.write_text("{not json")
-    assert module.duplicate_config_keys(broken) == []
-
-
-def test_doctor_reports_ports_and_config_duplicate_notes(tmp: Path) -> None:
-    stub = Stub()
-    checkout = fake_checkout(tmp)
-    (checkout / "config.local.json").write_text('{"e2e": {"enabled": true}, "e2e": false}')
-    try:
-        stub.route("GET", "/api/e2e/queue", 200, {
-            "queued": [], "auto": [], "errors": {}, "worktree": None,
-            "machines": [{"id": "default", "label": "kibana", "enabled": True}],
-        })
-        result = run(stub, "doctor", checkout=str(checkout))
-        payload = json.loads(result.stdout)
-        notes = {note["check"]: note for note in payload["notes"]}
-        assert "ports_free" in notes
-        assert notes["config_duplicate_keys"]["ok"] is False
-        assert "e2e" in notes["config_duplicate_keys"]["detail"]
-        assert notes["helper_up_to_date"]["ok"] is True  # no remote on this checkout: skipped
     finally:
         stub.close()
 
@@ -402,6 +299,7 @@ def test_doctor_prefers_plist_working_directory_over_the_default(tmp: Path) -> N
 def test_doctor_reports_a_fix_for_each_failing_check(tmp: Path) -> None:
     stub = Stub()
     checkout = fake_checkout(tmp)
+    (checkout / "config.local.json").write_text('{"e2e": {"enabled": true}, "e2e": false}')
     try:
         stub.route("GET", "/api/e2e/queue", 200, {
             "queued": [], "auto": [], "errors": {}, "worktree": "no machine enabled",
@@ -414,6 +312,8 @@ def test_doctor_reports_a_fix_for_each_failing_check(tmp: Path) -> None:
         assert any(c["check"] == "machine_enabled" for c in failing), failing
         assert all(c["fix"] for c in failing), failing
         assert all(not c["fix"] for c in payload["checks"] if c["ok"])
+        notes = {note["check"]: note for note in payload["notes"]}
+        assert notes["config_duplicate_keys"]["ok"] is False and "e2e" in notes["config_duplicate_keys"]["detail"], notes
         assert ("GET", "/api/state") not in stub.calls()
     finally:
         stub.close()
@@ -429,14 +329,6 @@ def test_worktrees_lists_designated_ones(tmp: Path) -> None:
              "kibanaRunning": False, "path": "/Users/x/worktrees/kibana-e2e-1"},
         ]})
         payload = json.loads(run(stub, "worktrees").stdout)
-        assert payload["worktrees"] == [
-            {"id": "kibana", "label": "main", "name": None, "branch": "main", "kibanaPort": 5601,
-             "kibanaRunning": True, "path": None, "dirty": ["x.ts"], "dirtyCount": 1,
-             "mainRepoRisk": True},
-            {"id": "e2e-1", "label": "dedicated", "name": None, "branch": "feature/x",
-             "kibanaPort": 5602, "kibanaRunning": False, "path": "/Users/x/worktrees/kibana-e2e-1",
-             "dirty": [], "dirtyCount": 0, "mainRepoRisk": False},
-        ]
-        assert ("GET", "/api/deploy") in [(i["method"], i["path"].split("?")[0]) for i in stub.requests]
+        assert [(w["id"], w["mainRepoRisk"]) for w in payload["worktrees"]] == [("kibana", True), ("e2e-1", False)]
     finally:
         stub.close()

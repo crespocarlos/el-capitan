@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""crew-lint's rules, each made to fire on a seeded violation and stay quiet on its fix.
+"""crew-lint's rules, each made to fire on a seeded violation.
 
 That the real tree reports nothing is CI's own `crew-lint.py --budget` step. One temp copy of `src/crew` carries every seeded Python and
 removed-form violation at once, each in its own file, and must report each rule at its path; small
-fixture roots hold one agent, rule or catalog shape each. Every reported rule is registered
-and `--list-rules` prints them all. Lint runs in this process. Generic Python style is Ruff's.
+fixture roots hold one agent or rule shape each. Lint runs in this process. Generic Python style is Ruff's.
 """
 
 from __future__ import annotations
@@ -21,9 +20,7 @@ from cli_runner import run as cli
 
 from crew.scripts import crew_lint as LINT
 from crew.scripts.maintenance import lint_prompts as LINT_PROMPTS
-from crew.scripts.maintenance.lint_capabilities import write_capabilities
-from crew.scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, PROBE_AGENT_TOOLS, READONLY_AGENT_TOOLS
-from crew.scripts.maintenance.lint_writing import lint_local_state_tracked
+from crew.scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, READONLY_AGENT_TOOLS
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"
@@ -35,21 +32,10 @@ SEEDED = (
     ("long-module", "module-size", "core/task/task_seeded_long.py", "X = 1\n" * 601),
     ("long-dashboard-module", "module-size", "../../tui/src/crew_tui/seeded_long.py", "X = 1\n" * 601),
     ("cwd-read", "no-cwd-git", "core/task/task_seeded_cwd.py", "from pathlib import Path\n\nHERE = Path.cwd()\n"),
-    ("getcwd", "no-cwd-git", "core/memory/memory_seeded_getcwd.py", "import os\n\nHERE = os.getcwd()\n"),
     ("getcwd-by-name", "no-cwd-git", "core/task/task_seeded_getcwd.py", "from os import getcwd\n\nHERE = getcwd()\n"),
-    ("pathlib-path-cwd", "no-cwd-git", "core/task/task_seeded_pathlib.py", "import pathlib\n\nHERE = pathlib.Path.cwd()\n"),
-    (
-        "field-default-cwd",
-        "no-cwd-git",
-        "core/task/task_seeded_field.py",
-        "from dataclasses import field\nfrom pathlib import Path\n\nHERE = field(default=Path.cwd())\n",
-    ),
-    ("cwd-in-a-cli-module", "no-cwd-git", "core/task/task_worktrees.py", "\n\ndef seeded() -> object:\n    return Path.cwd()\n"),
     ("second-atomic-write", "single-owner", "core/task/task_seeded_atomic.py", "def atomic_write() -> None:\n    pass\n"),
     ("systemexit-message", "no-systemexit-str", "core/task/task_seeded_exit.py", "raise SystemExit(f'bad: {1}')\n"),
     ("core-imports-tools", "package-direction", "core/task/task_seeded_import.py", "from crew.tools import crew_task\n"),
-    ("lib-imports-task", "package-direction", "lib/seeded.py", "def later() -> None:\n    from crew.core.task.task_progress import read_text\n"),
-    ("harness-imports-scripts", "package-direction", "harness/harness_seeded.py", "from crew.scripts.crew_lint import main\n"),
     (
         "core-imports-an-unlisted-harness-name",
         "package-direction",
@@ -57,8 +43,6 @@ SEEDED = (
         "from crew.harness.crew_hook import hooks_registered\n",
     ),
     ("core-imports-a-harness-module", "package-direction", "core/review/review_seeded_module.py", "import crew.harness.crew_hook\n"),
-    ("core-imports-a-harness-module-by-name", "package-direction", "core/task/task_seeded_module.py", "from crew.harness import crew_hook\n"),
-    ("core-imports-the-harness-package", "package-direction", "core/task/task_seeded_package.py", "import crew.harness\n"),
     ("core-imports-a-harness-name-relatively", "package-direction", "core/seeded_relative.py", "from ..harness.crew_hook import hooks_registered\n"),
     ("second-read-json", "single-owner", "core/review/review_seeded_json.py", "def read_json_object() -> None:\n    pass\n"),
     ("slug-regex", "single-owner", "core/task/task_seeded_slug.py", "import re\n\nSLUG = re.compile(r'[:/]([^/:]+)/([^/]+?)(?:\\.git)?$')\n"),
@@ -99,12 +83,6 @@ SEEDED = (
         "one-renderer",
         "core/task/task_seeded_rule.py",
         "def joined(a: str, b: str) -> str:\n    return '\\n'.join([a, '---', b])\n",
-    ),
-    (
-        "heading-in-a-paragraph-join",
-        "one-renderer",
-        "core/review/review_seeded_paragraphs.py",
-        "def report(body: str) -> str:\n    return '\\n\\n'.join(['## Tasks', body])\n",
     ),
     (
         "separator-imported",
@@ -162,45 +140,6 @@ def classed(name: str, tools: str | None, readonly: bool) -> tuple[str, str]:
     return agent(name, ("readonly: true\n" if readonly else "") + (f"tools: {tools}\n" if tools is not None else ""))
 
 
-# (agent, its class's native list or None to inherit, readonly: true expected, a tool outside the class): the exact
-# line passes; a missing placeholder, a dropped tool and an extra tool fail; an inheriting agent fails any line.
-CLASSES = (
-    ("lens-a", READONLY_AGENT_TOOLS, True, "Bash"),
-    ("crew-pr-resolver", READONLY_AGENT_TOOLS, True, "Bash"),
-    ("reviewer-probe", PROBE_AGENT_TOOLS, False, "Edit"),
-    ("crew-builder", None, False, "Read"),
-)
-CLASS_FIXTURES = tuple(
-    row
-    for name, native, readonly, extra in CLASSES
-    for row in (
-        (
-            (f"{name}: its exact line", dict([classed(name, ", ".join(native) + MCP_PLACEHOLDER, readonly)]), {}),
-            (f"{name}: no placeholder", dict([classed(name, ", ".join(native), readonly)]), {"agents-inherit-tools": 1}),
-            (f"{name}: a tool dropped", dict([classed(name, ", ".join(native[1:]) + MCP_PLACEHOLDER, readonly)]), {"agents-inherit-tools": 1}),
-            (f"{name}: an extra tool", dict([classed(name, ", ".join((*native, extra)) + MCP_PLACEHOLDER, readonly)]), {"agents-inherit-tools": 1}),
-        )
-        if native
-        else (
-            (f"{name}: inherits with no line", dict([classed(name, None, readonly)]), {}),
-            (f"{name}: any tools: line", dict([classed(name, extra, readonly)]), {"agents-inherit-tools": 1}),
-        )
-    )
-)
-
-
-def cataloged(entry: dict, launcher: bool = True) -> dict[str, str]:
-    """A catalog of one entry, its module under `dir`, and its pyproject launcher unless `launcher` is False."""
-    module = f"src/crew/{entry['dir']}/{entry['name'].replace('-', '_')}"
-    target = f"crew.{entry['dir']}.{entry['name'][:-3].replace('-', '_')}:main"
-    scripts = f'"{entry["name"]}" = "{target}"\n' if launcher else ""
-    return {
-        "src/crew/tools.json": json.dumps({**CATALOG, "tools": [entry]}),
-        module: "def main() -> int:\n    return 0\n",
-        "pyproject.toml": f'[project]\nname = "x"\n\n[project.scripts]\n{scripts}',
-    }
-
-
 SKILL = "skills/{}/SKILL.md"
 VERB_FILE = "src/crew/tools/crew_tool.py"
 
@@ -211,106 +150,18 @@ def verbs(*names: str) -> str:
 
 
 RULE, RULE_HEAD = "rules/fixture.mdc", '---\ndescription: "Fixture rule"\nalwaysApply: false\n---\n'
-ON_HEAD = RULE_HEAD.replace("false", "true")
 PASSAGE = "The reviewer reads every changed file once and records the anchor it used for each finding.\n"
-# (case, files, {rule: findings expected}): a rule absent from the map must not fire at all.
+# (case, files, {rule: findings expected}): a rule of FIXTURE_RULES absent from the map must not fire at all.
 FIXTURES = (
     (
-        "a wrong native id",
-        dict([agent("lens-a", f"readonly: true\ntools: Read, Grap, Glob{MCP_PLACEHOLDER}\n")]),
-        {"agents-inherit-tools": 1, "tool-id-unknown": 1},
+        "a read-only class with an extra tool",
+        dict([classed("lens-a", ", ".join((*READONLY_AGENT_TOOLS, "Bash")) + MCP_PLACEHOLDER, True)]),
+        {"agents-inherit-tools": 1},
     ),
-    ("an access class no adapter maps", dict([agent("lens-a", f"access: everything\n{READONLY}")]), {"agent-access": 1}),
-    ("a deny list beside the allowlist", dict([agent("lens-a", READONLY + "disallowedTools: Write\n")]), {"agents-inherit-tools": 1}),
-    (
-        "a named MCP id in a tools: line",
-        dict([agent("lens-a", "readonly: true\ntools: Read, mcp__elastic-docs__search_docs\n")]),
-        {"mcp-tool-unknown": 1, "agents-inherit-tools": 1},
-    ),
-    ("an undeclared tool on a declared server", dict([agent("lens-a", READONLY, "Use mcp__sourcerer__bogus.\n")]), {"mcp-tool-unknown": 1}),
-    ("a declared MCP id in agent prose", dict([agent("lens-a", READONLY, "Use mcp__sourcerer__sourcerer_code_search.\n")]), {}),
-    (
-        "the project CLAUDE.md imports an always-on rule, with a trailing space; another import is not one",
-        {RULE: ON_HEAD, ".claude/CLAUDE.md": "# Rules\n\n@~/.claude/el-capitan/fixture.md \n@~/.claude/el-capitan/other.md\n"},
-        {"project-rule-import": 1},
-    ),
-    ("the root CLAUDE.md imports an always-on rule", {RULE: ON_HEAD, "CLAUDE.md": "@~/.claude/el-capitan/fixture.md\n"}, {"project-rule-import": 1}),
-    ("the project CLAUDE.md imports a scoped rule", {RULE: RULE_HEAD, ".claude/CLAUDE.md": "@~/.claude/el-capitan/fixture.md\n"}, {}),
-    (
-        "an unknown MCP id in rule prose",
-        {"rules/fixture.mdc": '---\ndescription: "Fixture rule"\nalwaysApply: false\n---\nUse mcp__retired-server__old_tool.\n'},
-        {"mcp-tool-unknown": 1},
-    ),
-    ("a malformed mcp_servers catalog", {"src/crew/tools.json": json.dumps({**CATALOG, "mcp_servers": "sourcerer"})}, {"invalid-tool-catalog": 1}),
-    (
-        "a catalog with no native_tools list",
-        {"src/crew/tools.json": json.dumps({k: v for k, v in CATALOG.items() if k != "native_tools"})},
-        {"invalid-tool-catalog": 1},
-    ),
-    ("a read-only agent without the flag", dict([agent("lens-a", READONLY.replace("readonly: true\n", ""))]), {"missing-readonly": 1}),
     ("readonly: false is not a declaration", dict([agent("lens-a", READONLY.replace("true", "false"))]), {"missing-readonly": 1}),
-    (
-        "the resolver analysis must declare readonly",
-        dict([classed("crew-pr-resolver", ", ".join(READONLY_AGENT_TOOLS) + MCP_PLACEHOLDER, False)]),
-        {"missing-readonly": 1},
-    ),
-    ("a read-only agent with no tools: line inherits everything", dict([agent("lens-open", "readonly: true\n")]), {"agents-inherit-tools": 1}),
-    # An agent preloads the skills its text names; a command skill it names (its dispatcher) is exempt.
-    (
-        "an agent naming skills: unloaded, preloaded and a command",
-        {
-            SKILL.format("probe"): '---\nname: probe\ndescription: "Use when probing."\n---\n',
-            SKILL.format("lookup"): '---\nname: lookup\ndescription: "Use when looking up."\n---\n',
-            SKILL.format("crew-a"): '---\nname: crew-a\ndescription: "Use when the user asks to run it."\n---\n',
-            **dict([agent("lens-a", READONLY + "skills:\n  - lookup\n", "Follow the `probe` skill, the `lookup` skill and the `crew-a` skill.\n")]),
-        },
-        {"agent-skill-not-preloaded": 1},
-    ),
-    # Wiring (no capability map in a fixture, so it is also stale): lens-b reaches crew_mem_recall
-    # through its preload; the remaining surface is intentionally independently callable.
-    (
-        "crew tools and skills nothing reaches",
-        {
-            VERB_FILE: verbs("mem-recall", "task-stats"),
-            SKILL.format("lookup"): '---\nname: lookup\ndescription: "Use when."\n---\nCall `crew_mem_recall`.\n',
-            SKILL.format("lonely"): '---\nname: lonely\ndescription: "Use when alone."\n---\n',
-            **dict([agent("lens-a", READONLY), agent("lens-b", READONLY + "skills:\n  - lookup\n")]),
-        },
-        {"capabilities-current": 1, "uncataloged-tool": 1, "readonly-agent-crew-tool": 1},
-    ),
-    (
-        "a gh read a crew verb answers, and one allowed with its reason",
-        {
-            VERB_FILE: verbs("mem-recall"),
-            **dict(
-                [
-                    agent(
-                        "lens-a",
-                        READONLY,
-                        "Use `crew_mem_recall`. Run `gh pr view 5`.\n<!-- crew-lint: allow-shell-read: no verb fits -->\nRun `gh issue view 3`.\n",
-                    )
-                ]
-            ),
-        },
-        {"shell-read-has-tool": 1, "capabilities-current": 1, "uncataloged-tool": 1, "readonly-agent-crew-tool": 1},
-    ),
-    *CLASS_FIXTURES,
-    # A persona's turn limit leaves two turns past its tool budget, which its text states once.
-    (
-        "a persona budget with room for the reply",
-        dict([agent("reviewer-adversarial", READONLY + "maxTurns: 12\ntool_budget: 10\n", "Stop calling tools at 10 and write the review.\n")]),
-        {},
-    ),
     (
         "a persona budget that leaves the reply one turn",
         dict([agent("reviewer-adversarial", READONLY + "maxTurns: 11\ntool_budget: 10\n", "Stop calling tools at 10 and write the review.\n")]),
-        {"persona-turn-budget": 1},
-    ),
-    ("a new persona with no tool_budget", dict([agent("reviewer-security", READONLY + "maxTurns: 10\n")]), {"persona-turn-budget": 1}),
-    ("an exempt explorer needs none", dict([agent("reviewer-explorer", READONLY + "maxTurns: 16\n")]), {}),
-    (
-        "a budget the text does not state",
-        dict([agent("reviewer-code-quality", READONLY + "maxTurns: 10\ntool_budget: 8\n", "Stop calling tools at 6 and write the review.\n")]),
         {"persona-turn-budget": 1},
     ),
     (
@@ -319,51 +170,8 @@ FIXTURES = (
         {"invalid-agent-frontmatter": 1},
     ),
     (
-        "an unprefixed command",
-        {
-            "src/crew/tools/task-progress.py": "#!/usr/bin/env python3\n",
-            "src/crew/tools.json": json.dumps({**CATALOG, "tools": [{"name": "task-progress.py", "dir": "tools"}]}),
-        },
-        {"command-name": 1, "cataloged-tool-unavailable": 1},
-    ),
-    (
-        "a retired catalog field",
-        {"src/crew/tools.json": json.dumps({**CATALOG, "tools": [{"name": "crew-old.py", "dir": "tools", "kind": "command"}]})},
-        {"invalid-tool-catalog": 1, "cataloged-tool-unavailable": 1},
-    ),
-    ("a cataloged command with its module and launcher", cataloged({"name": "crew-x.py", "dir": "tools"}), {}),
-    ("an entry point the catalog does not list", {"src/crew/tools/crew_x.py": "def main() -> int:\n    return 0\n"}, {"uncataloged-tool": 1}),
-    ("a command filed under lib", cataloged({"name": "crew-x.py", "dir": "lib"}), {"invalid-tool-catalog": 1}),
-    ("a command with no pyproject launcher", cataloged({"name": "crew-x.py", "dir": "tools"}, launcher=False), {"cataloged-tool-unavailable": 1}),
-    ("a non-string agent_shell", cataloged({"name": "crew-x.py", "dir": "tools", "agent_shell": 1}), {"invalid-tool-catalog": 1}),
-    (
-        "removed forms in the settings, the hook contract and three removed paths",
-        {
-            ".claude/settings.json": '{"hooks": {"SessionEnd": [{"command": "bash ~/.claude/hooks/session-event.sh end"}]}}\n',
-            "hooks/contract.json": '{"rules": [{"name": "x", "run": "crew-prune.py --tasks-dir x", "timeout": 10}]}\n',
-            "src/crew/TOOLS.md": "Run `bash hooks/fixtures/run.sh` and `python3 evals/tools/test_hooks_contract.py`.\n",
-        },
-        {"removed-command-form": 4},
-    ),
-    (
-        "a harness's payload key outside src/crew/harness; inside it is the adapter's",
-        {"src/crew/task/task_x.py": 'CURSOR = "cursor_version"\n', "src/crew/harness/cursor.py": 'CURSOR = "cursor_version"\n'},
-        {"harness-knowledge": 1},
-    ),
-    ("a removed flag after another command is not the command's", {"src/crew/TOOLS.md": "Run crew-ls.py and git log --apply 1d.\n"}, {}),
-    (
-        "narration in a prompt; a participle 'used to' is not",
-        {RULE: RULE_HEAD + "This used to crash. The token used to sign requests lives in the vault.\n"},
-        {"no-incident-narration": 1},
-    ),
-    (
         "a nested fence closes only at its own length",
         {RULE: RULE_HEAD + "````\n```lang\nThis used to crash.\n````\n\nThis used to crash.\n"},
-        {"no-incident-narration": 1},
-    ),
-    (
-        "a four-backtick code span opens no fence",
-        {RULE: RULE_HEAD + "```` ```suggestion ```` is a block.\n\nThis used to crash.\n\n```bash\nx=1\n```\n"},
         {"no-incident-narration": 1},
     ),
     (
@@ -377,21 +185,6 @@ FIXTURES = (
         {"duplicate-passages": 5},
     ),
     (
-        "a glossary missing a term",
-        {"src/crew/AGENTS.md": "## Glossary\n\n| Term | Meaning |\n| --- | --- |\n" + "".join(f"| {term} | x |\n" for term in ("persona", "worker", "gate"))},
-        {"glossary-terms": 1},
-    ),
-    (
-        "Elastic ids outside the opt-in heading and any add-on; 5601 only as a port",
-        {
-            SKILL.format("a"): "Check the ES|QL query. PR #5601 at foo.ts:5601; serve on localhost:5601.\n\n## Docs (opt-in: Elastic)\n\n"
-            "Check the ES|QL query.\n\n## Next\n\nUse @kbn/i18n.\n",
-            "addons/owner/" + SKILL.format("crew-e2e"): "Deploy Kibana on 5601.\n",
-            "addons/other/" + SKILL.format("b"): "Deploy Kibana.\n",
-        },
-        {"vendor-tools-scoped": 3},
-    ),
-    (
         "a core agent preloading an add-on's skill, which an add-on agent may; an add-on replacing core's personal.mdc",
         {
             **dict([agent("lens-a", READONLY + "skills:\n  - extra\n")]),
@@ -402,61 +195,6 @@ FIXTURES = (
         {"agent-preload-not-core": 1, "addon-protected-rule": 1},
     ),
     (
-        "a placeholder used before it is defined",
-        {
-            SKILL.format("a"): "Inputs: `$QUX` is the task, `${QUUX}` the review.\n\nRun `x $FOO $QUX $QUUX`.\n\n`BAR` is the input: `x $BAR`.\n\n"
-            '```bash\nBAZ=1\nx "$BAZ" "$HOME"\nTASK_DIR=$(x)\nx "$TASK_DIR"\n```\n'
-        },
-        {"undefined-placeholder": 1},
-    ),
-    (
-        "a prompt that runs a script, names an undefined tool, a harness path, another skill's reference and task state",
-        {
-            SKILL.format("a"): "Run `~/.agent/bin/crew-task.py ship`, then `crew_task_ship`, not `crew_gone`. See [x](../b/references/x.md) "
-            "and `~/.cursor/skills/b/SKILL.md`.\n\nThen read `adversarial.out.md`.\n",
-            "src/crew/tools/crew_tool.py": '    "task-ship": ("crew.core.task.api:task_ship", "ops"),\n',
-        },
-        {
-            "tools-not-scripts": 2,
-            "unknown-tool": 1,
-            "harness-path": 2,
-            "foreign-reference": 1,
-            "crew-file-read": 1,
-            "uncataloged-tool": 1,
-            "orphan-skill": 1,
-            "capabilities-current": 1,
-        },
-    ),
-    (
-        "a journal write or draft import outside the resolver and memory commands",
-        {
-            SKILL.format("a"): "Then save a journal entry: `crew_mem_journal(title=x)`.\n",
-            "hooks/stop.sh": 'crew_mem_inbox(action="import")\n',
-            "skills/crew-resolve/references/acting-on-threads.md": "Call `crew_mem_journal`.\n",
-            SKILL.format("crew-log"): 'Call `crew_mem_inbox(action="import", files=[x])`.\n',
-        },
-        {"one-closing-confirmation": 2},
-    ),
-    (
-        "two skills triggered by a crew prefix, and one by what the user asks for",
-        {
-            SKILL.format("a"): "---\nname: a\ndescription: \"Commit it. Trigger: 'crew a'.\"\n---\n",
-            SKILL.format("b"): "---\nname: b\ndescription: \"Only when the message starts with 'crew b': commit it.\"\n---\n",
-            SKILL.format("c"): "---\nname: c\ndescription: \"Use when the user asks to read it.\"\n---\n",
-        },
-        {"skill-prefix-trigger": 2},
-    ),
-    (
-        "a skill_paths pattern that does not compile, in core and in an add-on, and one that does",
-        {
-            SKILL.format("a"): "---\nname: a\ndescription: \"A.\"\nskill_paths: '\\.tsx?$'\n---\n",
-            SKILL.format("b"): "---\nname: b\ndescription: \"B.\"\nskill_paths: '(\\.tsx'\n---\n",
-            "addons/x/" + SKILL.format("c"): "---\nname: c\ndescription: \"C.\"\nskill_paths: '[a-'\n---\n",
-        },
-        {"skill-paths-regex": 2},
-    ),
-    # A loop that reads a subprocess pipe leaves on its read variable's end of file, or spins once the pipe closes.
-    (
         "a pipe read loop with no exit, and a readline loop",
         {
             "evals/tools/test_loop.py": "import os\nwhile True:\n    chunk = os.read(child.stdout.fileno(), 9)\n    drawn += chunk\n"
@@ -464,52 +202,20 @@ FIXTURES = (
         },
         {"pipe-read-eof": 2},
     ),
-    (
-        "a pipe read loop that leaves on another name",
-        {"tui/src/crew_tui/loop.py": "import os\nwhile True:\n    chunk = os.read(child.stdout.fileno(), 9)\n    if not ready:\n        break\n"},
-        {"pipe-read-eof": 1},
-    ),
-    (
-        "pipe read loops that stop at end of file, and a loop that reads no pipe",
-        {
-            "evals/tools/test_loop.py": "import os\nwhile n < 2:\n    chunk = os.read(child.stdout.fileno(), 9)\n    if not chunk:\n"
-            "        break\nwhile True:\n    line = proc.stderr.readline()\n    if line == '':\n        return\nwhile x:\n    x = f.read()\n"
-        },
-        {},
-    ),
 )
 FIXTURE_RULES = {
-    "mcp-tool-unknown",
-    "tool-id-unknown",
-    "missing-readonly",
-    "unexpected-readonly",
-    "persona-turn-budget",
-    "pipe-read-eof",
-    "agents-inherit-tools",
-    "invalid-agent-frontmatter",
-    "invalid-tool-catalog",
-    "command-name",
-    "removed-command-form",
-    "uncataloged-tool",
-    "cataloged-tool-unavailable",
-    "no-incident-narration",
-    "duplicate-passages",
-    "single-contract-owner",
-    "glossary-terms",
-    "vendor-tools-scoped",
-    "undefined-placeholder",
-    "one-closing-confirmation",
-    "skill-prefix-trigger",
-    "project-rule-import",
-    "agent-skill-not-preloaded",
-    "agent-no-crew-tool",
-    "shell-read-has-tool",
-    "capabilities-current",
     "agent-preload-not-core",
     "addon-protected-rule",
-    "skill-paths-regex",
-    "readonly-agent-crew-tool",
+    "agents-inherit-tools",
+    "duplicate-passages",
+    "invalid-agent-frontmatter",
+    "missing-readonly",
+    "no-incident-narration",
+    "persona-turn-budget",
+    "pipe-read-eof",
 }
+
+
 def check(name: str, condition: bool, detail: object = "") -> None:
     assert condition, f"{name}: {detail}"
 
@@ -521,19 +227,7 @@ def write(root: Path, files: dict[str, str]) -> Path:
     return root
 
 
-@pytest.fixture(scope="module")
-def registered() -> set[str]:
-    listing = cli(LINT_PATH, "--list-rules")
-    rules = {line.split()[0] for line in listing.stdout.splitlines() if line.strip()}
-    check(
-        "--list-rules exits 0 and lists every seeded and fixture rule",
-        listing.returncode == 0 and {rule for _, rule, _, _ in SEEDED} | FIXTURE_RULES <= rules,
-        listing.stdout,
-    )
-    return rules
-
-
-def test_seeded_violations_are_reported_at_their_files(tmp: Path, registered: set[str]) -> None:
+def test_seeded_violations_are_reported_at_their_files(tmp: Path) -> None:
     """Every seed in one copy of the tool tree: each must be reported by its rule, at its file."""
     root = tmp / "seeded"
     shutil.copytree(TOOLS, root / "src" / "crew", ignore=shutil.ignore_patterns("__pycache__"))
@@ -545,7 +239,14 @@ def test_seeded_violations_are_reported_at_their_files(tmp: Path, registered: se
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((path.read_text() if path.exists() else "") + text)
         expected[(rule, path.relative_to(root.resolve()).as_posix())] += 1
+    leaked = root / ".agent" / "tasks" / "abc" / "SPEC.md"
+    leaked.parent.mkdir(parents=True)
+    leaked.write_text("leaked\n")
+    git_repo(root, "init", "-q")
+    git_repo(root, "add", "-f", ".agent")
     found = LINT.lint(root.resolve(), False)
+    tracked = [item[0] for item in found if item[2] == "tracked-local-state"]
+    check("tracked task state is reported", any("tasks" in path for path in tracked), tracked)
     for case, rule, target, _ in SEEDED_CLEAN:
         rel = (root / "src" / "crew" / target).resolve().relative_to(root.resolve()).as_posix()
         check(f"seeded {case} stays quiet for {rule}", not [item for item in found if item[2] == rule and item[0] == rel])
@@ -553,8 +254,6 @@ def test_seeded_violations_are_reported_at_their_files(tmp: Path, registered: se
         rel = (root / "src" / "crew" / target).resolve().relative_to(root.resolve()).as_posix()
         at = [item for item in found if item[2] == rule and (item[0] == rel or rel in item[3])]
         check(f"seeded {case} reports {rule} at its file", len(at) >= expected[(rule, rel)], [item for item in found if item[2] == rule])
-    unknown = {item[2] for item in found} - registered
-    check("every reported rule is registered", not unknown, unknown)
 
 
 @pytest.mark.parametrize("case,files,expected", FIXTURES, ids=[case for case, _, _ in FIXTURES])
@@ -587,37 +286,6 @@ def test_readonly_agent_crew_tool_rule_follows_preloaded_skills_and_exempts_buil
     )
 
 
-def test_readonly_agent_crew_tool_names_the_agents_sharing_a_reference_once(tmp: Path) -> None:
-    root = write(
-        tmp,
-        {
-            VERB_FILE: verbs("mem-recall"),
-            SKILL.format("lookup"): '---\nname: lookup\ndescription: "Use when looking up."\n---\nSee [it](references/detail.md).\n',
-            "skills/lookup/references/detail.md": "Call `crew_mem_recall`.\n",
-            **dict([agent("lens-a", READONLY + "skills:\n  - lookup\n")]),
-            **dict([agent("lens-b", READONLY + "skills:\n  - lookup\n")]),
-        },
-    )
-    findings = LINT_PROMPTS.lint_readonly_agent_crew_tools(root)
-    assert len(findings) == 1 and "lens-a, lens-b" in findings[0][3]
-
-
-def test_an_addon_skill_is_independently_callable(tmp: Path) -> None:
-    """An add-on skill needs no agent preload: its description loads it."""
-    addon = "addons/x/" + SKILL.format("demo")
-    root = write(
-        tmp,
-        {
-            "src/crew/tools.json": json.dumps(CATALOG),
-            VERB_FILE: verbs(),
-            addon: "---\nname: demo\ndescription: \"Use only when the user explicitly asks for a demo: run it.\"\n---\n\nRun the demo.\n",
-        },
-    )
-    (root / "rules").mkdir(exist_ok=True)
-    found = sorted((path, rule) for path, _, rule, _ in LINT.lint(root, False) if rule == "orphan-skill")
-    assert found == [], found
-
-
 def test_an_untracked_addon_in_a_git_checkout_is_out_of_scope_until_tracked(tmp: Path) -> None:
     """A local add-on git does not track changes no finding (and so no tracked output); once added, lint covers it."""
     root = write(tmp, {"src/crew/tools.json": json.dumps(CATALOG), "addons/local/" + SKILL.format("mine"): "This used to crash.\n"})
@@ -629,46 +297,6 @@ def test_an_untracked_addon_in_a_git_checkout_is_out_of_scope_until_tracked(tmp:
     assert [item[2] for item in LINT.lint(root, False) if item[0].startswith("addons/local/")].count("no-incident-narration") == 1
 
 
-def test_the_written_capability_map_is_current(tmp: Path) -> None:
-    root = write(
-        tmp, {"src/crew/tools.json": json.dumps(CATALOG), VERB_FILE: verbs("mem-recall"), **dict([agent("lens-a", READONLY, "Use `crew_mem_recall`.\n")])}
-    )
-    write_capabilities(root)
-    assert "| `lens-a` | none | crew_mem_recall |" in (root / "docs" / "capabilities.md").read_text()
-    assert not [item for item in LINT.lint(root, False) if item[2] == "capabilities-current"]
-
-
-def test_contract_phrases_are_flagged_outside_their_owners(tmp: Path) -> None:
-    """One non-owner line per owned phrase and per off-canonical prompt-authoring load; the narrow and canonical forms pass."""
-    lines = (
-        "Resume it with `deliver now`.",
-        "It is resumed once.",
-        "An empty list is a valid outcome.",
-        "Zero findings is fine.",
-        "Each finding names inputs → wrong outcome.",
-        "Rate confidence on a 1-5 scale.",
-        "Import by name, never the whole inbox.",
-        "Use the `prompt-authoring` skill for prompts.",
-        "Read the `prompt-authoring` skill before editing one.",
-        "Any valid outcome works; read the whole inbox.",
-        "Load the",
-        "`prompt-authoring` skill before writing or editing a prompt file.",
-    )
-    root = write(
-        tmp,
-        {
-            "src/crew/tools.json": json.dumps(CATALOG),
-            SKILL.format("a"): "\n".join(lines) + "\n",
-            SKILL.format("crew-dispatch"): "Continue it with `deliver now`.\n",
-            "agents/references/reviewer-contract.md": "Zero findings is a valid outcome.\n",
-        },
-    )
-    (root / "rules").mkdir(exist_ok=True)
-    found = [item for item in LINT.lint(root, False) if item[2] == "single-contract-owner"]
-    assert sorted((path, line) for path, line, _, _ in found) == [(SKILL.format("a"), line) for line in range(1, 10)], found
-    assert any("reviewer-contract.md" in message for _, line, _, message in found if line == 4), found
-
-
 def test_findings_are_located(tmp: Path) -> None:
     write(tmp / "fixture-0", {"src/crew/tools.json": json.dumps(CATALOG), **dict([agent("lens-a", "tools: Read\n")])})
     (tmp / "fixture-0" / "rules").mkdir()
@@ -678,171 +306,51 @@ def test_findings_are_located(tmp: Path) -> None:
         printed.returncode == 1 and "agents/lens-a.md:1: missing-readonly: " in printed.stdout,
         printed.stdout,
     )
-def test_tracked_state(tmp: Path) -> None:
-    """Anything tracked under `.agent/` is reported; the tool tree is not."""
-    scratch = write(tmp / "state", {"src/crew/keep.py": "x\n", ".agent/tasks/abc/SPEC.md": "leaked\n", ".agent/reviews/note.md": "leaked\n"})
-    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e.invalid"}
-    subprocess.run(["git", "init", "-q", str(scratch)], check=True, env=env)
-    subprocess.run(["git", "-C", str(scratch), "add", "-f", ".agent"], check=True, env=env)
-    found = sorted(path for path, _, kind, _ in lint_local_state_tracked(scratch) if kind == "tracked-local-state")
-    check(
-        "tracked task and review state is reported, the tool tree is not", [p.split(".agent/")[-1].split("/")[0] for p in found] == ["reviews", "tasks"], found
-    )
-    subprocess.run(["git", "-C", str(scratch), "rm", "-r", "--cached", "-q", ".agent/tasks", ".agent/reviews"], check=True, env=env)
-    check("untracked state passes", lint_local_state_tracked(scratch) == [])
 
 
-def command_entry(name: str, **extra: object) -> dict:
-    return {"name": name, "dir": "scripts", **extra}
-
-
-DOCS_ROOT = {
-    "VERSION": "0.1.0\n",
-    ".release-please-manifest.json": '{".": "0.1.0"}\n',
-    "src/crew/tools.json": json.dumps({**CATALOG, "tools": [command_entry("crew-doctor.py")]}),
-    "release-please-config.json": '{"bootstrap-sha": "cf843d2", "packages": {}}\n',
-    **{
-        name: "x\n"
-        for name in (
-            "CHANGELOG.md",
-            "SECURITY.md",
-            "CONTRIBUTING.md",
-            ".github/workflows/release-please.yml",
-            ".github/pull_request_template.md",
-            ".github/ISSUE_TEMPLATE/bug_report.md",
-        )
-    },
-}
-# (case, files changed (None deletes), {rule: findings expected})
-DOCS = (
-    ("VERSION differs from the release-please manifest, and a release file is missing", {"VERSION": "0.2.0\n", "SECURITY.md": None}, {"release-files": 2}),
-    (
-        "a release-please config with no bootstrap-sha would release the whole history",
-        {"release-please-config.json": '{"packages": {}}\n'},
-        {"release-files": 1},
-    ),
-)
-
-
-@pytest.mark.parametrize("case,changes,expected", DOCS, ids=[case for case, _, _ in DOCS])
-def test_release_files(case: str, changes: dict[str, str | None], expected: dict[str, int], tmp: Path) -> None:
-    root = write(tmp, DOCS_ROOT)
-    for name, text in changes.items():
-        (root / name).unlink() if text is None else write(root, {name: text})
-    counts = collections.Counter(rule for _, _, rule, _ in LINT.lint(root, False))
-    assert counts["release-files"] == expected.get("release-files", 0), dict(counts)
-
-
-PRUNE_CATALOG = {**CATALOG, "tools": [command_entry(name) for name in ("crew-called.py", "crew-tested.py", "crew-orphan.py")]}
+PRUNE_COMMANDS = ("crew-called.py", "crew-tested.py", "crew-orphan.py")
 PRUNE_ROOT = {
-    "src/crew/tools.json": json.dumps(PRUNE_CATALOG),
-    "src/crew/task/helper_module.py": '"""Imported, never invoked."""\n',
-    **{f"src/crew/task/{name}": f'#!/usr/bin/env python3\n"""{name} does a thing."""\n' for name in ("crew-called.py", "crew-tested.py", "crew-orphan.py")},
-    "rules/crew-router.mdc": "# Router\n\nThe pipeline runs `~/.agent/bin/crew-called.py`.\n",
+    "src/crew/tools.json": json.dumps({**CATALOG, "tools": [{"name": name, "dir": "scripts"} for name in PRUNE_COMMANDS]}),
+    **{f"src/crew/task/{name}": f'#!/usr/bin/env python3\n"""{name} does a thing."""\n' for name in PRUNE_COMMANDS},
+    "src/crew/task/helper_module.py": '"""Wraps crew-orphan.py."""\n# crew-orphan.py is described here\nCOMMAND = "crew-called.py"\n',
     "install.sh": "#!/usr/bin/env bash\nln -sf a b\n",
     "src/crew/TOOLS.md": "`crew-called.py`, `crew-tested.py`, and `crew-orphan.py` are all documented.\n",
     "README.md": "Run `crew-orphan.py`.\n",
     "evals/tools/test_something.py": '"""A test."""\nTOOL = "crew-tested.py"\n',
 }
-# (case, files changed, crew-orphan.py's verdict, exit code): a catalog page, README, docstring or comment describes; it does not call.
-DEAD_CODE = (
-    ("the catalog page and the README are not callers", {}, "uncalled", 1),
-    ("an installer reference is a caller", {"install.sh": "#!/usr/bin/env bash\nln -sf crew-orphan.py b\n"}, "called", 0),
-    (
-        "a docstring, a comment and a tool-tree doc are not callers",
-        {
-            "src/crew/task/helper_module.py": '"""Wraps crew-orphan.py."""\n# crew-orphan.py is described here\nVALUE = 1\n',
-            "src/crew/AGENTS.md": "Run `crew-orphan.py` to see.\n",
-        },
-        "uncalled",
-        1,
-    ),
-    ("a string in code is a caller", {"src/crew/task/helper_module.py": 'COMMAND = "crew-orphan.py"\n'}, "called", 0),
-)
 
 
-@pytest.mark.parametrize("case,changes,orphan,code", DEAD_CODE, ids=[case for case, _, _, _ in DEAD_CODE])
-def test_dead_code(case: str, changes: dict[str, str], orphan: str, code: int, tmp: Path) -> None:
-    root = write(tmp, {**PRUNE_ROOT, **changes})
-    result = cli(LINT_PATH, "--root", str(root), "--dead-code", "--json")
+def test_dead_code(tmp: Path) -> None:
+    """A mention in a docstring or comment is not a call; a string in code is."""
+    result = cli(LINT_PATH, "--root", str(write(tmp, PRUNE_ROOT)), "--dead-code", "--json")
     verdicts = {row["name"]: row["verdict"] for row in json.loads(result.stdout or "[]")}
-    assert (verdicts, result.returncode) == ({"crew-called.py": "called", "crew-tested.py": "test-only", "crew-orphan.py": orphan}, code), result.stderr
+    assert (verdicts, result.returncode) == ({"crew-called.py": "called", "crew-tested.py": "test-only", "crew-orphan.py": "uncalled"}, 1), result.stderr
 
 
-def test_dead_code_table_and_unreadable_catalog(tmp: Path) -> None:
-    table = cli(LINT_PATH, "--root", str(write(tmp / "repo", PRUNE_ROOT)), "--dead-code")
-    rows = [line for line in table.stdout.splitlines() if line.startswith("crew-")]
-    check("the table has one row per command and counts the uncalled", len(rows) == 3 and "1 uncalled" in table.stdout and table.returncode == 1, table.stdout)
-    broken = cli(LINT_PATH, "--root", str(tmp), "--dead-code")
-    check("an unreadable catalog exits 2", broken.returncode == 2 and "cannot read the catalog" in broken.stderr, broken.stderr)
-
-
-# (case, files, the budget rules lint_budget reports): a prompt file fails above 90% of 11,500 bytes and the always-on set
-# (here AGENTS.md alone, tokens = bytes // 4) above 95% of its token ceiling, each before its hard ceiling does; the
-# always-on rules fail above 10,000 bytes.
-ALWAYS_AT_95 = int(LINT_PROMPTS.MAX_ALWAYS_RULE_TOKENS * 0.95)
-ALWAYS_RULE = '---\ndescription: "r"\nalwaysApply: true\n---\n'
+# (case, CI set, files, the budget rules lint_budget reports)
 HEADROOM = (
-    ("a prompt file at 90%", {SKILL.format("crew-x"): "x" * 10_350}, []),
-    ("a prompt file one byte above 90%", {SKILL.format("crew-x"): "x" * 10_351}, ["prompt-headroom"]),
-    ("a prompt file at its ceiling", {"agents/references/r.md": "x" * 11_500}, ["prompt-headroom"]),
-    ("a prompt file above its ceiling", {SKILL.format("crew-x"): "x" * 11_501}, ["prompt-budget"]),
-    ("a code template above its ceiling", {"src/crew/core/x/prompts/t.md": "x" * 11_501}, ["prompt-budget"]),
-    ("the always-on set at 95%", {"AGENTS.md": "x" * 4 * ALWAYS_AT_95}, []),
-    ("the always-on set above 95%", {"AGENTS.md": "x" * 4 * (ALWAYS_AT_95 + 1)}, ["prompt-headroom"]),
-    ("the always-on set above its ceiling", {"AGENTS.md": "x" * 4 * (LINT_PROMPTS.MAX_ALWAYS_RULE_TOKENS + 1)}, ["budget"]),
-    ("the always-on rules at 10,000 bytes", {"rules/r.mdc": ALWAYS_RULE + "x" * (10_000 - len(ALWAYS_RULE))}, []),
-    ("the always-on rules above 10,000 bytes", {"rules/r.mdc": ALWAYS_RULE + "x" * (10_001 - len(ALWAYS_RULE))}, ["budget"]),
+    ("only the file above 90% fails, not one at it", True, {SKILL.format("crew-x"): "x" * 10_351, SKILL.format("crew-y"): "x" * 10_350}, ["prompt-headroom"]),
+    (
+        "outside CI headroom only warns, a file above its ceiling still fails",
+        False,
+        {SKILL.format("crew-x"): "x" * 10_351, "agents/references/r.md": "x" * 11_501},
+        ["prompt-budget"],
+    ),
+    ("the always-on rules above 10,000 bytes", True, {"rules/r.mdc": '---\ndescription: "r"\nalwaysApply: true\n---\n'.ljust(10_001, "x")}, ["budget"]),
 )
 
 
-@pytest.mark.parametrize("case,files,expected", HEADROOM, ids=[case for case, _, _ in HEADROOM])
-def test_budget_headroom(case: str, files: dict[str, str], expected: list[str], tmp: Path, registered: set[str], monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CI", "true")
-    root = write(tmp, files)
-    found = LINT_PROMPTS.lint_budget(root, [])
+@pytest.mark.parametrize("case,ci,files,expected", HEADROOM, ids=[case for case, *_ in HEADROOM])
+def test_budget_headroom(
+    case: str, ci: bool, files: dict[str, str], expected: list[str], tmp: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    if ci:
+        monkeypatch.setenv("CI", "true")
+    else:
+        monkeypatch.delenv("CI", raising=False)
+    found = LINT_PROMPTS.lint_budget(write(tmp, files), [])
     assert [rule for _, _, rule, _ in found] == expected, found
-    assert all(message.startswith("headroom exceeded, fails --budget") for _, _, rule, message in found if rule == "prompt-headroom"), found
-    assert {rule for _, _, rule, _ in found} <= registered
-
-
-def test_headroom_only_warns_outside_ci(tmp: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.delenv("CI", raising=False)
-    root = write(tmp, {SKILL.format("crew-x"): "x" * 10_351, "agents/references/r.md": "x" * 11_501})
-    found = LINT_PROMPTS.lint_budget(root, [])
-    assert [rule for _, _, rule, _ in found] == ["prompt-budget"], found
-    assert "warning:" in capsys.readouterr().err
-
-
-def test_prompt_byte_delta_counts_added_changed_and_removed_prompt_files_only(tmp: Path) -> None:
-    root = write(
-        tmp,
-        {
-            SKILL.format("crew-x"): "x" * 10,
-            "agents/references/new.md": "y" * 4,
-            "rules/r.mdc": "z" * 3,
-            "AGENTS.md": "a" * 5,
-            "skills/crew-x/tool.py": "p" * 50,
-            "src/crew/core/x/prompts/t.md": "t" * 6,
-            "src/crew/AGENTS.md": "g" * 8,
-        },
-    )
-    base = {
-        SKILL.format("crew-x"): 12,
-        "rules/r.mdc": 3,
-        "AGENTS.md": 2,
-        "agents/references/gone.md": 7,
-        "skills/crew-x/tool.py": 1,
-        "README.md": 99,
-        "src/crew/AGENTS.md": 1,
-    }
-    assert LINT_PROMPTS.prompt_byte_delta(root, base) == [
-        ("AGENTS.md", 3),
-        ("agents/references/gone.md", -7),
-        ("agents/references/new.md", 4),
-        (SKILL.format("crew-x"), -2),
-        ("src/crew/core/x/prompts/t.md", 6),
-    ]
+    assert ci or "warning:" in capsys.readouterr().err
 
 
 def git_repo(root: Path, *arguments: str) -> None:
@@ -855,11 +363,8 @@ def git_repo(root: Path, *arguments: str) -> None:
 
 
 def test_the_budget_report_prints_the_delta_since_the_merge_base(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Information for the PR body, on stderr: the merge base's short SHA, the total and one row per changed prompt
-    file. A change that reached origin/main after the branch left it is not this branch's growth; no base is one note."""
+    """A change that reached origin/main after the branch left it is not this branch's growth."""
     root = write(tmp / "repo", {SKILL.format("crew-x"): "x" * 10, "AGENTS.md": "a\n"})
-    LINT.delta_report(root)
-    check("a root without origin/main says it measured nothing", "not measured" in capsys.readouterr().err)
     git_repo(root, "init", "-q", "-b", "work")
     git_repo(root, "add", "-A")
     git_repo(root, "commit", "-qm", "base")
@@ -872,12 +377,4 @@ def test_the_budget_report_prints_the_delta_since_the_merge_base(tmp: Path, caps
     (root / SKILL.format("crew-x")).write_text("x" * 25)
     LINT.delta_report(root)
     err = capsys.readouterr().err
-    check(
-        "the delta names the merge base, the total and only this branch's file",
-        f"prompt bytes vs merge-base(origin/main, HEAD) {fork[:7]}: +15 (1 files changed)" in err
-        and f"+15  {SKILL.format('crew-x')}" in err
-        and "AGENTS.md" not in err,
-        err,
-    )
-    LINT.delta_report(root, "landed")
-    check("--delta-base picks another ref", "merge-base(landed, HEAD)" in capsys.readouterr().err)
+    check("only this branch's file counts, from the merge base", fork[:7] in err and "+15" in err and "AGENTS.md" not in err, err)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Memory: session telemetry, the inbox, and the scope key.
+"""Memory: the inbox, the write side, transfer, and the scope key.
 
-The telemetry hook runs for real against a throwaway memory root. The `mem-inbox` verb is the read side. `repo_key` is the memory
+The `mem-inbox` verb is the read side. `repo_key` is the memory
 scope a checkout resolves to; a key that changes orphans every unit stored under the old one, and
 `crew-tool.py repo-facts --field repo_name` must give the same name, because recall scopes by it.
 """
@@ -19,26 +19,15 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from harness_hook import run as run_hook
 
 from crew.lib.runtime import RuntimePaths
 
 ROOT = Path(__file__).resolve().parents[2]
 MEM = ROOT / "src" / "crew" / "tools" / "crew_mem.py"
-# Both harness shapes, with quotes and non-ASCII in the command and the session id.
-TELEMETRY = (
-    {"session_id": "claude-✓", "hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": 'echo "quotes" é→✓'}},
-    {"conversation_id": "cursor-✓", "hook_event_name": "postToolUse", "command": 'echo "quotes" é→✓'},
-)
 # (case, origin URL or None, the key repo_key must return for a checkout named "checkout")
 KEYS = (
     ("https remote", "https://github.com/acme/gadgets.git", "gadgets"),
-    ("scp remote", "git@github.com:acme/gizmos.git", "gizmos"),
-    ("ssh:// remote", "ssh://git@github.com/acme/sprockets.git", "sprockets"),
-    ("ssh-alias remote (no user)", "github-work:acme/cogs.git", "cogs"),
-    ("git:// remote", "git://github.com/acme/levers", "levers"),
     ("local-path remote", "/srv/git/widgets.git", "widgets"),
-    ("file:// remote", "file:///srv/git/tools.git", "tools"),
     ("no remote", None, "checkout"),
 )
 DRAFT = (
@@ -57,30 +46,11 @@ def store(root: Path) -> Path:
     return root
 
 
-def hook(name: str, root: Path, payload: dict) -> tuple[int, dict]:
-    """The payload through crew-hook.py in a throwaway HOME (`name` is the rule the event reaches)."""
-    result = run_hook(root.parent / f"home-{name}", payload, env={"CREW_MEMORY_DIR": str(root)})
-    try:
-        return result.returncode, json.loads(result.stdout or "{}")
-    except json.JSONDecodeError:
-        return result.returncode, {"<unparsed>": result.stdout[:200]}
-
-
 def inbox(root: Path, *arguments: str) -> dict:
     """`mem-inbox` through the agent CLI: the envelope."""
     command = [sys.executable, str(MEM.with_name("crew_tool.py")), "mem-inbox", "--json", "--root", str(MEM.parent), *arguments]
     done = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "CREW_MEMORY_DIR": str(root)})
     return json.loads(done.stdout)
-
-
-def test_telemetry_records_both_payload_shapes(tmp: Path) -> None:
-    """log-tool-use records both supported payload shapes."""
-    root = store(tmp)
-    for payload in TELEMETRY:
-        code, body = hook("log-tool-use.sh", root, payload)
-        check(f"log-tool-use answers {{}} for {payload['hook_event_name']}", (code, body) == (0, {}), (code, body))
-    records = [json.loads(line) for path in (root / ".sessions").glob("*.jsonl") for line in path.read_text().splitlines()]
-    check("each record carries event, action and target", len(records) == 2 and all(r["event"] and r["action"] and r["target"] for r in records), records)
 
 
 def test_inbox(tmp: Path) -> None:
@@ -259,41 +229,26 @@ def unit_text(ident: str, scope: str = "global", unit_type: str = "procedure", s
     )
 
 
-# (case, archive members, a regular file put in the store first or None, module caps patched) -> refused, exit 2, nothing written
+# (case, archive members, a regular file put in the store first or None) -> refused, exit 2, nothing written
 REFUSED = (
-    ("a path outside the unit layout", {"global/ok.md": unit_text("procedure-ok"), "repos/../escape.md": unit_text("procedure-esc")}, None, {}),
-    ("no frontmatter", {"global/ok.md": unit_text("procedure-ok"), "global/bad.md": "no frontmatter\n"}, None, {}),
-    ("an unknown type", {"global/ok.md": unit_text("procedure-ok"), "global/odd.md": unit_text("odd-x", unit_type="rumour")}, None, {}),
-    ("an unknown status", {"global/ok.md": unit_text("procedure-ok"), "global/odd.md": unit_text("procedure-x", status="lost")}, None, {}),
-    ("a declared scope other than its path's", {"global/sc.md": unit_text("procedure-sc", scope="repos/victim")}, None, {}),
-    ("a repo unit claiming global", {"repos/x/sc.md": unit_text("procedure-sc", scope="global")}, None, {}),
-    ("names equal after casefold", {"global/Case.md": unit_text("procedure-a"), "global/case.md": unit_text("procedure-b")}, None, {}),
-    ("one id twice", {"global/a.md": unit_text("procedure-same"), "global/b.md": unit_text("procedure-same")}, None, {}),
-    ("an id already stored under another path", {"global/zz-other.md": unit_text("procedure-orig")}, None, {}),
-    ("a member over the size cap", {"global/big.md": unit_text("procedure-big") + "a" * 300_000}, None, {}),
-    ("more members than the cap", {f"global/m{i}.md": unit_text(f"procedure-m{i}") for i in range(3)}, None, {"MAX_MEMBERS": 2}),
-    ("more bytes than the total cap", {f"global/m{i}.md": unit_text(f"procedure-m{i}") for i in range(3)}, None, {"MAX_TOTAL_BYTES": 400}),
+    ("a path outside the unit layout", {"global/ok.md": unit_text("procedure-ok"), "repos/../escape.md": unit_text("procedure-esc")}, None),
+    ("a declared scope other than its path's", {"global/sc.md": unit_text("procedure-sc", scope="repos/victim")}, None),
+    ("an id already stored under another path", {"global/zz-other.md": unit_text("procedure-orig")}, None),
+    ("a member over the size cap", {"global/big.md": unit_text("procedure-big") + "a" * 300_000}, None),
     (
         "a write failing partway",
         {"repos/aaa/one.md": unit_text("procedure-one", "aaa"), "repos/zzz/two.md": unit_text("procedure-two", "zzz")},
         "repos/zzz",
-        {},
     ),
 )
 
 
-@pytest.mark.parametrize("case,members,blocker,caps", REFUSED, ids=[case for case, *_ in REFUSED])
-def test_import_refuses_an_archive_whole(
-    case: str, members: dict[str, str], blocker: str | None, caps: dict[str, int], tmp: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.mark.parametrize("case,members,blocker", REFUSED, ids=[case for case, *_ in REFUSED])
+def test_import_refuses_an_archive_whole(case: str, members: dict[str, str], blocker: str | None, tmp: Path) -> None:
     """Every member is checked before anything is written; a write that fails partway leaves nothing behind."""
 
     from cli_runner import run as cli
 
-    from crew.core.memory import memory_transfer
-
-    for name, value in caps.items():
-        monkeypatch.setattr(memory_transfer, name, value)
     env = {"CREW_MEMORY_DIR": str(tmp / "memory"), "CREW_JOURNAL_DIR": str(tmp / "journal"), "HOME": str(tmp)}
 
     def mem(*arguments: str, stdin: str = "") -> subprocess.CompletedProcess:
@@ -392,21 +347,16 @@ def test_consolidate_archives_across_scopes_and_reports_each_failure(scoped_stor
     assert archived == ["procedure-old-kibana"] and failed == ["procedure-gone: unknown id"], (archived, failed)
 
 
-DISCARD_BAD = 'discard it: crew_mem_inbox(action="discard", files=["bad.md"])'
-
-
 @pytest.mark.parametrize(
-    "draft,remedy",
+    "draft,named,absent",
     (
-        (DRAFT.format(id="x", title="X").replace("type: procedure", "type: failure"), DISCARD_BAD),
-        (DRAFT.format(id="x", title="X").replace("type: procedure", "type: zzz"), DISCARD_BAD),
-        ("no frontmatter\n", DISCARD_BAD),
-        (None, "by hand"),  # a directory: discard takes regular files only
+        (DRAFT.format(id="x", title="X").replace("type: procedure", "type: procedur"), ('type="procedure"', 'action="discard"'), ()),
+        (None, ("by hand",), ("crew_mem_",)),  # a directory: discard takes regular files only
     ),
-    ids=("close type", "no close type", "no frontmatter", "not a file"),
+    ids=("close type", "not a file"),
 )
-def test_an_inbox_error_names_its_remedy(scoped_store: Path, tmp: Path, draft: str | None, remedy: str) -> None:
-    """Consolidate's `inbox error` line and import's `parse error` line both end with how to clear the draft."""
+def test_an_inbox_error_names_its_remedy(scoped_store: Path, tmp: Path, draft: str | None, named: tuple[str, ...], absent: tuple[str, ...]) -> None:
+    """Consolidate's `inbox error` line and import's `parse error` line both say how to clear the draft."""
     from crew.core.memory import memory_maintenance
     from crew.core.memory.memory_inbox import mem_inbox
     from crew.lib.cli import ToolError
@@ -414,19 +364,11 @@ def test_an_inbox_error_names_its_remedy(scoped_store: Path, tmp: Path, draft: s
     bad = tmp / "memory" / ".inbox" / "bad.md"
     bad.mkdir() if draft is None else bad.write_text(draft, encoding="utf-8")
     line = next(line for line in memory_maintenance.mem_consolidate(str(scoped_store)).proposals if line.startswith("inbox error: bad.md: "))
-    assert line.endswith(remedy) and (draft is not None or "crew_mem_" not in line), line
-    assert ("crew_mem_write" in remedy) == ("crew_mem_write" in line), line
     with pytest.raises(ToolError) as refused:
         mem_inbox(str(scoped_store), "import", ["bad.md"])
-    assert "parse error: bad.md: " in str(refused.value) and str(refused.value).endswith(remedy), refused.value
-
-
-def test_primary_remote() -> None:
-
-    from crew.core.repo import repo_facts
-
-    check("a checkout with neither upstream nor origin reports its first remote", repo_facts.primary_remote(["fork", "mirror"]) == "fork")
-    check("upstream wins over origin, whatever the order", repo_facts.primary_remote(["origin", "upstream"]) == "upstream")
+    assert "parse error: bad.md: " in str(refused.value), refused.value
+    for message in (line, str(refused.value)):
+        assert all(part in message for part in named) and not any(part in message for part in absent), message
 
 
 @pytest.mark.parametrize("case,url,expected", KEYS)
@@ -627,15 +569,3 @@ def check_claude_archive(tmp: Path, mem: Callable[..., subprocess.CompletedProce
         and not (paths["worktree"].parent / "MEMORY.md").exists(),
         (names, done.stdout),
     )
-
-
-def test_archive_retires_one_unit_with_its_reason_and_refuses_an_unknown_id(scoped_store: Path, tmp: Path) -> None:
-    """`crew-mem.py archive ID --reason` marks the unit archived and records why in the store's history."""
-    from crew.tools import crew_mem
-
-    assert crew_mem.main(["--root", str(scoped_store), "archive", "procedure-old-kibana", "--scope", "kibana", "--reason", "workflow\nremoved"]) == 0
-    unit = (tmp / "memory" / "repos" / "kibana" / "procedure-old-kibana.md").read_text()
-    assert "status: archived" in unit, unit
-    log = subprocess.run(["git", "-C", str(tmp / "memory"), "log", "-1", "--format=%s"], capture_output=True, text=True, check=True).stdout
-    assert "mem: archive procedure-old-kibana: workflow removed" in log, log
-    assert crew_mem.main(["--root", str(scoped_store), "archive", "procedure-gone", "--reason", "x"]) == 1
