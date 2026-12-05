@@ -31,6 +31,7 @@ from crew.core.review.review_consolidate import (
 from crew.core.review.review_context import head_file
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_models import check_confidence_raise, check_probe_move, to_finding
+from crew.core.review.review_parse import parse as parse_diff
 from crew.core.review.review_records import append_run
 from crew.core.review.review_report import NO_REPLY, Persist, persist_review, reviewer_lines
 from crew.core.review.review_vocabulary import (
@@ -114,9 +115,30 @@ class Excerpt(TypedDict):
     reason: str
 
 
-def head_excerpts(review_dir: Path, excerpts: list[Excerpt]) -> str:
-    """The PR-head excerpts, each span numbered and labelled `path:line@headSHA7`; `ToolError` naming each excerpt that
-    is not a PR-head file or not within its lines."""
+def span_text(lines: list[str], start: int, end: int, shown: set[int]) -> str:
+    """Lines `start` to `end`, numbered; each run the diff already shows is named once instead of repeated."""
+    out, number = [], start
+    while number <= end:
+        last = number
+        while number in shown and last < end and last + 1 in shown:
+            last += 1
+        out.append(f"{number}-{last}: [in the diff above]" if last > number else f"{number}: {lines[number - 1]}")
+        number = last + 1
+    return "\n".join(out)
+
+
+def shown_lines(review_dir: Path) -> dict[str, set[int]]:
+    """Each file's new-side line numbers that `package.diff` prints."""
+    path = review_dir / "package.diff"
+    found: dict[str, set[int]] = {}
+    for hunk in parse_diff(path.read_text(encoding="utf-8"))["hunks"] if path.is_file() else []:
+        found.setdefault(hunk["file"], set()).update(row["n"] for row in hunk["lines"] if row.get("t") in {"+", " "})
+    return found
+
+
+def head_excerpts(review_dir: Path, excerpts: list[Excerpt], shown: dict[str, set[int]] | None = None) -> str:
+    """The PR-head excerpts, each span numbered and labelled `path:line@headSHA7`, without the lines `shown` says the
+    diff prints; `ToolError` naming each excerpt that is not a PR-head file or not within its lines."""
     if not excerpts:
         return ""
     root = review_dir / "head" / "files"
@@ -130,7 +152,7 @@ def head_excerpts(review_dir: Path, excerpts: list[Excerpt]) -> str:
         if lines is None or not 1 <= start <= end <= len(lines):
             wrong.append(f"{item['path']}:{start}-{end} is " + ("not a PR-head file" if lines is None else f"outside its {len(lines)} lines"))
             continue
-        body = "\n".join(f"{number}: {line}" for number, line in enumerate(lines[start - 1 : end], start))
+        body = span_text(lines, start, end, (shown or {}).get(item["path"], set()))
         parts.append(Section(f"### `{item['path']}:{start}@{sha}` ({item['reason']})", fence(body) + "\n"))
     if wrong:
         raise ToolError("review", "; ".join(wrong), "excerpts", "pick spans from prepare's head_files and dispatch again")
@@ -177,7 +199,8 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
     except ValueError as error:
         raise ToolError("review", str(error), "assemble", exit=2) from error
     check_inputs(review_dir, config)
-    extra = head_excerpts(review_dir, excerpts or [])
+    # a spine-sized diff has no size gate and may be sliced per lens, so there every excerpt stays whole
+    extra = head_excerpts(review_dir, excerpts or [], shown_lines(review_dir) if config.size_gate else None)
     take_questions(review_dir, config, questions, size_gate)
     assembled, lines = assemble(review_dir, config, extra)
     problems = package_problems(review_dir, config.selected, run_mode(review_dir))
