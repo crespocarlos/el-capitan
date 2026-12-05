@@ -8,7 +8,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict
 
 from crew.core.review import review_pr_plan as comments
 from crew.core.review import review_records as records
@@ -239,38 +239,44 @@ def review_outcomes(review_dir: str, acted: list[str] | None = None) -> Reviewed
     return Reviewed(str(found), findings, records.summary(found))
 
 
-def review_record_outcome(
-    review_dir: Path,
-    fingerprint: str,
-    persona: str,
-    label: Label,
-    outcome: Outcome,
-    reason: str,
-    memory_id: list[str] | None = None,
-    confidence: int | None = None,
-    confidence_from: int | None = None,
-    validation: str = "",
-    probe: Literal["", "confirmed", "refuted", "inconclusive"] = "",
-) -> records.Outcome:
-    """Record what happened to one finding (fixed, rejected, deferred, skipped), with the score it was decided under.
+class Moved(TypedDict, total=False):
+    memory_id: list[str]
+    confidence: int
+    confidence_from: int
+    validation: str
+    probe: Literal["confirmed", "refuted", "inconclusive"]
+
+
+class Decision(Moved):
+    """What happened to one finding: `fingerprint`, `persona` and `label` as `review-outcomes` lists them."""
+
+    fingerprint: str
+    persona: str
+    label: Label
+    outcome: Outcome
+    reason: str
+
+
+@dataclass
+class Recorded:
+    recorded: list[str]  # the fingerprints written
+
+
+def review_record_outcome(review_dir: Path, decisions: list[Decision]) -> Recorded:
+    """Record what happened to each finding decided on, all in one call.
 
     Args:
         review_dir: the review run's directory
-        fingerprint: the finding's id, as `review-outcomes` lists it
-        persona: the lens that raised it, as `review-outcomes` lists it
-        label: blocking, attention, concern, needs more info or nit
-        reason: why it ended this way, in one line
-        memory_id: ids of recalled memory units the decision relied on
-        outcome: fixed, rejected, deferred or skipped
-        confidence: the score this decision was made under, after any raise
-        confidence_from: the score it arrived with, when this decision raised it
-        validation: the read or probe that settled a score move; required for one
-        probe: confirmed, refuted or inconclusive: the probe outcome behind a lowered score
+        decisions: one object per finding: fingerprint, persona, label, outcome (fixed, rejected, deferred or skipped)
+            and a one-line reason; optionally memory_id (recalled units relied on), and for a score move confidence,
+            confidence_from, validation (the read that settled it) and probe
     """
-    found = records.Outcome(review_dir, fingerprint, persona, label, outcome, reason, memory_id or [], confidence, confidence_from)
-    found.validation, found.probe = validation or None, probe or None
-    try:
-        records.append_outcome(found)
-    except (OSError, ValueError) as error:
-        raise ToolError("review", str(error), "outcome", exit=2) from error
-    return found
+    done = Recorded([])
+    for decision in decisions:
+        try:
+            records.append_outcome(records.Outcome(review_dir, **decision))
+        except (OSError, TypeError, ValueError) as error:
+            message = f"{decision.get('fingerprint', '?')}: {error}; already recorded: {', '.join(done.recorded) or 'none'}"
+            raise ToolError("review", message, "outcome", "send that decision and the ones after it again", 2) from error
+        done.recorded.append(decision["fingerprint"])
+    return done
