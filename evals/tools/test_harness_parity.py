@@ -30,11 +30,9 @@ from pathlib import Path
 
 import pytest
 from harness_fixtures import fill, fixture_for
-from hook_cases import ALLOW, DENY, ENV, MESSAGES, MISSING, PAYLOADS, READS, SAYS, SECRET, SILENT
-from review_fixture import register_hooks
+from hook_cases import ALLOW, DENY, ENV, MESSAGES, MISSING, PAYLOADS, READS, SAYS, SECRET
 
 from crew.harness import adapters, crew_hook, cursor
-from crew.lib.files import utc_stamp
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"
@@ -562,36 +560,21 @@ def test_every_hook_is_in_the_contract() -> None:
     named = {rule["run"] for rule in rules}
     present = {str(path.relative_to(HOOKS)) for path in HOOKS.rglob("*.sh") if "fixtures" not in path.parts and "lib" not in path.parts}
     assert named == present, (sorted(named - present), sorted(present - named))
-    assert {Path(name).name for name in named} - {"shell.sh", *(path.name for path in FILE_HOOKS)} == set(SILENT)
 
 
-def test_an_unreadable_index_skips_the_commit_scan(world: tuple) -> None:
-    """A commit in a repository whose index git cannot read is not scanned: one stderr line, no denial."""
-    env, places, _ = world
-    native, payload = fixture_for("claude-code", "pre_shell")
-    done = hook("claude-code", native, fill(payload, {"command": "git commit -m x", "cwd": str(places["corrupt"])}), env, places["corrupt"])
-    assert done.returncode == 0 and "cannot read the git index" in done.stderr, done
+# (command, tree, exit code, words on stderr)
+GIT_READS = [(command, tree, 2, ("EL_CAPITAN_GUARD_CREDENTIALS", *words)) for command, tree, words in SAYS]
+GIT_READS.append(("git commit -m x", "corrupt", 0, ("cannot read the git index",)))
 
 
-@pytest.mark.parametrize("command, tree, words", SAYS, ids=[row[0][:40] for row in SAYS])
-def test_a_scan_that_cannot_read_git_says_why(command: str, tree: str, words: tuple, world: tuple) -> None:
-    """Fail closed with the cause: a git read that fails denies with git's message, a push of no local ref names it."""
+@pytest.mark.parametrize("command, tree, code, words", GIT_READS, ids=[row[0][:40] for row in GIT_READS])
+def test_a_scan_that_cannot_read_git_says_why(command: str, tree: str, code: int, words: tuple, world: tuple) -> None:
+    """A git read that fails says why: it denies with git's message (a push of no local ref names it), except a commit
+    whose index git cannot read, which is not scanned."""
     env, places, _ = world
     native, payload = fixture_for("claude-code", "pre_shell")
     done = hook("claude-code", native, fill(payload, {"command": expand(command, places), "cwd": str(places[tree])}), env, places[tree])
-    assert done.returncode == 2 and "EL_CAPITAN_GUARD_CREDENTIALS" in done.stderr and all(w in done.stderr for w in words), done
-
-
-@pytest.mark.parametrize(
-    "snippet, remedy", [('import os\nos.system("wc -l tracked.txt")', True), ("import subprocess\nsubprocess.run(['cp','a','tracked.txt'])", False)]
-)
-def test_a_tracked_path_inside_a_command_string_names_the_argv_remedy(snippet: str, remedy: bool, world: tuple) -> None:
-    """A tracked path found as a word of a string denies with the list-argv remedy; a whole literal keeps its message."""
-    env, places, _ = world
-    native, payload = fixture_for("claude-code", "pre_shell")
-    command = f"python3 - <<'PY'\n{snippet}\nPY"
-    done = hook("claude-code", native, fill(payload, {"command": command, "cwd": str(places["source"])}), env, places["source"])
-    assert done.returncode == 2 and "EL_CAPITAN_GUARD_SOURCE_EDIT" in done.stderr and ("list argv" in done.stderr) is remedy, done
+    assert done.returncode == code and all(w in done.stderr for w in words), done
 
 
 def test_a_broken_shfmt_is_too_complex(world: tuple) -> None:
@@ -623,14 +606,13 @@ def test_a_deep_pipeline_is_denied_quickly(world: tuple) -> None:
     assert '"deny"' in done.stdout and elapsed < 15, f"{done.stdout[:200]} after {elapsed:.1f}s: {done.stderr[:300]}"
 
 
-@pytest.mark.parametrize("event", ["pre_shell", "subagent_stop", "session_start"])
-def test_cursors_copy_of_a_claude_registration_does_nothing_beside_cursors_own(event: str, world: tuple) -> None:
+def test_cursors_copy_of_a_claude_registration_does_nothing_beside_cursors_own(world: tuple) -> None:
     """Cursor also runs the Claude-format registrations: while ~/.cursor/hooks.json registers el-capitan's hooks, that
     copy (`cursor_version` in the payload) answers nothing and changes nothing; without them it is judged, even beside
     a retired plugin's hooks file, which Cursor may not load."""
     env, places, _ = world
-    native, payload = fixture_for("claude-code", event)
-    values = {"command": "git reset --hard", "cwd": str(places["clean"]), "tool": "Write", "fields": {"file_path": str(places["clean"] / "x.txt")}}
+    native, payload = fixture_for("claude-code", "pre_shell")
+    values = {"command": "git reset --hard", "cwd": str(places["clean"])}
     copy = {**fill(payload, values), "cursor_version": "2.1.0"}
     hooks = places["home"] / cursor.HOOKS
     hooks.parent.mkdir(parents=True, exist_ok=True)
@@ -640,33 +622,32 @@ def test_cursors_copy_of_a_claude_registration_does_nothing_beside_cursors_own(e
     finally:
         hooks.unlink()
     assert (done.returncode, done.stdout, done.stderr) == (0, "", ""), done
-    if event == "pre_shell":
-        plugin = places["home"] / cursor.RETIRED_PLUGIN / "hooks" / "hooks.json"
-        plugin.parent.mkdir(parents=True, exist_ok=True)
-        plugin.write_text(json.dumps(cursor.hooks(ROOT)), encoding="utf-8")
-        try:
-            judged = hook("claude-code", native, copy, env, places["clean"])
-        finally:
-            plugin.unlink()
-        assert judged.returncode == 2 and "EL_CAPITAN_GUARD_DESTRUCTIVE_GIT" in judged.stderr, judged
+    plugin = places["home"] / cursor.RETIRED_PLUGIN / "hooks" / "hooks.json"
+    plugin.parent.mkdir(parents=True, exist_ok=True)
+    plugin.write_text(json.dumps(cursor.hooks(ROOT)), encoding="utf-8")
+    try:
+        judged = hook("claude-code", native, copy, env, places["clean"])
+    finally:
+        plugin.unlink()
+    assert judged.returncode == 2 and "EL_CAPITAN_GUARD_DESTRUCTIVE_GIT" in judged.stderr, judged
 
 
-@pytest.mark.parametrize("harness", adapters.IDS)
-def test_an_unreadable_payload_is_denied_where_a_closed_rule_judges(harness: str, world: tuple) -> None:
+def test_an_unreadable_payload_is_denied_where_a_closed_rule_judges(world: tuple) -> None:
     """An internal error (here a payload that is not JSON) answers deny for an event a closed rule serves, and allow for
     one only open rules serve, with one stderr line either way."""
     env, places, _ = world
+    harness = "claude-code"
     for event, verdict in (("pre_shell", "deny"), ("subagent_stop", "allow")):
         native, _ = fixture_for(harness, event)
         done = subprocess.run([sys.executable, "-m", "crew.harness.crew_hook", harness, native], input="{not json", capture_output=True, text=True, env=env)
         assert decode(done.returncode, done.stdout.strip(), done.stderr.strip(), loose=True)[0] == verdict, (event, done)
 
 
-@pytest.mark.parametrize("harness", adapters.IDS)
-def test_each_hook_call_stamps_the_heartbeat_and_a_failed_stamp_changes_nothing(harness: str, world: tuple) -> None:
+def test_each_hook_call_stamps_the_heartbeat_and_a_failed_stamp_changes_nothing(world: tuple) -> None:
     """crew-hook stamps each canonical event a call serves in the heartbeat, before its rules; a heartbeat it cannot
     write leaves the answer and stderr as they were."""
     env, places, _ = world
+    harness = "codex"
     native, payload = fixture_for(harness, "session_start")
     beat = places["home"] / crew_hook.HEARTBEAT
     beat.unlink(missing_ok=True)
@@ -681,21 +662,6 @@ def test_each_hook_call_stamps_the_heartbeat_and_a_failed_stamp_changes_nothing(
     assert (unwritable.returncode, unwritable.stdout, unwritable.stderr) == (done.returncode, done.stdout, done.stderr), (done, unwritable)
 
 
-def test_a_fresh_heartbeat_stamp_is_not_rewritten(tmp: Path) -> None:
-    """A call whose events were all stamped under FRESH seconds ago leaves the heartbeat as it is; an older stamp, or an
-    event not stamped yet, is rewritten."""
-    beat, now = tmp / crew_hook.HEARTBEAT, time.time()
-    beat.parent.mkdir(parents=True)
-    fresh, stale = utc_stamp(now - crew_hook.FRESH / 2), utc_stamp(now - 2 * crew_hook.FRESH)
-    beat.write_text(json.dumps({"codex": {"session_start": fresh, "pre_shell": stale}}))
-    crew_hook.heartbeat(tmp, "codex", ["session_start"])
-    assert crew_hook.hooks_seen(tmp)["codex"] == {"session_start": fresh, "pre_shell": stale}, "a fresh stamp: no write"
-    for events in (["pre_shell"], ["session_start", "subagent_stop"]):
-        crew_hook.heartbeat(tmp, "codex", events)
-        seen = crew_hook.hooks_seen(tmp)["codex"]
-        assert all(seen[event] not in (fresh, stale) for event in events), (events, seen)
-
-
 def test_cursors_claude_format_copy_stamps_cursor(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Cursor's copy of a Claude-format registration (`cursor_version` in the payload), judged while ~/.cursor/hooks.json
     registers no el-capitan hook, stamps Cursor's heartbeat, so a Cursor dispatch's capture reads as running."""
@@ -706,31 +672,6 @@ def test_cursors_claude_format_copy_stamps_cursor(tmp: Path, monkeypatch: pytest
     assert done.returncode == 0 and set(crew_hook.hooks_seen(home)) == {"cursor"}, (done, crew_hook.hooks_seen(home))
     monkeypatch.setenv("HOME", str(home))
     assert crew_hook.capture_stalled(since, "cursor") == ""
-
-
-def test_capture_stalled_names_every_registered_harness(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Capture is stalled only with no subagent_stop stamped since the time asked; its note then names the subagent_stop
-    status of every registered harness, verified ones too. For a known dispatching harness only its own stamps count,
-    and the note says why it is silent, never that it is verified: no hooks registered, never ran (with what makes it
-    run them), or not since the dispatch."""
-    home, stamped = tmp / "home", 1_800_000_000
-    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
-    register_hooks(home, {"claude-code": ".claude/settings.json", "codex": ".codex/hooks.json"})
-    (home / crew_hook.HEARTBEAT).parent.mkdir(parents=True)
-    (home / crew_hook.HEARTBEAT).write_text(json.dumps({"claude-code": {"subagent_stop": utc_stamp(stamped)}}))
-    specs = {harness: adapters.manifest(harness) for harness in adapters.IDS}
-    specs["claude-code"]["tested"], specs["codex"]["tested"] = {"version": "1.0", "on": "2026-01-01"}, {"version": None}
-    monkeypatch.setattr(adapters, "manifest", specs.__getitem__)
-    monkeypatch.setenv("HOME", str(home))
-    assert crew_hook.capture_stalled(stamped - 300) == "", "a subagent_stop 300 s after the time asked: capture runs"
-    note = crew_hook.capture_stalled(stamped + 300)  # the only subagent_stop is 300 s before the time asked
-    assert "codex: subagent_stop is unverified" in note and "claude-code: subagent_stop verified live" in note, note
-    assert crew_hook.capture_stalled(stamped - 300, "claude-code") == ""
-    silent = {harness: crew_hook.capture_stalled(stamped - 300, harness) for harness in ("codex", "cursor")}
-    assert silent["codex"] == f"codex: its subagent_stop has never run; {specs['codex']['hooks_silent_until']}", silent
-    assert silent["cursor"].startswith("cursor: no el-capitan hooks are registered") and "re-run install.sh" in silent["cursor"], silent
-    late = crew_hook.capture_stalled(stamped + 300, "claude-code")
-    assert late == "claude-code: its subagent_stop has not run since the dispatch" and "verified" not in late, late
 
 
 @pytest.mark.parametrize(

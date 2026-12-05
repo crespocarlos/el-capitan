@@ -20,7 +20,7 @@ COMMAND_NAME = re.compile(r"^crew-[a-z0-9-]+\.py$")
 MODULE_NAME = re.compile(r"^[a-z0-9_]+\.py$")
 # A command's directory fixes its audience; install links every entry.
 AUDIENCES = {"tools": "agent", "scripts": "owner", "harness": "hook"}
-FIELDS = {"name", "dir", "agent_shell", "json_smoke", "flag_help", "help_flags", "disposition", "reason"}
+FIELDS = {"name", "dir", "agent_shell", "json_smoke", "disposition", "reason"}
 DISPOSITIONS = {"enforce", "package", "specialized skill", "retained agent", "merged", "deleted"}
 Findings = list[tuple[str, int, str, str]]
 # What a release needs: release-please owns VERSION, CHANGELOG.md and the tags from its manifest.

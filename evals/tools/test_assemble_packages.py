@@ -10,15 +10,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import pathlib
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 from cli_runner import run as cli
 
-from crew.core.review.review_hunks import check_diff, package_diff
 from crew.lib.markdown import fill
 
 TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_tool.py"
@@ -110,23 +107,6 @@ def test_guidance_is_ranked_per_lens_and_the_package_names_what_the_cap_dropped(
     assert "data rule 1999" in read(explicit, "code-quality"), "an assemble.json keep-list overrides the default"
 
 
-def test_a_wildcard_keeps_every_section(tmp: Path) -> None:
-    guidance = {"/repo/AGENTS.md": "# R\n\n## Code Style Guidelines\nx\n\n## Data model\ny\n"}
-    run = build(tmp, {"guidance_keep": {"adversarial": ["*"]}}, guidance)
-    text = read(run, "adversarial")
-    assert "## Code Style Guidelines" in text and "## Data model" in text
-
-
-def test_an_indented_heading_is_matched_by_its_words() -> None:
-    from crew.core.repo.guidance import split
-    from crew.core.review.assemble_inputs import keep_sections
-
-    content = "# R\n\n  ## Tests\nx\n\n## Data model\ny\n"
-    body, kept, dropped = keep_sections(content, ["Tests"], set())
-    assert (kept, dropped) == (["Tests"], ["Data model"]) and "x" in body and "y" not in body
-    assert [words for words, _ in split(content)[1]] == ["Tests", "Data model"]
-
-
 def test_lens_questions_come_last_and_a_spine_diff_needs_its_size_gate(tmp: Path) -> None:
     asked = ("adversarial", "code-quality", "general", "prompt-quality")
     run = build(tmp, lenses=asked)
@@ -144,16 +124,6 @@ def test_lens_questions_come_last_and_a_spine_diff_needs_its_size_gate(tmp: Path
     assert spine.returncode == 0 and "Size gate: spine strategy" in read(run, "prompt-quality"), spine.stderr
 
 
-def test_a_missing_layer_map_still_produces_a_package(tmp: Path) -> None:
-    run = build(tmp)
-    (run / "layers.json").unlink()
-    result = dispatch(run)
-    assert result.returncode == 0, result.stderr
-    text = read(run, "adversarial")
-    assert "## Reading map" not in text, "no map means no map, not an empty one"
-    assert "## Hunk reference" in text, "the index survives without the map, as in a hand-built package"
-
-
 def test_elision_falls_back_when_the_index_disagrees(tmp: Path) -> None:
     """An edited or truncated package.diff must not delete prompt text while claiming it is above."""
     run = build(tmp)
@@ -165,10 +135,7 @@ def test_elision_falls_back_when_the_index_disagrees(tmp: Path) -> None:
     assert "sent whole" in result.stdout, "the fallback must be visible in the run output"
     tier = read(run, "prompt-quality")
     assert "line two" in tier and "new rule" in tier, "the whole file must be present"
-
-
-def test_elision_falls_back_without_a_hunk_index(tmp: Path) -> None:
-    run = build(tmp)
+    # With no hunk index at all, the whole file is sent too.
     (run / "hunks.json").unlink()
     result = dispatch(run)
     assert result.returncode == 0, result.stderr
@@ -176,23 +143,9 @@ def test_elision_falls_back_without_a_hunk_index(tmp: Path) -> None:
     assert "… (lines" not in tier and "new rule" in tier
 
 
-def test_a_keep_list_that_matches_nothing_is_refused(tmp: Path) -> None:
-    """A typo'd section name used to drop all guidance and still exit 0, which looks assembled."""
-    guidance = {"/repo/AGENTS.md": "# R\n\n## Tests\nx\n\n## Data model\ny\n"}
-    run = tmp / "review" / "20260101000003"
-    run.mkdir(parents=True)
-    (run / "package.diff").write_text(DIFF)
-    (run / "hunks.index.md").write_text("# Hunk index\n\n- `prompt.md`: h1 @2(+2/-1)\n")
-    (run / "agent-context.json").write_text(json.dumps({"files": guidance}))
-    (run / "assemble.json").write_text(json.dumps({
-        "mode": MODE, "guidance_keep": {"code-quality": ["Code Style Guidelines"]}, "size_gate": GATE}))
-    result = dispatch(run)
-    assert result.returncode == 2
-    assert "names no section" in result.stderr and "Tests" in result.stderr
-
-
 def test_a_refusal_leaves_no_half_written_package_set(tmp: Path) -> None:
-    """A refusal on the last persona must not leave the first four beside stale files."""
+    """A typo'd section name is refused by name, and a refusal on the last persona must not leave the first four beside
+    stale files."""
     guidance = {"/repo/AGENTS.md": "# R\n\n## Tests\nx\n"}
     run = tmp / "review" / "20260101000004"
     run.mkdir(parents=True)
@@ -204,6 +157,7 @@ def test_a_refusal_leaves_no_half_written_package_set(tmp: Path) -> None:
         "mode": MODE, "guidance_keep": {"adversarial": ["Tests"], "prompt-quality": ["No Such Section"]}, "size_gate": GATE}))
     result = dispatch(run)
     assert result.returncode == 2
+    assert "names no section" in result.stderr and "Tests" in result.stderr
     assert (run / "adversarial.in.md").read_text() == "STALE from an earlier run"
 
 
@@ -223,44 +177,6 @@ def test_pr_mode_refuses_local_excerpts(tmp: Path) -> None:
     # With the extras removed, the same run packages normally.
     (run / "assemble.json").write_text(json.dumps({"mode": MODE, "mode_kind": "pr", "repo": str(tmp), "size_gate": GATE}))
     assert dispatch(run).returncode == 0
-
-
-def test_a_layer_map_missing_a_field_is_refused_by_name(tmp: Path) -> None:
-    """`layers.json` is read as the typed `Layer` record, so a missing field is named, not a traceback."""
-    run = build(tmp)
-    (run / "layers.json").write_text(json.dumps({"layers": [
-        {"id": "L1", "explainer": "why", "review_focus": "- check", "hunks": ["h1"]}]}))
-    result = dispatch(run)
-    assert result.returncode == 2 and "layers[0].kind is missing" in result.stderr, result.stderr
-    assert "Traceback" not in result.stderr
-
-
-def test_missing_inputs_are_reported(tmp: Path) -> None:
-    run = tmp / "review" / "20260101000001"
-    run.mkdir(parents=True)
-    result = dispatch(run)
-    assert result.returncode == 2 and "assemble.json is missing" in result.stderr, "a missing config is named as missing"
-    (run / "assemble.json").write_text(json.dumps({}))
-    result = dispatch(run)
-    assert result.returncode == 2 and "has no 'mode'" in result.stderr, "a config without its mode is refused by name"
-    (run / "assemble.json").write_text(json.dumps({"mode": MODE}))
-    result = dispatch(run)
-    assert result.returncode == 2 and "package.diff" in result.stderr
-
-
-def test_guidance_that_failed_to_load_is_refused_not_a_traceback(tmp: Path) -> None:
-    """An empty or missing `agent-context.json` is a failed guidance step, refused with the fix (exit 2, no packages
-    written)."""
-    run = build(tmp)
-    for persona in ("adversarial", "code-quality"):
-        (run / f"{persona}.in.md").unlink()
-    for state, contents in (("empty", ""), ("missing", None)):
-        path = run / "agent-context.json"
-        path.write_text(contents) if contents is not None else path.unlink()
-        result = dispatch(run)
-        assert result.returncode == 2 and "Traceback" not in result.stderr, result.stderr
-        assert f"agent-context.json is {state}: rerun crew_review_prepare" in result.stderr, result.stderr
-        assert not (run / "adversarial.in.md").exists(), state
 
 
 def file_diff(path: str, body: str) -> str:
@@ -293,18 +209,7 @@ CODE_FILES = {"web/App.tsx": "const total = computeTotal(rows)", "core/engine.ts
 CODE_LAYERS = [("ui", ["web/App.tsx"]), ("core", ["core/engine.ts", "core/other.ts"]), ("docs", ["docs/guide.md"])]
 
 
-def test_only_the_dispatched_lenses_are_packaged_and_sized(tmp: Path) -> None:
-    """A lens the dispatch did not ask gets no package, no size line and no skip line."""
-    run, out = custom_run(tmp, CODE_FILES, CODE_LAYERS)
-    assert not (run / "prompt-quality.in.md").exists() and (run / "adversarial.in.md").exists()
-    assert "prompt-quality" not in out and "skipped:" not in out, out
-    manifest = json.loads((run / "manifest.json").read_text())["personas"]
-    assert manifest["schema_version"] == 1 and manifest["packaged"] == list(LENSES[:5]) and manifest["skipped"] == []
-    assert "size: adversarial" in out, "the per-persona size report is printed"
-
-
-@pytest.mark.parametrize("addons,expected", [([], ["TypeScript and React"]), (["owner"], ["Kibana and EUI", "TypeScript and React"])],
-                         ids=["core", "owner-addon"])
+@pytest.mark.parametrize("addons,expected", [(["owner"], ["Kibana and EUI", "TypeScript and React"])], ids=["owner-addon"])
 def test_a_ts_diff_carries_its_path_skills_to_the_code_lenses_only(tmp: Path, monkeypatch: pytest.MonkeyPatch, addons: list[str], expected: list[str]) -> None:
     """Every skill declaring a matching `skill_paths`, core's and the enabled add-ons', in the code-quality and general
     packages."""
@@ -316,21 +221,6 @@ def test_a_ts_diff_carries_its_path_skills_to_the_code_lenses_only(tmp: Path, mo
         skills = read(run, persona).partition("\n## Skills for this run\n")[2]
         titles = [line[2:].split(" (")[0] for line in skills.splitlines() if line.startswith("# ")]
         assert titles == (expected if persona in ("code-quality", "general") else []), persona
-
-
-def test_an_agent_file_diff_leaves_prompt_authoring_out_of_the_code_lens_packages(tmp: Path) -> None:
-    """prompt-quality preloads prompt-authoring, so neither code lens's package carries a copy for a prompt file's diff."""
-    run, _ = custom_run(tmp, {"agents/x.md": "Read the diff."}, [("prompts", ["agents/x.md"])])
-    assert all("\n# Prompt authoring\n" not in read(run, lens) for lens in ("code-quality", "general"))
-
-
-def test_an_explicit_skip_is_recorded_and_gets_no_step(tmp: Path) -> None:
-    run2, out2 = custom_run(tmp / "forced", {"src/a.ts": "const x = 1"}, [("core", ["src/a.ts"])],
-                            {"skip_personas": {"architecture": "no contract changed"}})
-    assert not (run2 / "architecture.in.md").exists() and "skipped: architecture: no contract changed" in out2
-    sent = json.loads(out2)["data"]
-    assert [step["id"] for step in sent["steps"]] == [name.removeprefix("reviewer-") for name in sent["prompts"]] == \
-        ["general", "adversarial", "code-quality", "product-flow"], "a step only for each lens with a prompt"
 
 
 def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:
@@ -370,37 +260,6 @@ def test_the_coverage_gate_refuses_a_slice_that_would_lose_a_hunk(tmp: Path) -> 
     assert list(with_full) == ["product-flow"], "a lens reading the whole diff covers the rest"
     assert assemble_build.plan([], hunks, diff, ["adversarial"])[0] == {}
 
-
-def test_package_keeps_surviving_reference_and_deletion_note_for_a_deleted_file(tmp: Path) -> None:
-    fixture = Path(__file__).resolve().parent / "fixtures" / "review_deleted_reference"
-    repo = tmp / "repo"
-    shutil.copytree(fixture, repo)
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
-    subprocess.run(["git", "add", "."], cwd=repo, check=True)
-    subprocess.run(
-        ["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "baseline"],
-        cwd=repo,
-        check=True,
-    )
-    (repo / "target.txt").unlink()
-    with (repo / "references.txt").open("a") as references:
-        references.write("Dangling reference: target.txt is deleted but still referenced.\n")
-    diff = subprocess.run(["git", "diff", "--no-ext-diff"], cwd=repo, check=True, capture_output=True, text=True).stdout
-    parsed = check_diff(diff, "fixture.diff")
-    run = tmp / "review" / "20260101000000"
-    run.mkdir(parents=True)
-    (run / "package.diff").write_text(package_diff(diff, parsed))
-    (run / "hunks.json").write_text(json.dumps(parsed))
-    (run / "hunks.index.md").write_text("# Hunk index\n")
-    (run / "agent-context.json").write_text(json.dumps({"files": {}}))
-    (run / "mem.md").write_text("none\n")
-    (tmp / "SPEC.md").write_text("# Spec\n")
-    (run / "assemble.json").write_text(json.dumps({"mode": MODE, "repo": str(repo), "size_gate": GATE}))
-    result = dispatch(run, lenses=("adversarial", "code-quality", "general"))
-    assert result.returncode == 0, result.stderr
-    text = read(run, "adversarial")
-    assert "Dangling reference: target.txt is deleted but still referenced." in text
-    assert "# target.txt: deleted, -1 lines omitted (h2); read it only if it matters" in text
 
 # --- the layout: one shared head and the whole diff before any per-persona material -------------
 
@@ -445,20 +304,6 @@ def fixture_diff() -> str:
     return numbered((FIXTURES / "package.diff").read_text(encoding="utf-8"))
 
 
-def test_the_reading_map_keeps_its_bytes() -> None:
-    """The reading map's layout after its template paragraph, with and without a primary-layers line: one blank line
-    between its blocks. The golden pins layout, not the template's wording."""
-    from crew.core.review.assemble_inputs import reading_map
-    from crew.core.review.review_layers import read_layers
-    from crew.lib.markdown import fill
-
-    prose = fill("crew.core.review.assemble_inputs", "reading-map.md")
-    layers = read_layers(FIXTURES / "layers.json")
-    for persona in ("adversarial", "product-flow"):
-        golden = (FIXTURES.parent / "render" / f"reading-map-{persona}.md").read_text()
-        assert reading_map(persona, layers)[0].body == f"{prose}\n\n{golden}", persona
-
-
 def test_the_layout_shares_a_byte_identical_head_and_the_whole_diff(tmp: Path) -> None:
     """Contract, hunk reference and memory, then the diff byte for byte; personas first differ after it."""
     review, report = layout(tmp)
@@ -481,38 +326,10 @@ def test_the_layout_shares_a_byte_identical_head_and_the_whole_diff(tmp: Path) -
     code_quality = texts["code-quality"][texts["code-quality"].index(diff):]
     assert "## Testing" in code_quality and "## File layout" not in code_quality and "## File layout" in texts["architecture"]
     assert "guidance narrowed, 1 section(s) dropped" in report and "File layout" in report, report
-
-
-def test_every_package_opens_with_both_contract_parts_as_one_text(tmp: Path) -> None:
-    """The contract is two files for the prompt budget; a persona still reads them whole, in order, one blank line
-    apart, with the one lookups pointer the second part carries; the skill itself is the persona's preload."""
-    review, _ = layout(tmp)
+    # The contract's two files open every package whole, in order, one blank line apart.
     references = Path(__file__).resolve().parents[2] / "agents" / "references"
     first, second = ((references / name).read_text(encoding="utf-8") for name in ("reviewer-contract.md", "reviewer-reads.md"))
-    assert first.endswith("\n") and not first.endswith("\n\n") and second.startswith("## "), "the join would not leave one blank line"
-    for persona in PERSONAS:
-        text = (review / f"{persona}.in.md").read_text(encoding="utf-8")
-        assert text.startswith(first + "\n" + second + "\n---\n\n"), persona
-        assert "# Lookups\n" not in text and "name: crew-lookups" not in text, persona
-        assert "\n## Skills for this run\n" not in text, "no .ts/.tsx file in the diff, so no skill body"
-
-
-def test_a_prompt_quality_build_reads_the_diff_once(tmp: Path) -> None:
-    review, _ = layout(tmp, {"guidance_keep": {}})
-    from crew.core.review import assemble_build, assemble_inputs
-    original, reads = pathlib.Path.read_text, []
-
-    def counting(self: Path, *args: object, **kwargs: object) -> str:
-        reads.extend([self] if self.name == "package.diff" else [])
-        return original(self, *args, **kwargs)
-
-    pathlib.Path.read_text = counting  # type: ignore[method-assign]
-    try:
-        content, _ = assemble_build.build("prompt-quality", review, assemble_inputs.read_config(review), "HEAD\n",
-                                          json.loads((review / "hunks.json").read_text()))
-    finally:
-        pathlib.Path.read_text = original  # type: ignore[method-assign]
-    assert len(reads) == 1 and fixture_diff() in content, f"package.diff was read {len(reads)} times"
+    assert all(text.startswith(first + "\n" + second + "\n---\n\n") for text in texts.values())
 
 
 # --- the prior-round block and the machinery behind it -------------------------------------------

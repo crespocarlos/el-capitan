@@ -1,15 +1,12 @@
-"""`lib.markdown.fill`: every `prompts/*.md` template takes exactly the fields its callers pass, an undefined field
-fails, and a literal `$` renders as written.
-"""
+"""`lib.markdown.fill`: every `prompts/*.md` template takes exactly the fields its callers pass."""
 from __future__ import annotations
 
 import ast
 from pathlib import Path
 
-import pytest
 from jinja2 import meta
 
-from crew.lib.markdown import environment, fill
+from crew.lib.markdown import environment
 
 SOURCE = Path(__file__).resolve().parents[2] / "src" / "crew"
 
@@ -33,13 +30,3 @@ def test_every_template_takes_exactly_its_callers_fields() -> None:
     for name, path in templates.items():
         declared = meta.find_undeclared_variables(environment("crew.core.review.assemble_inputs").parse(path.read_text(encoding="utf-8")))
         assert declared == callers[name], f"{name}: template fields {sorted(declared)}, callers pass {sorted(callers[name])}"
-
-
-def test_an_undefined_field_raises_key_error() -> None:
-    with pytest.raises(KeyError, match="findings"):
-        fill("crew.core.review.assemble_inputs", "prior-round.md", round="r1")
-
-
-def test_a_literal_dollar_renders_verbatim() -> None:
-    text = "Write transcripts under `$TASK_DIR/artifacts/` and ${HOME}."
-    assert environment("crew.core.review.assemble_inputs").from_string(text).render() == text

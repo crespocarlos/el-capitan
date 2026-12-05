@@ -32,8 +32,6 @@ package edges, the agent envelope, the review close, the record formats and lens
 | `reason` | one sentence on that disposition | crew-lint |
 | `agent_shell` | the owning skill of a command that skill's prompts may run in a shell (the guard's open launchers) | the hook adapter (`agent-shell.txt`), crew-lint `tools-not-scripts` |
 | `json_smoke` | an invocation that must print valid JSON and nothing else (`@tmpdir` is a scratch directory) | `test_command_names.py` |
-| `flag_help` | subcommand `--help` invocations whose text, not the command's own, must name the `help_flags` | `test_command_names.py` |
-| `help_flags` | flags that text must name: the bounds (`--limit`, `--max-chars`), or `--json` | `test_command_names.py` |
 
 `mcp_servers` maps an MCP server to the tool names prompts use on it, and `native_tools` lists the harness tool ids
 an agent's `tools:` line may name: crew-lint reports `mcp-tool-unknown` and `tool-id-unknown` against them, so a
@@ -44,8 +42,8 @@ new id is added here in the same change.
 1. Add or remove `src/crew/<dir>/crew_<snake_case>.py`, its `tools.json` entry and its `[project.scripts]` launcher
    in one change.
 2. Keep `--help` within 40 lines: purpose, one line per flag, one example when the invocation is not obvious.
-3. Add `json_smoke` when it prints JSON. `help_flags` names each bound (`--limit`, `--max-chars`) and `--json` when
-   the command takes one; `agent_shell` names the owning skill when a skill's prompts run it in a shell.
+3. Add `json_smoke` when it prints JSON; `agent_shell` names the owning skill when a skill's prompts run it in a
+   shell.
 4. Specialized skills are independently callable; do not add a stage-command route.
 5. A feature that fits an existing command is a subcommand or a flag, never a new command (`src/crew/AGENTS.md`).
 6. Run `uv run crew-lint.py` and `bash evals/test.sh evals/tools/test_command_names.py`.

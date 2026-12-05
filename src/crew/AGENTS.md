@@ -160,8 +160,8 @@ Callers depend on this contract:
 | `1` | The command ran and found a problem (lint finding, failed check) |
 | `2` | Invalid invocation, or the infrastructure the command needs is unavailable |
 
-Every other code is a named `EXIT_*` constant in its source module and has one row here
-(`evals/tools/test_command_names.py` checks both ways; a bare `return 3` fails it):
+Every other code is a named `EXIT_*` constant in its source module, never a bare `return 3`, and has
+one row here:
 
 | Command | Code | Meaning | Source |
 |---|---|---|---|

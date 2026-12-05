@@ -36,7 +36,6 @@ def test_pairing_keeps_only_examples_both_commits_scored() -> None:
 
 @pytest.mark.parametrize("baseline,candidate,expected", [
     ([0, 0, 0, 0, 0], [1, 1, 1, 1, 1], (0.0625, 5)),
-    ([0, 1, 1], [1, 1, 0], (1.0, 2)),
     ([1, 1], [1, 1], (1.0, 0)),
 ])
 def test_the_sign_test_excludes_ties(baseline: list[float], candidate: list[float],

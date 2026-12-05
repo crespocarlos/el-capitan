@@ -36,42 +36,19 @@ def record(root: Path | str | None, revision: str) -> None:
     manifest.write_text(json.dumps({"venv": venv}), encoding="utf-8")
 
 
-def test_match_adds_nothing(checkout: Path) -> None:
+@pytest.mark.parametrize("case", ["match", "moved head", "no manifest or missing path"])
+def test_stale_warning(case: str, checkout: Path) -> None:
+    if case == "no manifest or missing path":
+        assert crew_mcp.stale_warning() == ""
+        record(None, "abc")
+        assert crew_mcp.stale_warning() == ""
+        record(checkout / "gone", "abc")
+        assert crew_mcp.stale_warning() == ""
+        return
     record(checkout, git(checkout, "rev-parse", "HEAD"))
-    assert crew_mcp.stale_warning() == ""
-
-
-def test_resolve_prepare_is_an_ops_verb() -> None:
-    assert "resolve-prepare" in crew_mcp.SERVERS["crew-ops"]
-
-
-def test_moved_head_warns_with_the_install_command(checkout: Path) -> None:
-    record(checkout, git(checkout, "rev-parse", "HEAD"))
-    git(checkout, "commit", "-q", "--allow-empty", "-m", "two")
-    assert crew_mcp.stale_warning() == f"stale: run bash {checkout}/install.sh"
-
-
-def test_feature_branch_checkout_warns(checkout: Path) -> None:
-    record(checkout, git(checkout, "rev-parse", "HEAD"))
-    git(checkout, "switch", "-q", "-c", "feature")
-    git(checkout, "commit", "-q", "--allow-empty", "-m", "two")
-    assert crew_mcp.stale_warning().startswith("stale: run")
-
-
-def test_detached_head_at_the_served_revision_matches(checkout: Path) -> None:
-    served = git(checkout, "rev-parse", "HEAD")
-    git(checkout, "commit", "-q", "--allow-empty", "-m", "two")
-    git(checkout, "checkout", "-q", "--detach", served)
-    record(checkout, served)
-    assert crew_mcp.stale_warning() == ""
-
-
-def test_no_manifest_or_missing_path_adds_nothing(checkout: Path) -> None:
-    assert crew_mcp.stale_warning() == ""
-    record(None, "abc")
-    assert crew_mcp.stale_warning() == ""
-    record(checkout / "gone", "abc")
-    assert crew_mcp.stale_warning() == ""
+    if case == "moved head":
+        git(checkout, "commit", "-q", "--allow-empty", "-m", "two")
+    assert crew_mcp.stale_warning() == (f"stale: run bash {checkout}/install.sh" if case == "moved head" else "")
 
 
 def test_served_answer_carries_the_warning(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> None:

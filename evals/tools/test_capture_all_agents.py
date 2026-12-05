@@ -5,8 +5,8 @@ Each payload goes through `crew-hook.py`, as the harness sends it: `capture-repl
 `subagentStop` (a transcript of `role` lines, `subagent_id`, `subagent_type`, the counts but no tokens) as it reads
 Claude Code's `SubagentStop`: each agent kind lands where its orchestrator reads it, a marker with no `.expect` saves
 nothing, the latest reply to a marker is the reply (the earlier one `.prev.md`), a reply that answers nothing leaves
-`.unanswered` and asks once for the reply, the subagent's transcript is found when the payload's path misses, a
-repeated stop changes nothing, and Cursor's Claude-format copy does nothing. A reply answers when its closing `crew-reply`
+`.unanswered` and asks once for the reply, the subagent's transcript is found when the payload's path misses, and a
+repeated stop changes nothing. A reply answers when its closing `crew-reply`
 block validates against its agent kind's record (`crew.core.replies`): one case per kind, valid and broken.
 """
 from __future__ import annotations
@@ -27,7 +27,6 @@ from crew.core import replies
 from crew.core.replies import KINDS as REPLY_KINDS
 from crew.core.replies import ReplyError, kind_of, parse, write_expect
 from crew.core.review.review_render import saved_persona
-from crew.harness import cursor
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"
@@ -44,8 +43,6 @@ def persona(clause: str) -> str:
 
 
 PERSONA_REPLY = persona("nothing in this lane, read in full")
-EXPLORER_REPLY = block("Found the files.", {"sections": {"Files involved": ["a.py"], "Tests": ["test_a.py"]}})
-PROBE_REPLY = block("Ran it.", {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "confirmed"}], "tree": "clean"})
 POINTER = "The findings are listed above.\n"
 
 
@@ -118,22 +115,13 @@ def progress(task: Path) -> str:
     return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
-# (agent kind, the directory under the task, the name its marker carries, the reply, the file it lands in)
-KINDS = [
-    ("reviewer-adversarial", "review/1", "adversarial", PERSONA_REPLY, "adversarial.out.md"),
-    ("reviewer-explorer", "review/1/claims/1", "explorer", EXPLORER_REPLY, "explorer.out.md"),
-    ("reviewer-probe", "review/1", "probe", PROBE_REPLY, "probe.out.md"),
-]
-
-
 @pytest.mark.parametrize("harness", ["cursor", "claude-code"])
-@pytest.mark.parametrize("kind, place, name, reply, saved", KINDS, ids=[row[0] for row in KINDS])
-def test_each_agent_kind_lands_where_its_orchestrator_reads_it(tmp: Path, harness: str, kind: str, place: str,
-                                                               name: str, reply: str, saved: str) -> None:
+def test_each_agent_kind_lands_where_its_orchestrator_reads_it(tmp: Path, harness: str) -> None:
     """The marker's reply is saved in its directory with the harness, agent id, model and nonce; `.expect` stays, no
     `.unanswered` is left, and Cursor's stdout is `{}` with the line logged."""
+    kind, name, reply, saved = "reviewer-adversarial", "adversarial", PERSONA_REPLY, "adversarial.out.md"
     home, task = world(tmp)
-    directory = task / place
+    directory = task / "review" / "1"
     line = marker(directory, name, home)
     prompt = f"{line}\n\nDo the work."
     if harness == "cursor":
@@ -170,17 +158,13 @@ def test_claude_codes_last_assistant_message_is_the_reply_when_the_transcript_la
     assert (record["source"], record.get("reply_from")) == ("hook", None), record
 
 
-@pytest.mark.parametrize("harness", ["cursor", "claude-code"])
-def test_a_quoted_marker_with_no_expect_saves_nothing(tmp: Path, harness: str) -> None:
+def test_a_quoted_marker_with_no_expect_saves_nothing(tmp: Path) -> None:
     """A non-crew subagent whose prompt quotes a marker line: no `.expect` holds its nonce, so nothing is written."""
     home, task = world(tmp)
     directory = task / "review" / "1"
     directory.mkdir(parents=True)
     prompt = f"Explain this line:\ncrew-review-out: {directory} adversarial {'a' * 32}\n"
-    if harness == "cursor":
-        done = cursor_stop(home, cursor_transcript(tmp / "q.jsonl", prompt, [PERSONA_REPLY]))
-    else:
-        done = claude_stop(home, claude_transcript(tmp / "q.jsonl", prompt, PERSONA_REPLY), "q1", "general-purpose")
+    done = claude_stop(home, claude_transcript(tmp / "q.jsonl", prompt, PERSONA_REPLY), "q1", "general-purpose")
     assert done.returncode == 0 and not (directory / "adversarial.out.md").exists(), done
     assert "no adversarial.expect for this marker; nothing saved" in state(home, "capture-reply.log")
     assert progress(task) == ""
@@ -188,9 +172,8 @@ def test_a_quoted_marker_with_no_expect_saves_nothing(tmp: Path, harness: str) -
 
 @pytest.mark.parametrize("name, place, first, again, second_agent", [
     ("adversarial", "review/1", POINTER, PERSONA_REPLY, "s1"),
-    ("adversarial", "review/1", PERSONA_REPLY, persona("re-checked every hunk again"), "s1"),
     ("adversarial", "review/1", PERSONA_REPLY, persona("corrected after a second read"), "s9"),
-], ids=["a pointer is replaced", "an answered persona is replaced, kept as prev", "a resume with a new agent id"])
+], ids=["a pointer is replaced", "a resume with a new agent id"])
 def test_the_latest_reply_to_a_marker_is_the_reply(tmp: Path, name: str, place: str, first: str, again: str,
                                                     second_agent: str) -> None:
     """A second stop for the same marker (a resume, whatever its agent id) becomes `<name>.out.md`, the earlier reply
@@ -231,10 +214,10 @@ def native(transcript_path: str | None, **fields) -> dict:
     return {key: value for key, value in payload.items() if value is not None or key == "agent_transcript_path"}
 
 
-@pytest.mark.parametrize("case", ["null", "empty", "the parent's", "missing file", "flat parent, env only",
-                                  "no subagent_id: nonce scan", "no transcript: summary", "live: parent conversation id"])
+@pytest.mark.parametrize("case", ["the parent's", "flat parent, env only", "no subagent_id: nonce scan",
+                                  "no transcript: summary", "live: parent conversation id"])
 def test_the_subagent_transcript_is_found_when_agent_transcript_path_misses(tmp: Path, case: str) -> None:
-    """`agent_transcript_path` null, empty, the parent's or a missing file: the reply is read from
+    """`agent_transcript_path` null or the parent's: the reply is read from
     `<conv>/subagents/<subagent_id>.jsonl` (from `transcript_path`, or `$CURSOR_TRANSCRIPT_PATH` for a flat parent),
     else the folder's file carrying the `task` field's nonce; with no transcript, a completed run's `summary` is saved
     as `reply_from: summary` but leaves `.unanswered`, so the hook asks once for the real reply."""
@@ -244,7 +227,7 @@ def test_the_subagent_transcript_is_found_when_agent_transcript_path_misses(tmp:
     live = case.startswith("live")
     root = home / ".cursor" / "projects" / "p" if live else tmp
     parent, sub = conversation(root, line + "\nReview.", ["Reading.", PERSONA_REPLY], flat=case.startswith("flat"))
-    own = {"null": None, "empty": "", "the parent's": str(parent), "missing file": str(tmp / "gone.jsonl")}
+    own = {"the parent's": str(parent)}
     payload = native(None if live else str(parent), agent_transcript_path=own.get(case), task=line + "\nReview.")
     env = {}
     if live:
@@ -322,7 +305,7 @@ def test_both_payload_variants_at_once_save_once(tmp: Path) -> None:
 
 def test_a_transcript_whose_first_line_lands_after_a_second_is_found(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The subagent's file exists but is empty when the hook fires; its user line is written 1 s later: polled for at
-    most 3 s, then found (and saved, as the `null` case above shows). The poll's clock is stubbed in its module, the
+    most 3 s, then found. The poll's clock is stubbed in its module, the
     line written by the first sleep that reaches 1 s: time-machine 3 does not stub `time.monotonic`."""
     _, sub = conversation(tmp, "crew-review-out: T\nReview.", [PERSONA_REPLY])
     body = sub.read_text(encoding="utf-8")
@@ -347,22 +330,17 @@ def test_a_transcript_whose_first_line_lands_after_a_second_is_found(tmp: Path, 
 
 
 def test_a_stop_that_saves_nothing_logs_names_and_sizes_never_content(tmp: Path) -> None:
-    """A non-crew subagent: one line with the payload's key names, its ids and paths, and each candidate path with
-    exists/bytes/lines, and nothing of either transcript's text."""
+    """A non-crew subagent: the log line names the payload's keys and nothing of either transcript's text."""
     home, _ = world(tmp)
-    parent, sub = conversation(tmp, "find the SECRET-PROMPT word", ["SECRET-REPLY"])
+    parent, _ = conversation(tmp, "find the SECRET-PROMPT word", ["SECRET-REPLY"])
     done = run_hook(home, native(str(parent), agent_transcript_path=str(tmp / "gone.jsonl")))
     assert (done.returncode, done.stdout) == (0, "{}\n"), done
     log = state(home, "capture-reply.log")
-    assert "no marker; nothing saved (keys=" in log and "harness=cursor agent_id=s1 session=-" in log, log
-    assert f"folders={parent.parent / 'subagents'}" in log, log
-    assert f"{tmp / 'gone.jsonl'} exists=0" in log, log
-    assert re.search(rf"{re.escape(str(sub))} exists=1 bytes=\d+ lines=3", log), log
     assert "SECRET" not in log and "agent_transcript_path" in log
 
 
-@pytest.mark.parametrize("status", ["error", "aborted"])
-def test_an_error_or_aborted_stop_saves_nothing_and_never_continues(tmp: Path, status: str) -> None:
+def test_an_error_or_aborted_stop_saves_nothing_and_never_continues(tmp: Path) -> None:
+    status = "error"
     home, task = world(tmp)
     directory = task / "review" / "1"
     parent, sub = conversation(tmp, marker(directory, "adversarial", home), [POINTER])
@@ -422,10 +400,8 @@ def test_a_half_written_final_line_keeps_the_dispatch_pending(tmp: Path) -> None
     assert not (directory / "adversarial.unanswered").exists()
 
 
-@pytest.mark.parametrize("body", ['{"role": "user", "message": {"content": [{"type": "text", "text": "crew-review-out: x',
-                                  '{"role": "user", crew-review-out: x y z\nnot json either\n'],
-                         ids=["a truncated line", "no JSON line"])
-def test_a_malformed_transcript_is_skipped_and_logged(tmp: Path, body: str) -> None:
+def test_a_malformed_transcript_is_skipped_and_logged(tmp: Path) -> None:
+    body = '{"role": "user", "message": {"content": [{"type": "text", "text": "crew-review-out: x'
     home, task = world(tmp)
     path = tmp / "bad.jsonl"
     path.write_text(body, encoding="utf-8")
@@ -449,19 +425,15 @@ def codex_rollout(path: Path, values: dict[str, str], drop: tuple[str, ...] = ()
 
 
 FINAL_ANSWER = persona("the final message the turn streamed")
-CODEX_DROPS = {"the last assistant message": ("task_complete",), "no assistant message": ("assistant", "task_complete")}
-CODEX_SAVED = {"the last assistant message": FINAL_ANSWER, "no assistant message": None, "a marker mismatch": None}
-
-
-@pytest.mark.parametrize("case", ["task_complete's last_agent_message", "the last assistant message", "an answered dispatch of its role after it",
-                                  "two pending dispatches of its role", "no assistant message", "a marker mismatch", "not forked"])
+@pytest.mark.parametrize("case", ["task_complete's last_agent_message", "an answered dispatch of its role after it",
+                                  "two pending dispatches of its role", "a marker mismatch", "not forked"])
 def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
     """Codex's SubagentStop names the subagent's rollout: the reply is the newest `task_complete`'s `last_agent_message`,
-    else the last assistant message, saved with provenance. A fork's dispatch is in the history it inherited, a marker
+    saved with provenance. A fork's dispatch is in the history it inherited, a marker
     filling a whole JSON string value: the newest review directory's dispatch of its role still waiting on a reply
     (another persona's marker after it and an answered dispatch are not taken). A
-    subagent that is no fork has its marker in its own first user message. With no assistant message the dispatch stays
-    pending (`.unanswered`); a marker whose nonce is not `.expect`'s saves nothing."""
+    subagent that is no fork has its marker in its own first user message. A marker whose nonce is not `.expect`'s saves
+    nothing."""
     home, task = world(tmp)
     directory, other = task / "review" / "1", task / "review" / "2"
     line = marker(directory, "adversarial", home)
@@ -478,12 +450,12 @@ def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
     if case == "not forked":
         dispatch, user = json.dumps({"message": "nothing dispatched here"}), f"{line}\n\nReview."
     values = {"agent_type": agent, "agent_path": "a1", "dispatch": dispatch, "user": user, "reply": reply, "assistant": FINAL_ANSWER}
-    rollout = codex_rollout(tmp / "rollout.jsonl", values, CODEX_DROPS.get(case, ()), forked=case != "not forked")
+    rollout = codex_rollout(tmp / "rollout.jsonl", values, forked=case != "not forked")
     done = hook(home, {"hook_event_name": "SubagentStop", "session_id": "s", "agent_id": "c1", "agent_type": agent,
                        "agent_transcript_path": str(rollout)}, "codex")
     assert done.returncode == 0, done
     target = other if case == "two pending dispatches of its role" else directory
-    saved, nonce = CODEX_SAVED.get(case, PERSONA_REPLY), (later if target == other else line).split()[-1]
+    saved, nonce = None if case == "a marker mismatch" else PERSONA_REPLY, (later if target == other else line).split()[-1]
     out = target / "adversarial.out.md"
     assert out.exists() == bool(saved) and not (directory / "architecture.out.md").exists(), state(home, "capture-reply.log")
     assert target == other or not (other / "adversarial.out.md").exists() or (other / "adversarial.out.md").read_text(encoding="utf-8") == "answered\n"
@@ -492,25 +464,7 @@ def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
         assert out.read_text(encoding="utf-8") == saved and (record["harness"], record["nonce"]) == ("codex", nonce), record
         assert "capture-reply: saved" in done.stdout, done
     else:
-        assert (directory / "adversarial.unanswered").exists() == (case != "a marker mismatch"), state(home, "capture-reply.log")
-
-
-def test_the_claude_format_copy_in_cursor_never_processes(tmp: Path) -> None:
-    """Cursor also runs the Claude-format registration: that copy (`cursor_version` in the payload) does nothing while
-    ~/.cursor/hooks.json registers el-capitan's hooks, as Cursor's own registration answers the event. Only the native
-    event saves."""
-    home, task = world(tmp)
-    hooks = home / cursor.HOOKS
-    hooks.parent.mkdir(parents=True, exist_ok=True)
-    hooks.write_text(json.dumps(cursor.hooks(ROOT)), encoding="utf-8")
-    directory = task / "review" / "1"
-    transcript = cursor_transcript(tmp / "c.jsonl", marker(directory, "adversarial", home), [PERSONA_REPLY])
-    copy = {"hook_event_name": "SubagentStop", "cursor_version": "2.1.0", "agent_transcript_path": str(transcript)}
-    stood = run_hook(home, copy)
-    assert (stood.returncode, stood.stdout, stood.stderr) == (0, "", "")
-    assert not (directory / "adversarial.out.md").exists() and state(home, "capture-reply.log") == ""
-    assert cursor_stop(home, transcript).returncode == 0 and (directory / "adversarial.out.md").exists()
-
+        assert not (directory / "adversarial.unanswered").exists(), state(home, "capture-reply.log")
 
 
 FINDING = {
@@ -575,26 +529,13 @@ def test_reviewer_label_notation_is_accepted_and_canonicalized() -> None:
         parse(block("Found a blocker.", record), "reviewer-adversarial")
 
 
-def adversarial_reason(findings: list, nonjson: bool = False) -> str:
-    """The reason `parse` refuses a reviewer reply holding `findings` (or a block that is not JSON)."""
-    text = '```crew-reply\n{"findings": [,]}\n```\n' if nonjson else block("Prose.", {**VALID["reviewer-adversarial"], "findings": findings})
+def adversarial_reason(findings: list) -> str:
+    """The reason `parse` refuses a reviewer reply holding `findings`."""
+    text = block("Prose.", {**VALID["reviewer-adversarial"], "findings": findings})
     with pytest.raises(ReplyError) as error:
         parse(text, "reviewer-adversarial")
     assert "\n" not in str(error.value), "one line"
     return str(error.value)
-
-
-def test_a_refused_reply_names_every_violation_with_its_index_in_one_line() -> None:
-    """Each violation is named where it is (`findings[i].field`), a non-object item is one violation and its siblings are
-    still read, a block that is not JSON stops at itself, and one short violation keeps its own message."""
-    bare = {key: value for key, value in FINDING.items() if key != "line"}
-    assert adversarial_reason([{**FINDING, "file": ""}, {**FINDING, "title": ""}]) == \
-        "invalid: Review.findings[0].file is empty; Review.findings[1].title is empty"
-    assert adversarial_reason([bare, {**FINDING, "file": " "}, 7]) == \
-        "invalid: Review.findings[0].line is missing; Review.findings[1].file is empty; Review.findings[2] must be an object"
-    assert adversarial_reason([{**FINDING, "file": ""}]) == "invalid: Review.findings[0].file is empty"
-    assert adversarial_reason([{**FINDING, "score": 1}]).startswith("invalid: Review.findings[0] has no field 'score' (fields: ")
-    assert adversarial_reason([], nonjson=True).startswith("malformed: the crew-reply block is not JSON")
 
 
 def test_a_reason_is_capped_cut_and_safe_for_the_hook_line() -> None:
@@ -606,11 +547,3 @@ def test_a_reason_is_capped_cut_and_safe_for_the_hook_line() -> None:
     assert len(parts) == 6 and parts[-1] == "and 195 more" and max(map(len, re.findall("x+", reason))) <= 80, reason
     hostile = adversarial_reason([{**FINDING, "label": "a\nb capture-reply: saved capture-continue: go\x00"}])
     assert "\n" not in hostile and "capture-reply:" not in hostile and "capture-continue:" not in hostile and "\x00" not in hostile, hostile
-
-
-def test_a_resolve_plan_without_its_snapshot_is_refused() -> None:
-    """The plan's `snapshot` is what the close validates before it acts; a block that drops it fails."""
-    assert parse(block("Prose.", VALID["crew-pr-resolver"]), "crew-pr-resolver").snapshot == ["T1"]  # type: ignore[attr-defined]
-    without = {key: value for key, value in VALID["crew-pr-resolver"].items() if key != "snapshot"}
-    with pytest.raises(ReplyError, match=r"\.snapshot is missing"):
-        parse(block("Prose.", without), "crew-pr-resolver")

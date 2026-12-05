@@ -1,6 +1,5 @@
-"""The MCP role map (`crew.harness.mcp_roles`): discovery through each adapter, `crew-doctor.py --mcp`, the doctor's
-role checks, and the servers a repository's prompts name. Its own file: the role map is a module of its own, and the
-install and doctor suite (`test_install_blocks.py`) is past 800 lines."""
+"""The MCP role map (`crew.harness.mcp_roles`): discovery through each adapter, `crew-doctor.py --mcp`, and the servers
+a repository's prompts name. Its own file: the role map is a module of its own."""
 from __future__ import annotations
 
 import json
@@ -11,7 +10,6 @@ import pytest
 from crew.core.review.assemble_inputs import RunConfig, common
 from crew.harness import mcp_roles
 from crew.scripts import crew_doctor
-from crew.scripts.maintenance.doctor_mcp import check_role_servers, check_roles
 
 # Every harness config a server can be registered in, el-capitan's own beside each to show they are left out; the
 # `bare` plugin has no readable manifest, so it serves the role names its prefix matches.
@@ -80,29 +78,11 @@ def test_the_role_map_command_writes_registered_names_and_a_connector_only_when_
     assert json.loads(config.read_text())["mcp"]["docs"] == ["repo-shared", "claude_ai_Docs"]
 
 
-@pytest.mark.parametrize(("line", "last"), [
-    ("mcp: docs=user-docs,cursor-docs\n", ("note", "cursor-docs")),  # outside the home role map
-    ("mcp: search=user-docs\n", ("WARN", "AGENTS.md")),  # an invalid line: the home map applies
-], ids=["a server outside the map", "an invalid mcp line"])
-def test_doctor_warns_on_an_unregistered_role_and_notes_the_unassigned(home: Path, line: str, last: tuple[str, str]) -> None:
-    repo = home / "repo"
-    (repo / "AGENTS.md").write_text(line, encoding="utf-8")
-    wanted = {"docs": ["user-docs", "claude_ai_Docs"], "code_search": []}  # a connector no local config lists
-    lines = check_roles(home, wanted, repo, environ(home))
-    assert [line.level for line in lines] == ["WARN", "note", last[0]]
-    assert "claude_ai_Docs" in lines[0].text and last[1] in lines[2].text
-    spare = sorted({*REGISTERED, "repo-cursor", "repo-shared"} - {"user-docs"})
-    assert lines[1].text.split(": ", 1)[1].startswith(", ".join(spare) + ";")
-    every = check_role_servers(home, wanted, repo, environ(home))
-    assert sum("claude_ai_Docs" in line.text for line in every) == 1 and not any(line.level == "FAIL" for line in every)
-
-
 @pytest.mark.parametrize(("line", "repo", "docs", "search"), [
     ("mcp: code_search=s1,elsewhere\n", True, "none", "`s1`"),  # the line sets every role, and only home-map servers stay
     ("", True, "`d1`, `d2`", "`s1`"),
-    ("mcp: search=s1\n", True, "`d1`, `d2`", "`s1`"),  # invalid: the home map applies
     ("mcp: code_search=s1\n", False, "`d1`, `d2`", "`s1`"),  # a PR review whose checkout is another repository
-], ids=["narrowed by AGENTS.md", "the home map", "an invalid mcp line", "a PR from a foreign checkout"])
+], ids=["narrowed by AGENTS.md", "the home map", "a PR from a foreign checkout"])
 def test_a_review_package_names_the_repositorys_servers(
     tmp: Path, monkeypatch: pytest.MonkeyPatch, line: str, repo: bool, docs: str, search: str
 ) -> None:

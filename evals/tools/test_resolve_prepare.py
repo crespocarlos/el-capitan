@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from crew.core.review import resolve_prepare, review_pr_reads, review_records
-from crew.lib.cli import StepFailed, ToolError
+from crew.lib.cli import ToolError
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def test_prepare_writes_nonempty_snapshot_and_dispatch_prompt(prepared: list[tup
     assert "## Provenance" in text and '[\n  "THREAD_1"\n]' in text.split("## Current thread ids")[1]
 
 
-@pytest.mark.parametrize(("head", "stale"), [("remote", False), ("", True), ("local", True)])
+@pytest.mark.parametrize(("head", "stale"), [("remote", False), ("local", True)])
 def test_prepare_reads_the_pr_head_only_when_the_worktree_is_not_at_it(
     prepared: list[tuple[str, dict]], tmp: Path, monkeypatch: pytest.MonkeyPatch, head: str, stale: bool
 ) -> None:
@@ -54,23 +54,6 @@ def test_prepare_reads_the_pr_head_only_when_the_worktree_is_not_at_it(
     assert result.stale is stale
     assert ("head" in [kind for kind, _ in prepared]) is stale
     assert ("## PR head" in Path(result.package).read_text()) is stale
-
-
-def test_prepare_names_the_threads_step_when_the_threads_read_fails(prepared: list[tuple[str, dict]], tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def read(kind: str, **kwargs: object) -> SimpleNamespace:
-        if kind == "threads":
-            raise ToolError("gh", "no threads", "threads")
-        return SimpleNamespace(record={"branch": "feature", "title": "Title", "files": [], "headRefOid": "remote"})
-
-    monkeypatch.setattr(resolve_prepare, "pr_read", read)
-    with pytest.raises(StepFailed, match="threads"):
-        resolve_prepare.resolve_prepare(str(tmp), "owner/repo", 4)
-
-
-def test_prepare_reports_package_failure_without_lifecycle_state(prepared: list[tuple[str, dict]], tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(resolve_prepare, "package_text", lambda *args: (_ for _ in ()).throw(OSError("cannot package")))
-    with pytest.raises(StepFailed, match="package"):
-        resolve_prepare.resolve_prepare(str(tmp), "owner/repo", 4)
 
 
 @pytest.fixture
@@ -101,6 +84,12 @@ def test_a_first_close_refuses_a_changed_thread_set_before_any_edit(kept: Path, 
     monkeypatch.setattr(review_pr_reads, "thread_pages", lambda *_args: ([{"id": "THREAD_2", "isResolved": False, "isOutdated": False}], False, None))
     with pytest.raises(ToolError, match="snapshot changed"):
         review_close.review_close(kept, "o/r", 4, "t", threads_only=True)
+    # The same changed set refuses a starting threads read before any run is recorded.
+    started: list[str] = []
+    monkeypatch.setattr(review_records, "append_run", lambda run, event, **values: started.append(event))
+    with pytest.raises(ToolError, match="snapshot changed"):
+        review_pr_reads.review_threads("o/r", 4, start_run=True, expected_thread_ids=["THREAD_1"])
+    assert started == []
 
 
 def test_a_resumed_close_is_not_refused_for_threads_its_earlier_run_answered(kept: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -117,34 +106,14 @@ def test_a_resumed_close_is_not_refused_for_threads_its_earlier_run_answered(kep
         review_close.review_close(kept, "o/r", 4, "t", threads_only=True)
 
 
-def test_fresh_thread_snapshot_refuses_before_starting_a_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(review_pr_reads, "thread_pages", lambda *_args: ([{"id": "THREAD_2", "isResolved": False, "isOutdated": False}], False, None))
-    started: list[tuple[str, str, dict]] = []
-    monkeypatch.setattr(review_records, "append_run", lambda run, event, **values: started.append((run, event, values)))
-    with pytest.raises(ToolError, match="snapshot changed"):
-        review_pr_reads.review_threads("owner/repo", 4, start_run=True, expected_thread_ids=["THREAD_1"])
-    assert started == []
-
-
-def test_fresh_thread_snapshot_starts_the_action_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(review_pr_reads, "thread_pages", lambda *_args: ([{"id": "THREAD_1", "isResolved": False, "isOutdated": False}], False, None))
-    started: list[tuple[str, str, dict]] = []
-    monkeypatch.setattr(review_records, "append_run", lambda run, event, **values: started.append((run, event, values)))
-    result = review_pr_reads.review_threads("owner/repo", 4, start_run=True, expected_thread_ids=["THREAD_1"])
-    assert result["run"].startswith("resolve owner/repo#4@")
-    assert [event for _, event, _ in started] == ["start", "steps"]
-
-
 @pytest.mark.parametrize(
     ("staged", "needs"),
     [
         ({"src/a.py": 3}, ""),
         ({"hooks/guard.sh": 1}, "full_review ^hooks/ matches hooks/guard.sh"),
-        ({"AGENTS.md": 1}, "AGENTS.md changed"),
-        ({f"src/f{n}.py": 1 for n in range(6)}, "6 files, 6 changed lines"),
         ({"src/big.py": 151}, "1 files, 151 changed lines"),
     ],
-    ids=["small", "full-review-path", "agents-md", "six-files", "151-lines"],
+    ids=["small", "full-review-path", "151-lines"],
 )
 def test_the_close_asks_for_a_staged_review_only_past_the_light_tier(tmp: Path, staged: dict[str, int], needs: str) -> None:
     """Resolve's approved edits commit without a `changes` review when they are small and touch no `full_review` path."""

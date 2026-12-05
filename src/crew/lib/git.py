@@ -133,15 +133,6 @@ def staged_paths(root: Path) -> list[str]:
     return [line for line in output(root, ["diff", "--cached", "--name-only"]).splitlines() if line]
 
 
-def unstaged_paths(root: Path, paths: list[str] | None = None) -> list[str]:
-    """Paths with working-tree edits, optionally narrowed to `paths`.
-
-    Answers the commit-safety question: are the files just checked still edited
-    after staging? A restaged file keeps the same staged name set, so names alone prove nothing.
-    """
-    return [line for line in output(root, ["diff", "--name-only", "--", *(paths or [])]).splitlines() if line]
-
-
 def status(root: Path) -> dict:
     """One `status --porcelain=v2 --branch` read: branch (None when detached), head, upstream, and the paths
     staged, edited in the tree (`changed`), both (`staged_dirty`), untracked, and all of them (`dirty`)."""

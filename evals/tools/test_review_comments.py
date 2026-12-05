@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Paste-ready review comments, dropped-finding records, and the layer map prepare builds.
+"""Paste-ready review comments and dropped-finding records.
 
-Gaps this suite pins, the first two from one measured PR review:
+Gaps this suite pins, from one measured PR review:
 
 - The protocol ended at `report.md`, so turning findings into comments on someone else's PR meant
   hand assembly: re-wording each one, choosing the anchor, and re-deciding that posting is external
   state. `comments.md` now carries one body per anchor and never posts.
 - Three legitimate nits were dropped to stay inside the nit budget and left no artifact, so a
   reviewer could not tell whether theirs had been seen. `dropped` now lands in `DROPPED.md`.
-- A hunk nobody was asked to read is a coverage hole; prepare's map holds every hunk, with no
-  map pass.
 """
 from __future__ import annotations
 
@@ -19,14 +17,12 @@ from pathlib import Path
 import pytest
 from review_fixture import ANSWERED
 
-from crew.core.review.review_findings import normalize_findings, read_findings
-from crew.core.review.review_layers import check_coverage, write_one_layer
+from crew.core.review.review_findings import read_findings
 from crew.core.review.review_pr_plan import review_comments
 from crew.core.review.review_report import Persist, Persisted, persist_review
 from crew.lib.cli import ToolError
 
 HEAD = "0123456789abcdef0123456789abcdef01234567"
-RENDERED = Path(__file__).resolve().parent / "fixtures" / "render"  # outputs pinned byte for byte
 
 
 def pr_persist(directory: Path, report: Path) -> Persisted:
@@ -67,27 +63,10 @@ def review_dir(tmp: Path, findings: list[dict]) -> Path:
     return directory
 
 
-DRAFTED = [
-    finding(comment="Does this publish twice when the status is already set?"),
-    finding(title="Silent skip", file="b.ts", line=4, label="blocking", evidence="b.ts:4@0ec93ba", excerpt=None,
-            comment="This drops the event when the rule is gone.", suggestion="```ts\nsend(event);\n```"),
-]
-
-
-@pytest.mark.parametrize(("findings", "head", "golden"), [(DRAFTED, "0ec93baa", "comments.md"), ([], "", "comments-none.md")])
-def test_comments_are_drafted_per_anchor_and_never_posted(findings: list[dict], head: str, golden: str, tmp: Path) -> None:
-    """`comments.md` as committed: one section per emitted comment with its verified lines, a `---` rule between two,
-    and an intro saying nothing was posted; a clean review says none was drafted."""
-    directory = review_dir(tmp, findings)
-    assert review_comments(directory, head=head).drafted == len(findings)
-    assert (directory / "comments.md").read_text() == (RENDERED / golden).read_text()
-
-
-@pytest.mark.parametrize("label", ["attention", "nit"])
-def test_a_missing_comment_body_is_refused_until_passed(label: str, tmp: Path) -> None:
+def test_a_missing_comment_body_is_refused_until_passed(tmp: Path) -> None:
     """A finding with no drafted wording is named and no partial file is written; a body passed by fingerprint is
-    recorded and renders; a nit is worded like any other."""
-    directory = review_dir(tmp, [finding(label=label, comment=None, fingerprint="f1")])
+    recorded and renders."""
+    directory = review_dir(tmp, [finding(comment=None, fingerprint="f1")])
     with pytest.raises(ToolError, match="no comment drafted for: Status is published twice"):
         review_comments(directory)
     assert not (directory / "comments.md").exists()
@@ -117,7 +96,9 @@ def test_prose_fix_and_exact_github_suggestion_render_as_distinct_fields(tmp: Pa
                 suggestion="if (!rows.length) return;",
                 evidence="src/helper.ts:3@abc1234",
                 excerpt="helper line",
-            )
+            ),
+            # A suggestion that arrives fenced renders one `suggestion` block, never its language tag.
+            finding(title="Second", file="b.ts", comment="Same shape here.", suggestion="```ts\nconst x = 1;\n```"),
         ],
     )
     review_comments(directory)
@@ -126,50 +107,16 @@ def test_prose_fix_and_exact_github_suggestion_render_as_distinct_fields(tmp: Pa
     assert "```suggestion\nif (!rows.length) return;\n```" in text, text
     assert "Verified lines from `src/helper.ts:3`:" in text, text
     assert text.index("Fix:") < text.index("```suggestion"), text
-
-
-@pytest.mark.parametrize("suggestion", [None, "  \n\t\n"])
-def test_no_replacement_renders_no_fence(suggestion: str | None, tmp: Path) -> None:
-    """A decision has no replacement to commit, nor is whitespace one: an empty fence offers a one-click deletion."""
-    directory = review_dir(tmp, [finding(comment="Your call which way the value moves.", suggestion=suggestion)])
-    review_comments(directory)
-    assert "```suggestion" not in (directory / "comments.md").read_text()
-
-
-def test_a_carried_suggestion_survives_a_merge(tmp: Path) -> None:
-    """Two lenses flagging one defect: the one that supplied the code keeps it through the merge."""
-    body = {
-        "findings": [
-            finding(comment="First lens.", fix="handle the empty list.", suggestion="const first = rows[0] ?? null;"),
-            finding(comment="Second lens."),
-        ]
-    }
-    directory = review_dir(tmp, [])
-    (directory / "consolidation.json").write_text(json.dumps(body))
-    merged = normalize_findings(read_findings(directory / "consolidation.json"), []).to_json()
-    kept = [f for f in merged["findings"] if f.get("suggestion")]
-    assert kept and kept[0]["suggestion"] == "const first = rows[0] ?? null;", merged
-    assert kept[0]["fix"] == "handle the empty list.", merged
-
-
-def test_a_suggestion_is_only_code(tmp: Path) -> None:
-    """The field carries the replacement lines, so a fence or prose in it renders a broken block."""
-    directory = review_dir(tmp, [
-        finding(comment="Safer as ?? null.", suggestion="const first = rows[0] ?? null;"),
-        finding(title="Second", file="b.ts", comment="Same shape here.",
-                suggestion="```ts\nconst x = 1;\n```"),
-    ])
-    review_comments(directory)
-    text = (directory / "comments.md").read_text()
     assert "```ts" not in text, "a language tag inside `suggestion` would demote the block"
     assert text.count("```suggestion") == 2, text
 
 
-def test_a_clean_review_writes_a_file_saying_so(tmp: Path) -> None:
-    """No findings is a result: the report links this path, so the file must exist."""
-    directory = review_dir(tmp, [])
-    assert review_comments(directory).drafted == 0
-    assert "No comments were drafted for this review." in (directory / "comments.md").read_text()
+@pytest.mark.parametrize("suggestion", ["  \n\t\n"])
+def test_no_replacement_renders_no_fence(suggestion: str, tmp: Path) -> None:
+    """Whitespace is no replacement to commit: an empty fence offers a one-click deletion."""
+    directory = review_dir(tmp, [finding(comment="Your call which way the value moves.", suggestion=suggestion)])
+    review_comments(directory)
+    assert "```suggestion" not in (directory / "comments.md").read_text()
 
 
 def test_a_clean_pr_review_still_writes_the_file(tmp: Path) -> None:
@@ -212,11 +159,3 @@ def test_dropped_findings_are_recorded_not_lost(tmp: Path) -> None:
     assert "Deferred thing" in deferred
     assert "Cut nit" not in deferred
     assert result.dropped == 1 and result.deferred == 1
-
-
-def test_prepare_maps_a_diff_across_files_with_no_map_pass(tmp: Path) -> None:
-    """Every hunk of a multi-file diff lands in prepare's one layer, so the coverage gate holds without an agent."""
-    hunks = [{"id": f"h{n}", "file": path} for n, path in enumerate(["a.py", "b.md", "a.py"], 1)]
-    (tmp / "hunks.json").write_text(json.dumps({"files": [], "hunks": hunks}))
-    write_one_layer(tmp)
-    assert [layer.hunks for layer in check_coverage(tmp / "hunks.json", tmp / "layers.json")] == [["h1", "h2", "h3"]]

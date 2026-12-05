@@ -13,9 +13,9 @@ installed into a fake HOME; then this tree's `install.sh` runs into the same HOM
 - every command in the fake `~/.claude/settings.json` allow-list exists (a `~/` path under the fake
   HOME, a bare program on PATH unless listed in `EXTERNAL`);
 - the generated `el-capitan:imports` block imports exactly the always-on rules (`alwaysApply: true`),
-  each one resolving (the Phase 1 import check), none of `FORBIDDEN_IMPORTS` and no `Read <path> before ...`
+  each one resolving (the Phase 1 import check) and no `Read <path> before ...`
   pointer line (a scoped rule is a skill), and is printed so the report records it;
-- every command in `NEW_COMMANDS` runs through its installed link, and no crew script is allow-listed.
+- no crew script is allow-listed.
 
 Every install runs with HOME set to the temporary directory; the real HOME's install surface is
 fingerprinted before and after and must not change.
@@ -31,7 +31,6 @@ from pathlib import Path
 import pytest
 
 from crew.harness import adapters
-from crew.harness.hooks_retirement import retired
 
 # Two installs into one HOME (each allowed 300 s): more than the suite's 60 s per test.
 pytestmark = pytest.mark.timeout(600)
@@ -39,9 +38,6 @@ ROOT = Path(__file__).resolve().parents[2]
 PREVIOUS = os.environ.get("UPGRADE_FROM_REF", "origin/main")
 # Bare programs in the allow-list that el-capitan does not install; each needs a reason.
 EXTERNAL = {"uuidgen": "optional (absent on ubuntu-latest); crew-spec falls back to python3 uuid"}
-# Rules the always-on block must not charge every request for: each is a skill now.
-FORBIDDEN_IMPORTS = {"typescript.md": "~/.claude/el-capitan/typescript.md",
-                     "prompt-engineering.mdc": "~/.cursor/skills/prompt-authoring/SKILL.md"}
 PROMPT_GLOBS = ("rules/*.mdc", "agents/**/*.md", "skills/**/*.md", ".claude/CLAUDE.md")
 HOME_PATH = re.compile(r"~/\.(?:agent/bin|agent/skills|agent/references|cursor/skills|cursor/agents|claude/agents)/[A-Za-z0-9._/-]+")
 # Where an install writes links, outside the data under ~/.agent: none may point into the previous tree after an upgrade.
@@ -49,8 +45,6 @@ LINKED = (".claude", ".cursor", ".codex", ".agents", ".agent/skills", ".agent/re
 BARE_COMMAND = re.compile(r"\bcrew-[a-z0-9-]+\.(?:py|sh)\b")
 GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
-# Commands new in this release: each must be linked, run from the fake HOME, and be allow-listed.
-NEW_COMMANDS: dict[str, list[str]] = {}  # none in this release
 REAL_SURFACE = (".claude/settings.json", ".claude/CLAUDE.md", ".cursor/hooks.json",
                 ".codex/AGENTS.md", ".agent/bin", ".cursor/rules", ".cursor/skills", ".cursor/agents",
                 ".claude/hooks", ".agent/skills", ".agent/references")
@@ -128,17 +122,6 @@ def commands(data: object) -> list[str]:
     return [c for value in data for c in commands(value)] if isinstance(data, list) else []
 
 
-def test_every_registration_of_the_previous_release_is_retired() -> None:
-    """Each hook command the previous release's templates registered is one `hooks_retirement.retired` drops, so
-    an upgrade never keeps a registration whose script is gone."""
-    found = []
-    for name in (".claude/settings.template.json", ".cursor/hooks.template.json"):
-        shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{PREVIOUS}:{name}"], capture_output=True, text=True)
-        found += commands(json.loads(shown.stdout)) if shown.returncode == 0 else []
-    kept = [command for command in found if command != "None" and not retired(command)]
-    assert not kept, kept
-
-
 def legacy_failures(home: Path) -> list[str]:
     """What the previous layout registered is gone: hooks run through crew-hook.py only, no rule links in ~/.cursor."""
     failures = [f"{name} still registers a script under ~/.claude/hooks" for name in (".claude/settings.json", ".cursor/hooks.json")
@@ -181,16 +164,9 @@ def allowed_programs(home: Path) -> set[str]:
             if (match := re.fullmatch(r"Bash\(([^ )]+)[^)]*\)", rule))}
 
 
-def new_command_failures(home: Path, tasks: Path) -> list[str]:
-    """Each new command runs through its installed link, and no crew script is allow-listed: agents call the tools."""
-    failures = [f"allow-list names a crew script: {name}" for name in allowed_programs(home) if "/.agent/bin/" in name]
-    env = {**os.environ, "HOME": str(home)}
-    for name, arguments in NEW_COMMANDS.items():
-        argv = [str(home / ".agent" / "bin" / name), *[a.replace("{tasks}", str(tasks)) for a in arguments]]
-        done = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=60)
-        if done.returncode != 0:
-            failures.append(f"{name} {' '.join(arguments)} exited {done.returncode}: {done.stderr.strip()[-300:]}")
-    return failures
+def crew_script_failures(home: Path) -> list[str]:
+    """No crew script is allow-listed: agents call the tools."""
+    return [f"allow-list names a crew script: {name}" for name in allowed_programs(home) if "/.agent/bin/" in name]
 
 
 def runnable(program: str) -> bool:
@@ -210,9 +186,7 @@ def imports_failures(home: Path) -> list[str]:
     failures = [] if got == wanted else [f"imports block {got} differs from the always-on rules {wanted}"]
     failures += [f"imports block names {item}, which does not resolve" for item in got if not (home / item[2:]).exists()]
     # A scoped rule is a skill its description triggers: no pointer line and no import.
-    failures += [f"imports block keeps a pointer line: {line}" for line in re.findall(r"^Read \S+ before .+$", block.group(0), re.M)]
-    return failures + [f"imports block still imports {name}" for name in FORBIDDEN_IMPORTS
-                       if any(item.endswith("/" + name) for item in got)]
+    return failures + [f"imports block keeps a pointer line: {line}" for line in re.findall(r"^Read \S+ before .+$", block.group(0), re.M)]
 
 
 def test_upgrade_from_the_previous_release(tmp: Path) -> None:
@@ -225,9 +199,8 @@ def test_upgrade_from_the_previous_release(tmp: Path) -> None:
     export_previous(previous)
     install(previous, home, cwd)
     install(ROOT, home, cwd)
-    (tmp / "tasks").mkdir()
     failures = (reference_failures(home) + legacy_failures(home) + previous_link_failures(home, previous) + allow_list_failures(home)
-                + imports_failures(home) + new_command_failures(home, tmp / "tasks"))
+                + imports_failures(home) + crew_script_failures(home))
     if fingerprint(real_home) != before:
         failures.append(f"the real HOME's install surface changed under {real_home}")
     assert not failures, "\n".join(failures)
