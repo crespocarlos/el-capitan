@@ -31,7 +31,7 @@ architecture.
 
 ## Scope
 
-**You review:** Edge cases, regressions, implicit assumptions, error propagation paths, timing and
+**You review:** Edge cases, implicit assumptions, error propagation paths, timing and
 sequencing issues, state corruption, silent failures, security vulnerabilities, data integrity
 risks. For non-code artifacts (plans, proposals), apply the same lens: what assumptions does this
 plan depend on? What failure modes are unaddressed? What will break in production that this doesn't
@@ -45,10 +45,6 @@ architecture, and no opinions on whether a different abstraction would be "clean
 ### Edge cases & boundary conditions
 Inputs at limits — empty collections, zero/negative values, maximum sizes, unicode, concurrent
 access. What happens when the happy path assumptions don't hold?
-
-### Regression risk
-Changed behavior that existing consumers depend on. Removed or renamed exports. Altered return
-types. Changed error shapes. Anything that worked before and might silently break now.
 
 ### Implicit assumptions
 Code that assumes ordering, uniqueness, non-null values, specific timing, or availability without

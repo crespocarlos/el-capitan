@@ -943,6 +943,15 @@ def test_light_tier_selects_one_lens_for_a_small_no_task_diff(tmp: Path) -> None
     assert json.loads((Path(found["review_dir"]) / "run.json").read_text())["recommended"] == {"core": why}
 
 
+def test_a_spec_on_a_small_code_review_adds_acceptance(tmp: Path) -> None:
+    """The light tier would otherwise leave the change unchecked against the spec it was given."""
+    repo, env = light_checkout(tmp)
+    edit(repo, {"src/new.py": 3})
+    (tmp / "SPEC.md").write_text("# Spec\n")
+
+    assert set(prepared(repo, env, "--spec", str(tmp / "SPEC.md"))["recommended"]) == {"core", "acceptance"}
+
+
 @pytest.mark.parametrize("files", [{f"src/new{number}.py": 1 for number in range(6)}, {"src/big.py": 151}], ids=["six-files", "151-lines"])
 def test_light_tier_stops_at_six_files_or_151_lines(tmp: Path, files: dict[str, int]) -> None:
     repo, env = light_checkout(tmp)

@@ -71,7 +71,7 @@ The lenses you dispatch are the keys of the dispatch `questions`. Include every 
 `recommended` (dispatch refuses a run that leaves a required one out): core for code modes, alone
 on the light tier (a small change, or a small round since the last finished review); attack too
 on a full review (prepare's `full:` reason); prompts from path patterns, impact from path patterns or a structural change (more
-than one package, public types, a repository pattern), acceptance under `contract` or for spec and
+than one package, public types, a repository pattern), acceptance under `contract`, with a `spec`, or for
 idea reviews. Add a lens when the change touches prompt or eval files (prompts), or routing,
 installation or cross-harness behavior (impact). A
 light review dispatches the one lens prepare recommended unless the change calls for another this

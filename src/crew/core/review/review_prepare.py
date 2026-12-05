@@ -319,6 +319,8 @@ def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, no
         parsed, since = delta
         delta_paths = [entry["path"] for entry in parsed["files"]]
         lenses = selected(args.mode, delta_paths, args.contract, args.compat, changed_text(parsed), lines)
+    if args.spec and args.mode in CODE_MODES:  # a spec attached to a code review is a contract to check it against
+        lenses = {**lenses, **{lens.name: "spec=" for lens in registry.ALL if lens.contract and lens.name not in lenses}}
     patterns, problem = tier.full_review_paths(root)
     full = tier.full_reason(args.full, problem, patterns, whole) if args.mode in CODE_MODES else ""
     if full:

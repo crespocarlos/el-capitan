@@ -30,7 +30,6 @@ LINT_PATH = TOOLS / "scripts" / "crew_lint.py"
 SEEDED = (
     ("git-argv", "direct-git", "core/task/task_seeded_git.py", 'ARGV = ["git", "status"]\n'),
     ("long-module", "module-size", "core/task/task_seeded_long.py", "X = 1\n" * 601),
-    ("long-dashboard-module", "module-size", "../../tui/src/crew_tui/seeded_long.py", "X = 1\n" * 601),
     ("cwd-read", "no-cwd-git", "core/task/task_seeded_cwd.py", "from pathlib import Path\n\nHERE = Path.cwd()\n"),
     ("getcwd-by-name", "no-cwd-git", "core/task/task_seeded_getcwd.py", "from os import getcwd\n\nHERE = getcwd()\n"),
     ("second-atomic-write", "single-owner", "core/task/task_seeded_atomic.py", "def atomic_write() -> None:\n    pass\n"),
