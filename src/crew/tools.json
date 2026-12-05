@@ -25,35 +25,27 @@
       "dir": "scripts",
       "disposition": "specialized skill",
       "reason": "runs the owner-only live harness workflow",
-      "agent_shell": "crew-e2e",
-      "flag_help": [["worktrees", "--help"]],
-      "help_flags": ["--limit", "--max-chars"]
+      "agent_shell": "crew-e2e"
     },
     {
       "name": "crew-evals-compare.py",
       "dir": "scripts",
       "disposition": "specialized skill",
       "reason": "compares recorded evaluation experiments",
-      "agent_shell": "crew-evals",
-      "flag_help": [["diagnose", "--help"]],
-      "help_flags": ["--json"]
+      "agent_shell": "crew-evals"
     },
     {
       "name": "crew-evals-inspect.py",
       "dir": "scripts",
       "disposition": "specialized skill",
       "reason": "inspects recorded evaluation failures",
-      "agent_shell": "crew-evals",
-      "flag_help": [["failures", "--help"]],
-      "help_flags": ["--limit", "--max-chars"]
+      "agent_shell": "crew-evals"
     },
     {
       "name": "crew-mem.py",
       "dir": "tools",
       "disposition": "package",
       "reason": "maintains the persistent memory store",
-      "flag_help": [["list", "--help"]],
-      "help_flags": ["--limit", "--max-chars"],
       "json_smoke": ["list", "--json", "--limit", "1"]
     },
     {

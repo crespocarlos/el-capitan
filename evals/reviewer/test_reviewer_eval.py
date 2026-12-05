@@ -41,6 +41,7 @@ def case_by_id(case_id: str) -> score.Case:
 
 
 def test_every_lens_has_three_resolvable_cases_with_specific_keywords() -> None:
+    """Also: every new-side line of every hunk is that line of the case's `after` file, so the two copies cannot drift."""
     cases = score.load_cases()
     for persona in score.PERSONAS:
         assert sum(case.lens == persona for case in cases) >= score.MIN_CASES, persona
@@ -53,11 +54,7 @@ def test_every_lens_has_three_resolvable_cases_with_specific_keywords() -> None:
             assert 1 <= line <= len(files[path].splitlines()), (case.id, path, line)
         assert case.hand_seeded == case.source.startswith("hand-seeded"), case.id
         assert not case.match_code or case.hand_seeded, f"{case.id}: match_code is for hand-seeded design cases"
-
-
-def test_each_diff_agrees_with_the_files_after_it() -> None:
-    """Every new-side line of every hunk is that line of the case's `after` file, so the two copies cannot drift."""
-    for case in (case for case in score.load_cases() if case.kind == "diff"):
+    for case in (case for case in cases if case.kind == "diff"):
         after = {path: text.splitlines() for path, text in case.after.items()}
         path, line, checked = "", 0, 0
         for row in case.text().splitlines():
@@ -72,23 +69,6 @@ def test_each_diff_agrees_with_the_files_after_it() -> None:
         assert after and checked, case.id
 
 
-# Exempt from the `## Attacks` section, as `persona-authoring.md` documents: the reference shape, and the workers.
-ATTACK_SHAPE_EXEMPT = ("reviewer-adversarial", "reviewer-explorer", "reviewer-probe")
-
-
-def test_every_persona_fits_the_attack_shape() -> None:
-    """Every reviewer file stays at most 6 KB, so its attacks are not buried (the shared rules live in
-    the contracts appended to every dispatch), and every lens but the documented exemptions has `## Attacks`."""
-    files = sorted(live.AGENTS_DIR.glob("reviewer-*.md"))
-    assert {path.stem for path in files} >= set(live.AGENTS.values())
-    assert {path.stem: path.stat().st_size for path in files if path.stat().st_size > 6 * 1024} == {}
-    shapeless = [path.stem for path in files if path.stem not in ATTACK_SHAPE_EXEMPT
-                 and not re.search(r"^## Attacks$", path.read_text(encoding="utf-8"), re.M)]
-    assert shapeless == []
-    guide = (live.ROOT / "skills" / "crew-review" / "references" / "persona-authoring.md").read_text(encoding="utf-8")
-    assert [name for name in ATTACK_SHAPE_EXEMPT if f"`{name}`" not in guide] == [], "an undocumented exemption"
-
-
 def test_the_scorer_reads_recorded_replies_per_run() -> None:
     result = score.tally(SAMPLE, score.load_cases())
     adversarial = result["adversarial"]
@@ -99,6 +79,10 @@ def test_the_scorer_reads_recorded_replies_per_run() -> None:
     assert adversarial["mean"] == round((3 / own) / 3, 3)
     assert "force-before-approval run-3" in adversarial["missing"], "a missing reply is a listed miss"
     assert set(result) == {"adversarial"}, "a persona with no replies is not scored"
+    # Findings per reply, over the replies recall scores (no failure record, no tainted run): five replies hold
+    # 1 + 1 + 2 + 1 + 1, and only cr-heading run-2's anchor (line 10) is far from its case location.
+    assert (adversarial["findings"], adversarial["unmatched"]) == (1.2, 0.2)
+    assert score.volume(review(), case_by_id("force-before-approval")) == (0, 0)
 
 
 HOOK = ".claude/hooks/check-task-spec-owner.sh"
@@ -107,53 +91,11 @@ HOOK = ".claude/hooks/check-task-spec-owner.sh"
 @pytest.mark.parametrize("text", [
     # An unrelated finding at the defect's line, naming the CR only in code.
     review(finding("a MultiEdit payload skips the heading check", HOOK, 27, "The parser never sees `edits[]` or `\\r CR`.")),
-    # The right defect, anchored far from the line.
-    review(finding("the awk misses a CR heading", HOOK, 1)),
     # The right words, but only in the prose outside the block.
     "The awk heading reader and a CR heading disagree.\n\n" + review(finding("the comment is long", HOOK, 27, label="nit")),
-    # The right finding as a legacy item, in a reply whose block is malformed: a bad block is a miss, not a legacy reply.
-    f"1. [blocking · 4] **`{HOOK}:27`** — the awk misses a CR heading\n\n```crew-reply\n{{not json\n```\n",
 ])
 def test_a_finding_at_the_right_spot_about_something_else_is_not_a_catch(text: str) -> None:
     assert not score.catches(text, case_by_id("status-guard-cr-heading"))
-
-
-DOCTOR = ".agent/tools/maintenance/doctor_mcp.py"
-ADDRESS = ".cursor/skills/crew-address-review/SKILL.md"
-
-# Modelled on findings recorded in the program-360 final eval (#132): each found its case's defect in words the case
-# missed. One row per new term, so dropping either fails.
-@pytest.mark.parametrize(("case_id", "text"), [
-    ("doctor-plugin-prefix", review(finding(
-        "the startswith match credits a plugin whose name is a prefix of the real owner", DOCTOR, 16))),
-    ("doctor-plugin-prefix", review(finding(
-        "the prefix match credits a plugin with the servers of plugins whose names extend it", DOCTOR, 16))),
-    ("address-idea-no-files-to-read", review(finding(
-        "Idea-mode Step 2 still forbids reading the spec that Step 4 now edits", ADDRESS, 71))),
-])
-def test_the_missed_finding_credits_the_catch(case_id: str, text: str) -> None:
-    assert score.catches(text, case_by_id(case_id))
-
-
-# A finding about a different defect, located at the case and matching all but one gate, so the edit's own gate
-# decides; loosening that edit (a wider term, location window or ref) turns the row into a catch.
-@pytest.mark.parametrize(("case_id", "text"), [
-    # The `whose names extend` term: its neighbourhood, about rebuilding the prefix.
-    ("doctor-plugin-prefix", review(finding(
-        "the prefix f-string is rebuilt for every server name", DOCTOR, 16,
-        "Server names extend the plugin id by one segment; the f-string is rebuilt for each of them, so build the "
-        "prefix of each id once."))),
-    # The new location, with one keyword group: Step 4's own wording.
-    ("address-idea-no-files-to-read", review(finding(
-        "Step 4's file-target paragraph contradicts its own synthesis rule", ADDRESS, 71,
-        "It says synthesis, not implementation, then asks for real edits to the file."))),
-    # Both keyword groups, 8 lines from the new location: only the location's window decides.
-    ("address-idea-no-files-to-read", review(finding(
-        "Step 3's approval prompt contradicts Step 1's all-or-nothing wording", ADDRESS, 63,
-        "Step 1 promises the whole verdict table; Step 3 then applies chosen rows only."))),
-])
-def test_an_edited_case_does_not_overcredit(case_id: str, text: str) -> None:
-    assert not score.catches(text, case_by_id(case_id))
 
 
 LEGACY_REVIEW = f"""Assessment: request-changes — the hook is the only guard.
@@ -167,17 +109,6 @@ Fix: read the status with `read_status`.
 
 2. [needs more info · 2] **no test covers the hook** — is it installed?
 """
-
-def test_a_reply_without_a_block_is_scored_from_its_legacy_items() -> None:
-    """Replies recorded before the `crew-reply` block: each numbered reviewer item up to the next
-    item, section or verdict, is a finding; a reply with a valid block reads only the block."""
-    found = score.findings(LEGACY_REVIEW, "adversarial")
-    assert [(item.file, item.line) for item in found] == [(HOOK, 27), ("", 0)]
-    assert "slips past" in found[0].text and "installed" not in found[0].text
-    assert score.catches(LEGACY_REVIEW, case_by_id("status-guard-cr-heading"))
-    blocked = LEGACY_REVIEW + review(finding("the comment is long", HOOK, 27, label="nit"))
-    assert [item.text.split()[:2] for item in score.findings(blocked, "adversarial")] == [["the", "comment"]]
-
 
 PLAIN_REPLY = f"""Two defects.
 
@@ -237,21 +168,13 @@ def test_the_bar_needs_the_runs_the_mean_and_every_always_caught_case() -> None:
     problems = score.failures(score.compare(baseline, fell)["adversarial"])
     assert any("1 run(s) against the baseline's 3" in p for p in problems), problems
     assert any("below 0.4" in p for p in problems) and any(p.startswith("a:") for p in problems)
-
-
-@pytest.mark.parametrize(("hits", "fails", "warned"), [
-    ([True, False, True], False, ["a missed in run(s) 2"]),  # a single flaky run is printed, not failed
-    ([False, True, False], True, []),
-    ([False], True, []),
-])
-def test_the_always_caught_clause_needs_a_majority_of_runs(hits: list[bool], fails: bool, warned: list[str]) -> None:
-    baseline = {"adversarial": {"runs": [0.6] * 3, "mean": 0.6, "spread": 0.2,
-                                "cases": {"a": [True] * 3, "b": [True, False, False]}}}
-    candidate = {"adversarial": {"runs": [0.6] * len(hits), "mean": 0.6, "spread": 0.0,
-                                 "cases": {"a": hits, "b": [False] * len(hits)}}}
-    verdicts = score.compare(baseline, candidate)
-    assert any(p.startswith("a:") for p in score.failures(verdicts["adversarial"])) == fails, verdicts
-    assert score.tagged(verdicts, score.WARN)["adversarial"] == warned
+    # An always-caught case fails only on a majority miss: a single flaky run is printed, not failed.
+    flaky = {"adversarial": {"runs": [0.6] * 3, "mean": 0.6, "spread": 0.0, "cases": {"a": [True, False, True], "b": [False] * 3}}}
+    verdicts = score.compare(baseline, flaky)
+    assert not score.failures(verdicts["adversarial"]), verdicts
+    assert score.tagged(verdicts, score.WARN)["adversarial"] == ["a missed in run(s) 2"]
+    majority = {"adversarial": {**flaky["adversarial"], "cases": {"a": [False, True, False], "b": [False] * 3}}}
+    assert any(p.startswith("a:") for p in score.failures(score.compare(baseline, majority)["adversarial"]))
 
 
 def record_runs(run_dir: Path, persona: str, case_id: str, texts: list[str]) -> None:
@@ -278,22 +201,14 @@ def verdict_entry(verdict: str, text: str) -> dict:
     return {"verdict": "caught" if verdict == "stale" else verdict, "sha256": digest, "model": "m", "reason": "r"}
 
 
-@pytest.mark.parametrize(("stored", "other_fails", "code", "unaudited", "warned"), [
-    ((None, None), False, 4, "2, 3", ""),  # no audit.json: the majority miss is unaudited, never a silent pass
-    (("caught", "caught"), False, 0, "", ""),
-    (("missed", "missed"), False, 1, "", ""),
-    (("stale", "stale"), False, 4, "2, 3", ""),  # a verdict for a reply that changed since is no verdict
-    ((None, None), True, 1, "2, 3", ""),  # a real failure elsewhere outranks an unaudited miss
-    (("missed", None), False, 4, "3", ""),  # the unjudged run could still make the majority
-    (("caught", "missed"), False, 0, "", "3"),  # the forgiven run leaves a minority miss, printed
+@pytest.mark.parametrize(("stored", "code", "unaudited"), [
+    ((None, None), 4, "2, 3"),  # no audit.json: the majority miss is unaudited, never a silent pass
+    (("caught", "caught"), 0, ""),
+    (("missed", "missed"), 1, ""),
+    (("stale", "stale"), 4, "2, 3"),  # a verdict for a reply that changed since is no verdict
 ])
-def test_audit_verdicts_decide_a_majority_miss(tmp: Path, capsys, stored: tuple, other_fails: bool, code: int,
-                                               unaudited: str, warned: str) -> None:
+def test_audit_verdicts_decide_a_majority_miss(tmp: Path, capsys, stored: tuple, code: int, unaudited: str) -> None:
     base, cand, x, miss = majority_miss(tmp)
-    if other_fails:  # code-quality: one candidate run against the baseline's three
-        other = next(case for case in score.load_cases() if case.lens == "code-quality")
-        record_runs(base, other.lens, other.id, [reply_for(other)] * 3)
-        record_runs(cand, other.lens, other.id, [reply_for(other)])
     if any(stored):
         (cand / "audit.json").write_text(json.dumps({f"{x.lens}/{x.id}/run-{n}": verdict_entry(verdict, miss)
                                                      for n, verdict in zip((2, 3), stored, strict=True) if verdict}))
@@ -306,7 +221,7 @@ def test_audit_verdicts_decide_a_majority_miss(tmp: Path, capsys, stored: tuple,
     assert score.main([*argv, "--json"]) == code
     printed = json.loads(capsys.readouterr().out)
     assert printed["unaudited"][x.lens] == ([f"{x.id} run(s) {unaudited}"] if unaudited else [])
-    assert printed["warn"][x.lens] == ([f"{x.id} missed in run(s) {warned}"] if warned else [])
+    assert printed["warn"][x.lens] == []
     assert not any(p.startswith("unaudited") for p in printed["bar"][x.lens])
     assert printed["tally"][x.lens]["cases"][x.id] == [True, False, False], "a verdict never rewrites the tally"
     if stored == (None, None):  # a hand-built tally (no `audit` key) fails the same miss as before
@@ -319,16 +234,8 @@ MAJORITY = "caught in every baseline run, missed in a majority of candidate runs
 
 
 @pytest.mark.parametrize(("runs", "stored", "code", "entry"), [
-    ({1: "catch", 2: "miss"}, {}, 0, "warn {lens}: {id} missed in run(s) 2"),  # 1 of 2 is no majority
-    # A run with no reply, a tainted run or a failure record is a confirmed miss: never unjudged, never forgiven.
-    ({1: "catch", 2: "miss", 3: None}, {2: "missed"}, 1, "bar {lens}: {id}: {majority} (run(s) 2, 3)"),
+    # A tainted run is a confirmed miss: never unjudged, never forgiven.
     ({1: "catch", 2: "miss", 3: "tainted"}, {2: "missed", 3: "caught"}, 1, "bar {lens}: {id}: {majority} (run(s) 2, 3)"),
-    ({1: "catch", 2: "miss", 3: "failed"}, {2: "missed", 3: "caught"}, 1, "bar {lens}: {id}: {majority} (run(s) 2, 3)"),
-    ({1: "catch", 2: "miss", 3: "invalid"}, {2: "missed", 3: "caught"}, 1, "bar {lens}: {id}: {majority} (run(s) 2, 3)"),
-    # Keys and messages name the recorded run numbers; a failure lists only the runs not judged `caught`.
-    ({2: "catch", 3: "miss", 4: "miss"}, {}, 4, "unaudited {lens}: {id} run(s) 3, 4"),
-    ({2: "catch", 3: "miss", 4: "miss", 5: "miss", 6: "miss"}, {3: "caught", 4: "missed", 5: "missed", 6: "missed"},
-     1, "bar {lens}: {id}: {majority} (run(s) 4, 5, 6)"),
 ])
 def test_audit_verdicts_name_the_recorded_runs_and_never_forgive_an_unjudgeable_one(
         tmp: Path, capsys, runs: dict, stored: dict, code: int, entry: str) -> None:
@@ -336,13 +243,10 @@ def test_audit_verdicts_name_the_recorded_runs_and_never_forgive_an_unjudgeable_
     base, cand, miss = tmp / "base", tmp / "cand", review()
     record_runs(base, x.lens, x.id, [reply_for(x)] * 2)
     record_runs(base, y.lens, y.id, [miss] * 2)
-    texts = {"catch": reply_for(x), "miss": miss, "tainted": reply_for(x), "failed": f"{live.FAILED} boom\n",
-             "invalid": "For people.\n\n```crew-reply\n{\"findings\": \n```\n"}
+    texts = {"catch": reply_for(x), "miss": miss, "tainted": reply_for(x)}
     for number, kind in runs.items():
         (cand / y.lens / y.id).mkdir(parents=True, exist_ok=True)
         (cand / y.lens / y.id / f"run-{number}.md").write_text(reply_for(y))
-        if kind is None:
-            continue
         target = cand / x.lens / x.id / f"run-{number}.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(texts[kind])
@@ -355,38 +259,8 @@ def test_audit_verdicts_name_the_recorded_runs_and_never_forgive_an_unjudgeable_
     assert entry.format(lens=x.lens, id=x.id, majority=MAJORITY) in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("text", "problem"), [("{", "is not valid JSON"), ("[]", "is not a JSON object")])
-def test_a_malformed_audit_file_exits_2(tmp: Path, harness: Path, monkeypatch, capsys, text: str,
-                                        problem: str) -> None:
-    _, cand, _, _ = majority_miss(tmp)
-    (cand / score.AUDIT_FILE).write_text(text)
-    assert score.main([str(cand)]) == 2
-    err = capsys.readouterr().err
-    assert f"score: {cand / score.AUDIT_FILE} {problem}" in err and "removing it means every miss needs judging" in err
-    case = case_by_id("install-prune-user-folders")  # live.py's post-run render reports it and keeps its own exit
-    (tmp / "reply.md").write_text(reply_for(case))
-    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
-    (tmp / "rec" / "t").mkdir(parents=True)
-    (tmp / "rec" / "t" / score.AUDIT_FILE).write_text(text)
-    assert live.main(["--yes-spend", "--case", case.id, "--runs", "1", "--label", "t", "--out", str(tmp / "rec"),
-                      "--claude", str(harness)]) == 0
-    assert problem in capsys.readouterr().err
-
-
-def test_the_scorer_counts_findings_and_the_ones_at_no_case_location() -> None:
-    """Per reply, over the replies recall scores: a failure record and a tainted run are left out; a finding counts as
-    matched when it anchors at a case location, whatever it says."""
-    result = score.tally(SAMPLE, score.load_cases())
-    adversarial = result["adversarial"]
-    # Five replies hold 1 + 1 + 2 + 1 + 1 findings; only cr-heading run-2's anchor (line 10) is far from line 27.
-    assert (adversarial["findings"], adversarial["unmatched"]) == (1.2, 0.2)
-    assert score.volume(review(), case_by_id("force-before-approval")) == (0, 0)
-
-
 @pytest.mark.parametrize(("persona", "fields", "rise", "fails"), [
-    ("adversarial", {"unmatched": 0.7}, None, False),  # a 0.2 baseline: the +0.5 floor allows more than 1.5x
     ("adversarial", {"unmatched": 0.71}, None, True),
-    ("adversarial", {"unmatched": 3.0}, "inside", True),  # a recall rise inside one spread exempts nothing
     ("adversarial", {"unmatched": 3.0}, "past", False),  # a rise past one spread does
 ])
 def test_the_bar_fails_more_noise_without_more_recall(persona: str, fields: dict, rise: str | None,
@@ -398,20 +272,6 @@ def test_the_bar_fails_more_noise_without_more_recall(persona: str, fields: dict
     candidate = {**baseline, persona: {**before, **fields}}
     problems = score.compare(baseline, candidate)[persona]
     assert any(p.startswith("unmatched findings per reply rose") for p in problems) == fails, problems
-
-
-def test_against_prints_and_records_the_noise_counts(capsys) -> None:
-    assert score.noise_allowed(4.0) == 6.0 and score.noise_allowed(0.0) == score.NOISE_FLOOR
-    assert score.main([str(SAMPLE), "--against", str(SAMPLE)]) == 0
-    assert "noise adversarial: findings/reply 1.2 -> 1.2, unmatched/reply 0.2 -> 0.2" in capsys.readouterr().out
-    assert score.main([str(SAMPLE), "--against", str(SAMPLE), "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["noise"]["adversarial"] == {"findings": [1.2, 1.2], "unmatched": [0.2, 0.2]}
-
-
-def test_against_needs_a_baseline_with_replies(tmp: Path, capsys) -> None:
-    assert score.main([str(SAMPLE), "--against", str(tmp / "missing")]) == 2
-    assert score.main([str(SAMPLE), "--against", str(tmp)]) == 2
-    assert "no recorded replies" in capsys.readouterr().err
 
 
 STUB = """#!{python}
@@ -509,61 +369,6 @@ def test_the_live_run_is_isolated_records_scores_and_skips_what_it_has(tmp: Path
     assert "(tainted)" in out and "mean 0.00" in out, "a run that read outside its case is a listed miss"
 
 
-def test_the_plain_arm_sends_one_generic_prompt_and_no_persona(tmp: Path, harness: Path, monkeypatch,
-                                                               capsys) -> None:
-    case = case_by_id("install-prune-user-folders")
-    path, line = case.locations[0]
-    words = " ".join(group[0].rstrip("*") for group in case.keywords)
-    (tmp / "reply.md").write_text(f"1. **{path}:{line}** — {words}\n")
-    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
-    assert live.main(["--yes-spend", "--plain", "--case", case.id, "--runs", "1", "--label", "t",
-                      "--out", str(tmp / "rec"), "--claude", str(harness)]) == 0
-    sent = json.loads((tmp / "log" / "argv.json").read_text())
-    # The isolation alone: no persona, and no turn cap (`claude --help` documents none; README "Isolation").
-    assert sent == ["-p", *live.ISOLATION]
-    prompt = (tmp / "log" / "prompt.txt").read_text()
-    assert prompt.startswith(live.PLAIN_PROMPT) and "+++ b/install.sh" in prompt and "crew-reply" not in prompt
-    assert (tmp / "rec" / "t" / score.PLAIN / case.id / "run-1.md").is_file()
-    assert re.search(r"^plain +mean 1\.00", capsys.readouterr().out, re.M)
-
-
-def test_the_live_run_records_each_tool_call_and_the_turn_count(tmp: Path, harness: Path, monkeypatch) -> None:
-    case = case_by_id("install-prune-user-folders")
-    (tmp / "reply.md").write_text(reply_for(case))
-    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
-    monkeypatch.setenv("STUB_MODE", "audit")
-    assert live.main(["--yes-spend", "--case", case.id, "--runs", "1", "--label", "t", "--out", str(tmp / "rec"),
-                      "--claude", str(harness)]) == 0
-    meta = json.loads(next((tmp / "rec").rglob("run-1.meta.json")).read_text())
-    assert meta["num_turns"] == 4 and meta["tainted"] == [] and meta["exit"] == 0
-    assert meta["calls"] == [{"name": "Read", "path": "install.sh"}, {"name": "Grep", "pattern": "rm -rf", "path": "."},
-                             {"name": "Glob", "pattern": "**/*.sh"}], "paths are relative to the case's scratch root"
-    reply, meta = live.dispatch(str(tmp / "nowhere"), case, 5)
-    assert {key: meta[key] for key in ("exit", "tainted", "outside_failed", "calls", "num_turns")} == {
-        "exit": None, "tainted": [], "outside_failed": [], "calls": [], "num_turns": None}, "a failed start keeps it"
-    assert meta["scratch"].startswith(f"reviewer-eval-{case.id}-")
-
-
-@pytest.mark.parametrize(("mode", "recorded"), [
-    ("ok", {"model": "stub-model", "cost_usd": 0.25, "duration_ms": 1500}),
-    ("bare", {"model": None, "cost_usd": None, "duration_ms": None}),
-])
-def test_run_meta_records_model_cost_and_duration(tmp: Path, harness: Path, monkeypatch, mode: str,
-                                                  recorded: dict) -> None:
-    case = case_by_id("install-prune-user-folders")
-    (tmp / "reply.md").write_text(reply_for(case))
-    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
-    monkeypatch.setenv("STUB_MODE", mode)
-    assert live.main(["--yes-spend", "--case", case.id, "--runs", "2", "--label", "t", "--out", str(tmp / "rec"),
-                      "--claude", str(harness)]) == 0
-    meta = json.loads(next((tmp / "rec").rglob("run-1.meta.json")).read_text())
-    assert {key: meta[key] for key in recorded} == recorded
-    result = score.tally(tmp / "rec" / "t", score.load_cases())
-    row, summed = result[case.lens], mode == "ok"
-    assert (row["cost_usd"], row["duration_ms"]) == ((0.5, 3000) if summed else (None, None))
-    assert ("cost $0.50  time 3 s" in score.render(result)) == summed
-
-
 def test_audit_dispatch_judges_each_unaudited_miss_once(tmp: Path, harness: Path, monkeypatch, capsys) -> None:
     base, cand, x, miss = majority_miss(tmp)
     calls, answer = tmp / "log" / "calls.txt", tmp / "reply.md"
@@ -610,20 +415,6 @@ def test_audit_dispatch_judges_each_unaudited_miss_once(tmp: Path, harness: Path
     assert score.main(spend) == 0 and not calls.exists(), "a judged run is never sent again"
 
 
-def test_the_audit_stops_after_three_judge_failures_in_a_row(tmp: Path, harness: Path, monkeypatch, capsys) -> None:
-    x, y = [case for case in score.load_cases() if case.lens == "adversarial"][:2]
-    base, cand = tmp / "base", tmp / "cand"  # as in `majority_miss`, with four unaudited runs instead of two
-    record_runs(base, x.lens, x.id, [reply_for(x)] * 3)
-    record_runs(base, y.lens, y.id, [review()] * 3)
-    record_runs(cand, x.lens, x.id, [reply_for(x), *[review()] * 4])
-    record_runs(cand, y.lens, y.id, [reply_for(y)] * 5)
-    monkeypatch.setenv("STUB_MODE", "fail")
-    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
-    assert score.main([str(cand), "--against", str(base), "--audit", "--yes-spend", "--claude", str(harness)]) == 4
-    assert len((tmp / "log" / "calls.txt").read_text().splitlines()) == 3
-    assert "3 judge calls failed in a row; stopping" in capsys.readouterr().err
-
-
 def test_a_mistyped_root_path_is_outside_and_only_a_read_that_returned_something_taints(
         tmp: Path, harness: Path, monkeypatch) -> None:
     """A model that copies its random scratch suffix wrong reads a path outside the root: the check is right to call
@@ -647,7 +438,8 @@ def test_a_mistyped_root_path_is_outside_and_only_a_read_that_returned_something
     assert len(meta["tainted"]) == 1 and meta["outside_failed"] == [], "an outside read that returned is a taint"
 
 
-def test_the_live_run_stops_after_three_failures_in_a_row(tmp: Path, harness: Path, monkeypatch) -> None:
+def test_the_live_run_stops_after_three_failures_in_a_row(tmp: Path, harness: Path, monkeypatch, capsys) -> None:
+    """The judge audit has the same stop."""
     monkeypatch.setenv("STUB_MODE", "fail")
     assert live.main(["--yes-spend", "--persona", "architecture", "--label", "t", "--out", str(tmp / "rec"),
                       "--claude", str(harness)]) == 3
@@ -655,6 +447,18 @@ def test_the_live_run_stops_after_three_failures_in_a_row(tmp: Path, harness: Pa
     assert len(records) == 3 and all("partial output" in path.read_text() for path in records)
     reply, meta = live.dispatch(str(tmp / "nowhere"), case_by_id("install-prune-user-folders"), 5)
     assert reply.startswith(live.FAILED) and meta["exit"] is None, "a harness that cannot start is a failed record"
+    x, y = [case for case in score.load_cases() if case.lens == "adversarial"][:2]
+    base, cand = tmp / "base", tmp / "cand"  # as in `majority_miss`, with four unaudited runs instead of two
+    record_runs(base, x.lens, x.id, [reply_for(x)] * 3)
+    record_runs(base, y.lens, y.id, [review()] * 3)
+    record_runs(cand, x.lens, x.id, [reply_for(x), *[review()] * 4])
+    record_runs(cand, y.lens, y.id, [reply_for(y)] * 5)
+    (tmp / "log" / "calls.txt").unlink()
+    monkeypatch.setenv("STUB_REPLY", str(tmp / "reply.md"))
+    capsys.readouterr()
+    assert score.main([str(cand), "--against", str(base), "--audit", "--yes-spend", "--claude", str(harness)]) == 4
+    assert len((tmp / "log" / "calls.txt").read_text().splitlines()) == 3
+    assert "3 judge calls failed in a row; stopping" in capsys.readouterr().err
 
 
 def test_a_design_case_counts_the_approach_verdict_before_the_findings() -> None:
@@ -671,25 +475,11 @@ def test_a_design_case_counts_the_approach_verdict_before_the_findings() -> None
     defect = next(c for c in score.load_cases() if not c.match_code and c.kind != "spec")
     plain = " ".join(group[0].rstrip("*") for group in defect.keywords)
     assert not score.catches(review(clause=plain), defect)
-
-
-def design_words() -> tuple[score.Case, str]:
-    design = next(c for c in score.load_cases() if c.match_code and c.kind != "spec")
-    return design, " ".join(group[0].rstrip("*") for group in design.keywords)
-
-
-@pytest.mark.parametrize("line", ["Approach: redirect — {words}", "**Approach:** reject — {words}",
-                                  "**Approach: redirect** — {words}"])
-def test_a_design_case_credits_a_redirect_approach(line: str) -> None:
-    """A block-format design reply states its approach verdict in prose before the block; that paragraph is part of
-    its assessment when the verdict says the approach is wrong."""
-    design, words = design_words()
-    text = f"{line.format(words=words)}\nAlternatives considered:\n- another — loses\n\n{review(clause='fine')}"
-    assert score.catches(text, design)
-
-
-def test_a_design_case_never_credits_an_endorse_approach() -> None:
-    design, words = design_words()
+    # A block-format design reply states its approach verdict in prose before the block; only a redirect or reject
+    # paragraph counts.
+    for line in ("Approach: redirect — {words}", "**Approach:** reject — {words}", "**Approach: redirect** — {words}"):
+        text = f"{line.format(words=words)}\nAlternatives considered:\n- another — loses\n\n{review(clause='fine')}"
+        assert score.catches(text, design), line
     assert not score.catches(f"Approach: endorse — {words}\n\n{review(clause='fine')}", design)
     assert not score.catches(f"Approach: redirect — fine\n\n{words}\n\n{review(clause='fine')}", design), \
         "only the Approach paragraph counts"

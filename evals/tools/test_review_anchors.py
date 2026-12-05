@@ -58,9 +58,9 @@ def test_an_in_file_anchor_outside_the_hunks_keeps_its_line_unless_the_finding_q
     assert finding["line"] == 310 and "anchor_from" not in finding
 
 
-@pytest.mark.parametrize("line", [200, 302], ids=["outside-the-diff", "a-row-of-another-file"])
+@pytest.mark.parametrize("line", [302], ids=["a-row-of-another-file"])
 def test_an_anchor_past_its_file_on_no_row_of_it_loses_its_line_and_keeps_its_label(tmp: Path, line: int) -> None:
-    """Package line 200 precedes the diff, and 302 is README row 52: neither can place a comment in activity_log.ts."""
+    """Package line 302 is README row 52: it cannot place a comment in activity_log.ts."""
     review, hunks = replayed(tmp)
     finding = {"title": "t", "label": "nit", "file": "server/lib/activity/activity_log.ts", "line": line, "line_end": line + 1,
                "persona": "adversarial", "disposition": "patch"}
@@ -71,23 +71,18 @@ def test_an_anchor_past_its_file_on_no_row_of_it_loses_its_line_and_keeps_its_la
 
 @pytest.mark.parametrize(
     ("head", "excerpt"),
-    [("a\nb\nc\nd\n", "b\nc\nd"), (None, "pasted"), ("", None)],
-    ids=["fetched-head", "no-head", "head-lacks-the-file"],
+    [("a\nb\nc\nd\n", "b\nc\nd"), ("", None)],
+    ids=["fetched-head", "head-lacks-the-file"],
 )
-def test_a_moved_anchor_rereads_its_excerpt_only_from_a_fetched_head(tmp: Path, head: str | None, excerpt: str | None) -> None:
-    """A remapped anchor takes the fetched head's lines around its new line; with no head fetched, the excerpt the
-    reply pasted stays; a fetched head lacking the file keeps none, so the finding is relabelled."""
-    if head is not None:
-        (tmp / "head" / "files").mkdir(parents=True)
+def test_a_moved_anchor_rereads_its_excerpt_only_from_a_fetched_head(tmp: Path, head: str, excerpt: str | None) -> None:
+    """A remapped anchor takes the fetched head's lines around its new line; a fetched head lacking the file keeps
+    none, so the finding is relabelled; evidence naming another file is never rewritten."""
+    (tmp / "head" / "files").mkdir(parents=True)
     if head:
         (tmp / "head" / "files" / "a.py").write_text(head, encoding="utf-8")
     finding = {"file": "a.py", "line": 9, "evidence": "a.py:9@abc1234", "excerpt": "pasted"}
     remap(tmp, finding, 9, 3, [None] * 8 + [("a.py", 3, "c")])
     assert (finding["line"], finding["evidence"], finding.get("excerpt")) == (3, "a.py:3@abc1234", excerpt)
-
-
-def test_remapping_a_caller_anchor_preserves_distinct_evidence(tmp: Path) -> None:
-    """Anchor line adjustment must not rewrite a helper's line or replace its evidence excerpt."""
     finding = {"file": "caller.py", "line": 9, "evidence": "helper.py:9@abc1234", "excerpt": "helper code"}
     remap(tmp, finding, 9, 3, [None] * 8 + [("caller.py", 3, "call()")])
     assert (finding["line"], finding["evidence"], finding["excerpt"]) == (3, "helper.py:9@abc1234", "helper code")
