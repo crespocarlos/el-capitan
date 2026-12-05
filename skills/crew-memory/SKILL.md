@@ -20,6 +20,11 @@ call `crew_mem_write(type, scope, title, body, root, draft=false)`, the claim as
 names it accepts. A `refused` duplicate names the duplicate ids: ask whether to supersede or skip. A
 `memory` error: print `warning: memory unavailable`.
 
+## Read, retire
+
+`crew_mem_read(root)` lists the stored units and `crew_mem_read(root, id=...)` prints one. After the
+owner approves, `crew_mem_retire(root, id, reason)` retires one; `replaced_by` supersedes it.
+
 ## Seed, consolidate
 
 Asked to draft candidates from the journal (seed): follow the seed procedure in the contract. Asked
