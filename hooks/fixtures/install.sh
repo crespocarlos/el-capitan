@@ -280,7 +280,7 @@ claude, cursor = json.load(open(f"{home}/.claude/settings.json"))["hooks"], json
 def has(entries, command, matcher=None):
     return any(command in hook.get("command", "") and (matcher is None or entry.get("matcher") == matcher)
                for entry in entries for hook in entry.get("hooks", [entry]))
-assert has(claude["PostToolUse"], "crew-hook.py\" claude-code PostToolUse", "Bash|Write|Edit") and has(claude["SubagentStop"], "crew-hook.py\" claude-code SubagentStop")
+assert has(claude["PostToolUse"], "crew-hook.py\" claude-code PostToolUse", "Bash|Write|Edit|Skill") and has(claude["SubagentStop"], "crew-hook.py\" claude-code SubagentStop")
 assert has(cursor["subagentStop"], "crew-hook.py\" cursor subagentStop") and has(cursor["stop"], "bash mine.sh")
 PY
 installed=$(tree_state "$round")

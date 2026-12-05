@@ -11,7 +11,7 @@ harness's own.
   destructive git, and each rule has an allow and a deny case run in CI.
 - **Review is split and checked.** Several personas read the diff in parallel, each through its own
   lens, and a coverage gate refuses a review that skipped part of it.
-- **Review threads are challenged.** `crew resolve PR` checks each thread against the code before
+- **Review threads are challenged.** Resolving a PR's comments checks each thread against the code before
   anything is applied or replied.
 - **Memory carries over.** Lessons, preferences and failure shields are recalled at the start of a
   task and kept outside your repositories.
@@ -42,8 +42,8 @@ lists what the installer changes, how to undo it, and the one extra step Codex n
 | Capability | Use when | What it provides |
 |---|---|---|
 | Plain change | Every change | The harness edits and verifies; the shell guard stays on |
-| `crew review` | A second look adds value | Parallel lenses with recorded findings and outcomes |
-| `crew resolve PR #456` | Review threads need challenge | Evidence-backed apply, reject, defer, or ask decisions |
+| Review ("review my branch") | A second look adds value | Parallel lenses with recorded findings and outcomes |
+| Resolve ("resolve the comments on PR #456") | Review threads need challenge | Evidence-backed apply, reject, defer, or ask decisions |
 | `spec-writing` | Explicit acceptance criteria are useful | Spec and bug-spec templates, with no implementation prerequisite |
 
 An agent may start its own separate worker or worktree for a change; nothing here depends on it.
@@ -66,14 +66,15 @@ directory; `install.sh --addon <name>` enables one ([Add-ons](docs/install.md#ad
 
 | Add-on | What it adds | Where it applies |
 |---|---|---|
-| `addons/owner` (`--addon owner`) | The maintainer's role, writing voice (replacing the neutral `voice` skill), Kibana conventions, `crew evals`, `crew e2e` and `crew idp` | The maintainer's machines; evals and e2e need a Kibana repository |
+| `addons/owner` (`--addon owner`) | The maintainer's role, writing voice (replacing the neutral `voice` skill), Kibana conventions, and the `crew-evals`, `crew-e2e` and `crew-idp` skills | The maintainer's machines; evals and e2e need a Kibana repository |
 | Your own `addons/<name>` | Your preferences, voice or skills, kept out of the core files a `git pull` updates | Any install |
 | [Sourcerer](docs/architecture.md#optional-sourcerer) | Ranked code search for the explorer personas | Repositories you index |
 
 ## Commands
 
-Every command is typed in the agent chat, except `crew doctor`, which runs in your terminal
-(`~/.agent/bin/crew-doctor.py`). `crew help` prints every routed crew command.
+Ask the agent in plain words: each skill's description tells the harness when to load it, and
+`docs/capabilities.md` lists every skill. One command runs in your terminal instead:
+`~/.agent/bin/crew-doctor.py` checks the install.
 
 ## Documentation
 

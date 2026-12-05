@@ -1,6 +1,6 @@
 ---
 name: crew-idp
-description: "Use when the user asks for Impact Connection or IDP responses, or says 'crew idp': draft concise, evidence-based answers from time-bounded GitHub and Slack activity."
+description: "Use when the user asks to draft Impact Connection or IDP answers: concise, evidence-based responses from their GitHub and Slack activity over a time range."
 ---
 
 # Impact Connection

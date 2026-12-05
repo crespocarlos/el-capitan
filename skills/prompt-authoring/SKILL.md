@@ -1,7 +1,7 @@
 ---
 name: prompt-authoring
-description: "Prompt authoring and evaluation. Load before editing a rule, agent, skill or reference file or a system prompt; also when designing or evaluating an LLM workflow."
-skill_paths: '(^|/)(\.cursor|\.claude|rules|agents|skills|prompts?)/.*\.mdc?$|prompt'
+description: "Use when writing or changing an LLM prompt, agent definition, skill, rule or system prompt, or designing or evaluating an LLM workflow or eval: structure, wording, and how to test the change."
+skill_paths: '(^|/)(\.cursor|\.claude|rules|agents|skills|prompts?)/.*\.mdc?$'
 ---
 
 # Prompt authoring

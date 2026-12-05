@@ -170,6 +170,12 @@ DENY = [
     ("gh pr create -- --draft", "clean", "pr-draft"),
     ("gh --hostname github.com pr create --title task", "clean", "pr-draft"),
     ("gh pr ready 12", "clean", "pr-draft"),
+    # A repository whose history is Conventional Commits holds a new subject to the format: -m, a heredoc, -F.
+    ('git commit -m "update the notes"', "conventional", "commit-format"),
+    ("git commit -m \"$(cat <<'EOF'\nUpdate the notes\n\nWhy it changed.\nEOF\n)\"", "conventional", "commit-format"),
+    ('git commit -am "fix: update the notes."', "conventional", "commit-format"),
+    ("git commit -F msg.txt", "conventional", "commit-format"),
+    ("git -C {conventional} commit -m 'feat: " + "x" * 70 + "'", "clean", "commit-format"),
     # Deny rules match a command's prefix and miss `git -C <tree>` and a removal resolved against the cwd: both rules
     # run in every harness, so these rows deny in Claude Code's payload too.
     ("git -C {clean} reset --hard", "nogit", "destructive-git"),
@@ -193,6 +199,12 @@ DENY = [
 # Ordinary work: both guards stay silent (the harness's empty answer).
 ALLOW = [
     ("git status", "clean"),
+    # commit-format: a conforming subject, a reused or generated message, and a repository without the convention.
+    ('git commit -m "fix(guard): read the heredoc subject" -m "body"', "conventional"),
+    ("git commit -m \"$(cat <<'EOF'\nfeat: update the notes\n\nWhy it changed.\nEOF\n)\"", "conventional"),
+    ("git commit --no-edit", "conventional"),
+    ('git commit -m "Revert \\"fix: step 1\\""', "conventional"),
+    ('git commit -m "update the notes"', "clean"),
     # A long body never denies a command: quoted text and quoted heredoc bodies are not nesting.
     ("gh issue create --title t --body \"" + "- uses \\`x\\` (see y & z | w)\n" * 100 + '"', "clean"),
     ("gh issue create --title t --body-file - <<'EOF'\n" + "- (a) & `b` | c\n" * 100 + "EOF", "clean"),
@@ -391,3 +403,60 @@ PAYLOADS = [
 
 # Rule scripts whose stdout is their product: only their failure handling is checked here.
 SILENT = ("log-tool-use.sh", "capture-reply.sh", "agents-refresh.sh")
+
+# The skill gate, one session per sequence: each step is `(event, call, by, names)`. `call` is a shell command for
+# `pre_shell` and `post_tool`, else `{"tool", "fields"[, "agent"]}`; `by` is `skill-gate` or None, and `names` the
+# skills a deny must name (and every other gated skill it must not). `{cwd}` is the session's checkout; `{kibana}` a
+# checkout named kibana. The home has every gated skill installed.
+SKILL_GATE = [
+    ("a post is denied once, then the retry passes", [
+        ("pre_shell", "gh pr comment 1 --body 'fixed'", "skill-gate", {"voice"}),
+        ("pre_shell", "gh pr comment 1 --body 'fixed'", None, set()),
+    ]),
+    ("a metadata edit and a read are not posts", [
+        ("pre_shell", "gh pr edit 1 --add-label bug", None, set()),
+        ("pre_shell", "gh pr view 1 --json body", None, set()),
+        ("pre_shell", "gh api repos/o/r/pulls/1/comments", None, set()),
+    ]),
+    ("an API post and a GraphQL reply are posts", [
+        ("pre_shell", "gh api -X POST repos/o/r/issues/1/comments -f body=hi", "skill-gate", {"voice"}),
+    ]),
+    ("graphql reply", [
+        ("pre_shell", "gh api graphql -f query='mutation { addPullRequestReviewThreadReply(input: {}) { comment { id } } }'", "skill-gate", {"voice"}),
+    ]),
+    ("a body edit is a post", [
+        ("pre_shell", "gh issue edit 3 --body-file notes.md", "skill-gate", {"voice"}),
+    ]),
+    ("a skill read through the shell counts as loaded", [
+        ("post_tool", "cat ~/.agent/skills/voice/SKILL.md", None, set()),
+        ("pre_shell", "gh issue create --title t --body b", None, set()),
+    ]),
+]
+# Edits and tool calls: the harnesses that map `pre_tool`.
+SKILL_GATE_TOOLS = [
+    ("a TypeScript edit asks for engineering and typescript once", [
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, None, set()),
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/evals/test_app.py", "content": "x"}}, "skill-gate", {"crew-testing"}),
+    ]),
+    ("a subagent asks for itself", [
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, "skill-gate", {"engineering"}),
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}, "agent": "sub1"}, "skill-gate", {"engineering"}),
+    ]),
+    ("an edit outside the checkout passes", [
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "/tmp/elsewhere/a.ts", "content": "x"}}, None, set()),
+    ]),
+    ("the kibana skill only in a kibana checkout", [
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{kibana}/x.tsx"}, "cwd": "kibana"}, "skill-gate", {"engineering", "typescript", "kibana"}),
+    ]),
+    ("a prompt file asks for prompt-authoring", [
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/skills/x/SKILL.md"}}, "skill-gate", {"engineering", "prompt-authoring"}),
+    ]),
+    ("the close posts replies", [
+        ("pre_tool", {"tool": "mcp__crew-ops__crew_review_close", "fields": {"repo": "o/r", "pr": 1}}, "skill-gate", {"voice"}),
+    ]),
+    ("a Skill call counts as loaded", [
+        ("post_tool", {"tool": "Skill", "fields": {"skill": "engineering"}}, None, set()),
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, None, set()),
+    ]),
+]

@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from crew.core.review.outcome_schema import metric, quality_verdict, report_record
+from crew.core.review.review_metrics import review_metrics
+from crew.lib.cli import ToolError
 
 
 def test_insufficient_review_outcomes_are_not_measurable() -> None:
@@ -32,3 +37,36 @@ def test_quality_verdict_rejects_a_verdict_for_insufficient_data() -> None:
 
     with pytest.raises(ValueError, match="cannot carry a quality verdict"):
         report_record([result], verdict="pass")
+
+
+def journal(path: Path, *rows: tuple[str, str, str, str, str]) -> None:
+    """Rows of (review dir name, fingerprint, persona, outcome, date) into one repository journal."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [
+        {"review_dir": str(path.parent / run), "fingerprint": key, "persona": [lens], "label": "attention", "outcome": outcome, "ts": f"{day}T10:00:00+00:00"}
+        for run, key, lens, outcome, day in rows
+    ]
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+
+def test_review_metrics_count_each_finding_once_and_mark_a_small_sample(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Would catch a re-decided finding counted twice, a filter ignored, or a 1-of-1 lens reported as a 100% rate."""
+    monkeypatch.setenv("HOME", str(tmp))
+    reviews = tmp / ".agent" / "reviews"
+    adversarial = [("r1", f"f{n}", "adversarial", "fixed", "2026-11-02") for n in range(3)]
+    journal(
+        reviews / "app" / "outcomes.jsonl",
+        *adversarial,
+        ("r1", "f3", "adversarial", "deferred", "2026-11-02"),
+        ("r1", "f3", "adversarial", "rejected", "2026-11-03"),
+        ("r2", "g0", "architecture", "fixed", "2026-12-01"),
+    )
+    journal(reviews / "other" / "outcomes.jsonl", ("r9", "h0", "adversarial", "rejected", "2026-12-02"))
+
+    found = review_metrics(repo="app")
+    assert (found.reviews, found.decisions) == (2, 5)
+    assert found.personas["adversarial"] == {"fixed": 3, "rejected": 1, "accepted": 0.75, "status": "measured"}
+    assert found.personas["architecture"]["status"] == "not measurable" and found.personas["architecture"]["accepted"] is None
+    assert review_metrics(since="2026-12-01").decisions == 2
+    with pytest.raises(ToolError):
+        review_metrics(since="last week")

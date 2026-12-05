@@ -1,7 +1,7 @@
 """Where a review writes its artifacts, and what it read, identified by content.
 
-The task directory when writable, `~/.agent/reviews/<repo>` otherwise (a home every harness's sandbox reads; `crew
-gc` prunes it), chosen by trying the write. Each changed file is
+`~/.agent/reviews/<repo>` (a home every harness's sandbox reads; `crew gc` prunes it), checked by trying the write.
+Each changed file is
 hashed as a git blob id in Python, so two rounds at the same `HEAD` still differ by content; a missing
 file records `None`, which equals only `None`.
 """
@@ -16,12 +16,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from crew.core.review.review_records import JOURNAL, owner, read_journal
-from crew.core.review.review_vocabulary import Mode
 from crew.lib.files import parse_stamp, utc_now
 from crew.lib.git import GitError, remote_url, repo_name_from_url, slug_from_url
 from crew.lib.runtime import RuntimePaths
 
-REVIEWS = Path(chr(46) + "agent") / "reviews"
 MANIFEST_FILE = "manifest.json"
 PRIOR_OUTCOMES_FILE = "prior-outcomes.md"  # the prior-outcome lines prepare writes and every persona package carries
 PRIOR_OUTCOMES_CAP = 10
@@ -50,12 +48,8 @@ def _try(base: Path) -> Path | None:
     return path
 
 
-def review_dir(task_dir: str | None, repo: str | None = None, mode: str = Mode.SELF, paths: RuntimePaths | None = None) -> Path:
-    """Create and return a new review directory: `<task>/review/<stamp>`, else (and always for a PR) `REVIEWS/<repo>/<stamp>`."""
-    if mode != Mode.PR and task_dir:
-        chosen = _try(Path(task_dir) / "review")
-        if chosen is not None:
-            return chosen
+def review_dir(repo: str | None = None, paths: RuntimePaths | None = None) -> Path:
+    """Create and return a new review directory, `<reviews>/<repo>/<stamp>` (`RuntimePaths.reviews`)."""
     base = (paths or RuntimePaths.default()).reviews / (repo or "review")
     chosen = _try(base)
     if chosen is None:
@@ -63,37 +57,16 @@ def review_dir(task_dir: str | None, repo: str | None = None, mode: str = Mode.S
     return chosen
 
 
-def record_task_review(task_dir: str | Path | None, review_dir_path: Path, mode: str = "") -> None:
-    """Record the review directory (and mode) in the task's `run.json`, so a gate finds it; a dir with no SPEC.md is left alone."""
-    if not task_dir:
-        return
-    task = Path(task_dir)
-    if not (task / "SPEC.md").is_file():
-        return
-    record = {"review_dir": str(Path(review_dir_path).resolve())}
-    if mode:
-        record["review_mode"] = mode
-    try:
-        existing = json.loads((task / "run.json").read_text(encoding="utf-8"))
-        if isinstance(existing, dict):
-            record = {**existing, **record}
-    except (OSError, ValueError):
-        pass
-    (task / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-
-
-def claim(path: Path, mode: str, repo: str | None, task_dir: str | None, target: str = "") -> None:
-    """Write the run's `run.json`: its mode, repository, task, creation time and `target` (`ledger_target`'s key)."""
+def claim(path: Path, mode: str, repo: str | None, target: str = "") -> None:
+    """Write the run's `run.json`: its mode, repository, creation time and `target` (`ledger_target`'s key)."""
     record = {
         "mode": mode,
         "repo": repo or None,
-        "task_dir": task_dir or None,
         "target": target or None,
         "created": datetime.now().isoformat(timespec="seconds"),
         "tool": "crew-review-findings.py review-dir",
     }
     (path / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    record_task_review(task_dir, path, mode)
 
 
 def note_run(path: Path, **values: object) -> None:
@@ -113,18 +86,18 @@ def read_run(path: Path) -> dict:
 
 
 def repo_name(repo: str) -> str:
-    """The directory name of OWNER/REPO under REVIEWS, case-folded as a close's or a review's target is, so a
+    """The directory name of OWNER/REPO under the reviews home, case-folded as a close's or a review's target is, so a
     writer and a reader agree on a case-sensitive file system."""
     return repo.split("/")[-1].casefold()
 
 
 def repo_reviews(repo: str, paths: RuntimePaths | None = None) -> Path:
-    """`REVIEWS/<name>` of OWNER/REPO: its PR reviews, their `outcomes.jsonl`, and the closes' records."""
+    """`<reviews>/<name>` of OWNER/REPO: its PR reviews, their `outcomes.jsonl`, and the closes' records."""
     return (paths or RuntimePaths.default()).reviews / repo_name(repo)
 
 
 def claimed_by(keep: Callable[[dict], bool], *also: Path, paths: RuntimePaths | None = None) -> list[Path]:
-    """The review directories whose `run.json` record `keep` accepts, under REVIEWS or among the `also` run.json
+    """The review directories whose `run.json` record `keep` accepts, under the reviews home or among the `also` run.json
     paths, oldest first by name (the creation stamp); an unreadable `run.json` is not one."""
     runtime = paths or RuntimePaths.default()
     found = set()
@@ -199,6 +172,26 @@ def prior_review_dir(review_dir: Path) -> Path | None:
     return None
 
 
+def finished_prior(review_dir: Path, target: str, report: str) -> Path | None:
+    """The newest earlier run of the same `target` whose `report` file exists (a finished review) and that recorded a
+    manifest, or None: the round a follow-up review is measured from."""
+    parent = review_dir.parent
+    if not target or not parent.is_dir():
+        return None
+    names = sorted((entry for entry in parent.iterdir() if entry.is_dir() and entry.name.isdigit() and entry.name < review_dir.name), reverse=True)
+    for candidate in names:
+        if (candidate / report).is_file() and (candidate / MANIFEST_FILE).is_file() and read_run(candidate).get("target") == target:
+            return candidate
+    return None
+
+
+def changed_since(root: Path, prior: Path, paths: list[str]) -> list[str]:
+    """Of `paths`, those whose content differs from what the `prior` round's manifest recorded (a path it did not
+    record counts as changed)."""
+    same = unchanged_since(root, manifest(root, paths), read(prior) or {})
+    return [path for path in paths if path not in same]
+
+
 def remote_key(url: str) -> str:
     """A repository's identity across checkouts: OWNER/REPO of a hosted remote, a local remote's last path segment."""
     return (slug_from_url(url) or repo_name_from_url(url) or "").casefold()
@@ -218,7 +211,7 @@ def run_key(run: Path) -> str:
 
 def repo_records(key: str, paths: RuntimePaths | None = None) -> list[tuple[Path, dict]]:
     """`(run, record)` of every outcome a review of repository `key` recorded: a run whose `run.json` names `key`
-    (`run_key`), in the repository's journal under REVIEWS."""
+    (`run_key`), in the repository's journal under the reviews home."""
     runtime = paths or RuntimePaths.default()
     loose = runtime.reviews / repo_name(key) / JOURNAL
     return [(run, record) for record in read_journal(loose) if run_key(run := owner(loose, record)) == key]

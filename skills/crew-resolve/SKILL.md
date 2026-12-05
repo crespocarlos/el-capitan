@@ -1,13 +1,14 @@
 ---
 name: crew-resolve
-description: "Use when the user asks to resolve a PR's unresolved review comments, or says 'crew resolve PR <#X or URL>': a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
+description: "Use when the user asks to handle, answer or resolve the open review comments on a pull request (by number or URL): a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
 ---
 
 # Resolve PR comments
 
 Two parts, one initial approval gate: a background `crew-pr-resolver` analysis returns the plan, then
-this session acts; a staged-diff review finding is the only later reason to ask the owner again. The
-approved commit, push, replies and resolves are one `crew_review_close` call.
+this session acts. The approved commit, push, replies and resolves are one `crew_review_close` call;
+it holds edits past the light tier's size, or on a `full_review` path, for a review of the staged diff,
+and a finding from that review is the only later reason to ask the owner again.
 
 ## Step 1: The worktree and the dispatch
 
@@ -29,8 +30,8 @@ Its final message is the plan: show it unchanged. A reply without the plan table
 question:
 
 **"Apply the plan? (1) apply the edits, push, and reply to every thread / (2) apply the edits only /
-(3) choose: name the edit and thread numbers / (4) defer: post nothing. Add `--no-review` to push the
-edits with no review, `+ journal` to store the journal draft."**
+(3) choose: name the edit and thread numbers / (4) defer: post nothing. Add `--no-review` to push
+large edits with no review, `+ journal` to store the journal draft."**
 
 Option 4 changes and posts nothing, and discards a kept plan (`discard_plan=true`). Option 1 is the only blanket authorization of the push. Option 2
 applies and verifies the edits, posts

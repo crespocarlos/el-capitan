@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-from crew.core.task.task_guidance import PATH_KEY
+from crew.core.repo.guidance import PATH_KEY
 from crew.harness.adapters import ACCESS, PROTECTED_RULE, always_on
 from crew.lib.markdown import after_frontmatter, frontmatter, frontmatter_text
 from crew.scripts.maintenance.lint_files import ADDONS, AGENTS, SKILLS, TEMPLATES, bases, core_name, is_template, line_no, rel, sources
@@ -238,8 +238,8 @@ def lint_skill_setup(root: Path) -> Findings:
         if fields.get("disable-model-invocation"):
             findings.append((name, 1, "skill-invocable", "drop disable-model-invocation: the workflow is invoked with the Skill tool"))
         description = str(fields.get("description") or "")
-        if "'crew " in description and not description.startswith(("Only when the message starts with 'crew ", "Use when ")):
-            findings.append((name, 1, "skill-trigger-first", "lead with \"Only when the message starts with '<trigger>':\" so the model never runs it unasked"))
+        if "'crew " in description:
+            findings.append((name, 1, "skill-prefix-trigger", "trigger on what the user asks for (\"Use when the user asks to ...\"), not a 'crew ...' prefix"))
         if isinstance(pattern := fields.get(PATH_KEY), str):
             try:
                 re.compile(pattern)

@@ -6,15 +6,13 @@
       "dir": "scripts",
       "disposition": "enforce",
       "reason": "validates the installed contract and prompt surface",
-      "json_smoke": ["--json", "--root", "."],
-      "routes": {"crew help": "List every crew command and what it does, generated from the router and tools.json."}
+      "json_smoke": ["--json", "--root", "."]
     },
     {
       "name": "crew-doctor.py",
       "dir": "scripts",
       "disposition": "enforce",
-      "reason": "checks installation and harness readiness",
-      "routes": {"crew doctor": "One screen of install health: links, hook registrations, managed blocks, tool versions, each harness's installed and tested version, `gh` sign-in; exit 1 on a problem."}
+      "reason": "checks installation and harness readiness"
     },
     {
       "name": "crew-review-findings.py",
@@ -69,11 +67,7 @@
       "dir": "tools",
       "disposition": "package",
       "reason": "exposes state-changing and read-only workflow records",
-      "json_smoke": ["repo-facts", "--json"],
-      "routes": {
-        "crew pr": "Read a PR, its diff, the repository or an issue through one read-only tool; writes stay `gh`.",
-        "crew review close": "Commit, push and answer the owner's PR: the review loop's fixes, the thread replies and one summary of the findings."
-      }
+      "json_smoke": ["repo-facts", "--json"]
     },
     {
       "name": "crew-mcp.py",

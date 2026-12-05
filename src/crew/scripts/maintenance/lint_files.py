@@ -19,8 +19,6 @@ from crew.lib.git import run_git
 SKILLS = "skills"  # the canonical skill sources
 AGENTS = "agents"  # the canonical agent sources, with the review contracts in `references/`
 HOOKS = "hooks"  # the hook rules and `contract.json`
-# The one routing table: the on-demand `crew` skill.
-ROUTER = f"{SKILLS}/crew/SKILL.md"
 # The model-facing prose `lib.markdown.fill` reads, shipped as package data: the one selector lint, budget and CI use.
 TEMPLATES = "src/crew/**/prompts/*.md"
 SOURCES = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/SKILL.md", f"{SKILLS}/**/references/*.md")
@@ -53,7 +51,7 @@ RULES: dict[str, tuple[str, str]] = {
     "invalid-agent-frontmatter": ("prompts", "an agent's frontmatter closes"),
     "invalid-skill-frontmatter": ("prompts", "a skill's frontmatter parses with name and description"),
     "skill-invocable": ("prompts", "a skill keeps model invocation on: the Skill tool runs it, its description triggers it"),
-    "skill-trigger-first": ("prompts", "a skill with a 'crew ...' trigger leads its description with it"),
+    "skill-prefix-trigger": ("prompts", "a skill triggers on what the user asks for, never on a 'crew ...' prefix"),
     "skill-paths-regex": ("prompts", "a skill's skill_paths is a regular expression that compiles"),
     "missing-readonly": ("prompts", "a read-only agent declares readonly: true"),
     "agent-access": ("prompts", "an agent declares access: readonly, probe or inline"),
@@ -71,8 +69,6 @@ RULES: dict[str, tuple[str, str]] = {
     "missing-script": ("references", "an ~/.agent/bin name is in the src/crew tree"),
     "stale-path": ("references", "a repository path named in a document exists"),
     "stale-task-path": ("references", "a task path comes from crew_task_context"),
-    "routing-drift": ("references", "routing tables live only in the crew skill"),
-    "unrouted-command": ("references", "a crew verb named in a prompt has a routing row"),
     "swallowed-call": ("references", "a command's failure is not hidden by 2>/dev/null or || true"),
     "git-fact-in-prompt": ("references", "a prompt asks a command, not git, for a fact"),
     "agent-skill-not-preloaded": ("references", "an agent preloads every non-command skill its text names"),

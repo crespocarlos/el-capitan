@@ -227,7 +227,7 @@ def archive(args: argparse.Namespace) -> int:
     """`archive ID`, the CLI adapter over `archive_reason`: 0 when done; 1 for a refusal, 2 for a store failure, the
     reason on stderr."""
     try:
-        reason = archive_reason(args.id, args.root)
+        reason = archive_reason(args.id, args.root, getattr(args, "scope", None), why=getattr(args, "reason", ""))
     except MemoryStoreError as error:
         print(str(error), file=sys.stderr)
         return 2
@@ -236,9 +236,10 @@ def archive(args: argparse.Namespace) -> int:
     return 1 if reason else 0
 
 
-def archive_reason(ident: str, root: Path, scope: str | None = None) -> str:
-    """Archive one unit (looked up in `scope`, else the scope of `root`, then global); "" when done, else why it was
-    refused (an unknown id, an immutable observation). A store failure raises MemoryStoreError."""
+def archive_reason(ident: str, root: Path, scope: str | None = None, why: str = "") -> str:
+    """Archive one unit (looked up in `scope`, else the scope of `root`, then global), `why` in the store's commit
+    message; "" when done, else why it was refused (an unknown id, an immutable observation). A store failure raises
+    MemoryStoreError."""
 
     def change() -> list[tuple[Path, str | None]]:
         conn = refresh()
@@ -250,7 +251,7 @@ def archive_reason(ident: str, root: Path, scope: str | None = None) -> str:
         return [update_frontmatter(path, {"status": "archived"})]
 
     try:
-        commit_change(f"mem: archive {ident}", change)
+        commit_change(f"mem: archive {ident}" + (f": {' '.join(why.split())}" if why else ""), change)
     except ValueError as error:
         return str(error)
     return ""

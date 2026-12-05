@@ -40,6 +40,7 @@ from crew.core.review.review_vocabulary import (
     DISPOSITION,
     EMITTED,
     EVIDENCE_LOCATION,
+    LENSES,
     MAX_FINDINGS,
     MAX_NITS,
     OVER_CAP,
@@ -47,7 +48,6 @@ from crew.core.review.review_vocabulary import (
     QUESTIONS_MAX,
     QUESTIONS_MIN,
     Label,
-    Lens,
     Mode,
     Verdict,
     selected,
@@ -143,12 +143,12 @@ def head_excerpts(review_dir: Path, excerpts: list[Excerpt]) -> str:
     return render_joined(parts, "\n")
 
 
-def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, list[str]], size_gate: str) -> None:
+def take_questions(review_dir: Path, config: RunConfig, questions: dict[str, list[str]], size_gate: str) -> None:
     """Record the lenses asked (the selection), their questions and the size gate in `assemble.json`; `ToolError`
     naming each lens or gate out of rule."""
     mode = run_mode(review_dir)
     asked: dict[str, list[str]] = {lens: [q.strip() for q in items if q.strip()] for lens, items in sorted(questions.items())}
-    wrong = [f"{lens} is not a lens" for lens in asked if lens not in Lens]
+    wrong = [f"{lens} is not a lens" for lens in asked if lens not in LENSES]
     base = list(selected(mode, [], False, False))
     required = config.required or base  # a run prepared before `required`: the mode's base lenses
     if config.light and set(asked) - set(required):
@@ -166,7 +166,7 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[Lens, li
 
 
 def review_dispatch(
-    review_dir: Path, questions: dict[Lens, list[str]], size_gate: str = "", excerpts: list[Excerpt] | None = None, no_map: bool = False
+    review_dir: Path, questions: dict[str, list[str]], size_gate: str = "", excerpts: list[Excerpt] | None = None, no_map: bool = False
 ) -> Dispatched:
     """Assemble one reviewer package per lens asked, check them, and return the prompt to send each.
 

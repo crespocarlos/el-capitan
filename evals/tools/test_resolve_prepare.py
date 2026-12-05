@@ -133,3 +133,35 @@ def test_fresh_thread_snapshot_starts_the_action_run(monkeypatch: pytest.MonkeyP
     result = review_pr_reads.review_threads("owner/repo", 4, start_run=True, expected_thread_ids=["THREAD_1"])
     assert result["run"].startswith("resolve owner/repo#4@")
     assert [event for _, event, _ in started] == ["start", "steps"]
+
+
+@pytest.mark.parametrize(
+    ("staged", "needs"),
+    [
+        ({"src/a.py": 3}, ""),
+        ({"hooks/guard.sh": 1}, "full_review ^hooks/ matches hooks/guard.sh"),
+        ({"AGENTS.md": 1}, "AGENTS.md changed"),
+        ({f"src/f{n}.py": 1 for n in range(6)}, "6 files, 6 changed lines"),
+        ({"src/big.py": 151}, "1 files, 151 changed lines"),
+    ],
+    ids=["small", "full-review-path", "agents-md", "six-files", "151-lines"],
+)
+def test_the_close_asks_for_a_staged_review_only_past_the_light_tier(tmp: Path, staged: dict[str, int], needs: str) -> None:
+    """Resolve's approved edits commit without a `changes` review when they are small and touch no `full_review` path."""
+    import subprocess
+
+    from crew.core.review.review_plan import review_needed
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp / "AGENTS.md").write_text("# Repo\n\nfull_review: ^hooks/\n")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    for path, count in staged.items():
+        (tmp / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp / path).write_text("".join(f"x{n}\n" for n in range(count)) if path != "AGENTS.md" else "# Repo\n\nfull_review: ^hooks/\nmore\n")
+    git("add", "-A")
+    found = review_needed(tmp, list(staged))
+    assert (needs in found) if needs else found == "", found

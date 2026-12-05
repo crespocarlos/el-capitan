@@ -1,22 +1,21 @@
 """What a review covered: persona selection and coverage, the package rules, and the persist gates.
 
-Coverage: each dispatched persona produced output. A `<persona>.in.md` carries no builder sections of
-the spec (Product Flow excepted) and no generated-file hunks. Persist
+Coverage: each dispatched persona produced output. A `<persona>.in.md` carries no generated-file hunks, and a spec
+review gives the spec's Tasks and Hints to Product Flow alone (`spec_for`). Persist
 checks persona evidence; `--strict` adds the diff gates (layer map, hunk references, package rules). An absent
 input is skipped.
 """
 
 from __future__ import annotations
 
-import argparse
 import re
-import sys
 from pathlib import Path
 
+from crew.core.review import review_personas as registry
 from crew.core.review.deletion_notes import is_note_shaped, parse_deletion_note, removed_count
 from crew.core.review.review_layers import check_coverage, check_hunk_refs, hunk_ids, layer_coverage
 from crew.core.review.review_parse import HUNK_HEADER, header_paths
-from crew.core.review.review_vocabulary import CODE_MODES, AssessmentWord, Lens, canonical_personas, persona_outcome
+from crew.core.review.review_vocabulary import CODE_MODES, LENSES, AssessmentWord, canonical_personas, persona_outcome
 from crew.lib.files import read_json_object
 from crew.lib.markdown import render_round_trip, sections
 
@@ -25,11 +24,7 @@ LAYERS_FILE = "layers.json"
 
 # Implementation steps in a spec: Product Flow checks them against the diff; to every other lens they are cost.
 SPEC_BUILDER_SECTION = re.compile(r"^## (Tasks|Hints)\b")
-SPEC_FULL_PERSONAS = frozenset({"product-flow"})
-# A copied task line is long (a shorter one could match the diff by accident), and one such line can recur in
-# guidance or memory, so two are the proof the builder sections were copied.
-SPEC_LINE_MIN = 40
-SPEC_COPIED_LINES = 2
+SPEC_FULL_PERSONAS = frozenset(lens.name for lens in registry.ALL if lens.whole_spec)
 # reviewer-reads.md's heading: a spec or idea package without it has no tool budget or lookups pointer.
 CONTRACT_READS_HEADING = "## Finding things in the codebase"
 BUILDER_OMITTED = "\n_Tasks and Hints omitted: implementation steps are Product Flow's to check._\n"
@@ -41,7 +36,7 @@ def check_persona_coverage(review_dir: Path, personas: list[str]) -> None:
         raise ValueError("no dispatched persona answered with a valid crew-reply block; there is no review to persist")
 
 
-def package_violations(review_dir: Path, personas: list[str], mode: str, spec_path: Path | None, hunks_path: Path | None) -> tuple[list[str], dict]:
+def package_violations(review_dir: Path, personas: list[str], hunks_path: Path | None) -> tuple[list[str], dict]:
     """Packaging rules a persona package must meet before it is worth dispatching.
 
     Returns the violations and a report of what the check could not do: a check whose input is
@@ -49,13 +44,6 @@ def package_violations(review_dir: Path, personas: list[str], mode: str, spec_pa
     """
     errors: list[str] = []
     report: dict = {"read": [], "skipped": {}}
-    copied_lines: set[str] = set()
-    if mode not in CODE_MODES:
-        report["skipped"]["spec"] = f"not applied in {mode} mode"
-    elif spec_path and spec_path.is_file():
-        copied_lines = {line.strip() for line in builder_lines(spec_path.read_text(encoding="utf-8")) if len(line.strip()) >= SPEC_LINE_MIN}
-    else:
-        report["skipped"]["spec"] = "no SPEC.md"
     generated: set[str] = set()
     deleted: dict[str, tuple[int, list[str]]] = {}
     metadata_errors: list[str] = []
@@ -73,12 +61,6 @@ def package_violations(review_dir: Path, personas: list[str], mode: str, spec_pa
         report["read"].append(package.name)
         lines = package.read_text(encoding="utf-8", errors="replace").splitlines()
         errors.extend(_deleted_package_violations(package.name, lines, deleted))
-        if persona not in SPEC_FULL_PERSONAS and copied_lines:
-            copied = copied_lines.intersection(line.strip() for line in lines)
-            if len(copied) >= SPEC_COPIED_LINES:
-                errors.append(
-                    f"{package.name} carries the spec's Tasks/Hints ({len(copied)} lines); build its spec with `crew-review-findings.py spec-context`"
-                )
         current = ""
         for line in lines:
             if line.startswith("diff --git "):
@@ -156,11 +138,6 @@ def _deleted_package_violations(package_name: str, lines: list[str], deleted: di
     return errors
 
 
-def builder_lines(spec: str) -> list[str]:
-    """The lines of the spec's builder sections (Tasks, Hints), headings excluded."""
-    return [line for part in sections(spec) if SPEC_BUILDER_SECTION.match(part.heading) for line in part.body.splitlines()]
-
-
 def spec_for(persona: str, spec: str) -> str:
     """The spec in a persona's package: all of it for Product Flow; without the builder sections for every other lens."""
     if persona in SPEC_FULL_PERSONAS:
@@ -170,16 +147,9 @@ def spec_for(persona: str, spec: str) -> str:
     return render_round_trip(kept).rstrip() + "\n" + (BUILDER_OMITTED if len(kept) < len(found) else "")
 
 
-def spec_context(args: argparse.Namespace) -> int:
-    """Print the part of SPEC.md one persona's package carries."""
-    persona = canonical_personas([args.persona], split_commas=False)[0]
-    sys.stdout.write(spec_for(persona, args.spec.read_text(encoding="utf-8")))
-    return 0
-
-
-def package_problems(review_dir: Path, personas: list[str], mode: str, spec: Path | None = None) -> list[str]:
+def package_problems(review_dir: Path, personas: list[str], mode: str) -> list[str]:
     """Every rule the written `<persona>.in.md` packages break, checked before dispatch (`review_dispatch`)."""
-    violations, report = package_violations(review_dir, personas, mode, spec or review_dir.parent.parent / "SPEC.md", review_dir / HUNKS_FILE)
+    violations, report = package_violations(review_dir, personas, review_dir / HUNKS_FILE)
     violations += [
         f"{name} has no `{CONTRACT_READS_HEADING}` section: append reviewer-reads.md to reviewer-contract.md"
         for name in report["read"]
@@ -228,12 +198,12 @@ def assessment_fingerprint(lens: str) -> str:
 
 def requested_changes(review_dir: Path) -> dict[str, str]:
     """Each lens of a finished review whose saved reply requests changes, with its clause."""
-    lenses = [name for name in (path.name.removesuffix(".out.md") for path in sorted(review_dir.glob("*.out.md"))) if name in set(Lens)]
+    lenses = [name for name in (path.name.removesuffix(".out.md") for path in sorted(review_dir.glob("*.out.md"))) if name in LENSES]
     assessed = check_assessments(review_dir, lenses)["assessed"]
     return {lens: clause for lens, (word, clause) in assessed.items() if word == AssessmentWord.REQUEST_CHANGES}
 
 
-def strict_gates(review_dir: Path, mode: str, personas: list[str], owner: Path, findings: list) -> tuple[str, str]:
+def strict_gates(review_dir: Path, personas: list[str], findings: list) -> tuple[str, str]:
     """The layer, hunk and package gates; `(coverage section, coverage gap)` for the report."""
     layers_path = review_dir / LAYERS_FILE
     hunks_path = review_dir / HUNKS_FILE
@@ -247,7 +217,7 @@ def strict_gates(review_dir: Path, mode: str, personas: list[str], owner: Path, 
     if hunks_path.is_file():
         check_hunk_refs(findings, hunk_ids(hunks_path))
     if (review_dir / "package.diff").is_file():  # the package rules hold for a review packaged under them
-        violations, _ = package_violations(review_dir, personas, mode, owner / "SPEC.md", hunks_path)
+        violations, _ = package_violations(review_dir, personas, hunks_path)
         if violations:
             raise ValueError("; ".join(violations))
     return coverage_section, coverage_gap

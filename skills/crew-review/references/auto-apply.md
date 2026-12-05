@@ -9,9 +9,9 @@ action?
 
 - **Yes (gate fails):** output the consolidated report normally. Then output:
 
-> **Auto-apply paused.** N finding(s) need input before applying: [list titles]. Answer them and run
-> `crew review address` to apply the rest. > Then output the standard `crew log` + next-step handoff
-> lines for self-review BLOCK.
+> **Auto-apply paused.** N finding(s) need input before applying: [list titles]. Answer them, then
+> ask to address the review to apply the rest. > Then output the next-step handoff lines for
+> self-review BLOCK.
 
 - **No (gate passes):** do not ask for approval — apply all code fixes inline now:
   1. Collect all findings and their fixes.
@@ -53,9 +53,9 @@ action?
 
 - **Yes (gate fails):** output the consolidated report normally. Then output:
 
-> **Auto-apply paused.** N finding(s) need input before applying: [list titles]. Answer them and run
-> `crew review address` to apply the rest. > Then output the standard `crew log` + next-step handoff
-> lines for changes review BLOCK.
+> **Auto-apply paused.** N finding(s) need input before applying: [list titles]. Answer them, then
+> ask to address the review to apply the rest. > Then output the next-step handoff lines for
+> changes review BLOCK.
 
 - **No (gate passes):** do not ask for approval — apply all code fixes inline now:
   1. Collect all findings and their fixes.
@@ -69,7 +69,7 @@ action?
      Auto-applied: N fixes (N blocking, N attention, N nit) across M file(s)
      Sibling fixes: N additional instances fixed
      ```
-  6. Then output the `crew log` line, then the handoff: the `next` of
+  6. Then output the handoff: the `next` of
      the next action in plain language, including any check that still depends on external state.
 
 **Loop extension (`changes --auto --loop` only):** after the summary above, instead of stopping:
@@ -95,9 +95,9 @@ After outputting the consolidated report, check:
 
 - **Yes (gate fails):** output the consolidated report normally. Then output:
 
-> **Auto-apply paused.** N finding(s) need input before applying: [list titles]. Answer them and run
-> `crew review address` to apply the rest. > Then output the standard `crew log` + next-step handoff
-> lines for idea review BLOCK.
+> **Auto-apply paused.** N finding(s) need input before applying: [list titles]. Answer them, then
+> ask to address the review to apply the rest. > Then output the next-step handoff lines for idea
+> review BLOCK.
 
 - **No (gate passes):** do not ask for approval — apply all fixes inline now:
   1. Collect all findings and their fixes.
@@ -116,7 +116,7 @@ After outputting the consolidated report, check:
      Auto-applied: N fixes (N blocking, N attention, N nit)
      Self-review: clean  ← or: N fixed inline
      ```
-  9. Then output the convergence check, the `crew log` line, and the handoff: the `next` of
+  9. Then output the convergence check and the handoff: the `next` of
      the next action in plain language, including any check that still depends on external state.
 
 **Loop extension (`idea --auto --loop` only):** after step 9 above, instead of stopping:
@@ -128,8 +128,7 @@ After outputting the consolidated report, check:
   - **Gate fails on next pass (any `[needs more info]`):** stop. Output: `Loop paused at iteration
     N: N finding(s) need input.` Then surface the questions.
   - **Hard cap reached (3 iterations):** stop regardless. Output: `Loop stopped: 3 iterations
-    reached without full convergence. N finding(s) remain.` Then output `crew log` + next-step
-    handoff.
+    reached without full convergence. N finding(s) remain.` Then output the next-step handoff.
   - **Otherwise:** increment iteration counter, run the full review+apply cycle again on the `##
     Revised Idea` from the previous iteration, prepending each cycle's output with `--- Iteration N
     ---`.

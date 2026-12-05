@@ -1,8 +1,7 @@
 """Reference integrity in documents and the plain-output handoff grammar.
 
-A backticked repo path, an installed `~/.agent/bin/<name>`, an `.mdc` or agent, and a `crew <verb>`
-must resolve; a failure hidden by `2>/dev/null` is reported. Workflow trailers and command-shaped
-handoffs are rejected.
+A backticked repo path, an installed `~/.agent/bin/<name>`, an `.mdc` and an agent must resolve; a failure
+hidden by `2>/dev/null` is reported. Workflow trailers and command-shaped handoffs are rejected.
 """
 
 from __future__ import annotations
@@ -11,7 +10,7 @@ import re
 from pathlib import Path
 
 from crew.lib.markdown import frontmatter
-from crew.scripts.maintenance.lint_files import ADDONS, AGENTS, HOOKS, SKILLS, core_name, glob, line_no, rel, sources
+from crew.scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, core_name, line_no, rel, sources
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
 MEMORY_COMMANDS = ("crew-mem.py",)
@@ -19,7 +18,6 @@ REPO_PATH = re.compile(r"`((?:\.agent|\.claude|agents|skills|hooks|rules|evals)/
 INSTALLED = re.compile(r"~/.agent/bin/([\w.-]+)")
 RULE_FILE = re.compile(r"([\w-]+\.mdc)")
 AGENT_REF = re.compile(r"(?:subagent_type:\s*|@)([\w-]+)")
-ROUTING_ROW = re.compile(r"\|\s*`crew ")
 SKILL_NAMED = re.compile(r"`([a-z][\w-]*)`\s+skill\b")
 TOOLS_KEY = re.compile(r"^tools:(.*)$", re.MULTILINE)  # an agent frontmatter's `tools:` line and its value
 # A prompt asks a command for repo facts instead of running git: a failing `git rev-parse` prints
@@ -61,21 +59,6 @@ def lint_installed_names(root: Path, all_files: list[Path], installed_names: set
     return findings
 
 
-def routing_commands(router_text: str) -> set[str]:
-    """The `crew <command>` verbs the router recognizes, from both its table and its prose."""
-    routed = set(re.findall(r"`(crew [^`|]+?)(?:`|\s)", router_text))
-    routed.update(re.findall(r"\|\s*`(crew [^`]+)`", router_text))
-    return {match.group(1) for command in routed if (match := re.match(r"crew\s+([a-z-]+)", command))}
-
-
-def addon_commands(root: Path) -> set[str]:
-    """The `crew <command>` verbs an add-on skill's description triggers: the router sends a command outside its table
-    to the skill whose description names it."""
-    paths = glob(root, f"{ADDONS}/*/{SKILLS}/*/SKILL.md")
-    descriptions = [str((frontmatter(path.read_text(encoding="utf-8"))[0] or {}).get("description") or "") for path in paths]
-    return {command for text in descriptions for command in re.findall(r"'crew ([a-z-]+)", text)}
-
-
 def lint_swallowed_calls(name: str, lines: list[str]) -> Findings:
     """Flag a memory or agent command whose failure is hidden by `2>/dev/null` or `|| true`.
 
@@ -94,8 +77,8 @@ def lint_swallowed_calls(name: str, lines: list[str]) -> Findings:
     return findings
 
 
-def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[str], agents: set[str], routed_commands: set[str], router: Path) -> Findings:
-    """The per-document references: rules, agents, routing, frontmatter, relative references."""
+def lint_document_refs(path: Path, text: str, name: str, rules: set[str], agents: set[str]) -> Findings:
+    """The per-document references: rules, agents, frontmatter, relative references."""
     findings: Findings = []
     for match in RULE_FILE.finditer(text):
         candidate = match.group(1)
@@ -105,7 +88,6 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
         agent = match.group(1)
         if agent.startswith("crew-") and agent not in agents:
             findings.append((name, line_no(text, match.start()), "missing-agent", f"{agent} is not in {AGENTS}"))
-    # Specialized skills are selected by their names, not by a stage-command routing table.
     findings.extend(lint_swallowed_calls(name, text.splitlines()))
     if path.suffix == ".md" and (core_name(name).startswith(f"{AGENTS}/") or path.name == "SKILL.md"):
         if text.startswith("---"):
@@ -116,24 +98,20 @@ def lint_document_refs(root: Path, path: Path, text: str, name: str, rules: set[
         for match in re.finditer(r"\]\((references/[^)#]+)\)", text):
             if not (path.parent / match.group(1)).is_file():
                 findings.append((name, line_no(text, match.start()), "missing-reference", f"{match.group(1)} does not exist"))
-    if path != router and core_name(name) != f"{SKILLS}/crew-review/SKILL.md":  # crew-review's mode table is not routing
-        for match in ROUTING_ROW.finditer(text):
-            findings.append((name, line_no(text, match.start()), "routing-drift", "routing tables belong only in the crew skill"))
     return findings
 
 
-def lint_documents(root: Path, all_files: list[Path], installed_names: set[str], rules: set[str], router: Path) -> Findings:
+def lint_documents(root: Path, all_files: list[Path], installed_names: set[str], rules: set[str]) -> Findings:
     """The per-document checks over every in-scope file, plus the installed-name sweep."""
     findings: Findings = []
     agents = {path.stem for path in sources(root, f"{AGENTS}/*.md")}
-    routed_commands = routing_commands(router.read_text(encoding="utf-8") if router.exists() else "") | addon_commands(root)
     findings.extend(lint_installed_names(root, all_files, installed_names))
     for path in all_files:
         text = path.read_text(encoding="utf-8", errors="replace")
         name = rel(root, path)
         for match in re.finditer(r"tasks/(?:\$REPO|<repo>)", text):
             findings.append((name, line_no(text, match.start()), "stale-task-path", "use crew_task_context instead"))
-        findings.extend(lint_document_refs(root, path, text, name, rules, agents, routed_commands, router))
+        findings.extend(lint_document_refs(path, text, name, rules, agents))
         findings.extend(lint_git_facts(name, text))
     return findings
 
@@ -153,16 +131,19 @@ def lint_git_facts(name: str, text: str) -> Findings:
     return [(name, line_no(text, match.start()), "git-fact-in-prompt", "ask crew_repo_facts instead of running git") for match in GIT_FACT.finditer(text)]
 
 
+USER_INVOKED = ("Use when the user asks", "Use only when the user explicitly asks")  # a workflow skill's description opens so
+
+
 def lint_agent_skills(root: Path) -> Findings:
     """An agent preloads every skill its text names as `` `<name>` skill ``, and a core agent only core skills.
 
-    A command skill (its description carries a `'crew ...'` trigger) is exempt: an agent names the command that
-    dispatches it, it does not run one.
+    A workflow the user invokes (its description starts with one of `USER_INVOKED`) is exempt: an agent names the
+    workflow that dispatches it, it does not run one.
     """
     commands, known = set(), set()
     for path in sources(root, f"{SKILLS}/*/SKILL.md"):
         known.add(path.parent.name)
-        if "'crew " in str((frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0] or {}).get("description", "")):
+        if str((frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0] or {}).get("description", "")).startswith(USER_INVOKED):
             commands.add(path.parent.name)
     findings: Findings = []
     for path in sources(root, f"{AGENTS}/*.md"):

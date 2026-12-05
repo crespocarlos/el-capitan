@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate cross-file el-capitan conventions.
 
-Usage: crew-lint.py [--root DIR] [--budget] [--json] [--list-rules | --commands | --write-capabilities | --dead-code]
+Usage: crew-lint.py [--root DIR] [--budget] [--json] [--list-rules | --write-capabilities | --dead-code]
 
 Each family lives in its own `lint_*` module and every rule is registered in `lint_files.RULES`
 (`--list-rules` prints it). This file only parses arguments and maps findings to an exit code.
@@ -16,10 +16,10 @@ from pathlib import Path
 
 from crew.lib.files import checkout
 from crew.lib.git import GitError, merge_base, tree_sizes
-from crew.scripts.maintenance.lint_capabilities import help_text, lint_capabilities, write_capabilities
+from crew.scripts.maintenance.lint_capabilities import lint_capabilities, write_capabilities
 from crew.scripts.maintenance.lint_catalog import installed_tool_names, lint_release_files, lint_tool_catalog
 from crew.scripts.maintenance.lint_dead_code import dead_code_rows, dead_code_table
-from crew.scripts.maintenance.lint_files import ROUTER, files, rule_table, sources, tracked_addons
+from crew.scripts.maintenance.lint_files import files, rule_table, sources, tracked_addons
 from crew.scripts.maintenance.lint_prompts import (
     DELTA_BASE,
     DELTA_ROOTS,
@@ -102,7 +102,7 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     docs = sorted(path for pattern in DOC_ROOTS for path in root.glob(pattern) if path.is_file())
     findings.extend(lint_repo_paths(root, all_files + docs))
     rules = rule_names(root)
-    findings.extend(lint_documents(root, all_files, installed_names, rules, root / ROUTER))
+    findings.extend(lint_documents(root, all_files, installed_names, rules))
     findings.extend(lint_agent_skills(root))
     findings.extend(lint_hook_registration(root))
     findings.extend(lint_harness_knowledge(root))
@@ -140,7 +140,6 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--json", action="store_true", help="print findings (or --dead-code rows) as JSON on stdout; the measurement goes to stderr")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list-rules", action="store_true", help="print every registered rule and exit")
-    mode.add_argument("--commands", action="store_true", help="print the crew command table (`crew help`), generated from the router and tools.json")
     mode.add_argument("--write-capabilities", action="store_true", help="rewrite docs/capabilities.md: what each agent and skill can reach")
     mode.add_argument("--dead-code", action="store_true", help="report catalog commands no prompt, hook, installer or tool calls; exit 1 on one uncalled")
     return parser
@@ -155,9 +154,6 @@ def main() -> int:
         print(f"error: root does not exist: {args.root}", file=sys.stderr)
         return 2
     root = args.root.resolve()
-    if args.commands:
-        print(help_text(root))
-        return 0
     if args.write_capabilities:
         write_capabilities(root)
         return 0

@@ -34,7 +34,6 @@ package edges, the agent envelope, the review close, the record formats and lens
 | `json_smoke` | an invocation that must print valid JSON and nothing else (`@tmpdir` is a scratch directory) | `test_command_names.py` |
 | `flag_help` | subcommand `--help` invocations whose text, not the command's own, must name the `help_flags` | `test_command_names.py` |
 | `help_flags` | flags that text must name: the bounds (`--limit`, `--max-chars`), or `--json` | `test_command_names.py` |
-| `routes` | each `crew` verb the command answers, with the one-line summary of `crew help` | `lint_capabilities.py` |
 
 `mcp_servers` maps an MCP server to the tool names prompts use on it, and `native_tools` lists the harness tool ids
 an agent's `tools:` line may name: crew-lint reports `mcp-tool-unknown` and `tool-id-unknown` against them, so a
@@ -68,7 +67,7 @@ lib ->
 
 ## The envelope
 
-`crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/task/api.py`'s `repo_facts` and `guidance`, `review_prepare`, `resolve_prepare`,
+`crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/repo/api.py`'s `repo_facts` and `guidance`, `review_prepare`, `resolve_prepare`,
 `review_flow`, `review_report`, `review_pr_reads`, `memory_search`, `memory_add`) that returns a dataclass or raises
 `lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `crew-mcp.py`
 registers the same functions on the MCP SDK: `crew` serves the reads, `crew-ops` the routine and gated moves (each
@@ -79,7 +78,9 @@ another. A read-only agent is granted no `crew_*` tool; it reads an evidence pac
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
-- **Reads:** `repo-facts`, `guidance`, `pr-read`, `mem-recall`, `review-outcomes`, `review-rounds`. **Routine
+- **Reads:** `repo-facts`, `guidance`, `pr-read`, `mem-recall`, `review-outcomes`, `review-rounds`,
+  `review-metrics` (each lens's and label's outcomes across every recorded review: the measurement a lens, prompt
+  or model change is compared by, with a rate over fewer than 3 verdicts `not measurable`). **Routine
   moves:** `review-prepare`, `resolve-prepare`, `review-dispatch`, `review-finish`, `review-record-outcome`,
   `review-comments`, `mem-write`, `mem-journal`, `mem-inbox`, `mem-cite`. **Gated moves** (the harness asks):
   `pr-thread`, `review-close`, `mem-consolidate`, `mem-rescope`. Each verb's contract is its function's docstring.
@@ -123,7 +124,9 @@ point to.
   validates the snapshot against the unresolved current threads and starts its resolve run. A plan for another worktree,
   or kept at a HEAD that moved since, refuses; an unreadable one refuses naming the file. `review-rounds` returns
   only a current plan as `plan`; a finished close and `discard_plan` (the defer answer) remove it. With `paths` and
-  no `no_review`, the close refuses (`refused`, step `review`) before the commit until the newest `changes` review
+  no `no_review`, when the staged edits of `paths` touch a `full_review` path or root AGENTS.md, or exceed the light
+  tier's files or lines (`review_plan.review_needed`), the close refuses (`refused`, step `review`) before the commit
+  until the newest `changes` review
   of `root` whose manifest is the staged bytes of `paths` is PASS, or WARN or BLOCK with an outcome for every emitted
   finding; a fix changes the bytes, so it is reviewed again. The hint is the table's `respond.close.unreviewed` or
   `respond.close.findings` step, and the message names the resume and the way out.
@@ -187,15 +190,19 @@ each as `title [fingerprint]` on its own line with the review directory.
   `provenance: absent (legacy)`. Fewer agents than lenses is a `Degraded: 1 agent, N lenses` review capped at `WARN`.
 ### Lens selection
 
-`review-prepare` recommends architecture for a code review from paths (`SELECT_RULES`), from a change spanning
+The lenses, and when each is selected, are data: `core/review/personas.json`, read through `review_personas.py`.
+`review-prepare` recommends architecture for a code review from paths (its `select.paths`), from a change spanning
 packages or adding public types, and from the repository's own idioms: a changed line matching a pattern of the
 `architecture:` line in the checkout's AGENTS.md (`<label>=<regex>`, entries separated by `; `), else of `architecture` in
 `~/.agent/config.json` (`{"<label>": "<regex>"}`), the label its reason (`review_vocabulary.architecture_lines`). An
 invalid setting falls back to the next, with a note in prepare's summary and a doctor WARN; no idiom is a code default.
 
 The light tier (`review_vocabulary.LIGHT_FILES`, `LIGHT_LINES`) recommends `code-quality` alone for a `self` or `changes`
-review given no `task_dir` and the branch's change, the fork point against the working tree even when `changes` reviews a staged slice, holds at most 5 files and
-150 changed lines. It yields to `full=true` (`crew review --full`, `crew review changes --full`), to any other recommended lens, to a changed path
+review whose measured change holds at most 5 files and 150 changed lines. The measured change is the branch's (the fork
+point against the working tree, even when `changes` reviews a staged slice); when that is over the limits and an
+earlier review of the same checkout finished (its `REVIEW.md` and manifest exist), it is the files whose content
+differs from what that review read, with their hunks (`review_prepare.round_delta`), and the summary says
+`since review <run>`. A first review of a large branch gets every lens. It yields to `full=true` (the user asked for every lens), to any other recommended lens, to a changed path
 or rename's old path matching a `full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one
 that does not compile is noted and counts as a match), and to a change of that AGENTS.md. Prepare's `summary` names
 the tier (`light: …` or `full: <reason>`), and `assemble.json` records `light` and `required` for dispatch and the

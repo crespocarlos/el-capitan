@@ -1,27 +1,24 @@
 ---
 name: crew-commit
-description: "Write a commit message or make a commit from a plain-language request, including `crew commit`."
+description: "Use when the user asks to commit, write or fix a commit message, or split changes into commits."
 ---
 
-# Commit message
+# Commit
 
-Use this standalone skill for commit-message format, not a task, review, or release workflow.
+A plain request ("commit this", "commit and push") runs here; nothing else is needed first.
 
-1. Read the actual staged changes and relevant repository commit guidance. Base the message on the diff, not only on a task or branch name.
-2. Unless the repository defines another format, use a Conventional Commit subject:
+1. **Scope.** Read `git status` and the staged diff. Stage only the files of the change the user
+   means; when an unrelated file is modified, leave it out and name it, rather than ask. Ask only when
+   the intended scope itself is unclear.
+2. **Format.** Follow the repository's own convention: its `AGENTS.md` or contribution guide, else its
+   recent `git log --format=%s`. When that history is Conventional Commits, the `commit-format` guard
+   enforces `<type>(<optional scope>): <imperative summary>`, at most 72 characters, no trailing
+   period; a denial names the rule, so rewrite the subject and commit again.
+3. **Subject and body.** Say what changed, from the diff, not the branch or task name. Add a body only
+   for the why or a behavior the subject cannot carry; `BREAKING CHANGE:` only for an intentional
+   break; issue references only when the repository asks for them.
+4. **Commit.** Pass a multi-line message as a heredoc (`git commit -m "$(cat <<'EOF' … EOF)"`) and
+   check `git log -1 --format=%s` after. Do not amend or push unless asked; "commit and push" asks
+   for both.
 
-   `<type>(<optional-scope>): <imperative summary>`
-
-   Choose the narrowest accurate type (`feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, or `chore`). Keep the subject at or below 72 characters, omit a period, and use a scope only when it clarifies the affected area.
-3. Add a body only when it explains motivation or behavior not clear from the subject. Add `BREAKING CHANGE:` only for an intentional compatibility break. Include issue references only when requested or required by repository guidance.
-4. Return the complete proposed message when asked to draft one. When asked to commit, use it for the intended staged changes; do not amend or push unless separately requested. If the staged scope is unclear, stop and ask rather than including unrelated changes.
-
-Template:
-
-```text
-<type>(<optional-scope>): <imperative summary>
-
-<optional explanation of why or behavior>
-
-<optional issue reference or BREAKING CHANGE footer>
-```
+To only draft a message, return it without committing.

@@ -1,6 +1,6 @@
 ---
 name: crew-probing
-description: "Use when a review finding, spec claim or PR thread cannot be settled by reading: when to probe, the throwaway probe's five steps, scoring on the measurement, and who runs it."
+description: "Use when a claim about behavior (a review finding, spec claim or PR thread) cannot be settled by reading code and needs a throwaway experiment: when to probe, the probe's five steps, scoring on the measurement, and who runs it."
 ---
 
 # Probing an unsettled claim

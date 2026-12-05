@@ -1,6 +1,6 @@
 ---
 name: verification
-description: "Use after a plain edit, implementation task, review fix, or PR-thread fix to run the smallest applicable checks and report evidence."
+description: "Use when asked to verify, check or prove a change works, and before reporting an edit, implementation, review fix or PR-thread fix as done: picks and runs the smallest applicable checks and reports pass, fail or unverified."
 ---
 
 # Verification

@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from crew.core.replies import Layer
+from crew.core.repo.guidance import SKILLS_HEADING, PathSkills, path_skills, skills_section
+from crew.core.review import review_personas as registry
 from crew.core.review.assemble_inputs import (
     CONSUMER_LENSES,
     PERSONAS,
@@ -37,15 +39,14 @@ from crew.core.review.review_layers import read_layers
 from crew.core.review.review_parse import HUNK_HEADER
 from crew.core.review.review_vocabulary import Mode
 from crew.core.review.review_workspace import MANIFEST_FILE
-from crew.core.task.task_guidance import SKILLS_HEADING, PathSkills, path_skills, skills_section
 from crew.lib.cli import ToolError
 from crew.lib.git import GitError, blob_at, rev_parse
 from crew.lib.markdown import Section, fence, fill, render_document, render_section
 
-SLICED = ("product-flow", "code-quality")
+SLICED = tuple(lens.name for lens in registry.ALL if lens.sliced)
 # Each lens whose package carries the path skills the diff's files call for, and the ones it leaves out: a skill
-# another lens preloads (prompt-quality's prompt-authoring).
-PACKAGE_SKILLS_LEFT_OUT = {"code-quality": ("prompt-authoring",)}
+# another lens preloads (the prompt lens's prompt-authoring).
+PACKAGE_SKILLS_LEFT_OUT = {lens.name: lens.path_skills_left_out for lens in registry.ALL if lens.path_skills_left_out}
 DEFINES = re.compile(
     r"\b(?:def|class|function|const|let|var|interface|type|enum|fn|func|struct|trait)"
     r"\s+([A-Za-z_]\w{3,})"
@@ -87,14 +88,14 @@ def package_skills(persona: str, table: PathSkills) -> list[str]:
 def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks_json: dict | None, narrowed: Narrowed) -> list[Section]:
     """Everything after the diff, in the order a lens reads it: what the run decided, then what it read from the repo."""
     repo, prior = Path(config.repo or ".").resolve(), config.prior_review_dir
-    spec = review_dir.parent.parent / "SPEC.md"  # the task's spec, when the review belongs to one
+    spec = Path(config.spec) if config.spec else None
     consumers = [excerpt(repo, *consumer) for consumer in config.consumers] if persona in CONSUMER_LENSES else []
-    prompts = config.prompt_files if persona == "prompt-quality" else []
+    prompts = config.prompt_files if registry.BY_NAME[persona].prompt_files else []
     table = path_skills()
     guidance, narrowed.guidance = guidance_block(review_dir, persona, config)
     return [
         Section("# Size gate", config.size_gate.rstrip() + "\n" if config.size_gate else ""),
-        Section("## Spec", spec_for(persona, spec.read_text(encoding="utf-8")) + "\n" if spec.is_file() else ""),
+        Section("## Spec", spec_for(persona, spec.read_text(encoding="utf-8")) + "\n" if spec and spec.is_file() else ""),
         *reading_map(persona, layers_of(review_dir)),
         Section("# Repository guidance", guidance),
         *([prior_section(Path(prior))] if prior else []),

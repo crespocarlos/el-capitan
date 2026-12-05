@@ -64,7 +64,7 @@ def repo_facts(root: str, field: str = "", remote: str = "", network: bool = Fal
         network: resolve default_branch over the network (gh, then git)
         files: narrow the diff fields to these paths
     """
-    from crew.core.task.task_repo_facts import DEFAULT, FIELDS, Facts, NothingToReview
+    from crew.core.repo.repo_facts import DEFAULT, FIELDS, Facts, NothingToReview
     from crew.lib.git import GitError
 
     if field and field not in FIELDS:
@@ -94,7 +94,7 @@ def guidance(root: str, paths: list[str], kind: str = "builder", full: bool = Fa
         kind: whose cap and ranking apply (builder: whoever edits; reviewer-<lens>, explorer, ...)
         full: every guidance file whole, uncapped
     """
-    from crew.core.task.task_guidance import collect, kinds, narrow
+    from crew.core.repo.guidance import collect, kinds, narrow
 
     if kind not in kinds():
         raise ToolError("usage", f"unknown kind {kind}", "arguments", f"choose from {', '.join(kinds())}", 2)

@@ -1,6 +1,6 @@
 ---
 name: crew-testing
-description: "Use before planning, writing or pruning tests for a non-trivial change: what to test, contract-to-test mapping, regression tests first, acceptance probes, and reporting the evidence."
+description: "Use when adding, fixing, planning or pruning tests, or when a bug fix or behavior change needs a regression test: what to test and at which layer, contract-to-test mapping, acceptance probes, and reporting the evidence."
 ---
 
 # Testing policy
@@ -11,7 +11,7 @@ detail.
 - **Test what can regress.** Add tests for new behavior, a fixed bug, or a changed contract — not for
   docs, config, mechanical refactors, renames, type-only changes, pass-through code, library or
   framework behavior, or coverage numbers. Prompt changes are verified with `crew-lint` plus the
-  prompt-quality lens of `crew review` instead. Scale the rest of this section to the change: a small
+  prompt-quality lens of a review instead. Scale the rest of this section to the change: a small
   fix needs one test and one command, not a plan.
 - **Contract first.** For non-trivial behavioral changes, map each acceptance criterion or changed
   contract to the lowest-layer test that proves it and runs in the repository's normal CI, and state

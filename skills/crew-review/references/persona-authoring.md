@@ -1,7 +1,7 @@
 # Adding a reviewer persona
 
-Four changes, two of them in code (steps 2 and 4). Miss one and the persona is dispatched with
-no package, or never dispatched at all.
+Three changes, one of them in code (step 2), then a measurement. Miss a change and the persona is
+dispatched with no package, or never dispatched at all.
 
 1. **Persona file** — `agents/reviewer-<name>.md` with YAML frontmatter (`name`,
    `description`, `tools: Read, Grep, Glob  # {{mcp_servers}}`, `readonly: true`, `maxTurns: 12`,
@@ -26,15 +26,15 @@ no package, or never dispatched at all.
    edit the tree: `reviewer-probe` is in it because it writes one throwaway artifact, runs it, and
    deletes it, and a read-only worker could not run the probe at all — deletion, not `readonly`, is
    what keeps that write honest.
-2. **Selection** — add the name to `PERSONAS` and a path pattern to `SELECT_RULES` in
-   `review_vocabulary.py`. `select` is what dispatch reads, so `crew-review` Step 4's prose
-   alone dispatches nothing. `select` never returns `explorer`, so that persona stays manually
-   dispatched.
+2. **Registry** — add the lens to `src/crew/core/review/personas.json`: its primary `layers`,
+   its `guidance` topics and cap, and `select` (a `paths` regex, or a reason under `code` or `plan`).
+   The keys are documented in `review_personas.py`. Selection, packages, guidance ranking and slicing
+   all read this file, so `crew-review` Step 4's prose alone dispatches nothing. `explorer` is not a
+   lens and stays manually dispatched.
 3. **Context tier** — assign the persona to a tier in [context tiers](context-tiers.md).
-4. **Package assembly** — add the name to `PRIMARY_KINDS` in `src/crew/core/review/assemble_inputs.py` with the
-   layer kinds its lens reads first. The tool derives its persona list from `PERSONAS`, so a name
-   missing from `PRIMARY_KINDS` stops the run with a message naming it instead of silently writing no
-   package.
+4. **Measure** — `crew_review_metrics(since=<the change's date>)` reports each lens's accepted rate
+   (fixed over fixed plus rejected) across recorded reviews. Read it before and after a new lens or a
+   rewritten persona prompt, and claim an improvement only once both rates are `measured`.
 
 Example: an SRE team could add `reviewer-observability.md`, selected on monitoring and alerting paths,
 checking query quality, false-positive risk, and alert actionability.

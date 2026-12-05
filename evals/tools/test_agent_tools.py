@@ -37,6 +37,7 @@ REFUSED = {
     "mem-write": ["--type", "bogus", "--scope", "s", "--title", "t", "--body", "b"],
     "review-outcomes": ["--review-dir", "{tmp}/none"],
     "review-rounds": ["--root", "{tmp}", "--repo", "o/r", "--pr", "1"],
+    "review-metrics": ["--since", "last week"],
     "review-comments": ["--review-dir", "{tmp}/none"],
     "pr-thread": ["--action", "reply", "--repo", "nope", "--pr", "1", "--thread-id", "T"],
     "review-close": ["--root", "{tmp}", "--repo", "o/r", "--pr", "1", "--title", "t", "--review-dir", "{tmp}/none"],

@@ -132,7 +132,7 @@ def review_findings(review_dirs: list[Path]) -> list[tuple[Path, list[dict]]]:
         try:
             loaded.append((review_dir, read_json_object(path, "findings")["findings"]))
         except ValueError as error:
-            raise ToolError("review", f"{error}; nothing was posted", "summary", "run `crew review` again", 2) from error
+            raise ToolError("review", f"{error}; nothing was posted", "summary", "review the changes again", 2) from error
     return loaded
 
 

@@ -21,7 +21,8 @@ when it enforces a costly invariant, packages state, or provides an independentl
 | `skills/crew-explorer-protocol/SKILL.md` | package | Explorer evidence contract. |
 | `skills/crew-thread-method/SKILL.md` | package | Resolver thread-decision contract. |
 | `skills/crew-create-issue/SKILL.md` | specialized skill | Issue drafting independent of implementation stages. |
-| `skills/crew-evals*/**` | specialized skill | Evaluation inspection and comparison. |
+| `skills/crew-commit/SKILL.md` | specialized skill | Commit scope and message; the `commit-format` guard enforces the format. |
+| `skills/crew-open-pr/SKILL.md` | specialized skill | PR target, description and labels; the `pr-draft` and `pr-repo` guards enforce draft and target. |
 | `skills/crew-handoff/SKILL.md` | specialized skill | Explicit session handoff. |
 | `skills/crew-log/SKILL.md` | package | Audit logging for owner-run records. |
 | `skills/engineering/SKILL.md` | specialized skill | General engineering constraints. |
@@ -32,8 +33,6 @@ when it enforces a costly invariant, packages state, or provides an independentl
 | Removed stage-routing source files | deleted surface | Old stage-command routing is removed; plain requests route directly. |
 | Removed specification stage source | deleted surface | Spec stage command is not a supported compatibility interface. |
 | Removed implementation stage source | deleted surface | Implement stage command is not a supported compatibility interface. |
-| Removed commit stage source | deleted surface | Commit stage command is replaced by direct enforcement. |
-| Removed PR stage source | deleted surface | PR stage command is replaced by direct enforcement. |
 | `rules/agent-output.mdc` | merged | Output guidance is part of plain-request behavior, without a trailer. |
 | Removed memory-capture rule | merged | Capture criteria live in the `crew-memory` skill's contract, loaded when a lesson qualifies. |
 | Removed router rule | deleted | Plain requests are the default; nothing needed a trigger. |

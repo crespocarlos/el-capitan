@@ -24,6 +24,7 @@ from crew.core.review.review_transcript import block_turn, first_prompt, model_o
 from crew.lib.cli import MARKER
 from crew.lib.files import atomic_write
 from crew.lib.markdown import fill
+from crew.lib.runtime import RuntimePaths
 
 ALREADY = "already saved"
 SEEN_KEEP = 500
@@ -146,7 +147,7 @@ class Seen:
     (a harness may fire one stop twice) run one after the other and the second changes nothing."""
 
     def __init__(self) -> None:
-        self.path = Path.home() / ".agent" / "state" / "capture-seen.txt"
+        self.path = RuntimePaths.default().state / "capture-seen.txt"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = (self.path.parent / "capture-reply.lock").open("a")
         self.busy = True

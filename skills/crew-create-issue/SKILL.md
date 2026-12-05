@@ -1,6 +1,6 @@
 ---
 name: crew-create-issue
-description: "Use when the user asks to turn a rough idea into a GitHub issue and file it, or says 'crew create issue': structure it into a well-formed issue."
+description: "Use when the user asks to file, open or write up a GitHub issue, or to turn an idea, bug report or TODO into one: structures it into a well-formed issue and files it."
 ---
 
 # Create Issue

@@ -35,12 +35,13 @@ class Access(StrEnum):
 
 
 VERBS: dict[str, tuple[str, Access]] = {
-    "repo-facts": ("crew.core.task.api:repo_facts", Access.READ),
-    "guidance": ("crew.core.task.api:guidance", Access.READ),
+    "repo-facts": ("crew.core.repo.api:repo_facts", Access.READ),
+    "guidance": ("crew.core.repo.api:guidance", Access.READ),
     "pr-read": ("crew.core.review.review_pr_reads:pr_read", Access.READ),
     "mem-recall": ("crew.core.memory.memory_search:mem_recall", Access.READ),
     "review-outcomes": ("crew.core.review.review_report:review_outcomes", Access.READ),
     "review-rounds": ("crew.core.review.review_close:review_rounds", Access.READ),
+    "review-metrics": ("crew.core.review.review_metrics:review_metrics", Access.READ),
     "review-prepare": ("crew.core.review.review_prepare:review_prepare", Access.ROUTINE),
     "resolve-prepare": ("crew.core.review.resolve_prepare:resolve_prepare", Access.ROUTINE),
     "review-dispatch": ("crew.core.review.review_flow:review_dispatch", Access.ROUTINE),

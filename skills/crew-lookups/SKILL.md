@@ -1,6 +1,6 @@
 ---
 name: crew-lookups
-description: "Use before searching for code whose file you do not already know, or relying on a product or API fact: which lookup to make (code index, docs server, text search) and what to do when it cannot be made."
+description: "Use when finding where something is implemented, how a feature works across a codebase, or what a product or API actually does: which lookup to make (code index, docs server, text search) and how to report one that cannot be made."
 ---
 
 # Lookups

@@ -261,7 +261,7 @@ FIXTURES = (
         {
             SKILL.format("probe"): '---\nname: probe\ndescription: "Use when probing."\n---\n',
             SKILL.format("lookup"): '---\nname: lookup\ndescription: "Use when looking up."\n---\n',
-            SKILL.format("crew-a"): "---\nname: crew-a\ndescription: \"Only when the message starts with 'crew a': run it.\"\n---\n",
+            SKILL.format("crew-a"): '---\nname: crew-a\ndescription: "Use when the user asks to run it."\n---\n',
             **dict([agent("lens-a", READONLY + "skills:\n  - lookup\n", "Follow the `probe` skill, the `lookup` skill and the `crew-a` skill.\n")]),
         },
         {"agent-skill-not-preloaded": 1},
@@ -438,13 +438,13 @@ FIXTURES = (
         {"one-closing-confirmation": 2},
     ),
     (
-        "a workflow skill whose trigger trails its description, and two that lead with it",
+        "two skills triggered by a crew prefix, and one by what the user asks for",
         {
             SKILL.format("a"): "---\nname: a\ndescription: \"Commit it. Trigger: 'crew a'.\"\n---\n",
             SKILL.format("b"): "---\nname: b\ndescription: \"Only when the message starts with 'crew b': commit it.\"\n---\n",
-            SKILL.format("c"): "---\nname: c\ndescription: \"Use when asked: read it. Alias: 'crew c'.\"\n---\n",
+            SKILL.format("c"): "---\nname: c\ndescription: \"Use when the user asks to read it.\"\n---\n",
         },
-        {"skill-trigger-first": 1},
+        {"skill-prefix-trigger": 2},
     ),
     (
         "a skill_paths pattern that does not compile, in core and in an add-on, and one that does",
@@ -499,7 +499,7 @@ FIXTURE_RULES = {
     "vendor-tools-scoped",
     "undefined-placeholder",
     "one-closing-confirmation",
-    "skill-trigger-first",
+    "skill-prefix-trigger",
     "project-rule-import",
     "agent-skill-not-preloaded",
     "agent-no-crew-tool",
@@ -603,20 +603,18 @@ def test_readonly_agent_crew_tool_names_the_agents_sharing_a_reference_once(tmp:
 
 
 def test_an_addon_skill_is_independently_callable(tmp: Path) -> None:
-    """An add-on skill does not need a stage route or agent preload."""
+    """An add-on skill needs no agent preload: its description loads it."""
     addon = "addons/x/" + SKILL.format("demo")
     root = write(
         tmp,
         {
             "src/crew/tools.json": json.dumps(CATALOG),
             VERB_FILE: verbs(),
-            SKILL.format("crew"): "| Trigger | Crew member |\n|---|---|\n",
-            addon: "---\nname: demo\ndescription: \"Only when the message starts with 'crew demo': run it.\"\n---\n\nRun `crew demo`.\n",
-            SKILL.format("a"): "Run `crew demo`, then `crew gone`.\n",
+            addon: "---\nname: demo\ndescription: \"Use only when the user explicitly asks for a demo: run it.\"\n---\n\nRun the demo.\n",
         },
     )
     (root / "rules").mkdir(exist_ok=True)
-    found = sorted((path, rule) for path, _, rule, _ in LINT.lint(root, False) if rule in ("orphan-skill", "unrouted-command"))
+    found = sorted((path, rule) for path, _, rule, _ in LINT.lint(root, False) if rule == "orphan-skill")
     assert found == [], found
 
 
@@ -698,17 +696,10 @@ def command_entry(name: str, **extra: object) -> dict:
     return {"name": name, "dir": "scripts", **extra}
 
 
-DOCS_ROUTER = (
-    "# Router\n\n| Trigger | Crew member |\n|---|---|\n| `crew commit` | crew-commit |\n| `crew doctor` | `crew-doctor`, the owner's terminal command |\n"
-    "| `crew idp` | crew-idp skill (quarterly, not a stage) |\n"
-)
 DOCS_ROOT = {
-    SKILL.format("crew"): DOCS_ROUTER,
     "VERSION": "0.1.0\n",
     ".release-please-manifest.json": '{".": "0.1.0"}\n',
-    "src/crew/tools.json": json.dumps({**CATALOG, "tools": [command_entry("crew-doctor.py", routes={"crew doctor": "Install health."})]}),
-    SKILL.format("crew-commit"): "---\nname: crew-commit\ndescription: \"Commit the staged work. Trigger: 'crew commit'.\"\n---\n",
-    SKILL.format("crew-idp"): "---\nname: crew-idp\ndescription: \"Use when review season comes round: draft the review answers. Trigger: 'crew idp'.\"\n---\n",
+    "src/crew/tools.json": json.dumps({**CATALOG, "tools": [command_entry("crew-doctor.py")]}),
     "release-please-config.json": '{"bootstrap-sha": "cf843d2", "packages": {}}\n',
     **{
         name: "x\n"
@@ -740,23 +731,6 @@ def test_release_files(case: str, changes: dict[str, str | None], expected: dict
         (root / name).unlink() if text is None else write(root, {name: text})
     counts = collections.Counter(rule for _, _, rule, _ in LINT.lint(root, False))
     assert counts["release-files"] == expected.get("release-files", 0), dict(counts)
-
-
-def test_commands_output_has_every_router_row_and_separates_standalone(tmp: Path) -> None:
-    root = write(tmp, DOCS_ROOT)
-    printed = cli(LINT_PATH, "--root", str(root), "--commands")
-    everyday, standalone = printed.stdout.split("Standalone, not a pipeline stage:\n\n", 1)
-    check(
-        "the command tables print every router row, qualify standalone rows, and trim leading Use when",
-        printed.returncode == 0
-        and "| `crew doctor` | Install health. |" in everyday
-        and "| `crew commit` | Commit the staged work. |" in everyday
-        and "crew idp" not in everyday
-        and "| `crew idp` | Quarterly: draft the review answers. |" in standalone
-        and "Use when" not in everyday
-        and "Use when" not in standalone,
-        printed.stdout,
-    )
 
 
 PRUNE_CATALOG = {**CATALOG, "tools": [command_entry(name) for name in ("crew-called.py", "crew-tested.py", "crew-orphan.py")]}

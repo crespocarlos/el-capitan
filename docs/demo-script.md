@@ -18,8 +18,8 @@ recording and posting it is the maintainer's call.
 |---|---|---|
 | 0-5 s | The issue on GitHub | "An issue." |
 | 5-20 s | A plain request edits the smallest relevant files and runs `verification` | "The agent edits and checks the requested behavior." |
-| 30-45 s | `crew review`: the personas run in parallel; one finding names the defect with `file:line` evidence | "Review finds the bug, with evidence." |
-| 45-55 s | `crew review address` fixes it; the outcome `fixed` is recorded | "Every finding gets a recorded outcome." |
+| 30-45 s | "Review my branch": the personas run in parallel; one finding names the defect with `file:line` evidence | "Review finds the bug, with evidence." |
+| 45-55 s | "Address the review" fixes it; the outcome `fixed` is recorded | "Every finding gets a recorded outcome." |
 | 55-60 s | The agent reports the pushed branch and the next action from current facts | "The workflow stays out of the way." |
 
 ## Notes

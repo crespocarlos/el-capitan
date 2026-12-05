@@ -550,7 +550,7 @@ def package_outcomes(package: str) -> list[str]:
 
 
 def test_a_skill_whose_path_pattern_does_not_compile_is_skipped_with_one_line(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from crew.core.task.task_guidance import declared_path_skills
+    from crew.core.repo.guidance import declared_path_skills
 
     for name, pattern in (("good", "\\.py$"), ("bad", "(\\.py")):
         (tmp / "skills" / name).mkdir(parents=True)
@@ -947,15 +947,11 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     files = {"src/a.py": "a\nnew\n", "index.json": '{"own": true}\n', "img/logo.png": "<binary>", "gone.txt": None}
     env = environment(tmp, files)
     own_temp(tmp, monkeypatch)
-    task = tmp / "task"
-    task.mkdir()
-    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# Unrelated active task\n")
-    done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--task-dir", str(task), env=env, cwd=tmp)
+    done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", env=env, cwd=tmp)
     assert done.returncode == 0, done.stderr
     review = Path(lines(done)[0])
     calls = [json.loads(line) for line in (tmp / "gh.log").read_text().splitlines()]
     assert [call[:2] for call in calls].count(["api", "graphql"]) == 1 and len(calls) == 4, calls
-    assert not str(review).startswith(str(task)) and not (task / "review").exists()
     head = review / "head"
     assert (head / "files" / "src" / "a.py").read_text() == "a\nnew\n"
     assert (head / "files" / "index.json").read_text() == '{"own": true}\n'
@@ -1021,14 +1017,6 @@ def prepared(repo: Path, env: dict, *flags: str, mode: str = "self") -> dict:
     return {**data, "config": json.loads((Path(data["review_dir"]) / "assemble.json").read_text())}
 
 
-def checkout_task(tmp: Path, branch: str = "feat/light") -> Path:
-    """A task under the test HOME that resolves for `repository`'s origin and `branch`."""
-    task = tmp / "home" / "work" / "LIGHT"
-    task.mkdir(parents=True)
-    (task / "SPEC.md").write_text("---\nstatus: DONE\n---\n\n# The checkout's task\n")
-    return task
-
-
 def test_light_tier_selects_one_lens_for_a_small_no_task_diff(tmp: Path) -> None:
     """At the limits (5 files, 150 changed lines) one lens is selected, and its reason is the tier's."""
     repo, env = light_checkout(tmp)
@@ -1090,18 +1078,45 @@ def test_a_changes_review_whose_branch_cannot_be_measured_runs_the_full_set(tmp:
     assert found["recommended"] == BASE and "full: the branch's change could not be measured" in found["summary"], found["summary"]
 
 
-@pytest.mark.parametrize("case", ["task-dir", "pr"])
-def test_light_tier_never_applies_with_a_task_dir_or_in_pr_mode(tmp: Path, case: str) -> None:
-    """A small diff reviewed under a given task directory, or a PR's, keeps both lenses."""
-    repo, env = light_checkout(tmp)
-    edit(repo, {"src/new.py": 1})
-    if case == "pr":
-        env = environment(tmp, {"src/a.py": "a\nnew\n"})
-        done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json", env=env, cwd=tmp)
-        found = json.loads(done.stdout)["data"]
-    else:
-        found = prepared(repo, env, "--task-dir", str(checkout_task(tmp)))
+def test_light_tier_never_applies_in_pr_mode(tmp: Path) -> None:
+    """A PR's small diff keeps both lenses."""
+    light_checkout(tmp)
+    env = environment(tmp, {"src/a.py": "a\nnew\n"})
+    done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json", env=env, cwd=tmp)
+    found = json.loads(done.stdout)["data"]
     assert found["recommended"] == BASE and "light:" not in found["summary"] and "full:" not in found["summary"], found["summary"]
+
+
+def finish_round(review: str) -> None:
+    """Mark a prepared review finished, as `review-finish` does: its report exists."""
+    (Path(review) / "REVIEW.md").write_text("Verdict: PASS\n")
+
+
+@pytest.mark.parametrize(
+    ("finished", "follow_up", "setting", "lenses", "said"),
+    [
+        (True, {"src/new0.py": 3}, "", LIGHT, "light: 1 file, 3 changed lines since review "),
+        (False, {"src/new0.py": 3}, "", BASE, ""),
+        (True, {f"src/new{number}.py": 3 for number in range(6)}, "", BASE, ""),
+        (True, {"hooks/guard/shell.sh": 2}, "^hooks/", BASE, "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
+    ],
+    ids=["fix-round", "first-review", "round-over-limits", "round-on-full-review-path"],
+)
+def test_light_tier_measures_a_follow_up_round_since_the_last_finished_review(
+    tmp: Path, finished: bool, follow_up: dict[str, int], setting: str, lenses: list[str], said: str
+) -> None:
+    """A branch over the limits gets every lens on its first review; a later round whose change since the last finished
+    review is within the limits gets one, unless that change touches a `full_review` path."""
+    repo, env = light_checkout(tmp, setting)
+    edit(repo, {f"src/new{number}.py": 40 for number in range(6)})
+    first = prepared(repo, env)
+    assert first["recommended"] == BASE, first["summary"]
+    if finished:
+        finish_round(first["review_dir"])
+    edit(repo, follow_up)
+    found = prepared(repo, env)
+    assert found["recommended"] == lenses, found["summary"]
+    assert said in found["summary"] if said else "light:" not in found["summary"], found["summary"]
 
 
 def test_light_tier_yields_to_a_path_rule(tmp: Path) -> None:
@@ -1138,24 +1153,21 @@ def test_light_tier_yields_to_full(tmp: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("files", "flags", "task", "mode", "said"),
+    ("files", "flags", "mode", "said"),
     [
-        ({"src/new.py": 1}, [], False, "self", "; light: 1 file, 1 changed line (crew review --full for every lens)"),
-        ({"src/new.py": 1}, [], False, "changes", "; light: 1 file, 1 changed line (crew review changes --full for every lens)"),
-        ({"src/new.py": 1}, ["--full"], False, "self", "; full: --full"),
-        ({"skills/x/SKILL.md": 1}, [], False, "self", "; full: prompt-quality selected (paths: skills/x/SKILL.md)"),
-        ({"src/new.py": 1}, [], True, "self", ""),
+        ({"src/new.py": 1}, [], "self", "; light: 1 file, 1 changed line (ask for a full review to run every lens)"),
+        ({"src/new.py": 1}, [], "changes", "; light: 1 file, 1 changed line (ask for a full review to run every lens)"),
+        ({"src/new.py": 1}, ["--full"], "self", "; full: --full"),
+        ({"skills/x/SKILL.md": 1}, [], "self", "; full: prompt-quality selected (paths: skills/x/SKILL.md)"),
     ],
-    ids=["light", "light-changes", "full-flag", "path-rule", "task"],
+    ids=["light", "light-changes", "full-flag", "path-rule"],
 )
-def test_prepare_summary_names_the_tier(tmp: Path, files: dict[str, int], flags: list[str], task: bool, mode: str, said: str) -> None:
-    """The summary ends with the tier and what decided it; a task's review says neither. The `full_review`, AGENTS.md
-    and resolver reasons are asserted where their cases are set up."""
+def test_prepare_summary_names_the_tier(tmp: Path, files: dict[str, int], flags: list[str], mode: str, said: str) -> None:
+    """The summary ends with the tier and what decided it. The `full_review` and AGENTS.md reasons are asserted where
+    their cases are set up."""
     repo, env = light_checkout(tmp)
     edit(repo, files)
     git(repo, "add", "-A")
-    if task:
-        flags = [*flags, "--task-dir", str(checkout_task(tmp))]
     summary = prepared(repo, env, *flags, mode=mode)["summary"]
     assert summary.endswith(said) and ("light:" in summary or "full:" in summary) == bool(said), summary
 
@@ -1215,4 +1227,4 @@ def test_light_dispatch_with_more_lenses_is_not_light(tmp: Path) -> None:
 def test_light_review_report_names_the_tier(tmp: Path) -> None:
     repo, env, review = light_review(tmp)
     report = finished(review, LIGHT, env, repo)
-    assert "- light tier: one lens ran (1 file, 1 changed line); `crew review --full` runs every lens" in report, report
+    assert "- light tier: one lens ran (1 file, 1 changed line); ask for a full review to run every lens" in report, report

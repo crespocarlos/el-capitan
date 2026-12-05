@@ -22,7 +22,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from crew.core.review.review_vocabulary import EXPLORER, AssessmentWord, Kind, Label, Lens, ProbeOutcome
+from crew.core.review.review_vocabulary import EXPLORER, LENSES, AssessmentWord, Kind, Label, ProbeOutcome
 from crew.lib.files import atomic_write, first_user_line
 from crew.lib.markdown import fences
 
@@ -170,7 +170,7 @@ class ResolvePlan:
 
 
 KINDS: dict[str, type] = {
-    **dict.fromkeys(Lens, Review),
+    **dict.fromkeys(LENSES, Review),
     EXPLORER: Exploration,
     "layers": LayerMap,
     "probe": Probe,

@@ -1,6 +1,6 @@
 ---
 name: crew-evals
-description: "Use when the user asks about Kibana evaluation experiments or scores, including after an eval run: inspect, compare and explain evaluation experiments and scores (Kibana repositories only). Alias: 'crew evals'."
+description: "Use when the user asks about Kibana evaluation experiments or scores, including after an eval run: inspect, compare and explain evaluation experiments and scores (Kibana repositories only)."
 ---
 
 # Evals

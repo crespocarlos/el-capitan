@@ -8,15 +8,17 @@ the user answers the approval question (a kept plan is that answer); nothing her
 A reply says the fix is in the branch, and a thread resolved before the push sends the reviewer to a
 branch that does not carry it. So:
 
-1. Apply each approved edit and verify it.
-2. Under Step 2's option 1, option 3 with chosen threads, or a kept plan, unless the owner chose
-   `--no-review`, run `crew review changes` on the staged approved edits and finish that review. If it emits
-   findings or a `request-changes` assessment, call `crew_review_outcomes(review_dir=<the review>)`
-   for its directory and each decision's fingerprint, persona and label. Stop and ask the owner how
-   to handle them. After an owner-approved follow-up edit, review the current staged diff again before
-   continuing.
-3. Under option 1, or option 3 with the chosen threads, run the close (below): it commits,
-   pushes, then replies to and resolves each thread, in that order.
+1. Apply each approved edit, verify it, and stage it.
+2. Under option 1, or option 3 with the chosen threads, run the close (below): it commits,
+   pushes, then replies to and resolves each thread, in that order. Small edits that touch no
+   `full_review` path go straight through. Larger ones, or ones on such a path, are held for a review
+   of the staged diff (below).
+
+A held close is the only reason to review: review the staged changes (the `crew-review` skill,
+`changes` mode) and finish it. If it emits findings or a `request-changes` assessment, call
+`crew_review_outcomes(review_dir=<the review>)` and ask the owner how to handle each one. After an
+owner-approved follow-up edit, stage it and run the close again; it asks for a new review only if
+the edits still need one.
 
 A run stopped before the push posts nothing: no reply, no resolution, and the handoff names the
 commit as what is still owed. Option 2 runs no close.
@@ -74,15 +76,13 @@ body, resolve}}, attribution, threads_only=true, snapshot, paths=[<the approved 
 `comment_id` and `snapshot` come from the plan's block, `repo` and `pr` from its opening lines; the
 close checks `snapshot` against the live threads before it starts the run and refuses a changed set,
 and `paths` are the approved edits' files, relative to the worktree. The title is one repository-format commit line, naming what the review asked for
-when that fits. The normal path arrives after the staged-diff review above; `--no-review` adds
-`no_review=true`. The defer answer is `discard_plan=true` alone.
+when that fits. `--no-review` adds `no_review=true`. The defer answer is `discard_plan=true` alone.
 
 The call keeps the plan; a later call without `replies`, `snapshot` and `paths` resumes it. A refusal
-with step `review` names the missing condition: when staged bytes changed, review the current staged
-diff again; when findings lack outcomes, return to the owner for a decision on each, then record it
-with `crew_review_record_outcome` using the fields from `crew_review_outcomes`. After an
-owner-approved edit, review the current staged diff again; after an owner-approved non-edit outcome,
-retry the close. On `crew review address`, stop.
+with step `review` names the missing condition: no review covers the staged bytes (review them, as
+above), or findings lack outcomes (ask the owner for a decision on each, then record it with
+`crew_review_record_outcome` using the fields from `crew_review_outcomes`). After an owner-approved
+non-edit outcome, retry the close. When the owner asks to address the review instead, stop.
 
 With nothing to commit it posts the replies only; the rest of its contract is `src/crew/TOOLS.md` →
 "The close". After an error, report it: the handoff names what is still owed, and the

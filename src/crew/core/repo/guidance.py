@@ -14,7 +14,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from crew.core.review import review_personas as registry
 from crew.lib.markdown import Section, frontmatter, headed, render_joined, render_round_trip, sections, skill_body
+from crew.lib.runtime import RuntimePaths
 
 # A topic is a set of heading words, matched at a word start and case-insensitively.
 TOPICS = {
@@ -29,11 +31,7 @@ TOPICS = {
 }
 # Each kind: its topics in priority order (the order sections fill the cap), and its cap in bytes.
 KINDS: dict[str, tuple[tuple[str, ...], int]] = {
-    "reviewer-adversarial": (("contract", "code", "edit"), 16000),
-    "reviewer-architecture": (("layout", "contract"), 12000),
-    "reviewer-code-quality": (("code", "edit", "verify", "layout"), 16000),
-    "reviewer-product-flow": (("product", "contract"), 12000),
-    "reviewer-prompt-quality": (("prompt", "edit"), 14000),
+    **{f"reviewer-{lens.name}": (lens.topics, lens.cap) for lens in registry.ALL},  # the lenses' own, from personas.json
     "builder": (("verify", "edit", "contract", "code", "layout"), 24000),
     "explorer": (("verify", "layout", "code"), 10000),
     "resolver": (("verify", "edit", "code"), 14000),
@@ -286,7 +284,7 @@ def path_skills(home: Path | None = None) -> PathSkills:
     home = home or Path.home()
     checkout = next((parent for parent in Path(__file__).resolve().parents if (parent / "src" / "crew" / "tools.json").is_file()), None)
     if checkout is None:
-        return declared_path_skills(home / ".agent")
+        return declared_path_skills(RuntimePaths.default(home).agent)
     return declared_path_skills(checkout, addon_dirs(checkout, enabled(home)))
 
 

@@ -1,10 +1,10 @@
 ---
 name: crew-address-review
-description: "Use when the user asks to address or close the last crew review's findings, or says 'crew review address' or 'crew review close': work through the findings; close answers the owner's PR."
+description: "Use when the user asks to fix, address or work through the findings of the last review, or to close a review out by answering their PR with what changed: walks the findings one by one, then posts the close."
 ---
 
-> `crew review close`: run only [PR loop](references/pr-loop.md) "Close", plus Step 3b when its
-> outcome check asks for it. Threads alone: `crew resolve PR`.
+> Asked only to close a review out: run only [PR loop](references/pr-loop.md) "Close", plus Step 3b
+> when its outcome check asks for it. Asked only to answer PR threads: the `crew-resolve` skill.
 
 # Address Review
 
@@ -29,7 +29,7 @@ review artifact from disk. That prohibition covers the review only: the artifact
 If no review is visible in context (new session or context reset), `crew_review_outcomes(review_dir=...)`
 with the review directory the last review named answers its findings. If no review exists, stop:
 
-> "No review found. Run `crew review` first, then `crew review address`."
+> "No review found. Ask for a review first, then ask to address it."
 
 **A PR or self review:** check [PR loop](references/pr-loop.md) "Whose PR"; in the owner's loop,
 each round follows its "Rounds", with its `PR_TREE` as `root` in every later step.

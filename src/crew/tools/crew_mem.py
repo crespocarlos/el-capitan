@@ -11,7 +11,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from crew.core.memory.memory_add import cite, listing, show, supersede
+from crew.core.memory.memory_add import archive, cite, listing, show, supersede
 from crew.core.memory.memory_claude import import_claude
 from crew.core.memory.memory_frontmatter import STATUSES, TYPES
 from crew.core.memory.memory_inbox import import_inbox
@@ -60,6 +60,10 @@ def add_write_parsers(commands) -> None:
     supersede_parser = commands.add_parser("supersede")
     supersede_parser.add_argument("old")
     supersede_parser.add_argument("new")
+    archive_parser = commands.add_parser("archive", help="retire one unit (status archived; the store's history keeps it)")
+    archive_parser.add_argument("id")
+    archive_parser.add_argument("--reason", required=True, help="why it is retired: recorded in the store's commit")
+    archive_parser.add_argument("--scope", help="the unit's scope (default: the --root repository's, then global)")
     cite_parser = commands.add_parser("cite")
     cite_parser.add_argument("ids", nargs="+")
     cite_parser.add_argument("--outcome", required=True, choices=["used", "helped", "misled"])
@@ -137,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
         "show": show,
         "list": listing,
         "supersede": supersede,
+        "archive": archive,
         "cite": cite,
         "import-inbox": import_inbox,
         "consolidate": consolidate,

@@ -1,6 +1,6 @@
 ---
 name: kibana
-description: "Use before writing or editing a .ts or .tsx file in a Kibana checkout, beside the typescript skill: Kibana and EUI conventions."
+description: "Use when writing, refactoring or reviewing TypeScript or React code in a Kibana repository, beside the typescript skill: Kibana plugin, server and EUI conventions."
 skill_paths: '\.tsx?$'
 ---
 

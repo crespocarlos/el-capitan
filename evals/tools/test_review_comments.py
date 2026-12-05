@@ -50,9 +50,15 @@ def finding(**overrides: object) -> dict:
     return record
 
 
+@pytest.fixture(autouse=True)
+def reviews_home(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Persist writes only under `~/.agent/reviews`: each test's runs live under its own HOME."""
+    monkeypatch.setenv("HOME", str(tmp))
+
+
 def review_dir(tmp: Path, findings: list[dict]) -> Path:
-    """A PR-shaped review directory: personas present, findings consolidated, no SPEC.md."""
-    directory = tmp / "review-root" / "review" / "ts"
+    """A PR-shaped review directory: personas present, findings consolidated."""
+    directory = tmp / ".agent" / "reviews" / "review-root" / "ts"
     directory.mkdir(parents=True)
     for persona in ("adversarial", "code-quality"):
         (directory / f"{persona}.in.md").write_text("in")
@@ -199,7 +205,7 @@ def test_dropped_findings_are_recorded_not_lost(tmp: Path) -> None:
     report = tmp / "report.md"
     report.write_text("## Review: PR — one finding\n")
     result = pr_persist(directory, report)
-    owner = directory.parent.parent
+    owner = directory.parent
     dropped = (owner / "DROPPED.md").read_text()
     assert "Cut nit" in dropped and "budget: 12 candidates for 4 slots" in dropped
     deferred = (owner / "DEFERRED.md").read_text()

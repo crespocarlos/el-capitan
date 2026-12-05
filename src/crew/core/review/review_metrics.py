@@ -1,0 +1,79 @@
+"""How each lens's findings fared across every recorded review: the measurement a lens or model change is judged by.
+
+A finding counts once, with the last outcome its review recorded. `accepted` is fixed over fixed plus rejected:
+deferred and skipped findings say nothing about whether the lens was right. It is an `outcome_schema.metric`, so a
+rate over too few verdicts is `not measurable`, never a quality claim.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from crew.core.review import review_records as records
+from crew.core.review.outcome_schema import metric
+from crew.core.review.review_vocabulary import Outcome
+from crew.lib.cli import ToolError
+from crew.lib.runtime import RuntimePaths
+
+
+@dataclass
+class Metrics:
+    """Counts per lens and per label, each an outcome → count map with its `accepted` rate and that rate's `status`."""
+
+    reviews: int
+    decisions: int
+    personas: dict[str, dict[str, float | int | str | None]] = field(default_factory=dict)
+    labels: dict[str, dict[str, float | int | str | None]] = field(default_factory=dict)
+
+
+def decisions(top: Path, repo: str) -> dict[tuple[Path, str], dict]:
+    """(review directory, fingerprint) → its last record, from every journal under `top`: a repository folder's and a
+    review directory's. `repo` keeps the repository folders whose name contains it."""
+    found: dict[tuple[Path, str], dict] = {}
+    for path in sorted([*top.glob(f"*/{records.JOURNAL}"), *top.glob(f"*/*/{records.JOURNAL}")]):
+        folder = path.relative_to(top).parts[0]
+        if repo and repo.casefold() not in folder.casefold():
+            continue
+        for record in records.read_journal(path):
+            value = str(record.get("outcome") or "").strip().lower()
+            if value:
+                found[records.owner(path, record), record["fingerprint"]] = {**record, "outcome": value}
+    return found
+
+
+def rates(counts: Counter[str]) -> dict[str, float | int | str | None]:
+    """The outcome counts, the accepted rate and its status: fewer verdicts than `MIN_SAMPLES` are `not measurable`."""
+    fixed, rejected = counts[Outcome.FIXED], counts[Outcome.REJECTED]
+    accepted = metric("accepted", fixed, fixed + rejected, "fixed / (fixed + rejected)")
+    value = round(accepted.value, 2) if accepted.value is not None else None
+    return {**dict(sorted(counts.items())), "accepted": value, "status": accepted.status}
+
+
+def review_metrics(repo: str = "", since: str = "") -> Metrics:
+    """Per-lens and per-label outcome counts over the recorded reviews, with each one's accepted rate.
+
+    Args:
+        repo: keep only reviews whose repository folder contains this text (default: every repository)
+        since: keep only decisions recorded on or after this ISO date, e.g. 2026-11-01 (default: all)
+    """
+    try:
+        since = date.fromisoformat(since).isoformat() if since else ""
+    except ValueError as error:  # compared as text, a malformed date would filter silently
+        raise ToolError("usage", f"since is not an ISO date: {since}", "since", "pass YYYY-MM-DD", 2) from error
+    personas: dict[str, Counter[str]] = {}
+    labels: dict[str, Counter[str]] = {}
+    kept = {key: record for key, record in decisions(RuntimePaths.default().reviews, repo).items() if str(record.get("ts", "")) >= since}
+    for record in kept.values():
+        named = record.get("persona")
+        for lens in named if isinstance(named, list) else [named]:
+            personas.setdefault(str(lens or "unknown"), Counter())[record["outcome"]] += 1
+        labels.setdefault(str(record.get("label") or "unknown"), Counter())[record["outcome"]] += 1
+    return Metrics(
+        len({review for review, _ in kept}),
+        len(kept),
+        {lens: rates(counts) for lens, counts in sorted(personas.items())},
+        {label: rates(counts) for label, counts in sorted(labels.items())},
+    )

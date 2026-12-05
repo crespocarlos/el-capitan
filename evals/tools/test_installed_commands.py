@@ -35,7 +35,7 @@ READS = {
     "crew-tool.py": (["repo-facts", "--json", "--root", "{repo}"], {0}),
     "crew-lint.py": (["--json", "--root", "{root}"], {0, 1}),
     "crew-doctor.py": (["--offline"], {1}),  # the throwaway HOME has no install: problems, exit 1
-    "crew-review-findings.py": (["spec-context", "--persona", "adversarial", "{repo}/AGENTS.md"], {0}),
+    "crew-review-findings.py": (["capture", "--help"], {0}),
     "crew-nightshift-e2e.py": (["worktrees", "--help"], {0}),
     "crew-evals-compare.py": (["runs", "--help"], {0}),
     "crew-evals-inspect.py": (["latest"], {2}),

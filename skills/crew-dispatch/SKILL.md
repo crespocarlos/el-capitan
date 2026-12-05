@@ -1,6 +1,6 @@
 ---
 name: crew-dispatch
-description: "How el-capitan's workflows dispatch subagents (reviewer personas and explorers, the probe, crew-pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
+description: "Use when a review, resolve or probe workflow dispatches its subagents (reviewer personas, explorers, the probe, crew-pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
 ---
 
 # Dispatching personas

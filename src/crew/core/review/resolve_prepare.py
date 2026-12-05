@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.memory.memory_search import mem_recall
+from crew.core.repo.api import guidance, repo_facts
 from crew.core.review.review_pr_reads import current_ids, pr_read
-from crew.core.task.api import guidance, repo_facts
 from crew.lib.cli import StepFailed, ToolError
 from crew.lib.files import utc_iso
 from crew.lib.markdown import Section, fill, render_spaced
