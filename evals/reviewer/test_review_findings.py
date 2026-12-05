@@ -1210,8 +1210,8 @@ def outcome_dir(tmp: Path) -> Path:
 
 
 def log_outcome(directory: Path, fingerprint: str, outcome: str, review_dir: str = "", *extra: str) -> subprocess.CompletedProcess:
-    named = ["--review-dir", review_dir or str(directory), "--fingerprint", fingerprint, "--persona", "adversarial", "--label", "attention"]
-    return verb("review-record-outcome", *named, "--outcome", outcome, "--reason", "applied in the pass", *extra)
+    decision = {"fingerprint": fingerprint, "persona": "adversarial", "label": "attention", "outcome": outcome, "reason": "applied in the pass"}
+    return verb("review-record-outcome", "--review-dir", review_dir or str(directory), "--decisions", json.dumps(decision), *extra)
 
 
 def outcomes(directory: Path, *acted: str) -> tuple[int, dict]:

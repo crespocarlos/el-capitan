@@ -13,17 +13,17 @@ pass that reconstructs it either guesses or skips. A lens requesting changes is 
 
 **Record a raised score with the decision that raised it.** Step 2 may raise a 1-2 finding's
 `confidence` when the read settles what it doubted, and the raise is only evidence while it stays
-attached to the read: pass the final score with the outcome (`confidence=<n>`,
-`confidence_from=<old>`, `validation="<the read>"`) so the record keeps the score the finding was
+attached to the read: put the final score in that finding's decision (`confidence`,
+`confidence_from`, `validation`: the read) so the record keeps the score the finding was
 acted on under, not the score it arrived with. The raise is refused without that sentence, and an
 unchanged pair is refused outright. A finding whose score did not move passes neither field:
 `confidence` alone is refused. A `Needs Input` row keeps the score it arrived with. Raise by at
 most 2; no gate enforces it.
 
 For each finding the user did not approve (a Needs Input row left unanswered counts as `deferred`):
-`crew_review_record_outcome(review_dir, fingerprint, persona, label, outcome=<"rejected"|"deferred"|"skipped">,
-reason, memory_id=[...])`. It appends an immutable record to the review's outcomes. Record `fixed`
-only in Step 4, after the edit lands.
+`crew_review_record_outcome(review_dir, decisions=[{fingerprint, persona, label,
+outcome: "rejected"|"deferred"|"skipped", reason, memory_id}, ...])`, one call for all of them. It appends an
+immutable record each. Record `fixed` only in Step 4, after the edits land.
 
 ## Before the summary
 
