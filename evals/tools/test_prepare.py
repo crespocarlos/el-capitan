@@ -1077,16 +1077,31 @@ def test_a_changes_review_whose_branch_cannot_be_measured_runs_the_full_set(tmp:
     if case == "reverted":
         (repo / "src" / "staged.py").unlink()
     found = prepared(repo, env, mode="changes")
-    assert found["recommended"] == BASE and "full: the branch's change could not be measured" in found["summary"], found["summary"]
+    assert found["recommended"] == BASE and "not light: the branch's change could not be measured" in found["summary"], found["summary"]
 
 
 def test_light_tier_never_applies_in_pr_mode(tmp: Path) -> None:
-    """A PR's small diff gets the base lens with no tier named."""
+    """A PR's small diff gets the base lens with no tier named, and with no checkout the summary says the `full_review`
+    setting went unread rather than silently treating every path as ordinary."""
     light_checkout(tmp)
     env = environment(tmp, {"src/a.py": "a\nnew\n"})
     done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json", env=env, cwd=tmp)
     found = json.loads(done.stdout)["data"]
     assert found["recommended"] == BASE and "light:" not in found["summary"] and "full:" not in found["summary"], found["summary"]
+    assert "`full_review` not read (no local checkout): pass full=true" in found["summary"], found["summary"]
+
+
+def test_a_round_keeps_the_full_lenses_its_branch_needs(tmp: Path) -> None:
+    """A fix round whose own change misses the `full_review` path the branch touched still gets the full lenses."""
+    repo, env = light_checkout(tmp, "^hooks/")
+    edit(repo, {"hooks/guard/shell.sh": 2, **{f"src/new{number}.py": 40 for number in range(6)}})
+    first = prepared(repo, env)
+    assert first["recommended"] == FULL, first["summary"]
+    finish_round(first["review_dir"])
+    edit(repo, {f"src/new{number}.py": 41 for number in range(6)})
+    found = prepared(repo, env)
+    assert found["recommended"] == sorted(found["config"]["required"]) == FULL, found["summary"]
+    assert "full: full_review ^hooks/ matches hooks/guard/shell.sh" in found["summary"], found["summary"]
 
 
 def finish_round(review: str) -> None:
@@ -1157,10 +1172,10 @@ def test_light_tier_yields_to_full(tmp: Path) -> None:
 @pytest.mark.parametrize(
     ("files", "flags", "mode", "said"),
     [
-        ({"src/new.py": 1}, [], "self", "; light: 1 file, 1 changed line (ask for a full review to run every lens)"),
-        ({"src/new.py": 1}, [], "changes", "; light: 1 file, 1 changed line (ask for a full review to run every lens)"),
+        ({"src/new.py": 1}, [], "self", "; light: 1 file, 1 changed line (ask for a full review to add adversarial and code-quality)"),
+        ({"src/new.py": 1}, [], "changes", "; light: 1 file, 1 changed line (ask for a full review to add adversarial and code-quality)"),
         ({"src/new.py": 1}, ["--full"], "self", "; full: --full"),
-        ({"skills/x/SKILL.md": 1}, [], "self", "; full: prompt-quality selected (paths: skills/x/SKILL.md)"),
+        ({"skills/x/SKILL.md": 1}, [], "self", "; not light: prompt-quality selected (paths: skills/x/SKILL.md)"),
     ],
     ids=["light", "light-changes", "full-flag", "path-rule"],
 )
@@ -1236,4 +1251,4 @@ def test_the_manifest_records_the_commit_it_was_taken_on(tmp: Path) -> None:
 def test_light_review_report_names_the_tier(tmp: Path) -> None:
     repo, env, review = light_review(tmp)
     report = finished(review, LIGHT, env, repo)
-    assert "- light tier: one lens ran (1 file, 1 changed line); ask for a full review to run every lens" in report, report
+    assert "- light tier: one lens ran (1 file, 1 changed line); ask for a full review to add adversarial and code-quality" in report, report

@@ -237,7 +237,7 @@ def test_the_report_line_carries_the_score_beside_the_label(tmp: Path) -> None:
     assert score_suffix(legacy) == ""
 
 
-def test_the_deferred_line_and_the_coverage_table_carry_the_score(tmp: Path) -> None:
+def test_the_listed_and_deferred_lines_carry_the_score(tmp: Path) -> None:
     """Every generated list uses one renderer, so none of them can drop the number."""
     directory = review_dir(tmp)
     (directory / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}]}))
@@ -249,6 +249,6 @@ def test_the_deferred_line_and_the_coverage_table_carry_the_score(tmp: Path) -> 
     listed = ("## Review: changes\n\n1. [attention · 5] **`a.ts:3`** — Guard missing\n")
     persist(tmp, payload, listed)
     written = (directory / "REVIEW.md").read_text()
-    assert "[attention · 5] Guard missing" in written, written
+    assert "[attention · 5] **`a.ts:3`** — Guard missing" in written and "Coverage by layer" not in written, written
     deferred = (run_path(tmp).parent / "DEFERRED.md").read_text()
     assert "[attention · 3] Old bug" in deferred, deferred

@@ -162,7 +162,7 @@ ENTRIES = re.compile(r";\s+")
 LIGHT_FILES, LIGHT_LINES = 5, 150
 LIGHT_MODES = {Mode.SELF, Mode.CHANGES}
 LIGHT_LENS = registry.LIGHT
-FULL_REVIEW = "full_review"  # the AGENTS.md setting: space-separated regexes; a changed path matching one gets every lens
+FULL_REVIEW = "full_review"  # the AGENTS.md setting: space-separated regexes; a changed path matching one makes the review full
 
 
 def evidence_location(evidence: object) -> str:
@@ -214,14 +214,14 @@ def architecture_lines(root: Path | None, home: Path) -> tuple[dict[str, re.Patt
 
 
 def full_review_paths(root: Path | None) -> tuple[list[re.Pattern[str]], str]:
-    """The changed-path patterns that always get every lens: `root`'s AGENTS.md `full_review:` line, else none; with
-    why an invalid setting holds the full set ("" for none)."""
+    """The changed-path patterns that make a review full (`full_reason`): `root`'s AGENTS.md `full_review:` line, else
+    none; with why an invalid setting makes every code review full ("" for none)."""
     if root is None:
         return [], ""
     try:
         return [re.compile(pattern) for pattern in agents_setting(root, FULL_REVIEW).split()], ""
     except re.error as error:
-        return [], f"{root / 'AGENTS.md'} `{FULL_REVIEW}:` is invalid ({error}), so every lens runs"
+        return [], f"{root / 'AGENTS.md'} `{FULL_REVIEW}:` is invalid ({error}), so every code review is full"
 
 
 def full_reason(full: bool, problem: str, patterns: list[re.Pattern[str]], paths: list[str]) -> str:
@@ -232,23 +232,24 @@ def full_reason(full: bool, problem: str, patterns: list[re.Pattern[str]], paths
     return ("--full" if full else "") or problem or (f"{FULL_REVIEW} {hit}" if hit else "") or ("AGENTS.md changed" if "AGENTS.md" in paths else "")
 
 
-def light_tier(
-    mode: str, lenses: dict[str, str], paths: list[str], size: tuple[int, int], full: bool, patterns: list[re.Pattern[str]], problem: str, since: str = ""
-) -> tuple[str, str]:
-    """`(light reason, full reason)` for the lenses `selected` returned: the measured change (`paths`, old paths
-    included; `size` its files and changed lines; `since` the finished run a follow-up round is measured from, "" for
-    the branch's whole change) is light, or a `LIGHT_MODES` review within the limits runs the full set for the reason
-    named; both "" for any other review."""
+def light_tier(mode: str, lenses: dict[str, str], size: tuple[int, int], full: str, since: str = "") -> tuple[str, str]:
+    """`(light reason, why not light)` for the lenses `selected` returned: the measured change (`size` its files and
+    changed lines; `since` the finished run a follow-up round is measured from, "" for the branch's whole change) is
+    light, or a `LIGHT_MODES` review within the limits is not, for `full` (`full_reason`) or another selected lens;
+    both "" for any other review."""
     files, lines = size
     if mode not in LIGHT_MODES or files > LIGHT_FILES or lines > LIGHT_LINES:
         return "", ""
     extra = sorted(set(lenses) - registry.CODE_BASE)
-    why = full_reason(full, problem, patterns, paths) or (f"{extra[0]} selected ({lenses[extra[0]]})" if extra else "")
+    why = full or (f"{extra[0]} selected ({lenses[extra[0]]})" if extra else "")
     counted = f"{files} file{'s' * (files != 1)}, {lines} changed line{'s' * (lines != 1)}"
     return ("", why) if why else (f"light: {counted}" + (f" since review {since}" if since else ""), "")
 
 
-FULL_ASK = "ask for a full review to run every lens"  # how the owner leaves the light tier, in plain words
+FULL_LENSES = " and ".join(registry.FULL)
+FULL_ASK = f"ask for a full review to add {FULL_LENSES}"  # how the owner leaves the light tier, in plain words
+# A code review whose checkout is unknown cannot read the `full_review` setting: said, never silently light on it.
+UNREAD_FULL_REVIEW = f"`{FULL_REVIEW}` not read (no local checkout): pass full=true to add {FULL_LENSES}"
 
 
 def structural(paths: list[str], changed: dict[str, str], lines: dict[str, re.Pattern[str]]) -> str:

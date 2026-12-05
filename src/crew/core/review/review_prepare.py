@@ -277,7 +277,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
         raise StepFailed(step, str(error)) from error
     line = "; ".join([f"prepare: {mode}", *parts[:1], f"recommended: {' '.join(personas)}", *parts[1:], *notes])
     note_run(chosen, recommended=recommended, summary=line)  # without the tier, which is the run config's: dispatch may leave it
-    tiered = f"; {light} ({tier.FULL_ASK})" if light else f"; full: {why}" if why else ""
+    tiered = f"; {light} ({tier.FULL_ASK})" if light else f"; {why}" if why else ""
     return Prepared(str(chosen), line + tiered, paths, *hunk_records(parsed), memory, personas, spine, follow, head_listing(chosen), source, layers_prompt)
 
 
@@ -322,6 +322,7 @@ def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, no
             parsed = check_diff(self_diff(root, args.base)[0], "the branch's change")
         except (GitError, ValueError) as error:
             unmeasured = f"the branch's change could not be measured ({error})"
+    whole = [path for entry in parsed["files"] for path in (entry["path"], entry["oldPath"])]  # the branch's, before a round narrows it
     files, size = diff_size(parsed)
     over = files > tier.LIGHT_FILES or size > tier.LIGHT_LINES
     measurable = not unmeasured and args.mode in tier.LIGHT_MODES
@@ -329,13 +330,16 @@ def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, no
         parsed, since = delta
         delta_paths = [entry["path"] for entry in parsed["files"]]
         lenses = selected(args.mode, delta_paths, args.contract, args.compat, changed_text(parsed), lines)
-    changed = [path for entry in parsed["files"] for path in (entry["path"], entry["oldPath"])]
     patterns, problem = tier.full_review_paths(root)
-    if args.mode in CODE_MODES and (full := tier.full_reason(args.full, problem, patterns, changed)):
+    full = tier.full_reason(args.full, problem, patterns, whole) if args.mode in CODE_MODES else ""
+    if full:
         lenses = {**lenses, **{name: full for name in registry.FULL if name not in lenses}}
-    light, why = ("", unmeasured) if unmeasured else tier.light_tier(args.mode, lenses, changed, diff_size(parsed), args.full, patterns, problem, since)
-    notes += [note for note in (invalid, problem) if note and note not in why]  # once: the `full:` reason may state it
-    return ({str(tier.LIGHT_LENS): light} if light else lenses), light, why
+    elif args.mode in CODE_MODES and root is None:
+        notes.append(tier.UNREAD_FULL_REVIEW)
+    light, why = ("", unmeasured) if unmeasured else tier.light_tier(args.mode, lenses, diff_size(parsed), full, since)
+    notes += [note for note in (invalid, problem) if note and note not in full]  # once: the `full:` reason may state it
+    label = f"full: {full}" if full else f"not light: {why}" if why else ""
+    return ({str(tier.LIGHT_LENS): light} if light else lenses), light, label
 
 
 def source_step(chosen: Path, mode: str, args: Request) -> tuple[str, str]:
@@ -415,7 +419,7 @@ def review_prepare(
         query: the memory query, such as the spec or PR title
         spec: spec mode: the spec's path
         idea: idea mode: the idea text under review
-        full: self and changes: every lens the change selects, never the light tier (`crew review --full`)
+        full: a code review: add code-quality and adversarial, never the light tier (`crew review --full`)
     """
     chosen = mode_arg(mode)
     if chosen not in Mode:
