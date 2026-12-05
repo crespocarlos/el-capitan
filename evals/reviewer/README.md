@@ -61,7 +61,7 @@ by `file:line` items, and only it: each numbered or bulleted line (bold or not) 
 line and outside fenced code, running to the next one and anchored at the first `path:line` in it. Its first
 line is also its reference, so a spec case can be located by a ref; its text before the first item stands in
 for a design case's assessment. It prints as one more row, with its mean on each lens's cases beside that
-lens's persona mean (`on adversarial cases: plain 0.67, persona 0.83`; `lenses` in `--json`); compare
+lens's persona mean (`on attack cases: plain 0.67, persona 0.83`; `lenses` in `--json`); compare
 those, not its overall mean, which a partly recorded arm dilutes (every case without a reply is a miss),
 while each lens's mean is unaffected. It has no bar of its own.
 
@@ -111,6 +111,9 @@ python3 evals/reviewer/score.py evals/reviewer/recorded/<new> --against evals/re
 python3 evals/reviewer/live.py                                              # the plan only: dispatches nothing
 ```
 
+Cases and recorded runs under earlier lens names are read as the current lens (`aliases` in `personas.json`);
+the results below keep the names they were measured under.
+
 **The owner's baseline run** (opt-in: 24 cases x 3 runs = 72 persona sessions on the harness's model and
 account; refused under `CI`; never run by the test suite):
 
@@ -122,7 +125,7 @@ The plain arm, under the same label, so `score.py` prints it beside the personas
 
 ```bash
 python3 evals/reviewer/live.py --yes-spend --plain --label <label>
-# `--general` instead records `reviewer-general`, the default code lens, on the same cases (`general/<case>/`).
+# `--general` instead records `reviewer-core`, the default code lens, on the same cases (`general/<case>/`).
 ```
 
 It sends each case through the same isolation with no `--agents`, and only this prompt, the change summary

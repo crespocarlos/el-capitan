@@ -26,7 +26,7 @@ GATE = "Size gate: full diff — 1 files, 3 changed lines"
 MODE = "# Mode\n\nSelf review of the test tree.\n"
 
 
-LENSES = ("adversarial", "architecture", "code-quality", "general", "product-flow", "prompt-quality")
+LENSES = ("acceptance", "attack", "core", "impact", "prompts")
 
 
 def dispatch(run: Path, *flags: str, lenses: tuple[str, ...] = LENSES) -> subprocess.CompletedProcess:
@@ -86,7 +86,7 @@ def read(run: Path, persona: str) -> str:
 def test_prompt_tier_elides_what_the_diff_already_quotes(tmp: Path) -> None:
     """Collapsing a run shifts every offset after it, so kept lines carry their file line numbers."""
     run = build(tmp)
-    text = read(run, "prompt-quality")
+    text = read(run, "prompts")
     tier = text[text.index("# Prompt tier"):]
     assert "\n6: line five\n" in tier and "\n7: line six\n" in tier, "unchanged text outside the hunk survives, numbered"
     assert "line two" not in tier, "a context line inside the hunk is already in the diff"
@@ -99,29 +99,31 @@ def test_guidance_is_ranked_per_lens_and_the_package_names_what_the_cap_dropped(
     data = "\n".join(f"data rule {n}" for n in range(2000))
     guidance = {"/repo/AGENTS.md": f"# Kibana\n\npreamble stays\n\n## Code Style Guidelines\ncss\n\n## Data model\n{data}\n"}
     lens = build(tmp / "lens", guidance=guidance)
-    text = read(lens, "code-quality")
+    text = read(lens, "core")
     assert "preamble stays" in text and "## Code Style Guidelines" in text and "data rule 1999" not in text
     assert "Dropped at the 16000-byte cap: AGENTS.md: Data model (cut). Read that file" in text, "named in the package"
-    assert "AGENTS.md: Code Style Guidelines. Read that file" in read(lens, "architecture"), "its own topic first"
-    explicit = build(tmp / "explicit", {"guidance_keep": {"code-quality": ["Data"]}}, guidance)
-    assert "data rule 1999" in read(explicit, "code-quality"), "an assemble.json keep-list overrides the default"
+    assert "AGENTS.md: Code Style Guidelines. Read that file" in read(lens, "impact"), "its own topic first"
+    explicit = build(tmp / "explicit", {"guidance_keep": {"core": ["Data"]}}, guidance)
+    assert "data rule 1999" in read(explicit, "core"), "an assemble.json keep-list overrides the default"
 
 
 def test_lens_questions_come_last_and_a_spine_diff_needs_its_size_gate(tmp: Path) -> None:
-    asked = ("adversarial", "code-quality", "general", "prompt-quality")
+    asked = ("attack", "core", "prompts")
     run = build(tmp, lenses=asked)
-    text = read(run, "prompt-quality")
+    assert "## Lenses in this run\n\nBeside you: attack, prompts.\n" in read(run, "core"), "core learns which lanes to drop"
+    assert "## Lenses in this run\n" not in read(run, "attack")
+    text = read(run, "prompts")
     section = text[text.index("## Questions for this lens"):]
     assert text.index("# Prompt tier") < text.index("## Questions for this lens"), "questions follow the evidence"
     assert f"1. {ASKED[0]}" in section and f"2. {ASKED[1]}" in section
-    assert not (run / "architecture.in.md").exists(), "a lens not asked gets no package"
+    assert not (run / "impact.in.md").exists(), "a lens not asked gets no package"
     config = json.loads((run / "assemble.json").read_text())
     assert config["selected"] == list(asked), "the selection is the questions' keys"
     (run / "assemble.json").write_text(json.dumps({key: value for key, value in config.items() if key != "size_gate"}))
     missing = dispatch(run, lenses=asked)
     assert missing.returncode == 1 and "the diff is spine-sized: pass size_gate" in missing.stderr, missing.stderr
     spine = dispatch(run, "--size-gate", "Size gate: spine strategy — 1 spine files", lenses=asked)
-    assert spine.returncode == 0 and "Size gate: spine strategy" in read(run, "prompt-quality"), spine.stderr
+    assert spine.returncode == 0 and "Size gate: spine strategy" in read(run, "prompts"), spine.stderr
 
 
 def test_elision_falls_back_when_the_index_disagrees(tmp: Path) -> None:
@@ -133,13 +135,13 @@ def test_elision_falls_back_when_the_index_disagrees(tmp: Path) -> None:
     result = dispatch(run)
     assert result.returncode == 0, result.stderr
     assert "sent whole" in result.stdout, "the fallback must be visible in the run output"
-    tier = read(run, "prompt-quality")
+    tier = read(run, "prompts")
     assert "line two" in tier and "new rule" in tier, "the whole file must be present"
     # With no hunk index at all, the whole file is sent too.
     (run / "hunks.json").unlink()
     result = dispatch(run)
     assert result.returncode == 0, result.stderr
-    tier = read(run, "prompt-quality")
+    tier = read(run, "prompts")
     assert "… (lines" not in tier and "new rule" in tier
 
 
@@ -152,13 +154,13 @@ def test_a_refusal_leaves_no_half_written_package_set(tmp: Path) -> None:
     (run / "package.diff").write_text(DIFF)
     (run / "hunks.index.md").write_text("# Hunk index\n\n- `prompt.md`: h1 @2(+2/-1)\n")
     (run / "agent-context.json").write_text(json.dumps({"files": guidance}))
-    (run / "adversarial.in.md").write_text("STALE from an earlier run")
+    (run / "attack.in.md").write_text("STALE from an earlier run")
     (run / "assemble.json").write_text(json.dumps({
-        "mode": MODE, "guidance_keep": {"adversarial": ["Tests"], "prompt-quality": ["No Such Section"]}, "size_gate": GATE}))
+        "mode": MODE, "guidance_keep": {"attack": ["Tests"], "prompts": ["No Such Section"]}, "size_gate": GATE}))
     result = dispatch(run)
     assert result.returncode == 2
     assert "names no section" in result.stderr and "Tests" in result.stderr
-    assert (run / "adversarial.in.md").read_text() == "STALE from an earlier run"
+    assert (run / "attack.in.md").read_text() == "STALE from an earlier run"
 
 
 def test_pr_mode_refuses_local_excerpts(tmp: Path) -> None:
@@ -199,7 +201,7 @@ def custom_run(tmp: Path, files: dict[str, str], layers: list[dict], config: dic
     (run / "mem.md").write_text("none\n")
     (run / "agent-context.json").write_text(json.dumps({"files": {}}))
     (run / "assemble.json").write_text(json.dumps({"mode": MODE, "size_gate": GATE, **(config or {})}))
-    done = dispatch(run, "--json", lenses=LENSES[:5])
+    done = dispatch(run, "--json", lenses=LENSES[:4])
     assert done.returncode == 0, done.stderr
     return run, done.stdout
 
@@ -211,16 +213,15 @@ CODE_LAYERS = [("ui", ["web/App.tsx"]), ("core", ["core/engine.ts", "core/other.
 
 @pytest.mark.parametrize("addons,expected", [(["owner"], ["Kibana and EUI", "TypeScript and React"])], ids=["owner-addon"])
 def test_a_ts_diff_carries_its_path_skills_to_the_code_lenses_only(tmp: Path, monkeypatch: pytest.MonkeyPatch, addons: list[str], expected: list[str]) -> None:
-    """Every skill declaring a matching `skill_paths`, core's and the enabled add-ons', in the code-quality and general
-    packages."""
+    """Every skill declaring a matching `skill_paths`, core's and the enabled add-ons', in the core lens's package."""
     monkeypatch.setenv("HOME", str(tmp / "home"))
     (tmp / "home" / ".agent").mkdir(parents=True)
     (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": addons}))
     run, _ = custom_run(tmp, CODE_FILES, CODE_LAYERS)
-    for persona in LENSES[:5]:
-        skills = read(run, persona).partition("\n## Skills for this run\n")[2]
+    for persona in LENSES[:4]:
+        skills = read(run, persona).partition("\n## Skills for this run\n")[2].partition("\n## Lenses in this run\n")[0]
         titles = [line[2:].split(" (")[0] for line in skills.splitlines() if line.startswith("# ")]
-        assert titles == (expected if persona in ("code-quality", "general") else []), persona
+        assert titles == (expected if persona == "core" else []), persona
 
 
 def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:
@@ -230,20 +231,18 @@ def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:
 
     whole, _ = custom_run(tmp / "off", CODE_FILES, CODE_LAYERS)
     deleted_scope = fill("crew.core.review.assemble_build", "deleted-scope.md")
-    whole_scope = shown(whole, "product-flow")
+    whole_scope = shown(whole, "acceptance")
     assert "core/other.ts" in whole_scope, "no slice unless asked"
     assert deleted_scope in whole_scope
     run, out = custom_run(tmp / "on", CODE_FILES, CODE_LAYERS, {"slice": True})
-    flow = shown(run, "product-flow")
+    flow = shown(run, "acceptance")
     assert "web/App.tsx" in flow and "docs/guide.md" in flow, "its primary layers"
     assert "core/engine.ts" in flow, "closure: App.tsx calls a symbol engine.ts defines, so it travels with it"
     assert "core/other.ts" not in flow and "sliced to 3 of 4 files" in flow, flow[:400]
     assert deleted_scope in flow
-    quality = shown(run, "code-quality")
-    assert "docs/guide.md" not in quality and "web/App.tsx" in quality, "its caller travels with core code"
-    for persona in ("adversarial", "architecture", "general"):
+    for persona in ("attack", "impact", "core"):
         assert all(path in shown(run, persona) for path in CODE_FILES), f"{persona} keeps the whole diff"
-    note = json.loads((run / "manifest.json").read_text())["personas"]["sliced"]["product-flow"]
+    note = json.loads((run / "manifest.json").read_text())["personas"]["sliced"]["acceptance"]
     assert note["files"] == 3 and note["of"] == 4 and note["closure"] == ["core/engine.ts"], note
     assert "sliced 3 of 4 files" in out, out
 
@@ -254,19 +253,19 @@ def test_the_coverage_gate_refuses_a_slice_that_would_lose_a_hunk(tmp: Path) -> 
     diff = "".join(file_diff(p, b) for p, b in CODE_FILES.items())
     hunks = {"hunks": [{"id": f"h{i}", "file": p} for i, p in enumerate(CODE_FILES, 1)]}
     layers = [Layer(kind, kind, kind, "e", "f", [hunk]) for kind, hunk in (("ui", "h1"), ("core", "h2"))]
-    sliced, note = assemble_build.plan(layers, hunks, diff, ["product-flow", "code-quality"])
+    sliced, note = assemble_build.plan(layers, hunks, diff, ["acceptance"])
     assert sliced == {} and "coverage gate" in note, (sliced, note)
-    with_full, _ = assemble_build.plan(layers, hunks, diff, ["product-flow", "adversarial"])
-    assert list(with_full) == ["product-flow"], "a lens reading the whole diff covers the rest"
-    assert assemble_build.plan([], hunks, diff, ["adversarial"])[0] == {}
+    with_full, _ = assemble_build.plan(layers, hunks, diff, ["acceptance", "attack"])
+    assert list(with_full) == ["acceptance"], "a lens reading the whole diff covers the rest"
+    assert assemble_build.plan([], hunks, diff, ["attack"])[0] == {}
 
 
 # --- the layout: one shared head and the whole diff before any per-persona material -------------
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "assemble"
 REVIEW_TOOL = TOOL.parent
-PERSONAS = ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality")
-CONSUMER_PERSONAS = ("adversarial", "architecture", "product-flow")
+PERSONAS = LENSES
+CONSUMER_PERSONAS = ("acceptance", "attack", "core", "impact")
 PRIOR_HEADING = "## Already reported in an earlier round"
 TAIL_HEADINGS = ("# Size gate", "## Spec", "## Reading map", "# Repository guidance", PRIOR_HEADING)
 
@@ -290,7 +289,7 @@ def layout(tmp: Path, config: dict | None = None) -> tuple[Path, str]:
     (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")
     payload = {"mode": MODE, "repo": str(repo), "spec": str(tmp / "SPEC.md"), "size_gate": "Size gate: full diff — 2 files, 4 changed lines\n",
                "consumers": [["src/crew/core/review/assemble_build.py", 18, 21, "the builder"]], "prompt_files": ["prompts/rule.md"],
-               "prior_review_dir": str(previous), "guidance_keep": {"code-quality": ["Testing"]}, **(config or {})}
+               "prior_review_dir": str(previous), "guidance_keep": {"core": ["Testing"]}, **(config or {})}
     (review / "assemble.json").write_text(json.dumps(payload))
     result = dispatch(review)
     assert result.returncode == 0, result.stderr
@@ -312,19 +311,19 @@ def test_the_layout_shares_a_byte_identical_head_and_the_whole_diff(tmp: Path) -
     for persona, text in texts.items():
         order = ["# Shared reviewer contract", "## Hunk reference", "\n# Repo memory\n", "\n## Prior outcomes\n", "# Diff (package.diff", *TAIL_HEADINGS]
         order += ["# Consumers of the changed contracts"] if persona in CONSUMER_PERSONAS else []
-        order += ["# Prompt tier"] if persona == "prompt-quality" else []
+        order += ["# Prompt tier"] if persona == "prompts" else []
         positions = [text.index(heading) for heading in order]
         assert positions == sorted(positions), f"{persona}: {list(zip(order, positions))}"
         assert text.count(diff) == 1, f"{persona} must carry the diff once, unchanged"
         tail = text[text.index(diff) + len(diff):]
         assert "SPEC for the task" in tail and "The build reads the diff twice" in tail, persona
         assert ("# Consumers of the changed contracts" in tail) == (persona in CONSUMER_PERSONAS), persona
-        assert ("# Prompt tier" in tail) == (persona == "prompt-quality"), persona
-    head = texts["adversarial"][:texts["adversarial"].index(diff) + len(diff)]
+        assert ("# Prompt tier" in tail) == (persona == "prompts"), persona
+    head = texts["attack"][:texts["attack"].index(diff) + len(diff)]
     assert all(text.startswith(head) for text in texts.values()), "the head and diff are not a shared prefix"
-    assert "Your primary layers: 1" in texts["adversarial"] and "the builder" in texts["architecture"]
-    code_quality = texts["code-quality"][texts["code-quality"].index(diff):]
-    assert "## Testing" in code_quality and "## File layout" not in code_quality and "## File layout" in texts["architecture"]
+    assert "Your primary layers: 1" in texts["attack"] and "the builder" in texts["impact"]
+    narrowed = texts["core"][texts["core"].index(diff):]
+    assert "## Testing" in narrowed and "## File layout" not in narrowed and "## File layout" in texts["impact"]
     assert "guidance narrowed, 1 section(s) dropped" in report and "File layout" in report, report
     # The contract's two files open every package whole, in order, one blank line apart.
     references = Path(__file__).resolve().parents[2] / "agents" / "references"

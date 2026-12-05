@@ -36,8 +36,8 @@ Two modifiers combine with any mode but PR:
 
 - **auto**: the user asks to apply the fixes as well (`--auto`): `self auto`, `changes auto` or
   `idea auto`; asked to keep going until the review is clean (`--auto --loop`), `… auto-loop`.
-- **full**: the user asks for a full review (`--full`), or for adversarial by name. It
-  adds adversarial to a code review and turns the light tier (Step 4) off for that run and, with auto-loop,
+- **full**: the user asks for a full review (`--full`), or for attack by name. It
+  adds attack to a code review and turns the light tier (Step 4) off for that run and, with auto-loop,
   for every pass of the loop.
 
 ## Step 2: prepare
@@ -68,12 +68,12 @@ for dispatch.
 ## Step 4: select reviewers
 
 The lenses you dispatch are the keys of the dispatch `questions`. Include every lens in
-`recommended` (dispatch refuses a run that leaves a required one out): General for code modes, alone
-on the light tier (a small change, or a small round since the last finished review); Adversarial too
-on a full review (prepare's `full:` reason); Prompt Quality from path patterns, Architecture from path patterns or a structural change (more
-than one package, public types, a repository pattern), Product Flow under `--contract` or for spec and
-idea reviews. Add a lens when the change touches prompt or eval files (Prompt Quality), routing,
-installation or cross-harness behavior (Architecture), or a user-visible flow (Product Flow). A
+`recommended` (dispatch refuses a run that leaves a required one out): core for code modes, alone
+on the light tier (a small change, or a small round since the last finished review); attack too
+on a full review (prepare's `full:` reason); prompts from path patterns, impact from path patterns or a structural change (more
+than one package, public types, a repository pattern), acceptance under `contract` or for spec and
+idea reviews. Add a lens when the change touches prompt or eval files (prompts), or routing,
+installation or cross-harness behavior (impact). A
 light review dispatches the one lens prepare recommended unless the change calls for another this
 way; a second lens makes it a review that is not reported as light.
 Explorer is never a key: dispatch it yourself, only when a lens cannot ground a claim from its

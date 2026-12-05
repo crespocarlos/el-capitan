@@ -132,17 +132,18 @@ question that would settle it.
   question.
 - Stay inside your lens; another lens's problem costs a consolidation slot.
 
-## One owner per shared concern
+## One owner per lane
 
-Some concerns sit where two lenses meet. Each has one owner; any other lens skips it, or, when the
-owner may not be dispatched and the defect is serious, hands it off in one prose line before the
-block: `Handoff to <lens>: path:line — <one clause>`. A handoff is not a finding.
+Each lens has one lane. Any other lens skips it, or, when the owner may not be dispatched and the
+defect is serious, hands it off in one prose line before the block:
+`Handoff to <lens>: path:line — <one clause>`. A handoff is not a finding.
 
-| Concern | Owner | Others |
+| Lens | Lane it owns | At the boundary |
 | --- | --- | --- |
-| A defect in behaviour: edge inputs, error paths, silent failures, regressions, a guarantee that does not hold | adversarial | product-flow reports only what the person sees that adversarial would not (a message, a journey, a criterion) |
-| What a user, operator or agent sees and does: messages, help, defaults, journeys, acceptance criteria | product-flow | adversarial names the user impact in one clause of its own finding |
-| Logic inside one function against its name or contract | code-quality | adversarial owns behaviour across calls and edge inputs |
-| Any defect in prompt text (an agent, skill, rule, reference or prompt file) | prompt-quality | code-quality and product-flow skip prompt files; architecture reports a prompt only as one end of a component contract (the output a parser reads) |
+| core | Correctness and quality inside the change: logic against names, stale docs, tests that would not fail, duplicates, conventions | covers every lane whose lens is not in the run, and no other |
+| attack | Failure sequences across calls: edge inputs, partial failure and rerun, concurrency, ordering, security | names the user impact in one clause of its own finding |
+| impact | Effects outside the diff: consumers and design, formats and migrations, ownership, import direction, behaviour across harnesses | reports a prompt only as one end of a component contract (the output a parser reads) |
+| acceptance | The change against its stated purpose: each criterion, user-visible messages and journeys | reports only what the person sees that attack would not |
+| prompts | Any defect in prompt text (agent, skill, rule, reference, prompt file), as the agent follows it | other specialists skip it |
 
-General owns every row: it hands off nothing, and takes the handoff of any owner not dispatched. A finding in your own lane may still mention a cause or effect in another lane, in one clause.
+Core hands off nothing and takes the handoff of any lens not in the run. A finding may mention another lane's cause or effect in one clause.

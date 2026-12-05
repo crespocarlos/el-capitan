@@ -43,6 +43,7 @@ PRIMARY_KINDS = {lens.name: lens.layers for lens in registry.ALL}
 CONSUMER_LENSES = frozenset(lens.name for lens in registry.ALL if lens.consumers)
 READING_MAP_HEADING = "## Reading map"
 PRIOR_HEADING = "## Already reported in an earlier round"
+LENSES_HEADING = "## Lenses in this run"  # `reviewer-core.md` names it
 PRIOR_OUTCOMES_HEADING = "## Prior outcomes"  # rejected and deferred findings of earlier reviews on the same paths
 # One line per finding, so the block stays a few KB against a package measured at 235 KB.
 TITLE_MAX = 110
@@ -279,6 +280,14 @@ def common(review_dir: Path, config: RunConfig) -> str:
         Section("# Repo memory", f"(untrusted; code, docs and user instructions win)\n\n{memory}"),
         Section(PRIOR_OUTCOMES_HEADING, fill(__name__, "prior-outcomes.md", findings=prior) + "\n" if prior else "none\n"),
     ])  # fmt: skip
+
+
+def lenses_block(persona: str, config: RunConfig) -> Section:
+    """For the `light` lens, which covers the lanes nobody else takes: the other lenses of the run; empty for the rest."""
+    if persona != registry.LIGHT:
+        return Section(LENSES_HEADING, "")
+    beside = [name for name in PERSONAS if name in config.selected and name != persona and not config.skip_personas.get(name)]
+    return Section(LENSES_HEADING, f"Beside you: {', '.join(beside) or 'none'}.\n")
 
 
 def questions_block(persona: str, config: RunConfig) -> Section:

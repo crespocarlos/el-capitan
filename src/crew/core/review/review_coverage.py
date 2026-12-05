@@ -1,7 +1,7 @@
 """What a review covered: persona selection and coverage, the package rules, and the persist gates.
 
 Coverage: each dispatched persona produced output. A `<persona>.in.md` carries no generated-file hunks, and a spec
-review gives the spec's Tasks and Hints to Product Flow alone (`spec_for`). Persist
+review gives the spec's Tasks and Hints to acceptance alone (`spec_for`). Persist
 checks persona evidence; `--strict` adds the diff gates (layer map, hunk references, package rules). An absent
 input is skipped.
 """
@@ -22,12 +22,12 @@ from crew.lib.markdown import render_round_trip, sections
 HUNKS_FILE = "hunks.json"
 LAYERS_FILE = "layers.json"
 
-# Implementation steps in a spec: Product Flow checks them against the diff; to every other lens they are cost.
+# Implementation steps in a spec: acceptance checks them against the diff; to every other lens they are cost.
 SPEC_BUILDER_SECTION = re.compile(r"^## (Tasks|Hints)\b")
 SPEC_FULL_PERSONAS = frozenset(lens.name for lens in registry.ALL if lens.whole_spec)
 # reviewer-reads.md's heading: a spec or idea package without it has no tool budget or lookups pointer.
 CONTRACT_READS_HEADING = "## Finding things in the codebase"
-BUILDER_OMITTED = "\n_Tasks and Hints omitted: implementation steps are Product Flow's to check._\n"
+BUILDER_OMITTED = "\n_Tasks and Hints omitted: implementation steps are acceptance's to check._\n"
 
 
 def check_persona_coverage(review_dir: Path, personas: list[str]) -> None:
@@ -139,7 +139,7 @@ def _deleted_package_violations(package_name: str, lines: list[str], deleted: di
 
 
 def spec_for(persona: str, spec: str) -> str:
-    """The spec in a persona's package: all of it for Product Flow; without the builder sections for every other lens."""
+    """The spec in a persona's package: all of it for acceptance; without the builder sections for every other lens."""
     if persona in SPEC_FULL_PERSONAS:
         return spec
     found = sections(spec)

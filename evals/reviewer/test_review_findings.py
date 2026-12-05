@@ -152,7 +152,7 @@ def test_normalize_canonicalizes_and_merges_duplicate_personas(tmp: Path) -> Non
     assert (merged["fix"], merged["suggestion"]) == ("handle the empty list.", "const first = rows[0] ?? null;"), merged
     assert merged["excerpt"].startswith("const value"), merged
     assert merged["comment"] == "Could this read hit a row with no data?", merged
-    assert merged["persona"] == ["adversarial", "code-quality"], merged
+    assert merged["persona"] == ["attack", "core"], merged
 
 
 def test_normalize_rejects_unknown_persona(tmp: Path) -> None:
@@ -179,12 +179,12 @@ def test_persist_writes_both_reports_and_appends_deferred(tmp: Path) -> None:
     )
     # Persistence always names its personas and proves each one ran; a report with no
     # persona evidence is indistinguishable from a full review that skipped a lens.
-    for persona in ("adversarial", "code-quality"):
+    for persona in ("attack", "core"):
         (review_dir / f"{persona}.in.md").parent.mkdir(parents=True, exist_ok=True)
         (review_dir / f"{persona}.in.md").write_text("in")
         (review_dir / f"{persona}.out.md").write_text(NONE)
     for _ in range(2):
-        result = persist(review_dir, report, findings, files=["b.ts"], personas=["adversarial", "code-quality"])
+        result = persist(review_dir, report, findings, files=["b.ts"], personas=["attack", "core"])
     for path in (review_dir / "REVIEW.md", task / "REVIEW.md"):
         text = path.read_text()
         assert text.startswith("## Verdict: PASS")
@@ -196,7 +196,7 @@ def test_persist_writes_both_reports_and_appends_deferred(tmp: Path) -> None:
     # The gates hold in spec mode too, and a gated run writes nothing.
     gated = {"title": "t", "label": "attention", "disposition": "patch", "kind": "correctness", "confidence": 4}
     findings.write_text(json.dumps([{**gated, "verified": True, "evidence": "a.ts:3"}]))
-    assert "records no validation sentence" in refused(review_dir, report, findings, mode="spec", personas=["adversarial"])
+    assert "records no validation sentence" in refused(review_dir, report, findings, mode="spec", personas=["attack"])
     assert not (task / "REVIEW.spec.md").exists()
 
 
@@ -281,8 +281,8 @@ def test_persist_strict_allows_a_nit_with_no_evidence(tmp: Path) -> None:
     """
     review_dir = tmp / ".agent" / "reviews" / "task" / "ts"
     review_dir.mkdir(parents=True)
-    (review_dir / "adversarial.in.md").write_text("in")
-    (review_dir / "adversarial.out.md").write_text(NONE)
+    (review_dir / "attack.in.md").write_text("in")
+    (review_dir / "attack.out.md").write_text(NONE)
     report = tmp / "report.md"
     report.write_text("## Verdict: PASS\n\n1. [nit · 5] — An unanchored nit\n")
     findings = tmp / "findings.json"
@@ -292,12 +292,12 @@ def test_persist_strict_allows_a_nit_with_no_evidence(tmp: Path) -> None:
     consolidated = tmp / "consolidation.json"
     consolidate_to(findings, consolidated)
     assert [f["title"] for f in json.loads(consolidated.read_text())["findings"]] == ["An unanchored nit"]
-    persist(review_dir, report, consolidated, mode="changes", files=["a.ts"], personas=["adversarial"])
+    persist(review_dir, report, consolidated, mode="changes", files=["a.ts"], personas=["attack"])
     assert (review_dir / "REVIEW.md").is_file()
 
     def refused_with(extra: dict) -> str:
         findings.write_text(json.dumps([{"title": "probe", "label": "nit", "disposition": "patch", "kind": "other", "confidence": 5, **extra}]))
-        return refused(review_dir, report, findings, mode="changes", files=["a.ts"], personas=["adversarial"])
+        return refused(review_dir, report, findings, mode="changes", files=["a.ts"], personas=["attack"])
 
     # A malformed evidence value is a caller bug, not an absent location — reject it, do not skip it.
     for malformed in (True, {}, 7):
@@ -306,7 +306,7 @@ def test_persist_strict_allows_a_nit_with_no_evidence(tmp: Path) -> None:
     findings.write_text(
         json.dumps([{"title": "An unverified attention finding", "label": "attention", "disposition": "patch", "kind": "correctness", "confidence": 4}])
     )
-    assert "unverified attention finding" in refused(review_dir, report, findings, mode="changes", files=["a.ts"], personas=["adversarial"])
+    assert "unverified attention finding" in refused(review_dir, report, findings, mode="changes", files=["a.ts"], personas=["attack"])
 
 
 def test_persist_strict_requires_persona_artifacts(tmp: Path) -> None:
@@ -314,11 +314,11 @@ def test_persist_strict_requires_persona_artifacts(tmp: Path) -> None:
     review_dir.mkdir(parents=True)
     report = tmp / "report.md"
     report.write_text("x\n")
-    assert "adversarial.in.md" in refused(review_dir, report, no_findings(tmp), personas=["adversarial"])
-    (review_dir / "adversarial.in.md").write_text("in")
-    (review_dir / "adversarial.out.md").write_text(NONE)
-    persist(review_dir, report, no_findings(tmp), personas=["adversarial"])
-    assert "comma-separated personas" in refused(review_dir, report, no_findings(tmp), personas=["adversarial,code-quality"])
+    assert "attack.in.md" in refused(review_dir, report, no_findings(tmp), personas=["attack"])
+    (review_dir / "attack.in.md").write_text("in")
+    (review_dir / "attack.out.md").write_text(NONE)
+    persist(review_dir, report, no_findings(tmp), personas=["attack"])
+    assert "comma-separated personas" in refused(review_dir, report, no_findings(tmp), personas=["attack,core"])
 
 
 def test_persist_names_an_unanswered_lens_and_refuses_when_none_answered(tmp: Path) -> None:
@@ -327,12 +327,12 @@ def test_persist_names_an_unanswered_lens_and_refuses_when_none_answered(tmp: Pa
     review_dir.mkdir(parents=True)
     report = tmp / "report.md"
     report.write_text("x\n")
-    for persona, body in {"adversarial": NONE, "code-quality": "Assessment: approve — prose, no block.\n"}.items():
+    for persona, body in {"attack": NONE, "core": "Assessment: approve — prose, no block.\n"}.items():
         (review_dir / f"{persona}.in.md").write_text("in")
         (review_dir / f"{persona}.out.md").write_text(body)
-    assert persist(review_dir, report, no_findings(tmp), personas=["adversarial", "code-quality"]).verdict == "INCOMPLETE"
-    assert "code-quality (unanswered)" in (tmp / ".agent" / "reviews" / "task" / "REVIEW.md").read_text()
-    assert "no dispatched persona answered" in refused(review_dir, report, no_findings(tmp), personas=["code-quality"])
+    assert persist(review_dir, report, no_findings(tmp), personas=["attack", "core"]).verdict == "INCOMPLETE"
+    assert "core (unanswered)" in (tmp / ".agent" / "reviews" / "task" / "REVIEW.md").read_text()
+    assert "no dispatched persona answered" in refused(review_dir, report, no_findings(tmp), personas=["core"])
 
 
 def test_persist_pr_mode_accepts_head_absent_from_local_repo(tmp: Path) -> None:
@@ -340,19 +340,19 @@ def test_persist_pr_mode_accepts_head_absent_from_local_repo(tmp: Path) -> None:
     task = tmp / ".agent" / "reviews" / "task"
     review_dir = task / "ts"
     review_dir.mkdir(parents=True)
-    (review_dir / "adversarial.in.md").write_text("in")
-    (review_dir / "adversarial.out.md").write_text(NONE)
+    (review_dir / "attack.in.md").write_text("in")
+    (review_dir / "attack.out.md").write_text(NONE)
     report = tmp / "report.md"
     report.write_text("## Review: PR\n")
     absent = "0123456789abcdef0123456789abcdef01234567"
-    persist(review_dir, report, mode="pr", head=absent, personas=["adversarial"])
+    persist(review_dir, report, mode="pr", head=absent, personas=["attack"])
     assert f"Reviewed at: {absent}" in (task / "REVIEW.md").read_text()
     # Non-PR modes still reject a SHA the local repository cannot resolve.
     checkout = str(Path(__file__).resolve().parents[2])
-    assert "is not a commit" in refused(review_dir, report, no_findings(tmp), mode="self", head=absent, personas=["adversarial"], root=checkout)
+    assert "is not a commit" in refused(review_dir, report, no_findings(tmp), mode="self", head=absent, personas=["attack"], root=checkout)
     # PR mode without a head SHA is refused and writes nothing.
     (review_dir / "REVIEW.md").unlink()
-    assert "requires --head" in refused(review_dir, report, mode="pr", personas=["adversarial"])
+    assert "requires --head" in refused(review_dir, report, mode="pr", personas=["attack"])
     assert not (review_dir / "REVIEW.md").exists()
 
 
@@ -360,26 +360,26 @@ def test_select_returns_required_personas(tmp: Path) -> None:
     from crew.core.review.review_vocabulary import selected
 
     paths = [".cursor/skills/x/SKILL.md", "rules/crew-router.mdc", "evals/a.json"]
-    assert sorted(selected("changes", paths, True, False)) == ["architecture", "general", "product-flow", "prompt-quality"]
-    assert sorted(selected("pr", ["x.ts"], False, False)) == ["general"]
-    assert "prompt-quality" in selected("changes", ["evals/reviewer/helpers.py"], False, False)
-    assert "prompt-quality" in selected("self", ["src/crew/core/task/prompts/builder.md"], False, False)
+    assert sorted(selected("changes", paths, True, False)) == ["acceptance", "core", "impact", "prompts"]
+    assert sorted(selected("pr", ["x.ts"], False, False)) == ["core"]
+    assert "prompts" in selected("changes", ["evals/reviewer/helpers.py"], False, False)
+    assert "prompts" in selected("self", ["src/crew/core/task/prompts/builder.md"], False, False)
     # Specs and ideas have no diff to derive lenses from; an empty selection would mean
     # a review could pass with no persona dispatched.
     for mode in ("spec", "idea"):
-        assert sorted(selected(mode, [], False, False)) == ["adversarial", "architecture", "product-flow"], mode
+        assert sorted(selected(mode, [], False, False)) == ["acceptance", "attack", "impact"], mode
 
 
 def test_persist_spec_mode_keeps_code_review(tmp: Path) -> None:
     task = tmp / ".agent" / "reviews" / "task"
     review_dir = task / "20261102"
     review_dir.mkdir(parents=True)
-    (review_dir / "adversarial.in.md").write_text("in")
-    (review_dir / "adversarial.out.md").write_text(NONE)
+    (review_dir / "attack.in.md").write_text("in")
+    (review_dir / "attack.out.md").write_text(NONE)
     (task / "REVIEW.md").write_text("## Verdict: PASS\n")
     report = tmp / "report.md"
     report.write_text("## Review: Spec\n")
-    persist(review_dir, report, mode="spec", personas=["adversarial"])
+    persist(review_dir, report, mode="spec", personas=["attack"])
     assert (task / "REVIEW.md").read_text() == "## Verdict: PASS\n"
     # A spec review persists beside the code review rather than over it, and the body it writes keeps
     # its own heading. No `--findings` was supplied, so no derived verdict is added.
@@ -417,24 +417,24 @@ def test_persist_strict_runs_coverage_only_when_layers_exist(tmp: Path) -> None:
     review_dir.mkdir(parents=True)
     report = tmp / "report.md"
     report.write_text("## Verdict: PASS\n")
-    (review_dir / "adversarial.in.md").write_text("in")
-    (review_dir / "adversarial.out.md").write_text(NONE)
+    (review_dir / "attack.in.md").write_text("in")
+    (review_dir / "attack.out.md").write_text(NONE)
     args = (review_dir, report, no_findings(tmp))
     # No hunk index and no layer map: nothing to cover, so the gate stays out of the way.
-    persist(*args, personas=["adversarial"])
+    persist(*args, personas=["attack"])
     (review_dir / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}]}))
     (review_dir / "layers.json").write_text(json.dumps({"layers": [{**LAYER, "hunks": ["h1"]}]}))
-    persist(*args, personas=["adversarial"])
+    persist(*args, personas=["attack"])
     # An unmapped hunk must block persistence, not warn.
     (review_dir / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}, {"id": "h2"}]}))
-    assert "h2" in refused(*args, personas=["adversarial"])
+    assert "h2" in refused(*args, personas=["attack"])
     # A layer map without an index cannot be checked at all.
     (review_dir / "hunks.json").unlink()
-    assert "hunk index" in refused(*args, personas=["adversarial"])
+    assert "hunk index" in refused(*args, personas=["attack"])
     # A hunk index with no map means the pre-pass failed: persist, but say coverage was skipped.
     (review_dir / "layers.json").unlink()
     (review_dir / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}]}))
-    persist(*args, personas=["adversarial"])
+    persist(*args, personas=["attack"])
     assert "not enforced" in (tmp / ".agent" / "reviews" / "task" / "REVIEW.md").read_text()
     # The gap must reach the persisted artifact, not only stderr: a reader never sees stderr.
     assert "hunk coverage was not enforced" in (review_dir / "REVIEW.md").read_text()
@@ -472,11 +472,11 @@ def test_normalize_strict_requires_real_hunk_ids_on_emitted_findings(tmp: Path) 
     source.write_text(json.dumps([base]))
     normalized(source)
     # Duplicates merge their hunks, and each is validated before deduplication, so a malformed one cannot disappear.
-    base = {**base, "persona": ["adversarial"]}
-    source.write_text(json.dumps([{**base, "hunks": ["h1"]}, {**base, "persona": ["code-quality"], "hunks": ["h2", "h1"]}]))
+    base = {**base, "persona": ["attack"]}
+    source.write_text(json.dumps([{**base, "hunks": ["h1"]}, {**base, "persona": ["core"], "hunks": ["h2", "h1"]}]))
     merged = normalized(source, hunks=hunks)["findings"][0]
     assert merged["hunks"] == ["h1", "h2"]
-    assert merged["persona"] == ["adversarial", "code-quality"]
+    assert merged["persona"] == ["attack", "core"]
     source.write_text(json.dumps([{**base, "hunks": ["h1"]}, {**base, "hunks": "h2"}]))
     assert "list of hunk ids" in normalize_refused(source, hunks=hunks)
 
@@ -499,11 +499,11 @@ Make the parser reject an empty token instead of returning null.
 """
 
 
-def test_spec_for_keeps_builder_sections_for_product_flow_only() -> None:
+def test_spec_for_keeps_builder_sections_for_acceptance_only() -> None:
     from crew.core.review.review_coverage import spec_for
 
-    assert spec_for("product-flow", SPEC) == SPEC
-    other = spec_for("adversarial", SPEC)
+    assert spec_for("acceptance", SPEC) == SPEC
+    other = spec_for("attack", SPEC)
     assert "## Acceptance criteria" in other and 'parse("") raises' in other
     assert "Task 1" not in other and "lexer already strips" not in other
     assert "Tasks and Hints omitted" in other
@@ -565,24 +565,24 @@ def check_packages(review_dir: Path, *personas: str, mode: str = "self") -> subp
 
 def test_check_packages_rejects_generated_hunks_and_persist_strict_agrees(tmp: Path) -> None:
     lock = "diff --git a/yarn.lock b/yarn.lock\n--- a/yarn.lock\n+++ b/yarn.lock\n@@ -1 +1 @@\n-a\n+b\n"
-    review_dir = write_packages(tmp, {"adversarial": lock})
+    review_dir = write_packages(tmp, {"attack": lock})
     (review_dir / "hunks.json").write_text(
         json.dumps({"files": [{"path": "yarn.lock", "generated": True, "hunkIds": ["h1"]}], "hunks": [{"id": "h1", "file": "yarn.lock"}]})
     )
-    result = check_packages(review_dir, "adversarial")
+    result = check_packages(review_dir, "attack")
     assert result.returncode == 1 and "generated file yarn.lock" in result.stderr
-    (review_dir / "adversarial.out.md").write_text(NONE)
+    (review_dir / "attack.out.md").write_text(NONE)
     report = tmp / "report.md"
     report.write_text("## Verdict: PASS\n")
     # A directory packaged before package.diff existed is not held to the package rules.
-    persist(review_dir, report, no_findings(tmp), personas=["adversarial"])
+    persist(review_dir, report, no_findings(tmp), personas=["attack"])
     (review_dir / "package.diff").write_text("")
-    assert "generated file yarn.lock" in refused(review_dir, report, no_findings(tmp), personas=["adversarial"])
+    assert "generated file yarn.lock" in refused(review_dir, report, no_findings(tmp), personas=["attack"])
     collapsed = lock.split("@@")[0] + "# yarn.lock: likely generated, +1/-1 lines omitted (h1)\n"
-    (review_dir / "adversarial.in.md").write_text(collapsed)
-    assert check_packages(review_dir, "adversarial").returncode == 0
+    (review_dir / "attack.in.md").write_text(collapsed)
+    assert check_packages(review_dir, "attack").returncode == 0
     # A git-quoted header path is matched too.
-    (review_dir / "adversarial.in.md").write_text(
+    (review_dir / "attack.in.md").write_text(
         CONTRACT_READS + 'diff --git "a/lock files/yarn.lock" "b/lock files/yarn.lock"\n@@ -1 +1 @@\n-a\n+b\n'
     )
     (review_dir / "hunks.json").write_text(
@@ -593,12 +593,12 @@ def test_check_packages_rejects_generated_hunks_and_persist_strict_agrees(tmp: P
             }
         )
     )
-    result = check_packages(review_dir, "adversarial")
+    result = check_packages(review_dir, "attack")
     assert result.returncode == 1 and "generated file lock files/yarn.lock" in result.stderr
 
 
 def test_check_packages_requires_exact_deleted_file_notes(tmp: Path) -> None:
-    review_dir = write_packages(tmp, {"adversarial": "diff --git a/removed.txt b/removed.txt\n"})
+    review_dir = write_packages(tmp, {"attack": "diff --git a/removed.txt b/removed.txt\n"})
     (review_dir / "hunks.json").write_text(
         json.dumps({"files": [{"path": "removed.txt", "status": "deleted", "hunkIds": ["h1"]}], "hunks": [{"id": "h1", "file": "removed.txt", "deletions": 2}]})
     )
@@ -611,24 +611,24 @@ def test_check_packages_requires_exact_deleted_file_notes(tmp: Path) -> None:
         "# removed.txt: deleted, -2 lines omitted (h1); read it only if it matters\n": None,
     }
     for note, expected in cases.items():
-        (review_dir / "adversarial.in.md").write_text(CONTRACT_READS + "diff --git a/removed.txt b/removed.txt\n" + note)
-        errors = package_problems(review_dir, ["adversarial"], "self")
+        (review_dir / "attack.in.md").write_text(CONTRACT_READS + "diff --git a/removed.txt b/removed.txt\n" + note)
+        errors = package_problems(review_dir, ["attack"], "self")
         if expected is None:
             assert not errors, errors
         else:
             assert any(expected in error for error in errors), (note, errors)
     # Prose resembling a note is not one, and a sliced package needs notes only for deleted files it carries.
     note = "# removed.txt: deleted, -2 lines omitted (h1); read it only if it matters\n"
-    (review_dir / "adversarial.in.md").write_text(CONTRACT_READS + "# status: deleted records are purged\ndiff --git a/removed.txt b/removed.txt\n" + note)
-    assert package_problems(review_dir, ["adversarial"], "self") == []
-    (review_dir / "adversarial.in.md").write_text(CONTRACT_READS + "diff --git a/src/code.py b/src/code.py\n")
-    assert package_problems(review_dir, ["adversarial"], "self") == []
+    (review_dir / "attack.in.md").write_text(CONTRACT_READS + "# status: deleted records are purged\ndiff --git a/removed.txt b/removed.txt\n" + note)
+    assert package_problems(review_dir, ["attack"], "self") == []
+    (review_dir / "attack.in.md").write_text(CONTRACT_READS + "diff --git a/src/code.py b/src/code.py\n")
+    assert package_problems(review_dir, ["attack"], "self") == []
 
 
 def test_check_packages_refuses_a_run_with_no_package(tmp: Path) -> None:
-    review_dir = write_packages(tmp, {"adversarial": "clean"})
-    assert check_packages(review_dir, "adversarial", "code-quality").returncode == 0
-    empty = check_packages(review_dir, "architecture")
+    review_dir = write_packages(tmp, {"attack": "clean"})
+    assert check_packages(review_dir, "attack", "core").returncode == 0
+    empty = check_packages(review_dir, "impact")
     assert empty.returncode == 1 and "no <persona>.in.md found" in empty.stderr
 
 
@@ -695,28 +695,28 @@ def persist_dir(review_dir: Path, report: Path, personas: tuple[str, ...], **fie
 
 def test_a_saved_reply_keeps_its_raw_bytes_with_provenance(tmp: Path) -> None:
     """The reply passes through byte for byte; the record carries who, when and a content hash."""
-    review_dir, report = provenance_review(tmp, ("adversarial", "code-quality"))
+    review_dir, report = provenance_review(tmp, ("attack", "core"))
     raw = RAW_REPLY.replace("\n", "\r\n")
-    assert save_out(review_dir, "adversarial", raw, "agent-1", "m-1")["saved"] == str(review_dir / "adversarial.out.md")
-    assert (review_dir / "adversarial.out.md").read_bytes() == raw.encode(), "raw bytes, not a rewrite"
-    record = json.loads((review_dir / "adversarial.provenance.json").read_text())
+    assert save_out(review_dir, "attack", raw, "agent-1", "m-1")["saved"] == str(review_dir / "attack.out.md")
+    assert (review_dir / "attack.out.md").read_bytes() == raw.encode(), "raw bytes, not a rewrite"
+    record = json.loads((review_dir / "attack.provenance.json").read_text())
     assert record["schema_version"] == 1 and record["harness"] == "cursor"
     assert record["agent_id"] == "agent-1" and record["model"] == "m-1" and record["time"]
     assert len(record["sha256"]) == 64
-    save_out(review_dir, "code-quality", RAW_REPLY)
-    nulls = json.loads((review_dir / "code-quality.provenance.json").read_text())
+    save_out(review_dir, "core", RAW_REPLY)
+    nulls = json.loads((review_dir / "core.provenance.json").read_text())
     assert nulls["agent_id"] is None and nulls["model"] is None, "unknown ids are null, not guessed"
-    persist_dir(review_dir, report, ("adversarial", "code-quality"))
+    persist_dir(review_dir, report, ("attack", "core"))
     assert "provenance: verified" in (review_dir / "REVIEW.md").read_text()
 
 
 def test_persist_rejects_a_reply_edited_after_its_save(tmp: Path) -> None:
-    review_dir, report = provenance_review(tmp, ("adversarial",))
-    save_out(review_dir, "adversarial", RAW_REPLY)
-    (review_dir / "adversarial.out.md").write_text("Added later.\n" + RAW_REPLY)
-    args, given = persist_args(review_dir, report, ("adversarial",))
+    review_dir, report = provenance_review(tmp, ("attack",))
+    save_out(review_dir, "attack", RAW_REPLY)
+    (review_dir / "attack.out.md").write_text("Added later.\n" + RAW_REPLY)
+    args, given = persist_args(review_dir, report, ("attack",))
     reason = refused(*args, **given)
-    assert "sha256" in reason and "adversarial" in reason
+    assert "sha256" in reason and "attack" in reason
     assert not (review_dir / "REVIEW.md").exists()
 
 
@@ -755,7 +755,7 @@ def marker(review_dir: Path, persona: str) -> str:
     return write_expect(review_dir, saved_persona(persona))
 
 
-@pytest.mark.parametrize("persona,handback", [("adversarial", True), ("adversarial", False)])
+@pytest.mark.parametrize("persona,handback", [("attack", True), ("attack", False)])
 def test_capture_hook_saves_the_reply_its_marker_names(tmp: Path, persona: str, handback: bool) -> None:
     """The handback message (else the last assistant message) is saved with the hook's harness, agent id and model;
     the `.expect` file stays and the record keeps its nonce as consumed."""
@@ -792,7 +792,7 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
     assert dollars({**used["models"], "unknown": {"input": 1}}) is None
     folder = tmp / "home" / ".agent" / "reviews" / "repo" / "r1"
     folder.mkdir(parents=True)
-    for persona in ("adversarial", "probe"):
+    for persona in ("attack", "probe"):
         (folder / f"{persona}.a1.usage.json").write_text(json.dumps({"persona": persona, **used}))
     monkeypatch.setenv("HOME", str(tmp / "home"))
     assert review_metrics().usd_per_review is None, "a review is not counted without its orchestrator"
@@ -819,57 +819,57 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
     (folder / "REVIEW.md").write_text("done\n")
     metrics = review_metrics()
     assert metrics.usd_per_review == 7.02, "the lens, plus the two turns of this review alone; the probe is outside it"
-    assert [row["name"] for row in metrics.costs] == ["adversarial", "orchestrator", "probe"]
+    assert [row["name"] for row in metrics.costs] == ["attack", "orchestrator", "probe"]
 
 
 @pytest.mark.parametrize(
     "case,says",
     [
-        ("quoted marker", "adversarial: no adversarial.expect for this marker; nothing saved"),
-        ("wrong nonce", "the marker's nonce does not match adversarial.expect; nothing saved"),
+        ("quoted marker", "attack: no attack.expect for this marker; nothing saved"),
+        ("wrong nonce", "the marker's nonce does not match attack.expect; nothing saved"),
         ("a name collision", "answers another dispatch (a name collision); kept"),
     ],
 )
 def test_capture_hook_saves_nothing_it_cannot_trust(tmp: Path, case: str, says: str) -> None:
     """A marker with no `.expect`, a nonce that does not match, or a second dispatch under a name whose `.out.md`
     answers an earlier marker: nothing is written, each for its own stated reason."""
-    review_dir, _ = provenance_review(tmp, ("adversarial",))
-    line = f"crew-review-out: {review_dir} adversarial {'0' * 32}"
+    review_dir, _ = provenance_review(tmp, ("attack",))
+    line = f"crew-review-out: {review_dir} attack {'0' * 32}"
     if case != "quoted marker":
-        real = marker(review_dir, "adversarial")
+        real = marker(review_dir, "attack")
         line = real if case == "a name collision" else line
     if case == "a name collision":
-        assert "saved" in capture_hook(tmp, marker(review_dir, "adversarial"), "a2", RAW_REPLY).stdout
-        (review_dir / "adversarial.expect").write_text(line.split()[-1] + "\n")
+        assert "saved" in capture_hook(tmp, marker(review_dir, "attack"), "a2", RAW_REPLY).stdout
+        (review_dir / "attack.expect").write_text(line.split()[-1] + "\n")
     done = capture_hook(tmp, f"Quoting a dispatch:\n{line}\n", "a1", RESUMED)
     assert done.returncode == 0 and says in done.stdout, done.stdout
-    out = review_dir / "adversarial.out.md"
+    out = review_dir / "attack.out.md"
     assert (out.read_text() == RAW_REPLY) if case == "a name collision" else not out.exists()
-    assert (review_dir / "adversarial.expect").exists() is (case != "quoted marker")
+    assert (review_dir / "attack.expect").exists() is (case != "quoted marker")
 
 
 def test_capture_hook_resumes_its_own_reply_and_persist_accepts_the_folder(tmp: Path) -> None:
     """A second reply to the same marker is the reply, the first kept as `.prev.md` and the pending mark cleared;
     persist verifies the folder."""
-    review_dir, report = provenance_review(tmp, ("adversarial", "code-quality"))
-    first = marker(review_dir, "adversarial")
+    review_dir, report = provenance_review(tmp, ("attack", "core"))
+    first = marker(review_dir, "attack")
     blocked = json.loads(capture_hook(tmp, first, "a1", "- see above\n").stdout)
     assert blocked["decision"] == "block" and blocked["reason"].startswith("deliver now:"), blocked
-    assert (review_dir / "adversarial.unanswered").exists()
+    assert (review_dir / "attack.unanswered").exists()
     assert "resumed" in capture_hook(tmp, first, "a1", RESUMED).stdout
-    assert (review_dir / "adversarial.out.md").read_text() == RESUMED
-    assert (review_dir / "adversarial.prev.md").read_text() == "- see above\n"
-    assert not (review_dir / "adversarial.unanswered").exists()
-    assert json.loads((review_dir / "adversarial.provenance.json").read_text())["resumed"] is True
-    assert "saved" in capture_hook(tmp, marker(review_dir, "code-quality"), "a2", RAW_REPLY).stdout
-    persist_dir(review_dir, report, ("adversarial", "code-quality"))
+    assert (review_dir / "attack.out.md").read_text() == RESUMED
+    assert (review_dir / "attack.prev.md").read_text() == "- see above\n"
+    assert not (review_dir / "attack.unanswered").exists()
+    assert json.loads((review_dir / "attack.provenance.json").read_text())["resumed"] is True
+    assert "saved" in capture_hook(tmp, marker(review_dir, "core"), "a2", RAW_REPLY).stdout
+    persist_dir(review_dir, report, ("attack", "core"))
     assert "provenance: verified" in (review_dir / "REVIEW.md").read_text()
 
 
 def test_a_refused_reply_is_resumed_with_its_violations_and_every_writer_and_reader_shows_one_text(tmp: Path) -> None:
     """The capture hook's one-line resume is the base text plus the reason; `.unanswered` holds the reason only; finish's
     writer and the no-reply hint read the same text; a valid resume clears the mark."""
-    review_dir, _ = provenance_review(tmp, ("adversarial",))
+    review_dir, _ = provenance_review(tmp, ("attack",))
     sound = {
         "label": "attention",
         "title": "t",
@@ -882,19 +882,19 @@ def test_a_refused_reply_is_resumed_with_its_violations_and_every_writer_and_rea
         "verified": True,
     }
     bad = answer(findings=[{**sound, "file": ""}, {**sound, "title": ""}])
-    why = problem(bad, "adversarial")
+    why = problem(bad, "attack")
     assert why == "invalid: Review.findings[0].file is empty; Review.findings[1].title is empty"
-    line = marker(review_dir, "adversarial")
+    line = marker(review_dir, "attack")
     resume = json.loads(capture_hook(tmp, line, "a1", bad).stdout)["reason"]
     base = fill("crew.core.review.review_capture", "deliver-now.md", reason="")
-    pending = review_dir / "adversarial.unanswered"
+    pending = review_dir / "attack.unanswered"
     assert resume.startswith(base) and "`crew-reply`" in resume
     assert f"previous reply was refused: {why}" in resume and "\n" not in resume, resume
     assert pending.read_text() == why + "\n", "the reason only, no suffix"
-    assert candidates(review_dir, ["adversarial"])[1] == {"adversarial": why} and pending.read_text() == why + "\n", "finish writes the same text"
-    assert no_reply(review_dir, ["adversarial"]) == (f"an empty reply from adversarial: {why}", "resume each once with those violations")
+    assert candidates(review_dir, ["attack"])[1] == {"attack": why} and pending.read_text() == why + "\n", "finish writes the same text"
+    assert no_reply(review_dir, ["attack"]) == (f"an empty reply from attack: {why}", "resume each once with those violations")
     capture_hook(tmp, line, "a1", RESUMED)
-    assert not pending.exists() and candidates(review_dir, ["adversarial"])[1] == {}
+    assert not pending.exists() and candidates(review_dir, ["attack"])[1] == {}
 
 
 def degraded_findings(tmp: Path, label: str | None) -> None:
@@ -923,25 +923,25 @@ def degraded_findings(tmp: Path, label: str | None) -> None:
 def test_a_shared_agent_id_is_a_degraded_review_capped_at_warn(tmp: Path) -> None:
     """One agent playing two lenses is persisted, not refused: banner, report line, PASS becomes WARN. A resumed
     persona, a null id and distinct ids are not shared."""
-    review_dir, report = provenance_review(tmp, ("adversarial", "code-quality"))
+    review_dir, report = provenance_review(tmp, ("attack", "core"))
     for second in (None, "agent-2"):
-        save_out(review_dir, "adversarial", RAW_REPLY, "agent-1")
-        save_out(review_dir, "adversarial", RAW_REPLY, "agent-1", resume=True)
-        save_out(review_dir, "code-quality", RAW_REPLY, second)
-        clean = persist_dir(review_dir, report, ("adversarial", "code-quality"))
+        save_out(review_dir, "attack", RAW_REPLY, "agent-1")
+        save_out(review_dir, "attack", RAW_REPLY, "agent-1", resume=True)
+        save_out(review_dir, "core", RAW_REPLY, second)
+        clean = persist_dir(review_dir, report, ("attack", "core"))
         written = (review_dir / "REVIEW.md").read_text()
         assert not written.startswith("Degraded:") and not clean.degraded and "Verdict: PASS" in written, second
-    save_out(review_dir, "adversarial", RAW_REPLY, "agent-1")
-    save_out(review_dir, "code-quality", RAW_REPLY, "agent-1")
+    save_out(review_dir, "attack", RAW_REPLY, "agent-1")
+    save_out(review_dir, "core", RAW_REPLY, "agent-1")
     degraded_findings(tmp, None)
-    done = persist_dir(review_dir, report, ("adversarial", "code-quality"))
+    done = persist_dir(review_dir, report, ("attack", "core"))
     text = (review_dir / "REVIEW.md").read_text()
     assert text.startswith("Degraded: 1 agent, 2 lenses"), text[:80]
     assert "\nVerdict: WARN\n" in text and "Verdict: PASS" not in text
     assert (done.degraded, done.verdict) == ("Degraded: 1 agent, 2 lenses", "WARN")
 
 
-def candidate(title: str, line: int, label: str = "attention", persona: str = "adversarial", **extra) -> dict:
+def candidate(title: str, line: int, label: str = "attention", persona: str = "attack", **extra) -> dict:
     return {
         "title": title,
         "label": label,
@@ -990,9 +990,9 @@ def render(review_dir: Path) -> int:
 def test_consolidate_groups_overlap_only_and_never_rewrites_a_label(tmp: Path) -> None:
     """Same file and overlapping lines group; a second defect ten lines away stays its own finding."""
     rows = [
-        candidate("Missing null guard", 3, "blocking", "adversarial", line_end=5),
-        candidate("Guard absent on empty row", 4, "attention", "code-quality"),
-        candidate("Off by one in the loop", 25, "attention", "architecture"),
+        candidate("Missing null guard", 3, "blocking", "attack", line_end=5),
+        candidate("Guard absent on empty row", 4, "attention", "core"),
+        candidate("Off by one in the loop", 25, "attention", "impact"),
     ]
     review_dir, done = consolidate_raw(tmp / "review", rows)
     assert done.returncode == 0, done.stderr
@@ -1025,8 +1025,8 @@ def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
     that the BLOCK verdict and the approving lens disagree."""
     body = "Could `row` be null here? The caller passes `None` on an empty page.\n\nSecond paragraph stays out."
     rows = [
-        candidate("Missing null guard", 3, "blocking", "adversarial", comment=body, excerpt="const value = row.data;"),
-        candidate("Guard absent on empty row", 3, "attention", "adversarial"),
+        candidate("Missing null guard", 3, "blocking", "attack", comment=body, excerpt="const value = row.data;"),
+        candidate("Guard absent on empty row", 3, "attention", "attack"),
     ]
     review_dir, done = consolidate_raw(tmp / "review", rows)
     assert done.returncode == 0, done.stderr
@@ -1040,9 +1040,9 @@ def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
     assert "Second paragraph" not in text and "   ```\n   const value = row.data;\n   ```\n" in text, text
     out_dir = tmp / ".agent" / "reviews" / "task" / "20261126000000"
     out_dir.mkdir(parents=True)
-    (out_dir / "adversarial.in.md").write_text("package")
-    save_out(out_dir, "adversarial", RAW_REPLY)
-    persist(out_dir, review_dir / "report.md", consolidation, mode="changes", personas=["adversarial"], files=["a.ts"])
+    (out_dir / "attack.in.md").write_text("package")
+    save_out(out_dir, "attack", RAW_REPLY)
+    persist(out_dir, review_dir / "report.md", consolidation, mode="changes", personas=["attack"], files=["a.ts"])
     review = (out_dir / "REVIEW.md").read_text()
     reviewers = [line for line in review.split("### Reviewers", 1)[1].split("###", 1)[0].splitlines() if line.strip()]
     assert "Verdict: BLOCK" in review and reviewers == [
@@ -1092,7 +1092,7 @@ def test_consolidation_links_pr_anchors_and_keeps_invalid_anchors_plain(tmp: Pat
 def test_a_lens_requesting_changes_holds_the_verdict_at_block(verdict: str, word: str, held_at: str, said: bool) -> None:
     """Any `request-changes` holds the verdict at BLOCK, whatever relabelling left of the findings, and says so (naming
     no verdict when none was derived); an approval and no request behind a BLOCK is said; `word` "" is no assessment."""
-    assessed = {"adversarial": (word, "why")} if word else {}
+    assessed = {"attack": (word, "why")} if word else {}
     found, lines = assessed_verdict({"assessed": assessed}, Verdict(verdict) if verdict else "")
     assert (found, bool(lines)) == (Verdict(held_at), said), lines
     assert verdict or "not " not in "".join(lines), lines
@@ -1119,10 +1119,10 @@ def test_two_groups_with_one_title_keep_their_own_originals(tmp: Path) -> None:
 @pytest.mark.parametrize(
     ("file", "rows", "members"),
     [
-        ("a.ts", [("Missing null guard", "adversarial"), ("Unbounded retry loop", "adversarial")], []),
+        ("a.ts", [("Missing null guard", "attack"), ("Unbounded retry loop", "attack")], []),
         (
             "a.ts",
-            [("Null guard missing", "adversarial"), ("Guard skips empty row", "code-quality"), ("Empty row crashes render", "architecture")],
+            [("Null guard missing", "attack"), ("Guard skips empty row", "core"), ("Empty row crashes render", "impact")],
             [["Null guard missing", "Guard skips empty row", "Empty row crashes render"]],
         ),
     ],
@@ -1198,10 +1198,10 @@ def outcome_dir(tmp: Path) -> Path:
                         "label": "attention",
                         "disposition": "patch",
                         "fingerprint": "aaa111",
-                        "persona": ["adversarial"],
+                        "persona": ["attack"],
                         "kind": "correctness",
                     },
-                    {"title": "Rename helper", "label": "nit", "disposition": "patch", "fingerprint": "bbb222", "persona": ["code-quality"], "kind": "other"},
+                    {"title": "Rename helper", "label": "nit", "disposition": "patch", "fingerprint": "bbb222", "persona": ["core"], "kind": "other"},
                 ]
             }
         )
@@ -1210,7 +1210,7 @@ def outcome_dir(tmp: Path) -> Path:
 
 
 def log_outcome(directory: Path, fingerprint: str, outcome: str, review_dir: str = "", *extra: str) -> subprocess.CompletedProcess:
-    decision = {"fingerprint": fingerprint, "persona": "adversarial", "label": "attention", "outcome": outcome, "reason": "applied in the pass"}
+    decision = {"fingerprint": fingerprint, "persona": "attack", "label": "attention", "outcome": outcome, "reason": "applied in the pass"}
     return verb("review-record-outcome", "--review-dir", review_dir or str(directory), "--decisions", json.dumps(decision), *extra)
 
 

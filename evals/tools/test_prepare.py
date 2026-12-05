@@ -29,7 +29,7 @@ from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
 from crew.core.review.review_records import read_runs
 from crew.core.review.review_report import coverage, reviewer_lines
-from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
+from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, canonical_personas, structural
 from crew.lib.cli import ToolError, text
 from crew.lib.files import utc_now, utc_stamp
 from crew.lib.runtime import RuntimePaths
@@ -220,31 +220,30 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
         bare,
         unhunked,
     ]
-    (review / "general.out.md").write_text(reply({"assessment": assessment, "findings": six}))
-    (review / "code-quality.out.md").write_text(
+    (review / "core.out.md").write_text(reply({"assessment": assessment, "findings": six}))
+    (review / "attack.out.md").write_text(
         reply({"assessment": assessment, "findings": [{**finding("Anchorless", 4, "other"), "file": ""}, {**finding("Untitled", 4, "other"), "title": ""}]})
     )
-    (review / "prompt-quality.unanswered").write_text("invalid: from an earlier reply\n")
+    (review / "prompts.unanswered").write_text("invalid: from an earlier reply\n")
     unknown = {**finding("Cites a hunk nobody wrote", 4, "security"), "line": 1, "evidence": "src/a.py:1", "hunks": ["h99"]}
-    (review / "prompt-quality.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B may be read twice", 2, "reliability"), unknown]}))
+    (review / "prompts.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B may be read twice", 2, "reliability"), unknown]}))
     first = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert first["ok"] and first["data"]["status"] == "probe" and "B may be read twice" in first["data"]["prompt"], first
-    assert (review / "code-quality.unanswered").read_text() == f"invalid: {VIOLATIONS}\n" and first["data"]["unanswered"] == ["code-quality"]
-    assert first["data"]["reasons"] == {"code-quality": f"invalid: {VIOLATIONS}"}, "the answered lens's stale mark is gone: the resume check below globs them"
+    assert (review / "attack.unanswered").read_text() == f"invalid: {VIOLATIONS}\n" and first["data"]["unanswered"] == ["attack"]
+    assert first["data"]["reasons"] == {"attack": f"invalid: {VIOLATIONS}"},"the answered lens's stale mark is gone: the resume check below globs them"
     assert '"claim": 1' in first["data"]["prompt"] and first["data"]["completed"] == [], "a probe completes no lens step"
     probe = {"results": [{"claim": 1, "command": "python -c 'print(2)'", "observed": "2", "outcome": "confirmed"}], "tree": "clean"}
     (review / "probe.out.md").write_text(reply(probe))
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert done["ok"] and done["data"]["status"] == "done", done
-    assert done["data"]["completed"] == ["general", "prompt-quality"], "only `done` names the finished lens steps"
+    assert done["data"]["completed"] == ["core", "prompts"],"only `done` names the finished lens steps"
     report = done["data"]["report"]
     reviewers = [line for line in report.split("### Reviewers", 1)[1].split("###", 1)[0].splitlines() if line.strip()]
     assert reviewers[0].startswith("- prepare: self; ") and reviewers[1:] == [
-        "- lenses run: general, prompt-quality",
-        f"- unanswered: code-quality (invalid: {VIOLATIONS}); resume code-quality with these violations",
-        "- skipped: adversarial (not recommended for this change)",
-        "- skipped: architecture (not recommended for this change)",
-        "- skipped: product-flow (not recommended for this change)",
+        "- lenses run: core, prompts",
+        f"- unanswered: attack (invalid: {VIOLATIONS}); resume attack with these violations",
+        "- skipped: impact (not recommended for this change)",
+        "- skipped: acceptance (not recommended for this change)",
     ], "finish owns the whole reply: no count of a finding not emitted, as every one was emitted"
     assert not any(re.fullmatch(r"([\w-]+: )?[\d ]+", line) for line in text(done).splitlines()), "no unexplained numeric line"
     assert all(f"— {title}" in report for title in ("C is never closed", "D is unused")), report
@@ -253,13 +252,13 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     assert "[needs more info · 4] — Verified with no sentence" in report, "the bad record is mended and kept, its lens answered"
     assert "[attention · 4] — B is upper case" in report and "[attention · 4] — B may be read twice" in report, report
     assert "A caller outside the diff breaks" in report and "Outside the diff" in report, "kept, never a refusal"
-    assert "code-quality (unanswered)" in report and "Verdict: INCOMPLETE" in report and done["data"]["verdict"] == "INCOMPLETE", report
+    assert "attack (unanswered)" in report and "Verdict: INCOMPLETE" in report and done["data"]["verdict"] == "INCOMPLETE", report
     finish_after_a_valid_resume(review, env, repo, assessment)
 
 
 def finish_after_a_valid_resume(review: Path, env: dict, repo: Path, assessment: dict) -> None:
     """The refused lens replies again, validly: finish is no longer INCOMPLETE, names no lens and leaves no mark."""
-    (review / "code-quality.out.md").write_text(reply({"assessment": assessment, "findings": []}))
+    (review / "attack.out.md").write_text(reply({"assessment": assessment, "findings": []}))
     again = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert again["ok"] and again["data"]["verdict"] != "INCOMPLETE" and again["data"]["unanswered"] == [], again
     assert "unanswered" not in again["data"]["report"] and not list(review.glob("*.unanswered")), "no stale mark after a valid reply"
@@ -275,7 +274,7 @@ def test_prepare_carries_each_hunks_text_within_its_caps() -> None:
     assert cut and sizes[0] == HUNK_LINES and sum(sizes) == HUNKS_LINES and records[0]["file"] == "a.py", sizes
 
 
-def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_or_adversarial_attention_finding(tmp: Path) -> None:
+def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_or_attack_attention_finding(tmp: Path) -> None:
     assert set(DISPOSITION) == set(Label)
     labels = ["blocking"] * (MAX_FINDINGS + 2) + ["attention"]
     found = [{**finding(f"t{n}", 4, "correctness"), "label": label, "disposition": "patch", "uncapped": label == "blocking"} for n, label in enumerate(labels)]
@@ -290,7 +289,7 @@ def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_or_adve
                 "evidence": f"src/a.py:{10 * n}",
                 "persona": lens,
                 "disposition": "patch",
-                "uncapped": lens == "adversarial",
+                "uncapped": lens == "attack",
             }
             for n, lens in enumerate(lenses, 1)
         ]
@@ -300,29 +299,29 @@ def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_or_adve
         draft(tmp)
         return [f.title for f in normalize_findings(read_findings(tmp / "candidates.json"), ["src/a.py"], pr=pr).findings if f.is_emitted()]
 
-    found = lens_findings(["adversarial"] * (MAX_FINDINGS + 2) + ["code-quality"])
+    found = lens_findings(["attack"] * (MAX_FINDINGS + 2) + ["impact"])
     found[0].update(file="src/b.py", evidence="src/b.py:10")  # PR mode relabels it `needs more info` after the cap
     cap(found)
     assert [f["disposition"] for f in found] == ["patch"] * (MAX_FINDINGS + 2) + ["dropped"]
-    assert len(emitted_after_normalize(found, pr=True)) == MAX_FINDINGS + 2, "the strict cap emits every adversarial one"
-    found = lens_findings(["code-quality"] * (MAX_FINDINGS + 1) + ["adversarial"])
+    assert len(emitted_after_normalize(found, pr=True)) == MAX_FINDINGS + 2, "the strict cap emits every attack one"
+    found = lens_findings(["impact"] * (MAX_FINDINGS + 1) + ["attack"])
     found[-1]["evidence"] = "src/a.py"  # refused, so relabelled `needs more info` before the cut
     cap(found)
     assert found[-1]["label"] == "needs more info" and found[-1]["disposition"] == "decide", found[-1]
-    assert found[-1]["title"] in emitted_after_normalize(found), "a refused adversarial attention finding is never cut"
+    assert found[-1]["title"] in emitted_after_normalize(found), "a refused attack attention finding is never cut"
     # The lowest label goes first, whatever its score.
     found = [{**finding(f"t{n}", 3, "correctness"), "line": n, "disposition": "patch"} for n in range(MAX_FINDINGS)]
     found.append({**finding("Unsure", 4, "correctness"), "label": "needs more info", "disposition": "decide"})
     cap(found)
     assert [f["title"] for f in found if f["disposition"] == "dropped"] == ["Unsure"], "the lowest label goes first, whatever its score"
-    # An adversarial attention finding the probe leaves unsettled becomes `needs more info`, yet stays `uncapped`: the
-    # stamp is read before the probe relabels, so a code-quality finding is cut in its place.
+    # An attack attention finding the probe leaves unsettled becomes `needs more info`, yet stays `uncapped`: the
+    # stamp is read before the probe relabels, so an impact finding is cut in its place.
     assessment = {"word": "approve", "clause": "the change does what its title says"}
     low = {**finding("Unsure race", 2, "reliability"), "line": 99, "evidence": "src/a.py:99"}
     others = [{**finding(f"t{n}", 4, "correctness"), "line": n, "evidence": f"src/a.py:{n}"} for n in range(1, MAX_FINDINGS + 1)]
-    (tmp / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": [low]}))
-    (tmp / "code-quality.out.md").write_text(reply({"assessment": assessment, "findings": others}))
-    found, _ = candidates(tmp, ["adversarial", "code-quality"])
+    (tmp / "attack.out.md").write_text(reply({"assessment": assessment, "findings": [low]}))
+    (tmp / "impact.out.md").write_text(reply({"assessment": assessment, "findings": others}))
+    found, _ = candidates(tmp, ["attack", "impact"])
     settle([found[0]], None, "no-runtime: the probe cannot run here")
     cap(found)
     assert found[0]["label"] == "needs more info" and found[0]["uncapped"] is True and found[0]["disposition"] in EMITTED, found[0]
@@ -338,7 +337,7 @@ def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_or_adve
     ],
 )
 def test_a_record_the_gate_refuses_is_mended_and_kept(tmp: Path, change: dict, label: str, kept: str, refusal: str) -> None:
-    found = [{**finding("Refused", 4, "correctness"), "disposition": "patch", "persona": "adversarial", **change}]
+    found = [{**finding("Refused", 4, "correctness"), "disposition": "patch", "persona": "attack", **change}]
     found[0] = {key: value for key, value in found[0].items() if value is not None}
     cap(found)
     assert found[0]["label"] == label and found[0]["disposition"] == kept and found[0]["reason"].startswith(refusal), found
@@ -377,8 +376,8 @@ def test_a_reply_excerpt_is_optional_and_kept_only_when_it_holds(tmp: Path, exce
         sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     pasted = {**finding("Wrong revision", 4, "correctness"), "label": "blocking", "evidence": f"src/a.py:2@{sha}"}
     pasted |= {"excerpt": excerpt} if excerpt else {}
-    (tmp / "adversarial.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "fine"}, "findings": [pasted]}))
-    found, unanswered = candidates(tmp, ["adversarial"], str(repo) if checked else "")
+    (tmp / "attack.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "fine"}, "findings": [pasted]}))
+    found, unanswered = candidates(tmp, ["attack"], str(repo) if checked else "")
     cap(found)
     kept = excerpt if keeps else ""
     assert unanswered == {} and found[0]["label"] == "blocking" and found[0].get("excerpt", "") == kept, found
@@ -396,8 +395,8 @@ def test_a_pr_excerpt_comes_from_evidence_not_the_comment_anchor(tmp: Path) -> N
         "evidence": "src/helper.py:2@abc1234",
         "excerpt": "pasted helper evidence",
     }
-    (tmp / "adversarial.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "fine"}, "findings": [record]}))
-    found, unanswered = candidates(tmp, ["adversarial"])
+    (tmp / "attack.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "fine"}, "findings": [record]}))
+    found, unanswered = candidates(tmp, ["attack"])
     assert unanswered == {} and found[0]["file"] == "src/caller.py"
     assert found[0]["excerpt"] == "before\nhelper evidence\nnext", found[0]
 
@@ -406,10 +405,10 @@ def test_a_lens_with_no_saved_reply_reads_no_reply_yet_and_writes_no_file(tmp: P
     """Only a refused reply leaves `.unanswered`; a lens with no `.out.md` is `no reply yet` in the result and the
     report, which then says nothing to resume."""
     assessment = {"word": "approve", "clause": "fine"}
-    (tmp / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": []}))
-    found, reasons = candidates(tmp, ["adversarial", "code-quality"])
-    assert found == [] and reasons == {"code-quality": "no reply yet"} and not list(tmp.glob("*.unanswered")), reasons
-    assert "- unanswered: code-quality (no reply yet)" in reviewer_lines(tmp, ["adversarial", "code-quality"], reasons, [])
+    (tmp / "attack.out.md").write_text(reply({"assessment": assessment, "findings": []}))
+    found, reasons = candidates(tmp, ["attack", "impact"])
+    assert found == [] and reasons == {"impact": "no reply yet"} and not list(tmp.glob("*.unanswered")), reasons
+    assert "- unanswered: impact (no reply yet)" in reviewer_lines(tmp, ["attack", "impact"], reasons, [])
 
 
 @pytest.mark.parametrize(
@@ -436,12 +435,12 @@ def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     try:
         with pytest.raises(SystemExit):  # a crew-tool run in this environment; the invalid verb ends it after the harness is read
             crew_tool.main(["no-such-verb"])
-        write_expect(review, "adversarial")
+        write_expect(review, "attack")
     finally:
         DISPATCHER.set("")  # the next in-process test dispatches from no harness
-    os.utime(review / "adversarial.expect", (STALE, STALE))
-    why, hint = no_reply(review, ["adversarial"])
-    assert expected(review, "adversarial")[1] == recorded, (review / "adversarial.expect").read_text()
+    os.utime(review / "attack.expect", (STALE, STALE))
+    why, hint = no_reply(review, ["attack"])
+    assert expected(review, "attack")[1] == recorded, (review / "attack.expect").read_text()
     assert ("capture is not running (codex: " in why) == dead and ("skip the resume" in hint) == dead, (why, hint)
 
 
@@ -452,6 +451,8 @@ def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> N
     nor merged. An old `unverified …` refusal replays through the new gate and is kept; a refutation replays as
     recorded. `coverage` adds up per lens, its `cut` the lens's lines under the cap."""
     found = json.loads((REPLAYS / name).read_text())
+    for item in found:
+        item["persona"] = canonical_personas(item["persona"])[0]  # recorded under earlier lens names
     refusals = [item for item in found if item.get("reason", "").startswith("unverified")]
     for item in found:
         if item["disposition"] == "dropped" and (item.get("reason") == OVER_CAP or item in refusals):
@@ -594,26 +595,26 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert str(repo.resolve() / "AGENTS.md") in json.loads((review / "agent-context.json").read_text())["files"]
     config = json.loads((review / "assemble.json").read_text())
     assert config["prompt_files"] == [".cursor/agents/x.md"] and "Size gate: full diff" in config["size_gate"]
-    assert "recommended: general prompt-quality" in line
+    assert "recommended: core prompts" in line
     assert "questions" not in config and "selected" not in config and config["schema_version"] == 1
     whole = json.loads(cli(TOOL, "review-prepare", "--mode", "self", "--root", str(repo), "--json", env=env, cwd=repo).stdout)["data"]
-    assert "src/parent.py" in whole["paths"] and whole["recommended"] == ["general", "prompt-quality"]
+    assert "src/parent.py" in whole["paths"] and whole["recommended"] == ["core", "prompts"]
     assert any(h["file"] == "src/a.py" and "+B" in h["text"] for h in whole["hunks"]), whole["hunks"] and whole["spine"] is False and "memory" in whole
     assert Path(whole["review_dir"]).parent == RuntimePaths.default(tmp / "home").reviews / "widgets"
     asked = ["Does a question left unwritten stop assembly?", "Who reads src/a.py?"]
-    wrong = {"code-quality": asked[:1], "architecture": asked * 3, "explorer": asked}
+    wrong = {"attack": asked[:1], "impact": asked * 3, "explorer": asked}
     prepared = (review / "assemble.json").read_text()
     refused = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", json.dumps(wrong), "--size-gate", "Size gate: spine", env=env)
     problems = (
         "explorer is not a lens",
-        "general is required in self mode",
-        "code-quality has 1 question(s)",
-        "architecture has 6 question(s)",
+        "core is required in self mode",
+        "attack has 1 question(s)",
+        "impact has 6 question(s)",
         "prepare wrote the size gate",
     )
     assert refused.returncode == 1 and all(problem in refused.stderr for problem in problems), refused.stderr
     assert not list(review.glob("*.in.md")) and (review / "assemble.json").read_text() == prepared, "refused before assembly"
-    lenses = ["general", "code-quality", "prompt-quality"]  # code-quality not required, but any lens may be added
+    lenses = ["core", "attack", "prompts"]  # attack not required, but any lens may be added
     sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", json.dumps(dict.fromkeys(lenses, asked)), "--json", env=env)
     assert json.loads((review / "assemble.json").read_text())["selected"] == sorted(lenses), "finish reads the dispatched lenses"
     for persona in lenses:
@@ -640,11 +641,11 @@ def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Pat
     rootless = cli(TOOL, "review-prepare", "--mode", mode, *given, env=env, cwd=tmp)
     assert rootless.returncode == 2 and "pass root (the checkout the work is in)" in rootless.stderr, rootless.stderr
     prepared = json.loads(cli(TOOL, "review-prepare", "--mode", mode, *given, "--root", str(repo), "--json", env=env, cwd=tmp).stdout)["data"]
-    review, lenses = Path(prepared["review_dir"]), ["adversarial", "architecture", "product-flow"]
+    review, lenses = Path(prepared["review_dir"]), ["acceptance", "attack", "impact"]
     assert prepared["recommended"] == lenses and ("## Summary" if mode == "spec" else "Retry each") in prepared["source"], prepared
     asked = json.dumps(dict.fromkeys(lenses, ["What happens on a third failure?", "Who retries a non-idempotent call?"]))
     sent = json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=repo).stdout)
-    package = (review / "adversarial.in.md").read_text()
+    package = (review / "attack.in.md").read_text()
     assert sent["ok"] and f"# The {mode} under review" in package and "Retry each failed call twice." in package and "# Diff" not in package, sent
     for lens in lenses:
         (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "the plan holds"}, "findings": []}))
@@ -715,8 +716,8 @@ def test_a_pr_review_without_a_local_checkout_says_why_guidance_is_withheld(tmp:
         ({PR_PLUGIN: "return {};", PR_CORE: "name: string;"}, "spans packages: src/core/packages/data-streams, x-pack/platform/plugins/shared/streams"),
     ],
 )
-def test_architecture_is_recommended_from_the_paths_and_the_changed_lines(tmp: Path, changed: dict, why: str) -> None:
-    """With the Kibana example setting of src/crew/TOOLS.md, each signal selects architecture alone; a bound handler
+def test_impact_is_recommended_from_the_paths_and_the_changed_lines(tmp: Path, changed: dict, why: str) -> None:
+    """With the Kibana example setting of src/crew/TOOLS.md, each signal selects impact alone; a bound handler
     does not. Without a setting, only the generic signals remain."""
     example = re.search(r"^`architecture: (.+?)`$", (ROOT / "src" / "crew" / "TOOLS.md").read_text(), re.M)
     assert example, "src/crew/TOOLS.md ships the Kibana example"
@@ -741,10 +742,10 @@ def pr_from_a_worktree(tmp: Path, env: dict, origin: str, upstream: str = "") ->
 
 
 def finish_with_an_unsettled_claim(review: Path, lenses: list[str], env: dict, cwd: Path) -> dict:
-    """Every lens answers, general with one claim scored too low to act on; finish's data."""
+    """Every lens answers, core with one claim scored too low to act on; finish's data."""
     low = {**finding("A caller passes one argument", 2, "correctness"), "file": f"{PR_LIB}/client.ts", "line": 3, "evidence": f"{PR_LIB}/client.ts:3@aaaaaaa"}
     for lens in lenses:
-        found = [low] if lens == "general" else []
+        found = [low] if lens == "core" else []
         (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "comment", "clause": "a caller"}, "findings": found}))
     return json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=cwd).stdout)["data"]
 
@@ -776,7 +777,7 @@ def test_a_pr_head_probe_runs_only_the_owners_own_branch(tmp: Path, origin: str,
 
 def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Path, monkeypatch, runs_ledger: Path) -> None:
     """A diff shaped like #308191 (plugin setup, DI, a Core data-stream contract), reviewed from a worktree's
-    subdirectory whose `origin` is a fork: guidance comes from the checkout through `upstream`, architecture is
+    subdirectory whose `origin` is a fork: guidance comes from the checkout through `upstream`, impact is
     recommended, the changed function's and method's callers are searched, the unchanged caller lands in
     `head/context/` and its excerpt in a package, the caller past the byte cap is named in every package, and the
     owner's own PR is probed in a throwaway worktree at the PR head."""
@@ -794,7 +795,7 @@ def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Pat
         run,
         started,
     )
-    read = {"agent_type": "reviewer-adversarial", "cwd": str(tmp), "input": {"file_path": str(tree / "AGENTS.md")}}
+    read = {"agent_type": "reviewer-attack", "cwd": str(tmp), "input": {"file_path": str(tree / "AGENTS.md")}}
     guard = subprocess.run(
         [sys.executable, "-I", str(ROOT / "hooks" / "lib" / "pr_reads.py"), str(runs_ledger)],
         input=json.dumps(read),
@@ -804,7 +805,7 @@ def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Pat
     )
     assert guard.stdout.startswith("deny ") and str(tree.resolve()) in guard.stdout, "the read guard denies the checkout prepare recorded"
     assert str(tree.resolve() / "AGENTS.md") in json.loads((review / "agent-context.json").read_text())["files"]
-    assert prepared["recommended"] == ["architecture", "general"] and run["recommended"]["architecture"].startswith("spans packages")
+    assert prepared["recommended"] == ["core", "impact"] and run["recommended"]["impact"].startswith("spans packages")
     context, caller, past = review / "head" / "context", f"{PR_ROUTES}/ingest.ts", f"{PR_ROUTES}/bulk.ts"
     assert (context / caller).is_file() and (context / PR_LIB / "init.ts").is_file() and not (context / past).exists(), prepared["summary"]
     assert f"{caller} (6 lines, unchanged: calls createStreamsClient, whose signature changed)" in prepared["head_files"], prepared["head_files"]
@@ -812,7 +813,7 @@ def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Pat
     excerpt = json.dumps({"path": caller, "start": 4, "end": 4, "reason": "a caller passes one argument"})
     sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--excerpts", excerpt, "--json", env=env, cwd=tree)
     assert json.loads(sent.stdout)["ok"], sent.stdout
-    package = (review / "architecture.in.md").read_text()
+    package = (review / "impact.in.md").read_text()
     assert f"`{caller}:4@aaaaaaa`" in package and "4: " + "  const client = createStreamsClient(esClient);" in package, package
     assert f"skipped at the 300-byte cap: `{past}`" in package
     assert f"under `{review}/head/`" in package and "## What a PR review reads" in package, "the package states the read rule the hook enforces"
@@ -895,8 +896,8 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     assert resolver.returncode == 0 and (tmp / "resolver" / "files" / "index.json").is_file(), resolver.stderr
 
 
-LIGHT, BASE = ["general"], ["general"]
-FULL = ["adversarial", "general"]  # a full code review adds the `full` lenses to the base
+LIGHT, BASE = ["core"], ["core"]
+FULL = ["attack", "core"]  # a full code review adds the `full` lenses to the base
 ASKED = ["Who calls it?", "What if it is empty?"]
 
 
@@ -941,7 +942,7 @@ def test_light_tier_selects_one_lens_for_a_small_no_task_diff(tmp: Path) -> None
     edit(repo, {f"src/new{number}.py": 30 for number in range(5)})
     found, why = prepared(repo, env), "light: 5 files, 150 changed lines"
     assert found["recommended"] == LIGHT and (found["config"]["light"], found["config"]["required"]) == (why, LIGHT), found["summary"]
-    assert json.loads((Path(found["review_dir"]) / "run.json").read_text())["recommended"] == {"general": why}
+    assert json.loads((Path(found["review_dir"]) / "run.json").read_text())["recommended"] == {"core": why}
 
 
 @pytest.mark.parametrize("files", [{f"src/new{number}.py": 1 for number in range(6)}, {"src/big.py": 151}], ids=["six-files", "151-lines"])
@@ -1036,7 +1037,7 @@ def test_light_tier_measures_a_follow_up_round_since_the_last_finished_review(
 def test_light_tier_yields_to_a_path_rule(tmp: Path) -> None:
     repo, env = light_checkout(tmp)
     edit(repo, {"skills/x/SKILL.md": 1})
-    assert prepared(repo, env)["recommended"] == ["general", "prompt-quality"]
+    assert prepared(repo, env)["recommended"] == ["core", "prompts"]
 
 
 @pytest.mark.parametrize(
@@ -1086,16 +1087,16 @@ def test_light_dispatch_takes_one_lens_and_a_full_one_needs_the_full_lenses(tmp:
     before = json.loads((review / "assemble.json").read_text())
     older = {key: value for key, value in before.items() if key not in ("required", "light")}
     (review / "assemble.json").write_text(json.dumps(older))
-    refused = dispatched(review, ["prompt-quality"], env, repo)
-    assert not refused["ok"] and "general is required in self mode" in refused["error"]["message"], refused
+    refused = dispatched(review, ["prompts"], env, repo)
+    assert not refused["ok"] and "core is required in self mode" in refused["error"]["message"], refused
     (review / "assemble.json").write_text(json.dumps(before))
     sent = dispatched(review, LIGHT, env, repo)
-    assert sent["ok"] and list(sent["data"]["prompts"]) == ["reviewer-general"], sent
+    assert sent["ok"] and list(sent["data"]["prompts"]) == ["reviewer-core"], sent
     # `--full` yields no light tier, and dispatch then needs the full lenses.
     found = prepared(repo, env, "--full")
     assert found["recommended"] == sorted(found["config"]["required"]) == FULL and "light" not in found["config"], found["summary"]
     refused = dispatched(Path(found["review_dir"]), LIGHT, env, repo)
-    assert not refused["ok"] and "adversarial is required in self mode" in refused["error"]["message"], refused
+    assert not refused["ok"] and "attack is required in self mode" in refused["error"]["message"], refused
     # A lens added to a light run makes it a full review.
-    report = finished(Path(prepared(repo, env)["review_dir"]), ["general", "prompt-quality"], env, repo)
-    assert "lenses run: general, prompt-quality" in report and "light tier" not in report, report
+    report = finished(Path(prepared(repo, env)["review_dir"]), ["core", "prompts"], env, repo)
+    assert "lenses run: core, prompts" in report and "light tier" not in report, report

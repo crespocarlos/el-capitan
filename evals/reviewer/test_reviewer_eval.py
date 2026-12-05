@@ -71,17 +71,17 @@ def test_every_lens_has_three_resolvable_cases_with_specific_keywords() -> None:
 
 def test_the_scorer_reads_recorded_replies_per_run() -> None:
     result = score.tally(SAMPLE, score.load_cases())
-    adversarial = result["adversarial"]
-    assert adversarial["cases"]["status-guard-cr-heading"] == [True, False, False], "wrong line and wrong keywords miss"
-    assert adversarial["cases"]["force-before-approval"] == [True, True, False], "an absolute anchor counts"
-    own = sum(case.lens == "adversarial" for case in score.load_cases())  # the rate's denominator: every own case
-    assert adversarial["runs"] == [round(2 / own, 3), round(1 / own, 3), 0.0]
-    assert adversarial["mean"] == round((3 / own) / 3, 3)
-    assert "force-before-approval run-3" in adversarial["missing"], "a missing reply is a listed miss"
-    assert set(result) == {"adversarial"}, "a persona with no replies is not scored"
+    attack = result["attack"]
+    assert attack["cases"]["status-guard-cr-heading"] == [True, False, False], "wrong line and wrong keywords miss"
+    assert attack["cases"]["force-before-approval"] == [True, True, False], "an absolute anchor counts"
+    own = sum(case.lens == "attack" for case in score.load_cases())  # the rate's denominator: every own case
+    assert attack["runs"] == [round(2 / own, 3), round(1 / own, 3), 0.0]
+    assert attack["mean"] == round((3 / own) / 3, 3)
+    assert "force-before-approval run-3" in attack["missing"], "a missing reply is a listed miss"
+    assert set(result) == {"attack"}, "a persona with no replies is not scored"
     # Findings per reply, over the replies recall scores (no failure record, no tainted run): five replies hold
     # 1 + 1 + 2 + 1 + 1, and only cr-heading run-2's anchor (line 10) is far from its case location.
-    assert (adversarial["findings"], adversarial["unmatched"]) == (1.2, 0.2)
+    assert (attack["findings"], attack["unmatched"]) == (1.2, 0.2)
     assert score.volume(review(), case_by_id("force-before-approval")) == (0, 0)
 
 
@@ -133,7 +133,7 @@ def test_a_plain_reply_is_scored_by_its_file_line_items_and_printed_beside_the_p
     found = score.findings(PLAIN_REPLY, score.PLAIN)
     assert [(item.file, item.line) for item in found] == [(HOOK, 27), ("tests/hook_test.sh", 3), ("", 0)]
     assert "slips past" in found[0].text and "installed" not in found[0].text, "a fenced heading splits nothing"
-    assert score.findings(PLAIN_REPLY, "adversarial") == [], "a persona reply with no block or legacy item is a miss"
+    assert score.findings(PLAIN_REPLY, "attack") == [], "a persona reply with no block or legacy item is a miss"
     bullets = f"- `{HOOK}:27` — the awk misses a CR\n* **`tests/hook_test.sh:3`** — untested\n"
     assert [(item.file, item.line) for item in score.findings(bullets, score.PLAIN)] == [(HOOK, 27), ("tests/hook_test.sh", 3)]
     case = case_by_id("status-guard-cr-heading")
@@ -160,25 +160,25 @@ def test_a_plain_reply_is_scored_by_its_file_line_items_and_printed_beside_the_p
 
 def test_the_bar_needs_the_runs_the_mean_and_every_always_caught_case() -> None:
     caught = {"a": [True, True, True], "b": [True, False, False]}
-    baseline = {"adversarial": {"runs": [0.6] * 3, "mean": 0.6, "spread": 0.2, "cases": caught}}
+    baseline = {"attack": {"runs": [0.6] * 3, "mean": 0.6, "spread": 0.2, "cases": caught}}
     kept = {"a": [True] * 3, "b": [False] * 3}
-    held = {"adversarial": {"runs": [0.45] * 3, "mean": 0.45, "spread": 0.0, "cases": kept}}
-    assert score.compare(baseline, held) == {"adversarial": []}
-    fell = {"adversarial": {"runs": [0.3], "mean": 0.3, "spread": 0.0, "cases": {"a": [False], "b": [True]}}}
-    problems = score.failures(score.compare(baseline, fell)["adversarial"])
+    held = {"attack": {"runs": [0.45] * 3, "mean": 0.45, "spread": 0.0, "cases": kept}}
+    assert score.compare(baseline, held) == {"attack": []}
+    fell = {"attack": {"runs": [0.3], "mean": 0.3, "spread": 0.0, "cases": {"a": [False], "b": [True]}}}
+    problems = score.failures(score.compare(baseline, fell)["attack"])
     assert any("1 run(s) against the baseline's 3" in p for p in problems), problems
     assert any("below 0.4" in p for p in problems) and any(p.startswith("a:") for p in problems)
     # An always-caught case fails only on a majority miss: a single flaky run is printed, not failed.
-    flaky = {"adversarial": {"runs": [0.6] * 3, "mean": 0.6, "spread": 0.0, "cases": {"a": [True, False, True], "b": [False] * 3}}}
+    flaky = {"attack": {"runs": [0.6] * 3, "mean": 0.6, "spread": 0.0, "cases": {"a": [True, False, True], "b": [False] * 3}}}
     verdicts = score.compare(baseline, flaky)
-    assert not score.failures(verdicts["adversarial"]), verdicts
-    assert score.tagged(verdicts, score.WARN)["adversarial"] == ["a missed in run(s) 2"]
-    majority = {"adversarial": {**flaky["adversarial"], "cases": {"a": [False, True, False], "b": [False] * 3}}}
-    assert any(p.startswith("a:") for p in score.failures(score.compare(baseline, majority)["adversarial"]))
+    assert not score.failures(verdicts["attack"]), verdicts
+    assert score.tagged(verdicts, score.WARN)["attack"] == ["a missed in run(s) 2"]
+    majority = {"attack": {**flaky["attack"], "cases": {"a": [False, True, False], "b": [False] * 3}}}
+    assert any(p.startswith("a:") for p in score.failures(score.compare(baseline, majority)["attack"]))
 
 
 def test_the_general_arm_is_scored_on_another_lens_case_and_held_to_the_bar(tmp: Path) -> None:
-    """`reviewer-general`'s block parses as its own kind on a case of any lens, and its row gates like a persona's."""
+    """`reviewer-core`'s block parses as its own kind on a case of any lens, and its row gates like a persona's."""
     case = case_by_id("status-guard-cr-heading")
     record_runs(tmp, score.GENERAL, case.id, [reply_for(case)])
     result = score.tally(tmp, score.load_cases())
@@ -197,7 +197,7 @@ def record_runs(run_dir: Path, persona: str, case_id: str, texts: list[str]) -> 
 def majority_miss(tmp: Path) -> tuple[Path, Path, score.Case, str]:
     """A baseline that catches case `x` in 3 of 3 runs and a candidate that misses it in runs 2 and 3; the candidate
     also catches a second case the baseline missed, so only the always-caught clause can fail."""
-    x, y = [case for case in score.load_cases() if case.lens == "adversarial"][:2]
+    x, y = [case for case in score.load_cases() if case.lens == "attack"][:2]
     base, cand, miss = tmp / "base", tmp / "cand", review()
     record_runs(base, x.lens, x.id, [reply_for(x)] * 3)
     record_runs(base, y.lens, y.id, [miss] * 3)
@@ -249,7 +249,7 @@ MAJORITY = "caught in every baseline run, missed in a majority of candidate runs
 ])
 def test_audit_verdicts_name_the_recorded_runs_and_never_forgive_an_unjudgeable_one(
         tmp: Path, capsys, runs: dict, stored: dict, code: int, entry: str) -> None:
-    x, y = [case for case in score.load_cases() if case.lens == "adversarial"][:2]
+    x, y = [case for case in score.load_cases() if case.lens == "attack"][:2]
     base, cand, miss = tmp / "base", tmp / "cand", review()
     record_runs(base, x.lens, x.id, [reply_for(x)] * 2)
     record_runs(base, y.lens, y.id, [miss] * 2)
@@ -270,8 +270,8 @@ def test_audit_verdicts_name_the_recorded_runs_and_never_forgive_an_unjudgeable_
 
 
 @pytest.mark.parametrize(("persona", "fields", "rise", "fails"), [
-    ("adversarial", {"unmatched": 0.71}, None, True),
-    ("adversarial", {"unmatched": 3.0}, "past", False),  # a rise past one spread does
+    ("attack", {"unmatched": 0.71}, None, True),
+    ("attack", {"unmatched": 3.0}, "past", False),  # a rise past one spread does
 ])
 def test_the_bar_fails_more_noise_without_more_recall(persona: str, fields: dict, rise: str | None,
                                                      fails: bool) -> None:
@@ -345,12 +345,12 @@ def reply_for(case: score.Case) -> str:
 def test_the_live_run_spends_nothing_without_the_flag_and_never_under_ci(tmp: Path, monkeypatch, capsys) -> None:
     calls = []
     monkeypatch.setattr(live.subprocess, "run", lambda *a, **k: calls.append(a))
-    assert live.main(["--persona", "architecture", "--out", str(tmp)]) == 0
-    planned = live.RUNS * sum(case.lens == "architecture" for case in score.load_cases())
+    assert live.main(["--persona", "impact", "--out", str(tmp)]) == 0
+    planned = live.RUNS * sum(case.lens == "impact" for case in score.load_cases())
     assert f"0 already recorded, {planned} to dispatch" in capsys.readouterr().out
     assert not calls and not any(tmp.iterdir())
     monkeypatch.setenv("CI", "true")
-    assert live.main(["--yes-spend", "--persona", "architecture", "--out", str(tmp)]) == 2 and not calls
+    assert live.main(["--yes-spend", "--persona", "impact", "--out", str(tmp)]) == 2 and not calls
 
 
 def test_the_live_run_is_isolated_records_scores_and_skips_what_it_has(tmp: Path, harness: Path, monkeypatch,
@@ -365,8 +365,8 @@ def test_the_live_run_is_isolated_records_scores_and_skips_what_it_has(tmp: Path
     for flag in ("--restricted", "--strict-mcp-config", "--disable-slash-commands", "--tools", "--agents"):
         assert flag in sent, flag
     agents = json.loads(sent[sent.index("--agents") + 1])
-    assert agents["reviewer-architecture"]["tools"] == ["Read", "Grep", "Glob"]
-    assert "# Lookups\n" in agents["reviewer-architecture"]["prompt"], "skills are off, so the persona carries its preloads"
+    assert agents["reviewer-impact"]["tools"] == ["Read", "Grep", "Glob"]
+    assert "# Lookups\n" in agents["reviewer-impact"]["prompt"], "skills are off, so the persona carries its preloads"
     prompt = (tmp / "log" / "prompt.txt").read_text().replace(live.NO_LOOKUPS.strip(), "")
     assert live.NO_LOOKUPS.strip() in (tmp / "log" / "prompt.txt").read_text(), "the persona is told what it lacks"
     assert "code index" not in prompt and "mcp__" not in prompt and "+++ b/install.sh" in prompt
@@ -451,13 +451,13 @@ def test_a_mistyped_root_path_is_outside_and_only_a_read_that_returned_something
 def test_the_live_run_stops_after_three_failures_in_a_row(tmp: Path, harness: Path, monkeypatch, capsys) -> None:
     """The judge audit has the same stop."""
     monkeypatch.setenv("STUB_MODE", "fail")
-    assert live.main(["--yes-spend", "--persona", "architecture", "--label", "t", "--out", str(tmp / "rec"),
+    assert live.main(["--yes-spend", "--persona", "impact", "--label", "t", "--out", str(tmp / "rec"),
                       "--claude", str(harness)]) == 3
     records = sorted((tmp / "rec").rglob("run-*.md"))
     assert len(records) == 3 and all("partial output" in path.read_text() for path in records)
     reply, meta = live.dispatch(str(tmp / "nowhere"), case_by_id("install-prune-user-folders"), 5)
     assert reply.startswith(live.FAILED) and meta["exit"] is None, "a harness that cannot start is a failed record"
-    x, y = [case for case in score.load_cases() if case.lens == "adversarial"][:2]
+    x, y = [case for case in score.load_cases() if case.lens == "attack"][:2]
     base, cand = tmp / "base", tmp / "cand"  # as in `majority_miss`, with four unaudited runs instead of two
     record_runs(base, x.lens, x.id, [reply_for(x)] * 3)
     record_runs(base, y.lens, y.id, [review()] * 3)

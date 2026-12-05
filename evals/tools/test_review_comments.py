@@ -28,7 +28,7 @@ HEAD = "0123456789abcdef0123456789abcdef01234567"
 def pr_persist(directory: Path, report: Path) -> Persisted:
     """`persist_review` of a PR review over the directory's consolidation.json."""
     findings = read_findings(directory / "consolidation.json")
-    return persist_review(Persist(directory, report.read_text(), findings, "pr", [], ["adversarial", "code-quality"], HEAD))
+    return persist_review(Persist(directory, report.read_text(), findings, "pr", [], ["attack", "core"], HEAD))
 
 
 def finding(**overrides: object) -> dict:
@@ -56,7 +56,7 @@ def review_dir(tmp: Path, findings: list[dict]) -> Path:
     """A PR-shaped review directory: personas present, findings consolidated."""
     directory = tmp / ".agent" / "reviews" / "review-root" / "ts"
     directory.mkdir(parents=True)
-    for persona in ("adversarial", "code-quality"):
+    for persona in ("attack", "core"):
         (directory / f"{persona}.in.md").write_text("in")
         (directory / f"{persona}.out.md").write_text(ANSWERED)
     (directory / "consolidation.json").write_text(json.dumps({"findings": findings}))

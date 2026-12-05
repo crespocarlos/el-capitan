@@ -22,6 +22,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
+from crew.core.review import review_personas as registry
 from crew.core.review.review_vocabulary import EXPLORER, LENSES, AssessmentWord, Kind, Label, ProbeOutcome
 from crew.lib.files import atomic_write, first_user_line
 from crew.lib.markdown import fences
@@ -198,7 +199,7 @@ class ReplyError(ValueError):
 def kind_of(agent: str) -> type:
     """The record an agent's reply carries, by its name (`reviewer-` and a plugin prefix dropped); KeyError else."""
     name = agent.rsplit(":", 1)[-1].strip().lower()
-    return KINDS[name if name in KINDS else name.removeprefix("reviewer-")]
+    return KINDS[name if name in KINDS else registry.current(name.removeprefix("reviewer-"))]
 
 
 def record(kind: type, value: object, where: str, found: list[str]) -> object:

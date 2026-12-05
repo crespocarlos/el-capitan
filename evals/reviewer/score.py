@@ -24,14 +24,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.replies import BLOCK_INFO, ReplyError, Review, kind_of, parse
+from crew.core.review import review_personas as registry
 from crew.lib.markdown import fences
 
 HERE = Path(__file__).resolve().parent
 CASES_DIR = HERE / "cases"
 # Every lens the eval measures: the five review personas.
-PERSONAS = ("adversarial", "code-quality", "architecture", "product-flow", "prompt-quality")
+PERSONAS = ("attack", "core", "impact", "acceptance", "prompts")
 PLAIN = "plain"  # the arm with no persona (`live.py --plain`): every case, one generic prompt, no crew-reply block
-GENERAL = "general"  # `reviewer-general` on every case (`live.py --general`), the lens a code review runs by default
+GENERAL = "general"  # `reviewer-core` on every case (`live.py --general`), the lens a code review runs by default
 MIN_CASES = 3  # per persona
 WINDOW = 5  # lines between a finding's anchor and the defect; a range wider than 2 * WINDOW locates nothing
 # Words any finding can contain; a keyword group made of them would credit an unrelated finding at the right spot.
@@ -74,7 +75,7 @@ LEGACY_CLOSING = re.compile(r"^(?:Verdict:|#{1,6} |Files\b|---\s*$|Handoff to |\
 # The plain arm's `file:line` items (its free prose has no legacy item): a numbered or bulleted line, bold or not, or a
 # heading, at the start of a line and outside fenced code; it is anchored at the first `path:line` in it.
 PLAIN_ITEM = re.compile(r"^(?:\*\*)?(?:\d+[.)]|[-*+]|#{1,6})[ \t][^\n]*$", re.M)
-# The architecture persona's `Approach: endorse | redirect | reject — …` line (bold allowed), read to the blank line.
+# The impact persona's `Approach: endorse | redirect | reject — …` line (bold allowed), read to the blank line.
 APPROACH = re.compile(r"^[ \t]*(?:\*\*)?Approach:(?:\*\*)?[ \t]*(?:\*\*)?(?P<verdict>[A-Za-z]+)", re.M)
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$", re.M | re.S)
 INLINE_CODE = re.compile(r"(`+)[^`\n]*?\1")
@@ -108,7 +109,7 @@ class Case:
 
 def load_case(directory: Path) -> Case:
     data = json.loads((directory / "case.json").read_text(encoding="utf-8"))
-    return Case(id=data["id"], lens=data["lens"], kind=data.get("kind", "diff"),
+    return Case(id=data["id"], lens=registry.current(data["lens"]), kind=data.get("kind", "diff"),
                 locations=tuple((item["file"], int(item["line"])) for item in data["locations"]),
                 refs=tuple(data.get("refs") or ()), keywords=tuple(tuple(group) for group in data["keywords"]),
                 hand_seeded=bool(data.get("hand_seeded")), source=data["source"], summary=data["summary"],
@@ -286,9 +287,15 @@ def volume(reply: str, case: Case, arm: str = "") -> tuple[int, int]:
     return len(found), sum(not located(item, case) for item in found)
 
 
+def recorded_as(run_dir: Path, persona: str) -> str:
+    """The folder `run_dir` holds this arm in: its name, else an earlier one of the lens (never the `GENERAL` arm's)."""
+    earlier = [old for old, new in registry.ALIASES.items() if new == persona and old != GENERAL]
+    return next((name for name in (persona, *earlier) if (run_dir / name).is_dir()), persona)
+
+
 def replies(run_dir: Path, persona: str, case: Case) -> dict[int, tuple[str, list[str], dict]]:
     """`{run number: (reply, tainted paths, meta)}` recorded for one case; the meta is `run-<n>.meta.json`."""
-    directory = run_dir / persona / case.id
+    directory = run_dir / recorded_as(run_dir, persona) / case.id
     found = {}
     for path in sorted(directory.glob("run-*.md")) if directory.is_dir() else []:
         number = RUN_FILE.match(path.name)
@@ -387,7 +394,7 @@ def digest(reply: str) -> str:
 def stored_verdicts(run_dir: Path, arm: str, recorded: dict[str, dict[int, tuple]]) -> dict[str, str]:
     """`{"<case>/run-<n>": "caught" | "missed"}` from `run_dir/audit.json` (`score.py --audit`), for each verdict
     stored for the reply recorded now: one whose `sha256` differs judged an older reply, so it is left out."""
-    stored = load_audit(run_dir)
+    stored, arm = load_audit(run_dir), recorded_as(run_dir, arm)
     found = {}
     for case_id, runs in recorded.items():
         for number, (reply, _, _) in runs.items():
@@ -625,8 +632,9 @@ def audit(run_dir: Path, cases: list[Case], unaudited: dict[str, list[Miss]], cl
     path, stored = run_dir / AUDIT_FILE, load_audit(run_dir)
     judged, cost, failed = 0, 0.0, 0
     for persona, case, number in todo:
-        key = f"{persona}/{case.id}/run-{number}"
-        reply = (run_dir / persona / case.id / f"run-{number}.md").read_text(encoding="utf-8", errors="replace")
+        folder = recorded_as(run_dir, persona)
+        key = f"{folder}/{case.id}/run-{number}"
+        reply = (run_dir / folder / case.id / f"run-{number}.md").read_text(encoding="utf-8", errors="replace")
         print(f"judging {key}…", file=sys.stderr)
         verdict = judge(claude, case, reply, persona)
         if isinstance(verdict, str):

@@ -45,10 +45,10 @@ fails the run and lists the available ones.
 
 Every package ends with `## Questions for this lens`: 2 to 5 questions you write for that persona from
 the diff and the spec's risks. Each names a concrete input, path or claim and asks what happens, in the
-persona's lens: an input that breaks the change (Adversarial), the approach against its alternatives
-and a consumer (Architecture), the user's next step (Product Flow), a rule that collides or fires
-too late (Prompt Quality), a test a wrong implementation would pass (Code Quality). A question the
-diff answers wastes the budget.
+persona's lens: an input that breaks the change (attack), the approach against its alternatives
+and a consumer (impact), the user's next step (acceptance), a rule that collides or fires too late
+(prompts), a test a wrong implementation would pass (core). A question the diff answers wastes the
+budget.
 
 Every mode passes them to `crew_review_dispatch`, which refuses a lens with other than 2 to 5 and
 renders them last, after the evidence.

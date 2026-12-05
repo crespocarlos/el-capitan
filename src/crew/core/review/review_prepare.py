@@ -404,12 +404,12 @@ def review_prepare(
         pr: PR mode: the PR number
         repo: PR mode: OWNER/REPO
         paths: spec and idea: the related paths guidance is read for
-        contract: a spec or PR contract supplies acceptance criteria (adds the product-flow lens)
+        contract: a spec or PR contract supplies acceptance criteria (adds the acceptance lens)
         compat: the change alters behavior an existing consumer relies on
         query: the memory query, such as the spec or PR title
         spec: spec mode: the spec's path
         idea: idea mode: the idea text under review
-        full: a code review: add code-quality and adversarial, never the light tier (`crew review --full`)
+        full: a code review: add attack, never the light tier (`crew review --full`)
     """
     chosen = mode_arg(mode)
     if chosen not in Mode:

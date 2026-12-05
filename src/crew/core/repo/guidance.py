@@ -40,7 +40,7 @@ KINDS: dict[str, tuple[tuple[str, ...], int]] = {
 PROMPT_PROMOTED = ("builder", "explorer", "resolver")
 PROMPT_PATH = re.compile(r"(^|/)(\.cursor|\.claude|rules|agents|skills|prompts?)/.*\.mdc?$|prompt")
 # The frontmatter key by which a skill names the paths that call for it (a regex over a repository-relative path): the
-# code-quality package carries it by its diff's files. Not `paths`, which Claude Code reads as globs that hide a skill
+# core package carries it by its diff's files. Not `paths`, which Claude Code reads as globs that hide a skill
 # until a matching file is touched.
 PATH_KEY = "skill_paths"
 PathSkills = dict[str, tuple[re.Pattern[str], Path]]  # skill name: its pattern and its SKILL.md

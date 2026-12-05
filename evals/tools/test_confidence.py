@@ -59,8 +59,8 @@ def review_dir(tmp: Path) -> Path:
     """A review directory that already satisfies the persona gate."""
     directory = run_path(tmp)
     directory.mkdir(parents=True)
-    (directory / "adversarial.in.md").write_text("in")
-    (directory / "adversarial.out.md").write_text(ANSWERED)
+    (directory / "attack.in.md").write_text("in")
+    (directory / "attack.out.md").write_text(ANSWERED)
     return directory
 
 
@@ -68,7 +68,7 @@ def persist(tmp: Path, payload: list[dict], report_text: str = "## Verdict: PASS
     directory = review_dir(tmp) if not run_path(tmp).exists() else run_path(tmp)
     findings = tmp / "findings.json"
     findings.write_text(json.dumps(payload))
-    return persist_review(Persist(directory, report_text, read_findings(findings), "changes", ["a.ts"], ["adversarial"]))
+    return persist_review(Persist(directory, report_text, read_findings(findings), "changes", ["a.ts"], ["attack"]))
 
 
 # --- the field and its gate -------------------------------------------------
@@ -157,13 +157,13 @@ def test_a_raise_logged_as_an_outcome_needs_the_read_that_settled_it(tmp: Path) 
 
 def test_a_duplicate_keeps_the_highest_score_in_either_order(tmp: Path) -> None:
     """Candidate order must not decide whether the run clears the floor gate."""
-    low = base(persona="adversarial", confidence=2)
-    high = base(persona="code-quality", confidence=5)
+    low = base(persona="attack", confidence=2)
+    high = base(persona="core", confidence=5)
     for order in ([low, high], [high, low]):
         stored = normalize(tmp, order)["findings"]
         assert len(stored) == 1, stored
         assert stored[0]["confidence"] == 5, stored
-        assert sorted(stored[0]["persona"]) == ["adversarial", "code-quality"], stored
+        assert sorted(stored[0]["persona"]) == ["attack", "core"], stored
 
 
 def test_a_deferred_finding_is_not_appended_twice_across_a_score_change(tmp: Path) -> None:
@@ -186,6 +186,6 @@ def run_outcome(review_dir: Path, *extra: str) -> subprocess.CompletedProcess:
     """One decision on `c3`; `extra` is `--field value` pairs of it, and a trailing `--json`."""
     pairs = [item for item in extra if item != "--json"]
     moved = {name[2:].replace("-", "_"): int(value) if value.isdigit() else value for name, value in zip(pairs[::2], pairs[1::2], strict=True)}
-    decision = {"fingerprint": "c3", "persona": "adversarial", "label": "attention", "outcome": "fixed", "reason": "applied", **moved}
+    decision = {"fingerprint": "c3", "persona": "attack", "label": "attention", "outcome": "fixed", "reason": "applied", **moved}
     flags = ["--json"] if "--json" in extra else []
     return cli(AGENT_TOOL, "review-record-outcome", "--review-dir", str(review_dir), "--decisions", json.dumps(decision), *flags)

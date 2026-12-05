@@ -147,7 +147,7 @@ EVIDENCE_LOCATION = re.compile(  # a path may hold `(`: `app/(auth)/page.tsx:12`
 )
 OVER_CAP = "past the review's cap"  # the reason a cut finding carries: listed in the report, never hidden
 UNCAPPED_ATTENTION = tuple(lens.name for lens in registry.ALL if lens.uncapped_attention)
-# Architecture from the change itself: a source path's package (the prefix through `packages/<name>` and its kin; a
+# A structural change, read from the change itself: a source path's package (the prefix through `packages/<name>` and its kin; a
 # path outside one names none), and public types; tests, docs and fixtures name no package. A repository's own idioms (plugin
 # setup, DI wiring) are its `architecture:` setting (`architecture_lines`), never code.
 PACKAGE_ROOT = re.compile(r"^((?:.*/)?(?:packages|plugins|modules|libs|apps|services)/(?:(?:shared|private)/)?[^/]+)/")
@@ -171,7 +171,7 @@ def evidence_location(evidence: object) -> str:
 
 
 def uncapped(label: str, persona: str | list[str]) -> bool:
-    """A finding the caps never cut nor count: a blocking one, or an adversarial attention one."""
+    """A finding the caps never cut nor count: a blocking one, or an attention one of an `uncapped_attention` lens."""
     return label == Label.BLOCKING or (label == Label.ATTENTION and any(name in persona for name in UNCAPPED_ATTENTION))
 
 
@@ -196,7 +196,7 @@ def compiled(pairs: list[tuple[str, object]]) -> dict[str, re.Pattern[str]]:
 
 
 def architecture_lines(root: Path | None, home: Path) -> tuple[dict[str, re.Pattern[str]], str]:
-    """The changed-line patterns that select architecture, by label: `root`'s AGENTS.md `architecture:` line, else
+    """The changed-line patterns of the `architecture` setting, which select impact, by label: `root`'s AGENTS.md `architecture:` line, else
     `architecture` of ~/.agent/config.json, else none; with why an invalid setting was passed over ("" for none)."""
     problems = []
     if root is not None and (line := agents_setting(root, ARCHITECTURE)):
@@ -254,7 +254,7 @@ UNREAD_FULL_REVIEW = f"`{FULL_REVIEW}` not read (no local checkout): pass full=t
 
 
 def structural(paths: list[str], changed: dict[str, str], lines: dict[str, re.Pattern[str]]) -> str:
-    """Why a change needs the architecture lens from its source paths and changed lines (`changed`: path to its added
+    """Why a change needs the `structural` lens (impact) from its source paths and changed lines (`changed`: path to its added
     and removed lines), else "": it spans packages, adds public types, or matches a repository pattern of `lines`."""
     sources = [path for path in paths if not NOT_SOURCE.search(path) and not GENERATED.search(path)]
     packages = sorted({found.group(1) for path in sources if (found := PACKAGE_ROOT.match(path))})
@@ -350,7 +350,7 @@ def canonical_personas(value: object, *, split_commas: bool = True) -> list[str]
     raw = value if isinstance(value, list) else str(value or "").split(",")
     result = []
     for item in raw:
-        name = re.sub(r"\s+", "-", str(item).strip().lower()).removeprefix("reviewer-")
+        name = registry.current(re.sub(r"\s+", "-", str(item).strip().lower()).removeprefix("reviewer-"))
         if not split_commas and "," in str(item):
             raise ValueError("comma-separated personas are invalid; pass each persona as a separate argument")
         if not name:

@@ -32,11 +32,11 @@ change describes is touched, but a spec review does write its spec file.
    `- [rejected] <finding title>: <reason>` or `- [deferred] <finding title>: <reason>`. For a file
    target this is a new section in that file; for pasted text it ends the emitted revision. It is a
    prior-decisions log for the next reviewer — never omit it when anything was rejected or deferred.
-7. **Self-review pass**, still before writing, using the same adversarial and product-flow lenses
+7. **Self-review pass**, still before writing, using the same attack and acceptance lenses
    (internal reasoning only, no subagent dispatch, no tool calls), capped at one pass:
-   - *Adversarial*: does the revision introduce a new assumption, gap, or failure mode the original
+   - *Attack*: does the revision introduce a new assumption, gap, or failure mode the original
      did not have?
-   - *Product flow*: does an accepted fix break a user journey, or leave a new empty or error state
+   - *Acceptance*: does an accepted fix break a user journey, or leave a new empty or error state
      unaddressed?
 
    If a new `[blocking]` or `[concern]` turns up, fix it in the draft and note `(self-review: fixed

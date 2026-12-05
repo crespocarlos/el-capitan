@@ -178,7 +178,7 @@ def test_prepare_summarizes_only_files_generated_by_name() -> None:
     parsed = check_diff(f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -0,0 +1,3 @@\n{lines}", "x.diff")
     (record,), _ = hunk_records(parsed)
     assert record["text"] == "(generated: 3 changed lines, not shown)", record["text"][:80]
-    assert not is_prompt_path(path) and "prompt-quality" not in selected("self", [path], False, False)
+    assert not is_prompt_path(path) and "prompts" not in selected("self", [path], False, False)
     assert is_prompt_path("skills/crew-e2e/SKILL.md"), "a skill is still a prompt"
     assert not is_prompt_path("evals/tools/test_prepare.py"), "an eval's code is never read whole as prompt text"
 
