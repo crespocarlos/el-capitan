@@ -18,15 +18,18 @@ from crew.core.review.review_vocabulary import Outcome
 from crew.lib.cli import ToolError
 from crew.lib.runtime import RuntimePaths
 
+Row = dict[str, float | int | str | None]
+
 
 @dataclass
 class Metrics:
-    """Counts per lens and per label, each an outcome → count map with its `accepted` rate and that rate's `status`."""
+    """One row per lens and per label: its `name`, the outcome counts, the `accepted` rate and that rate's `status`.
+    Rows, not a name-keyed map, so the concise text answer keeps each name on its line."""
 
     reviews: int
     decisions: int
-    personas: dict[str, dict[str, float | int | str | None]] = field(default_factory=dict)
-    labels: dict[str, dict[str, float | int | str | None]] = field(default_factory=dict)
+    personas: list[Row] = field(default_factory=list)
+    labels: list[Row] = field(default_factory=list)
 
 
 def decisions(top: Path, repo: str) -> dict[tuple[Path, str], dict]:
@@ -44,12 +47,12 @@ def decisions(top: Path, repo: str) -> dict[tuple[Path, str], dict]:
     return found
 
 
-def rates(counts: Counter[str]) -> dict[str, float | int | str | None]:
-    """The outcome counts, the accepted rate and its status: fewer verdicts than `MIN_SAMPLES` are `not measurable`."""
+def rates(name: str, counts: Counter[str]) -> Row:
+    """The row: the name, the outcome counts, the accepted rate and its status (`not measurable` below `MIN_SAMPLES`)."""
     fixed, rejected = counts[Outcome.FIXED], counts[Outcome.REJECTED]
     accepted = metric("accepted", fixed, fixed + rejected, "fixed / (fixed + rejected)")
     value = round(accepted.value, 2) if accepted.value is not None else None
-    return {**dict(sorted(counts.items())), "accepted": value, "status": accepted.status}
+    return {"name": name, **dict(sorted(counts.items())), "accepted": value, "status": accepted.status}
 
 
 def review_metrics(repo: str = "", since: str = "") -> Metrics:
@@ -74,6 +77,6 @@ def review_metrics(repo: str = "", since: str = "") -> Metrics:
     return Metrics(
         len({review for review, _ in kept}),
         len(kept),
-        {lens: rates(counts) for lens, counts in sorted(personas.items())},
-        {label: rates(counts) for label, counts in sorted(labels.items())},
+        [rates(lens, counts) for lens, counts in sorted(personas.items())],
+        [rates(label, counts) for label, counts in sorted(labels.items())],
     )
