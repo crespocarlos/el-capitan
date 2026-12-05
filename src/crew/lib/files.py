@@ -13,6 +13,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from crew.lib import git
 from crew.lib.markdown import blank_fences
 from crew.lib.runtime import RuntimePaths
 
@@ -130,6 +131,20 @@ def installed_venv() -> dict:
         return read_json_object(RuntimePaths.default().agent / "install-manifest.json").get("venv") or {}
     except ValueError:
         return {}
+
+
+def stale_install(venv: dict) -> str:
+    """`stale: run <install command>` when the HEAD of the checkout recorded in `venv` (an `installed_venv` record)
+    moved past the revision installed from it; "" when they match or either is unknown. The venv is a copy, not an
+    editable install, so a pull or a commit reaches the tools and hooks only through a re-install."""
+    path, served = venv.get("checkout"), str(venv.get("revision") or "")[:12]
+    if not path or not served or not Path(path).is_dir():
+        return ""
+    try:
+        head = git.head_sha(Path(path))
+    except git.GitError:
+        return ""
+    return "" if head.startswith(served) else f"stale: run bash {path}/install.sh"
 
 
 def first_user_line(path: Path) -> str | None:
