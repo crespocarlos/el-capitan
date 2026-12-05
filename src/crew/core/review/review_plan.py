@@ -182,7 +182,9 @@ def unreviewed(tree: Path, plan: KeptPlan) -> tuple[str, str]:
     emitted = [finding for finding in (to_finding(item, n) for n, item in enumerate(review_findings([review])[0][1], 1)) if finding.is_emitted()]
     undecided = [finding for finding in emitted if finding.fingerprint not in outcomes]
     if undecided:
-        return FINDINGS, f"the changes review {review.name} has {len(undecided)} findings with no outcome"
+        listed = "; ".join(f"`{finding.fingerprint}` {finding.title}" for finding in undecided)
+        call = f'crew_review_record_outcome(review_dir="{review}", decisions=[...])'
+        return FINDINGS, f"the changes review {review.name} has {len(undecided)} findings with no outcome: {listed}. Record them with {call}"
     asking = [lens for lens in requested_changes(review) if assessment_fingerprint(lens) not in outcomes] if verdict == Verdict.BLOCK else []
     if asking:
         record = ", ".join(f"`{assessment_fingerprint(lens)}`" for lens in asking)

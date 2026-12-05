@@ -39,8 +39,6 @@ VERBS: dict[str, tuple[str, Access]] = {
     "guidance": ("crew.core.repo.api:guidance", Access.READ),
     "pr-read": ("crew.core.review.review_pr_reads:pr_read", Access.READ),
     "mem-recall": ("crew.core.memory.memory_search:mem_recall", Access.READ),
-    "symbol": ("crew.core.repo.symbols:symbol", Access.READ),
-    "package": ("crew.core.review.review_package:package", Access.READ),
     "mem-read": ("crew.core.memory.memory_add:mem_read", Access.READ),
     "mem-retire": ("crew.core.memory.memory_add:mem_retire", Access.GATED),
     "review-outcomes": ("crew.core.review.review_report:review_outcomes", Access.READ),

@@ -59,7 +59,9 @@ def repo_facts(root: str, field: str = "", remote: str = "", network: bool = Fal
 
     Args:
         root: the checkout to read
-        field: the one fact to read (default: every one but the diff fields and mcp)
+        field: one fact (default: all but the diff fields and mcp): root, branch, head, upstream, staged,
+            changed, staged_dirty, untracked, dirty, head_short, remote, remote_url, remotes, repo, repo_name,
+            origin_repo, default_branch, diff_base, fork_point, diff_source, changed_files, diff_stat, diff or mcp
         remote: the remote to report (default: upstream, else origin)
         network: resolve default_branch over the network (gh, then git)
         files: narrow the diff fields to these paths

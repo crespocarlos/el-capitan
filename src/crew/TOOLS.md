@@ -76,7 +76,7 @@ another. A read-only agent is granted no `crew_*` tool; it reads an evidence pac
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
-- **Reads:** `repo-facts`, `guidance`, `pr-read`, `mem-recall`, `mem-read`, `symbol`, `package`, `review-outcomes`, `review-rounds`,
+- **Reads:** `repo-facts`, `guidance`, `pr-read`, `mem-recall`, `mem-read`, `review-outcomes`, `review-rounds`,
   `review-metrics` (each lens's and label's outcomes across every recorded review: the measurement a lens, prompt
   or model change is compared by, with a rate over fewer than 3 verdicts `not measurable`). **Routine
   moves:** `review-prepare`, `resolve-prepare`, `review-dispatch`, `review-finish`, `review-record-outcome`,

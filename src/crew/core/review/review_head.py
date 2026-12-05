@@ -108,8 +108,11 @@ def fetch_head(repo: str, sha: str, paths: list[str], out: Path) -> dict:
 
 
 def changed_paths(repo: str, pr: int) -> list[str]:
-    """The PR's changed paths from `gh pr diff --name-only`, the same source `prepare` parses its paths from."""
+    """The PR's changed paths from `gh pr diff --name-only`, the same source `prepare` parses its paths from; from the
+    paged file list when the diff is past GitHub's size limit."""
     result = gh("pr", "diff", str(pr), "--repo", repo, "--name-only", cwd=None)
+    if result.returncode and "too_large" in result.stderr:
+        result = gh("api", "--paginate", f"repos/{repo}/pulls/{pr}/files", "--jq", ".[].filename", cwd=None)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
     return [line for line in result.stdout.splitlines() if line.strip()]
