@@ -15,15 +15,13 @@ import signal
 import subprocess
 import sys
 import typing
-from pathlib import Path
 from subprocess import PIPE
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as McpError
 
-from crew.lib import git
 from crew.lib.cli import text
-from crew.lib.files import installed_venv
+from crew.lib.files import installed_venv, stale_install
 from crew.tools.crew_tool import CALL, OPS, READ, function, signature
 
 SERVERS = {"crew": READ, "crew-ops": OPS}
@@ -38,15 +36,7 @@ def code_version() -> str:
 
 def stale_warning() -> str:
     """`stale: run <install command>` when the installed checkout's HEAD moved past the served code; "" otherwise."""
-    path = installed_venv().get("checkout")
-    if not path or not Path(path).is_dir():
-        return ""
-    try:
-        head = git.head_sha(Path(path))
-    except git.GitError:
-        return ""
-    served = code_version()
-    return f"stale: run bash {path}/install.sh" if served and not head.startswith(served) else ""
+    return stale_install(installed_venv())
 
 
 def tool(verb: str) -> typing.Callable[..., str]:
