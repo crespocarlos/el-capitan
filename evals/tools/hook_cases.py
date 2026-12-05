@@ -401,9 +401,6 @@ PAYLOADS = [
      {"hook_event_name": "beforeShellExecution", "command": "git status"}),
 ]
 
-# Rule scripts whose stdout is their product: only their failure handling is checked here.
-SILENT = ("log-tool-use.sh", "capture-reply.sh", "agents-refresh.sh")
-
 # The skill gate, one session per sequence: each step is `(event, call, by, names)`. `call` is a shell command for
 # `pre_shell` and `post_tool`, else `{"tool", "fields"[, "agent"]}`; `by` is `skill-gate` or None, and `names` the
 # skills a deny must name (and every other gated skill it must not). `{cwd}` is the session's checkout; `{kibana}` a

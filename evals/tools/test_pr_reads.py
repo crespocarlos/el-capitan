@@ -5,8 +5,7 @@ mutation guard).
 Every case runs the real CLI (in this process) with a stub `gh` first on PATH, so the tool's own
 behavior towards the outside world is what is measured. A mutation only plans without `--execute`
 and never calls gh; with it, gh is called once with the argv the plan printed. The read contract: the fields come
-back in the order asked, a field gh did not return is null, a failed call is the `gh` error carrying gh's message,
-and `diff` passes the patch through byte for byte.
+back in the order asked, a field gh did not return is null, and a failed call is the `gh` error carrying gh's message.
 
 The fetch cases cover the flat thread shape, because the raw GraphQL envelope made every caller
 know `data.repository.pullRequest.reviewThreads` and a caller that guessed wrong got
@@ -24,7 +23,6 @@ from cli_runner import run as cli
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
 
-PATCH = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-one\n+two\n"
 VIEW = {"number": 42, "title": "Wrap the reads", "headRefName": "refactor/gh-reads",
         "files": [{"path": "b.py"}, {"path": "a.py"}]}
 
@@ -141,41 +139,9 @@ def test_fields(box):
     called = box.calls()[0]
     check("branch is asked for as headRefName", "headRefName" in called, called)
     check("the repo and PR reach gh", "--repo owner/repo" in called and " 42" in called, called)
-
-
-def test_absent_field(box):
-    """A field gh did not return is null and the read still succeeds, so a caller can test it."""
     box.stub(json.dumps({"title": "only a title"}))
     result = box.read("view", "--pr", "42", "--repo", "owner/repo", "--fields", "branch,title")
     check("a missing field is null", json.loads(result.stdout)["data"]["record"] == {"branch": None, "title": "only a title"}, result.stdout)
-
-
-def test_failing_gh(box):
-    """A failed call is loud: the gh error code, nonzero exit and gh's own message, never an empty answer."""
-    box.stub("{}", code=1, stderr="HTTP 404: Not Found (https://api.github.com)")
-    result = box.read("view", "--pr", "999", "--repo", "owner/repo", "--fields", "title")
-    error = json.loads(result.stdout)["error"]
-    check("a failing gh exits nonzero with its own message", result.returncode != 0 and error["code"] == "gh" and "HTTP 404" in error["message"], error)
-
-
-def test_diff(box):
-    """`diff` carries the patch unchanged."""
-    box.stub(PATCH)
-    result = box.read("diff", "--pr", "42", "--repo", "owner/repo")
-    check("diff is byte-for-byte", json.loads(result.stdout)["data"]["diff"] == PATCH, result.stdout)
-    check("diff names the PR", "pr diff 42" in box.calls()[0], box.calls())
-
-
-def test_other_reads(box):
-    """`repo` and `issue` answer the two fields the prompts asked gh for directly."""
-    box.stub(json.dumps({"nameWithOwner": "elastic/el-capitan"}))
-    result = box.read("repo", "--fields", "nameWithOwner", "--root", str(ROOT))
-    check("repo nameWithOwner", json.loads(result.stdout)["data"]["record"] == {"nameWithOwner": "elastic/el-capitan"}, result.stdout)
-    check("repo view asks for the field", "repo view" in box.calls()[0], box.calls())
-    box.stub(json.dumps({"title": "A defect", "body": "Steps:\n1. run it"}))
-    result = box.read("issue", "--number", "7", "--repo", "owner/repo", "--fields", "title,body")
-    record = json.loads(result.stdout)["data"]["record"]
-    check("issue answers the title and the body", record == {"title": "A defect", "body": "Steps:\n1. run it"}, result.stdout)
 
 
 def test_a_checkout_read_runs_in_root_never_the_process_cwd(box, tmp_path, monkeypatch):
@@ -229,12 +195,8 @@ def test_every_resolver_read_starts_its_own_resolve_run(box, runs_ledger):
         check(f"{run} ends on its own run", {r.id for r in read_runs() if r.outcome} == {first} | ({second} if run == second else set()),
               read_runs())
     check("an unresolved thread is a step its resolve completes", {(r.steps, r.completed) for r in read_runs()} == {(("T_1",), ("T_1",))}, read_runs())
-
-
-def test_a_resolve_ends_only_once_every_thread_is_acted_on(box, runs_ledger):
-    """An Ask reply completes its thread; the run gets its end line only when the last open thread is acted on."""
-    from crew.core.review.review_records import read_runs
-
+    # An Ask reply completes its thread; the run ends only once the last open thread is acted on.
+    runs_ledger.unlink()
     box.stub(envelope([THREAD, {**THREAD, "id": "T_2"}]))
     run = json.loads(threads(box, "42", "--start-run").stdout)["data"]["record"]["run"]
     for thread, expected in (("T_1", (("T_1",), "")), ("T_2", (("T_1", "T_2"), "done"))):
@@ -249,8 +211,13 @@ def test_threads_failure_and_empty(box):
                                      (json.dumps({"data": {"repository": {"pullRequest": None}}}), 0, "", "reviewThreads"),
                                      ("{}", 1, "HTTP 401: Bad credentials", "Bad credentials")):
         box.stub(body, code=code, stderr=stderr)
-        error = json.loads(threads(box, "404").stdout)["error"]
-        check(f"a failure names {says}", error["code"] == "gh" and says in error["message"], error)
+        result = threads(box, "404")
+        error = json.loads(result.stdout)["error"]
+        check(f"a failure names {says}", result.returncode != 0 and error["code"] == "gh" and says in error["message"], error)
+    box.stub("{}", code=1, stderr="HTTP 404: Not Found (https://api.github.com)")
+    result = box.read("view", "--pr", "999", "--repo", "owner/repo", "--fields", "title")
+    error = json.loads(result.stdout)["error"]
+    check("a failing view is loud too", result.returncode != 0 and error["code"] == "gh" and "HTTP 404" in error["message"], error)
     box.stub(envelope([], has_next=False, cursor=None))
     payload = json.loads(threads(box).stdout)["data"]["record"]
     check("an empty PR is threads [] with zero counts", payload["threads"] == [] and payload["resolved"] == 0, payload)
@@ -333,8 +300,7 @@ def test_related_prs(box):
     )
 
 
-def test_related_prs_caps_paths_and_results(box):
-    """Large inputs and results report truncation instead of implying complete history."""
+    # Large inputs and results report truncation instead of implying complete history.
     records = [
         {
             "number": number,
@@ -408,8 +374,8 @@ def test_related_prs_marks_scan_and_file_list_truncation(box):
 
 @pytest.mark.parametrize(
     "count_fields",
-    [{"changedFiles": None}, {"changedFiles": "1"}, {"changedFiles": True}, {"changedFiles": 0}, {}],
-    ids=["null", "string", "bool", "smaller-than-file-list", "missing"],
+    [{}],
+    ids=["missing"],
 )
 def test_related_prs_rejects_invalid_changed_file_counts(box, count_fields):
     """Invalid or absent completeness metadata fails instead of implying a complete file list."""

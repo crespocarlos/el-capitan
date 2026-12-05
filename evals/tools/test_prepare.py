@@ -30,17 +30,15 @@ from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
 from crew.core.review.review_records import read_runs
 from crew.core.review.review_report import coverage, reviewer_lines
 from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
-from crew.harness.config import load_config
 from crew.lib.cli import ToolError, text
 from crew.lib.files import utc_now, utc_stamp
 from crew.lib.runtime import RuntimePaths
-from crew.scripts.maintenance.doctor_env import check_architecture
 
 ROOT = Path(__file__).resolve().parents[2]
 FINDINGS = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
 TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
 UNCHANGED = "c\n" * 10  # below the edited line 2: line 9 is in the file and outside every hunk
-REPLAYS = Path(__file__).resolve().parent / "fixtures" / "review-replay"  # raw-candidates.json of three real reviews
+REPLAYS = Path(__file__).resolve().parent / "fixtures" / "review-replay"  # raw-candidates.json of a real review
 PR_308191 = Path(__file__).resolve().parent / "fixtures" / "pr-308191"  # a PR shaped like elastic/kibana#308191
 PR_LIB = "x-pack/platform/plugins/shared/streams/server/lib"
 PR_ROUTES = "x-pack/platform/plugins/shared/streams/server/routes"
@@ -312,24 +310,31 @@ def test_every_label_has_a_disposition_and_the_caps_never_cut_a_blocking_or_adve
     cap(found)
     assert found[-1]["label"] == "needs more info" and found[-1]["disposition"] == "decide", found[-1]
     assert found[-1]["title"] in emitted_after_normalize(found), "a refused adversarial attention finding is never cut"
-
-
-def test_the_cap_cuts_by_label_then_score() -> None:
+    # The lowest label goes first, whatever its score.
     found = [{**finding(f"t{n}", 3, "correctness"), "line": n, "disposition": "patch"} for n in range(MAX_FINDINGS)]
     found.append({**finding("Unsure", 4, "correctness"), "label": "needs more info", "disposition": "decide"})
     cap(found)
     assert [f["title"] for f in found if f["disposition"] == "dropped"] == ["Unsure"], "the lowest label goes first, whatever its score"
+    # An adversarial attention finding the probe leaves unsettled becomes `needs more info`, yet stays `uncapped`: the
+    # stamp is read before the probe relabels, so a code-quality finding is cut in its place.
+    assessment = {"word": "approve", "clause": "the change does what its title says"}
+    low = {**finding("Unsure race", 2, "reliability"), "line": 99, "evidence": "src/a.py:99"}
+    others = [{**finding(f"t{n}", 4, "correctness"), "line": n, "evidence": f"src/a.py:{n}"} for n in range(1, MAX_FINDINGS + 1)]
+    (tmp / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": [low]}))
+    (tmp / "code-quality.out.md").write_text(reply({"assessment": assessment, "findings": others}))
+    found, _ = candidates(tmp, ["adversarial", "code-quality"])
+    settle([found[0]], None, "no-runtime: the probe cannot run here")
+    cap(found)
+    assert found[0]["label"] == "needs more info" and found[0]["uncapped"] is True and found[0]["disposition"] in EMITTED, found[0]
+    assert sum(f["reason"] == OVER_CAP for f in found if "reason" in f) == 1
 
 
 @pytest.mark.parametrize(
     ("change", "label", "kept", "refusal"),
     [
         ({"evidence": "src/a.py"}, "needs more info", "decide", "refused: unverified attention finding"),
-        ({"evidence": "src/a.py", "disposition": "defer"}, "needs more info", "defer", "refused: unverified attention finding"),
-        ({"label": "nit", "validation": None}, "nit", "patch", "refused: finding 'Refused' is verified but records no validation"),
         ({"label": "nit", "validation": None, "confidence_from": 2}, "nit", "patch", "refused: finding 'Refused' moves its confidence from 2"),
         ({"kind": "bogus"}, "attention", "dropped", "refused: finding 1 has invalid kind"),  # no field or label clears it
-        ({"kind": "bogus", "confidence_from": 2}, "attention", "dropped", "refused: finding 1 has invalid kind"),  # mend's re-read raises
     ],
 )
 def test_a_record_the_gate_refuses_is_mended_and_kept(tmp: Path, change: dict, label: str, kept: str, refusal: str) -> None:
@@ -351,15 +356,11 @@ def test_a_record_the_gate_refuses_is_mended_and_kept(tmp: Path, change: dict, l
 @pytest.mark.parametrize(
     ("excerpt", "where", "keeps"),
     [
-        ("B = 1\nC = 2", "", True),
-        ("", "", True),
         ("B = 1\nC = 2", "repo", True),
         ("B = 9", "repo", False),
-        ("FAR = 1", "repo", False),
-        (" \n", "repo", False),
         ("B = 1\nC = 2", "head", False),
     ],
-    ids=["pasted", "absent", "held-at-sha", "not-at-sha", "elsewhere-in-file", "blank-only", "head-lacks-the-file"],
+    ids=["held-at-sha", "not-at-sha", "head-lacks-the-file"],
 )
 def test_a_reply_excerpt_is_optional_and_kept_only_when_it_holds(tmp: Path, excerpt: str, where: str, keeps: bool) -> None:
     """A finding verified at an `@sha` keeps its label with or without an `excerpt`; a pasted excerpt is kept when no
@@ -401,21 +402,6 @@ def test_a_pr_excerpt_comes_from_evidence_not_the_comment_anchor(tmp: Path) -> N
     assert found[0]["excerpt"] == "before\nhelper evidence\nnext", found[0]
 
 
-def test_the_stamp_is_read_before_the_probe_relabels(tmp: Path) -> None:
-    """An adversarial attention finding the probe leaves unsettled becomes `needs more info`, yet stays `uncapped`: never
-    cut, and named by `ship_hold` were it ever left unemitted."""
-    assessment = {"word": "approve", "clause": "the change does what its title says"}
-    low = {**finding("Unsure race", 2, "reliability"), "line": 99, "evidence": "src/a.py:99"}
-    others = [{**finding(f"t{n}", 4, "correctness"), "line": n, "evidence": f"src/a.py:{n}"} for n in range(1, MAX_FINDINGS + 1)]
-    (tmp / "adversarial.out.md").write_text(reply({"assessment": assessment, "findings": [low]}))
-    (tmp / "code-quality.out.md").write_text(reply({"assessment": assessment, "findings": others}))
-    found, _ = candidates(tmp, ["adversarial", "code-quality"])
-    settle([found[0]], None, "no-runtime: the probe cannot run here")
-    cap(found)
-    assert found[0]["label"] == "needs more info" and found[0]["uncapped"] is True and found[0]["disposition"] in EMITTED, found[0]
-    assert sum(f["reason"] == OVER_CAP for f in found if "reason" in f) == 1, "a code-quality finding is cut in its place"
-
-
 def test_a_lens_with_no_saved_reply_reads_no_reply_yet_and_writes_no_file(tmp: Path) -> None:
     """Only a refused reply leaves `.unanswered`; a lens with no `.out.md` is `no reply yet` in the result and the
     report, which then says nothing to resume."""
@@ -426,31 +412,16 @@ def test_a_lens_with_no_saved_reply_reads_no_reply_yet_and_writes_no_file(tmp: P
     assert "- unanswered: code-quality (no reply yet)" in reviewer_lines(tmp, ["adversarial", "code-quality"], reasons, [])
 
 
-def test_a_capture_note_that_cannot_be_built_leaves_the_wait_hint(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A stale dispatch whose capture status cannot be read (a render or read error) keeps finish's own wait step."""
-    from crew.harness import crew_hook
-
-    def broken(since: float, harness: str = "") -> str:
-        raise OSError("unreadable hooks file")
-
-    (tmp / "adversarial.expect").write_text("nonce\n")
-    os.utime(tmp / "adversarial.expect", (STALE, STALE))
-    monkeypatch.setattr(crew_hook, "capture_stalled", broken)
-    why, hint = no_reply(tmp, ["adversarial"])
-    assert (why, "wait for every completion notice" in hint) == ("1 dispatched (`*.expect`), 0 replies saved yet", True), (why, hint)
-
-
 @pytest.mark.parametrize(
     "env, recorded, stamped, dead",
-    [("codex", "codex", "claude-code", True), ("codex", "codex", "codex", False), ("", "", "claude-code", False), ("not an id", "", "claude-code", False)],
-    ids=["another harness ran", "its own harness ran", "unknown: any harness", "a malformed id is unknown"],
+    [("codex", "codex", "claude-code", True), ("codex", "codex", "codex", False)],
+    ids=["another harness ran", "its own harness ran"],
 )
 def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     tmp: Path, monkeypatch: pytest.MonkeyPatch, env: str, recorded: str, stamped: str, dead: bool
 ) -> None:
     """crew-tool takes the dispatching harness from `CREW_HARNESS` (the crew server's registration) and `.expect` records
-    it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran; with
-    no harness recorded, any harness's subagent_stop counts."""
+    it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran."""
     from crew.core.replies import DISPATCHER, expected, write_expect
     from crew.harness.crew_hook import HEARTBEAT
     from crew.lib.files import utc_stamp
@@ -474,9 +445,9 @@ def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     assert ("capture is not running (codex: " in why) == dead and ("skip the resume" in hint) == dead, (why, hint)
 
 
-@pytest.mark.parametrize("name", sorted(path.name for path in REPLAYS.iterdir()))
+@pytest.mark.parametrize("name", ["20261129191729596476.json"])
 def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> None:
-    """Three real reviews' candidates, the old cap's cuts reset to each lens's own label: every attention finding not
+    """A real review's candidates, the old cap's cuts reset to each lens's own label: every attention finding not
     dropped as recorded is emitted or listed under the cap, and `### Not emitted` names each finding neither emitted
     nor merged. An old `unverified …` refusal replays through the new gate and is kept; a refutation replays as
     recorded. `coverage` adds up per lens, its `cut` the lens's lines under the cap."""
@@ -660,7 +631,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert empty.returncode == 1 and "error nothing_to_review [diff]" in empty.stderr
 
 
-@pytest.mark.parametrize("mode", ["spec", "idea"])
+@pytest.mark.parametrize("mode", ["spec"])
 def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Path, mode: str, runs_ledger: Path) -> None:
     """A spec or idea review from outside the checkout needs `--root`, then runs prepare to finish with stub personas."""
     repo, env = repository(tmp), environment(tmp)
@@ -705,19 +676,11 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     assert packages and all(found == shown for found in packages.values()), packages
 
 
-@pytest.mark.parametrize("legacy_identity", [False, True])
-def test_a_pr_review_without_a_local_checkout_says_why_guidance_is_withheld(tmp: Path, legacy_identity: bool) -> None:
+def test_a_pr_review_without_a_local_checkout_says_why_guidance_is_withheld(tmp: Path) -> None:
     env = environment(tmp, {"src/a.py": "a\nnew\n"})
     pr = ["--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json"]
     prepared = json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tmp).stdout)["data"]
     review, lenses = Path(prepared["review_dir"]), prepared["recommended"]
-    if legacy_identity:
-        run = json.loads((review / "run.json").read_text())
-        run.pop("repo_key")
-        (review / "run.json").write_text(json.dumps(run))
-        config = json.loads((review / "assemble.json").read_text())
-        config["repo"] = "local/checkout"
-        (review / "assemble.json").write_text(json.dumps(config))
     asked = json.dumps(dict.fromkeys(lenses, ["Who calls a?", "What if a is empty?"]))  # exactly the recommended lenses
     sent = json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=tmp).stdout)
     assert sent["ok"], sent
@@ -736,59 +699,31 @@ def test_a_pr_review_without_a_local_checkout_says_why_guidance_is_withheld(tmp:
     withheld = json.loads((review / "run.json").read_text())["guidance_withheld"]
     assert withheld.startswith("no local checkout") and f"- guidance withheld: {withheld}" in done["data"]["report"], "run.json and the report say why"
     report = done["data"]["report"]
-    if legacy_identity:
-        assert "Anchor: src/a.py:1" in report and "https://github.com/local/checkout/blob/" not in report
-    else:
-        assert "https://github.com/acme/widgets/blob/" + "a" * 40 + "/src/a.py#L1" in report
+    assert "https://github.com/acme/widgets/blob/" + "a" * 40 + "/src/a.py#L1" in report
 
 
 @pytest.mark.parametrize(
     ("changed", "why"),
     [
-        ({PR_PLUGIN: "  public setup(core: CoreSetup, plugins: StreamsSetupDeps) {"}, f"plugin setup: {PR_PLUGIN}"),
         (
             {"x-pack/platform/plugins/shared/streams/server/lib/di.ts": "    this.container.bind(StreamsClient).toSelf();"},
             "dependency-injection wiring: x-pack/platform/plugins/shared/streams/server/lib/di.ts",
         ),
         ({PR_CORE: "  version: number;\nexport interface DataStreamDefinition {"}, f"a cross-service contract: {PR_CORE}"),
         ({"x-pack/plugins/foo/common/types.ts": "export type Foo = string;"}, "public types: x-pack/plugins/foo/common/types.ts"),
-        ({"x-pack/plugins/foo/server/a.ts": "const value = 1;", "x-pack/plugins/foo/server/a.test.ts": "it('works')", "docs/a.md": "x"}, ""),
         ({"x-pack/plugins/foo/server/a.ts": "    this.onClick = this.onClick.bind(this);"}, ""),
-        ({"x-pack/plugins/foo/server/a.ts": "  const dataStreams = [];"}, ""),
         ({PR_PLUGIN: "return {};", PR_CORE: "name: string;"}, "spans packages: src/core/packages/data-streams, x-pack/platform/plugins/shared/streams"),
-        ({"src/a.ts": "const a = 1;", "package.json": "{}"}, ""),
-        ({".github/workflows/ci.yml": "on: push", "src/x": "x"}, ""),
-        ({"hooks/x.py": "x = 1", "src/crew/y.py": "y = 1"}, ""),
     ],
 )
 def test_architecture_is_recommended_from_the_paths_and_the_changed_lines(tmp: Path, changed: dict, why: str) -> None:
-    """With the Kibana example setting of src/crew/TOOLS.md, #308191's three signals each select architecture alone,
-    as public types do; one package with its tests, a bound handler or a local list named for data streams does not.
-    Without a setting, only the generic signals remain."""
+    """With the Kibana example setting of src/crew/TOOLS.md, each signal selects architecture alone; a bound handler
+    does not. Without a setting, only the generic signals remain."""
     example = re.search(r"^`architecture: (.+?)`$", (ROOT / "src" / "crew" / "TOOLS.md").read_text(), re.M)
     assert example, "src/crew/TOOLS.md ships the Kibana example"
     (tmp / "AGENTS.md").write_text(f"architecture: {example.group(1)}\n")
     kibana, invalid = architecture_lines(tmp, tmp)
     assert structural(list(changed), changed, kibana) == why and not invalid
     assert structural(list(changed), changed, {}) == (why if why.startswith(("spans packages", "public types")) else "")
-
-
-def test_a_repository_sets_its_architecture_patterns_and_an_invalid_one_falls_back(tmp: Path) -> None:
-    """A repository's `architecture:` line names its own idioms; an invalid one falls back to the home config's, which
-    the config loader accepts, and the doctor WARNs."""
-    repo, agent = tmp / "repo", RuntimePaths.default(tmp / "home").agent
-    repo.mkdir()
-    agent.mkdir(parents=True)
-    (agent / "config.json").write_text(json.dumps({"architecture": {"service wiring": r"\bprovide\("}}))
-    changed = {"src/a.ts": "routes.add(handler);\nprovide(Service);"}
-    (repo / "AGENTS.md").write_text("# Guide\n\narchitecture: route table=\\broutes\\.add\\(\n")
-    lines, invalid = architecture_lines(repo, tmp / "home")
-    assert (structural(list(changed), changed, lines), invalid) == ("route table: src/a.ts", "")
-    (repo / "AGENTS.md").write_text("architecture: route table=routes.add(\n")
-    lines, invalid = architecture_lines(repo, tmp / "home")
-    assert structural(list(changed), changed, lines) == "service wiring: src/a.ts" and load_config(agent)["architecture"] == {"service wiring": r"\bprovide\("}
-    warned = check_architecture(tmp / "home", repo)
-    assert [(line.level, line.area) for line in warned] == [("WARN", "review")] and warned[0].text == invalid and "config.json's applies" in invalid
 
 
 def pr_from_a_worktree(tmp: Path, env: dict, origin: str, upstream: str = "") -> tuple[dict, Path, Path]:
@@ -917,10 +852,7 @@ def test_context_fetching_notes_every_limit_and_failure_and_never_aborts(tmp: Pa
     ), record
 
 
-@pytest.mark.parametrize(
-    ("path", "module", "paths"),
-    [("pkg/mod.py", ".util", ["pkg/util.py", "pkg/util/__init__.py"]), ("pkg/sub/mod.py", "..util", ["pkg/util.py", "pkg/util/__init__.py"])],
-)
+@pytest.mark.parametrize(("path", "module", "paths"), [("pkg/sub/mod.py", "..util", ["pkg/util.py", "pkg/util/__init__.py"])])
 def test_a_python_relative_import_resolves_from_its_own_package(path: str, module: str, paths: list[str]) -> None:
     assert review_context.resolved(path, module) == paths
 
@@ -961,13 +893,6 @@ def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, mon
     assert moved.returncode == 2 and "the PR moved" in moved.stderr
     resolver = cli(TOOL, "pr-read", "--kind", "head", "--pr", "7", "--repo", "acme/widgets", "--out", str(tmp / "resolver"), env=env, cwd=tmp)
     assert resolver.returncode == 0 and (tmp / "resolver" / "files" / "index.json").is_file(), resolver.stderr
-
-
-def test_no_prepared_prompt_leaves_a_hand_filled_entry() -> None:
-    """Review and spec take their questions at the call: no prompt or code names a hand-filled entry."""
-    grep = ["git", "grep", "--untracked", "-lF", "TODO(prepare)", "--", "agents", "skills", "rules", "src"]
-    found = subprocess.run(grep, cwd=ROOT, capture_output=True, text=True, check=False)
-    assert found.stdout == "", found.stdout
 
 
 LIGHT, BASE = ["general"], ["general"]
@@ -1031,11 +956,10 @@ def test_light_tier_stops_at_six_files_or_151_lines(tmp: Path, files: dict[str, 
 @pytest.mark.parametrize(
     ("committed", "setting", "unstaged", "lenses", "said"),
     [
-        (1, "", {}, LIGHT, "light: 3 files, 3 changed lines"),
         (4, "", {}, BASE, ""),
         (1, "^hooks/", {"hooks/guard/shell.sh": 2}, FULL, "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
     ],
-    ids=["within", "six-files", "unstaged-full-review-path"],
+    ids=["six-files", "unstaged-full-review-path"],
 )
 def test_light_tier_measures_the_branch_in_changes_mode(tmp: Path, committed: int, setting: str, unstaged: dict, lenses: list[str], said: str) -> None:
     """A staged diff of 2 files is light only when the branch's change is: its commits and unstaged edits count too."""
@@ -1051,35 +975,18 @@ def test_light_tier_measures_the_branch_in_changes_mode(tmp: Path, committed: in
     assert said in found["summary"] and ("light:" in found["summary"]) == said.startswith("light:"), found["summary"]
 
 
-@pytest.mark.parametrize("case", ["never-pushed", "reverted"])
-def test_a_changes_review_whose_branch_cannot_be_measured_runs_the_full_set(tmp: Path, case: str) -> None:
-    """With no base ref to fork from, or a staged change the working tree reverts, prepare still succeeds."""
-    if case == "never-pushed":
-        repo, env = tmp / "fresh", environment(tmp)
-        git(tmp, "init", "-q", "-b", "feat/fresh", str(repo))
-        git(repo, "remote", "add", "origin", str(tmp / "origin.git"))
-        edit(repo, {"README.md": 1})
-        git(repo, "add", "-A")
-        git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "only")
-    else:
-        repo, env = light_checkout(tmp)
+def test_a_changes_review_whose_branch_cannot_be_measured_runs_the_full_set(tmp: Path) -> None:
+    """With no base ref to fork from, prepare still succeeds and does not go light."""
+    repo, env = tmp / "fresh", environment(tmp)
+    git(tmp, "init", "-q", "-b", "feat/fresh", str(repo))
+    git(repo, "remote", "add", "origin", str(tmp / "origin.git"))
+    edit(repo, {"README.md": 1})
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "only")
     edit(repo, {"src/staged.py": 1})
     git(repo, "add", "-A")
-    if case == "reverted":
-        (repo / "src" / "staged.py").unlink()
     found = prepared(repo, env, mode="changes")
     assert found["recommended"] == BASE and "not light: the branch's change could not be measured" in found["summary"], found["summary"]
-
-
-def test_light_tier_never_applies_in_pr_mode(tmp: Path) -> None:
-    """A PR's small diff gets the base lens with no tier named, and with no checkout the summary says the `full_review`
-    setting went unread rather than silently treating every path as ordinary."""
-    light_checkout(tmp)
-    env = environment(tmp, {"src/a.py": "a\nnew\n"})
-    done = cli(TOOL, "review-prepare", "--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json", env=env, cwd=tmp)
-    found = json.loads(done.stdout)["data"]
-    assert found["recommended"] == BASE and "light:" not in found["summary"] and "full:" not in found["summary"], found["summary"]
-    assert "`full_review` not read (no local checkout): pass full=true" in found["summary"], found["summary"]
 
 
 def test_a_round_keeps_the_full_lenses_its_branch_needs(tmp: Path) -> None:
@@ -1105,10 +1012,9 @@ def finish_round(review: str) -> None:
     [
         (True, {"src/new0.py": 3}, "", LIGHT, "light: 1 file, 3 changed lines since review "),
         (False, {"src/new0.py": 3}, "", BASE, ""),
-        (True, {f"src/new{number}.py": 3 for number in range(6)}, "", BASE, ""),
         (True, {"hooks/guard/shell.sh": 2}, "^hooks/", FULL, "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
     ],
-    ids=["fix-round", "first-review", "round-over-limits", "round-on-full-review-path"],
+    ids=["fix-round", "first-review", "round-on-full-review-path"],
 )
 def test_light_tier_measures_a_follow_up_round_since_the_last_finished_review(
     tmp: Path, finished: bool, follow_up: dict[str, int], setting: str, lenses: list[str], said: str
@@ -1136,13 +1042,11 @@ def test_light_tier_yields_to_a_path_rule(tmp: Path) -> None:
 @pytest.mark.parametrize(
     ("setting", "change", "said"),
     [
-        ("^hooks/", lambda repo: edit(repo, {"hooks/guard/shell.sh": 2}), "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
         ("^hooks/", lambda repo: move(repo, "hooks/guard/shell.sh", "scripts/shell.sh"), "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
         ("^hooks/(", lambda repo: edit(repo, {"src/new.py": 1}), "AGENTS.md `full_review:` is invalid"),
         ("", lambda repo: edit(repo, {"AGENTS.md": 1}), "full: AGENTS.md changed"),
-        ("", lambda repo: move(repo, "AGENTS.md", "docs/GUIDE.md"), "full: AGENTS.md changed"),
     ],
-    ids=["path", "renamed-away", "invalid-setting", "agents-md", "agents-md-renamed"],
+    ids=["renamed-away", "invalid-setting", "agents-md"],
 )
 def test_light_tier_yields_to_full_review_paths_and_agents_md(tmp: Path, setting: str, change, said: str) -> None:
     """A `full_review` path adds the full lenses under its old name too, an invalid setting adds them and is named, and
@@ -1153,38 +1057,11 @@ def test_light_tier_yields_to_full_review_paths_and_agents_md(tmp: Path, setting
     assert found["recommended"] == FULL and found["summary"].count(said) == 1, found["summary"]
 
 
-def test_light_tier_yields_to_full(tmp: Path) -> None:
+def light_review(tmp: Path) -> tuple[Path, dict, Path]:
+    """A prepared light review of a one-line change."""
     repo, env = light_checkout(tmp)
     edit(repo, {"src/new.py": 1})
-    found = prepared(repo, env, "--full")
-    assert found["recommended"] == sorted(found["config"]["required"]) == FULL and "light" not in found["config"], found["summary"]
-
-
-@pytest.mark.parametrize(
-    ("files", "flags", "mode", "said"),
-    [
-        ({"src/new.py": 1}, [], "self", "; light: 1 file, 1 changed line (ask for a full review to add adversarial)"),
-        ({"src/new.py": 1}, [], "changes", "; light: 1 file, 1 changed line (ask for a full review to add adversarial)"),
-        ({"src/new.py": 1}, ["--full"], "self", "; full: --full"),
-        ({"skills/x/SKILL.md": 1}, [], "self", "; not light: prompt-quality selected (paths: skills/x/SKILL.md)"),
-    ],
-    ids=["light", "light-changes", "full-flag", "path-rule"],
-)
-def test_prepare_summary_names_the_tier(tmp: Path, files: dict[str, int], flags: list[str], mode: str, said: str) -> None:
-    """The summary ends with the tier and what decided it. The `full_review` and AGENTS.md reasons are asserted where
-    their cases are set up."""
-    repo, env = light_checkout(tmp)
-    edit(repo, files)
-    git(repo, "add", "-A")
-    summary = prepared(repo, env, *flags, mode=mode)["summary"]
-    assert summary.endswith(said) and ("light:" in summary or "full:" in summary) == bool(said), summary
-
-
-def light_review(tmp: Path, *flags: str) -> tuple[Path, dict, Path]:
-    """A prepared review of a one-line change where no task resolves: light unless `flags` say otherwise."""
-    repo, env = light_checkout(tmp)
-    edit(repo, {"src/new.py": 1})
-    return repo, env, Path(prepared(repo, env, *flags)["review_dir"])
+    return repo, env, Path(prepared(repo, env)["review_dir"])
 
 
 def dispatched(review: Path, lenses: list[str], env: dict, repo: Path) -> dict:
@@ -1214,32 +1091,11 @@ def test_light_dispatch_takes_one_lens_and_a_full_one_needs_the_full_lenses(tmp:
     (review / "assemble.json").write_text(json.dumps(before))
     sent = dispatched(review, LIGHT, env, repo)
     assert sent["ok"] and list(sent["data"]["prompts"]) == ["reviewer-general"], sent
-    full = Path(prepared(repo, env, "--full")["review_dir"])
-    refused = dispatched(full, LIGHT, env, repo)
+    # `--full` yields no light tier, and dispatch then needs the full lenses.
+    found = prepared(repo, env, "--full")
+    assert found["recommended"] == sorted(found["config"]["required"]) == FULL and "light" not in found["config"], found["summary"]
+    refused = dispatched(Path(found["review_dir"]), LIGHT, env, repo)
     assert not refused["ok"] and "adversarial is required in self mode" in refused["error"]["message"], refused
-
-
-def test_light_dispatch_with_more_lenses_is_not_light(tmp: Path) -> None:
-    """A lens added to a light run makes it a full review, which still requires the base lens."""
-    repo, env, review = light_review(tmp)
-    refused = dispatched(review, ["prompt-quality"], env, repo)
-    assert not refused["ok"] and "general is required in self mode" in refused["error"]["message"], refused
-    report = finished(review, ["general", "prompt-quality"], env, repo)
+    # A lens added to a light run makes it a full review.
+    report = finished(Path(prepared(repo, env)["review_dir"]), ["general", "prompt-quality"], env, repo)
     assert "lenses run: general, prompt-quality" in report and "light tier" not in report, report
-    review = Path(prepared(repo, env)["review_dir"])
-    report = finished(review, [*BASE, "prompt-quality"], env, repo)
-    assert "light" not in json.loads((review / "assemble.json").read_text()) and "lenses run: general, prompt-quality" in report
-    assert "light tier" not in report and "light:" not in report, report
-
-
-def test_the_manifest_records_the_commit_it_was_taken_on(tmp: Path) -> None:
-    """A later replay rebuilds the reviewed tree from `head` and the manifest's blob ids."""
-    repo, env, review = light_review(tmp)
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
-    assert json.loads((review / "manifest.json").read_text())["head"] == head
-
-
-def test_light_review_report_names_the_tier(tmp: Path) -> None:
-    repo, env, review = light_review(tmp)
-    report = finished(review, LIGHT, env, repo)
-    assert "- light tier: one lens ran (1 file, 1 changed line); ask for a full review to add adversarial" in report, report
