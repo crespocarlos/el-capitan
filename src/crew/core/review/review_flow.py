@@ -164,7 +164,8 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
 
     Args:
         review_dir: the review run's directory (`<task>/review/<timestamp>`)
-        questions: the lenses to dispatch, each with 2 to 5 questions written from the diff and the spec's risks
+        questions: the lenses to dispatch, each with 2 to 5 questions written from the diff and the spec's risks,
+            as an object: {"general": ["Does ... hold when ...?", "What breaks if ...?"]}
         size_gate: the spine size-gate line, only when prepare found the diff spine-sized
         excerpts: PR mode: spans of head files (path, start, end, reason) every package carries
     """

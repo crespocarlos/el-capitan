@@ -256,7 +256,11 @@ def review_record_outcome(
 
     Args:
         review_dir: the review run's directory
+        fingerprint: the finding's id, as `review-outcomes` lists it
+        persona: the lens that raised it, as `review-outcomes` lists it
         label: blocking, attention, concern, needs more info or nit
+        reason: why it ended this way, in one line
+        memory_id: ids of recalled memory units the decision relied on
         outcome: fixed, rejected, deferred or skipped
         confidence: the score this decision was made under, after any raise
         confidence_from: the score it arrived with, when this decision raised it
