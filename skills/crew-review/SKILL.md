@@ -67,14 +67,14 @@ for dispatch.
 ## Step 4: select reviewers
 
 The lenses you dispatch are the keys of the dispatch `questions`. Include every lens in
-`recommended` (dispatch refuses a run that leaves a required one out): Code Quality and Adversarial
-for code modes, or Code Quality alone on the light tier (a small change, or a small round since the last finished review);
-Prompt Quality from path patterns, Architecture from path patterns or a structural change (more
+`recommended` (dispatch refuses a run that leaves a required one out): General for code modes, alone
+on the light tier (a small change, or a small round since the last finished review); Code Quality and
+Adversarial too on a full review (`--full`, a `full_review` path, or a root AGENTS.md change); Prompt Quality from path patterns, Architecture from path patterns or a structural change (more
 than one package, public types, a repository pattern), Product Flow under `--contract` or for spec and
 idea reviews. Add a lens when the change touches prompt or eval files (Prompt Quality), routing,
 installation or cross-harness behavior (Architecture), or a user-visible flow (Product Flow). A
 light review dispatches the one lens prepare recommended unless the change calls for another this
-way; a second lens makes it a full review, so it needs Adversarial too (dispatch refuses it otherwise) and is not reported as light.
+way; a second lens makes it a review that is not reported as light.
 Explorer is never a key: dispatch it yourself, only when a lens cannot ground a claim from its
 package. Before Step 5, a frontend diff runs e2e when [stage rules](references/stage-rules.md) say so.
 

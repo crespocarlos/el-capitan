@@ -224,6 +224,14 @@ def full_review_paths(root: Path | None) -> tuple[list[re.Pattern[str]], str]:
         return [], f"{root / 'AGENTS.md'} `{FULL_REVIEW}:` is invalid ({error}), so every lens runs"
 
 
+def full_reason(full: bool, problem: str, patterns: list[re.Pattern[str]], paths: list[str]) -> str:
+    """Why a code review is full, which adds the `full` lenses (`registry.FULL`), else "": `--full`, an invalid
+    `full_review` setting (`problem`), a changed path (old paths included) matching one of its `patterns`, or a
+    change to the root AGENTS.md, which holds that setting."""
+    hit = next((f"{pattern.pattern} matches {path}" for pattern in patterns for path in paths if pattern.search(path)), "")
+    return ("--full" if full else "") or problem or (f"{FULL_REVIEW} {hit}" if hit else "") or ("AGENTS.md changed" if "AGENTS.md" in paths else "")
+
+
 def light_tier(
     mode: str, lenses: dict[str, str], paths: list[str], size: tuple[int, int], full: bool, patterns: list[re.Pattern[str]], problem: str, since: str = ""
 ) -> tuple[str, str]:
@@ -234,15 +242,8 @@ def light_tier(
     files, lines = size
     if mode not in LIGHT_MODES or files > LIGHT_FILES or lines > LIGHT_LINES:
         return "", ""
-    hit = next((f"{pattern.pattern} matches {path}" for pattern in patterns for path in paths if pattern.search(path)), "")
     extra = sorted(set(lenses) - registry.CODE_BASE)
-    why = (
-        ("--full" if full else "")
-        or problem
-        or (f"{FULL_REVIEW} {hit}" if hit else "")
-        or ("AGENTS.md changed" if "AGENTS.md" in paths else "")
-        or (f"{extra[0]} selected ({lenses[extra[0]]})" if extra else "")
-    )
+    why = full_reason(full, problem, patterns, paths) or (f"{extra[0]} selected ({lenses[extra[0]]})" if extra else "")
     counted = f"{files} file{'s' * (files != 1)}, {lines} changed line{'s' * (lines != 1)}"
     return ("", why) if why else (f"light: {counted}" + (f" since review {since}" if since else ""), "")
 

@@ -393,8 +393,8 @@ def test_select_returns_required_personas(tmp: Path) -> None:
     from crew.core.review.review_vocabulary import selected
 
     paths = [".cursor/skills/x/SKILL.md", "rules/crew-router.mdc", "evals/a.json"]
-    assert sorted(selected("changes", paths, True, False)) == ["adversarial", "architecture", "code-quality", "product-flow", "prompt-quality"]
-    assert sorted(selected("pr", ["x.ts"], False, False)) == ["adversarial", "code-quality"]
+    assert sorted(selected("changes", paths, True, False)) == ["architecture", "general", "product-flow", "prompt-quality"]
+    assert sorted(selected("pr", ["x.ts"], False, False)) == ["general"]
     assert "prompt-quality" in selected("changes", ["evals/reviewer/helpers.py"], False, False)
     # Specs and ideas have no diff to derive lenses from; an empty selection would mean
     # a review could pass with no persona dispatched.
