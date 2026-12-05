@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -281,5 +282,5 @@ def head_files(repo: str, pr: int, out: Path) -> dict:
         if pr_head(repo, pr)["sha"] != found["sha"]:
             raise ToolError("gh", "the PR moved while its paths were read", "pr head", "read it again")
         return {**fetch_head(found["head_repo"], found["sha"], paths, out), "out": str(out.resolve())}
-    except (RuntimeError, ValueError, OSError) as error:
-        raise ToolError("gh", str(error), "pr head", "check `gh auth status` and the repo") from error
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+        raise ToolError("gh", str(error), "pr head", gh_hint(str(error))) from error

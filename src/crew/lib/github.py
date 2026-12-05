@@ -31,9 +31,9 @@ def gh_hint(stderr: str) -> str:
     if "no pull requests found" in stderr:
         return "pass the PR number: this branch has no PR"
     if "too_large" in stderr or "HTTP 406" in stderr:
-        return "the diff is past GitHub's limit: read the PR's files instead"
+        return 'the diff is past GitHub\'s limit: read the changed files with crew_pr_read(kind="head", repo=..., pr=...)'
     if "Could not resolve to" in stderr or "HTTP 404" in stderr:
-        return "check the OWNER/REPO and the number"
+        return "check the OWNER/REPO and the number, and that `gh auth status` shows an account with access"
     return "check `gh auth status` and the repo"
 
 
