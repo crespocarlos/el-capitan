@@ -112,7 +112,7 @@ def changed_paths(repo: str, pr: int) -> list[str]:
     paged file list when the diff is past GitHub's size limit."""
     result = gh("pr", "diff", str(pr), "--repo", repo, "--name-only", cwd=None)
     if result.returncode and "too_large" in result.stderr:
-        result = gh("api", "--paginate", f"repos/{repo}/pulls/{pr}/files", "--jq", ".[].filename", cwd=None)
+        result = gh("api", "--paginate", f"repos/{repo}/pulls/{pr}/files?per_page=100", "--jq", ".[].filename", cwd=None, timeout=FETCH_TIMEOUT)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
     return [line for line in result.stdout.splitlines() if line.strip()]

@@ -213,6 +213,8 @@ def mem_read(root: str, id: str = "", scope: str = "", status: Literal["", "acti
         limit: list: at most this many units, by id
     """
     top = checkout_root(root)
+    if limit < 1:
+        raise ToolError("usage", f"limit must be at least 1, not {limit}", "limit", exit=2)
     if id:
         return stored(lambda: show(argparse.Namespace(id=id, scope=scope or None, root=top)), "show")
     options = argparse.Namespace(scope=scope, status=status, json=False, limit=limit, max_chars=30_000, root=top)
