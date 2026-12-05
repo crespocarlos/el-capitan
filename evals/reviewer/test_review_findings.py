@@ -23,8 +23,10 @@ from crew.core.review.review_coverage import package_problems
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_flow import candidates
 from crew.core.review.review_layers import check_coverage
+from crew.core.review.review_metrics import review_metrics
 from crew.core.review.review_render import Saver, saved_persona, store_reply
 from crew.core.review.review_report import Persist, Persisted, assessed_verdict, persist_review
+from crew.core.review.review_usage import dollars, measure
 from crew.core.review.review_vocabulary import Verdict
 from crew.lib.markdown import fill
 
@@ -767,6 +769,35 @@ def test_capture_hook_saves_the_reply_its_marker_names(tmp: Path, persona: str, 
     assert (record["harness"], record["agent_id"], record["model"], record["resumed"]) == ("claude-code", "a1", "m-1", False)
     assert record["nonce"] == line.split()[-1] and (review_dir / f"{persona}.expect").exists()
     assert not (review_dir / f"{persona}.unanswered").exists()
+    assert json.loads((review_dir / f"{persona}.a1.usage.json").read_text())["models"]["m-1"]["input"] == 100
+
+
+def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One message spread over two lines counts its usage once; a failed call counts; an unpriced model gives no
+    dollars rather than a cheap-looking partial sum."""
+    usage = {"input_tokens": 1000, "output_tokens": 1000, "cache_creation_input_tokens": 1_000_000, "cache_read_input_tokens": 0}
+
+    def line(role: str, *content: dict, **extra: object) -> dict:
+        return {"type": role, "message": {"role": role, "content": list(content), **extra}}
+
+    spent = {"id": "m1", "model": "claude-opus-5-5", "usage": usage}
+    found = [
+        line("assistant", {"type": "text", "text": "reading"}, **spent),
+        line("assistant", {"type": "tool_use", "id": "t1", "name": "Grep", "input": {}}, **spent),
+        line("user", {"type": "tool_result", "tool_use_id": "t1", "content": "boom", "is_error": True}),
+    ]
+    used = measure(found)
+    assert used["tools"] == {"Grep": {"calls": 1, "errors": 1, "bytes": 4}}
+    assert dollars(used["models"]) == pytest.approx(5.024)
+    assert dollars({**used["models"], "unknown": {"input": 1}}) is None
+    folder = tmp / "home" / ".agent" / "reviews" / "repo" / "r1"
+    folder.mkdir(parents=True)
+    for persona in ("adversarial", "probe"):
+        (folder / f"{persona}.a1.usage.json").write_text(json.dumps({"persona": persona, **used}))
+    monkeypatch.setenv("HOME", str(tmp / "home"))
+    metrics = review_metrics()
+    assert metrics.usd_per_review == 5.02, "the probe is outside the review's cost"
+    assert [row["name"] for row in metrics.costs] == ["adversarial", "probe"]
 
 
 @pytest.mark.parametrize(
