@@ -275,7 +275,7 @@ def read_rows(places: dict[str, Path]) -> list[dict]:
         tool = filled.pop("tool_name")
         agent_id = f"read{index}" if review else ""
         if review:
-            prompt = f"crew-review-out: {expand(review[0], places)} adversarial {'0' * 32}\nReview this."
+            prompt = f"crew-review-out: {expand(review[0], places)} attack {'0' * 32}\nReview this."
             line = {"role": "user", "content": prompt} if review[1:] == ["role"] else {"type": "user", "message": {"role": "user", "content": prompt}}
             transcript = session.parent / "s" / "subagents" / f"agent-{agent_id}.jsonl"
             transcript.parent.mkdir(parents=True, exist_ok=True)
@@ -667,7 +667,7 @@ def test_cursors_claude_format_copy_stamps_cursor(tmp: Path, monkeypatch: pytest
     registers no el-capitan hook, stamps Cursor's heartbeat, so a Cursor dispatch's capture reads as running."""
     home, since = tmp / "home", time.time() - 60
     home.mkdir()
-    payload = {"hook_event_name": "SubagentStop", "cursor_version": "2.1.0", "agent_id": "s1", "agent_type": "reviewer-adversarial"}
+    payload = {"hook_event_name": "SubagentStop", "cursor_version": "2.1.0", "agent_id": "s1", "agent_type": "reviewer-attack"}
     done = hook("claude-code", "SubagentStop", payload, {**os.environ, "HOME": str(home)}, tmp)
     assert done.returncode == 0 and set(crew_hook.hooks_seen(home)) == {"cursor"}, (done, crew_hook.hooks_seen(home))
     monkeypatch.setenv("HOME", str(home))

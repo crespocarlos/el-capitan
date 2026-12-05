@@ -13,7 +13,7 @@
     "hunks": [
       "h91"
     ],
-    "persona": "adversarial",
+    "persona": "attack",
     "disposition": "dropped",
     "reason": "unverified attention finding 'next_step maps every non-ready IMPLEMENTING task to `crew implement`, including PR-open, unreviewed and BLOCK-verdict tasks': set verified=true with evidence as path:line (or path:line@headSHA), or downgrade to 'needs more info'"
   },
@@ -28,7 +28,7 @@
     "validation": "STATE_STEPS has no DONE key, so key is '' and next is ''.",
     "verified": true,
     "comment": "When best_match returns a DONE task (the only match on the branch), the line reads `Active task: **x** (DONE).` with no Next. The orchestrator rule this replaces pointed it at `crew resolve PR`. Cost: a respond-workflow session gets no pointer; adding \"DONE\": \"build.open-pr.opened\" closes it.",
-    "persona": "adversarial",
+    "persona": "attack",
     "disposition": "patch"
   },
   {
@@ -42,7 +42,7 @@
     "validation": "Only OSError/ValueError are caught; the hook extracts the reason with sed 's/^error: //p', which matches nothing in a traceback.",
     "verified": true,
     "comment": "A KeyError from a malformed next-steps.json or transitions.json produces a traceback, and the hook prints `spec-status: active task unknown ()` with no reason. Cost: diagnosis needs a manual rerun; falling back to the last stderr line when no `error:` line exists closes it.",
-    "persona": "adversarial",
+    "persona": "attack",
     "disposition": "patch"
   },
   {
@@ -61,7 +61,7 @@
       "h69",
       "h70"
     ],
-    "persona": "architecture",
+    "persona": "impact",
     "disposition": "patch"
   },
   {
@@ -78,7 +78,7 @@
     "hunks": [
       "h91"
     ],
-    "persona": "architecture",
+    "persona": "impact",
     "disposition": "dropped",
     "reason": "past the review's cap"
   },
@@ -97,7 +97,7 @@
     "hunks": [
       "h56"
     ],
-    "persona": "code-quality",
+    "persona": "core",
     "disposition": "patch"
   },
   {
@@ -115,7 +115,7 @@
     "hunks": [
       "h63"
     ],
-    "persona": "code-quality",
+    "persona": "core",
     "disposition": "patch"
   },
   {
@@ -129,7 +129,7 @@
     "validation": "lib/next_steps.resolve raises ValueError('no rule for ...') on a missing key; next_step returns {} -> '' only for an unmapped state or tampered(r)",
     "verified": true,
     "comment": "Cost: someone debugging an empty `Next:` will look for a missing rule, but a missing rule surfaces as an error; the actual cause of an empty value (a tampered status or an unmapped state such as DONE) is not documented.",
-    "persona": "code-quality",
+    "persona": "core",
     "disposition": "patch"
   },
   {
@@ -146,7 +146,7 @@
     "hunks": [
       "h105"
     ],
-    "persona": "code-quality",
+    "persona": "core",
     "disposition": "dropped",
     "reason": "past the review's cap"
   },
@@ -164,7 +164,7 @@
     "hunks": [
       "h102"
     ],
-    "persona": "code-quality",
+    "persona": "core",
     "disposition": "dropped",
     "reason": "past the review's cap"
   },
@@ -182,7 +182,7 @@
     "hunks": [
       "h104"
     ],
-    "persona": "product-flow",
+    "persona": "acceptance",
     "disposition": "decide",
     "reason": "no-runtime: findings settled by reading; T6.3c fixes them"
   },
@@ -200,7 +200,7 @@
     "hunks": [
       "h2"
     ],
-    "persona": "product-flow",
+    "persona": "acceptance",
     "disposition": "decide",
     "reason": "no-runtime: findings settled by reading; T6.3c fixes them"
   },
@@ -218,7 +218,7 @@
     "hunks": [
       "h86"
     ],
-    "persona": "product-flow",
+    "persona": "acceptance",
     "disposition": "decide",
     "reason": "no-runtime: findings settled by reading; T6.3c fixes them"
   },
@@ -236,7 +236,7 @@
     "hunks": [
       "h7"
     ],
-    "persona": "product-flow",
+    "persona": "acceptance",
     "disposition": "dropped",
     "reason": "past the review's cap"
   },
@@ -258,7 +258,7 @@
       "h9",
       "h10"
     ],
-    "persona": "prompt-quality",
+    "persona": "prompts",
     "disposition": "patch"
   },
   {
@@ -278,7 +278,7 @@
       "h75",
       "h157"
     ],
-    "persona": "prompt-quality",
+    "persona": "prompts",
     "disposition": "patch"
   },
   {
@@ -298,7 +298,7 @@
       "h26",
       "h27"
     ],
-    "persona": "prompt-quality",
+    "persona": "prompts",
     "disposition": "patch"
   },
   {
@@ -316,7 +316,7 @@
       "h26",
       "h71"
     ],
-    "persona": "prompt-quality",
+    "persona": "prompts",
     "disposition": "patch"
   },
   {
@@ -334,7 +334,7 @@
       "h70",
       "h156"
     ],
-    "persona": "prompt-quality",
+    "persona": "prompts",
     "disposition": "patch"
   },
   {
@@ -349,7 +349,7 @@
     "verified": true,
     "comment": "Cost: a reader looking for the rule that replaced the zsh-equals guard checks the engineering skill and does not find it.",
     "suggestion": "- `zsh-equals` is gone: the `personal.mdc` working-style rule says to quote a `===` separator.",
-    "persona": "prompt-quality",
+    "persona": "prompts",
     "disposition": "patch"
   }
 ]

@@ -29,9 +29,9 @@ from crew.lib.markdown import fences
 HERE = Path(__file__).resolve().parent
 CASES_DIR = HERE / "cases"
 # Every lens the eval measures: the five review personas.
-PERSONAS = ("adversarial", "code-quality", "architecture", "product-flow", "prompt-quality")
+PERSONAS = ("attack", "core", "impact", "acceptance", "prompts")
 PLAIN = "plain"  # the arm with no persona (`live.py --plain`): every case, one generic prompt, no crew-reply block
-GENERAL = "general"  # `reviewer-general` on every case (`live.py --general`), the lens a code review runs by default
+GENERAL = "general"  # `reviewer-core` on every case (`live.py --general`), the lens a code review runs by default
 MIN_CASES = 3  # per persona
 WINDOW = 5  # lines between a finding's anchor and the defect; a range wider than 2 * WINDOW locates nothing
 # Words any finding can contain; a keyword group made of them would credit an unrelated finding at the right spot.
@@ -74,7 +74,7 @@ LEGACY_CLOSING = re.compile(r"^(?:Verdict:|#{1,6} |Files\b|---\s*$|Handoff to |\
 # The plain arm's `file:line` items (its free prose has no legacy item): a numbered or bulleted line, bold or not, or a
 # heading, at the start of a line and outside fenced code; it is anchored at the first `path:line` in it.
 PLAIN_ITEM = re.compile(r"^(?:\*\*)?(?:\d+[.)]|[-*+]|#{1,6})[ \t][^\n]*$", re.M)
-# The architecture persona's `Approach: endorse | redirect | reject — …` line (bold allowed), read to the blank line.
+# The impact persona's `Approach: endorse | redirect | reject — …` line (bold allowed), read to the blank line.
 APPROACH = re.compile(r"^[ \t]*(?:\*\*)?Approach:(?:\*\*)?[ \t]*(?:\*\*)?(?P<verdict>[A-Za-z]+)", re.M)
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$", re.M | re.S)
 INLINE_CODE = re.compile(r"(`+)[^`\n]*?\1")
@@ -133,13 +133,18 @@ class Scored:
     text: str
 
 
+def agent_of(arm: str) -> str:
+    """The lens whose agent answers `arm`: the `GENERAL` arm is `reviewer-core`'s."""
+    return "core" if arm == GENERAL else arm
+
+
 def record(reply: str, lens: str) -> object | None:
     """The reply's `crew-reply` record for its lens, or None when it has no valid block (a pre-block reply is read
     by `legacy_findings`; a malformed or invalid block is a miss). The plain arm has no record kind, so none."""
     if lens == PLAIN:
         return None
     try:
-        return parse(reply, lens)
+        return parse(reply, agent_of(lens))
     except ReplyError:
         return None
 
@@ -254,7 +259,7 @@ def assessment(reply: str, lens: str) -> str:
         heads = plain_heads(reply)
         return reply[:heads[0].start()] if heads else ""
     found = record(reply, lens)
-    if found is None and kind_of(lens) is Review and pre_block(reply):
+    if found is None and kind_of(agent_of(lens)) is Review and pre_block(reply):
         first = LEGACY_REVIEW_ITEM.search(reply)
         return reply[:first.start()] if first else ""
     if not isinstance(found, Review):
@@ -626,7 +631,7 @@ def audit(run_dir: Path, cases: list[Case], unaudited: dict[str, list[Miss]], cl
     judged, cost, failed = 0, 0.0, 0
     for persona, case, number in todo:
         key = f"{persona}/{case.id}/run-{number}"
-        reply = (run_dir / persona / case.id / f"run-{number}.md").read_text(encoding="utf-8", errors="replace")
+        reply = (run_dir / persona /case.id / f"run-{number}.md").read_text(encoding="utf-8", errors="replace")
         print(f"judging {key}…", file=sys.stderr)
         verdict = judge(claude, case, reply, persona)
         if isinstance(verdict, str):

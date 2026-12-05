@@ -371,20 +371,20 @@ MESSAGES = {
 # checkout); without one the marker is unknown and the persona is judged as a PR review's. A sixth, `role`, writes that
 # transcript's user line role-shaped (`{"role": "user", ...}`) rather than `{"type": "user", ...}`.
 READS = [
-    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-adversarial", "clean", "pr-review-reads", "{review}"),
-    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-adversarial", "clean", None, "{spec-review}"),
-    ({"tool_name": "Grep", "pattern": "x", "path": "{clean}"}, "reviewer-architecture", "clean", None, "{spec-review}", "role"),
-    ({"tool_name": "Grep", "pattern": "add\\(", "path": "{clean}"}, "reviewer-adversarial", "clean", "pr-review-reads"),
-    ({"tool_name": "Grep", "pattern": "add\\("}, "reviewer-code-quality", "clean", "pr-review-reads"),
-    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-adversarial", "nogit", "pr-review-reads"),
-    ({"tool_name": "Glob", "pattern": "{clean}/**/*.txt"}, "reviewer-architecture", "nogit", "pr-review-reads"),
-    ({"tool_name": "Read", "file_path": "{review}/head/files/base.txt"}, "reviewer-adversarial", "clean", None),
-    ({"tool_name": "Grep", "pattern": "x", "path": "{review}/head"}, "reviewer-adversarial", "clean", None),
+    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-attack", "clean", "pr-review-reads", "{review}"),
+    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-attack", "clean", None, "{spec-review}"),
+    ({"tool_name": "Grep", "pattern": "x", "path": "{clean}"}, "reviewer-impact", "clean", None, "{spec-review}", "role"),
+    ({"tool_name": "Grep", "pattern": "add\\(", "path": "{clean}"}, "reviewer-attack", "clean", "pr-review-reads"),
+    ({"tool_name": "Grep", "pattern": "add\\("}, "reviewer-core", "clean", "pr-review-reads"),
+    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-attack", "nogit", "pr-review-reads"),
+    ({"tool_name": "Glob", "pattern": "{clean}/**/*.txt"}, "reviewer-impact", "nogit", "pr-review-reads"),
+    ({"tool_name": "Read", "file_path": "{review}/head/files/base.txt"}, "reviewer-attack", "clean", None),
+    ({"tool_name": "Grep", "pattern": "x", "path": "{review}/head"}, "reviewer-attack", "clean", None),
     ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "", "clean", None),
     ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-probe", "clean", None),
-    ({"tool_name": "Grep", "pattern": "x", "path": "{source}"}, "reviewer-adversarial", "source", None),
-    ({"tool_name": "Read", "file_path": "{staged}/base.txt"}, "reviewer-adversarial", "staged", None),
-    ({"tool_name": "Read", "file_path": "{addable}/base.txt"}, "reviewer-adversarial", "addable", None),
+    ({"tool_name": "Grep", "pattern": "x", "path": "{source}"}, "reviewer-attack", "source", None),
+    ({"tool_name": "Read", "file_path": "{staged}/base.txt"}, "reviewer-attack", "staged", None),
+    ({"tool_name": "Read", "file_path": "{addable}/base.txt"}, "reviewer-attack", "addable", None),
 ]
 
 # Raw envelopes `(label, claude payload, cursor payload)` with no usable command.

@@ -1,6 +1,6 @@
 # Model-vendor prompting principles
 
-Backdrop for the `reviewer-prompt-quality` rubric, not a checklist to apply during a review. Where a
+Backdrop for the `reviewer-prompts` rubric, not a checklist to apply during a review. Where a
 technique names a model, it was measured on that model: flag the risk, never a universal rule.
 
 ## Anthropic — prompting best practices

@@ -1,6 +1,6 @@
 {
   "id": "ls-status-typo-empty",
-  "lens": "product-flow",
+  "lens": "acceptance",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 0995426A, review 20261127040122, product-flow finding 4",

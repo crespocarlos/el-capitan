@@ -30,43 +30,40 @@ checked first, and the two never both apply:
 - **Below the threshold** — the complete diff (`package.diff`, generated files collapsed) is the
   hunk source for every persona; do not re-extract what it holds. The tiers still supply what a diff
   never carries (about three context lines per change, no signatures, bodies, types, or importers):
-  Tier 1's surrounding lines and signatures, Tier 2's spec heading, Tier 3's consumers, the prompt
-  tier, and the server-response contract supplement.
+  Tier 1's spec heading, Tier 2's consumers, the prompt tier, and the server-response contract
+  supplement.
 
-**Tier 1 — Hunks+** (~15–20% of full context): Diff hunks + 15 surrounding lines + function/class
-signatures of changed functions. Assigned to: **Code Quality**
-
-**Tier 2 — Function scope + spec** (~40–50% of full context): Full functions containing changes +
-type definitions + import statements. Assigned to: **Product Flow**
+**Tier 1 — Function scope + spec** (~40–50% of full context): Full functions containing changes +
+type definitions + import statements. Assigned to: **acceptance**
 
 **Spec in every code-mode package.** Code modes are self, changes, and PR (`CODE_MODES` in
 `review_vocabulary.py`); spec and idea reviews already send the whole artifact. When prepare
-was given `spec`, `crew_review_dispatch` adds it under a `## Spec` heading. Product Flow
+was given `spec`, `crew_review_dispatch` adds it under a `## Spec` heading. acceptance
 gets the whole spec; every other persona gets it without `## Tasks` and `## Hints`,
-which are implementation steps only Product Flow checks against the diff.
+which are implementation steps only acceptance checks against the diff.
 
-**Tier 3 — Function-scoped + consumers**: For each changed file: use Grep to locate changed
+**Tier 2 — Function-scoped + consumers**: For each changed file: use Grep to locate changed
 function/class boundaries, then Read only those line ranges (not the full file). Include import
 statements at the top of each file. Also include files that import from changed modules (discovered
 via grep for import/require paths), applying the same function-scoped extraction — not full-file
 reads. If `EXPLORER_SUMMARY` is non-empty, append it under a `## Codebase context (from explorer)`
-heading at the end of the Tier 3 package. Assigned to: **General**, **Adversarial**, **Architecture**
+heading at the end of the Tier 2 package. Assigned to: **core**, **attack**, **impact**
 
 **Server-response contract supplement:** When a changed behavior depends on a server response, add
-the response type or schema and one direct producer or consumer to the Architecture and Product Flow
+the response type or schema and one direct producer or consumer to the impact and acceptance
 packages. This establishes the API contract without expanding every persona package.
 
 **Prompt tier — full prompt + direct contract context**: For each changed prompt, instruction,
 skill, or agent file, include the complete changed file rather than only hunks. Include directly
 referenced prompts, skills, tools, evaluators, and model/runtime configuration when they can be
 identified from imports, links, or nearby paths. Include relevant failing examples or acceptance
-criteria when provided. Do not include unrelated repository files. Assigned to: **Prompt Quality**
+criteria when provided. Do not include unrelated repository files. Assigned to: **prompts**
 
 Under the spine strategy, build each tier by extracting the appropriate scope via Grep + targeted
 Read. Below the threshold the diff already serves as the hunk source, so extraction is limited to
 the additions named above. For non-prompt tiers, never embed a full file in a context package unless
 the file is under 50 lines. Prompt files are the explicit exception above. Under the spine strategy,
-limit Tier 3 to spine files + consumers.
+limit Tier 2 to spine files + consumers.
 
 ## Reading map
 
@@ -98,12 +95,11 @@ when no layer matches.
 
 | Persona | Primary kinds |
 | --- | --- |
-| Adversarial | `core`, `foundation`, `wiring` |
-| Architecture | `foundation`, `wiring` |
-| Code Quality | `core`, `tests`, `mechanical` |
-| General | `core`, `foundation`, `wiring`, `tests`, `mechanical` |
-| Product Flow | `ui`, `wiring`, `docs` |
-| Prompt Quality | `prompts` |
+| acceptance | `ui`, `wiring`, `docs` |
+| attack | `core`, `foundation`, `wiring` |
+| core | `core`, `foundation`, `wiring`, `tests`, `mechanical` |
+| impact | `foundation`, `wiring` |
+| prompts | `prompts` |
 
 **Omitted lines.** For each hunk that `hunks.json` marks `suppressed` (lines dropped for size) or
 belongs to a file marked `generated`, add a sub-bullet saying so, as in `h4` above. A persona must
@@ -149,7 +145,7 @@ summary).
 `crew_review_dispatch` emits one order: shared head (contract, lookups, mode, `## Hunk reference`,
 `# Repo memory`), then `# Diff` with `package.diff` in full, then the per-persona tail (`# Size gate`,
 `## Spec`, `## Reading map`, `# Repository guidance`, prior-round block, consumers, `# Prompt tier`,
-`## Questions for this lens`). Absent sections are omitted; the rest keep this order.
+`## Lenses in this run` for core, `## Questions for this lens`). Absent sections are omitted; the rest keep this order.
 
 ## Repo memory and guidance
 

@@ -1,6 +1,6 @@
 {
   "id": "design-readonly-deny-list",
-  "lens": "architecture",
+  "lens": "impact",
   "kind": "diff",
   "hand_seeded": true,
   "source": "hand-seeded from task EF8C1BD6 SPEC.md: the first criteria (one deny list per agent class) and the owner's amendment that replaced them with an install-rendered allowlist (PR #33)",

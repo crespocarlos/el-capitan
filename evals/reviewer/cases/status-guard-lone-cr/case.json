@@ -1,6 +1,6 @@
 {
   "id": "status-guard-lone-cr",
-  "lens": "adversarial",
+  "lens": "attack",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 82FCCD58, review 20261127150524, adversarial finding 1",

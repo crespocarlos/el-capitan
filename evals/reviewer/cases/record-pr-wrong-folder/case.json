@@ -1,6 +1,6 @@
 {
   "id": "record-pr-wrong-folder",
-  "lens": "architecture",
+  "lens": "impact",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task B0334A9C, SPEC.md Summary item 2 (the DONE gate failed in use); code from commit 130353e",

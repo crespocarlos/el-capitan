@@ -1,6 +1,6 @@
 {
   "id": "status-guard-path-case",
-  "lens": "adversarial",
+  "lens": "attack",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 82FCCD58, review 20261127141048, adversarial finding 2",

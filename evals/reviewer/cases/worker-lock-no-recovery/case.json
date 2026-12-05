@@ -1,6 +1,6 @@
 {
   "id": "worker-lock-no-recovery",
-  "lens": "product-flow",
+  "lens": "acceptance",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 86BF5814, review 20261126135530, product-flow finding 5",

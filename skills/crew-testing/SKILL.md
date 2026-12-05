@@ -8,7 +8,7 @@ description: "Use when adding, fixing, planning or pruning tests, or when a bug 
 Every test runs on every CI run and costs time and review attention. Write the smallest set that
 protects the behavior of the change. When the right number is zero (a constant, config, rename,
 wiring, docs, or a change existing tests cover), add none and say so in one line with the reason.
-Prompt changes are checked with `crew-lint` and the prompt-quality review instead.
+Prompt changes are checked with `crew-lint` and the prompts review instead.
 
 ## Write a test when it covers behavior
 

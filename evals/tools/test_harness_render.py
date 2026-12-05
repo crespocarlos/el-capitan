@@ -100,7 +100,7 @@ def test_cursor_hooks_merge_beside_the_users_and_retire_the_plugin(mine: dict, l
     hooks.json install created itself is removed."""
     home = tmp / "home"
     (home / ".agent").mkdir(parents=True)
-    hooks, agent = home / cursor.HOOKS, home / cursor.AGENTS / "reviewer-adversarial.md"
+    hooks, agent = home / cursor.HOOKS, home / cursor.AGENTS / "reviewer-attack.md"
     hooks.parent.mkdir(parents=True)
     source = tmp / "dotfiles" / "hooks.json" if linked else hooks
     source.parent.mkdir(exist_ok=True)
@@ -146,7 +146,7 @@ def test_an_unusable_cursor_hooks_file_is_left_with_a_warning(text: str, tmp: Pa
     warnings = [line for line in lines if "WARNING: ~/.cursor/hooks.json" in line]
     assert hooks.read_text(encoding="utf-8") == text and len(warnings) == 1 and "no el-capitan hook runs in Cursor" in warnings[0], lines
     assert not plugin.exists()
-    assert f"{cursor.AGENTS}/reviewer-adversarial.md" in json.loads((home / ".agent" / "install-manifest.json").read_text())["rendered"]
+    assert f"{cursor.AGENTS}/reviewer-attack.md" in json.loads((home / ".agent" / "install-manifest.json").read_text())["rendered"]
 
 
 @pytest.mark.parametrize(

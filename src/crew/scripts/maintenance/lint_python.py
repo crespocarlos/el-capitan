@@ -233,8 +233,8 @@ def check_pipe_reads(name: str, tree: ast.AST) -> list[Finding]:
 
 
 def pipe_read_files(root: Path) -> list[Path]:
-    """The Python of the tools, the dashboard and the tests: the tests are where subprocess output is read in a loop."""
-    bases = [root / base for base in ("src/crew", "tui/src", "evals") if (root / base).is_dir()]
+    """The Python of the tools and the tests: the tests are where subprocess output is read in a loop."""
+    bases = [root / base for base in ("src/crew", "evals") if (root / base).is_dir()]
     return sorted(path for base in bases for path in base.rglob("*.py") if "__pycache__" not in path.parts and ".venv" not in path.parts)
 
 
@@ -260,8 +260,6 @@ def lint_python(root: Path) -> list[Finding]:
         found.extend(check_prose_in_code(name, tree))
         found.extend(check_one_renderer(name, relative, tree))
         found.extend(check_cli(name, tree))
-    for path in sorted((root / "tui/src").rglob("*.py")):
-        found.extend(check_module_size(rel(root, path), path.read_text(encoding="utf-8", errors="replace")))
     found.extend(check_single_owner(root, parsed))
     found.extend(check_package_direction(root, parsed))
     return found

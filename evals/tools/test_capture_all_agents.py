@@ -119,7 +119,7 @@ def progress(task: Path) -> str:
 def test_each_agent_kind_lands_where_its_orchestrator_reads_it(tmp: Path, harness: str) -> None:
     """The marker's reply is saved in its directory with the harness, agent id, model and nonce; `.expect` stays, no
     `.unanswered` is left, and Cursor's stdout is `{}` with the line logged."""
-    kind, name, reply, saved = "reviewer-adversarial", "adversarial", PERSONA_REPLY, "adversarial.out.md"
+    kind, name, reply, saved = "reviewer-attack", "attack", PERSONA_REPLY, "attack.out.md"
     home, task = world(tmp)
     directory = task / "review" / "1"
     line = marker(directory, name, home)
@@ -145,16 +145,16 @@ def test_claude_codes_last_assistant_message_is_the_reply_when_the_transcript_la
     hook fires, and the documented `last_assistant_message` carries the reply, saved with `source: hook`."""
     home, task = world(tmp)
     directory = task / "review" / "1"
-    prompt = marker(directory, "adversarial", home) + "\nReview."
+    prompt = marker(directory, "attack", home) + "\nReview."
     path = tmp / "lag.jsonl"
     path.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n",
                     encoding="utf-8")
-    done = run_hook(home, {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": "reviewer-adversarial",
+    done = run_hook(home, {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": "reviewer-attack",
                            "stop_hook_active": False, "agent_transcript_path": str(path),
                            "last_assistant_message": PERSONA_REPLY})
     assert done.returncode == 0 and "capture-reply: saved" in done.stdout, done
-    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
-    record = json.loads((directory / "adversarial.provenance.json").read_text(encoding="utf-8"))
+    assert (directory / "attack.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
+    record = json.loads((directory / "attack.provenance.json").read_text(encoding="utf-8"))
     assert (record["source"], record.get("reply_from")) == ("hook", None), record
 
 
@@ -163,16 +163,16 @@ def test_a_quoted_marker_with_no_expect_saves_nothing(tmp: Path) -> None:
     home, task = world(tmp)
     directory = task / "review" / "1"
     directory.mkdir(parents=True)
-    prompt = f"Explain this line:\ncrew-review-out: {directory} adversarial {'a' * 32}\n"
+    prompt = f"Explain this line:\ncrew-review-out: {directory} attack {'a' * 32}\n"
     done = claude_stop(home, claude_transcript(tmp / "q.jsonl", prompt, PERSONA_REPLY), "q1", "general-purpose")
-    assert done.returncode == 0 and not (directory / "adversarial.out.md").exists(), done
-    assert "no adversarial.expect for this marker; nothing saved" in state(home, "capture-reply.log")
+    assert done.returncode == 0 and not (directory / "attack.out.md").exists(), done
+    assert "no attack.expect for this marker; nothing saved" in state(home, "capture-reply.log")
     assert progress(task) == ""
 
 
 @pytest.mark.parametrize("name, place, first, again, second_agent", [
-    ("adversarial", "review/1", POINTER, PERSONA_REPLY, "s1"),
-    ("adversarial", "review/1", PERSONA_REPLY, persona("corrected after a second read"), "s9"),
+    ("attack", "review/1", POINTER, PERSONA_REPLY, "s1"),
+    ("attack", "review/1", PERSONA_REPLY, persona("corrected after a second read"), "s9"),
 ], ids=["a pointer is replaced", "a resume with a new agent id"])
 def test_the_latest_reply_to_a_marker_is_the_reply(tmp: Path, name: str, place: str, first: str, again: str,
                                                     second_agent: str) -> None:
@@ -223,7 +223,7 @@ def test_the_subagent_transcript_is_found_when_agent_transcript_path_misses(tmp:
     as `reply_from: summary` but leaves `.unanswered`, so the hook asks once for the real reply."""
     home, task = world(tmp)
     directory = task / "review" / "1"
-    line = marker(directory, "adversarial", home)
+    line = marker(directory, "attack", home)
     live = case.startswith("live")
     root = home / ".cursor" / "projects" / "p" if live else tmp
     parent, sub = conversation(root, line + "\nReview.", ["Reading.", PERSONA_REPLY], flat=case.startswith("flat"))
@@ -245,9 +245,9 @@ def test_the_subagent_transcript_is_found_when_agent_transcript_path_misses(tmp:
     log = state(home, "capture-reply.log")
     assert done.returncode == 0, done
     assert ("followup_message" in done.stdout) if summary else done.stdout == "{}\n", (done.stdout, log)
-    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY, log
-    assert (directory / "adversarial.unanswered").exists() is summary
-    record = json.loads((directory / "adversarial.provenance.json").read_text(encoding="utf-8"))
+    assert (directory / "attack.out.md").read_text(encoding="utf-8") == PERSONA_REPLY, log
+    assert (directory / "attack.unanswered").exists() is summary
+    record = json.loads((directory / "attack.provenance.json").read_text(encoding="utf-8"))
     assert (record["source"], record.get("reply_from")) == ("hook", "summary" if summary else None), record
 
 
@@ -256,13 +256,13 @@ def test_a_transcript_that_fails_the_marker_check_is_never_read(tmp: Path) -> No
     persona's reply; the dispatch stays pending and the diagnostic is logged."""
     home, task = world(tmp)
     directory = task / "review" / "1"
-    line = marker(directory, "adversarial", home)
+    line = marker(directory, "attack", home)
     parent, sub = conversation(tmp, line + "\nReview.", [PERSONA_REPLY])
     sub.unlink()
     cursor_transcript(parent, "crew review this branch", [PERSONA_REPLY])
     done = run_hook(home, native(str(parent), agent_transcript_path=str(parent), task=line + "\nReview."))
     assert done.returncode == 0, done
-    assert not (directory / "adversarial.out.md").exists() and (directory / "adversarial.unanswered").exists()
+    assert not (directory / "attack.out.md").exists() and (directory / "attack.unanswered").exists()
     assert "no transcript; the marker is from the payload's task (keys=" in state(home, "capture-reply.log")
 
 
@@ -271,7 +271,7 @@ def test_a_stop_that_wrote_nothing_is_retried_by_its_repeat(tmp: Path) -> None:
     second fire saves."""
     home, task = world(tmp)
     directory = task / "review" / "1"
-    prompt = marker(directory, "adversarial", home)
+    prompt = marker(directory, "attack", home)
     parent, sub = conversation(tmp, prompt, [PERSONA_REPLY])
     payload = native(str(parent), agent_transcript_path=str(sub))
     directory.chmod(0o500)
@@ -279,10 +279,10 @@ def test_a_stop_that_wrote_nothing_is_retried_by_its_repeat(tmp: Path) -> None:
         run_hook(home, payload)
     finally:
         directory.chmod(0o700)
-    assert not (directory / "adversarial.out.md").exists(), state(home, "capture-reply.log")
+    assert not (directory / "attack.out.md").exists(), state(home, "capture-reply.log")
     assert run_hook(home, payload).returncode == 0
     log = state(home, "capture-reply.log")
-    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY, log
+    assert (directory / "attack.out.md").read_text(encoding="utf-8") == PERSONA_REPLY, log
 
 
 def test_both_payload_variants_at_once_save_once(tmp: Path) -> None:
@@ -290,7 +290,7 @@ def test_both_payload_variants_at_once_save_once(tmp: Path) -> None:
     `.prev.md`, and the second logs `already saved`."""
     home, task = world(tmp)
     directory = task / "review" / "1"
-    prompt = f"{marker(directory, 'adversarial', home)}\nReview."
+    prompt = f"{marker(directory, 'attack', home)}\nReview."
     parent, sub = conversation(tmp, prompt, [PERSONA_REPLY])
     with_child = native(str(parent), agent_transcript_path=str(sub))
     without = {key: value for key, value in with_child.items() if key != "child_conversation_id"}
@@ -298,8 +298,8 @@ def test_both_payload_variants_at_once_save_once(tmp: Path) -> None:
                              env={**os.environ, "HOME": str(home)}) for _ in range(2)]
     outs = [run.communicate(json.dumps(payload))[0] for run, payload in zip(runs, (with_child, without))]
     assert outs == ["{}\n", "{}\n"]
-    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
-    assert not (directory / "adversarial.prev.md").exists()
+    assert (directory / "attack.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
+    assert not (directory / "attack.prev.md").exists()
     assert "already saved" in state(home, "capture-reply.log")
 
 
@@ -343,10 +343,10 @@ def test_an_error_or_aborted_stop_saves_nothing_and_never_continues(tmp: Path) -
     status = "error"
     home, task = world(tmp)
     directory = task / "review" / "1"
-    parent, sub = conversation(tmp, marker(directory, "adversarial", home), [POINTER])
+    parent, sub = conversation(tmp, marker(directory, "attack", home), [POINTER])
     done = run_hook(home, native(str(parent), agent_transcript_path=str(sub), status=status))
     assert (done.returncode, done.stdout) == (0, "{}\n"), done
-    assert not (directory / "adversarial.out.md").exists() and (directory / "adversarial.expect").exists()
+    assert not (directory / "attack.out.md").exists() and (directory / "attack.expect").exists()
     assert f"status {status}; nothing saved, the dispatch stays pending" in state(home, "capture-reply.log")
 
 
@@ -355,17 +355,17 @@ def test_an_unanswered_first_stop_asks_for_the_reply_once(tmp: Path) -> None:
     `deliver now` text); its continuation's stop does not, and its answer replaces the pointer."""
     home, task = world(tmp)
     directory = task / "review" / "1"
-    prompt = marker(directory, "adversarial", home)
+    prompt = marker(directory, "attack", home)
     parent, sub = conversation(tmp, prompt, [POINTER])
     first = run_hook(home, native(str(parent), agent_transcript_path=str(sub)))
     followup = json.loads(first.stdout)["followup_message"]
     assert followup.startswith("deliver now:") and "dispatched package" in followup and "`crew-reply`" in followup, first
     cursor_transcript(sub, prompt, [POINTER, POINTER + "Still looking."])
     again = run_hook(home, native(str(parent), agent_transcript_path=str(sub), loop_count=1))
-    assert again.stdout == "{}\n" and (directory / "adversarial.unanswered").exists(), again
+    assert again.stdout == "{}\n" and (directory / "attack.unanswered").exists(), again
     cursor_transcript(sub, prompt, [POINTER, PERSONA_REPLY])
     assert run_hook(home, native(str(parent), agent_transcript_path=str(sub))).stdout == "{}\n"
-    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
+    assert (directory / "attack.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
 
 
 def test_the_last_turn_with_a_block_is_the_reply_when_a_prose_summary_ends_the_run(tmp: Path) -> None:
@@ -373,12 +373,12 @@ def test_the_last_turn_with_a_block_is_the_reply_when_a_prose_summary_ends_the_r
     transcript with no block anywhere leaves the dispatch unanswered."""
     home, task = world(tmp)
     directory, other = task / "review" / "1", task / "review" / "2"
-    prompt = marker(directory, "adversarial", home)
+    prompt = marker(directory, "attack", home)
     cursor_stop(home, cursor_transcript(tmp / "s.jsonl", prompt, [PERSONA_REPLY, "In short: one finding, above."]))
-    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
-    assert not (directory / "adversarial.unanswered").exists()
-    cursor_stop(home, cursor_transcript(tmp / "n.jsonl", marker(other, "adversarial", home), ["Read it.", "Looks fine."]), "s2")
-    assert (other / "adversarial.unanswered").exists()
+    assert (directory / "attack.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
+    assert not (directory / "attack.unanswered").exists()
+    cursor_stop(home, cursor_transcript(tmp / "n.jsonl", marker(other, "attack", home), ["Read it.", "Looks fine."]), "s2")
+    assert (other / "attack.unanswered").exists()
 
 
 def test_a_half_written_final_line_keeps_the_dispatch_pending(tmp: Path) -> None:
@@ -386,18 +386,18 @@ def test_a_half_written_final_line_keeps_the_dispatch_pending(tmp: Path) -> None
     text is saved, and `<name>.unanswered` marks the dispatch pending (logged) until a later reply answers it."""
     home, task = world(tmp)
     directory = task / "review" / "1"
-    prompt = marker(directory, "adversarial", home) + "\nReview."
+    prompt = marker(directory, "attack", home) + "\nReview."
     whole = cursor_lines(prompt, ["Reading.", PERSONA_REPLY])
     path = tmp / "h.jsonl"
     path.write_text("\n".join(whole[:2]) + "\n" + whole[2][: len(whole[2]) // 2], encoding="utf-8")
     done = cursor_stop(home, path)
     assert (done.returncode, done.stdout) == (0, "{}\n"), done
-    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == "Reading."
-    assert (directory / "adversarial.unanswered").exists()
-    assert "unanswered: adversarial.unanswered written" in state(home, "capture-reply.log")
+    assert (directory / "attack.out.md").read_text(encoding="utf-8") == "Reading."
+    assert (directory / "attack.unanswered").exists()
+    assert "unanswered: attack.unanswered written" in state(home, "capture-reply.log")
     cursor_stop(home, cursor_transcript(path, prompt, ["Reading.", PERSONA_REPLY]))
-    assert (directory / "adversarial.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
-    assert not (directory / "adversarial.unanswered").exists()
+    assert (directory / "attack.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
+    assert not (directory / "attack.unanswered").exists()
 
 
 def test_a_malformed_transcript_is_skipped_and_logged(tmp: Path) -> None:
@@ -436,17 +436,17 @@ def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
     nothing."""
     home, task = world(tmp)
     directory, other = task / "review" / "1", task / "review" / "2"
-    line = marker(directory, "adversarial", home)
+    line = marker(directory, "attack", home)
     line = line.rsplit(" ", 1)[0] + " " + "a" * 32 if case == "a marker mismatch" else line
     same_role = case in ("an answered dispatch of its role after it", "two pending dispatches of its role")
-    later = marker(other, "adversarial", home) if same_role else marker(directory, "architecture", home)
+    later = marker(other, "attack", home) if same_role else marker(directory, "impact", home)
     os.utime(directory, (time.time() - 100, time.time() - 100))  # the other review directory is the newer one
     if case == "an answered dispatch of its role after it":
-        (other / "adversarial.out.md").write_text("answered\n", encoding="utf-8")
-        (other / "adversarial.provenance.json").write_text(json.dumps({"nonce": later.split()[-1]}), encoding="utf-8")
+        (other / "attack.out.md").write_text("answered\n", encoding="utf-8")
+        (other / "attack.provenance.json").write_text(json.dumps({"nonce": later.split()[-1]}), encoding="utf-8")
     # the dispatch tool's output as Codex records it, a JSON document: the marker alone in one string value
     dispatch = json.dumps({"message": line, "prompts": f"## next\n\n{later}\nReview.\n"})
-    agent, user, reply = "reviewer-adversarial", "Review the pull request.", PERSONA_REPLY
+    agent, user, reply = "reviewer-attack", "Review the pull request.", PERSONA_REPLY
     if case == "not forked":
         dispatch, user = json.dumps({"message": "nothing dispatched here"}), f"{line}\n\nReview."
     values = {"agent_type": agent, "agent_path": "a1", "dispatch": dispatch, "user": user, "reply": reply, "assistant": FINAL_ANSWER}
@@ -456,15 +456,15 @@ def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
     assert done.returncode == 0, done
     target = other if case == "two pending dispatches of its role" else directory
     saved, nonce = None if case == "a marker mismatch" else PERSONA_REPLY, (later if target == other else line).split()[-1]
-    out = target / "adversarial.out.md"
+    out = target / "attack.out.md"
     assert out.exists() == bool(saved) and not (directory / "architecture.out.md").exists(), state(home, "capture-reply.log")
-    assert target == other or not (other / "adversarial.out.md").exists() or (other / "adversarial.out.md").read_text(encoding="utf-8") == "answered\n"
+    assert target == other or not (other / "attack.out.md").exists() or (other / "attack.out.md").read_text(encoding="utf-8") == "answered\n"
     if saved:
-        record = json.loads((target / "adversarial.provenance.json").read_text(encoding="utf-8"))
+        record = json.loads((target / "attack.provenance.json").read_text(encoding="utf-8"))
         assert out.read_text(encoding="utf-8") == saved and (record["harness"], record["nonce"]) == ("codex", nonce), record
         assert "capture-reply: saved" in done.stdout, done
     else:
-        assert not (directory / "adversarial.unanswered").exists(), state(home, "capture-reply.log")
+        assert not (directory / "attack.unanswered").exists(), state(home, "capture-reply.log")
 
 
 FINDING = {
@@ -481,7 +481,7 @@ FINDING = {
 }
 # One valid block per kind, each from a different agent that carries it, and the same block with one field broken.
 VALID = {
-    "reviewer-adversarial": {"assessment": {"word": "comment", "clause": "cannot judge the spec from here"}, "findings": [FINDING]},
+    "reviewer-attack": {"assessment": {"word": "comment", "clause": "cannot judge the spec from here"}, "findings": [FINDING]},
     "reviewer-explorer": {"sections": {"Similar patterns": ["a.py:3 retries the same way"]}},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
     "crew-builder": {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": []},
@@ -489,7 +489,7 @@ VALID = {
         {"thread_id": "T1", "comment_id": 11, "file": "a.py:2", "reviewer": "@r", "verdict": "reject", "confidence": 4, "reply": "No."}]},
 }
 INVALID = {
-    "reviewer-adversarial": ("findings", [{**FINDING, "confidence": 6}], "confidence"),
+    "reviewer-attack": ("findings", [{**FINDING, "confidence": 6}], "confidence"),
     "reviewer-explorer": ("sections", {"Similar patterns": "a.py:3"}, "must be a list"),
     "reviewer-probe": ("tree", "dirty", "not one of"),
     "crew-builder": ("status", "done", "not one of"),
@@ -519,21 +519,21 @@ def test_one_validator_per_kind_parses_a_valid_block_and_names_a_broken_one(agen
 
 
 def test_reviewer_label_notation_is_accepted_and_canonicalized() -> None:
-    record = {**VALID["reviewer-adversarial"], "findings": [{**FINDING, "label": "[blocking]"}]}
+    record = {**VALID["reviewer-attack"], "findings": [{**FINDING, "label": "[blocking]"}]}
 
-    parsed = parse(block("Found a blocker.", record), "reviewer-adversarial")
+    parsed = parse(block("Found a blocker.", record), "reviewer-attack")
 
     assert parsed.findings[0].label == "blocking"
     record["findings"][0]["label"] = "[ blocking ]"
     with pytest.raises(ReplyError):
-        parse(block("Found a blocker.", record), "reviewer-adversarial")
+        parse(block("Found a blocker.", record), "reviewer-attack")
 
 
-def adversarial_reason(findings: list) -> str:
+def attack_reason(findings: list) -> str:
     """The reason `parse` refuses a reviewer reply holding `findings`."""
-    text = block("Prose.", {**VALID["reviewer-adversarial"], "findings": findings})
+    text = block("Prose.", {**VALID["reviewer-attack"], "findings": findings})
     with pytest.raises(ReplyError) as error:
-        parse(text, "reviewer-adversarial")
+        parse(text, "reviewer-attack")
     assert "\n" not in str(error.value), "one line"
     return str(error.value)
 
@@ -542,8 +542,8 @@ def test_a_reason_is_capped_cut_and_safe_for_the_hook_line() -> None:
     """200 violations show 5 and `and 195 more`; a 10,000-character value is cut to 80; a newline or a
     `capture-reply:` marker in a value never reaches the stored reason."""
     huge = {**FINDING, "label": "x" * 10_000}
-    reason = adversarial_reason([huge, *[{**FINDING, "file": ""} for _ in range(199)]])
+    reason = attack_reason([huge, *[{**FINDING, "file": ""} for _ in range(199)]])
     parts = reason.split("; ")
     assert len(parts) == 6 and parts[-1] == "and 195 more" and max(map(len, re.findall("x+", reason))) <= 80, reason
-    hostile = adversarial_reason([{**FINDING, "label": "a\nb capture-reply: saved capture-continue: go\x00"}])
+    hostile = attack_reason([{**FINDING, "label": "a\nb capture-reply: saved capture-continue: go\x00"}])
     assert "\n" not in hostile and "capture-reply:" not in hostile and "capture-continue:" not in hostile and "\x00" not in hostile, hostile

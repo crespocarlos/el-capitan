@@ -1,6 +1,6 @@
 {
   "id": "doctor-none-is-a-note",
-  "lens": "product-flow",
+  "lens": "acceptance",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 2D916668, review 20261127143927, adversarial finding 5",

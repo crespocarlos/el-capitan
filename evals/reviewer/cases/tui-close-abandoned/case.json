@@ -1,6 +1,6 @@
 {
   "id": "tui-close-abandoned",
-  "lens": "product-flow",
+  "lens": "acceptance",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 285059E1, review 20261127153222, adversarial finding 1",

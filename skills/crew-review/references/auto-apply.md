@@ -106,7 +106,7 @@ After outputting the consolidated report, check:
   3. Apply each fix mechanically.
   4. **Sibling-check:** for every fix that addresses a pattern, scan the full idea text for
      structurally identical instances and apply the same fix to each.
-  5. **Self-review pass** (internal, no tool calls): adversarial + product-flow lenses — did the
+  5. **Self-review pass** (internal, no tool calls): attack + acceptance lenses — did the
      revision introduce any new gap or break any flow? Fix inline if found; note as `(self-review:
      fixed inline)`.
   6. Append a `## Decisions` section listing any rejected/deferred findings with one-line reasons.

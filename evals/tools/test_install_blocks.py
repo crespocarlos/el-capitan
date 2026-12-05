@@ -474,7 +474,7 @@ def test_rendered_agents(tmp: Path) -> None:
         lines = tools_lines(home, directory)
         check(f"{directory}: every templated agent is a rendered file ending with the three servers, recorded",
               done.returncode == 0 and sorted(lines) == templated
-              and lines["reviewer-adversarial.md"] == f"tools: Read, Grep, Glob{servers_part}"
+              and lines["reviewer-attack.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and lines["reviewer-probe.md"] == f"tools: Read, Grep, Glob, Write, Bash{servers_part}"
               and lines["crew-pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and all(f"{directory}/{name}" in recorded for name in templated), (done.stderr[-400:], lines))
@@ -490,12 +490,12 @@ def test_rendered_agents(tmp: Path) -> None:
           first.returncode == second.returncode == 0 and second.stdout == "" and first.stderr == ""
           and len(first.stdout.splitlines()) == 1
           and always_on.read_text(encoding="utf-8") == adapters.shared(PROJECT)[adapters.ALWAYS_ON][1]
-          and tools_lines(home, AGENT_DIRS[1])["reviewer-adversarial.md"] == "tools: Read, Grep, Glob, mcp__crew__*, mcp__docs-a__*", (first, second))
+          and tools_lines(home, AGENT_DIRS[1])["reviewer-attack.md"] == "tools: Read, Grep, Glob, mcp__crew__*, mcp__docs-a__*", (first, second))
     config.write_text("{}", encoding="utf-8")
     done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
     lines = tools_lines(home, AGENT_DIRS[0])
     check("a re-install with no mcp section renders the read server alone",
-          done.returncode == 0 and lines["reviewer-adversarial.md"] == "tools: Read, Grep, Glob, mcp__crew__*"
+          done.returncode == 0 and lines["reviewer-attack.md"] == "tools: Read, Grep, Glob, mcp__crew__*"
           and lines["crew-pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__crew__*" and sorted(lines) == templated
           and "WARNING: MCP roles" not in done.stdout, lines)
     servers = json.loads((home / ".claude.json").read_text())["mcpServers"]

@@ -9,7 +9,7 @@ The words the docs and the agents use. The prompts' own glossary, one term per c
 | **Gate** | A point where work stops for approval before a costly or hard-to-reverse action. A check run on its own is verification, not a gate. |
 | **Orchestrator** | A skill run inline in your session that coordinates independent personas or steps. |
 | **Worker** | An agent dispatched in the background to produce a stage's work: `crew-pr-resolver` analyses review threads read-only. |
-| **Persona** | One reviewer or critic lens (adversarial, architecture, code quality, product flow, prompt quality, scope) that reads a package and returns findings. |
+| **Persona** | One reviewer or critic lens (core, attack, impact, acceptance, prompts, scope) that reads a package and returns findings. |
 | **Hunk** | One contiguous changed block in a diff, numbered `h1`, `h2`, and so on, so a finding and a gate can cite the same change. |
 | **Layer map** | The diff grouped into ordered layers (`layers.json`) so each persona reads in a sensible order. Every hunk sits in exactly one layer. |
 | **Package** | The context one persona receives: contract, mode, hunk reference, guidance, memory, spec, and the diff. |
