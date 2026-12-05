@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from crew.core.review.review_transcript import entries
+from crew.lib.files import atomic_write
 
 PRICES = Path(__file__).with_name("prices.json")  # dollars per million tokens, per model id, in `KINDS` order
 KINDS = ("input", "write_5m", "write_1h", "cache_read", "output")
@@ -69,6 +70,16 @@ def typed(item: dict) -> bool:
 
 
 def orchestration(review_dir: Path) -> dict | None:
+    """`session_share` of a review, saved as `orchestrator.json` so it outlives the transcript: remeasured while the
+    transcript is there, since the share can still grow, and read back once it is gone."""
+    saved = review_dir / "orchestrator.json"
+    if used := session_share(review_dir):
+        atomic_write(saved, json.dumps(used) + "\n")
+        return used
+    return json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else None
+
+
+def session_share(review_dir: Path) -> dict | None:
     """`measure` of the main session's share of a finished review: from the last typed prompt before the review
     directory is first named, to the first one typed after the report was written. None while unfinished, or when the
     transcript is gone or was never recorded. Two reviews run under one prompt would share lines."""
