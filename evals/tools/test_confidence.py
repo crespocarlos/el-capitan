@@ -17,6 +17,7 @@ from cli_runner import run as cli
 from review_fixture import ANSWERED
 
 from crew.core.review.review_findings import normalize_findings, read_findings
+from crew.core.review.review_records import decisions
 from crew.core.review.review_report import Persist, Persisted, persist_review
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -141,7 +142,7 @@ def test_a_raise_logged_as_an_outcome_needs_the_read_that_settled_it(tmp: Path) 
     evidenced = run_outcome(directory, "--confidence", "4", "--confidence-from", "2",
                             "--validation", "read src/a.ts:30-50; the guard shadows the caller's", "--json")
     assert evidenced.returncode == 0, evidenced.stderr
-    record = json.loads(evidenced.stdout)["data"]
+    record = decisions(directory)["c3"]
     assert record["confidence"] == 4 and record["confidence_from"] == 2, record
     assert "guard shadows" in record["validation"], record
     # A drop needs a refuting probe and its sentence; a refuted finding cannot also be raised.
@@ -149,7 +150,7 @@ def test_a_raise_logged_as_an_outcome_needs_the_read_that_settled_it(tmp: Path) 
     sentence = ("--validation", "ran the probe; the guard fires first")
     assert "--probe refuted" in run_outcome(directory, *drop, *sentence).stderr
     refuted = run_outcome(directory, *drop, *sentence, "--probe", "refuted", "--json")
-    assert refuted.returncode == 0 and json.loads(refuted.stdout)["data"]["probe"] == "refuted", refuted.stderr
+    assert refuted.returncode == 0 and decisions(directory)["c3"]["probe"] == "refuted", refuted.stderr
     assert "--validation" in run_outcome(directory, *drop, "--probe", "refuted").stderr
     assert "cannot also raise" in run_outcome(directory, "--confidence", "4", "--confidence-from", "2", *sentence, "--probe", "refuted").stderr
 
@@ -182,5 +183,9 @@ def test_a_deferred_finding_is_not_appended_twice_across_a_score_change(tmp: Pat
 
 
 def run_outcome(review_dir: Path, *extra: str) -> subprocess.CompletedProcess:
-    return cli(AGENT_TOOL, "review-record-outcome", "--review-dir", str(review_dir), "--fingerprint", "c3", "--persona", "adversarial",
-               "--label", "attention", "--outcome", "fixed", "--reason", "applied", *extra)
+    """One decision on `c3`; `extra` is `--field value` pairs of it, and a trailing `--json`."""
+    pairs = [item for item in extra if item != "--json"]
+    moved = {name[2:].replace("-", "_"): int(value) if value.isdigit() else value for name, value in zip(pairs[::2], pairs[1::2], strict=True)}
+    decision = {"fingerprint": "c3", "persona": "adversarial", "label": "attention", "outcome": "fixed", "reason": "applied", **moved}
+    flags = ["--json"] if "--json" in extra else []
+    return cli(AGENT_TOOL, "review-record-outcome", "--review-dir", str(review_dir), "--decisions", json.dumps(decision), *flags)
