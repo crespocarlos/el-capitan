@@ -9,6 +9,7 @@ which `crew-ls` also runs. A field gh did not return is absent; a failed call ra
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import tempfile
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ MAX_PAGES = 20
 RELATED_SCAN_LIMIT = 30
 RELATED_RESULT_LIMIT = 8
 RELATED_PATH_LIMIT = 100
+DIFF_CAP = 40_000  # bytes of patch one `diff` read returns
 RELATED_FIELDS = ["number", "title", "url", "state", "isDraft", "updatedAt", "labels", "files", "changedFiles"]
 
 
@@ -64,7 +66,8 @@ def pr_read(
         root: the checkout a read without `repo`, or a view or diff without `pr`, resolves against
         start_run: threads: start a resolve run in the runs ledger after validating expected_thread_ids
         expected_thread_ids: threads: the snapshot's unresolved current ids; a differing fresh read refuses
-        paths: related: changed paths to match against at most 30 recent PRs
+        paths: related: changed paths to match against at most 30 recent PRs. diff: only these files or folders;
+            without them a large patch is cut between files, and the cut files are named
     """
     if kind == "issue" and not number:
         raise ToolError("usage", "issue needs --number", "arguments", exit=2)
@@ -84,12 +87,31 @@ def pr_read(
     if result.returncode:
         raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", f"pr {kind}", "check `gh auth status` and the repo", result.returncode)
     if kind == "diff":
-        return PrRecord(kind, {}, result.stdout)
+        return PrRecord(kind, {}, narrowed(result.stdout, paths or []))
     try:
         record = json.loads(result.stdout)
     except ValueError as error:
         raise ToolError("gh", f"{kind} returned no JSON ({error})", f"pr {kind}") from error
     return PrRecord(kind, {name: record.get(ALIASES.get(name, name)) for name in names})
+
+
+def narrowed(patch: str, paths: list[str]) -> str:
+    """The patch's files under `paths` (all of them without), cut between files at `DIFF_CAP`: every file left out is
+    named. A single file asked for comes whole, since there is nothing narrower to ask."""
+    files = [(chunk.partition("\n")[0].rpartition(" b/")[2], chunk) for chunk in re.split(r"(?m)^(?=diff --git )", patch) if chunk]
+    wanted = [(name, chunk) for name, chunk in files if not paths or any(name == path or name.startswith(f"{path.rstrip('/')}/") for path in paths)]
+    if paths and not wanted:
+        raise ToolError("usage", f"the diff changes none of {', '.join(paths)}", "paths", f"it changes {', '.join(name for name, _ in files)}", 2)
+    kept, left, room = [], [], DIFF_CAP
+    for name, chunk in wanted:
+        size = len(chunk.encode())
+        if size <= room or (len(wanted) == 1 and paths):
+            kept.append(chunk)
+            room -= size
+        else:
+            left.append(f"{name} ({size} bytes)")
+    note = f"\n[left out at the {DIFF_CAP}-byte cap; read each with paths=[<file>]: {', '.join(left)}]\n" if left else ""
+    return "".join(kept) + note
 
 
 def related_prs(repo: str, paths: list[str]) -> dict:
