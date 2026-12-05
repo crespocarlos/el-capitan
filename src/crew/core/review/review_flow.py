@@ -97,7 +97,8 @@ def opening(review_dir: Path, name: str) -> str:
 
 
 def dispatch_prompt(review_dir: Path, persona: str) -> str:
-    return fill(__name__, "persona-dispatch.md", opening=opening(review_dir, persona), package=review_dir / f"{persona}.in.md")
+    package = review_dir / f"{persona}.in.md"
+    return fill(__name__, "persona-dispatch.md", opening=opening(review_dir, persona), lens=persona, package=package)
 
 
 def finish_call(review_dir: Path) -> str:
