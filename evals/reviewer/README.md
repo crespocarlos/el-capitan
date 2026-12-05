@@ -122,6 +122,7 @@ The plain arm, under the same label, so `score.py` prints it beside the personas
 
 ```bash
 python3 evals/reviewer/live.py --yes-spend --plain --label <label>
+# `--general` instead records `reviewer-general`, the default code lens, on the same cases (`general/<case>/`).
 ```
 
 It sends each case through the same isolation with no `--agents`, and only this prompt, the change summary
