@@ -3,7 +3,8 @@ returns each persona's prompt; `review-finish` keeps each valid `crew-reply` blo
 named in the report; none at all: refused), keeps each anchor a file line (`check_anchors`), probes once what a read
 could not settle (self, changes, the owner's own PR branch; never a nit or a concern: confirmed raises, refuted drops, else `[needs more info]`),
 mends a refused record and keeps it (as `[needs more info]` when only its label is refused) or lists it, cuts past the
-caps by label then score (never a blocking or adversarial attention finding; cut ones listed), consolidates, normalizes, renders, persists, records the verdict.
+caps by label then score (never a blocking, core or attack attention finding; cut ones listed),
+consolidates, normalizes, renders, persists, records the verdict.
 """
 
 from __future__ import annotations
@@ -187,7 +188,7 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
     Args:
         review_dir: the review run's directory (`<task>/review/<timestamp>`)
         questions: the lenses to dispatch, each with 2 to 5 questions written from the diff and the spec's risks,
-            as an object: {"general": ["Does ... hold when ...?", "What breaks if ...?"]}
+            as an object: {"core": ["Does ... hold when ...?", "What breaks if ...?"]}
         size_gate: the spine size-gate line, only when prepare found the diff spine-sized
         excerpts: PR mode: spans of head files (path, start, end, reason) every package carries
     """

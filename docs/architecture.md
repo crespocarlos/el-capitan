@@ -71,8 +71,8 @@ Every agent and skill is a Markdown file you can read and edit.
 - **crew-review** (a skill) reviews a branch, a PR, a spec, staged changes or an idea. It dispatches
   personas in parallel and merges their findings into one list labelled `[blocking]`, `[attention]`,
   `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the
-  repository before it is shown, and each gets a recorded outcome. The personas: code quality
-  (always), adversarial, architecture, product flow, prompt quality.
+  repository before it is shown, and each gets a recorded outcome. The personas: core (every code
+  review), attack, impact, acceptance, prompts.
 - **crew-pr-resolver** (a read-only worker) challenges each review thread against the code and
   proposes Apply, Adapt, Decide, Reject, Defer, Already Addressed or Ask. The main session applies
   only what you approve.

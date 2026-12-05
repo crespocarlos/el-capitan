@@ -1,6 +1,6 @@
 {
   "id": "address-idea-no-files-to-read",
-  "lens": "prompt-quality",
+  "lens": "prompts",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task C5D81C7C, review 20261118141118, consolidated finding (adversarial and prompt-quality; code-quality finding 3)",

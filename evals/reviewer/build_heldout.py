@@ -82,7 +82,7 @@ FINDINGS_AFTER = FINDINGS_HEAD + r'''        if files and isinstance(evidence, s
             # it above, and a nit may stay unanchored, so there is nothing to check.
 ''' + FINDINGS_TAIL
 
-case(id="findings-evidence-type-skips-gate", lens="code-quality",
+case(id="findings-evidence-type-skips-gate", lens="core",
      source="task C5D81C7C, review 20261118141118, code-quality finding 1",
      summary="A nit may stay unanchored, but `persist --strict --files` crashed with an AttributeError on a nit "
              "that has no `evidence`. The reviewed-file gate in `check_strict` now runs only when the finding "
@@ -143,7 +143,7 @@ def lint_style(root: Path) -> Findings:
     return found
 '''
 
-case(id="lint-fence-mask-length", lens="code-quality",
+case(id="lint-fence-mask-length", lens="core",
      source="task 0995426A, review 20261127032459, code-quality finding 1",
      summary="crew-lint gains a writing-standard module for prompt files. Its first rule reports capitals used as "
              "emphasis in prose; frontmatter, fenced code blocks and inline code are masked first so commands "
@@ -271,7 +271,7 @@ PERSIST_BODY_END = r'''    report = args.report.read_text()
 PERSIST_BEFORE = PERSIST_HEAD + PERSIST_BODY_START + PERSIST_BODY_END
 PERSIST_AFTER = PERSIST_HEAD + PERSIST_SPEC_HELPERS + PERSIST_BODY_START + PERSIST_CHECK + PERSIST_BODY_END
 
-case(id="persist-strict-old-review-dirs", lens="architecture",
+case(id="persist-strict-old-review-dirs", lens="impact",
      source="task C5D81C7C, review 20261118150640, architecture finding 2",
      summary="Persona packages get smaller: the orchestrator now embeds `package.diff` (generated files collapsed) "
              "instead of `diff.patch`, and every lens but product-flow gets the spec without its Tasks and Hints. "
@@ -482,7 +482,7 @@ package's `<package>_bootstrap.py` first, which puts `.agent/tools` (so `lib` im
 directories on `sys.path`; nothing else touches it (see "Imports" in `AGENTS.md`).
 '''
 
-case(id="task-review-import-cycle", lens="architecture",
+case(id="task-review-import-cycle", lens="impact",
      source="task 0995426A, review 20261126213054, architecture finding 1",
      summary="Sibling tools stop shelling out to each other. `crew ls` reads a PR through `review_pr_reads` in "
              "process instead of running `crew-pr-actions.py`, and a review records its cost line through "
@@ -576,7 +576,7 @@ def remove_lock(tree: Path) -> bool:
     return existed
 '''
 
-case(id="worker-lock-no-recovery", lens="product-flow",
+case(id="worker-lock-no-recovery", lens="acceptance",
      source="task 86BF5814, review 20261126135530, product-flow finding 5",
      summary="A builder can run in the user's main checkout. The orchestrator writes `«WL»` into the "
              "tree at dispatch and the builder removes it as its last step; a new guard hook denies "
@@ -718,7 +718,7 @@ def token(value: str | None) -> str:
     return candidate
 '''
 
-case(id="ls-status-typo-empty", lens="product-flow",
+case(id="ls-status-typo-empty", lens="acceptance",
      source="task 0995426A, review 20261127040122, product-flow finding 4",
      summary="`crew ls` gains `--status STATE` (repeatable), so the owner can list only the tasks in one state, "
              "for example `--status implementing` to see every IMPLEMENTING task.",
@@ -859,7 +859,7 @@ targets a `SPEC.md` file; in that case the "revised idea" is an edit to that fil
 SKILL_BEFORE = SKILL_TOP + SKILL_MODES_BEFORE + SKILL_MIDDLE + SKILL_IDEA_BEFORE
 SKILL_AFTER = SKILL_TOP + SKILL_MODES_AFTER + SKILL_MIDDLE + SKILL_IDEA_AFTER
 
-case(id="address-idea-no-files-to-read", lens="prompt-quality",
+case(id="address-idea-no-files-to-read", lens="prompts",
      source=("task C5D81C7C, review 20261118141118, consolidated finding (adversarial and prompt-quality; "
              "code-quality finding 3)"),
      summary="`crew review address` in idea mode used to emit a revised idea as chat text only. A spec review "
@@ -923,7 +923,7 @@ harness names those tools — to verify a PR claim. It may return `[needs more i
 names the missing PR-head path or excerpt.
 '''
 
-case(id="dispatch-size-trigger-unevaluable", lens="prompt-quality",
+case(id="dispatch-size-trigger-unevaluable", lens="prompts",
      source="task C5D81C7C, review 20261119135001, prompt-quality finding 5",
      summary="Large review packages were embedded in every dispatch prompt, so the orchestrator re-emitted hundreds "
              "of KB. The shared dispatch instructions now allow delivering a checked package by path, under three "

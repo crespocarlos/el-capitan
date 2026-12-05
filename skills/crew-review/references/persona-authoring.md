@@ -12,7 +12,7 @@ dispatched with no package, or never dispatched at all.
    output shape). The file stays at most 6 KB, so the attacks are not buried; an attack states the
    general behaviour it hunts, never one past defect's shape or wording.
    `test_reviewer_eval.py` holds every `reviewer-*` file to the size, and each to
-   the section except these exemptions: `reviewer-adversarial`, deliberately kept in its focus-area
+   the section except these exemptions: `reviewer-attack`, deliberately kept in its focus-area
    shape as the reference the others were rewritten from, and the workers that are not review lenses
    (`reviewer-explorer`, `reviewer-probe`). `persona-turn-budget` fails a
    `reviewer-*` file without `tool_budget`, and holds `maxTurns` at `tool_budget + 2` or more. Copy the

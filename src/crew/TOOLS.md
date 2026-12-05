@@ -158,7 +158,7 @@ A reply's `crew-reply` block is refused only for its own shape; a finding these 
 `validation` included) stays in it. `review-finish` sets a finding `dropped` only on a probe's refutation (reason
 `refuted by the probe`), past the caps (reason `past the review's cap`), or when these rules still refuse its record
 after mending (reason `refused: …`, the refusal left after mending). The caps cut by label, then score: a lower label
-before a higher one, never a record stamped `uncapped` (blocking, or adversarial `attention`, as raised: the stamp
+before a higher one, never a record stamped `uncapped` (blocking, or core or attack `attention`, as raised: the stamp
 is set when the reply is read, before the probe or any mend, and survives a later relabel), nits and severity findings
 against separate budgets (`MAX_NITS`, `MAX_FINDINGS`). Mending clears what no label fixes (`verified` with no
 validation, a refused score move), then relabels the record `needs more info` when only its label is refused (the
@@ -172,7 +172,7 @@ under `### Over the cap` (with `file:line` and `[fingerprint]`) and every other 
 under `### Not emitted`.
 
 `review-close` runs in the PR's checkout, so with no review of it, it takes the newest finished code review whose
-`Reviewed at:` is an ancestor of its HEAD (`close_review`). It refuses while an adversarial finding of that
+`Reviewed at:` is an ancestor of its HEAD (`close_review`). It refuses while an attack finding of that
 review stamped `uncapped` (an unstamped `blocking` or `attention` one in a review written before the stamp) is neither emitted, deferred as pre-existing, nor given an outcome (`fixed`, `deferred` or `rejected`), naming
 each as `title [fingerprint]` on its own line with the review directory.
 
@@ -189,20 +189,20 @@ each as `title [fingerprint]` on its own line with the review directory.
 ### Lens selection
 
 The lenses, and when each is selected, are data: `core/review/personas.json`, read through `review_personas.py`.
-`review-prepare` recommends architecture for a code review from paths (its `select.paths`), from a change spanning
+`review-prepare` recommends impact for a code review from paths (its `select.paths`), from a change spanning
 packages or adding public types, and from the repository's own idioms: a changed line matching a pattern of the
 `architecture:` line in the checkout's AGENTS.md (`<label>=<regex>`, entries separated by `; `), else of `architecture` in
 `~/.agent/config.json` (`{"<label>": "<regex>"}`), the label its reason (`review_vocabulary.architecture_lines`). An
 invalid setting falls back to the next, with a note in prepare's summary and a doctor WARN; no idiom is a code default.
 
-The light tier (`review_vocabulary.LIGHT_FILES`, `LIGHT_LINES`) recommends `general` alone for a `self` or `changes`
+The light tier (`review_vocabulary.LIGHT_FILES`, `LIGHT_LINES`) recommends `core` alone for a `self` or `changes`
 review whose measured change holds at most 5 files and 150 changed lines. The measured change is the branch's (the fork
 point against the working tree, even when `changes` reviews a staged slice); when that is over the limits and an
 earlier review of the same checkout finished (its `REVIEW.md` and manifest exist), it is the files whose content
 differs from what that review read, with their hunks (`review_prepare.round_delta`), and the summary says
 `since review <run>`. A first review of a large branch is not light. The tier yields to a full review and to any other
-recommended lens. Every code review runs `general`. A full review adds the lenses whose `select` has `full`
-(`adversarial`), which dispatch then requires, at any size and in every code mode
+recommended lens. Every code review runs `core`. A full review adds the lenses whose `select` has `full`
+(`attack`), which dispatch then requires, at any size and in every code mode
 (`review_vocabulary.full_reason`): `full=true`, a changed path of the branch, or a rename's old path, matching a
 `full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one that does not compile is noted
 and makes every code review full), or a change of that AGENTS.md. Without a local checkout the setting cannot be read,

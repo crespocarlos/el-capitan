@@ -1,6 +1,6 @@
 {
   "id": "design-mcp-mirror-config-dirs",
-  "lens": "architecture",
+  "lens": "impact",
   "kind": "diff",
   "hand_seeded": true,
   "source": "hand-seeded from task D01FEE1F (spec abandoned and deleted; its drafts are in the session record of task 2D916668), replaced by task 2D916668 SPEC.md (Summary, the lookups criteria, Hints: copying servers between Claude config dirs is out of scope)",

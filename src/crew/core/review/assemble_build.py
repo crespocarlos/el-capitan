@@ -27,6 +27,7 @@ from crew.core.review.assemble_inputs import (
     common,
     decide,
     guidance_block,
+    lenses_block,
     prior_section,
     questions_block,
     read_artifact,
@@ -102,6 +103,7 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
         Section("# Consumers of the changed contracts (unchanged files)", "".join(consumers)),
         Section("# Prompt tier: complete changed prompt and contract files", prompt_tier(repo, prompts, diff, hunks_json, narrowed)),
         Section(SKILLS_HEADING, skills + "\n" if (skills := skills_section(changed_paths(diff), table, package_skills(persona, table))) else ""),
+        lenses_block(persona, config),
         questions_block(persona, config),
     ]
 
@@ -307,7 +309,8 @@ def source_package(persona: str, review_dir: Path, config: RunConfig, shared: st
     narrowed = Narrowed({})
     guidance, narrowed.guidance = guidance_block(review_dir, persona, config)
     source = Section(f"# The {config.mode_kind} under review", text_of(review_dir / SOURCE_FILE))
-    return shared + render_document([source, Section("# Repository guidance", guidance), questions_block(persona, config)]), narrowed
+    parts = [source, Section("# Repository guidance", guidance), lenses_block(persona, config), questions_block(persona, config)]
+    return shared + render_document(parts), narrowed
 
 
 def assemble_run(review_dir: Path, config: RunConfig, hunks_json: dict | None) -> tuple[list[tuple], dict, dict, str]:

@@ -1,6 +1,6 @@
 {
   "id": "design-ship-manual-chain",
-  "lens": "architecture",
+  "lens": "impact",
   "kind": "diff",
   "hand_seeded": true,
   "source": "hand-seeded from task 1D001C12 SPEC.md, Phase 2 (one command ships a task): the skills' manual commit and PR chain replaced by `crew-task.py ship`",

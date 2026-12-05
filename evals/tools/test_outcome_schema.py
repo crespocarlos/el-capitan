@@ -40,23 +40,23 @@ def test_review_metrics_count_each_finding_once_and_mark_a_small_sample(tmp: Pat
     """Would catch a re-decided finding counted twice, a filter ignored, or a 1-of-1 lens reported as a 100% rate."""
     monkeypatch.setenv("HOME", str(tmp))
     reviews = tmp / ".agent" / "reviews"
-    adversarial = [("r1", f"f{n}", "adversarial", "fixed", "2026-11-02") for n in range(3)]
+    attack = [("r1", f"f{n}", "attack", "fixed", "2026-11-02") for n in range(3)]
     journal(
         reviews / "app" / "outcomes.jsonl",
-        *adversarial,
-        ("r1", "f3", "adversarial", "deferred", "2026-11-02"),
-        ("r1", "f3", "adversarial", "rejected", "2026-11-03"),
-        ("r2", "g0", "architecture", "fixed", "2026-12-01"),
+        *attack,
+        ("r1", "f3", "attack", "deferred", "2026-11-02"),
+        ("r1", "f3", "attack", "rejected", "2026-11-03"),
+        ("r2", "g0", "impact", "fixed", "2026-12-01"),
     )
-    journal(reviews / "other" / "outcomes.jsonl", ("r9", "h0", "adversarial", "rejected", "2026-12-02"))
+    journal(reviews / "other" / "outcomes.jsonl", ("r9", "h0", "attack", "rejected", "2026-12-02"))
 
     found = review_metrics(repo="app")
     assert (found.reviews, found.decisions) == (2, 5)
     lenses = {str(row["name"]): row for row in found.personas}
-    assert lenses["adversarial"] == {"name": "adversarial", "fixed": 3, "rejected": 1, "accepted": 0.75, "status": "measured"}
-    assert lenses["architecture"]["status"] == "not measurable" and lenses["architecture"]["accepted"] is None
+    assert lenses["attack"] == {"name": "attack", "fixed": 3, "rejected": 1, "accepted": 0.75, "status": "measured"}
+    assert lenses["impact"]["status"] == "not measurable" and lenses["impact"]["accepted"] is None
     answer = text(ok(found, [])).splitlines()  # the MCP answer: each rate must name its lens
-    assert "adversarial fixed=3 rejected=1 accepted=0.75 measured" in answer, answer
+    assert "attack fixed=3 rejected=1 accepted=0.75 measured" in answer, answer
     assert review_metrics(since="2026-12-01").decisions == 2
     with pytest.raises(ToolError):
         review_metrics(since="last week")

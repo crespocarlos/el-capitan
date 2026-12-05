@@ -1,6 +1,6 @@
 {
   "id": "task-review-import-cycle",
-  "lens": "architecture",
+  "lens": "impact",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 0995426A, review 20261126213054, architecture finding 1",

@@ -1,6 +1,6 @@
 {
   "id": "findings-evidence-type-skips-gate",
-  "lens": "code-quality",
+  "lens": "core",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task C5D81C7C, review 20261118141118, code-quality finding 1",

@@ -1,6 +1,6 @@
 {
   "id": "test-pins-prose",
-  "lens": "code-quality",
+  "lens": "core",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 1D001C12, review 20261127163032, code-quality finding 4",

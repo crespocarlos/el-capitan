@@ -3,7 +3,7 @@
 Dedupe keys on title and anchor, not the rendered label, so a raised score never appends twice. `crew review address`
 appends one outcome per decision to `<review>/outcomes.jsonl` or `<task>/review/outcomes.jsonl`; `outcomes` reads
 both. The ledger, `~/.agent/state/runs.jsonl`, gets a stamped JSON line when a review or a PR resolve starts, ends or
-completes a step (the TUI's Runs tab); lines of one run share an `id`, and a later one updates the earlier ones.
+completes a step; lines of one run share an `id`, and a later one updates the earlier ones.
 """
 
 from __future__ import annotations

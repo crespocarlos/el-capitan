@@ -35,7 +35,7 @@ TIMEOUT = 900  # seconds per dispatch
 MAX_FAILURES = 3  # consecutive failed dispatches before the run stops (exit 3)
 FAILED = "status: failed"
 TOOLS = ("Read", "Grep", "Glob")
-AGENTS = {persona: f"reviewer-{persona}" for persona in (*PERSONAS, GENERAL)}
+AGENTS = {persona: f"reviewer-{persona}" for persona in PERSONAS} | {GENERAL: "reviewer-core"}
 # `claude --help` documents each: --restricted ignores user, project and local settings files (their hooks and
 # plugins with them) and confines the file tools to the working directories; --strict-mcp-config with no
 # --mcp-config loads no MCP server; --disable-slash-commands turns skills off; --tools limits the built-in tools;
@@ -269,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--plain", action="store_true",
                         help=f"record the plain arm (no persona, one generic prompt) under <label>/{PLAIN}")
     parser.add_argument("--general", action="store_true",
-                        help=f"record reviewer-general on every selected case under <label>/{GENERAL}")
+                        help=f"record reviewer-core on every selected case under <label>/{GENERAL}")
     args = parser.parse_args(argv)
     if args.plain and args.general:
         print("live: --plain and --general are separate arms; record one per run", file=sys.stderr)

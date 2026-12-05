@@ -1,6 +1,6 @@
 {
   "id": "lint-fence-mask-length",
-  "lens": "code-quality",
+  "lens": "core",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 0995426A, review 20261127032459, code-quality finding 1",
