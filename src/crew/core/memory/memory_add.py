@@ -121,6 +121,9 @@ def mem_write(
         scope: global, or the repository the unit is about (a placeholder such as `repo` is refused)
         title: one line naming the claim
         body: the unit's claim and its context
+        keywords: words a later recall query would use
+        paths: repository paths or globs the claim applies to
+        evidence: what supports it: observation ids, `path:line` or URLs
         draft: write it to the inbox, where it waits for the owner's approval; false only for an add the owner approved
         root: the checkout whose repository is a valid scope even before the store holds it
     """

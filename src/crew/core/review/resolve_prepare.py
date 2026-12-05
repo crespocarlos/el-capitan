@@ -46,7 +46,13 @@ def package_text(
 
 
 def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
-    """Prepare one evidence package for `crew-pr-resolver`."""
+    """Prepare one evidence package for `crew-pr-resolver`: the PR, its review threads, guidance and memory.
+
+    Args:
+        root: the checkout of the PR's repository
+        repo: OWNER/REPO
+        pr: the PR number
+    """
     tree = Path(root).resolve()
     step = "view"
     scratch: Path | None = None
