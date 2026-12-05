@@ -1,6 +1,6 @@
 # The owner's PR review loop
 
-`crew review PR` on the owner's PR, then `crew review address` rounds, then one `crew review close`.
+A PR review of the owner's PR, then rounds that address it, then one close.
 Someone else's PR gets none of this: its review writes `comments.md` and posts nothing.
 
 ## Whose PR
@@ -20,20 +20,20 @@ as edits to review, never as a commit.
 1. Commit and push nothing: the close does both.
 2. End the round by showing what the close will post: each finding with its outcome and recorded
    reason. Rejection reasons become public text on the PR, so the owner sees them before the go.
-3. A further round starts from the owner's reply, or from `crew review` (self mode) in `PR_TREE` and
-   another `crew review address`. Only a self review sees the uncommitted fixes; `crew review PR`
-   reads GitHub's head.
+3. A further round starts from the owner's reply, or from a self review in `PR_TREE` and another
+   round addressing it. Only a self review sees the uncommitted fixes; a PR review reads GitHub's
+   head.
 
 Rounds ask only the Step 3 question, where the owner accepts or rejects each finding.
 
 ## Close
 
-`crew review close` is the loop's one external write, and the owner's message is its go: never run it
+The close is the loop's one external write, and the owner's message asking for it is its go: never run it
 from a round, and ask nothing more once given. The one exception is the reset question in step 1,
 because the close must not post a decision the owner never made.
 
 1. **Outcomes.** `crew_review_rounds(root=PR_TREE, repo, pr)` lists the reviews the close reports:
-   the newest `crew review PR` of this PR and the self-review rounds run in `PR_TREE` after it. For
+   the newest PR review of this PR and the self-review rounds run in `PR_TREE` after it. For
    each, `crew_review_outcomes(review_dir=<it>, acted=<fingerprints applied, adapted or rejected>)`
    refuses while one has no outcome: record it (Step 3b) and call again, since the summary comment
    reads the outcomes and their reasons. After a session reset nothing says what was acted on: call

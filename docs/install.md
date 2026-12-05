@@ -58,7 +58,7 @@ owner add-on's `skills/voice/SKILL.md` installs instead of the neutral core `voi
 name is installed once.
 
 **The owner add-on** (`addons/owner`) holds the maintainer's role (`addons/owner/rules/owner.mdc`), his writing
-voice, the Kibana conventions skill, and the `crew evals`, `crew e2e` and `crew idp` skills.
+voice, the Kibana conventions skill, and the `crew-evals`, `crew-e2e` and `crew-idp` skills.
 
 **Keep personal edits in a local add-on.** Rather than editing `rules/personal.mdc` or a core skill,
 which a `git pull` can conflict with, put your own files in `addons/<your-name>/`: a rule such as

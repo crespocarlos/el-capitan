@@ -1,6 +1,6 @@
 ---
 name: crew-pr-resolver
-description: "Read-only analysis of unresolved PR review comments; returns a plan of verdicts, edits and replies. Dispatched in the background by the crew-resolve skill ('crew resolve PR <#X or URL>')."
+description: "Read-only analysis of unresolved PR review comments; returns a plan of verdicts, edits and replies. Dispatched in the background by the crew-resolve skill."
 access: readonly
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true

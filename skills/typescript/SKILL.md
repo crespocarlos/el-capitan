@@ -1,6 +1,6 @@
 ---
 name: typescript
-description: "Use before writing or editing a .ts or .tsx file: TypeScript and React code organization, typing, and style preferences."
+description: "Use when writing, refactoring or reviewing TypeScript or React code (.ts or .tsx files): the owner's typing, module layout and component style preferences."
 skill_paths: '\.tsx?$'
 ---
 
