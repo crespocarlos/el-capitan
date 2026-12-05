@@ -177,6 +177,16 @@ def test_the_bar_needs_the_runs_the_mean_and_every_always_caught_case() -> None:
     assert any(p.startswith("a:") for p in score.failures(score.compare(baseline, majority)["adversarial"]))
 
 
+def test_the_general_arm_is_scored_on_another_lens_case_and_held_to_the_bar(tmp: Path) -> None:
+    """`reviewer-general`'s block parses as its own kind on a case of any lens, and its row gates like a persona's."""
+    case = case_by_id("status-guard-cr-heading")
+    record_runs(tmp, score.GENERAL, case.id, [reply_for(case)])
+    result = score.tally(tmp, score.load_cases())
+    assert result[score.GENERAL]["cases"][case.id] == [True] and not result[score.GENERAL]["unjudgeable"].get(case.id)
+    assert f"on {case.lens} cases: general" in score.render(result)
+    assert score.GENERAL in score.compare(result, result)
+
+
 def record_runs(run_dir: Path, persona: str, case_id: str, texts: list[str]) -> None:
     for number, text in enumerate(texts, 1):
         target = run_dir / persona / case_id / f"run-{number}.md"

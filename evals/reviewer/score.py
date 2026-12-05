@@ -31,6 +31,7 @@ CASES_DIR = HERE / "cases"
 # Every lens the eval measures: the five review personas.
 PERSONAS = ("adversarial", "code-quality", "architecture", "product-flow", "prompt-quality")
 PLAIN = "plain"  # the arm with no persona (`live.py --plain`): every case, one generic prompt, no crew-reply block
+GENERAL = "general"  # `reviewer-general` on every case (`live.py --general`), the lens a code review runs by default
 MIN_CASES = 3  # per persona
 WINDOW = 5  # lines between a finding's anchor and the defect; a range wider than 2 * WINDOW locates nothing
 # Words any finding can contain; a keyword group made of them would credit an unrelated finding at the right spot.
@@ -316,12 +317,15 @@ def tally(run_dir: Path, cases: list[Case]) -> dict[str, dict]:
         row = arm_row(run_dir, persona, [case for case in cases if case.lens == persona])
         if row:
             result[persona] = row
-    plain = arm_row(run_dir, PLAIN, cases)
+    lenses = {lens: [case.id for case in cases if case.lens == lens] for lens in PERSONAS}
+    for arm in (PLAIN, GENERAL):
+        row = arm_row(run_dir, arm, cases)
+        if row:
+            row["lenses"] = {lens: round(sum(sum(row["cases"][case_id]) for case_id in ids)
+                                         / (len(ids) * len(row["runs"])), 3) for lens, ids in lenses.items() if ids}
+            result[arm] = row
+    plain = result.get(PLAIN)
     if plain:
-        lenses = {lens: [case.id for case in cases if case.lens == lens] for lens in PERSONAS}
-        plain["lenses"] = {lens: round(sum(sum(plain["cases"][case_id]) for case_id in ids)
-                                       / (len(ids) * len(plain["runs"])), 3) for lens, ids in lenses.items() if ids}
-        result[PLAIN] = plain
         for persona in PERSONAS:
             row = result.get(persona)
             if row is None:
@@ -546,7 +550,7 @@ def render(result: dict[str, dict]) -> str:
             lines.append(f"  over plain: catch delta {delta}, unique catches {unique} ({row['unique_sample_status']})")
         for lens, mean in row.get("lenses", {}).items():
             own = f"{result[lens]['mean']:.2f}" if lens in result else "not recorded"
-            lines.append(f"  on {lens} cases: plain {mean:.2f}, persona {own}")
+            lines.append(f"  on {lens} cases: {persona} {mean:.2f}, persona {own}")
         for case_id, hits in row["cases"].items():
             lines.append(f"  {case_id:<32} {sum(hits)}/{len(hits)}")
         for key in ("missing", "tainted"):
@@ -555,18 +559,18 @@ def render(result: dict[str, dict]) -> str:
     return "\n".join(lines) if lines else "no recorded replies"
 
 
-def judge_input(case: Case, reply: str) -> str:
+def judge_input(case: Case, reply: str, arm: str = "") -> str:
     """The judge's prompt: the rules, where the defect is, the defect and the reply as tagged data, then the question."""
     places = ", ".join(f"{file}:{line}" for file, line in case.locations)
     design = "a design case, so the judgement of the whole change counts too" if case.match_code else \
         "not a design case, so only a finding counts"
-    count = len(findings(reply, case.lens))
+    count = len(findings(reply, arm or case.lens))
     return (f"{JUDGE_RULES}\n\nThis is {design}. The defect is at {places}; the case's refs: "
             f"{', '.join(case.refs) or 'none'}. The reply's `crew-reply` block is valid and holds {count} finding(s)."
             f"\n\n<defect>\n{case.defect}\n</defect>\n\n<reply>\n{reply}\n</reply>\n\n{JUDGE_QUESTION}\n")
 
 
-def judge(claude: str, case: Case, reply: str) -> dict | str:
+def judge(claude: str, case: Case, reply: str, arm: str = "") -> dict | str:
     """One judge call: an isolated `claude -p` with no tools, given the case's defect and one reply. Its verdict,
     reason, model and cost, or, when it gave no verdict, why: it timed out, failed, or answered no JSON verdict line."""
     import live  # imported here: `live` imports this module at its top
@@ -575,7 +579,7 @@ def judge(claude: str, case: Case, reply: str) -> dict | str:
     argv[argv.index("--tools") + 1] = ""
     with tempfile.TemporaryDirectory(prefix="reviewer-judge-") as scratch:
         try:
-            done = subprocess.run(argv, input=judge_input(case, reply), cwd=scratch, capture_output=True, text=True,
+            done = subprocess.run(argv, input=judge_input(case, reply, arm), cwd=scratch, capture_output=True, text=True,
                                   timeout=JUDGE_TIMEOUT,
                                   check=False, env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"})
         except subprocess.TimeoutExpired:
@@ -624,7 +628,7 @@ def audit(run_dir: Path, cases: list[Case], unaudited: dict[str, list[Miss]], cl
         key = f"{persona}/{case.id}/run-{number}"
         reply = (run_dir / persona / case.id / f"run-{number}.md").read_text(encoding="utf-8", errors="replace")
         print(f"judging {key}…", file=sys.stderr)
-        verdict = judge(claude, case, reply)
+        verdict = judge(claude, case, reply, persona)
         if isinstance(verdict, str):
             failed += 1
             print(f"audit: {key}: no verdict ({verdict}); it stays unaudited", file=sys.stderr)
