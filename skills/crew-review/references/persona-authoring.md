@@ -39,11 +39,6 @@ dispatched with no package, or never dispatched at all.
 Example: an SRE team could add `reviewer-observability.md`, selected on monitoring and alerting paths,
 checking query quality, false-positive risk, and alert actionability.
 
-## Adding a layer-map field
-
-A different change from a persona: it needs the writer in `review_layers.py`, the Primary-kinds
-table in `context-tiers.md`, and `check_layers`, then `coverage` to confirm the map still validates.
-
 ## Frontmatter keys per harness
 
 Which harness reads which key, `model:`, and backgrounding: `src/crew/AGENTS.md` → Authoring

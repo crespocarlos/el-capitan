@@ -37,7 +37,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `crew-review` | crew_guidance, crew_pr_read, crew_repo_facts, crew_review_comments, crew_review_dispatch, crew_review_finish, crew_review_metrics, crew_review_prepare | named: skills/crew-resolve/references/acting-on-threads.md |
 | `crew-testing` | none | named: agents/reviewer-code-quality.md; named: skills/crew-address-review/SKILL.md; named: skills/engineering/SKILL.md; preload: reviewer-adversarial; preload: reviewer-code-quality; preload: reviewer-general |
 | `crew-thread-method` | none | named: agents/crew-pr-resolver.md; preload: crew-pr-resolver |
-| `engineering` | none | named: rules/personal.mdc; named: skills/crew-testing/SKILL.md; preload: reviewer-architecture; preload: reviewer-code-quality; preload: reviewer-general |
+| `engineering` | none | named: rules/personal.mdc; preload: reviewer-architecture; preload: reviewer-code-quality; preload: reviewer-general |
 | `prompt-authoring` | none | by path `(^\|/)(\.cursor\|\.claude\|rules\|agents\|skills\|prompts?)/.*\.mdc?$`: ; named: agents/reviewer-prompt-quality.md; named: skills/engineering/SKILL.md; preload: reviewer-prompt-quality |
 | `spec-writing` | none | named: skills/crew-create-issue/SKILL.md |
 | `typescript` | none | by path `\.tsx?$`: general package, code-quality package; named: addons/owner/skills/kibana/SKILL.md; named: skills/engineering/SKILL.md |

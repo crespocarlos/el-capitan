@@ -116,7 +116,7 @@ each step.
 
 ## Extensibility
 
-A new persona or layer-map field touches code too: follow [persona
+A new persona touches code too: follow [persona
 authoring](references/persona-authoring.md) first.
 
 ## Rules
