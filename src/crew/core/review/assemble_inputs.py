@@ -9,10 +9,11 @@ other missing key means "no such section". `assemble_build` turns these inputs i
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-from crew.core.replies import Layer
+from crew.core.replies import DISPATCHER, Layer
 from crew.core.repo.guidance import from_heading, kinds
 from crew.core.repo.guidance import render as ranked
 from crew.core.review import review_personas as registry
@@ -29,6 +30,7 @@ from crew.lib.runtime import RuntimePaths
 MODE_HEADING = "# Mode"  # `prepare` writes the review's source under it; the reply shape is the contract's
 SOURCE_FILE = "source.md"  # a spec or idea review's reviewed text: no diff, no hunks
 SOURCE_MODES = (Mode.SPEC, Mode.IDEA)
+IN_INSTRUCTIONS = "Already in your instructions; not repeated here.\n"  # stands for a guidance file, which stays listed
 # The extras that read the local checkout, which a PR review forbids. `prior_review_dir` names a
 # local run directory, so a PR package carrying it would hand a persona an earlier review of a
 # different tree — and PR reviews have no task-level round to compare against anyway.
@@ -307,7 +309,24 @@ def guidance_block(review_dir: Path, persona: str, config: RunConfig) -> tuple[s
         raise ValueError(f"agent-context.json is not a guidance object ({error}): {fix}") from error
     listed = review_dir / "paths.txt"  # `prepare` writes it; without it no section ranks by relevance
     paths = listed.read_text(encoding="utf-8").split() if listed.is_file() else []
+    loaded = harness_loaded(Path(config.repo or config.servers_root or ""))
+    guidance = {name: IN_INSTRUCTIONS if Path(name).resolve() in loaded else content for name, content in guidance.items()}
     return narrow_guidance(persona, guidance, config, paths)
+
+
+def harness_loaded(checkout: Path) -> set[Path]:
+    """The checkout's root guidance files the reviewer's harness already puts in its instructions: in Claude Code, a
+    session inside the checkout loads its `CLAUDE.md` files and what they import. Empty when that is not certain."""
+    root, session = checkout.resolve(), os.environ.get("CLAUDE_PROJECT_DIR", "")
+    if DISPATCHER.get() != "claude-code" or not checkout.parts or not session or not Path(session).resolve().is_relative_to(root):
+        return set()
+    found: set[Path] = set()
+    for name in (root / "CLAUDE.md", root / ".claude" / "CLAUDE.md"):
+        if not name.is_file():
+            continue
+        found.add(name.resolve())
+        found.update((name.parent / line[1:].strip()).resolve() for line in name.read_text(encoding="utf-8").splitlines() if line.startswith("@"))
+    return found
 
 
 def changed_paths(diff: str) -> list[str]:

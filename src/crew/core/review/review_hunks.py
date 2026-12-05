@@ -23,7 +23,8 @@ GUTTER = "│"
 
 def numbered(diff: str) -> str:
     """The diff with each hunk row behind the `n` `parse` gives it in `hunks.json` (`722│+ code`): a removed row's
-    gutter blank, a `\\ No newline` line and every line outside a hunk without one."""
+    gutter blank, a `\\ No newline` line and every line outside a hunk without one. A file's `index`, `---` and
+    `+++` lines are left out: its `diff --git` line already names it."""
     hunks = parse(diff)["hunks"]
     width = len(str(max((row.get("n", 0) for hunk in hunks for row in hunk["lines"]), default=0)))
     lines, out = diff.split("\n"), []
@@ -33,6 +34,8 @@ def numbered(diff: str) -> str:
             in_file, rows = True, None
         elif in_file and HUNK_HEADER.match(line):
             rows = iter(next(opened)["lines"])
+        elif in_file and rows is None and line.startswith(("index ", "--- ", "+++ ")):
+            continue
         elif rows is not None and (line[:1] in " +-\\" or (line == "" and index < len(lines) - 1)):  # the rows parse keeps
             row = next(rows, {})
             if row.get("t") in {"+", " ", "-"}:
