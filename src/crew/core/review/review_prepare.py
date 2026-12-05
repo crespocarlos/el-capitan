@@ -404,6 +404,8 @@ def review_prepare(
         pr: PR mode: the PR number
         repo: PR mode: OWNER/REPO
         paths: spec and idea: the related paths guidance is read for
+        contract: a spec or PR contract supplies acceptance criteria (adds the product-flow lens)
+        compat: the change alters behavior an existing consumer relies on
         query: the memory query, such as the spec or PR title
         spec: spec mode: the spec's path
         idea: idea mode: the idea text under review
