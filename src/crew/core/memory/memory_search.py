@@ -19,7 +19,7 @@ from typing import Literal
 
 from crew.core.memory.memory_paths import canonical_scope, repo_key, tokens
 from crew.core.memory.memory_store import ensure_store, refresh, store_errors
-from crew.core.task.api import Collection
+from crew.core.repo.api import Collection
 from crew.lib.cli import checkout_root
 from crew.lib.output import json_payload, print_lines, rows_limit
 

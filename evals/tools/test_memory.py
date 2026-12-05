@@ -423,17 +423,17 @@ def test_an_inbox_error_names_its_remedy(scoped_store: Path, tmp: Path, draft: s
 
 def test_primary_remote() -> None:
 
-    from crew.core.task import task_repo_facts
+    from crew.core.repo import repo_facts
 
-    check("a checkout with neither upstream nor origin reports its first remote", task_repo_facts.primary_remote(["fork", "mirror"]) == "fork")
-    check("upstream wins over origin, whatever the order", task_repo_facts.primary_remote(["origin", "upstream"]) == "upstream")
+    check("a checkout with neither upstream nor origin reports its first remote", repo_facts.primary_remote(["fork", "mirror"]) == "fork")
+    check("upstream wins over origin, whatever the order", repo_facts.primary_remote(["origin", "upstream"]) == "upstream")
 
 
 @pytest.mark.parametrize("case,url,expected", KEYS)
 def test_repo_key(case: str, url: str | None, expected: str, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     from crew.core.memory import memory_paths
-    from crew.core.task import task_repo_facts
+    from crew.core.repo import repo_facts
 
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     checkout = tmp / "checkout"
@@ -444,7 +444,7 @@ def test_repo_key(case: str, url: str | None, expected: str, tmp: Path, monkeypa
     monkeypatch.chdir(checkout)
     check(f"{case}: key is {expected}", memory_paths.repo_key(checkout) == expected, memory_paths.repo_key(checkout))
     if url:
-        named = task_repo_facts.Facts(checkout).repo_name
+        named = repo_facts.Facts(checkout).repo_name
         check(f"{case}: repo-facts' repo_name is the same {expected}", named == expected, named)
 
 
@@ -627,3 +627,15 @@ def check_claude_archive(tmp: Path, mem: Callable[..., subprocess.CompletedProce
         and not (paths["worktree"].parent / "MEMORY.md").exists(),
         (names, done.stdout),
     )
+
+
+def test_archive_retires_one_unit_with_its_reason_and_refuses_an_unknown_id(scoped_store: Path, tmp: Path) -> None:
+    """`crew-mem.py archive ID --reason` marks the unit archived and records why in the store's history."""
+    from crew.tools import crew_mem
+
+    assert crew_mem.main(["--root", str(scoped_store), "archive", "procedure-old-kibana", "--scope", "kibana", "--reason", "workflow\nremoved"]) == 0
+    unit = (tmp / "memory" / "repos" / "kibana" / "procedure-old-kibana.md").read_text()
+    assert "status: archived" in unit, unit
+    log = subprocess.run(["git", "-C", str(tmp / "memory"), "log", "-1", "--format=%s"], capture_output=True, text=True, check=True).stdout
+    assert "mem: archive procedure-old-kibana: workflow removed" in log, log
+    assert crew_mem.main(["--root", str(scoped_store), "archive", "procedure-gone", "--reason", "x"]) == 1
