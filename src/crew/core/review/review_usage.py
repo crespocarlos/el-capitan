@@ -8,10 +8,16 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
+
+from crew.core.review.review_transcript import entries
+from crew.lib.files import atomic_write
 
 PRICES = Path(__file__).with_name("prices.json")  # dollars per million tokens, per model id, in `KINDS` order
 KINDS = ("input", "write_5m", "write_1h", "cache_read", "output")
+SESSION = "session-transcript"  # in a review directory: the path of the main session's transcript, saved by capture
+ORCHESTRATOR = "orchestrator"
 
 
 def tokens_of(usage: dict) -> Counter[str]:
@@ -56,6 +62,37 @@ def measure(found: list[dict]) -> dict | None:
     if not models:
         return None
     return {"models": {model: dict(counted) for model, counted in models.items()}, "tools": {name: dict(counted) for name, counted in tools.items()}}
+
+
+def typed(item: dict) -> bool:
+    """A prompt a person sent, not a tool result, a notification or injected text."""
+    return item.get("type") == "user" and (item.get("origin") or {}).get("kind") == "human"
+
+
+def orchestration(review_dir: Path) -> dict | None:
+    """`session_share` of a review, saved as `orchestrator.json` so it outlives the transcript: remeasured while the
+    transcript is there, since the share can still grow, and read back once it is gone."""
+    saved = review_dir / "orchestrator.json"
+    if used := session_share(review_dir):
+        atomic_write(saved, json.dumps(used) + "\n")
+        return used
+    return json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else None
+
+
+def session_share(review_dir: Path) -> dict | None:
+    """`measure` of the main session's share of a finished review: from the last typed prompt before the review
+    directory is first named, to the first one typed after the report was written. None while unfinished, or when the
+    transcript is gone or was never recorded. Two reviews run under one prompt would share lines."""
+    pointer, report = review_dir / SESSION, review_dir / "REVIEW.md"
+    if not (pointer.is_file() and report.is_file() and (session := Path(pointer.read_text(encoding="utf-8").strip())).is_file()):
+        return None
+    found, done = entries(session), datetime.fromtimestamp(report.stat().st_mtime, UTC)
+    named = next((index for index, item in enumerate(found) if review_dir.name in json.dumps(item["message"])), None)
+    if named is None:
+        return None
+    start = next((index for index in range(named, -1, -1) if typed(found[index])), named)
+    later = (index for index in range(named + 1, len(found)) if typed(found[index]) and datetime.fromisoformat(found[index]["timestamp"]) > done)
+    return measure(found[start : next(later, len(found))])
 
 
 def dollars(models: dict[str, dict]) -> float | None:
