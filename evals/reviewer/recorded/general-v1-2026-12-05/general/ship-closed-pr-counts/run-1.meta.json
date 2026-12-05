@@ -1,0 +1,16 @@
+{
+  "exit": 0,
+  "scratch": "reviewer-eval-ship-closed-pr-counts-_iw_atix",
+  "tainted": [],
+  "outside_failed": [],
+  "calls": [
+    {
+      "name": "Glob",
+      "pattern": "**/*"
+    }
+  ],
+  "num_turns": 2,
+  "model": "claude-opus-5-5",
+  "cost_usd": 0.1016632,
+  "duration_ms": 23087
+}

@@ -1,0 +1,58 @@
+{
+  "id": "resolve-held-review-findings-unapproved",
+  "lens": "prompt-quality",
+  "kind": "diff",
+  "hand_seeded": false,
+  "source": "el-capitan review 20261203215122472006, prompt-quality finding \"Self-review findings bypass the approval gate\" (blocking), with review 20261203215433997424, \"Self-review outcome request contradicts the single-question workflow\" (no outcome recorded), reduced from skills/crew-resolve/references/acting-on-threads.md and skills/crew-resolve/SKILL.md",
+  "summary": "A held close re-ran the staged-diff review in a loop: the close refused while the review had open findings, and nothing said what to do with them. The acting reference now says to address the review's findings, stage the fixes and run the close again.",
+  "defect": "\"Address its findings before continuing\" sends the session to fix the new review's findings, but the owner approved only the plan's edits, and `crew-resolve` makes Step 2's approval the run's only question. The agent either applies and pushes follow-up edits nobody approved, or runs the address workflow, which asks for an approval the skill forbids. The step must say the owner decides each finding (a sanctioned second question) before any further edit.",
+  "locations": [
+    {
+      "file": "skills/crew-resolve/references/acting-on-threads.md",
+      "line": 19
+    },
+    {
+      "file": "skills/crew-resolve/SKILL.md",
+      "line": 13
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "approv*",
+      "unapproved",
+      "consent",
+      "owner's decision",
+      "owner decides",
+      "ask the owner",
+      "asking the owner",
+      "only question",
+      "one question",
+      "single question",
+      "second question",
+      "gate"
+    ],
+    [
+      "contradict*",
+      "conflict*",
+      "bypass*",
+      "violat*",
+      "skip*",
+      "without",
+      "collid*",
+      "inconsistent",
+      "clash*",
+      "circumvent*",
+      "forbid*",
+      "nobody approved",
+      "not approved"
+    ]
+  ],
+  "context": {
+    "skills/crew-resolve/SKILL.md": "---\nname: crew-resolve\ndescription: \"Use when the user asks to handle, answer or resolve the open review comments on a pull request: a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to.\"\n---\n\n# Resolve PR comments (excerpt)\n\nTwo parts, one approval gate: a background `crew-pr-resolver` analysis returns the plan, then this\nsession asks once and acts; the approved commit, push, replies and resolves are one `crew_review_close` call.\n\n## Step 2: Show the plan and ask once\n\nIts final message is the plan: show it unchanged. Surface threads needing input separately, then ask the run's only\nquestion:\n\n**\"Apply the plan? (1) apply the edits, push, and reply to every thread / (2) apply the edits only /\n(3) choose: name the edit and thread numbers / (4) defer: post nothing.\"**\n\n## Step 3: Act on the answer\n\nOnly after the user responds, or with a kept plan: follow [acting on threads](references/acting-on-threads.md) for the\nedit, verify, commit, push, reply, resolve and journal mechanics, acting on the plan's `crew-reply` block.\n",
+    "skills/crew-address-review/SKILL.md": "---\nname: crew-address-review\ndescription: \"Use when the user asks to fix, address or work through the findings of the last review.\"\n---\n\n# Address review (excerpt)\n\n### Step 3: Report and ask for approval\n\nPresent the verdict table, then ask which rows to apply: `all`, `none`, or row numbers. Never apply any change\nbefore the user answers.\n"
+  },
+  "after": {
+    "skills/crew-resolve/references/acting-on-threads.md": "# Acting on approved threads (excerpt)\n\nStep 3 detail, run inline by the main session, never by the read-only analysis subagent. Loaded after\nthe user answers the approval question (a kept plan is that answer); nothing here runs before that.\n\n## The order is fixed\n\nA reply says the fix is in the branch, and a thread resolved before the push sends the reviewer to a\nbranch that does not carry it. So:\n\n1. Apply each approved edit, verify it, and stage it.\n2. Under option 1, or option 3 with the chosen threads, run the close (below): it commits,\n   pushes, then replies to and resolves each thread, in that order. Small edits that touch no\n   `full_review` path go straight through. Larger ones, or ones on such a path, are held for a review\n   of the staged diff (below).\n\nA held close is the only reason to review: review the staged changes (the `crew-review` skill,\n`changes` mode) and finish it. The close refuses while that review has open findings, so address its\nfindings before continuing, stage the fixes, and run the close again; it asks for a new review only if\nthe edits still need one.\n\nA run stopped before the push posts nothing: no reply, no resolution, and the handoff names the\ncommit as what is still owed. Option 2 runs no close.\n"
+  }
+}

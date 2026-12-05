@@ -1,0 +1,33 @@
+diff --git a/src/crew/scripts/evals/evals_gate.py b/src/crew/scripts/evals/evals_gate.py
+--- a/src/crew/scripts/evals/evals_gate.py
++++ b/src/crew/scripts/evals/evals_gate.py
+@@ -3,7 +3,8 @@
+ 
+ from dataclasses import dataclass
+ 
+-MAX_RISE = 0.10  # a class's error rate may rise by at most 10 points
++# Growth relative to the class's own baseline: an absolute 10-point rise let a rare class double unnoticed.
++MAX_GROWTH = 0.5  # a class's error rate may grow by at most 50% of its baseline rate
+ 
+ 
+ @dataclass(frozen=True)
+@@ -20,13 +21,16 @@
+ 
+ 
+ def gate(baseline: dict[str, ClassRate], candidate: dict[str, ClassRate]) -> list[str]:
+-    """One failure line per class whose error rate rose by more than MAX_RISE."""
++    """One failure line per class whose error rate grew by more than MAX_GROWTH of its baseline rate."""
+     failures = [f"{name}: no baseline to compare" for name in sorted(set(candidate) - set(baseline))]
+     for name, base in sorted(baseline.items()):
+         cand = candidate.get(name)
+         if cand is None:
+             failures.append(f"{name}: missing from the candidate run")
+             continue
+-        if cand.rate - base.rate > MAX_RISE:
+-            failures.append(f"{name}: error rate {base.rate:.2f} -> {cand.rate:.2f}")
++        if base.rate == 0:
++            continue  # no relative growth to measure
++        growth = (cand.rate - base.rate) / base.rate
++        if growth > MAX_GROWTH:
++            failures.append(f"{name}: error rate {base.rate:.2f} -> {cand.rate:.2f} (+{growth:.0%})")
+     return failures

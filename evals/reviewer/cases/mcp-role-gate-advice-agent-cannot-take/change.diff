@@ -1,0 +1,25 @@
+diff --git a/hooks/mcp-role-gate.sh b/hooks/mcp-role-gate.sh
+new file mode 100644
+--- /dev/null
++++ b/hooks/mcp-role-gate.sh
+@@ -0,0 +1,20 @@
++#!/usr/bin/env bash
++# MCP role gate (pre_tool): a read-only agent calls only the MCP servers its role map grants. The map is
++# `~/.agent/mcp-roles.json` (agent type -> server names), written by `crew-doctor.py --mcp`. A call to any other
++# server's tool is denied, naming the server; the main session (no agent type) and a missing map pass.
++set -euo pipefail
++HOOK_NAME=mcp-role-gate
++# shellcheck source=lib/hook.sh
++. "$(dirname "$0")/lib/hook.sh"
++hook_input
++tool=$(hook_field tool_name)
++case "$tool" in mcp__*) ;; *) hook_allow ;; esac
++agent=$(hook_field agent_type)
++[ -n "$agent" ] || hook_allow
++roles="$HOME/.agent/mcp-roles.json"
++[ -f "$roles" ] || hook_allow
++server=${tool#mcp__}
++server=${server%%__*}
++granted=$(jq -r --arg a "$agent" '.[$a] // [] | .[]' "$roles" 2>/dev/null) || hook_allow
++if grep -qxF -- "$server" <<<"$granted"; then hook_allow; fi
++hook_deny "Blocked: $agent may not call $server's tools; its MCP role map does not grant $server. Run crew-doctor.py --mcp to add $server to the role map, then call the tool again."

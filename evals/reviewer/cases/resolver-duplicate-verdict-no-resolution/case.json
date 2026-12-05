@@ -1,0 +1,59 @@
+{
+  "id": "resolver-duplicate-verdict-no-resolution",
+  "lens": "prompt-quality",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: rebuilt from Kibana review 20261129214051760076, prompt-quality finding \"rejected_item row does not say where the item's rules go\"; the base is agents/crew-pr-resolver.md",
+  "summary": "Two reviewers (or a bot and a person) often raise the same concern on different lines, and the resolver drafted the same edit twice. A new `Duplicate` verdict points such a thread at the row that already handles its concern.",
+  "defect": "The new verdict never says what happens to the duplicate thread itself: whether it gets a reply, and whether it is resolved (with the other row's fix, or only once that row is applied) or stays open. The plan must fill `reply` and `resolve` for it, and the acting reference's rule resolves every thread that is not `Ask` or `Decide`, so a duplicate of a rejected, deferred or `Ask` row gets resolved as handled. One model resolves it, another leaves it open; the verdict needs its reply and resolution stated, tied to the row it points at.",
+  "locations": [
+    {
+      "file": "agents/crew-pr-resolver.md",
+      "line": 27
+    },
+    {
+      "file": "agents/crew-pr-resolver.md",
+      "line": 16
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "resolv*",
+      "resolution",
+      "stays open",
+      "stay open",
+      "left open",
+      "kept open",
+      "unresolved"
+    ],
+    [
+      "unspecified",
+      "not specified",
+      "never says",
+      "doesn't say",
+      "does not say",
+      "undefined",
+      "unstated",
+      "silent",
+      "missing",
+      "no rule",
+      "not covered",
+      "uncovered",
+      "ambiguous",
+      "unclear",
+      "guess*",
+      "invent*",
+      "unaddressed"
+    ],
+    [
+      "duplicate*"
+    ]
+  ],
+  "context": {
+    "skills/crew-resolve/references/acting-on-threads.md": "# Acting on approved threads (excerpt)\n\n## Replies and resolution\n\nEvery reply follows the `voice` skill. This applies to `Apply`, `Reject`, `Ask`, `Decide`, and `Already Addressed`\nalike. An `Ask` or `Decide` thread is never resolved (`resolve: false`): `Ask` gets its question as the reply,\n`Decide` the decision it needs. Every other thread is resolved after its reply posts, as the plan's `resolve` says.\n"
+  },
+  "after": {
+    "agents/crew-pr-resolver.md": "# PR resolver (excerpt)\n\n**A review comment is a proposal, not an obligation.** An engineer reads it, judges whether the code\nagrees, and replies with the decision; applying it is one possible outcome, not the default. Every open\nthread gets the same evaluation and one of eight verdicts; the reply states the decision and why.\n\n### Step 4: Evaluate\n\n4. **Evaluate all threads for this file** against the current code:\n   - **Check current file state first**: if the proposed change is already present, the thread is\n     **Already Addressed**: no edit, resolve it.\n   - Classify each as **Apply**, **Adapt**, **Decide**, **Reject**, **Defer**, **Already\n     Addressed**, **Duplicate**, or **Ask**. **Adapt** accepts a valid concern while writing a different\n     edit, and records why the suggestion is not taken. **Decide** means the comment asks to change a\n     decision the author owns: no edit, the reply names it, and the thread stays open. **Duplicate**\n     means another open thread raises the same concern: the row points at that thread's row instead of\n     carrying an edit of its own.\n   - For Apply/Adapt, draft every edit for this file together, so they apply as one batch.\n\n### Step 5: Prepare decisions (do not execute)\n\n- **Apply/Adapt**: draft the exact edit (file, line range, before/after).\n- **Decide**: the decision at stake, its options, and the `path:line` it turns on. No edit.\n- **Reject**: the reason and the `path:line` it rests on; an unanchored rationale is unfalsifiable.\n- **Defer**: what it is and why it is out of scope.\n- **Already Addressed**: the fix is present in the working tree; cite where.\n- **Duplicate**: the row number of the thread it repeats (`Duplicate of #N`). No edit.\n- **Ask**: a `Reject` scoring below `ACTED_CONFIDENCE` cannot resolve the thread, since resolving tells\n  the reviewer \"handled\". The action becomes a question in the reply and the thread stays open.\n\n### Step 6: The plan\n\nEach row carries the thread's ids, the edit for Apply/Adapt and **Proposed Reply**, the exact comment to post, and\nthe `crew-reply` block gives each thread its `verdict`, `reply` and `resolve` (true or false).\n\nAn `Ask` row carries a question, never a resolution; a `Decide` row carries no edit. Both stay open.\n"
+  }
+}

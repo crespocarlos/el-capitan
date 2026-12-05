@@ -1,0 +1,13 @@
+I could only review the diff itself. The workspace contains only `evals/tools/test_lint_rules.py`, so I couldn't check the `.cursor/agents/*` files against the strings this test looks for.
+
+1. **evals/tools/test_lint_rules.py:11-12**: The test matches whole sentences copied from the markdown, including a hard line break and its indentation (`"gets one\n   resume, never a second dispatch"`). If someone rewraps the paragraph, changes the indent, or rewords the sentence without changing its meaning, the test fails even though the rule is still there. A better approach is to check the few key words separately (for example `resumed once`, `never`, `deliver now`) or to search with whitespace normalized. Copying the prose exactly makes this a test of formatting, not of the rule.
+
+2. **evals/tools/test_lint_rules.py:11**: The spec says each orchestrator file must carry the rule, and the orchestrators are crew-reviewer and crew-specwriter. This row checks `references/dispatch.md` and never opens `crew-reviewer.md`. If crew-reviewer stops pointing to `dispatch.md`, or overrides it with a different instruction, the test still passes. The row should check `crew-reviewer.md` directly. If the rule really lives in `dispatch.md`, the test should at least confirm that `crew-reviewer.md` references `dispatch.md`.
+
+3. **evals/tools/test_lint_rules.py:19**: The test checks for `` "`deliver now: " `` with an opening backtick, a colon and a space. The spec only says `deliver now`. A file that writes `` `deliver now` `` (closed backticks, no colon) follows the spec but fails the test. That makes the test stricter than the spec, in a different way from point 1.
+
+4. **evals/tools/test_lint_rules.py:19**: The test looks for `deliver now` anywhere in the file, not as part of the resume rule. Any unrelated mention of `deliver now` satisfies it, so the test doesn't prove that the resume uses `deliver now`. Both strings should be checked within the same rule passage.
+
+5. **evals/tools/test_lint_rules.py:19**: Two checks share one `assert` whose message is only `path`. When it fails, you can't tell whether the rule text or the `deliver now` token is missing. Split it into two asserts, each with its own message.
+
+6. **evals/tools/test_lint_rules.py:17**: The docstring says the test covers crew-reviewer, but as point 2 explains, it never reads `crew-reviewer.md`. The docstring describes more coverage than the test has.

@@ -1,0 +1,58 @@
+{
+  "id": "uninstall-config-json-aborts-midway",
+  "lens": "adversarial",
+  "kind": "diff",
+  "hand_seeded": false,
+  "source": "el-capitan reviews 20261128224728 and 20261128223009, adversarial finding \"One unparsable .claude.json aborts uninstall partway\" (no outcome recorded; the current uninstall.py catches it), reduced from src/crew/harness/uninstall.py",
+  "summary": "Install can now register el-capitan's MCP servers in extra Claude config dirs (`--claude-config-dir`), in each dir's own `.claude.json`. Uninstall now unregisters them from every recorded config dir as well as from `~/.claude.json`.",
+  "defect": "Each extra `<dir>/.claude.json` is Claude Code's own state file, and `set_servers` raises ValueError for one that is not valid JSON or has a non-object `mcpServers`. Nothing catches it: uninstall dies with a traceback after the links and rendered files are already unlinked, so the remaining config dirs keep server entries pointing at removed launchers, the created directories are not pruned and the manifest is left behind. One bad file should be reported and skipped, and the rest of the uninstall should continue.",
+  "locations": [
+    {
+      "file": "src/crew/harness/uninstall.py",
+      "line": 30
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "abort*",
+      "traceback",
+      "raise*",
+      "crash*",
+      "dies",
+      "die",
+      "midway",
+      "partway",
+      "part-way",
+      "half",
+      "halfway",
+      "stops",
+      "uncaught",
+      "unhandled",
+      "propagat*"
+    ],
+    [
+      "invalid JSON",
+      "not valid JSON",
+      "unparseable",
+      "unparsable",
+      "malformed",
+      "corrupt*",
+      "truncated",
+      "hand-edited",
+      "broken",
+      "parse error",
+      "non-dict",
+      "not a dict",
+      "not an object",
+      "bad file",
+      "bad JSON"
+    ]
+  ],
+  "context": {
+    "src/crew/harness/harness_install.py": "\"\"\"Render and register each harness's files (excerpt).\"\"\"\nfrom __future__ import annotations\n\nimport json\nfrom pathlib import Path\n\n\ndef set_servers(path: Path, servers: dict, remove: bool = False) -> bool:\n    \"\"\"Register (with `remove`, unregister) el-capitan's servers in a harness's config, keeping every other entry;\n    True when the file changed. The file is the harness's own state (Claude Code writes `.claude.json` itself), so\n    one it cannot parse is never rewritten: ValueError names it.\"\"\"\n    if not path.is_file():\n        return False\n    try:\n        config = json.loads(path.read_text(encoding=\"utf-8\"))\n    except ValueError as error:\n        raise ValueError(f\"{path} is not valid JSON ({error})\") from error\n    have = config.get(\"mcpServers\")\n    if not isinstance(have, dict):\n        raise ValueError(f\"{path}: mcpServers is not an object\")\n    wanted = {} if remove else servers\n    if all(have.get(name) == wanted.get(name) for name in servers):\n        return False\n    for name in servers:\n        have.pop(name, None) if remove else have.__setitem__(name, servers[name])\n    path.write_text(json.dumps(config, indent=2) + \"\\n\", encoding=\"utf-8\")\n    return True\n"
+  },
+  "after": {
+    "src/crew/harness/uninstall.py": "\"\"\"`install.sh --uninstall`: undo what install recorded in the manifest (excerpt).\"\"\"\nfrom __future__ import annotations\n\nimport json\nimport os\nfrom pathlib import Path\n\nfrom crew.harness import harness_install, install_blocks\n\n\ndef tilde(path: Path, home: Path) -> str:\n    return \"~/\" + str(path.relative_to(home)) if path.is_relative_to(home) else str(path)\n\n\ndef remove_rendered(checkout: Path, home: Path, manifest: dict, removing: list[Path], verb: str, dry_run: bool) -> None:\n    \"\"\"Remove the links, the files the adapters rendered and the layout before them, then each directory install\n    created that is left empty.\"\"\"\n    rendered = [home / name for name in manifest.get(\"rendered\", []) if (home / name).is_symlink() or (home / name).is_file()]\n    if rendered:\n        print(f\"  {verb} {len(rendered)} file(s) and link(s) the adapters rendered\")\n    if dry_run:\n        return\n    for path in dict.fromkeys([*removing, *rendered]):\n        if os.path.lexists(path):\n            path.unlink()\n    for rel, (kind, value) in harness_install.entries(checkout, home).items():\n        # An install with `--claude-config-dir` also registered the servers in each extra dir's own `.claude.json`.\n        extra = [d / \".claude.json\" for d in install_blocks.config_dirs(home)[1:]] if rel == \".claude.json\" else []\n        for target in [home / rel, *extra]:\n            if kind == \"servers\" and harness_install.set_servers(target, json.loads(value), remove=True):\n                print(f\"  removed the el-capitan MCP servers from {tilde(target, home)}\")\n    # `dirs` are relative to HOME; `created_config_dirs` are absolute, wherever the config dir lives.\n    relative = sorted(manifest.get(\"dirs\", []), key=lambda d: d.count(\"/\"), reverse=True)\n    absolute = [Path(name) for name in manifest.get(\"created_config_dirs\", []) if os.path.isabs(name)]\n    for directory in [home / name for name in relative if not os.path.isabs(name)] + absolute:\n        if directory.is_dir() and not directory.is_symlink() and not any(directory.iterdir()):\n            directory.rmdir()\n\n\ndef uninstall(home: Path, checkout: Path, dry_run: bool) -> int:\n    manifest = install_blocks.load_manifest(home) or {}\n    removing = [home / name for name in manifest.get(\"links\", [])]\n    remove_rendered(checkout, home, manifest, removing, \"would remove\" if dry_run else \"removed\", dry_run)\n    if not dry_run:\n        install_blocks.manifest_path(home).unlink(missing_ok=True)\n        print(\"el-capitan uninstalled\")\n    return 0\n"
+  }
+}

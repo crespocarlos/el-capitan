@@ -1,0 +1,78 @@
+diff --git a/src/crew/core/review/review_replies.py b/src/crew/core/review/review_replies.py
+new file mode 100644
+--- /dev/null
++++ b/src/crew/core/review/review_replies.py
+@@ -0,0 +1,29 @@
++"""Post the approved replies of a resolve run, one thread at a time (excerpt)."""
++from __future__ import annotations
++
++from collections.abc import Callable
++from dataclasses import dataclass, field
++
++
++class AlreadyResolved(RuntimeError):
++    """GitHub refused the reply: someone resolved the thread after the plan was approved."""
++
++
++@dataclass
++class Posted:
++    posted: list[str] = field(default_factory=list)
++    skipped: list[str] = field(default_factory=list)
++
++
++def post_replies(replies: dict[str, str], post: Callable[[str, str], None]) -> Posted:
++    """Post each reply in thread order; a thread resolved meanwhile is skipped and reported, and the rest still post.
++    Any other error stops the run, so a reply is never claimed for a thread that did not get it."""
++    result = Posted()
++    for thread_id, body in replies.items():
++        try:
++            post(thread_id, body)
++        except AlreadyResolved:
++            result.skipped.append(thread_id)
++            continue
++        result.posted.append(thread_id)
++    return result
+diff --git a/evals/tools/test_review_replies.py b/evals/tools/test_review_replies.py
+new file mode 100644
+--- /dev/null
++++ b/evals/tools/test_review_replies.py
+@@ -0,0 +1,39 @@
++"""post_replies: every approved reply posts once, in order, and a thread resolved meanwhile does not stop the run."""
++from __future__ import annotations
++
++import pytest
++
++from crew.core.review.review_replies import AlreadyResolved, post_replies
++
++
++class Poster:
++    """A stub `post`: records each call and raises the error queued for a thread."""
++
++    def __init__(self, errors: dict[str, Exception] | None = None) -> None:
++        self.calls: list[str] = []
++        self.errors = errors or {}
++
++    def __call__(self, thread_id: str, body: str) -> None:
++        self.calls.append(thread_id)
++        if thread_id in self.errors:
++            raise self.errors[thread_id]
++
++
++def test_every_reply_posts_in_order() -> None:
++    poster = Poster()
++    result = post_replies({"T1": "Fixed in abc1234.", "T2": "Not changing this."}, poster)
++    assert poster.calls == ["T1", "T2"]
++    assert result.posted == ["T1", "T2"]
++
++
++def test_a_resolved_thread_is_skipped_and_reported_and_the_rest_still_post() -> None:
++    poster = Poster({"T2": AlreadyResolved("the thread is resolved")})
++    result = post_replies({"T1": "Fixed in abc1234.", "T3": "Fixed in def5678."}, poster)
++    assert result.posted == ["T1", "T3"]
++
++
++def test_another_error_stops_the_run() -> None:
++    poster = Poster({"T1": RuntimeError("gh exit 1")})
++    with pytest.raises(RuntimeError):
++        post_replies({"T1": "Fixed in abc1234.", "T2": "Not changing this."}, poster)
++    assert poster.calls == ["T1"]

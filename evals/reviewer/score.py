@@ -31,6 +31,8 @@ CASES_DIR = HERE / "cases"
 # Every lens the eval measures: the five review personas.
 PERSONAS = ("adversarial", "code-quality", "architecture", "product-flow", "prompt-quality")
 PLAIN = "plain"  # the arm with no persona (`live.py --plain`): every case, one generic prompt, no crew-reply block
+GENERAL = "general"  # `reviewer-general` (`live.py --general`): every case, one prompt for all lenses, a Review block
+WHOLE = (PLAIN, GENERAL)  # the arms that review every case, scored on each lens's cases beside that lens's persona
 MIN_CASES = 3  # per persona
 WINDOW = 5  # lines between a finding's anchor and the defect; a range wider than 2 * WINDOW locates nothing
 # Words any finding can contain; a keyword group made of them would credit an unrelated finding at the right spot.
@@ -132,13 +134,19 @@ class Scored:
     text: str
 
 
+def agent_of(lens: str) -> str:
+    """The agent whose record kind a lens's reply carries: the general reviewer's is a lens's `Review`; it is no
+    registered lens of its own until it passes the gate."""
+    return PERSONAS[0] if lens == GENERAL else lens
+
+
 def record(reply: str, lens: str) -> object | None:
     """The reply's `crew-reply` record for its lens, or None when it has no valid block (a pre-block reply is read
     by `legacy_findings`; a malformed or invalid block is a miss). The plain arm has no record kind, so none."""
     if lens == PLAIN:
         return None
     try:
-        return parse(reply, lens)
+        return parse(reply, agent_of(lens))
     except ReplyError:
         return None
 
@@ -253,7 +261,7 @@ def assessment(reply: str, lens: str) -> str:
         heads = plain_heads(reply)
         return reply[:heads[0].start()] if heads else ""
     found = record(reply, lens)
-    if found is None and kind_of(lens) is Review and pre_block(reply):
+    if found is None and kind_of(agent_of(lens)) is Review and pre_block(reply):
         first = LEGACY_REVIEW_ITEM.search(reply)
         return reply[:first.start()] if first else ""
     if not isinstance(found, Review):
@@ -316,12 +324,15 @@ def tally(run_dir: Path, cases: list[Case]) -> dict[str, dict]:
         row = arm_row(run_dir, persona, [case for case in cases if case.lens == persona])
         if row:
             result[persona] = row
-    plain = arm_row(run_dir, PLAIN, cases)
+    lenses = {lens: [case.id for case in cases if case.lens == lens] for lens in PERSONAS}
+    for arm in WHOLE:
+        row = arm_row(run_dir, arm, cases)
+        if row:
+            row["lenses"] = {lens: round(sum(sum(row["cases"][case_id]) for case_id in ids)
+                                         / (len(ids) * len(row["runs"])), 3) for lens, ids in lenses.items() if ids}
+            result[arm] = row
+    plain = result.get(PLAIN)
     if plain:
-        lenses = {lens: [case.id for case in cases if case.lens == lens] for lens in PERSONAS}
-        plain["lenses"] = {lens: round(sum(sum(plain["cases"][case_id]) for case_id in ids)
-                                       / (len(ids) * len(plain["runs"])), 3) for lens, ids in lenses.items() if ids}
-        result[PLAIN] = plain
         for persona in PERSONAS:
             row = result.get(persona)
             if row is None:

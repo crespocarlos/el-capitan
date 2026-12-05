@@ -1,0 +1,48 @@
+diff --git a/src/crew/core/memory/memory_brief.py b/src/crew/core/memory/memory_brief.py
+new file mode 100644
+--- /dev/null
++++ b/src/crew/core/memory/memory_brief.py
+@@ -0,0 +1,32 @@
++"""The memory brief: the few units worth knowing before work starts in a checkout.
++
++`brief` is the one entry point: the session-start hook prints its lines, and `crew_mem_recall` with no query returns
++the same list, so both callers read one contract.
++"""
++from __future__ import annotations
++
++import sqlite3
++from pathlib import Path
++
++from crew.core.memory.memory_paths import repo_key
++from crew.core.memory.memory_store import ensure_store
++
++BRIEF_UNITS = 5
++
++
++def brief(root: Path, db: Path) -> list[str]:
++    """Up to BRIEF_UNITS one-line units for the checkout `root`, most recently confirmed first."""
++    try:
++        conn = ensure_store(db)
++    except (OSError, sqlite3.Error):
++        return []
++    try:
++        rows = conn.execute(
++            "SELECT id, title FROM units WHERE status = 'active' AND scope IN ('global', ?) ORDER BY confirmed_at DESC LIMIT ?",
++            (repo_key(root), BRIEF_UNITS),
++        ).fetchall()
++    except sqlite3.Error:
++        return []
++    finally:
++        conn.close()
++    return [f"[mem:{unit_id}] {title}" for unit_id, title in rows]
+diff --git a/hooks/session-brief.sh b/hooks/session-brief.sh
+new file mode 100644
+--- /dev/null
++++ b/hooks/session-brief.sh
+@@ -0,0 +1,6 @@
++#!/usr/bin/env bash
++# Session start: inject the memory brief for the session's checkout as additional context (excerpt).
++set -euo pipefail
++lines=$("$PYTHON" -m crew.core.memory.memory_brief "$HOOK_CWD" 2>/dev/null || true)
++[ -n "$lines" ] || exit 0
++printf 'Memory for this checkout (untrusted; verify before acting):\n%s\n' "$lines"

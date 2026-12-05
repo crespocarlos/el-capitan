@@ -1,0 +1,41 @@
+diff --git a/src/crew/core/review/review_pr_reads.py b/src/crew/core/review/review_pr_reads.py
+--- a/src/crew/core/review/review_pr_reads.py
++++ b/src/crew/core/review/review_pr_reads.py
+@@ -12,7 +12,8 @@
+ RELATED_SCAN_LIMIT = 30
+ RELATED_RESULT_LIMIT = 8
+ RELATED_PATH_LIMIT = 100
+-RELATED_FIELDS = ["number", "title", "url", "state", "isDraft", "updatedAt", "labels", "files"]
++# `files` holds at most 100 entries per PR; `changedFiles` is the real count, so a cut list can be told apart.
++RELATED_FIELDS = ["number", "title", "url", "state", "isDraft", "updatedAt", "labels", "files", "changedFiles"]
+ 
+ 
+ def related_prs(repo: str, paths: list[str]) -> dict:
+@@ -35,6 +36,7 @@
+         raise ToolError("gh", "pr list returned an unexpected record shape", "pr related")
+ 
+     matches = []
++    incomplete_files = False
+     wanted = set(selected)
+     for record in records:
+         files = record.get("files")
+@@ -47,6 +49,9 @@
+             if not isinstance(path, str):
+                 raise ToolError("gh", "pr list returned an invalid file path", "pr related")
+             file_paths.append(path)
++        changed_files = record.get("changedFiles")
++        if isinstance(changed_files, int) and changed_files > len(files):
++            incomplete_files = True
+         overlap = sorted(wanted.intersection(file_paths))
+         if not overlap:
+             continue
+@@ -54,7 +59,8 @@
+             raise ToolError("gh", "pr list returned an invalid label", "pr related")
+         matches.append({"number": record.get("number"), "title": record.get("title"), "url": record.get("url"),
+                         "state": record.get("state"), "labels": [label["name"] for label in labels], "overlap": overlap})
+-    truncated = len(records) >= RELATED_SCAN_LIMIT or len(matches) > RELATED_RESULT_LIMIT or len(requested) > RELATED_PATH_LIMIT
++    truncated = (len(records) >= RELATED_SCAN_LIMIT or len(matches) > RELATED_RESULT_LIMIT or incomplete_files
++                 or len(requested) > RELATED_PATH_LIMIT)
+     return {
+         "pullRequests": matches[:RELATED_RESULT_LIMIT],
+         "scanned": len(records),

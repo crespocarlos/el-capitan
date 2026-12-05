@@ -1,0 +1,14 @@
+diff --git a/skills/crew-resolve/references/acting-on-threads.md b/skills/crew-resolve/references/acting-on-threads.md
+--- a/skills/crew-resolve/references/acting-on-threads.md
++++ b/skills/crew-resolve/references/acting-on-threads.md
+@@ -15,7 +15,9 @@
+    of the staged diff (below).
+ 
+ A held close is the only reason to review: review the staged changes (the `crew-review` skill,
+-`changes` mode) and finish it, then run the close again.
++`changes` mode) and finish it. The close refuses while that review has open findings, so address its
++findings before continuing, stage the fixes, and run the close again; it asks for a new review only if
++the edits still need one.
+ 
+ A run stopped before the push posts nothing: no reply, no resolution, and the handoff names the
+ commit as what is still owed. Option 2 runs no close.

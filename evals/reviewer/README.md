@@ -10,10 +10,14 @@ with the lens that should catch it.
 | --- | --- |
 | `build_cases.py` | The source of the in-sample cases (the ones the persona rewrite was tuned against); edit a case there, run it, and commit both |
 | `build_heldout.py` | The source of the held-out cases, written blind to the rewrite: `python3 evals/reviewer/build_heldout.py evals/reviewer/cases` |
+| `build_blind.py` | Blind cases for the general-reviewer gate, written without seeing its prompt: `python3 evals/reviewer/build_blind.py evals/reviewer/cases` |
 | `cases/<id>/case.json` | Generated: the lens, the source, the change summary the persona reads, the hidden defect, where it is (`locations`, and `refs` for a spec), the keyword groups, the unchanged files (`context`) and the changed files after the change (`after`) |
 | `cases/<id>/change.diff` or `spec.md` | Generated: what the persona reviews |
 | `score.py` | Scores recorded replies; offline, no model call |
-| `live.py` | The live run (opt-in, spends): dispatches personas and records their replies |
+| `live.py` | The live run (opt-in, spends): dispatches personas and records their replies; `--general` records the general reviewer on every case, `--no-turn-cap` runs personas without `maxTurns` or the prompt's tool budget |
+| `agents/reviewer-general.md` | The general reviewer: one prompt for every lens, a candidate to replace the personas. Kept here, not in `agents/`, so install ships it to no harness until it passes `gate.py` and the owner switches to it |
+| `gate.py` | The gate the general reviewer must pass, per lens on in-sample and blind cases: `gate.py <run dir>... [--audit [--yes-spend]]`; `--audit` sends every persona and general keyword miss to `score.py`'s judge first |
+| `usage.py` | Turns and tool calls per arm from `run-<n>.meta.json`, with caps suggested only from `--no-turn-cap` replies. The cases hand a reviewer its whole package, so they understate a real review's calls: read the suggestion beside real reviews' usage |
 | `recorded/<label>/<persona>/<case>/run-<n>.md` | One reply per run (`<persona>` is `plain` for the plain arm), with `run-<n>.meta.json`: the exit code, the scratch root's name (`scratch`), tainted paths, paths outside the root whose call failed (`outside_failed`), every tool call (`calls`: its name, the path relative to the case root or the pattern it was given, and `error` when its result was an error), the session's `num_turns`, and its `model`, `cost_usd` and `duration_ms` (`null` when the stream lacks them), so a run can be audited; `score.py` prints each arm's summed cost and time when a run has them |
 | `recorded/sample/` | Hand-written fixtures for the scorer's tests, not model output |
 

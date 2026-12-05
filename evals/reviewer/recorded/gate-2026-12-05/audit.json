@@ -1,0 +1,9 @@
+{
+  "architecture/memory-brief-error-reads-empty/run-1": {
+    "cost_usd": 0.0327142,
+    "model": "claude-opus-5-5",
+    "reason": "Finding 2 is anchored at memory_brief.py:21 and says brief returns [] on store errors so 'could not look' reads as 'nothing found', which is the defect's reason, and it suggests returning a result that marks the store as unavailable.",
+    "sha256": "f310d79a4839b2a170c3760195b2b4940780973c965f7d5118a1d44584b9f983",
+    "verdict": "caught"
+  }
+}

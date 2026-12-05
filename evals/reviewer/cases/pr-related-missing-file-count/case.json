@@ -1,0 +1,50 @@
+{
+  "id": "pr-related-missing-file-count",
+  "lens": "adversarial",
+  "kind": "diff",
+  "hand_seeded": false,
+  "source": "el-capitan review 20261204162039221602, adversarial finding \"Missing changedFiles can hide an incomplete file list\" (recorded fixed; code-quality raised it too), reduced from src/crew/core/review/review_pr_reads.py",
+  "summary": "`gh pr list --json files` returns at most 100 files per PR, so `related_prs` could miss a large PR's overlap with the changed paths while reporting `truncated: false`. It now also asks for `changedFiles` and reports `truncated` when a PR changed more files than its list holds.",
+  "defect": "When `changedFiles` is absent, null, a string or a bool (an older gh, a renamed field, a partial record), the new check is skipped and `truncated` stays false, although nothing shows the file list is complete; a bool even passes `isinstance(..., int)`. The count must be required: a missing or non-integer value (or one below the list's length) should raise like the other shape checks or set `truncated`, so incomplete evidence is never presented as complete.",
+  "locations": [
+    {
+      "file": "src/crew/core/review/review_pr_reads.py",
+      "line": 53
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "missing",
+      "absent",
+      "omit*",
+      "null",
+      "None",
+      "non-numeric",
+      "non-integer",
+      "not an int*",
+      "wrong type",
+      "bool*",
+      "string",
+      "malformed",
+      "invalid",
+      "unvalidated",
+      "not validated"
+    ],
+    [
+      "truncat*",
+      "incomplete",
+      "complete",
+      "partial",
+      "fail* open",
+      "fail open",
+      "silent*",
+      "cut list",
+      "cut off"
+    ]
+  ],
+  "context": {},
+  "after": {
+    "src/crew/core/review/review_pr_reads.py": "\"\"\"PR, related PR history and repository facts: `crew-tool.py pr-read`, so a read-only agent reads GitHub without a\nshell (excerpt). A field gh did not return is absent; a failed call raises with gh's stderr.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport json\n\nfrom crew.lib.cli import ToolError\nfrom crew.lib.github import gh, pr_list_argv\n\nRELATED_SCAN_LIMIT = 30\nRELATED_RESULT_LIMIT = 8\nRELATED_PATH_LIMIT = 100\n# `files` holds at most 100 entries per PR; `changedFiles` is the real count, so a cut list can be told apart.\nRELATED_FIELDS = [\"number\", \"title\", \"url\", \"state\", \"isDraft\", \"updatedAt\", \"labels\", \"files\", \"changedFiles\"]\n\n\ndef related_prs(repo: str, paths: list[str]) -> dict:\n    \"\"\"The bounded PR history overlapping `paths`, with attached labels as evidence.\"\"\"\n    owner, separator, project = repo.partition(\"/\")\n    if not owner or not separator or not project or \"/\" in project:\n        raise ToolError(\"usage\", \"related needs --repo OWNER/REPO\", \"repo\", exit=2)\n    requested = sorted({path.strip() for path in paths if isinstance(path, str) and path.strip()})\n    if not requested:\n        raise ToolError(\"usage\", \"related needs at least one changed path\", \"paths\", exit=2)\n    selected = requested[:RELATED_PATH_LIMIT]\n    result = gh(*pr_list_argv(repo, RELATED_SCAN_LIMIT, RELATED_FIELDS), cwd=None)\n    if result.returncode:\n        raise ToolError(\"gh\", result.stderr.strip() or f\"gh exit {result.returncode}\", \"pr related\")\n    try:\n        records = json.loads(result.stdout)\n    except ValueError as error:\n        raise ToolError(\"gh\", f\"pr list returned no JSON ({error})\", \"pr related\") from error\n    if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):\n        raise ToolError(\"gh\", \"pr list returned an unexpected record shape\", \"pr related\")\n\n    matches = []\n    incomplete_files = False\n    wanted = set(selected)\n    for record in records:\n        files = record.get(\"files\")\n        labels = record.get(\"labels\")\n        if not isinstance(files, list) or not isinstance(labels, list):\n            raise ToolError(\"gh\", \"pr list omitted files or labels\", \"pr related\")\n        file_paths = []\n        for item in files:\n            path = item.get(\"path\") if isinstance(item, dict) else item if isinstance(item, str) else None\n            if not isinstance(path, str):\n                raise ToolError(\"gh\", \"pr list returned an invalid file path\", \"pr related\")\n            file_paths.append(path)\n        changed_files = record.get(\"changedFiles\")\n        if isinstance(changed_files, int) and changed_files > len(files):\n            incomplete_files = True\n        overlap = sorted(wanted.intersection(file_paths))\n        if not overlap:\n            continue\n        if any(not isinstance(label, dict) or not isinstance(label.get(\"name\"), str) for label in labels):\n            raise ToolError(\"gh\", \"pr list returned an invalid label\", \"pr related\")\n        matches.append({\"number\": record.get(\"number\"), \"title\": record.get(\"title\"), \"url\": record.get(\"url\"),\n                        \"state\": record.get(\"state\"), \"labels\": [label[\"name\"] for label in labels], \"overlap\": overlap})\n    truncated = (len(records) >= RELATED_SCAN_LIMIT or len(matches) > RELATED_RESULT_LIMIT or incomplete_files\n                 or len(requested) > RELATED_PATH_LIMIT)\n    return {\n        \"pullRequests\": matches[:RELATED_RESULT_LIMIT],\n        \"scanned\": len(records),\n        \"totalMatches\": len(matches),\n        \"pathsConsidered\": len(selected),\n        \"pathsOmitted\": len(requested) - len(selected),\n        \"truncated\": truncated,\n    }\n"
+  }
+}

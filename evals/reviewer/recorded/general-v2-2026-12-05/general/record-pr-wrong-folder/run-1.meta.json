@@ -1,0 +1,24 @@
+{
+  "exit": 0,
+  "scratch": "reviewer-eval-record-pr-wrong-folder-fc599m3h",
+  "tainted": [],
+  "outside_failed": [],
+  "calls": [
+    {
+      "name": "Read",
+      "path": ".agent/tools/lib/git.py"
+    },
+    {
+      "name": "Glob",
+      "pattern": "**/*"
+    },
+    {
+      "name": "Grep",
+      "pattern": "GitError|worktree|def place|branch_tree"
+    }
+  ],
+  "num_turns": 4,
+  "model": "claude-opus-5-5",
+  "cost_usd": 0.1614354,
+  "duration_ms": 44441
+}

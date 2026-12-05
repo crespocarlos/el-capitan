@@ -1,0 +1,35 @@
+diff --git a/src/crew/core/review/review_digest.py b/src/crew/core/review/review_digest.py
+new file mode 100644
+--- /dev/null
++++ b/src/crew/core/review/review_digest.py
+@@ -0,0 +1,30 @@
++"""`crew review digest`: findings per label recorded since a date, for the owner's weekly look back."""
++from __future__ import annotations
++
++import json
++from collections import Counter
++from pathlib import Path
++
++# The finding labels, most severe first.
++LABELS = ("blocking", "attention", "nit", "needs more info")
++
++
++def label_counts(outcomes: Path, since: str) -> Counter[str]:
++    """Findings per label in one `outcomes.jsonl` whose `ts` is on or after `since` (an ISO date)."""
++    counts: Counter[str] = Counter()
++    for line in outcomes.read_text(encoding="utf-8").splitlines():
++        try:
++            record = json.loads(line)
++        except ValueError:
++            continue  # a torn last line from an interrupted writer
++        if isinstance(record, dict) and str(record.get("ts", "")) >= since:
++            counts[str(record.get("label"))] += 1
++    return counts
++
++
++def digest(reviews: Path, since: str) -> list[str]:
++    """One line per label, summed over every repository's `outcomes.jsonl` under `reviews`."""
++    counts: Counter[str] = Counter()
++    for outcomes in sorted(reviews.glob("*/outcomes.jsonl")):
++        counts.update(label_counts(outcomes, since))
++    return [f"{label:<16}{counts[label]:>4}" for label in LABELS]

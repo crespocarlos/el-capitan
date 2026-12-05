@@ -1,0 +1,56 @@
+{
+  "id": "install-servers-flag-typo-registers",
+  "lens": "code-quality",
+  "kind": "diff",
+  "hand_seeded": false,
+  "source": "el-capitan reviews 20261128222045, 20261128223009 and 20261128224728, code-quality finding \"servers --remove subcommand is unused and untested\" (\"a 4th argument other than exactly --remove ... registers the servers instead of failing\"; no outcome recorded, the current guard accepts only [] or [\"--remove\"]), reduced from src/crew/harness/harness_install.py",
+  "summary": "Install registers el-capitan's MCP servers in each extra Claude config dir's own `.claude.json`. `install.sh` calls a new `harness_install servers <file> <home> [--remove]` verb for each dir, and uninstall calls it with `--remove`.",
+  "defect": "The guard admits any single fourth argument, and only exactly `--remove` removes: `--remov`, `-r`, `remove` or `--uninstall` register the servers instead, the opposite of what was asked, with exit 0. The case should accept only no flag or `--remove` and let anything else fall through to the usage error.",
+  "locations": [
+    {
+      "file": "src/crew/harness/harness_install.py",
+      "line": 20
+    },
+    {
+      "file": "src/crew/harness/harness_install.py",
+      "line": 22
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "typo*",
+      "mistyp*",
+      "misspel*",
+      "unknown flag",
+      "unknown argument",
+      "unrecogni*",
+      "any other",
+      "other fourth",
+      "fourth argument",
+      "4th argument",
+      "extra argument",
+      "wrong flag",
+      "silently accept*",
+      "accepts anything",
+      "only exactly",
+      "unvalidated",
+      "not validated",
+      "garbage"
+    ],
+    [
+      "install*",
+      "register*",
+      "opposite",
+      "adds",
+      "instead of removing",
+      "inverts"
+    ]
+  ],
+  "context": {
+    "install.sh": "# install.sh (excerpt): each extra Claude config dir gets el-capitan's MCP servers in its own .claude.json.\nfor dir in \"${CLAUDE_CONFIG_DIRS[@]}\"; do\n  \"$PYTHON\" -m crew.harness.harness_install servers \"$dir/.claude.json\" \"$HOME\" || warn \"MCP servers not registered in $dir\"\ndone\n\n# uninstall.sh (excerpt)\nfor dir in \"${RECORDED_CONFIG_DIRS[@]}\"; do\n  \"$PYTHON\" -m crew.harness.harness_install servers \"$dir/.claude.json\" \"$HOME\" --remove\ndone\n"
+  },
+  "after": {
+    "src/crew/harness/harness_install.py": "\"\"\"Render, diff and apply each harness's files; `main` is the CLI install.sh calls (excerpt).\"\"\"\nfrom __future__ import annotations\n\nimport json\nimport sys\nfrom pathlib import Path\n\nfrom crew.harness import adapters, claude_code\nfrom crew.harness.files import Writes\n\n\ndef main(argv: list[str]) -> int:\n    # `--dry-run` at any position; `refresh`, which writes through no sink, refuses it\n    fs, argv = Writes(dry=\"--dry-run\" in argv), [argument for argument in argv if argument != \"--dry-run\"]\n    try:\n        match argv:\n            case [\"show\", harness, path, home, checkout]:\n                print(adapters.adapter(harness).render(Path(checkout), Path(home))[path][1], end=\"\")\n                return 0\n            case [\"servers\", file, home, *rest] if len(rest) <= 1:  # <dir>/.claude.json of an extra config dir\n                servers = json.loads(adapters.crew_servers(Path(home), claude_code.ID))\n                set_servers(Path(file), servers, remove=rest == [\"--remove\"], fs=fs)\n                return 0\n            case [\"apply\", home, checkout]:\n                print(\"\\n\".join(apply(Path(checkout), Path(home), fs)))\n                return 0\n            case [\"diff\", home, checkout]:\n                problems, warnings = diff(Path(checkout), Path(home))\n                print(\"\\n\".join(problems + [f\"warning: {line}\" for line in warnings]))\n                return 1 if problems else 0\n    except (OSError, ValueError, KeyError) as error:\n        print(f\"harness_install: {error}\", file=sys.stderr)\n        return 2\n    usage = (\"apply <home> <checkout> [--dry-run] | diff <home> <checkout> | show <harness> <path> <home> <checkout> \"\n             \"| servers <file> <home> [--remove] [--dry-run]\")\n    print(f\"usage: harness_install {usage}\", file=sys.stderr)\n    return 2\n"
+  }
+}

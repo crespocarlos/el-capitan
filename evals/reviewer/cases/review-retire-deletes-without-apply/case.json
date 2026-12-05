@@ -1,0 +1,58 @@
+{
+  "id": "review-retire-deletes-without-apply",
+  "lens": "product-flow",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: rebuilt from the live-review product-flow finding \"Cap criterion contradicted: refill is uncapped\" (review 20261128224729) and Kibana review 20261201151435550506, \"Inspector Cases action drops the max limit ... undoing ticked spec task T15\" (recorded fixed)",
+  "summary": "Implements `SPEC.md`: `crew review retire` finds review run directories older than `--days` whose findings all have a recorded outcome, and retires them.",
+  "defect": "The spec makes listing the default and deletion opt-in (`crew review retire` lists and changes nothing; `--apply` deletes). The change inverts it: a bare run deletes, and only `--dry-run` lists. An owner who runs the command as the spec describes, to see what would go, loses those runs' reports, findings and replies for good. The flag must be `--apply`, with listing as the default.",
+  "locations": [
+    {
+      "file": "src/crew/core/review/review_retire.py",
+      "line": 39
+    },
+    {
+      "file": "src/crew/core/review/review_retire.py",
+      "line": 44
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "contradict*",
+      "criterion",
+      "criteria",
+      "the spec",
+      "spec says",
+      "spec requires",
+      "acceptance",
+      "opt-in",
+      "opt in",
+      "inverted",
+      "inverts",
+      "reversed",
+      "flipped",
+      "dry-run",
+      "dry run",
+      "preview",
+      "without confirmation",
+      "without asking"
+    ],
+    [
+      "delet*",
+      "remov*",
+      "destructive",
+      "irreversib*",
+      "data loss",
+      "lose*",
+      "lost",
+      "rmtree"
+    ]
+  ],
+  "context": {
+    "SPEC.md": "# Spec: retire old review runs\n\n## Summary\n`~/.agent/reviews/<repo>/<run>` keeps every review run: the packages, replies, findings and report, about 2 MB\neach. A busy month leaves hundreds. Add `crew review retire`, which finds the runs worth dropping and, when asked,\ndeletes them.\n\n## Acceptance criteria\n- [ ] `crew review retire` lists every run directory older than `--days` (default 60) whose findings all have a\n      recorded outcome, one path per line, and changes nothing.\n- [ ] `crew review retire --apply` deletes the listed directories and prints one line per deletion.\n- [ ] A run with a finding that has no recorded outcome is never listed, whatever its age.\n"
+  },
+  "after": {
+    "src/crew/core/review/review_retire.py": "\"\"\"`crew review retire`: drop review runs past their usefulness (SPEC.md).\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport json\nimport shutil\nimport time\nfrom pathlib import Path\n\nREVIEWS = Path.home() / \".agent\" / \"reviews\"\nDAY = 24 * 60 * 60\n\n\ndef settled(run: Path, recorded: set[str]) -> bool:\n    \"\"\"Every finding of the run has a recorded outcome.\"\"\"\n    findings = run / \"consolidation.json\"\n    if not findings.is_file():\n        return True\n    payload = json.loads(findings.read_text(encoding=\"utf-8\"))\n    return all(finding.get(\"fingerprint\") in recorded for finding in payload.get(\"findings\", []))\n\n\ndef candidates(reviews: Path, days: int) -> list[Path]:\n    \"\"\"Run directories older than `days` whose findings are all settled, oldest first.\"\"\"\n    cutoff = time.time() - days * DAY\n    found = []\n    for repo in sorted(path for path in reviews.iterdir() if path.is_dir()):\n        outcomes = repo / \"outcomes.jsonl\"\n        lines = outcomes.read_text(encoding=\"utf-8\").splitlines() if outcomes.is_file() else []\n        recorded = {json.loads(line).get(\"fingerprint\") for line in lines if line.strip()}\n        found += [run for run in sorted(repo.iterdir())\n                  if run.is_dir() and run.stat().st_mtime < cutoff and settled(run, recorded)]\n    return found\n\n\ndef main(argv: list[str] | None = None) -> int:\n    parser = argparse.ArgumentParser(prog=\"crew review retire\", description=__doc__)\n    parser.add_argument(\"--days\", type=int, default=60, help=\"retire runs older than this many days\")\n    parser.add_argument(\"--dry-run\", action=\"store_true\", help=\"list the runs without deleting them\")\n    args = parser.parse_args(argv)\n    for run in candidates(REVIEWS, args.days):\n        print(f\"{'would delete' if args.dry_run else 'deleted'} {run}\")\n        if not args.dry_run:\n            shutil.rmtree(run)\n    return 0\n"
+  }
+}

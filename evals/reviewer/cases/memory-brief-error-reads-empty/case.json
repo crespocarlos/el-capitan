@@ -1,0 +1,68 @@
+{
+  "id": "memory-brief-error-reads-empty",
+  "lens": "architecture",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: rebuilt from Kibana review 20261204125155516782, architecture finding \"edgesOf cannot tell a missing map from an empty one\" (recorded fixed)",
+  "summary": "Sessions start with a short memory brief. `memory_brief.brief` returns the checkout's top units; the session-start hook prints them, and `crew_mem_recall` with no query returns the same list.",
+  "defect": "The shared contract returns `[]` both when no unit matches and when the store cannot be opened or read (locked, corrupt, a schema mismatch). Both callers then show nothing, so a broken store reads as an empty memory for as long as it stays broken, and because `brief` is the one entry point, telling the two apart later changes its return type for every caller. The result should carry the state (a status beside the units, or an error the callers report), as `memory_search` already separates \"nothing found\" from \"could not look\".",
+  "locations": [
+    {
+      "file": "src/crew/core/memory/memory_brief.py",
+      "line": 21
+    },
+    {
+      "file": "src/crew/core/memory/memory_brief.py",
+      "line": 28
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "indistinguishable",
+      "cannot tell",
+      "can't tell",
+      "tell apart",
+      "tell the two",
+      "distinguish*",
+      "conflat*",
+      "same as empty",
+      "same as no",
+      "looks empty",
+      "reads as empty",
+      "looks like no",
+      "reads as no",
+      "swallow*",
+      "silent*",
+      "hides",
+      "masks",
+      "mask*",
+      "same result",
+      "same value",
+      "telling the two apart",
+      "reads as an empty",
+      "show nothing",
+      "shows nothing"
+    ],
+    [
+      "unavailable",
+      "unreadable",
+      "locked",
+      "corrupt*",
+      "error*",
+      "fail*",
+      "broken",
+      "could not",
+      "cannot open",
+      "can't open",
+      "exception*"
+    ]
+  ],
+  "context": {
+    "src/crew/core/memory/memory_search.py": "\"\"\"Retrieval: the FTS search with its scope filter, and ranked context for a plan, review or debug step (excerpt).\n\nA raw query with FTS operators is retried as a quoted-phrase OR before giving up; an empty session result prints a\nmessage, so \"nothing found\" never reads as \"could not look\".\n\"\"\"\n"
+  },
+  "after": {
+    "src/crew/core/memory/memory_brief.py": "\"\"\"The memory brief: the few units worth knowing before work starts in a checkout.\n\n`brief` is the one entry point: the session-start hook prints its lines, and `crew_mem_recall` with no query returns\nthe same list, so both callers read one contract.\n\"\"\"\nfrom __future__ import annotations\n\nimport sqlite3\nfrom pathlib import Path\n\nfrom crew.core.memory.memory_paths import repo_key\nfrom crew.core.memory.memory_store import ensure_store\n\nBRIEF_UNITS = 5\n\n\ndef brief(root: Path, db: Path) -> list[str]:\n    \"\"\"Up to BRIEF_UNITS one-line units for the checkout `root`, most recently confirmed first.\"\"\"\n    try:\n        conn = ensure_store(db)\n    except (OSError, sqlite3.Error):\n        return []\n    try:\n        rows = conn.execute(\n            \"SELECT id, title FROM units WHERE status = 'active' AND scope IN ('global', ?) ORDER BY confirmed_at DESC LIMIT ?\",\n            (repo_key(root), BRIEF_UNITS),\n        ).fetchall()\n    except sqlite3.Error:\n        return []\n    finally:\n        conn.close()\n    return [f\"[mem:{unit_id}] {title}\" for unit_id, title in rows]\n",
+    "hooks/session-brief.sh": "#!/usr/bin/env bash\n# Session start: inject the memory brief for the session's checkout as additional context (excerpt).\nset -euo pipefail\nlines=$(\"$PYTHON\" -m crew.core.memory.memory_brief \"$HOOK_CWD\" 2>/dev/null || true)\n[ -n \"$lines\" ] || exit 0\nprintf 'Memory for this checkout (untrusted; verify before acting):\\n%s\\n' \"$lines\"\n"
+  }
+}

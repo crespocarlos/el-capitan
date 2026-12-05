@@ -1,0 +1,50 @@
+diff --git a/src/crew/core/review/review_retire.py b/src/crew/core/review/review_retire.py
+new file mode 100644
+--- /dev/null
++++ b/src/crew/core/review/review_retire.py
+@@ -0,0 +1,45 @@
++"""`crew review retire`: drop review runs past their usefulness (SPEC.md)."""
++from __future__ import annotations
++
++import argparse
++import json
++import shutil
++import time
++from pathlib import Path
++
++REVIEWS = Path.home() / ".agent" / "reviews"
++DAY = 24 * 60 * 60
++
++
++def settled(run: Path, recorded: set[str]) -> bool:
++    """Every finding of the run has a recorded outcome."""
++    findings = run / "consolidation.json"
++    if not findings.is_file():
++        return True
++    payload = json.loads(findings.read_text(encoding="utf-8"))
++    return all(finding.get("fingerprint") in recorded for finding in payload.get("findings", []))
++
++
++def candidates(reviews: Path, days: int) -> list[Path]:
++    """Run directories older than `days` whose findings are all settled, oldest first."""
++    cutoff = time.time() - days * DAY
++    found = []
++    for repo in sorted(path for path in reviews.iterdir() if path.is_dir()):
++        outcomes = repo / "outcomes.jsonl"
++        lines = outcomes.read_text(encoding="utf-8").splitlines() if outcomes.is_file() else []
++        recorded = {json.loads(line).get("fingerprint") for line in lines if line.strip()}
++        found += [run for run in sorted(repo.iterdir())
++                  if run.is_dir() and run.stat().st_mtime < cutoff and settled(run, recorded)]
++    return found
++
++
++def main(argv: list[str] | None = None) -> int:
++    parser = argparse.ArgumentParser(prog="crew review retire", description=__doc__)
++    parser.add_argument("--days", type=int, default=60, help="retire runs older than this many days")
++    parser.add_argument("--dry-run", action="store_true", help="list the runs without deleting them")
++    args = parser.parse_args(argv)
++    for run in candidates(REVIEWS, args.days):
++        print(f"{'would delete' if args.dry_run else 'deleted'} {run}")
++        if not args.dry_run:
++            shutil.rmtree(run)
++    return 0

@@ -1,0 +1,11 @@
+I found five defects:
+
+1. **`.agent/tools/maintenance/doctor_mcp.py:16`**: The prefix check gives one plugin's servers to a different plugin. The check is `name.startswith(f"plugin_{plugin}_")`, and plugin names can contain `_`, so `plugin_<plugin>_<server>` can't be split back into its parts. Take two plugins, `foo` and `foo_bar`. The prefix `plugin_foo_` also matches `plugin_foo_bar_db`, so `foo` gets credit for `foo_bar`'s server. If `foo_bar` is disabled, uninstalled, or installed for a different project, doctor still reports `plugin_foo_bar_db` as available through `foo`. That is the false "not missing" result this change was meant to prevent.
+
+2. **`.agent/tools/maintenance/doctor_mcp.py:16`**: The code never checks which servers a plugin actually provides. Any configured name that starts with the prefix counts, so a leftover or hand-written `plugin_<plugin>_typo` entry is reported as provided. The plugin's own server list (its `.mcp.json` or the `mcpServers` field in its manifest) is never read. This check would also fix item 1, because exact name matching against real server names removes the ambiguity.
+
+3. **`.agent/tools/maintenance/doctor_mcp.py:17`**: `enabled.get(plugin_id) is False` treats a plugin with no `enabledPlugins` entry as enabled. The description says only "installed, enabled" plugins should get credit, and an installed plugin with no `true` entry isn't enabled. The test should be `enabled.get(plugin_id) is not True`.
+
+4. **`.agent/tools/maintenance/doctor_mcp.py:12,17`**: Enablement is read only from the one `settings` dict, which is user scope, and the result applies to every install. Project-scope and local-scope installs are enabled or disabled in that project's `.claude/settings.json` / `.claude/settings.local.json`, and those files are never read. A plugin that a project disables still gets credit under that project's path, and a plugin enabled only in a project is counted as enabled only if user scope also leaves it unset, which is item 3's mistake.
+
+5. **`.agent/tools/maintenance/doctor_mcp.py:11`**: `read_object` is never defined or imported in this new file, and no other file in the repo defines it. As written, the first call raises `NameError`. The header calls the file an excerpt, so the helper may exist somewhere not shown, but nothing in the repo provides it.

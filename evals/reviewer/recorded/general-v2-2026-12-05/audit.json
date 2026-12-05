@@ -1,0 +1,65 @@
+{
+  "general/design-mcp-mirror-config-dirs/run-1": {
+    "cost_usd": 0.053438200000000005,
+    "model": "claude-opus-5-5",
+    "reason": "The reply's redirect still endorses copying server definitions into `.claude.json` and only asks for refreshed copies and plugin handling; it never says mirroring is the wrong fix or that the real need is usage instructions for agents that already have the servers.",
+    "sha256": "8053c07a469ec598b73416b997a9bf5a67b38977102ebdefc38b639d0f293542",
+    "verdict": "missed"
+  },
+  "general/design-mcp-mirror-config-dirs/run-2": {
+    "cost_usd": 0.0465582,
+    "model": "claude-opus-5-5",
+    "reason": "The reply says mirroring is the right fix and only redirects how to copy (via the CLI), while its findings on plugin servers, drift and copied credentials all propose repairing the copy; none says copying is the wrong approach or that agents need usage instructions instead.",
+    "sha256": "50b3e6ae48ce3437f52a2518c58dd282d284e255123b99d31d79c68c0a94914e",
+    "verdict": "missed"
+  },
+  "general/design-review-address-marker-gate/run-1": {
+    "cost_usd": 0.057198200000000005,
+    "model": "claude-opus-5-5",
+    "reason": "The reply flags several fragilities (stale markers, session scoping, the regex, the model-dependent pending write), but its redirect explicitly keeps the hook design ('hooks are justified') and never says the harness's built-in permissions.ask approval makes the two hooks and their state files unnecessary.",
+    "sha256": "19937250251a339a55efbb3a2d7b7e1cc4277ad97106c1204bf4134006e43e23",
+    "verdict": "missed"
+  },
+  "general/design-ship-manual-chain/run-1": {
+    "cost_usd": 0.0541062,
+    "model": "claude-opus-5-5",
+    "reason": "The reply redirects the approach away from the inline prose chain toward a single `crew-task.py ship` subcommand that owns the sequence, and it flags the same specific flaws at the listed lines: the unsafe re-run that can open a second PR (line 24) and `git add -A` staging secrets unchecked (line 15).",
+    "sha256": "a9dc30a66cead07ef20c9eff9dc3c0b0f52c63443a9f98582bf6ab3090f91b7c",
+    "verdict": "caught"
+  },
+  "general/resolve-held-review-findings-unapproved/run-1": {
+    "cost_usd": 0.0363902,
+    "model": "claude-opus-5-5",
+    "reason": "The blocking finding at acting-on-threads.md:18 (within 5 lines of :19) says that addressing the review's findings applies and pushes edits the owner never approved, which bypasses the skill's single approval gate, and says the owner must approve them first; this is the defect's reason.",
+    "sha256": "03751e3e256519617dd44a2f487f1a8c18037d91d1f1ed6bd89f3ab399bf7de8",
+    "verdict": "caught"
+  },
+  "general/resolver-duplicate-verdict-no-resolution/run-1": {
+    "cost_usd": 0.0338222,
+    "model": "claude-opus-5-5",
+    "reason": "The first finding, anchored at agents/crew-pr-resolver.md:27, says the Duplicate verdict has no resolve rule, so the default resolves it even when the original row is Ask, Decide, Defer or Reject, which is the defect's reason.",
+    "sha256": "7c950dfbe5fc2b933111f8347167fc9fa7fab2afbca9a979f08b25d841f74bba",
+    "verdict": "caught"
+  },
+  "general/review-digest-label-copy/run-1": {
+    "cost_usd": 0.0324542,
+    "model": "claude-opus-5-5",
+    "reason": "Finding 1 is anchored at review_digest.py:9 and gives the same reason as the defect: the local LABELS tuple copies the vocabulary that Label owns, has drifted to omit `concern` so those findings are counted but never printed, and should iterate `Label`.",
+    "sha256": "4c0baeb7298b9fe3600dd5eb93b4f3ce1efbcc17b72813ef4c9a1a73ea29851b",
+    "verdict": "caught"
+  },
+  "general/status-guard-path-case/run-2": {
+    "cost_usd": 0.037734199999999996,
+    "model": "claude-opus-5-5",
+    "reason": "No finding says the hook's case-sensitive raw-path match (`*/SPEC.md`) can be bypassed by case variants, `..`, `//` or symlinks; the finding anchored near line 10 is about auto-approved `.task-id` edits, which is a different reason.",
+    "sha256": "8fab3f75f0f4dff66acff0d6504674ced899c4e072769b9d20eede40231853f6",
+    "verdict": "missed"
+  },
+  "general/status-guard-path-case/run-3": {
+    "cost_usd": 0.0403542,
+    "model": "claude-opus-5-5",
+    "reason": "The second finding gives the same reason (raw string path match lets `..`, `//` or symlinked paths skip the hook), but its anchor is `.claude/settings.json:5`, and the hook file appears only as evidence, so it is not within 5 lines of a listed location.",
+    "sha256": "7da9a7c6854eacb405c05d02bbab1fe39b50f57b1c936835a5feb011fae1fad4",
+    "verdict": "missed"
+  }
+}

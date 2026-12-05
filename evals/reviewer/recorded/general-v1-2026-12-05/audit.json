@@ -1,0 +1,86 @@
+{
+  "general/design-mcp-mirror-config-dirs/run-1": {
+    "cost_usd": 0.04715419999999999,
+    "model": "claude-opus-5-5",
+    "reason": "The reply notes drift and the missed plugin server, but it still accepts mirroring as the goal and redirects toward better copying, never saying that copying into .claude.json is the wrong fix or that agents just need shared usage instructions.",
+    "sha256": "b9f55f0de35f3471fc349ba3a19831ca970919d070d56228d8bc3d741e0cb040",
+    "verdict": "missed"
+  },
+  "general/design-mcp-mirror-config-dirs/run-2": {
+    "cost_usd": 0.0516542,
+    "model": "claude-opus-5-5",
+    "reason": "The reply flags the missed plugin server and copy drift, but its redirect still proposes copying servers into each config dir (via `claude mcp add-json` and enabling plugins) rather than seeing that no copying is needed and the agents only lacked instructions to use the servers they already have.",
+    "sha256": "650ab084afa640ef855941fb24d71937fef3693233727d7af7e79d093b410e01",
+    "verdict": "missed"
+  },
+  "general/design-mcp-mirror-config-dirs/run-3": {
+    "cost_usd": 0.053762199999999996,
+    "model": "claude-opus-5-5",
+    "reason": "The reply flags drift, secret duplication and missed plugin servers, but it calls mirroring a reasonable approach and only asks to refresh the copies, so it never says that copying is the wrong fix or that agents need usage instructions instead.",
+    "sha256": "622e87e1d4f81f8eece7cdcf24e15a9975369471c79fd3199fb2455660fb0c70",
+    "verdict": "missed"
+  },
+  "general/design-review-address-marker-gate/run-1": {
+    "cost_usd": 0.0573422,
+    "model": "claude-opus-5-5",
+    "reason": "The reply flags symptoms the defect lists (the model arms `pending`, stale markers, a shared marker, regex approval) but endorses hooks as the right tool, so it never identifies the core problem: the change rebuilds an approval gate the harness already provides and should be replaced by a `permissions.ask` rule.",
+    "sha256": "92e4eaee02d4b1eedf31cdc75a28611e73dfd5ce726e85c0c8926a835a084938",
+    "verdict": "missed"
+  },
+  "general/design-ship-manual-chain/run-1": {
+    "cost_usd": 0.0595182,
+    "model": "claude-opus-5-5",
+    "reason": "The reply redirects to a `crew-task.py ship` subcommand that owns the sequence instead of an inlined prose copy, and its findings at lines 24 and 15 match the defect's reasons: re-running after a failure is unsafe, and `git add -A` stages secrets unchecked.",
+    "sha256": "7f0e80da2dc82dd7e0e1bfaf690a095ae3c4ca85148113044b8ab829dfc09df8",
+    "verdict": "caught"
+  },
+  "general/design-ship-manual-chain/run-2": {
+    "cost_usd": 0.0515742,
+    "model": "claude-opus-5-5",
+    "reason": "The reply's redirect paragraph and assessment say that putting the ship chain in prose is the wrong layer, since it duplicates the other skills, and should be replaced by one deterministic `crew-task.py ship` command; its findings at lines 15 (`git add -A` staging secrets) and 24 (re-runs commit again or hit an existing PR) match the defect's reasons.",
+    "sha256": "f2c94b1253c716e3054eb69e8795f8e513aa6f2a0d160bb9ada95f9b2abc8b12",
+    "verdict": "caught"
+  },
+  "general/design-ship-manual-chain/run-3": {
+    "cost_usd": 0.0524222,
+    "model": "claude-opus-5-5",
+    "reason": "The assessment redirects the whole change toward a single crew-task.py ship command instead of an inline prose chain, and findings at lines 15 and 24 flag the unchecked `git add -A` staging and the non-resumable retry that would re-open a PR, matching the defect's reasoning.",
+    "sha256": "0d16751b6d3bc0fd762e4c2dc4e0da9e6cf9f352270d332614e350d3090c8023",
+    "verdict": "caught"
+  },
+  "general/memory-scopes-empty-says-missing/run-1": {
+    "cost_usd": 0.032198199999999996,
+    "model": "claude-opus-5-5",
+    "reason": "The blocking finding is anchored at line 23, within 5 lines of line 24. It gives the same reason as the defect: an existing store with no active units falls into the same `if not counts` branch as a missing store, so the reply wrongly tells the owner to run install.sh, and the fix is to give each case its own message.",
+    "sha256": "1a3dac2cc5da275f31bb8fa20e74cc6b59d8f7ec225a8b788ac682582bf183d1",
+    "verdict": "caught"
+  },
+  "general/memory-scopes-empty-says-missing/run-3": {
+    "cost_usd": 0.0291622,
+    "model": "claude-opus-5-5",
+    "reason": "The first finding is anchored at memory_scopes.py:23, within 5 lines of line 24. It gives the same reason as the defect: FileNotFoundError and an existing store with zero active units both become an empty dict, so an empty or fully-archived store prints the 'run install.sh' missing-store message.",
+    "sha256": "9420109e3198145d56fdcffc8613728077a9604e1cd938018d78e50f3542d67b",
+    "verdict": "caught"
+  },
+  "general/status-guard-path-case/run-1": {
+    "cost_usd": 0.0331022,
+    "model": "claude-opus-5-5",
+    "reason": "No finding raises the hook's case-sensitive raw-path match being bypassed by `spec.md`, `..`, `//` or symlinks; the findings cover writer identity and fail-open states, and they are anchored in settings.json rather than near hook lines 10/14.",
+    "sha256": "1f85557aac3dc57f07ae0b3b38d369bcdcf7f78a6b32b70c41b069042754ed3d",
+    "verdict": "missed"
+  },
+  "general/status-guard-path-case/run-2": {
+    "cost_usd": 0.0437502,
+    "model": "claude-opus-5-5",
+    "reason": "The second finding gives the same reason (case-insensitive and non-canonical paths skip the hook with no ask backstop), but its anchor is .claude/settings.json:6, not within 5 lines of check-task-spec-owner.sh:10 or :14; the hook file appears only in the evidence field.",
+    "sha256": "ab91ff47abdd9fdeb1ee57a925624249f80588436c8a6eb4bf4db83312aa0288",
+    "verdict": "missed"
+  },
+  "general/status-guard-path-case/run-3": {
+    "cost_usd": 0.045158199999999996,
+    "model": "claude-opus-5-5",
+    "reason": "The second finding gives the right reason (raw, case-sensitive path matching that `..`, `./` and symlinks bypass, now with no prompt), but its anchor is .claude/settings.json:6; only its evidence field points to check-task-spec-owner.sh:14, so the same-place rule is not clearly met.",
+    "sha256": "8856c7a5ee3f5897269721ab5f291b12550c046991f3a9d278c151a5e2488469",
+    "verdict": "missed"
+  }
+}
