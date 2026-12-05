@@ -41,12 +41,12 @@ def test_a_renamed_lens_flows_through_selection(tmp: Path, monkeypatch: pytest.M
     from crew.core.review import review_vocabulary
 
     data = json.loads(review_personas.REGISTRY.read_text(encoding="utf-8"))
-    data["personas"]["hostile"] = data["personas"].pop("adversarial")
+    data["personas"]["hostile"] = data["personas"].pop("general")
     path = tmp / "personas.json"
     path.write_text(json.dumps(data))
     monkeypatch.setattr(review_personas, "ALL", review_personas.load(path))
     chosen = review_vocabulary.selected("self", ["src/app.py"], contract=False, compat=False)
-    assert "hostile" in chosen and "adversarial" not in chosen, chosen
+    assert "hostile" in chosen and "general" not in chosen, chosen
 
 
 @pytest.mark.parametrize(

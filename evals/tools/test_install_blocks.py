@@ -617,7 +617,7 @@ def test_rendered_agents(tmp: Path) -> None:
     for directory in AGENT_DIRS:
         lines = tools_lines(home, directory)
         check(f"{directory}: every templated agent is a rendered file ending with the three servers, recorded",
-              done.returncode == 0 and sorted(lines) == templated and len(templated) == 9
+              done.returncode == 0 and sorted(lines) == templated and len(templated) == 10
               and lines["reviewer-adversarial.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and lines["reviewer-probe.md"] == f"tools: Read, Grep, Glob, Write, Bash{servers_part}"
               and lines["crew-pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
@@ -632,7 +632,7 @@ def test_rendered_agents(tmp: Path) -> None:
     first, second = (subprocess.run(["bash", str(hook)], capture_output=True, text=True, env=env, timeout=60) for _ in range(2))
     check("the session-start refresh re-renders every stale file, the always-on copy included, once, in one line, and exits 0",
           first.returncode == second.returncode == 0 and second.stdout == "" and first.stderr == ""
-          and first.stdout.strip() == "crew: re-rendered 19 stale file(s) (agents, always-on rules)"
+          and first.stdout.strip() == "crew: re-rendered 21 stale file(s) (agents, always-on rules)"
           and always_on.read_text(encoding="utf-8") == adapters.shared(PROJECT)[adapters.ALWAYS_ON][1]
           and tools_lines(home, AGENT_DIRS[1])["reviewer-adversarial.md"] == "tools: Read, Grep, Glob, mcp__crew__*, mcp__docs-a__*", (first, second))
     config.write_text("{}", encoding="utf-8")

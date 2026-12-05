@@ -393,8 +393,8 @@ def test_select_returns_required_personas(tmp: Path) -> None:
     from crew.core.review.review_vocabulary import selected
 
     paths = [".cursor/skills/x/SKILL.md", "rules/crew-router.mdc", "evals/a.json"]
-    assert sorted(selected("changes", paths, True, False)) == ["adversarial", "architecture", "code-quality", "product-flow", "prompt-quality"]
-    assert sorted(selected("pr", ["x.ts"], False, False)) == ["adversarial", "code-quality"]
+    assert sorted(selected("changes", paths, True, False)) == ["architecture", "general", "product-flow", "prompt-quality"]
+    assert sorted(selected("pr", ["x.ts"], False, False)) == ["general"]
     assert "prompt-quality" in selected("changes", ["evals/reviewer/helpers.py"], False, False)
     # Specs and ideas have no diff to derive lenses from; an empty selection would mean
     # a review could pass with no persona dispatched.
@@ -579,11 +579,7 @@ def test_persist_strict_appends_coverage_by_layer(tmp: Path) -> None:
     )
     persist(review_dir, report, findings, personas=["adversarial"])
     written = (review_dir / "REVIEW.md").read_text()
-    assert "### Coverage by layer" in written
-    assert "- Contract (h1): [attention · 4] Guard missing" in written
-    assert "- L2 (h2): no findings" in written
-    assert "- outside the map: [nit · 5] Rename" in written
-    assert "Old bug" not in written.split("### Coverage by layer", 1)[1]
+    assert "Coverage by layer" not in written and "- L2 (h2)" not in written, "the gate checks coverage; the report carries no table"
     # The same gate rejects an emitted finding that cites a hunk outside the index.
     findings.write_text(json.dumps([{"title": "Ghost", "label": "attention", "disposition": "patch", "hunks": ["h7"], "kind": "correctness", "confidence": 4}]))
     assert "unknown hunk" in refused(review_dir, report, findings, personas=["adversarial"])
@@ -1409,14 +1405,20 @@ def test_distinct_claims_stay_separate(tmp: Path, file: str, rows: list, members
     assert all(f["disposition"] == "patch" for f in draft["findings"] if f["title"] not in grouped), draft["findings"]
 
 
-def test_different_kinds_at_one_line_stay_separate_findings(tmp: Path) -> None:
-    rows = [candidate("Wrong result", 3, "attention"), candidate("Unescaped input", 3, "attention", kind="security"), candidate("Also wrong", 3, "nit")]
+def test_a_security_finding_at_one_line_stays_separate_and_other_kinds_merge(tmp: Path) -> None:
+    """Two lenses filing one defect under different kinds (`other`, `documentation`) merge; a `security` finding sharing
+    the claim word stays its own finding."""
+    rows = [
+        candidate("Wrong result promised", 3, "attention", kind="other"),
+        candidate("Wrong input escaping", 3, "attention", kind="security"),
+        candidate("Docstring still promised wrong", 3, "nit", kind="documentation"),
+    ]
     review_dir, done = consolidate_raw(tmp / "review", rows)
     assert done.returncode == 0, done.stderr
     draft = json.loads((review_dir / "candidates.json").read_text())
     kinds = {f["title"]: f.get("disposition") for f in draft["findings"]}
-    assert kinds["Unescaped input"] == "patch" and "group" not in draft["findings"][1], draft
-    assert kinds["Also wrong"] == "merged" and len(draft["groups"]) == 1, draft["groups"]
+    assert kinds["Wrong input escaping"] == "patch" and "group" not in draft["findings"][1], draft
+    assert kinds["Docstring still promised wrong"] == "merged" and len(draft["groups"]) == 1, draft["groups"]
 
 
 def test_a_deferred_finding_never_absorbs_an_emitted_one(tmp: Path) -> None:

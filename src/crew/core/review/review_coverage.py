@@ -13,7 +13,7 @@ from pathlib import Path
 
 from crew.core.review import review_personas as registry
 from crew.core.review.deletion_notes import is_note_shaped, parse_deletion_note, removed_count
-from crew.core.review.review_layers import check_coverage, check_hunk_refs, hunk_ids, layer_coverage
+from crew.core.review.review_layers import check_coverage, check_hunk_refs, hunk_ids
 from crew.core.review.review_parse import HUNK_HEADER, header_paths
 from crew.core.review.review_vocabulary import CODE_MODES, LENSES, AssessmentWord, canonical_personas, persona_outcome
 from crew.lib.files import read_json_object
@@ -203,15 +203,15 @@ def requested_changes(review_dir: Path) -> dict[str, str]:
     return {lens: clause for lens, (word, clause) in assessed.items() if word == AssessmentWord.REQUEST_CHANGES}
 
 
-def strict_gates(review_dir: Path, personas: list[str], findings: list) -> tuple[str, str]:
-    """The layer, hunk and package gates; `(coverage section, coverage gap)` for the report."""
+def strict_gates(review_dir: Path, personas: list[str], findings: list) -> str:
+    """The layer, hunk and package gates; the coverage gap the report states, "" for none."""
     layers_path = review_dir / LAYERS_FILE
     hunks_path = review_dir / HUNKS_FILE
-    coverage_section = coverage_gap = ""
+    coverage_gap = ""
     if layers_path.is_file():
         if not hunks_path.is_file():
             raise ValueError(f"{layers_path} has no sibling {HUNKS_FILE}; a layer map without a hunk index cannot be checked")
-        coverage_section = layer_coverage(check_coverage(hunks_path, layers_path), findings)
+        check_coverage(hunks_path, layers_path)
     elif hunks_path.is_file():
         coverage_gap = f"{HUNKS_FILE} has no {LAYERS_FILE}: hunk coverage was not enforced, so no layer of this diff is proven to have been read"
     if hunks_path.is_file():
@@ -220,4 +220,4 @@ def strict_gates(review_dir: Path, personas: list[str], findings: list) -> tuple
         violations, _ = package_violations(review_dir, personas, hunks_path)
         if violations:
             raise ValueError("; ".join(violations))
-    return coverage_section, coverage_gap
+    return coverage_gap

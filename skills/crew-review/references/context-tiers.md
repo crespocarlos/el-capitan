@@ -50,7 +50,7 @@ function/class boundaries, then Read only those line ranges (not the full file).
 statements at the top of each file. Also include files that import from changed modules (discovered
 via grep for import/require paths), applying the same function-scoped extraction — not full-file
 reads. If `EXPLORER_SUMMARY` is non-empty, append it under a `## Codebase context (from explorer)`
-heading at the end of the Tier 3 package. Assigned to: **Adversarial**, **Architecture**
+heading at the end of the Tier 3 package. Assigned to: **General**, **Adversarial**, **Architecture**
 
 **Server-response contract supplement:** When a changed behavior depends on a server response, add
 the response type or schema and one direct producer or consumer to the Architecture and Product Flow
@@ -101,6 +101,7 @@ when no layer matches.
 | Adversarial | `core`, `foundation`, `wiring` |
 | Architecture | `foundation`, `wiring` |
 | Code Quality | `core`, `tests`, `mechanical` |
+| General | `core`, `foundation`, `wiring`, `tests`, `mechanical` |
 | Product Flow | `ui`, `wiring`, `docs` |
 | Prompt Quality | `prompts` |
 

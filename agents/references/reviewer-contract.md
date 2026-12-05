@@ -145,4 +145,4 @@ block: `Handoff to <lens>: path:line — <one clause>`. A handoff is not a findi
 | Logic inside one function against its name or contract | code-quality | adversarial owns behaviour across calls and edge inputs |
 | Any defect in prompt text (an agent, skill, rule, reference or prompt file) | prompt-quality | code-quality and product-flow skip prompt files; architecture reports a prompt only as one end of a component contract (the output a parser reads) |
 
-A finding in your own lane may still mention a cause or effect in another lane, in one clause.
+General owns every row: it hands off nothing, and takes the handoff of any owner not dispatched. A finding in your own lane may still mention a cause or effect in another lane, in one clause.

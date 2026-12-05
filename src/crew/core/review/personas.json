@@ -1,10 +1,19 @@
 {
   "schema_version": 1,
   "personas": {
+    "general": {
+      "layers": ["core", "foundation", "wiring", "tests", "mechanical"],
+      "guidance": {"topics": ["code", "contract", "edit", "verify", "layout"], "cap": 16000},
+      "select": {"code": "code review"},
+      "consumers": true,
+      "uncapped_attention": true,
+      "light": true,
+      "path_skills_left_out": ["prompt-authoring"]
+    },
     "adversarial": {
       "layers": ["core", "foundation", "wiring"],
       "guidance": {"topics": ["contract", "code", "edit"], "cap": 16000},
-      "select": {"code": "code review", "plan": "plan failure modes"},
+      "select": {"plan": "plan failure modes", "full": true},
       "consumers": true,
       "uncapped_attention": true
     },
@@ -22,8 +31,7 @@
     "code-quality": {
       "layers": ["core", "tests", "mechanical"],
       "guidance": {"topics": ["code", "edit", "verify", "layout"], "cap": 16000},
-      "select": {"code": "code review"},
-      "light": true,
+      "select": {"full": true},
       "sliced": true,
       "path_skills_left_out": ["prompt-authoring"]
     },

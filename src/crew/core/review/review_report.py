@@ -170,12 +170,11 @@ def persist_review(request: Persist) -> Persisted:
     word, said = assessed_verdict(assessments, word)
     body = with_reviewers(request.body, (*request.reviewers, *trail.reviewers, *said))
     head = reviewed_head(request.head, request.mode, request.root)
-    coverage_section, coverage_gap = strict_gates(request.review_dir, request.personas, findings)
+    coverage_gap = strict_gates(request.review_dir, request.personas, findings)
     check_strict(emitted)
     generated = [
         Section("", assessment_section(assessments)),
         Section("", trail.section),
-        Section("", coverage_section),
         Section("### Coverage", f"- {coverage_gap}\n" if coverage_gap else ""),
         Section("", footer(word, head)),
     ]

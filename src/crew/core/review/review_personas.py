@@ -3,9 +3,10 @@ Every review module reads its facts from here, so adding or renaming a lens is t
 
 Per lens: `layers`, the layer kinds it reads first; `guidance`, its topics in priority order and byte cap; `select`, when
 it is required (`code` and `plan`: the reason in a code or a spec/idea review; `paths`: a regex over a changed path;
-`structural`, `compat`, `contract`: a structural change, `--compat`, `--contract`); and the flags `consumers` (its
-package carries the changed contracts' consumers), `uncapped_attention`, `light` (the light tier's one lens), `sliced`,
-`whole_spec`, `prompt_files` (its package carries prompt files whole) and `path_skills_left_out`."""
+`structural`, `compat`, `contract`: a structural change, `--compat`, `--contract`; `full`: a full code review, from
+`--full`, a `full_review` path or an AGENTS.md change); and the flags `consumers` (its package carries the changed
+contracts' consumers), `uncapped_attention`, `light` (the light tier's one lens), `sliced`, `whole_spec`,
+`prompt_files` (its package carries prompt files whole) and `path_skills_left_out`."""
 
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ class Persona:
     structural: bool = False
     compat: bool = False
     contract: bool = False
+    full: bool = False
     consumers: bool = False
     uncapped_attention: bool = False
     light: bool = False
@@ -40,7 +42,7 @@ class Persona:
 
 
 FLAGS = ("consumers", "uncapped_attention", "light", "sliced", "whole_spec", "prompt_files")
-SELECT_KEYS = {"code", "plan", "paths", "structural", "compat", "contract"}
+SELECT_KEYS = {"code", "plan", "paths", "structural", "compat", "contract", "full"}
 
 
 def persona(name: str, entry: dict) -> Persona:
@@ -64,6 +66,7 @@ def persona(name: str, entry: dict) -> Persona:
         structural=bool(select.get("structural")),
         compat=bool(select.get("compat")),
         contract=bool(select.get("contract")),
+        full=bool(select.get("full")),
         path_skills_left_out=tuple(entry.get("path_skills_left_out") or ()),
         **{flag: bool(entry.get(flag)) for flag in FLAGS},
     )
@@ -87,3 +90,4 @@ NAMES = tuple(entry.name for entry in ALL)
 BY_NAME = {entry.name: entry for entry in ALL}
 LIGHT = next(entry.name for entry in ALL if entry.light)
 CODE_BASE = frozenset(entry.name for entry in ALL if entry.code)  # the lenses every code review runs
+FULL = tuple(entry.name for entry in ALL if entry.full)  # the lenses a full code review adds to them

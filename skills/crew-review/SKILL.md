@@ -36,8 +36,9 @@ Two modifiers combine with any mode but PR:
 
 - **auto**: the user asks to apply the fixes as well (`--auto`): `self auto`, `changes auto` or
   `idea auto`; asked to keep going until the review is clean (`--auto --loop`), `… auto-loop`.
-- **full**: the user asks for every lens (`--full`). It turns the light tier (Step 4) off for that
-  run and, with auto-loop, for every pass of the loop.
+- **full**: the user asks for a full review (`--full`), or for code-quality or adversarial by name. It
+  adds both to a code review and turns the light tier (Step 4) off for that run and, with auto-loop,
+  for every pass of the loop.
 
 ## Step 2: prepare
 
@@ -47,7 +48,7 @@ idea, full)`, passing only what applies. `root` (always) is the reviewed checkou
 ([PR review mode](references/pr-mode.md) says when its guidance and the probe apply); `base` the parent branch of a
 stacked branch; `pr` and `repo` (`owner/repo`) a PR; `spec` the spec's path; `idea` the idea text (the supplied idea or the current topic); `paths` the related files;
 `contract` when a spec or PR contract supplies acceptance criteria; `compat` when the change alters
-behavior of an existing consumer; `full` when the user asked for every lens. In a code mode, `spec` attaches that spec to each package.
+behavior of an existing consumer; `full` for the full modifier. In a code mode, `spec` attaches that spec to each package.
 
 It writes the review directory and its inputs and returns `review_dir`, what the questions are
 written from (`paths`, `hunks` with id, file, header and changed text, `memory`, `recommended`, `spine`;
@@ -67,14 +68,14 @@ for dispatch.
 ## Step 4: select reviewers
 
 The lenses you dispatch are the keys of the dispatch `questions`. Include every lens in
-`recommended` (dispatch refuses a run that leaves a required one out): Code Quality and Adversarial
-for code modes, or Code Quality alone on the light tier (a small change, or a small round since the last finished review);
-Prompt Quality from path patterns, Architecture from path patterns or a structural change (more
+`recommended` (dispatch refuses a run that leaves a required one out): General for code modes, alone
+on the light tier (a small change, or a small round since the last finished review); Code Quality and
+Adversarial too on a full review (prepare's `full:` reason); Prompt Quality from path patterns, Architecture from path patterns or a structural change (more
 than one package, public types, a repository pattern), Product Flow under `--contract` or for spec and
 idea reviews. Add a lens when the change touches prompt or eval files (Prompt Quality), routing,
 installation or cross-harness behavior (Architecture), or a user-visible flow (Product Flow). A
 light review dispatches the one lens prepare recommended unless the change calls for another this
-way; a second lens makes it a full review, so it needs Adversarial too (dispatch refuses it otherwise) and is not reported as light.
+way; a second lens makes it a review that is not reported as light.
 Explorer is never a key: dispatch it yourself, only when a lens cannot ground a claim from its
 package. Before Step 5, a frontend diff runs e2e when [stage rules](references/stage-rules.md) say so.
 

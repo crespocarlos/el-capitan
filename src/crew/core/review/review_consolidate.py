@@ -68,10 +68,11 @@ def claim_words(title: object) -> set[str]:
 
 
 def clusters(findings: list[dict]) -> list[list[int]]:
-    """Index lists of emitted findings of one file and `kind`, linked pairwise when their ranges overlap and their titles
-    share a claim word that is not a word of the file's path: the connected sets of 2 or more."""
+    """Index lists of emitted findings of one file, linked pairwise when their ranges overlap and their titles share a
+    claim word that is not a word of the file's path: the connected sets of 2 or more. Lenses pick `kind` loosely (one
+    defect arrives as `other` and `documentation`), so only `security` keeps its own bucket, never folded into another."""
     spans = {i: s for i, f in enumerate(findings) if f.get("disposition") in EMITTED and (s := span(f))}
-    kind = lambda i: str(findings[i].get("kind", "")).strip().lower()  # noqa: E731
+    kind = lambda i: str(findings[i].get("kind", "")).strip().lower() == "security"  # noqa: E731
     words = {i: claim_words(findings[i].get("title")) - claim_words(spans[i][0]) for i in spans}
     root = {i: i for i in spans}
 

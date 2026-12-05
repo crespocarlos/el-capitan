@@ -13,10 +13,8 @@ from pathlib import Path
 
 from crew.core.replies import Layer, LayerMap, ReplyError, build, parse
 from crew.core.review.review_models import Finding
-from crew.core.review.review_render import COVERAGE_HEADING, label_with_score
 from crew.core.review.review_vocabulary import ABSENT, ACTED_LABELS, LAYERS
 from crew.lib.files import atomic_write, read_json_object
-from crew.lib.markdown import Section, render_round_trip
 
 MAX_LAYERS = 8
 STALE_FIELDS = ("reviewFocus", "hunkNotes")  # keys only an outdated reviewer-layers agent writes
@@ -145,18 +143,3 @@ def check_hunk_refs(findings: list[Finding], known: list[str]) -> None:
             raise ValueError(f"finding {f.title!r} cites unknown hunk(s): {', '.join(unknown)}")
         if f.label in ACTED_LABELS and not refs and not f.outside_diff:
             raise ValueError(f"{f.label} finding {f.title!r} cites no hunk; name the hunk(s) whose change causes it, or route it to defer")
-
-
-def layer_coverage(layers: list[Layer], findings: list[Finding]) -> str:
-    """The per-layer table a persisted report appends, with any unmapped finding named."""
-    emitted = [f for f in findings if f.is_emitted()]
-    rows = []
-    for layer in layers:
-        assigned = set(layer.hunks)
-        hits = [f for f in emitted if assigned & set([] if f.hunks is ABSENT else f.hunks)]
-        result = "; ".join(f"{label_with_score(f)} {f.title}" for f in hits) or "no findings"
-        rows.append(f"- {layer.title} ({', '.join(layer.hunks)}): {result}")
-    unmapped = [f for f in emitted if not (f.hunks is not ABSENT and f.hunks)]
-    if unmapped:
-        rows.append("- outside the map: " + "; ".join(f"{label_with_score(f)} {f.title}" for f in unmapped))
-    return render_round_trip([Section(COVERAGE_HEADING, "".join(f"{row}\n" for row in rows))])
