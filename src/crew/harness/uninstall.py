@@ -171,7 +171,7 @@ def remove_rendered(checkout: Path, home: Path, manifest: dict, roots: set[str],
     # The MCP and hook registrations go before the launchers they name: a harness would fail to start them.
     created = bool((manifest.get("cursor_hooks") or {}).get("created"))
     for rel, (kind, value) in harness_install.entries(checkout, home).items():
-        targets = [home / rel, *(d / ".claude.json" for d in install_blocks.config_dirs(home)[1:])] if rel == ".claude.json" else [home / rel]
+        targets = [home / rel, *(d / ".claude.json" for d in install_blocks.config_dirs(home))] if rel == ".claude.json" else [home / rel]
         for target in targets:
             try:
                 if kind == "servers" and harness_install.set_servers(target, json.loads(value), remove=True):
