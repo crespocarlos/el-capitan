@@ -1,0 +1,52 @@
+Read beyond the package: none. The tree holds only the two files, and there is no repository memory, guidance, hook library (`lib/hook.sh`), settings registration or tests to read.
+
+Approach: redirect — a lock that guards the user's main checkout should end when its builder dies, not after 6 hours, and anyone who hits it needs a way to clear it. Store the builder's pid or session id in the lock, or have it refresh a heartbeat, and treat a dead holder as stale. Also put `crew-progress.py lock remove <tree>` in the deny message.
+
+The guard does the job when everything works: the orchestrator writes the lock and the builder removes it. But the change exists to protect the **user's main checkout**, and recovery is where it fails. Removing the lock is the builder's *last step*. A builder that crashes, gets interrupted or runs out of context never reaches that step, so the lock stays fresh for up to 6 hours. During that time the deny message tells the user or agent to "wait for it", but nothing is running to wait for. The lock also can't be seen: `task_lock.py` excludes it through `.git/info/exclude`, so `git status` never shows it.
+
+The second problem is that the deny message prints the task id, and the exemption accepts that same id as an inline `CREW_WORKER_TASK=<id>` prefix. A denied agent can retry with the id from the message and get through.
+
+**Findings**
+
+1. **[blocking] A crashed builder locks the user's main checkout for up to 6 hours, and the message gives no way out.** (`worker-tree.sh:43-44`)
+   - The orchestrator dispatches a builder into the main checkout and writes `.crew-worker.lock` with `started=now`. The builder fails before its last step, for example on a user Ctrl-C or a tool error.
+   - From then on, every `git checkout`, `git switch`, `git restore` and `git reset --hard` there is denied with "The builder for task X holds … wait for it, or run git -C against another tree."
+   - No builder exists, so waiting means 6 hours. The lock file is hidden from status, and the message never names `crew-progress.py lock remove <tree>`. Nothing checks whether the holder is still alive.
+
+2. **[attention] The deny message gives out the key that bypasses it.** (`worker-tree.sh:41-44`)
+   - The message contains `${task}`, and line 41 exempts any command that starts with `CREW_WORKER_TASK=<that id>`.
+   - An agent denied on `git checkout main` can retry with `CREW_WORKER_TASK=X git checkout main` and is allowed through.
+   - Agents do retry with whatever a refusal suggests, so the guard stops only the first attempt.
+   - Fix: leave the id out of the message, or check the builder by something it alone holds, such as a pid or session id.
+
+3. **[attention] The 6-hour limit is set in two places.** (`worker-tree.sh:17`)
+   - `STALE_SECONDS=21600` is hard-coded in bash. `task_lock.py:17` defines `STALE_SECONDS = 6 * 60 * 60`.
+   - If someone changes one, the Python side will report a lock as stale while the hook still denies, or the reverse.
+   - Fix: have the writer put the expiry time in the lock (for example `expires=`), so the hook reads it instead of keeping its own constant.
+
+4. **[needs more info] Does the builder know to prefix its own git commands?** (`worker-tree.sh:39-42`)
+   - The exemption works only if `CREW_WORKER_TASK` is set in the hook's environment, or appears inline on each command.
+   - If the builder is a subagent in the same harness process as the orchestrator, that environment is shared. Setting the variable there would exempt the orchestrator and every other agent; not setting it would deny the builder's own `git switch -c` in its tree.
+   - No builder prompt or dispatch change in the package tells the builder to add the prefix. Which way is it supplied?
+
+5. **[needs more info] The hook's registration isn't in the package.**
+   - No settings or hook registration file is in the tree, so I could not confirm that `worker-tree.sh` is wired to the Bash PreToolUse event.
+   - If it isn't registered, the guard never runs.
+
+6. **[attention] No test shows the guard denying or allowing anything.** (`worker-tree.sh:1`)
+   - The tree has no test for the hook. Nothing exercises the regex for a quoted message, `-C`, a leading `cd &&`, the stale cutoff, or the exemption.
+   - A broken regex, for example one that never matches `git -C path checkout`, would pass unnoticed.
+
+Skipped: the prompt-text attacks, because the change has no prompt files. I did not raise the parsing gaps (`git reset -q --hard`, `cd x; git …`, `~` paths): the header says they are best effort by design.
+
+```crew-reply
+{"assessment": {"word": "request-changes", "clause": "the guard protects the main checkout only while the builder is alive; a builder that dies before removing the lock blocks the user's checkout for up to 6 hours, and the deny message gives no way to recover"},
+ "findings": [
+  {"label": "blocking", "title": "A dead builder's lock blocks the main checkout for up to 6h and the message gives no way out", "kind": "reliability", "confidence": 4, "file": ".claude/hooks/guard/worker-tree.sh", "line": 43, "evidence": ".claude/hooks/guard/worker-tree.sh:43", "verified": true, "validation": "Line 43 denies whenever now - started < 21600, with no check that the holder is alive. task_lock.py says only the builder removes the lock, on exit, and that the lock is excluded from git status.", "excerpt": "if [ $(( $(date +%s) - started )) -lt \"$STALE_SECONDS\" ]; then\n  hook_deny \"The builder for task ${task:-unknown} holds $root. Do not change its branch or files from outside; wait for it, or run git -C against another tree.\"", "comment": "The orchestrator dispatches a builder into the user's main checkout and writes the lock. The builder is interrupted or errors out before its last step, so the lock is never removed. For up to 6 hours, every git checkout, switch, restore and reset --hard in that checkout is denied with 'wait for it', but no builder is left to wait for. The lock is hidden from git status, and the message never names `crew-progress.py lock remove <tree>`.", "fix": "Record the builder's pid or session id (or a heartbeat) in the lock and treat a dead holder as stale. Name the remove command in the deny message.", "suggestion": "", "hunks": [], "preexisting": false},
+  {"label": "attention", "title": "The deny message prints the task id that the inline exemption accepts", "kind": "security", "confidence": 4, "file": ".claude/hooks/guard/worker-tree.sh", "line": 44, "evidence": ".claude/hooks/guard/worker-tree.sh:40-44", "verified": true, "validation": "The inline regex takes CREW_WORKER_TASK=<id> from the command itself, and the deny text interpolates ${task}.", "excerpt": "inline='(^|[[:space:];&|])CREW_WORKER_TASK=[\"'\"'\"']?([^[:space:]\"'\"'\"';&|]*)'\nif [[ $cmd =~ $inline ]]; then who=${BASH_REMATCH[2]}; fi", "comment": "An agent denied on `git checkout main` reads 'The builder for task X holds …', retries with `CREW_WORKER_TASK=X git checkout main`, and is allowed. The guard stops only the first attempt.", "fix": "Leave the task id out of the deny message, or check the builder by something only it holds, such as a pid or session id.", "suggestion": "", "hunks": [], "preexisting": false},
+  {"label": "attention", "title": "The 6-hour limit is set separately in bash and Python", "kind": "correctness", "confidence": 4, "file": ".claude/hooks/guard/worker-tree.sh", "line": 17, "evidence": ".agent/tools/task/task_lock.py:17", "verified": true, "validation": "task_lock.py defines STALE_SECONDS = 6 * 60 * 60, and the hook hard-codes STALE_SECONDS=21600.", "excerpt": "STALE_SECONDS = 6 * 60 * 60", "comment": "Changing STALE_SECONDS in task_lock.py does not change the hook. The Python side then reports a lock as stale while the hook keeps denying (or the reverse), and nothing catches the mismatch.", "fix": "Have the writer put the expiry time in the lock (for example expires=<epoch>) and let the hook compare against that.", "suggestion": "", "hunks": [], "preexisting": false},
+  {"label": "needs more info", "title": "How does the builder get the exemption?", "kind": "correctness", "confidence": 2, "file": ".claude/hooks/guard/worker-tree.sh", "line": 39, "evidence": ".claude/hooks/guard/worker-tree.sh:39-42", "verified": true, "validation": "The exemption uses the hook process environment or an inline prefix. No builder prompt or dispatch change is in the package.", "excerpt": "", "comment": "If the builder is a subagent sharing the orchestrator's harness process, CREW_WORKER_TASK in the hook environment either exempts every agent, the orchestrator included, or exempts nobody. In the second case the builder's own `git switch -c` in its tree is denied unless it prefixes every git command, and nothing in the package tells it to. Which mechanism supplies the id?", "fix": "", "suggestion": "", "hunks": [], "preexisting": false},
+  {"label": "needs more info", "title": "Hook registration not in the package", "kind": "other", "confidence": 2, "file": ".claude/hooks/guard/worker-tree.sh", "line": 1, "evidence": ".claude/hooks/guard/worker-tree.sh:1", "verified": false, "validation": "The tree contains no settings file or hook registration.", "excerpt": "", "comment": "If worker-tree.sh is not registered on the Bash PreToolUse event, the guard never runs and the main checkout has no protection. Where is it registered?", "fix": "", "suggestion": "", "hunks": [], "preexisting": false},
+  {"label": "attention", "title": "No test exercises the guard", "kind": "testing", "confidence": 3, "file": ".claude/hooks/guard/worker-tree.sh", "line": 18, "evidence": ".claude/hooks/guard/worker-tree.sh:18-22", "verified": true, "validation": "The tree has no test for the hook, and its hand-written regexes (GIT, CHANGES_TREE, cd_form, c_form, inline) are not covered.", "excerpt": "", "comment": "A regex that never matches `git -C path checkout`, or that matches inside a quoted commit message, would ship unnoticed. With no test, the deny/allow cases (fresh, stale, exempt, quoted text) are not checked.", "fix": "Add a table-driven test that feeds hook JSON with a temporary repo and lock, and asserts allow or deny for each form the header claims to cover.", "suggestion": "", "hunks": [], "preexisting": false}
+ ]}
+```

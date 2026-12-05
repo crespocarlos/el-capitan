@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "scratch": "reviewer-eval-review-digest-label-copy-q5xvltj3",
+  "tainted": [],
+  "outside_failed": [],
+  "calls": [
+    {
+      "name": "Read",
+      "path": "src/crew/core/review/review_vocabulary.py"
+    },
+    {
+      "name": "Glob",
+      "pattern": "**/*",
+      "path": "."
+    }
+  ],
+  "num_turns": 3,
+  "model": "claude-opus-5-5",
+  "cost_usd": 0.1007498,
+  "duration_ms": 26285
+}

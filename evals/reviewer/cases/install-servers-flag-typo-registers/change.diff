@@ -1,0 +1,23 @@
+diff --git a/src/crew/harness/harness_install.py b/src/crew/harness/harness_install.py
+--- a/src/crew/harness/harness_install.py
++++ b/src/crew/harness/harness_install.py
+@@ -17,6 +17,10 @@
+             case ["show", harness, path, home, checkout]:
+                 print(adapters.adapter(harness).render(Path(checkout), Path(home))[path][1], end="")
+                 return 0
++            case ["servers", file, home, *rest] if len(rest) <= 1:  # <dir>/.claude.json of an extra config dir
++                servers = json.loads(adapters.crew_servers(Path(home), claude_code.ID))
++                set_servers(Path(file), servers, remove=rest == ["--remove"], fs=fs)
++                return 0
+             case ["apply", home, checkout]:
+                 print("\n".join(apply(Path(checkout), Path(home), fs)))
+                 return 0
+@@ -27,6 +31,7 @@
+     except (OSError, ValueError, KeyError) as error:
+         print(f"harness_install: {error}", file=sys.stderr)
+         return 2
+-    usage = "apply <home> <checkout> [--dry-run] | diff <home> <checkout> | show <harness> <path> <home> <checkout>"
++    usage = ("apply <home> <checkout> [--dry-run] | diff <home> <checkout> | show <harness> <path> <home> <checkout> "
++             "| servers <file> <home> [--remove] [--dry-run]")
+     print(f"usage: harness_install {usage}", file=sys.stderr)
+     return 2

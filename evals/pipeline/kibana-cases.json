@@ -1,0 +1,164 @@
+[
+ {
+  "id": "kibana-308676",
+  "repo": "elastic/kibana",
+  "issue": 308676,
+  "fix_pr": 308679,
+  "fix": "b89fcf6f8e374a0c301e82803197fb9df9b362ca",
+  "base": "b89fcf6f8e374a0c301e82803197fb9df9b362ca^",
+  "tests": [
+   "x-pack/platform/plugins/shared/fleet/common/services/check_fleet_server_versions.test.ts",
+   "x-pack/platform/plugins/shared/fleet/common/services/is_agent_upgradeable.test.ts",
+   "x-pack/platform/plugins/shared/fleet/server/services/agents/versions.test.ts"
+  ],
+  "title": "[Fleet] Allow agent upgrades to double-digit patch versions on lower-patch stacks",
+  "body": "\n_\ud83e\udd16 Written with help from Claude_\n\n### Problem\n\nOn a 9.4.2 stack, Fleet offers agent upgrades up to 9.4.9 but not 9.4.10. Typing 9.4.10 by hand fails with \"Cannot upgrade agent to 9.4.10 because it is higher than the installed kibana version 9.4.2\". The agent install command also defaults to 9.4.9.\n\nAgents are allowed to run a higher patch than the stack, so 9.4.10 should be available.\n\n### Cause\n\nThe patch check compares patch numbers as strings. `\"10\" >= \"2\"` is false because `\"1\"` sorts before `\"2\"`.\n\nThis affects any stack on patch 0-9 once an agent patch of 10 or higher ships. It hits the available versions list, the default install version, the upgrade API check, and the Fleet Server version gate.\n\nWhere:\n- https://github.com/elastic/kibana/blob/bc0dd820f0fc0f1d658d0b4db8943981d966e4b9/x-pack/platform/plugins/shared/fleet/common/services/is_agent_upgradeable.ts#L202-L213\n- https://github.com/elastic/kibana/blob/bc0dd820f0fc0f1d658d0b4db8943981d966e4b9/x-pack/platform/plugins/shared/fleet/server/services/agents/versions.ts#L141\n\n### Workaround\n\nUpgrade through the API with `\"force\": true`. Force skips the patch check and only enforces major and minor.\n"
+ },
+ {
+  "id": "kibana-307519",
+  "repo": "elastic/kibana",
+  "issue": 307519,
+  "fix_pr": 309244,
+  "fix": "64a879bb6b2e101eb2d0a79c076192c3b1b2ea27",
+  "base": "64a879bb6b2e101eb2d0a79c076192c3b1b2ea27^",
+  "tests": [
+   "x-pack/platform/plugins/shared/maintenance_windows/server/application/lib/generate_maintenance_window_events.test.ts",
+   "x-pack/platform/plugins/shared/maintenance_windows/server/application/methods/archive/archive_maintenance_window.test.ts",
+   "x-pack/platform/plugins/shared/maintenance_windows/server/application/methods/finish/finish_maintenance_window.test.ts"
+  ],
+  "title": "[Maintenance windows] One-time window created via API gets a yearly occurrence after Unarchive or Cancel",
+  "body": "## Summary\n\nA maintenance window created through the public API **without a `recurring` block**, or through the internal API with an `r_rule` of only `dtstart` + `tzid`, is stored with no `freq` and no `count`.\n\nAt creation this is fine: the window has 1 event and `expiration_date` = start + duration.\n\nWhen the window is later **unarchived** or **cancelled** (finished), Kibana rebuilds its events up to 1 year ahead. `@kbn/rrule` uses `YEARLY` when `freq` is missing, and there is no `count`, so a new event is added 1 year later. The window moves to `upcoming` and stays active for another year.\n\nWindows created in the UI are not affected, because `convertToRRule` always stores `freq` + `count: 1` for non-recurring windows.\n\nReproduced on 9.5.4 and on 9.7.0-SNAPSHOT (main, commit `9c365adf528f`, 2026-11-24).\n\n## Steps to reproduce\n\n1. Create a one-time window with a future start (for example now + 1 min) and no `recurring`:\n   ```\n   POST kbn:/api/maintenance_window\n   {\"title\":\"oneoff\",\"enabled\":true,\"schedule\":{\"custom\":{\"start\":\"<now + 1 min>\",\"duration\":\"1m\",\"timezone\":\"America/New_York\"}}}\n   ```\n   Result: status `upcoming`, 1 event.\n2. Wait until it ends. Status: `running`, then `archived`. The stored events do not change.\n3. Unarchive it (UI actions menu, or `POST kbn:/api/maintenance_window/<id>/_unarchive`).\n4. Get it via `GET kbn:/internal/alerting/rules/maintenance_window/<id>`.\n\nShortcut: create the window with a past start. It is `archived` at once, and step 3 gives the same result.\n\nCancel path: create the same window with a start 1 hour ago and a longer duration, then click **Cancel** in the list page while it runs.\n\n## Actual\n\n- Status `upcoming`.\n- `expiration_date` = now + 1 year.\n- `events` has the original event plus a new event 1 year later, at the same local time.\n- `r_rule` still has no `freq`.\n- The edit page shows the window as not recurring, but the list page shows the next-year occurrence.\n\n## Expected\n\nThe window stays a single occurrence after Unarchive or Cancel: 1 event, status `finished` or `archived`.\n\n## Tested paths (9.5.4; Cancel, Unarchive and the control also on main)\n\n| Action | Next-year event added |\n|---|---|\n| Create (public or internal API) | No |\n| Public PATCH (title, enabled) | No |\n| Daily events generation task | No (code read: skips windows without `freq` or `interval`) |\n| Cancel (`_finish`) | Yes |\n| Unarchive (`_archive` with `archive: false`, or `_unarchive`) | Yes |\n| Same steps with `recurring.occurrences: 1` | No |\n\n## Root cause\n\n- `transformCustomScheduleToRRule` sets `freq` only when `recurring.every` is present, and sets no `count` for one-time windows.\n- `finishMaintenanceWindow` and `archiveMaintenanceWindow` (unarchive) set `expirationDate` to now + 1 year and call `generateMaintenanceWindowEvents`.\n- `@kbn/rrule` defaults `freq` to `YEARLY`. With no `count` or `until`, it returns 1 event per year until the new expiration date.\n\n## Proposed fix\n\nIn `generateMaintenanceWindowEvents`, treat a rule without `freq` as a single occurrence (`count: 1`). This fixes Cancel and Unarchive, also for windows already stored without `freq`, so no migration is needed. Note that `Frequency.YEARLY` is `0`, so the check needs to be `freq == null`, not a falsy check.\n\nStoring `freq: YEARLY, count: 1` at create time (in `transformCustomScheduleToRRule`) is not needed for this fix.\n\nTests should cover the path from the report: a one-time window without `freq` that has ended (archived by time, with its event still stored), then unarchived directly. Archive followed by Unarchive does not cover it, because archive clears the events. Expected results:\n\n- Unarchive: 1 event, unchanged, status `finished`.\n- Cancel (`_finish`) on a running window: 1 event ending at the cancel time, status `finished`.\n- Recurring windows: no change.\n\nRelated, but a different bug: #230542 / #230933 (archive left the single event of a non-recurring window active; fixed by clearing events on archive). That fix did not cover unarchive or finish.\n\nNote: elastic/kibana#297010 has the same root cause (no `freq` on API-created one-time windows). Its fix (#297018) only changed the Synthetics payload.\n\n## Workaround\n\n- Create one-time windows with `\"recurring\": {\"every\": \"1d\", \"occurrences\": 1}`, or in the UI.\n- Archive an affected window again. Archive removes its future events.\n\n---\n<!-- ro-hygiene-baseline -->\n_Baseline proposed (auto-generated during the ResponseOps iteration review) - owner: please review, correct and augment._\n\n### Definition of Done (baseline)\n- [ ] The change described in the title is implemented and merged.\n- [ ] Automated tests cover the new or changed behavior.\n- [ ] Docs, rollout or monitoring notes are added where users or operators are affected.\n- [ ] The result is verified in the target environment.\n"
+ },
+ {
+  "id": "kibana-307348",
+  "repo": "elastic/kibana",
+  "issue": 307348,
+  "fix_pr": 307355,
+  "fix": "3a48f6dc26fdcec8a8046e38eb0061745748246b",
+  "base": "3a48f6dc26fdcec8a8046e38eb0061745748246b^",
+  "tests": [
+   "src/platform/plugins/shared/controls/public/actions/create_data_control_panel_action.test.tsx"
+  ],
+  "title": "[dashboard] do not show ad hoc data views in control data view select",
+  "body": "Related to https://github.com/elastic/kibana/issues/305068\n\nControls should not show adhoc data views in control selector.\n\n### History\n* July 2 2025 https://github.com/elastic/kibana/pull/225705 resolved issue by filtering dashboard data views by `dataView.isPersisted()`.\n    * Introduced a regression where dashboard did not pass adhoc data views to unified search\n* Oct 14, 2025 https://github.com/elastic/kibana/pull/238731 resolved regression by moving `dataView.isPersisted()` check to controls data view list\n* Jan 06, 2026 https://github.com/elastic/kibana/pull/245588 refactored controls to support controls as panels. This PR removed `dataView.isPersisted()` check.\n\n#### Why did controls as panels remove check?\nRemoved in a2b746d861bc (2025-12-09, Hannah Mudge, \"Fix controlStateTransform\")\n- The commit deleted controls/public/control_group/get_control_group_factory.tsx (214 lines), the old control group embeddable.\n- The deleted line was parentApi.dataViews$.value?.find((dataView) => dataView.isPersisted())?.id, in openAddDataControlFlyout.\n- This was the filter you added in #238731.\n- The removal is a side effect of deleting the file, not a deliberate decision.\n\nReplaced in 6237ec880b5e (2025-12-10, \"More more small cleanups\")\n- This commit created actions/create_data_control_panel_action.tsx with:\nconst publishedDataViewId = apiPublishesDataViews(embeddable)\n  ? embeddable.dataViews$.value?.[0]?.id\n  : undefined;\n- It takes the first entry and has no isPersisted() check, so ad hoc data views can be suggested again."
+ },
+ {
+  "id": "kibana-226358",
+  "repo": "elastic/kibana",
+  "issue": 226358,
+  "fix_pr": 306998,
+  "fix": "58f04db07a4d15e39b32fdcc80870a4bfa486809",
+  "base": "58f04db07a4d15e39b32fdcc80870a4bfa486809^",
+  "tests": [
+   "x-pack/solutions/observability/plugins/infra/public/components/asset_details/hooks/use_loading_state.test.ts",
+   "x-pack/solutions/observability/plugins/infra/public/components/asset_details/hooks/use_request_observable.test.ts"
+  ],
+  "title": "[Infra][Hosts] Processes tab should show data when auto refresh is stopped",
+  "body": "**Kibana version:** 9.0.0\n\n**Describe the bug:**\nI saw an issue with the processes tab with auto refresh: it stuck at infinity scrolling after disabling the auto refresh. Interestingly, I couldn't reproduce it on 9.1, so it could be something unstable on the env:\n\n**Steps to reproduce:**\n1. Open the asset details flyout from the inventory page with auto refresh set\n2. Go to the processes tab and stop the auto refresh\n3. The content is stuck with infinite loading (it works if I close it and stop it from the inventory page, and open it again. It also works when changing the date range, as shown in the screen recording.  \n\nhttps://github.com/user-attachments/assets/e06225e8-7764-4100-bdbb-6dd1fff63540\n\n**Expected behavior:**\n\nThe autoreload should stop, and the content should load\n"
+ },
+ {
+  "id": "kibana-306754",
+  "repo": "elastic/kibana",
+  "issue": 306754,
+  "fix_pr": 306760,
+  "fix": "95c8bea3329ce1dc931164e064e41e041b7e0763",
+  "base": "95c8bea3329ce1dc931164e064e41e041b7e0763^",
+  "tests": [
+   "src/platform/packages/shared/kbn-unified-field-list/src/services/field_existing/field_existing_utils.test.ts"
+  ],
+  "title": "[Discover] Field existence check force-refreshes the full field list when data view has `conflict` fields",
+  "body": "## Summary\n\nSince #301198, `fetchFieldExistence` ([`field_existing_utils.ts`](https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/kbn-unified-field-list/src/services/field_existing/field_existing_utils.ts)) calls `refreshFields(dataView, false, true)` when a field's type in the time-filtered `_fields_for_wildcard` response differs from the data view's type.\n\nA field whose mappings differ across indices has type `conflict` in the full field list. In the time-filtered subset it often resolves to a concrete type (`string`, `number`, \u2026), so it is detected as a \"mapping change\". This triggers a **forced** (`cache: no-cache`) reload of the full field list. After the reload the field is `conflict` again, so this can repeat on every query or time range change.\n\n## Observed (HAR, Discover, huge CCS data view, 3,136 indices)\n\n| # | Request | Initiator | Size | Time |\n|---|---|---|---|---|\n| 1 | `GET /internal/data_views/fields` | data view load | 147 MB | 18 s |\n| 2 | `POST /internal/data_views/_fields_for_wildcard` (`index_filter`, last 15 min) | `useExistingFieldsFetcher` | 19 MB | 4 s |\n| 3 | `GET /internal/data_views/fields` (`cache-control: max-age=0`) | same stack as 2 | 147 MB | 21 s |\n\nRequest 3 is the forced refresh. On large field lists this doubles the cost of loading Discover field list, and the requests can fail with `TypeError: Failed to fetch` (\"Error fetching fields for data view \u2026\").\n\n## Suggested fix\n\nDon't count a type difference as a mapping change when the data view's stored type is `conflict`. \n\nRelated: #248486"
+ },
+ {
+  "id": "kibana-300245",
+  "repo": "elastic/kibana",
+  "issue": 300245,
+  "fix_pr": 306360,
+  "fix": "55c80e725d04468f92310d6ad992389865e47bd2",
+  "base": "55c80e725d04468f92310d6ad992389865e47bd2^",
+  "tests": [
+   "x-pack/solutions/observability/plugins/slo/public/components/alert_details/components/custom_panels/apm/embeddable_root.test.tsx",
+   "x-pack/solutions/observability/plugins/slo/public/utils/slo/convert_sli_apm_params_to_apm_app_deeplink_url.test.ts"
+  ],
+  "title": "[SLO] APM deeplink drops kqlWithFilters filter",
+  "body": "## Summary\nThe APM deeplink built for an APM SLO drops the SLO's `filter` when it is a `kqlWithFilters` object.\n\n`x-pack/solutions/observability/plugins/slo/public/utils/slo/convert_sli_apm_params_to_apm_app_deeplink_url.ts`:\n\n```ts\nif (filter && is(kqlQuerySchema, filter) && filter.length > 0) {\n  kueryParams.push(filter);\n}\n```\n\nThe filter is added only when it is a KQL string. A filter stored as `{ kqlQuery, filters }` is silently left out, so the APM page opens without the SLO's filter applied.\n\n## Steps to reproduce\n1. Create an APM latency/availability SLO with a filter saved in `kqlWithFilters` form (e.g. `{ kqlQuery: 'host.name : \"a\"', filters: [...] }`).\n2. Follow the link to APM from the SLO.\n\n**Expected**: the APM view is filtered by the SLO filter.\n**Actual**: the filter is missing.\n\nFound during code review of #300137 (SLO io-ts \u2192 zod, #287856). Not reproduced in the UI yet.\n"
+ },
+ {
+  "id": "kibana-222815",
+  "repo": "elastic/kibana",
+  "issue": 222815,
+  "fix_pr": 305091,
+  "fix": "ff727b6e7eeb8dca8376ef9baf209dc9817a4dfd",
+  "base": "ff727b6e7eeb8dca8376ef9baf209dc9817a4dfd^",
+  "tests": [
+   "x-pack/solutions/observability/plugins/synthetics/public/apps/synthetics/components/monitor_add_edit/form/field.test.tsx"
+  ],
+  "title": "[Observability:Synthetics:CreateMonitor]Locations field missing error text",
+  "body": "**Description**\nWhen field is in error, error text should be present for it.\n\n**Preconditions**\nObservability -> Synthetics -> Create Monitor page.\n\n**Steps to reproduce**\n\n1.Navigate to Locations.\n2.Do not select (fill) anything for it.\n3.Navigate to another element.\n4.Observe page.\n\nUI elements\n\n![Image](https://github.com/user-attachments/assets/f2fbfe76-02ef-468f-9d9d-e83ce4ed7484)\n\n**Actual Result**\n\n* Name of the field gets red color, but no error text present below the field.\n\n**Expected Result**\n\n* Error text is present below the field (something like: Location is required).\n\n**Meta Issue**\n\n**Version:** 9.0.2\n\n**OS:** macOS Sequoia\n\n**Browser:** Safari Version 18.5\n\n**WCAG or Vendor Guidance (optional)**\n \n- Understanding SC 3.3.1: Error Identification (Level A)(https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html)\n\nRelated to:  https://github.com/elastic/kibana-team/issues/1655"
+ },
+ {
+  "id": "kibana-299582",
+  "repo": "elastic/kibana",
+  "issue": 299582,
+  "fix_pr": 304935,
+  "fix": "12fe6ba9a946083047a4a7951dbb0b43fdf57141",
+  "base": "12fe6ba9a946083047a4a7951dbb0b43fdf57141^",
+  "tests": [
+   "src/platform/plugins/shared/field_formats/common/converters/duration.test.ts"
+  ],
+  "title": "Visualizations don't autoscale time duration values on vertical axis if <1ms",
+  "body": "**Kibana version:**\n\n9.6-snapshot\n\n**Elasticsearch version:**\n\n9.6-snapshot\n\n**Browser version:**\n\nChrome\n\n**Browser OS version:**\n\n155\n\n**Describe the bug:**\n\nIf you create a visualization with time duration values (like latency) on the vertical axis, if the duration values are <1ms, we render them as \"0 ms\" by default. You can manually increase the decimal precision to see <1ms, but we should autoscale the axis to ns or us, or add decimal precision, since \"0 ms\" is not correct and looks really weird.\n\n**Steps to reproduce:**\n1. create a visualization\n2. add a time duration value to the Y axis with all values <1ms\n\n**Expected behavior:**\n\nvertical axis labels autoscale from m>s>ms>us>ns as appropriate\n\n**Screenshots (if relevant):**\n\n<img width=\"1358\" height=\"301\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/8241d299-c7e0-423e-b0bc-f4758713baf5\" />\n<img width=\"1635\" height=\"1076\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/1d33fdce-243f-4c5f-8e36-57be49a14928\" />\n<img width=\"1632\" height=\"1117\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/2286151c-f799-4b25-b378-839063a966a1\" />\n<img width=\"1560\" height=\"324\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/67f4d10f-813e-458f-80c4-ba0afde77175\" />\n<img width=\"800\" height=\"579\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/f30dae98-0094-4153-982b-d87e68672db1\" />\n\n**Errors in browser console (if relevant):**\n\n**Provide logs and/or server output (if relevant):**\n\n**Any additional context:**\n"
+ },
+ {
+  "id": "kibana-266972",
+  "repo": "elastic/kibana",
+  "issue": 266972,
+  "fix_pr": 303994,
+  "fix": "8e071695ddad26cb719365373ac2e66eb5bee20a",
+  "base": "8e071695ddad26cb719365373ac2e66eb5bee20a^",
+  "tests": [
+   "x-pack/solutions/observability/plugins/apm/server/routes/services/get_service_agent.test.ts"
+  ],
+  "title": "Failing test: Metrics Tab - Dashboard Catalog - renders dashboard for otel_native-edot-python",
+  "body": "A test failed on a tracked branch\n\n**Scout Test Details:**\n\n| Field | Value |\n|-------|-------|\n| Test ID | 1cf62d6f0470e43-7d9ef290b028adb |\n| Target | cloud-serverless-observability_complete |\n| Location | x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts |\n| Duration | 48.94s |\n| Module | apm (plugin) |\n| Config path | x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel.playwright.config.ts |\n| Code Owners | elastic/obs-presentation-team |\n\n```\nTimeoutError: locator.waitFor: Timeout 45000ms exceeded.\nCall log:\n  - waiting for getByTestId('querySubmitButton') to be visible\n\n    at Proxy.waitForAllPanelsToRender (x-pack/solutions/observability/plugins/apm/test/scout/ui/fixtures/page_objects/service_details/metrics_tab.ts:63:54)\n    at x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts:74:47\n    at x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_overview/metrics_dashboards.spec.ts:73:9\n```\n\nFirst failure: [appex-qa-serverless-kibana-scout-tests - main](https://buildkite.com/elastic/appex-qa-serverless-kibana-scout-tests/builds/923#019de0de-a7ad-41bf-ac97-2b116cc8c494)\n\nFailure screenshots are available in the Buildkite HTML report and artifacts.\n\n\nTest history: [passes and failures over time](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%221cf62d6f0470e43-7d9ef290b028adb%22')))\n\n<!-- kibanaCiData = {\"failed-test\":{\"test.class\":\"Metrics Tab - Dashboard Catalog\",\"test.name\":\"renders dashboard for otel_native-edot-python\",\"test.failCount\":14,\"test.type\":\"scout\"}} -->"
+ },
+ {
+  "id": "kibana-303084",
+  "repo": "elastic/kibana",
+  "issue": 303084,
+  "fix_pr": 303098,
+  "fix": "782edda71c1e29c8b69e7f1631ea9d5fb5679313",
+  "base": "782edda71c1e29c8b69e7f1631ea9d5fb5679313^",
+  "tests": [
+   "x-pack/solutions/observability/plugins/observability/server/lib/rules/custom_threshold/lib/evaluate_rule.test.ts"
+  ],
+  "title": "[Custom threshold] Grouping fields are cleared when a group stops returning data for more than one run",
+  "body": "### Summary\n\nOn a grouped Custom threshold rule with `alertOnGroupDisappear: true` (or `noDataBehavior: \"alertOnNoData\"`), once a group stops returning any bucket the alert document's `kibana.alert.group` is overwritten with `[]` and `kibana.alert.grouping` is dropped \u2014 while `kibana.alert.instance.id` remains correct. Because the recovery path reads these fields back off the stored alert document, the recovered action then renders every `{{context.grouping.*}}` and `{{context.group}}` as empty.\n\n### Root cause\n\nA group that produces no bucket is reinjected from rule state by `checkMissingGroups`, but the reinjected entry carries no `flattenGrouping` \u2014 `x-pack/solutions/observability/plugins/observability/server/lib/rules/custom_threshold/lib/evaluate_rule.ts` L112-L121:\n\n```ts\nfor (const missingGroup of verifiedMissingGroups) {\n  if (currentValues[missingGroup.key] == null) {\n    currentValues[missingGroup.key] = {\n      value: null, trigger: false, warn: false,\n      bucketKey: missingGroup.bucketKey,   // bucketKey kept, flattenGrouping never set\n    };\n  }\n}\n```\n\n`get_data.ts` (L218-L240) derives `flattenGrouping` only for buckets actually returned by the composite agg, so for a reinjected group it is `undefined`. The executor then writes empties \u2014 `custom_threshold_executor.ts` L301-L337:\n\n```ts\nconst flattenGrouping = alertResults[0][group].flattenGrouping;   // undefined\nconst groups   = getFormattedGroups(flattenGrouping);             // undefined\nconst grouping = unflattenGrouping(flattenGrouping);              // undefined\n// \u2192 [ALERT_GROUP], [ALERT_GROUPING] and getEcsGroups(groups) all empty\n```\n\nThe loss is then propagated to recovery, which reads the persisted document rather than recomputing \u2014 `custom_threshold_executor.ts` L385-L386:\n\n```ts\nconst group    = recoveredAlert.hit?.[ALERT_GROUP];\nconst grouping = recoveredAlert.hit?.[ALERT_GROUPING];\n```\n\n### Steps to reproduce\n\n1. Index one document into a `keyword`-mapped index with `host.name: host-1`, `service.environment: prod`, `system.process.pid: 1234`, then stop indexing.\n2. Create a Custom threshold rule: `groupBy: [\"service.environment\", \"host.name\"]`, `alertOnGroupDisappear: true`, `alertOnNoData: false`, `noDataBehavior: \"alertOnNoData\"`, `timeSize: 1`, `timeUnit: \"m\"`, schedule `1m`, one criterion `cardinality(system.process.pid) < 1`. Attach an index or server-log action on `custom_threshold.nodata` with `notify_when: onActiveAlert`, rendering `{{context.grouping.host.name}}` and `{{context.grouping.service.environment}}`.\n3. After ~1\u20132 minutes the document leaves the current window but is still inside the extended (`lastPeriodEnd`) window \u2192 a no-data alert is created **with** grouping.\n4. One execution later the document leaves the extended window \u2192 the group is reinjected from state \u2192 grouping is cleared.\n\nObserved across two consecutive executions of the same alert:\n\n| | execution N | execution N+1 |\n|---|---|---|\n| `kibana.alert.instance.id` | `prod,host-1` | `prod,host-1` (unchanged) |\n| `kibana.alert.group` | populated | `[]` |\n| `kibana.alert.grouping` | populated | absent |\n| `host.name` | `host-1` | `host-1` (stale, not rewritten) |\n| action output | `host=[host-1] env=[prod]` | `host=[] env=[]` |\n\n### Proposed fix\n\n`bucketKey` is already carried in rule state and `getFlattenGrouping` already exists in `@kbn/alerting-rule-utils`, so the grouping can simply be rebuilt:\n\n```ts\ncurrentValues[missingGroup.key] = {\n  value: null, trigger: false, warn: false,\n  bucketKey: missingGroup.bucketKey,\n  flattenGrouping: getFlattenGrouping({ groupBy, bucketKey: missingGroup.bucketKey }),\n};\n```\n"
+ },
+ {
+  "id": "kibana-301965",
+  "repo": "elastic/kibana",
+  "issue": 301965,
+  "fix_pr": 301983,
+  "fix": "16a5a9713f7e0c863bb7721e974291f14a876ee0",
+  "base": "16a5a9713f7e0c863bb7721e974291f14a876ee0^",
+  "tests": [
+   "x-pack/platform/plugins/shared/ml/server/shared_services/shared_services.test.ts"
+  ],
+  "title": "[ML] Shared services capability checks always fail for Task Manager fake requests (Agent Builder / Workflows)",
+  "body": "## Summary\n\nML capability checks done through ML shared services (`mlSystemProvider`, etc.) always fail for Task Manager fake requests with `Insufficient privileges to access feature`, even when the request belongs to a superuser.\n\nThis breaks the `observability.get_anomaly_detection_jobs` Agent Builder tool:\n- in workflows (`ai.agent` step) in all versions with that tool\n- in Agent Chat too since Agent Builder moved executions to Task Manager (#252615, 9.4)\n\nThe LLM then tells the user they lack ML privileges, which sends them chasing role changes that won't help.\n\n## Root cause\n\n1. Task Manager builds the fake request with `kibanaRequestFactory`, so `request.auth.isAuthenticated` is `false` ([request.ts](https://github.com/elastic/kibana/blob/main/src/core/packages/http/router-server-internal/src/request.ts)).\n2. The Security capabilities switcher disables **all** UI capabilities for unauthenticated requests ([authorization_service.ts](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/security/server/authorization/authorization_service.ts)):\n   ```ts\n   if (!request.auth.isAuthenticated) {\n     return disableUICapabilities.all(uiCapabilities);\n   }\n   ```\n3. #270306 already added a fake-request path to `hasMlCapabilitiesProvider`: it checks `ui:ml/<cap>` privileges with `checkPrivilegesDynamicallyWithRequest` against the request's API key, then gates on license and enabled features. That path only works when the caller passes `authorization`, `mlLicense` and `enabledFeatures`.\n4. The new ML Agent Builder tools pass these arguments. ML shared services do not ([shared_services.ts](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/ml/server/shared_services/shared_services.ts)):\n   ```ts\n   let hasMlCapabilities: HasMlCapabilities = hasMlCapabilitiesProvider(\n     resolveMlCapabilities,\n     request\n   );\n   ```\n   So every fake request gets `InsufficientMLCapabilities`. One example is `mlSystem.mlAnomalySearch` (`canGetJobs`), which `observability.get_anomaly_detection_jobs` calls.\n\nThe API key itself is fine. Task Manager grants it with `role_descriptors: {}`, so it has the owner's privileges, and calling ES ML APIs directly with that key works.\n\n## Steps to reproduce (main)\n\n1. Install the \"Sample web logs\" sample data and set up the `sample_data_weblogs` ML module so that the `response_code_rates` job produces records.\n2. Create an agent with only the `observability.get_anomaly_detection_jobs` tool.\n3. Ask it, from Agent Chat or a workflow, as `elastic`: *\"What is the highest record anomaly score for ML job response_code_rates in the last 30 days?\"*\n\n   Workflow used:\n   ```yaml\n   name: ml_anomaly_repro\n   enabled: true\n   triggers:\n     - type: manual\n   steps:\n     - name: ml_anomaly_analysis\n       type: ai.agent\n       agent-id: <agent-id>\n       with:\n         message: What is the highest record anomaly score for ML job response_code_rates in the last 30 days (start now-30d, end now)?\n   ```\n\n**Expected:** the tool returns the jobs and their top anomaly records.\n\n**Actual:** the tool returns `Failed to retrieve anomaly detection jobs: Insufficient privileges to access feature`. `GET /internal/ml/ml_capabilities` for the same user returns `canGetJobs: true`.\n\n## Proposed fix\n\nPass `authorization`, `mlLicense` and `enabledFeatures` to `hasMlCapabilitiesProvider` in `getRequestItemsProvider`. `authorization` is already available there, so the shared services would use the same fake-request authorization as the new ML tools. Every `mlSystemProvider`, `anomalyDetectorsProvider`, etc. consumer called from a background context would then work.\n\n## Workaround\n\nQuery the anomaly results with ES|QL instead of `observability.get_anomaly_detection_jobs`, for example `FROM .ml-anomalies-* | WHERE job_id == \"<job>\" AND result_type == \"record\"`. Results are read with the API key's own Elasticsearch privileges.\n\nRelated SDH: elastic/sdh-security-team#1869\n"
+ },
+ {
+  "id": "kibana-272693",
+  "repo": "elastic/kibana",
+  "issue": 272693,
+  "fix_pr": 301496,
+  "fix": "a4ce11bac2f159a4b70588b07f0bf7fd82398e8a",
+  "base": "a4ce11bac2f159a4b70588b07f0bf7fd82398e8a^",
+  "tests": [
+   "x-pack/platform/plugins/shared/fleet/server/services/epm/elasticsearch/template/template.test.ts"
+  ],
+  "title": "Fleet EPM: rolloverDataStream and lifecycle update use unencoded data stream names in HTTP paths",
+  "body": "## Summary\n\n`rolloverDataStream` and the data stream lifecycle update in `template.ts` construct HTTP paths using raw template literals passed to `esClient.transport.request()`, which performs no URL encoding. If a data stream name contains non-ASCII characters (e.g. from a Kibana space name with characters like `\u00df`), the resulting HTTP request line is invalid and will be rejected by proxies that enforce strict HTTP/1.1 compliance (e.g. HAProxy returns `400 Bad request / Your browser sent an invalid request`).\n\n## Steps to reproduce\n\n1. Create a Kibana space whose name contains a non-ASCII character (e.g. `au\u00df`)\n2. Install the Endpoint integration in that space \u2014 data streams are created with names like `logs-endpoint.events.security-au\u00df`\n3. Upgrade the Endpoint integration to a version that requires a data stream rollover (e.g. a field type change)\n4. Fleet calls `rolloverDataStream`, which issues `POST /logs-endpoint.events.security-au\u00df/_rollover` with the raw `\u00df` byte unencoded in the request path\n5. A HAProxy (or any strict HTTP proxy) in front of Elasticsearch rejects the request with `400 Bad request`\n6. The upgrade fails and rolls back\n\n## Root cause\n\n[`template.ts:469\u2013475`](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/fleet/server/services/epm/elasticsearch/template/template.ts#L469-L475) \u2014 `rolloverDataStream` uses `esClient.transport.request()` with an unencoded path:\n\n```typescript\nesClient.transport.request({\n  method: 'POST',\n  path: `/${dataStreamName}/_rollover`,  // dataStreamName is NOT URL-encoded\n})\n```\n\n[`template.ts:661\u2013666`](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/fleet/server/services/epm/elasticsearch/template/template.ts#L661-L666) \u2014 the lifecycle update has the same problem:\n\n```typescript\nesClient.transport.request({\n  method: 'PUT',\n  path: `_data_stream/${dataStreamName}/_lifecycle`,  // dataStreamName is NOT URL-encoded\n  body: { data_retention: lifecycle.data_retention },\n})\n```\n\nThe typed API methods (e.g. `esClient.indices.rollover()`) explicitly call `encodeURIComponent()` before building the path. `transport.request()` does no encoding.\n\n## Fix\n\nEncode the data stream name in both call sites:\n\n```typescript\n// rolloverDataStream\npath: `/${encodeURIComponent(dataStreamName)}/_rollover`,\n\n// lifecycle update\npath: `_data_stream/${encodeURIComponent(dataStreamName)}/_lifecycle`,\n```\n\nAlternatively, replace the `transport.request` rollover call with `esClient.indices.rollover({ alias: dataStreamName, lazy: true })` which handles encoding internally.\n\n## Impact\n\nAny deployment where a Kibana space name contains non-ASCII characters and an integration upgrade triggers a data stream rollover will fail at `update_current_write_indices` with an opaque `400 Bad request` HTML response from the proxy layer."
+ }
+]

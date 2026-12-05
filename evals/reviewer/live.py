@@ -22,7 +22,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from score import HERE, PATH_ANCHOR, PERSONAS, PLAIN, AuditFileError, Case, load_cases, render, tally
+from score import GENERAL, HERE, PATH_ANCHOR, PERSONAS, PLAIN, AuditFileError, Case, load_cases, render, tally
 
 from crew.harness.adapters import with_skills
 
@@ -35,7 +35,7 @@ TIMEOUT = 900  # seconds per dispatch
 MAX_FAILURES = 3  # consecutive failed dispatches before the run stops (exit 3)
 FAILED = "status: failed"
 TOOLS = ("Read", "Grep", "Glob")
-AGENTS = {persona: f"reviewer-{persona}" for persona in PERSONAS}
+AGENTS = {persona: f"reviewer-{persona}" for persona in (*PERSONAS, GENERAL)}
 # `claude --help` documents each: --restricted ignores user, project and local settings files (their hooks and
 # plugins with them) and confines the file tools to the working directories; --strict-mcp-config with no
 # --mcp-config loads no MCP server; --disable-slash-commands turns skills off; --tools limits the built-in tools;
@@ -43,7 +43,10 @@ AGENTS = {persona: f"reviewer-{persona}" for persona in PERSONAS}
 ISOLATION = ("--restricted", "--strict-mcp-config", "--disable-slash-commands", "--tools", ",".join(TOOLS),
              "--permission-prompts", "none", "--no-session-persistence", "--output-format", "stream-json",
              "--verbose")
-NO_LOOKUPS = "No code index or docs server in this eval; use Read, Grep and Glob on the case files.\n"
+# The tool budget as the persona files and `reviewer-reads.md` state it; `--no-turn-cap` removes both.
+PERSONA_BUDGET = re.compile(r"^\*\*Tool budget\.\*\* Stop calling tools at \d+ [^\n]*\n?", re.M)
+READS_BUDGET = re.compile(r"^\*\*Tool-call budget: .*?(?:\n\n|\Z)", re.M | re.S)
+NO_LOOKUPS ="No code index or docs server in this eval; use Read, Grep and Glob on the case files.\n"
 MODE = """# Mode
 
 Self review of a code diff. Reply as the contract above says: your review in prose, closed by its `crew-reply`
@@ -54,25 +57,35 @@ PLAIN_PROMPT = ("Review this change. List each defect as a numbered item that st
                 "it is wrong.")
 
 
-def agent_definition(lens: str) -> dict:
+def agent_definition(lens: str, uncapped: bool = False) -> dict:
     """`--agents` JSON for one persona from its source file: its prompt with the bodies of the skills it preloads
-    (skills are off in this eval, as in a harness that preloads none), its turn limit, the read tools only."""
-    text = with_skills((AGENTS_DIR / f"{AGENTS[lens]}.md").read_text(encoding="utf-8"), ROOT)
+    (skills are off in this eval, as in a harness that preloads none), its turn limit, the read tools only. `uncapped`
+    leaves out `maxTurns` and the prompt's tool budget, so a run measures the turns and calls a persona uses unbounded."""
+    # The general reviewer is a candidate, kept beside the eval so install ships it to no harness.
+    source = (HERE / "agents" if lens == GENERAL else AGENTS_DIR) / f"{AGENTS[lens]}.md"
+    text = with_skills(source.read_text(encoding="utf-8"), ROOT)
     _, frontmatter, body = text.split("---\n", 2)
     fields = dict(re.findall(r"^(\w+):[ \t]*(.*?)[ \t]*$", frontmatter, re.M))
-    definition = {"description": fields.get("description", "").strip('"'), "prompt": body.strip(),
+    definition = {"description": fields.get("description", "").strip('"'), "prompt": uncap(body.strip()) if uncapped else body.strip(),
                   "tools": list(TOOLS)}
-    if fields.get("maxTurns", "").isdigit():
+    if fields.get("maxTurns", "").isdigit() and not uncapped:
         definition["maxTurns"] = int(fields["maxTurns"])
     return {AGENTS[lens]: definition}
 
 
-def command(claude: str, case: Case, arm: str = "") -> list[str]:
+def uncap(text: str) -> str:
+    """The prompt without its tool budget: a persona's `**Tool budget.**` line, the contract's budget paragraph."""
+    return READS_BUDGET.sub("", PERSONA_BUDGET.sub("", text))
+
+
+def command(claude: str, case: Case, arm: str = "", uncapped: bool = False) -> list[str]:
     """The persona's session, or for the `PLAIN` arm the bare isolated session: `claude --help` documents no turn-cap
     flag, so the plain run has the harness's own turn limit, not the persona's `maxTurns` (README "Isolation")."""
     if arm == PLAIN:
         return [claude, "-p", *ISOLATION]
-    return [claude, "-p", *ISOLATION, "--agents", json.dumps(agent_definition(case.lens)), "--agent", AGENTS[case.lens]]
+    lens = GENERAL if arm == GENERAL else case.lens  # the general reviewer answers every lens's cases
+    persona = json.dumps(agent_definition(lens, uncapped))
+    return [claude, "-p", *ISOLATION, "--agents", persona, "--agent", AGENTS[lens]]
 
 
 def contract(*names: str) -> str:
@@ -82,11 +95,12 @@ def contract(*names: str) -> str:
     return re.sub(r"^Look up code and product facts as .*?(?=\n\n|\Z)", NO_LOOKUPS.strip(), text, flags=re.M | re.S)
 
 
-def package(case: Case) -> str:
+def package(case: Case, uncapped: bool = False) -> str:
     """The dispatch prompt: what a real review sends this persona, with no lookup servers to use."""
     unchanged = ", ".join(f"`{path}`" for path in case.context) or "none"
+    shared = contract("reviewer-contract.md", "reviewer-reads.md")
     return "".join([
-        contract("reviewer-contract.md", "reviewer-reads.md"), "\n---\n\n", MODE,
+        uncap(shared) if uncapped else shared, "\n---\n\n", MODE,
         "\n---\n\n## The change\n\n", case.summary,
         "\n\nThe working directory holds the changed files after the change and these files the diff leaves "
         f"unchanged: {unchanged}.\n\n# Diff\n\n```diff\n", case.text(), "```\n",
@@ -190,16 +204,16 @@ def read_stream(stdout: str, roots: tuple[str, ...]) -> tuple[str, dict]:
     return reply, audit
 
 
-def dispatch(claude: str, case: Case, timeout: int, arm: str = "") -> tuple[str, dict]:
+def dispatch(claude: str, case: Case, timeout: int, arm: str = "", uncapped: bool = False) -> tuple[str, dict]:
     """One isolated persona (or `PLAIN` arm) run: the reply (or a `status: failed` record keeping any output) and its
-    meta."""
+    meta, which says whether the persona ran `uncapped`."""
     with tempfile.TemporaryDirectory(prefix=f"reviewer-eval-{case.id}-") as scratch:
         scratch_tree(case, Path(scratch))
         roots = tuple({scratch, os.path.realpath(scratch)})
         env = {**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
         try:
-            done = subprocess.run(command(claude, case, arm),
-                                  input=plain_package(case) if arm == PLAIN else package(case),
+            done = subprocess.run(command(claude, case, arm, uncapped),
+                                  input=plain_package(case) if arm == PLAIN else package(case, uncapped),
                                   cwd=scratch, capture_output=True,
                                   text=True, timeout=timeout, check=False, env=env)
         except subprocess.TimeoutExpired as error:
@@ -214,7 +228,7 @@ def dispatch(claude: str, case: Case, timeout: int, arm: str = "") -> tuple[str,
         audit["tainted"] += [f"cited {match.group('path')}" for match in PATH_ANCHOR.finditer(reply)
                              if outside(match.group("path"), roots)]
     # `scratch` names the run's root, so a recorded path outside it can be compared with the real one.
-    meta = {"exit": done.returncode, "scratch": Path(scratch).name, **audit}
+    meta = {"exit": done.returncode, "scratch": Path(scratch).name, **audit, **({"uncapped": True} if uncapped else {})}
     if done.returncode or not reply.strip():
         return (f"{FAILED} — exit {done.returncode}: {(done.stderr or '').strip()[:500]}\n\n"
                 f"{reply or done.stdout}"), meta
@@ -237,11 +251,11 @@ def plan(cases: list[Case], targets: int, todo: int, out: Path) -> str:
                       "on the harness's model and account)", f"replies go to {out}"])
 
 
-def run_all(claude: str, timeout: int, todo: list[tuple[Case, Path]], arm: str = "") -> int:
+def run_all(claude: str, timeout: int, todo: list[tuple[Case, Path]], arm: str = "", uncapped: bool = False) -> int:
     """Dispatch each target in order; stop with 3 after `MAX_FAILURES` failures in a row."""
     failures = 0
     for case, target in todo:
-        reply, meta = dispatch(claude, case, timeout, arm)
+        reply, meta = dispatch(claude, case, timeout, arm, uncapped)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(reply, encoding="utf-8")
         target.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
@@ -267,16 +281,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=int, default=TIMEOUT, help=f"seconds per dispatch (default {TIMEOUT})")
     parser.add_argument("--plain", action="store_true",
                         help=f"record the plain arm (no persona, one generic prompt) under <label>/{PLAIN}")
+    parser.add_argument("--general", action="store_true",
+                        help=f"record reviewer-general on every selected case under <label>/{GENERAL}")
+    parser.add_argument("--no-turn-cap", action="store_true",
+                        help="personas run without maxTurns or the prompt's tool budget, to measure what they use")
     args = parser.parse_args(argv)
-    cases = selected(load_cases(), args.persona, args.case)
+    if args.plain and args.general:
+        print("live: --plain and --general are separate arms; record one per run", file=sys.stderr)
+        return 2
+    if args.no_turn_cap and args.plain:
+        print("live: --no-turn-cap applies to personas; the plain arm has no cap", file=sys.stderr)
+        return 2
+    arm = PLAIN if args.plain else GENERAL if args.general else ""
+    cases = [case for case in selected(load_cases(), args.persona, args.case) if case.lens in PERSONAS]
     out = args.out / args.label
     if not cases or args.runs < 1:
         print("live: no case selected", file=sys.stderr)
         return 2
-    targets = [(case, out / (PLAIN if args.plain else case.lens) / case.id / f"run-{n}.md")
+    targets = [(case, out / (arm or case.lens) / case.id / f"run-{n}.md")
                for case in cases for n in range(1, args.runs + 1)]
     todo = [(case, target) for case, target in targets if args.redo or not recorded(target)]
-    print(plan(cases, len(targets), len(todo), out) + (f"\n{PLAIN} arm: no persona, one generic prompt" if args.plain else ""))
+    print(plan(cases, len(targets), len(todo), out) + (f"\n{arm} arm: every selected case" if arm else ""))
     if not args.yes_spend:
         print("dry run: nothing dispatched. Add --yes-spend to run it.")
         return 0
@@ -286,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     if shutil.which(args.claude) is None:
         print(f"live: {args.claude} is not on PATH", file=sys.stderr)
         return 2
-    code = run_all(args.claude, args.timeout, todo, PLAIN if args.plain else "")
+    code = run_all(args.claude, args.timeout, todo, arm, args.no_turn_cap)
     try:
         print(render(tally(out, cases)))
     except AuditFileError as error:  # the replies are recorded; only the summary cannot be printed

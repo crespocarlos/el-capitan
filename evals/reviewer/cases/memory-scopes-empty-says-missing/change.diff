@@ -1,0 +1,31 @@
+diff --git a/src/crew/core/memory/memory_scopes.py b/src/crew/core/memory/memory_scopes.py
+new file mode 100644
+--- /dev/null
++++ b/src/crew/core/memory/memory_scopes.py
+@@ -0,0 +1,26 @@
++"""`crew memory scopes`: how many active units each scope holds, so the owner sees what recall can draw on."""
++from __future__ import annotations
++
++import sqlite3
++from pathlib import Path
++
++
++def scope_counts(db: Path) -> dict[str, int]:
++    """Active units per scope; FileNotFoundError when the store was never created."""
++    if not db.is_file():
++        raise FileNotFoundError(db)
++    with sqlite3.connect(db) as conn:
++        rows = conn.execute("SELECT scope, COUNT(*) FROM units WHERE status = 'active' GROUP BY scope").fetchall()
++    return dict(rows)
++
++
++def render(db: Path) -> list[str]:
++    """The lines `crew memory scopes` prints."""
++    try:
++        counts = scope_counts(db)
++    except FileNotFoundError:
++        counts = {}
++    if not counts:
++        return [f"no memory store at {db}; run install.sh to create it"]
++    width = max(len(scope) for scope in counts)
++    return [f"{scope:<{width}}  {count}" for scope, count in sorted(counts.items())]

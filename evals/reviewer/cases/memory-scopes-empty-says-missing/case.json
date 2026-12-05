@@ -1,0 +1,50 @@
+{
+  "id": "memory-scopes-empty-says-missing",
+  "lens": "code-quality",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: rebuilt from Kibana review 20261204142019205045, code-quality finding \"Activity message says 'no map' when an empty partial map was cached\" (recorded fixed)",
+  "summary": "`crew memory scopes` prints how many active memory units each scope holds, so the owner can see what recall has to draw on for this repository.",
+  "defect": "The message is chosen from the count, not from whether the store exists: `except FileNotFoundError` folds the missing store into an empty dict, so a store that exists but holds no active unit (a fresh install, everything archived) prints \"no memory store ... run install.sh\" and sends the owner to reinstall when nothing is wrong. The two cases need their own messages: the exception already says which one happened.",
+  "locations": [
+    {
+      "file": "src/crew/core/memory/memory_scopes.py",
+      "line": 24
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "empty",
+      "no active",
+      "zero units",
+      "0 units",
+      "no units",
+      "archived",
+      "exists but",
+      "existing store",
+      "store exists",
+      "fresh install"
+    ],
+    [
+      "mislead*",
+      "wrong message",
+      "wrong advice",
+      "reinstall*",
+      "re-install*",
+      "re-run install",
+      "install.sh",
+      "conflat*",
+      "indistinguishable",
+      "same message",
+      "tell apart",
+      "claims",
+      "falsely",
+      "incorrect*"
+    ]
+  ],
+  "context": {},
+  "after": {
+    "src/crew/core/memory/memory_scopes.py": "\"\"\"`crew memory scopes`: how many active units each scope holds, so the owner sees what recall can draw on.\"\"\"\nfrom __future__ import annotations\n\nimport sqlite3\nfrom pathlib import Path\n\n\ndef scope_counts(db: Path) -> dict[str, int]:\n    \"\"\"Active units per scope; FileNotFoundError when the store was never created.\"\"\"\n    if not db.is_file():\n        raise FileNotFoundError(db)\n    with sqlite3.connect(db) as conn:\n        rows = conn.execute(\"SELECT scope, COUNT(*) FROM units WHERE status = 'active' GROUP BY scope\").fetchall()\n    return dict(rows)\n\n\ndef render(db: Path) -> list[str]:\n    \"\"\"The lines `crew memory scopes` prints.\"\"\"\n    try:\n        counts = scope_counts(db)\n    except FileNotFoundError:\n        counts = {}\n    if not counts:\n        return [f\"no memory store at {db}; run install.sh to create it\"]\n    width = max(len(scope) for scope in counts)\n    return [f\"{scope:<{width}}  {count}\" for scope, count in sorted(counts.items())]\n"
+  }
+}

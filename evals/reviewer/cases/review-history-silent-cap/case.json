@@ -1,0 +1,59 @@
+{
+  "id": "review-history-silent-cap",
+  "lens": "product-flow",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: rebuilt from Kibana review 20261204125155516782, product-flow finding \"Truncated topology snapshot gives silently incomplete ki edges\" (recorded fixed)",
+  "summary": "`crew review history` lists this repository's past review runs, newest first, with each run's mode, verdict and finding count, so the owner can find a run to reopen or compare.",
+  "defect": "The listing stops at 20 rows with nothing saying so: an owner with 35 runs sees 20 lines and reads them as the whole history, so an older run they look for seems never to have happened, and no flag shows the rest. The repository's `rows_limit` exists for this: it prints the `[truncated: showed N of M rows ...]` marker and takes `--limit`.",
+  "locations": [
+    {
+      "file": "src/crew/core/review/review_history.py",
+      "line": 36
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "silent*",
+      "no marker",
+      "no indication",
+      "no note",
+      "no notice",
+      "no hint",
+      "nothing says",
+      "nothing tells",
+      "without saying",
+      "without telling",
+      "without a marker",
+      "without any",
+      "unannounced",
+      "invisible",
+      "hidden",
+      "hides",
+      "whole history",
+      "full history",
+      "rows_limit",
+      "truncation marker",
+      "no way to see"
+    ],
+    [
+      "20",
+      "twenty",
+      "cap*",
+      "truncat*",
+      "cut*",
+      "limit*",
+      "drops",
+      "dropped",
+      "first 20",
+      "newest 20"
+    ]
+  ],
+  "context": {
+    "src/crew/lib/output.py": "\"\"\"Shared output shaping for the crew commands (excerpt).\"\"\"\nfrom __future__ import annotations\n\nfrom collections.abc import Sequence\nfrom typing import Any\n\n\ndef hint(flag: str) -> str:\n    return f\"pass {flag} to see more\"\n\n\ndef rows_limit(rows: Sequence[Any], limit: int | None) -> tuple[list[Any], str]:\n    \"\"\"At most `limit` rows, plus a marker naming how many were dropped.\"\"\"\n    if limit is None or limit >= len(rows):\n        return list(rows), \"\"\n    if limit < 1:\n        raise ValueError(\"--limit must be at least 1\")\n    dropped = len(rows) - limit\n    return list(rows[:limit]), (f\"[truncated: showed {limit} of {len(rows)} rows, {dropped} dropped; {hint('--limit')}]\")\n"
+  },
+  "after": {
+    "src/crew/core/review/review_history.py": "\"\"\"`crew review history`: this repository's past review runs, newest first, to find one to reopen or compare.\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport json\nfrom dataclasses import dataclass\nfrom pathlib import Path\n\nfrom crew.lib.cli import checkout_root\nfrom crew.core.memory.memory_paths import repo_key\n\nREVIEWS = Path.home() / \".agent\" / \"reviews\"\nHISTORY_ROWS = 20\n\n\n@dataclass(frozen=True)\nclass Run:\n    path: Path\n    started: str\n    mode: str\n    verdict: str\n    findings: int\n\n\ndef load_runs(repo_dir: Path) -> list[Run]:\n    \"\"\"Every run under `repo_dir` that has a `run.json`; a run without one is still being written.\"\"\"\n    runs = []\n    for record in repo_dir.glob(\"*/run.json\"):\n        data = json.loads(record.read_text(encoding=\"utf-8\"))\n        runs.append(Run(record.parent, data.get(\"started\", record.parent.name), data.get(\"mode\", \"?\"),\n                        data.get(\"verdict\", \"unfinished\"), len(data.get(\"findings\", []))))\n    return runs\n\n\ndef history_lines(runs: list[Run]) -> list[str]:\n    newest = sorted(runs, key=lambda run: run.started, reverse=True)[:HISTORY_ROWS]\n    return [f\"{run.started}  {run.mode:<8} {run.verdict:<16} {run.findings:>3} findings  {run.path}\" for run in newest]\n\n\ndef main(argv: list[str] | None = None) -> int:\n    parser = argparse.ArgumentParser(prog=\"crew review history\", description=__doc__)\n    parser.add_argument(\"--repo\", help=\"a repository key (default: this checkout's)\")\n    args = parser.parse_args(argv)\n    runs = load_runs(REVIEWS / (args.repo or repo_key(checkout_root())))\n    if not runs:\n        print(\"no review runs recorded for this repository\")\n        return 0\n    print(\"\\n\".join(history_lines(runs)))\n    return 0\n"
+  }
+}

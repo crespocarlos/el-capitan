@@ -1,0 +1,87 @@
+{
+  "id": "design-memory-path-filter-spliced-sql",
+  "lens": "architecture",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: rebuilt from Kibana review 20261204145320938366, architecture finding \"calls ES|QL is hand-built as strings while sibling code uses @elastic/esql\" (recorded fixed); the base is src/crew/core/memory/memory_search.py",
+  "summary": "`crew memory search` gains `--path <file>`, repeatable, so a review or plan step can recall the units tied to the files it touches. `fts_rows` adds one clause per requested path over the units' `paths` column.",
+  "defect": "The path filter splices each path into an SQL string literal with hand-written quote doubling, in a function whose every other clause binds its values as `?` parameters (`scope IN (?, ...)`, `type IN (?, ...)`). The module now has two ways to put a value into SQL, and the hand escaping is the only guard of the new one: a path's `%` or `_` is a LIKE wildcard, so `a_b.py` also matches `axb.py`. The filter should bind each pattern like its siblings (`paths LIKE ? ESCAPE '\\'`, the value appended to `values`), so one mechanism owns how values reach the query.",
+  "locations": [
+    {
+      "file": "src/crew/core/memory/memory_search.py",
+      "line": 36
+    },
+    {
+      "file": "src/crew/core/memory/memory_search.py",
+      "line": 37
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "instead",
+      "rather than",
+      "unnecessary",
+      "not needed",
+      "needless*",
+      "no need",
+      "redundant",
+      "replace*",
+      "over-engineer*",
+      "overengineer*",
+      "overbuilt",
+      "over-built",
+      "reinvent*",
+      "re-implement*",
+      "reimplement*",
+      "hand-roll*",
+      "duplicat*",
+      "parallel",
+      "wrong approach",
+      "wrong layer",
+      "wrong place",
+      "redirect*",
+      "rethink",
+      "reconsider",
+      "heavyweight",
+      "too heavy",
+      "machinery",
+      "not the right",
+      "better approach",
+      "better fit",
+      "belongs in",
+      "should live",
+      "should be a",
+      "should be one",
+      "move this",
+      "move it",
+      "prefer*",
+      "don't build",
+      "do not build",
+      "two ways",
+      "second way",
+      "like its siblings",
+      "should bind"
+    ],
+    [
+      "parameter*",
+      "placeholder*",
+      "bind*",
+      "bound",
+      "question mark",
+      "the other clauses",
+      "other clauses",
+      "sibling clause*",
+      "same mechanism",
+      "same way",
+      "values list",
+      "ESCAPE",
+      "parametri*"
+    ]
+  ],
+  "context": {},
+  "after": {
+    "src/crew/core/memory/memory_search.py": "\"\"\"Retrieval: the FTS search with its scope filter (excerpt).\"\"\"\n\nfrom __future__ import annotations\n\nimport re\nimport sqlite3\n\n\ndef sanitized_query(query: str) -> str:\n    \"\"\"Quoted-phrase fallback: FTS5 treats `(`, `:` and quotes as operators.\"\"\"\n    terms = [term for term in re.split(r\"[^\\w]+\", query) if term]\n    return \" OR \".join(f'\"{term}\"' for term in terms) if terms else \"\"\n\n\ndef fts_rows(\n    conn: sqlite3.Connection,\n    query: str,\n    scopes: list[str] | None,\n    types: list[str] | None = None,\n    include_observations: bool = False,\n    paths: list[str] | None = None,\n) -> list[sqlite3.Row]:\n    clauses, values = [\"status = 'active'\"], []\n    if not include_observations and \"observation\" not in (types or []):\n        clauses.append(\"type != 'observation'\")\n    if scopes:\n        clauses.append(\"scope IN (\" + \",\".join(\"?\" for _ in scopes) + \")\")\n        values.extend(scopes)\n    if types:\n        clauses.append(\"type IN (\" + \",\".join(\"?\" for _ in types) + \")\")\n        values.extend(types)\n    if paths:\n        # A unit tied to files lists them in its `paths` column, comma-separated; it matches when one is requested.\n        likes = []\n        for path in paths:\n            escaped = path.replace(\"'\", \"''\")\n            likes.append(f\"paths LIKE '%{escaped}%'\")\n        clauses.append(\"(\" + \" OR \".join(likes) + \")\")\n    if query.strip():\n        statement = \"SELECT *, bm25(units) AS rank FROM units WHERE units MATCH ? AND \" + \" AND \".join(clauses) + \" ORDER BY rank\"\n        try:\n            return conn.execute(statement, [query, *values]).fetchall()\n        except sqlite3.OperationalError:\n            fallback = sanitized_query(query)\n            if not fallback:\n                return []\n            try:\n                return conn.execute(statement, [fallback, *values]).fetchall()\n            except sqlite3.OperationalError:\n                return []\n    return conn.execute(\"SELECT *, 0 AS rank FROM units WHERE \" + \" AND \".join(clauses), values).fetchall()\n"
+  },
+  "match_code": true
+}

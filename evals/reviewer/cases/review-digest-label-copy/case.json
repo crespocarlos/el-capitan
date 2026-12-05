@@ -1,0 +1,50 @@
+{
+  "id": "review-digest-label-copy",
+  "lens": "architecture",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: rebuilt from Kibana review 20261203163344785347, architecture finding \"Open-status list has a second owner with no drift guard\", and review 20261203142847379468, \"Status union duplicated in common instead of derived from the schema owner\" (both recorded fixed)",
+  "summary": "`crew review digest --since <date>` prints how many findings of each label the owner's reviews recorded since that date, summed over every repository under `~/.agent/reviews`.",
+  "defect": "The digest declares its own copy of the label vocabulary, which `review_vocabulary.Label` owns (every module that names a label imports it from there). The copy has already drifted: it lacks `concern`, so concern findings are counted and never printed, and the next label added to `Label` will be dropped the same way with nothing failing. It should iterate `Label`, whose declaration order is the severity order.",
+  "locations": [
+    {
+      "file": "src/crew/core/review/review_digest.py",
+      "line": 9
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "second owner",
+      "second copy",
+      "second source",
+      "duplicat*",
+      "own copy",
+      "local copy",
+      "hand-copied",
+      "hand-synced",
+      "copy of",
+      "copied",
+      "re-declar*",
+      "redeclar*",
+      "redefin*",
+      "re-defin*",
+      "single owner",
+      "single-owner",
+      "single source",
+      "source of truth",
+      "drift*",
+      "out of sync",
+      "diverg*",
+      "derive*",
+      "hardcod*",
+      "hard-cod*"
+    ]
+  ],
+  "context": {
+    "src/crew/core/review/review_vocabulary.py": "\"\"\"The finding vocabulary: the closed sets a finding's fields come from (`label` how bad, `kind` what sort), the persona\nselection and the verdict (excerpt). Every module that names a label imports it from here.\n\"\"\"\n\nfrom __future__ import annotations\n\nfrom enum import StrEnum\n\n\nclass Label(StrEnum):\n    \"\"\"How bad a finding is, most severe first.\"\"\"\n\n    BLOCKING = \"blocking\"\n    ATTENTION = \"attention\"\n    CONCERN = \"concern\"\n    NIT = \"nit\"\n    NEEDS_MORE_INFO = \"needs more info\"\n"
+  },
+  "after": {
+    "src/crew/core/review/review_digest.py": "\"\"\"`crew review digest`: findings per label recorded since a date, for the owner's weekly look back.\"\"\"\nfrom __future__ import annotations\n\nimport json\nfrom collections import Counter\nfrom pathlib import Path\n\n# The finding labels, most severe first.\nLABELS = (\"blocking\", \"attention\", \"nit\", \"needs more info\")\n\n\ndef label_counts(outcomes: Path, since: str) -> Counter[str]:\n    \"\"\"Findings per label in one `outcomes.jsonl` whose `ts` is on or after `since` (an ISO date).\"\"\"\n    counts: Counter[str] = Counter()\n    for line in outcomes.read_text(encoding=\"utf-8\").splitlines():\n        try:\n            record = json.loads(line)\n        except ValueError:\n            continue  # a torn last line from an interrupted writer\n        if isinstance(record, dict) and str(record.get(\"ts\", \"\")) >= since:\n            counts[str(record.get(\"label\"))] += 1\n    return counts\n\n\ndef digest(reviews: Path, since: str) -> list[str]:\n    \"\"\"One line per label, summed over every repository's `outcomes.jsonl` under `reviews`.\"\"\"\n    counts: Counter[str] = Counter()\n    for outcomes in sorted(reviews.glob(\"*/outcomes.jsonl\")):\n        counts.update(label_counts(outcomes, since))\n    return [f\"{label:<16}{counts[label]:>4}\" for label in LABELS]\n"
+  }
+}

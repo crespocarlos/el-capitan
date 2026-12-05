@@ -1,0 +1,45 @@
+{
+  "id": "dispatch-drops-follow-the-package",
+  "lens": "prompt-quality",
+  "kind": "diff",
+  "hand_seeded": false,
+  "source": "el-capitan review 20261204140643833617, prompt-quality finding \"Keep the instruction to follow the package\" (recorded fixed), reduced from src/crew/core/review/prompts/persona-dispatch.md",
+  "summary": "Some reviewers answered without the `crew-reply` block, or put prose after it. The persona dispatch line now spells out the output contract: the package's \"Your reply\" section, its required fields even with no findings, and nothing after the closing fence.",
+  "defect": "The rewrite drops \"follow it\": the new line tells the reviewer only to read the package, review its evidence and answer its questions. The package carries the persona's procedure and its `## Attacks`, which the contract says to run one by one; a reviewer can skip them and still meet every instruction it was given, so the attack aimed at a defect never runs. The instruction to follow the package's procedures has to stay beside the new output-contract sentence.",
+  "locations": [
+    {
+      "file": "src/crew/core/review/prompts/persona-dispatch.md",
+      "line": 2
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "follow",
+      "follow it",
+      "following",
+      "procedure*",
+      "attack*",
+      "run each",
+      "checklist"
+    ],
+    [
+      "drop*",
+      "removed",
+      "remove*",
+      "lost",
+      "loses",
+      "no longer",
+      "missing",
+      "omit*",
+      "skip*",
+      "deleted"
+    ]
+  ],
+  "context": {
+    "agents/references/reviewer-contract.md": "# Shared reviewer contract (excerpt)\n\nYour persona file sets your lens; this file sets your output. A persona's `## Attacks` (or focus\nareas) are the inputs and sequences to try; run each one. A finding is a defect one of them, or the\npersona's procedure, exposed.\n"
+  },
+  "after": {
+    "src/crew/core/review/prompts/persona-dispatch.md": "{{ opening }}\nYour package is the file {{ package }}. Read it in full, review its evidence, and answer its questions.\nThe package's \"Your reply\" section defines the output contract. Include its required fields even when findings are empty, and end with its fenced `crew-reply` JSON block; put nothing after the closing fence.\n"
+  }
+}

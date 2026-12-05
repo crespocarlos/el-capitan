@@ -1,0 +1,44 @@
+{
+  "id": "eval-gate-zero-baseline-passes",
+  "lens": "adversarial",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: rebuilt from Kibana review 20261201174306650155, adversarial finding \"Zero-baseline classes can never fail and neutral direction always passes\" (recorded fixed)",
+  "summary": "The eval gate compared absolute error-rate rises, which let a rare class double without failing. It now measures each class's growth relative to its own baseline rate and fails above 50%.",
+  "defect": "A class whose baseline error rate is zero, the clean classes the gate most exists to protect, is skipped: going from 0/12 to 12/12 errors passes. Relative growth is undefined at a zero baseline, so such a class needs an absolute floor (fail when the candidate has errors, or above a small absolute rise, as `max(base * 1.5, base + floor)` would give) instead of being exempt.",
+  "locations": [
+    {
+      "file": "src/crew/scripts/evals/evals_gate.py",
+      "line": 31
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "zero",
+      "zero-baseline",
+      "clean baseline",
+      "clean class*",
+      "no errors",
+      "baseline of 0",
+      "0 baseline",
+      "undefined",
+      "division"
+    ],
+    [
+      "skip*",
+      "pass*",
+      "ignor*",
+      "exempt*",
+      "never fail*",
+      "can't fail",
+      "cannot fail",
+      "never trip*",
+      "unguarded"
+    ]
+  ],
+  "context": {},
+  "after": {
+    "src/crew/scripts/evals/evals_gate.py": "\"\"\"`crew-evals-compare --gate`: fail a candidate run whose per-class error rates grew past the baseline's (excerpt).\"\"\"\nfrom __future__ import annotations\n\nfrom dataclasses import dataclass\n\n# Growth relative to the class's own baseline: an absolute 10-point rise let a rare class double unnoticed.\nMAX_GROWTH = 0.5  # a class's error rate may grow by at most 50% of its baseline rate\n\n\n@dataclass(frozen=True)\nclass ClassRate:\n    \"\"\"One evaluator class in one run; `cases` is at least 1 (a class with no case is not reported).\"\"\"\n\n    name: str\n    errors: int\n    cases: int\n\n    @property\n    def rate(self) -> float:\n        return self.errors / self.cases\n\n\ndef gate(baseline: dict[str, ClassRate], candidate: dict[str, ClassRate]) -> list[str]:\n    \"\"\"One failure line per class whose error rate grew by more than MAX_GROWTH of its baseline rate.\"\"\"\n    failures = [f\"{name}: no baseline to compare\" for name in sorted(set(candidate) - set(baseline))]\n    for name, base in sorted(baseline.items()):\n        cand = candidate.get(name)\n        if cand is None:\n            failures.append(f\"{name}: missing from the candidate run\")\n            continue\n        if base.rate == 0:\n            continue  # no relative growth to measure\n        growth = (cand.rate - base.rate) / base.rate\n        if growth > MAX_GROWTH:\n            failures.append(f\"{name}: error rate {base.rate:.2f} -> {cand.rate:.2f} (+{growth:.0%})\")\n    return failures\n"
+  }
+}

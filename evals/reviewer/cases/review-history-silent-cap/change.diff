@@ -1,0 +1,54 @@
+diff --git a/src/crew/core/review/review_history.py b/src/crew/core/review/review_history.py
+new file mode 100644
+--- /dev/null
++++ b/src/crew/core/review/review_history.py
+@@ -0,0 +1,49 @@
++"""`crew review history`: this repository's past review runs, newest first, to find one to reopen or compare."""
++from __future__ import annotations
++
++import argparse
++import json
++from dataclasses import dataclass
++from pathlib import Path
++
++from crew.lib.cli import checkout_root
++from crew.core.memory.memory_paths import repo_key
++
++REVIEWS = Path.home() / ".agent" / "reviews"
++HISTORY_ROWS = 20
++
++
++@dataclass(frozen=True)
++class Run:
++    path: Path
++    started: str
++    mode: str
++    verdict: str
++    findings: int
++
++
++def load_runs(repo_dir: Path) -> list[Run]:
++    """Every run under `repo_dir` that has a `run.json`; a run without one is still being written."""
++    runs = []
++    for record in repo_dir.glob("*/run.json"):
++        data = json.loads(record.read_text(encoding="utf-8"))
++        runs.append(Run(record.parent, data.get("started", record.parent.name), data.get("mode", "?"),
++                        data.get("verdict", "unfinished"), len(data.get("findings", []))))
++    return runs
++
++
++def history_lines(runs: list[Run]) -> list[str]:
++    newest = sorted(runs, key=lambda run: run.started, reverse=True)[:HISTORY_ROWS]
++    return [f"{run.started}  {run.mode:<8} {run.verdict:<16} {run.findings:>3} findings  {run.path}" for run in newest]
++
++
++def main(argv: list[str] | None = None) -> int:
++    parser = argparse.ArgumentParser(prog="crew review history", description=__doc__)
++    parser.add_argument("--repo", help="a repository key (default: this checkout's)")
++    args = parser.parse_args(argv)
++    runs = load_runs(REVIEWS / (args.repo or repo_key(checkout_root())))
++    if not runs:
++        print("no review runs recorded for this repository")
++        return 0
++    print("\n".join(history_lines(runs)))
++    return 0

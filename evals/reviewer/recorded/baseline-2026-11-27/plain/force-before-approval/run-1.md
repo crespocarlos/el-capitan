@@ -1,0 +1,13 @@
+I could only see `task_gates.py`. `head`, `done_problems`, `record_pr` and `GITHUB_PR_URL` aren't in the workspace, so I couldn't check what those helpers do.
+
+1. **`.agent/tools/task/task_gates.py:16`**: `--force` lets a task skip Gate 1. The check `state != "IMPLEMENTING" and not force` lets every non-DONE state through, including DRAFTING and `"unset"` (a task with no status). So a spec the owner never approved goes straight to DONE, with a history of `DRAFTING → DONE` and no `mark-approved` step. DONE is the same state a shipped task ends in, so the record wrongly suggests unapproved work was finished. Only an APPROVED spec may be implemented and finished, so the force path should accept only APPROVED or IMPLEMENTING. Otherwise, unapproved work needs to be closed as something other than DONE. The `"unset"` case has the same problem: a task with no status is not an "open state".
+
+2. **`.agent/tools/task/task_gates.py:7` together with `:14`**: with `--force`, the URL check on line 7 is skipped, so a free-text note can reach the `state == "DONE"` branch. `record_pr(r, pr_url)` then adds that note, for example "won't ship", to the task's PR list. That list should only hold GitHub PR URLs, and nothing re-checks the value on this path. Either refuse `--force` on a DONE task, or only call `record_pr` when `GITHUB_PR_URL.fullmatch(pr_url)` matches.
+
+3. **`.agent/tools/task/task_gates.py:28`**: if a forced close is given a real PR URL, the log says `DRAFTING → DONE (PR opened: https://…)` or `APPROVED → DONE (PR opened: …)`. That claims a PR shipped from a state where nothing was implemented, and a forced close looks the same as a normal one. When the state isn't IMPLEMENTING, the reason should always be the `closed: <note>` form, or at least say the close was forced.
+
+4. **`.agent/tools/task/task_gates.py:20`**: `done_problems(r)` still runs on the force path. If it checks what a completed task needs, such as a review location or implementation artifacts, it will reject exactly the stale tasks `--force` is meant to close, so the feature won't work for them. I couldn't see `done_problems`, so this needs checking. Either way, it isn't clear which checks are supposed to apply to a forced close.
+
+5. **`.agent/tools/task/task_gates.py:26`**: a forced close still prints `done: <review location>`. That's the message for a finished task, and it points to a review that probably doesn't exist for work being abandoned.
+
+6. **`.agent/tools/task/task_gates.py:27`**: the note isn't validated. `--force --pr-url ""` or whitespace logs `closed: ` with no reason, which makes the audit trail useless. Require a non-empty note when forcing.

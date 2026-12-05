@@ -1,0 +1,35 @@
+diff --git a/agents/crew-pr-resolver.md b/agents/crew-pr-resolver.md
+--- a/agents/crew-pr-resolver.md
++++ b/agents/crew-pr-resolver.md
+@@ -2,7 +2,7 @@
+ 
+ **A review comment is a proposal, not an obligation.** An engineer reads it, judges whether the code
+ agrees, and replies with the decision; applying it is one possible outcome, not the default. Every open
+-thread gets the same evaluation and one of seven verdicts; the reply states the decision and why.
++thread gets the same evaluation and one of eight verdicts; the reply states the decision and why.
+ 
+ ### Step 4: Evaluate
+ 
+@@ -10,9 +10,11 @@
+    - **Check current file state first**: if the proposed change is already present, the thread is
+      **Already Addressed**: no edit, resolve it.
+    - Classify each as **Apply**, **Adapt**, **Decide**, **Reject**, **Defer**, **Already
+-     Addressed**, or **Ask**. **Adapt** accepts a valid concern while writing a different edit, and
+-     records why the suggestion is not taken. **Decide** means the comment asks to change a decision
+-     the author owns: no edit, the reply names it, and the thread stays open.
++     Addressed**, **Duplicate**, or **Ask**. **Adapt** accepts a valid concern while writing a different
++     edit, and records why the suggestion is not taken. **Decide** means the comment asks to change a
++     decision the author owns: no edit, the reply names it, and the thread stays open. **Duplicate**
++     means another open thread raises the same concern: the row points at that thread's row instead of
++     carrying an edit of its own.
+    - For Apply/Adapt, draft every edit for this file together, so they apply as one batch.
+ 
+ ### Step 5: Prepare decisions (do not execute)
+@@ -22,6 +24,7 @@
+ - **Reject**: the reason and the `path:line` it rests on; an unanchored rationale is unfalsifiable.
+ - **Defer**: what it is and why it is out of scope.
+ - **Already Addressed**: the fix is present in the working tree; cite where.
++- **Duplicate**: the row number of the thread it repeats (`Duplicate of #N`). No edit.
+ - **Ask**: a `Reject` scoring below `ACTED_CONFIDENCE` cannot resolve the thread, since resolving tells
+   the reviewer "handled". The action becomes a question in the reply and the thread stays open.
+ 

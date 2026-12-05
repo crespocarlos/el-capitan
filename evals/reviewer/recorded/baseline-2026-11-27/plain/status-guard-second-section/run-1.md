@@ -1,0 +1,18 @@
+I found 6 defects. I read the hook and `.agent/tools/task/task_status.py`; I didn't run the hook. `lib/hook.sh`, `crew-task.py` and the hook matcher config aren't in this checkout.
+
+1. **`.claude/hooks/check-task-spec-owner.sh:26-27`: the hook writes its own Status parser instead of using the shared one, and the two disagree.** `task_status.py:7` says "The one reader of `## Status`; hooks and tools must not re-implement it." The awk in `status_of` doesn't read Status the way `read_status` does. So the hook can see "no change" while `read_status`, which every tool reads, sees a new status. Items 2 and 3 are working bypasses caused by this. The fix is to have the hook call `task_status.read_status`, for example `python3 -I -c` on the disk text and on a temp file holding the result.
+
+2. **`.claude/hooks/check-task-spec-owner.sh:27`: a blank line or a second `## Status` section gets past the guard.** awk returns the first non-blank line after the first `## Status` heading. `read_status` needs the value on the line right after the heading (`^## Status[ \t]*\r?\n([^\n#]…)`). If that line is blank, the regex skips that heading and matches a later one.
+   - Example: on disk the file has `## Status\nDRAFTING`. An Edit changes it to `## Status\n\nDRAFTING\n\n## Status\nAPPROVED`.
+   - awk returns `DRAFTING` before and after, so the hook allows the Edit.
+   - `read_status` now returns `APPROVED`. The spec has moved past Gate 1 with no prompt, which is the case this change exists to block.
+   - Just adding a blank line under the heading also changes `read_status` from `DRAFTING` to `""`, or to whatever a later section says.
+
+3. **`.claude/hooks/check-task-spec-owner.sh:27`: the guard does nothing on CRLF files.** awk keeps the `\r`, so `/^## Status[ \t]*$/` never matches `## Status\r`, and `status_of` returns empty before and after any edit. `read_status` accepts `\r?\n` and strips the `\r` from the value. In a CRLF spec, any Edit or Write can change the status freely.
+
+4. **`.claude/hooks/check-task-spec-owner.sh:36-39`: an empty Write skips the check.** When `content` is empty, `written` stays empty and the `[ -n "$written" ]` block never runs. A Write with `content: ""` empties an existing SPEC.md, and `read_status` goes from e.g. `APPROVED` to `""` with no deny. The header comment says "A Write is compared with the file on disk", but an empty Write isn't. The check should depend on the tool: Write means compare, even when the content is empty.
+   - The same branch catches any other write that has no top-level `old_string` or `content`. For example, if the matcher includes `MultiEdit`, its `edits[]` array is never looked at and every MultiEdit is allowed.
+
+5. **`.claude/hooks/check-task-spec-owner.sh:23`: a new SPEC.md can start at any status.** If no SPEC.md exists yet, the hook allows the write before any Status check. Since install now allows every write under `~/.agent/tasks`, a builder can Write `~/.agent/tasks/<new-uuid>/SPEC.md` with `## Status\nAPPROVED` (or `IMPLEMENTING`) and skip Gate 1 completely. A new spec should only be allowed with an empty status or `DRAFTING`.
+
+6. **`.claude/hooks/check-task-spec-owner.sh:16-19` (existing code that now guards Gate 1): the path isn't normalised.** For `…/tasks/<uuid>/./SPEC.md`, `task_dir` is `…/tasks/<uuid>/.`. Its dirname is `…/tasks/<uuid>`, not `tasks_root`, so the hook allows the write and never checks Status. Symlinks and `..` segments get past the guard the same way. Before this change, those paths still triggered a permission prompt. Now they're auto-allowed, so this check is the only thing protecting Status, and it should resolve the path (`realpath -m`) before comparing.

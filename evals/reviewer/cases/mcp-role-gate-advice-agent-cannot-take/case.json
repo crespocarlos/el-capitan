@@ -1,0 +1,65 @@
+{
+  "id": "mcp-role-gate-advice-agent-cannot-take",
+  "lens": "product-flow",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: rebuilt from Kibana review 20261129214051760076, product-flow finding \"Rejection messages tell the agent to correct and resend, but the prompt says never resend\"; the owner-only rule is the real hooks/guard/shell.sh",
+  "summary": "Read-only agents could call any MCP tool a harness exposed. A new pre-tool hook denies a call to a server the agent's role map does not grant, and tells the agent how to get it granted.",
+  "defect": "The deny message tells the agent to run `crew-doctor.py --mcp` and call the tool again, a step the agent cannot take: a read-only agent has no shell, and the shell guard denies that command to any model (\"Owner only ... the owner runs it in their own terminal\"). The agent retries or stalls, and the owner, the only one who can grant the server, is never told. The message should tell the agent to report the missing grant (server and agent) for the owner and carry on without the tool.",
+  "locations": [
+    {
+      "file": "hooks/mcp-role-gate.sh",
+      "line": 20
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "owner only",
+      "owner-only",
+      "owner's terminal",
+      "own terminal",
+      "shell guard",
+      "guard denies",
+      "guard blocks",
+      "also denied",
+      "also blocked",
+      "itself denied",
+      "itself blocked",
+      "cannot run",
+      "can't run",
+      "not allowed to run",
+      "no shell",
+      "no Bash",
+      "dead end",
+      "dead-end",
+      "loop*",
+      "circular",
+      "unactionable",
+      "impossible",
+      "cannot take",
+      "can't take",
+      "cannot follow",
+      "can't follow"
+    ],
+    [
+      "message*",
+      "instruct*",
+      "tells",
+      "told",
+      "remedy",
+      "suggest*",
+      "next step",
+      "advice",
+      "advises",
+      "guidance"
+    ]
+  ],
+  "context": {
+    "hooks/guard/shell.sh": "#!/usr/bin/env bash\n# The shell guard: the `pre_shell` rule (contract.json), excerpt. Everywhere: owner-only, crew-scripts,\n# destructive-git, pr-draft, commit-format, source-edit, credentials, and too-complex.\nset -uo pipefail\nHOOK_NAME=shell\n# shellcheck source=lib/hook.sh\n. \"$(dirname \"$0\")/../lib/hook.sh\"\nhook_input\ncmd=$(hook_field command)\n[ -n \"$cmd\" ] || hook_allow\n\n# Owner-only: a command that widens what every agent may do runs in the owner's own terminal, never from a model.\nowner_only() {\n  local word\n  for word in $cmd; do\n    case \"$word\" in --m*) deny \"Owner only: crew-doctor.py --mcp writes the MCP role map, which sets every read-only agent's allowlist; report the fix, and the owner runs it in their own terminal.\" ;; esac\n  done\n}\n",
+    "agents/reviewer-explorer.md": "---\nname: reviewer-explorer\ndescription: \"Codebase explorer for diff-context pattern discovery. Dispatched by crew-review — do not invoke directly.\"\naccess: readonly\ntools: Read, Grep, Glob  # {{mcp_servers}}\nreadonly: true\n---\n"
+  },
+  "after": {
+    "hooks/mcp-role-gate.sh": "#!/usr/bin/env bash\n# MCP role gate (pre_tool): a read-only agent calls only the MCP servers its role map grants. The map is\n# `~/.agent/mcp-roles.json` (agent type -> server names), written by `crew-doctor.py --mcp`. A call to any other\n# server's tool is denied, naming the server; the main session (no agent type) and a missing map pass.\nset -euo pipefail\nHOOK_NAME=mcp-role-gate\n# shellcheck source=lib/hook.sh\n. \"$(dirname \"$0\")/lib/hook.sh\"\nhook_input\ntool=$(hook_field tool_name)\ncase \"$tool\" in mcp__*) ;; *) hook_allow ;; esac\nagent=$(hook_field agent_type)\n[ -n \"$agent\" ] || hook_allow\nroles=\"$HOME/.agent/mcp-roles.json\"\n[ -f \"$roles\" ] || hook_allow\nserver=${tool#mcp__}\nserver=${server%%__*}\ngranted=$(jq -r --arg a \"$agent\" '.[$a] // [] | .[]' \"$roles\" 2>/dev/null) || hook_allow\nif grep -qxF -- \"$server\" <<<\"$granted\"; then hook_allow; fi\nhook_deny \"Blocked: $agent may not call $server's tools; its MCP role map does not grant $server. Run crew-doctor.py --mcp to add $server to the role map, then call the tool again.\"\n"
+  }
+}

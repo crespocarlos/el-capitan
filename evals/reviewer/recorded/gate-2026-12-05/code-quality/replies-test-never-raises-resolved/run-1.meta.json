@@ -1,0 +1,16 @@
+{
+  "exit": 0,
+  "scratch": "reviewer-eval-replies-test-never-raises-resolved-oyls7d_4",
+  "tainted": [],
+  "outside_failed": [],
+  "calls": [
+    {
+      "name": "Grep",
+      "pattern": "AlreadyResolved|post_replies"
+    }
+  ],
+  "num_turns": 2,
+  "model": "claude-opus-5-5",
+  "cost_usd": 0.10535739999999999,
+  "duration_ms": 22320
+}

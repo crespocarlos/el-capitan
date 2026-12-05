@@ -79,7 +79,7 @@ ATTACK_SHAPE_EXEMPT = ("reviewer-adversarial", "reviewer-explorer", "reviewer-la
 def test_every_persona_fits_the_attack_shape() -> None:
     """Every reviewer file stays at most 6 KB, so its attacks are not buried (the shared rules live in
     the contracts appended to every dispatch), and every lens but the documented exemptions has `## Attacks`."""
-    files = sorted(live.AGENTS_DIR.glob("reviewer-*.md"))
+    files = sorted([*live.AGENTS_DIR.glob("reviewer-*.md"), *(live.HERE / "agents").glob("reviewer-*.md")])
     assert {path.stem for path in files} >= set(live.AGENTS.values())
     assert {path.stem: path.stat().st_size for path in files if path.stat().st_size > 6 * 1024} == {}
     shapeless = [path.stem for path in files if path.stem not in ATTACK_SHAPE_EXEMPT

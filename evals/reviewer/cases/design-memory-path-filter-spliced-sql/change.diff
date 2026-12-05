@@ -1,0 +1,31 @@
+diff --git a/src/crew/core/memory/memory_search.py b/src/crew/core/memory/memory_search.py
+--- a/src/crew/core/memory/memory_search.py
++++ b/src/crew/core/memory/memory_search.py
+@@ -13,7 +13,12 @@
+ 
+ 
+ def fts_rows(
+-    conn: sqlite3.Connection, query: str, scopes: list[str] | None, types: list[str] | None = None, include_observations: bool = False
++    conn: sqlite3.Connection,
++    query: str,
++    scopes: list[str] | None,
++    types: list[str] | None = None,
++    include_observations: bool = False,
++    paths: list[str] | None = None,
+ ) -> list[sqlite3.Row]:
+     clauses, values = ["status = 'active'"], []
+     if not include_observations and "observation" not in (types or []):
+@@ -24,6 +29,13 @@
+     if types:
+         clauses.append("type IN (" + ",".join("?" for _ in types) + ")")
+         values.extend(types)
++    if paths:
++        # A unit tied to files lists them in its `paths` column, comma-separated; it matches when one is requested.
++        likes = []
++        for path in paths:
++            escaped = path.replace("'", "''")
++            likes.append(f"paths LIKE '%{escaped}%'")
++        clauses.append("(" + " OR ".join(likes) + ")")
+     if query.strip():
+         statement = "SELECT *, bm25(units) AS rank FROM units WHERE units MATCH ? AND " + " AND ".join(clauses) + " ORDER BY rank"
+         try:
