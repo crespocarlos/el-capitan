@@ -1,6 +1,6 @@
 ---
 name: crew-log
-description: "Use when the user asks to log an agentic engineering session to the journal, or says 'crew log'."
+description: "Use when the user asks to record, journal, log or write up what happened in this session: what worked, what failed and the lessons, stored in the journal."
 ---
 
 # Journal Entry

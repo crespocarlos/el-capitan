@@ -8,6 +8,7 @@
     "session_start": {"native": "sessionStart"},
     "pre_shell": {"native": "beforeShellExecution"},
     "pre_read": {"fallback": "none: no recorded preToolUse payload names the subagent, so a PR review's read rule is the persona package's prose"},
+    "pre_tool": {"fallback": "none: no recorded preToolUse payload for a file edit, so an edit's skills load from their descriptions; the voice gate holds on pre_shell"},
     "post_tool": {"native": ["postToolUse", "postToolUseFailure"]},
     "subagent_stop": {"native": "subagentStop"}
   },

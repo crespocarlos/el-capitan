@@ -1,6 +1,6 @@
 ---
 name: voice
-description: "Use before writing text posted or submitted under Carlos's name, and before any `gh issue create|comment|edit`, `gh pr create|comment|edit|review`, or Slack send or draft: GitHub issue or PR body, PR review comment or reply, Slack message, Impact Connection / IDP answer, or authored document prose (spike, architecture doc, design note, README). Defines his writing voice."
+description: "Use when drafting anything Carlos will post or send as himself: a GitHub issue or PR description, a review comment or reply, a Slack message, an Impact Connection / IDP answer, or authored document prose (spike, architecture doc, design note, README). Defines his writing voice."
 ---
 
 # Writing voice
@@ -10,7 +10,7 @@ Repo owner's personal profile; replace or delete it in a fork.
 Apply to text written as Carlos for other people: issues, PR descriptions, review comments he writes
 by hand, review replies, Slack messages, Impact Connection / IDP answers, and prose in documents he
 authors (spikes, architecture docs, design notes, READMEs, RFCs). Not for agent status output, code
-comments, commit messages (they follow the repo's convention), or `crew review`
+comments, commit messages (they follow the repo's convention), or review
 findings (they keep their own labels). Structure (sections, headers, footers, length limits) comes
 from the target repo's template or the invoking skill; this file governs wording and tone only.
 Inside these artifacts, write in first person ("I", "we"); the no-first-person rule in
@@ -93,4 +93,4 @@ message unless told otherwise.
 - Connect technical work to the operator, system behavior, customer, or team decision it affects.
 - Write "I simplified X because Y", not "I drove transformational excellence." Let scope, outcome,
   and learning establish impact, without promotional tone.
-- Evidence handling (shipped vs planned, what to omit) lives in the `crew idp` skill.
+- Evidence handling (shipped vs planned, what to omit) lives in the `crew-idp` skill.

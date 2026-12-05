@@ -40,8 +40,8 @@ signatures of changed functions. Assigned to: **Code Quality**
 type definitions + import statements. Assigned to: **Product Flow**
 
 **Spec in every code-mode package.** Code modes are self, changes, and PR (`CODE_MODES` in
-`review_vocabulary.py`); spec and idea reviews already send the whole artifact. When a
-`task_dir` holding a SPEC.md was given, `crew_review_dispatch` adds it under a `## Spec` heading. Product Flow
+`review_vocabulary.py`); spec and idea reviews already send the whole artifact. When prepare
+was given `spec`, `crew_review_dispatch` adds it under a `## Spec` heading. Product Flow
 gets the whole spec; every other persona gets it without `## Tasks` and `## Hints`,
 which are implementation steps only Product Flow checks against the diff.
 

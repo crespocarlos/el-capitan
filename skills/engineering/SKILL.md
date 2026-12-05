@@ -1,6 +1,6 @@
 ---
 name: engineering
-description: "Use before researching, writing, editing or testing code or prompts, a shell or bulk change, a commit or PR, a GitHub read, or a storage question: the owner's research, engineering, testing and LLM-work practices."
+description: "Use when changing code or prompts: scoping a change, a bulk or scripted edit, touching persisted data or public APIs, or answering where something is stored. The owner's change-scoping, compatibility, backup and LLM-work practices."
 ---
 
 # Engineering practices
@@ -18,9 +18,8 @@ style that apply on top.
   designing abstractions; add one at the third concrete use case.
 - **One concern per change** — keep diffs reviewable and revertable; unrelated refactors get their own
   commit.
-- **Commits and PRs** — a commit subject is a Conventional Commit (`feat:`, `fix:`, `refactor:`),
-  imperative, within 72 characters; check `git log -1` after committing. Open a PR against the
-  `upstream` remote's repo when one exists, else `origin`; check `git remote -v` before `gh pr create`.
+- **Commits and PRs** — the `crew-commit` and `crew-open-pr` skills; the `commit-format`,
+  `pr-draft` and `pr-repo` guards enforce the format, the draft state and the target.
 - **Multi-item work uses the harness task list** — any run with several tasks, plan rows or findings
   keeps one list item each, ticked as it lands; a skill names only what its items are and when they
   are done. The list is session-only: the spec file is the record, and a reset needs `crew-handoff`.

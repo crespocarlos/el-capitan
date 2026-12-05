@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from crew.lib.markdown import blank_fences
+from crew.lib.runtime import RuntimePaths
 
 UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # Local time, written before the UTC stamp (with seconds by tools, without by hand); read, never written.
@@ -126,7 +127,7 @@ def checkout() -> Path:
 def installed_venv() -> dict:
     """The `venv` record of ~/.agent/install-manifest.json (its checkout and revision); {} without one."""
     try:
-        return read_json_object(Path.home() / ".agent" / "install-manifest.json").get("venv") or {}
+        return read_json_object(RuntimePaths.default().agent / "install-manifest.json").get("venv") or {}
     except ValueError:
         return {}
 

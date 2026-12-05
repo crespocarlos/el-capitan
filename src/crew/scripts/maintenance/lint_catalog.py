@@ -20,7 +20,7 @@ COMMAND_NAME = re.compile(r"^crew-[a-z0-9-]+\.py$")
 MODULE_NAME = re.compile(r"^[a-z0-9_]+\.py$")
 # A command's directory fixes its audience; install links every entry.
 AUDIENCES = {"tools": "agent", "scripts": "owner", "harness": "hook"}
-FIELDS = {"name", "dir", "agent_shell", "json_smoke", "flag_help", "help_flags", "routes", "disposition", "reason"}
+FIELDS = {"name", "dir", "agent_shell", "json_smoke", "flag_help", "help_flags", "disposition", "reason"}
 DISPOSITIONS = {"enforce", "package", "specialized skill", "retained agent", "merged", "deleted"}
 Findings = list[tuple[str, int, str, str]]
 # What a release needs: release-please owns VERSION, CHANGELOG.md and the tags from its manifest.
@@ -118,7 +118,9 @@ def tree_naming(root: Path, cataloged: set[Path]) -> Findings:
         if COMMAND_NAME.match(path.name) or entry_point:
             findings.append((rel(root, path), 1, "uncataloged-tool", f"{path.name} is a command but absent from tools.json"))
         elif not MODULE_NAME.match(path.name):
-            findings.append((rel(root, path), 1, "tool-name", f"{path.name} is neither a crew- command nor a snake_case module; rename it like task_status.py"))
+            findings.append(
+                (rel(root, path), 1, "tool-name", f"{path.name} is neither a crew- command nor a snake_case module; rename it like review_status.py")
+            )
     return findings
 
 

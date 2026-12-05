@@ -214,7 +214,7 @@ def review_threads(repo: str, pr: int, start_run: bool = False, expected_thread_
     current = current_ids(merged)
     if expected_thread_ids is not None and current != sorted(expected_thread_ids):
         raise ToolError(
-            "refused", "the unresolved thread snapshot changed; nothing was edited or posted", "threads", f"run `crew resolve PR {repo}#{pr}` to plan again"
+            "refused", "the unresolved thread snapshot changed; nothing was edited or posted", "threads", f"resolve {repo}#{pr}'s comments again to plan anew"
         )
     if not start_run:
         return found

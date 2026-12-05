@@ -1,14 +1,28 @@
 ---
 name: crew-open-pr
-description: "Draft PR titles, descriptions, and labels, or open a pull request, from plain-language requests including `crew open pr`."
+description: "Use when the user asks to open, draft, describe or update a pull request: its title, description and labels."
 ---
 
-# Pull request title, description, and labels
+# Pull request
 
-Use this standalone skill for PR content, not a task, review, or release workflow.
+A plain request ("open a PR", "update the PR body") runs here; nothing else is needed first.
 
-1. Resolve the target from the remotes, preferring `upstream` over `origin`, and get its default branch rather than guessing. Read the target repository's applicable `AGENTS.md`, contribution guidance, and pull request template from the checkout. Follow its conventions instead of assuming a universal title format. Before drafting text to post under the user's name, load and apply the `voice` skill.
-2. Derive the title from the actual changes. When repository guidance does not establish a title convention, read recent PRs that share changed paths with `crew_pr_read(kind="related", repo="OWNER/REPO", paths=[...])`. Use their titles only as style evidence; do not copy them or assume that a commit title is the PR-title convention. If history is unavailable, write a concise, accurate summary.
-3. Use the repository's PR template and keep its headings. State only changes and checks supported by evidence; never claim a test passed unless it was run. If no template is available, use a concise summary, changes, tests, and risks without inventing project-specific sections.
-4. Suggest labels only when required by repository guidance or when the same currently attached label appears on at least two path-related PRs returned by the history read. Use the exact label names. If evidence is insufficient, report that no label is supported rather than guessing.
-5. Return the title, complete description, labels with brief evidence, and target repository/base. If asked only to draft, do not publish. Before opening, show that complete proposal and wait for the user's approval. After approval, always create the PR as a draft. Change it to ready only on a separate, explicit request. Do not push an unpublished branch unless the user also asks for that.
+1. **Target.** Read `git remote -v`: the base repository is `upstream` when it exists, else `origin`;
+   read its default branch with `gh repo view <repo> --json defaultBranchRef` rather than guessing.
+   Pass `--repo` to `gh pr create` (the `pr-repo` guard requires it where `upstream` exists).
+2. **Conventions.** Read the target's `AGENTS.md`, contribution guide and PR template from the
+   checkout, and follow them. Without a title convention there, read recent PRs that share changed
+   paths, `crew_pr_read(kind="related", repo=…, paths=[…])`, or `gh pr list --state all --json
+   title,labels,files` when the tool is not available. Use them as style evidence only.
+3. **Draft.** Load the `voice` skill first. Title and body come from the commits and the diff against
+   the base, not from a plan: keep the template's headings, state only checks that were run, and
+   suggest a label only when the repository requires it or the same label is on at least two
+   path-related PRs (name them).
+4. **Body matches the pushed code.** Before posting a new or updated body, compare it with the pushed
+   head (`git status -sb`, `git log @{u}..`): when local commits are not pushed yet, push first if the
+   user asked for it, otherwise hold the post and say so.
+5. **Open.** Show the title, body, labels and target, and wait for approval. Create it with
+   `gh pr create --draft --repo <repo> --base <branch>`; the `pr-draft` guard refuses anything else.
+   Mark it ready only on a separate, explicit request. To update an existing PR, `gh pr edit`.
+
+To only draft, return the proposal without posting.

@@ -1,6 +1,6 @@
 ---
 name: crew-handoff
-description: "Use when the user asks to save or resume working state across a context reset or a new session, or says 'crew handoff' (save) or 'crew handoff resume'."
+description: "Use when the user asks to save progress before clearing context or ending a session, or to pick up where an earlier session left off: writes or resumes the working-state handoff."
 ---
 
 # Handoff
@@ -11,11 +11,11 @@ Code, git, and the harness's own plan or task list stay authoritative; the hando
 ## Step 1: Location
 
 `HANDOFF` is `/tmp/crew-handoff-<repo>/HANDOFF.md`, `<repo>` the last segment of `root`. Session start
-does not announce it; resume needs an explicit `crew handoff resume`.
+does not announce it; resume needs the user to ask for it.
 
 ## Step 2: Save or resume
 
-### Save (`crew handoff`)
+### Save (asked to save progress)
 
 Write `$HANDOFF` (overwrite) from the current session and git state:
 
@@ -46,11 +46,10 @@ Write `$HANDOFF` (overwrite) from the current session and git state:
 ```
 
 Keep it under 60 lines. Record only facts with evidence; leave out narrative. When the next action
-belongs to a `crew` workflow (the `crew` skill), the first `## Next` item is that command. Then
-output the path and the `## Next` list; when there is a `crew` command, end with the one-line
-handoff trailer that names it (`agent-output.mdc`).
+is a workflow (a review, a resolve, a commit), the first `## Next` item names it in plain words.
+Then output the path and the `## Next` list.
 
-### Resume (`crew handoff resume`)
+### Resume (asked to pick up earlier work)
 
 Read `$HANDOFF`. If it is
 missing, say so and stop. Verify the recorded state against `crew_repo_facts` (`branch`,

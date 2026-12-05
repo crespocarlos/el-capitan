@@ -38,11 +38,12 @@ from review_fixture import register_hooks
 
 from crew.harness import adapters, claude_code, codex, crew_hook, cursor, harness_install, install_blocks
 from crew.lib.files import utc_stamp
+from crew.lib.markdown import frontmatter
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"
 FIXTURES = ROOT / "evals" / "fixtures" / "harness"
-FILE_HOOKS = [HOOKS / "pr-review-reads.sh"]
+FILE_HOOKS = [HOOKS / "pr-review-reads.sh", HOOKS / "skill-gate.sh"]
 GUARDS = [HOOKS / "guard" / "shell.sh"]
 # The rules a harness with a deny capability holds with its own deny and ask rules (docs/hooks.md).
 DEMOTED = {"local-pr-ref", "pr-repo"}
@@ -162,6 +163,11 @@ def fixture(home: Path) -> dict[str, Path]:
     trees["sidematch"] = Path(shutil.copytree(trees["sidepush"], home / "sidematch", symlinks=True))
     git(trees["sidematch"], "config", "push.default", "matching")  # a bare push publishes more than the current branch
     merge_fixtures(trees, big)
+    trees["conventional"] = repository(home / "conventional", {})  # a history of Conventional Commits turns commit-format on
+    for n in range(12):
+        git(trees["conventional"], "commit", "-q", "--allow-empty", "-m", f"fix: step {n}")
+    stage(trees["conventional"], "notes.txt", "notes\n")
+    (trees["conventional"] / "msg.txt").write_text("# comment\nupdate the notes\n", encoding="utf-8")
     trees["nested"] = repository(home / "nested", {"sub/a.txt": "a\n"})
     trees["nested-sub"] = trees["nested"] / "sub"
     (trees["nested"] / "notes.txt").write_text("plain notes\n", encoding="utf-8")
@@ -462,7 +468,7 @@ def world() -> Iterator[tuple[dict, dict[str, Path], list[dict]]]:
         env.pop(key)
     try:
         places: dict[str, Path] = {**fixture(home), "home": home, "tmp": tmp, "tasks": home / ".agent" / "tasks"}
-        made = "from crew.core.review.review_workspace import review_dir; print(review_dir(None, 'boundary-probe'))"
+        made = "from crew.core.review.review_workspace import review_dir; print(review_dir('boundary-probe'))"
         review = subprocess.run([sys.executable, "-c", made], capture_output=True, text=True, env=env)
         places["review"] = Path(review.stdout.strip())
         assert review.returncode == 0 and places["review"].is_absolute(), review
@@ -499,6 +505,65 @@ def test_hook_cases(part: int, world: tuple, monkeypatch: pytest.MonkeyPatch) ->
         monkeypatch.delenv(key)
     monkeypatch.setenv("HOME", env["HOME"])  # what the adapters read from HOME is the fixture's, as under the launcher
     failed = in_parallel(lambda group: judge(group, env, places["home"]), jobs_for(rows, places["home"])[part::SLICES])
+    assert not failed, "\n".join(failed)
+
+
+GATED = {"voice", "engineering", "typescript", "kibana", "prompt-authoring", "crew-testing"}
+
+
+def gate_payload(harness: str, event: str, call: object, places: dict[str, Path], session: str) -> tuple[str, dict, Path]:
+    """(native, payload, cwd) for one skill-gate step in this harness's shape."""
+    spec = call if isinstance(call, dict) else {}
+    cwd = places[spec.get("cwd", "cwd")]
+    native, payload = fixture_for(harness, event)
+    if isinstance(call, str):
+        return native, fill(payload, {"command": call, "cwd": str(cwd), "session": session, "output": ""}), cwd
+    fields = {key: expand(value, places) if isinstance(value, str) else value for key, value in spec["fields"].items()}
+    payload = {**fill(payload, {"tool": spec["tool"], "fields": fields, "cwd": str(cwd), "session": session, "command": "", "output": ""})}
+    payload.update({"tool_name": spec["tool"], "tool_input": fields})
+    if spec.get("agent"):
+        payload.update({"agent_id": spec["agent"], "agent_type": "general-purpose"})
+    return native, payload, cwd
+
+
+@pytest.mark.parametrize("table", ["shell", "tools"])
+def test_skill_gate_cases(table: str, world: tuple, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each sequence in a fresh session, in every harness that maps its events: the first gated call without its skill
+    is denied naming exactly the skills it needs, the retry passes, and a skill loaded first is never asked for."""
+    from hook_cases import SKILL_GATE, SKILL_GATE_TOOLS
+
+    env, _, _ = world
+    home = tmp / "home"
+    shutil.copytree(Path(env["HOME"]) / ".agent" / "hooks", home / ".agent" / "hooks", symlinks=True)
+    for name in GATED:
+        (home / ".agent" / "skills" / name).mkdir(parents=True)
+        (home / ".agent" / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
+    places = {"cwd": tmp / "repo", "kibana": tmp / "work" / "kibana"}
+    for place in places.values():
+        place.mkdir(parents=True)
+    env = {**env, "HOME": str(home)}
+    for key in os.environ.keys() - env.keys():
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("HOME", str(home))
+    rows = SKILL_GATE if table == "shell" else SKILL_GATE_TOOLS
+    events = {event for _, steps in rows for event, *_ in steps}
+    harnesses = [h for h in adapters.IDS if all(adapters.manifest(h)["events"][event].get("native") for event in events)]
+    assert harnesses, f"no harness maps {sorted(events)}"
+    failed = []
+    for harness in harnesses:
+        for index, (label, steps) in enumerate(rows):
+            session = f"{harness}-{table}-{index}"
+            for step, (event, call, by, names) in enumerate(steps):
+                if event == "post_tool" and isinstance(call, dict) and harness != "claude-code":
+                    continue  # the Skill tool is Claude Code's
+                native, payload, cwd = gate_payload(harness, event, call, places, session)
+                result, errors = dispatched(adapters.adapter(harness).normalize(native, payload), env, cwd)
+                said = result.get("deny", "")
+                where = f"{label} step {step} [{harness}]"
+                if bool(said) != bool(by) or (said and "EL_CAPITAN_GUARD_SKILL_GATE=off" not in said):
+                    failed.append(f"{where}: expected {by or 'allow'}, got {said or 'allow'} {errors}")
+                elif said and {name for name in GATED if f"`{name}`" in said} != names:
+                    failed.append(f"{where}: the deny must name exactly {sorted(names)}: {said}")
     assert not failed, "\n".join(failed)
 
 
@@ -849,19 +914,17 @@ def test_access_classes_are_mapped(tmp: Path) -> None:
 
 
 def test_commit_and_pr_skills_install_for_every_harness(tmp: Path) -> None:
-    """The standalone skills are available through both natural-language descriptions and every harness install."""
-    from crew.lib.markdown import frontmatter
-
+    """The standalone skills trigger on the user's plain request, with no command prefix, in every harness install."""
     codex_files = codex.render(ROOT, tmp)
     claude_files = claude_code.render(ROOT, tmp)
     cursor_files = cursor.render(ROOT, tmp)
     shared = adapters.shared(ROOT)
-    for name, trigger in (("crew-commit", "`crew commit`"), ("crew-open-pr", "`crew open pr`")):
+    for name in ("crew-commit", "crew-open-pr"):
         source = ROOT / "skills" / name
         meta, _ = frontmatter((source / "SKILL.md").read_text(encoding="utf-8"))
         description = (meta or {}).get("description", "")
         neutral = str(tmp / adapters.SKILLS / name)
-        assert "plain-language" in description and trigger in description, description
+        assert description.startswith("Use when the user asks") and "crew " not in description, description
         assert shared[f"{adapters.SKILLS}/{name}"][1] == str(source)
         assert claude_files[f".claude/skills/{name}"][1] == neutral
         assert codex_files[f".agents/skills/{name}"][1] == neutral
@@ -871,8 +934,6 @@ def test_commit_and_pr_skills_install_for_every_harness(tmp: Path) -> None:
 def test_reviewers_critics_and_the_probe_run_on_the_session_model() -> None:
     """`model: inherit` on each persona, critic and the probe (Cursor's and Claude Code's frontmatter take it);
     explorers and the layer map keep the harness default."""
-    from crew.lib.markdown import frontmatter
-
     for agent in adapters.agents(ROOT):
         judges = agent.stem.startswith("reviewer-") and not agent.stem.endswith(("explorer", "layers"))
         assert ((frontmatter(agent.read_text(encoding="utf-8"))[0] or {}).get("model") == "inherit") == judges, agent.stem
@@ -1153,21 +1214,20 @@ def rendered_prose(found: dict[str, tuple[str, str]]) -> dict[str, str]:
 
 
 def test_a_default_render_names_no_owner_and_an_owner_addon_render_matches_the_baseline(tmp: Path) -> None:
-    """Rendered files stay neutral and the clean-break surface excludes removed stage skills."""
-    from crew.scripts.maintenance.lint_capabilities import command_rows
-
+    """Rendered files and the core skill descriptions (what a harness routes on) stay neutral."""
     home = addon_home(tmp)
     plain = harness_install.entries(ROOT, home)
     hits = {name: found.group(0) for name, text in rendered_prose(plain).items() if (found := OWNER_WORDS.search(text))}
-    rows = [row for standalone in (False, True) for row in command_rows(ROOT, standalone)[0]]
-    assert not hits and not [row for row in rows if OWNER_WORDS.search(" ".join(row))], (hits, rows)
+    skills = ROOT.glob("skills/*/SKILL.md")
+    descriptions = {path.parent.name: str((frontmatter(path.read_text(encoding="utf-8"))[0] or {}).get("description", "")) for path in skills}
+    named = {name: text for name, text in descriptions.items() if OWNER_WORDS.search(text)}
+    assert not hits and not named, (hits, named)
     assert plain[f"{adapters.SKILLS}/voice"][1] == str(ROOT / "skills" / "voice")
     baseline = json.loads((ROOT / "evals" / "tools" / "fixtures" / "owner-addon-baseline.json").read_text(encoding="utf-8"))
     owner = harness_install.entries(ROOT, home, extra=["owner"])
     assert set(owner) == set(baseline["entries"]) | OWNER_ADDED, set(owner) ^ set(baseline["entries"])
     assert owner[f"{adapters.SKILLS}/voice"][1] == str(ROOT / "addons" / "owner" / "skills" / "voice")
     assert adapters.always_on(ROOT, adapters.addon_dirs(ROOT, ["owner"])) == [*baseline["always_on"], "owner"]
-    assert not any("crew commit" in row[0] or "crew open pr" in row[0] for row in rows)
 
 
 def test_personal_rule_keeps_every_heading_other_files_cite() -> None:

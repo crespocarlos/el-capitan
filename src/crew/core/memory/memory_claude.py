@@ -21,6 +21,7 @@ from crew.core.memory.memory_frontmatter import frontmatter_fields, parse_unit, 
 from crew.core.memory.memory_paths import memory_root, repo_key, slug, source_files, today
 from crew.core.memory.memory_store import ensure_store
 from crew.lib.files import atomic_write
+from crew.lib.runtime import RuntimePaths
 
 CLAUDE_TYPES = ("user", "feedback", "project", "reference")
 SOURCE = "claude-memory:"
@@ -276,7 +277,7 @@ def check(config_dirs: list[Path]) -> int:
 
 def archive(config_dirs: list[Path], dry_run: bool) -> int:
     """Move each imported or already-stored original, then each link-only `MEMORY.md` whose entries all went."""
-    target = Path.home() / ".agent" / "archive" / f"claude-memory-{time.strftime('%Y%m%dT%H%M%S')}"
+    target = RuntimePaths.default().archive / f"claude-memory-{time.strftime('%Y%m%dT%H%M%S')}"
     verb = "would archive" if dry_run else "archived"
     moved: set[Path] = set()
     for entry in classify(config_dirs):

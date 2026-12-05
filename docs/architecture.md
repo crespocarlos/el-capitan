@@ -103,7 +103,7 @@ el-capitan/
 ├── bin/                     # One link per catalog command
 ├── install-manifest.json    # What install added to your settings files
 ├── memory/                  # Typed units, the search index, .inbox/, session telemetry
-├── journal/                 # `crew log` entries
+├── journal/                 # `crew-log` skill entries
 └── config.json              # Optional settings (docs/install.md)
 ```
 
@@ -117,7 +117,7 @@ tokens and fails when the total passes `MAX_ALWAYS_RULE_TOKENS` (`lint_prompts.p
 file passes 90% of its ceiling.
 
 A dispatched agent gets the repository guidance ranked for its kind and capped
-(`src/crew/core/task/task_guidance.py`); its prompt names every section the cap dropped.
+(`src/crew/core/repo/guidance.py`); its prompt names every section the cap dropped.
 
 Staggered dispatch was measured, not adopted (2026-11-28): each persona is its own agent type, so
 the later personas' cache held only the shared system prefix (2,893 tokens), none of the 23k-token package.

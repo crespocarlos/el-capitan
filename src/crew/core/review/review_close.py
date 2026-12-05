@@ -31,7 +31,7 @@ from crew.lib.cli import ToolError
 from crew.lib.git import GitError, current_branch, head_sha, is_ancestor, remote_url, slug_from_url, staged_paths
 from crew.lib.github import gh
 
-RERUN = {False: "run `crew review close` again", True: "run `crew resolve PR` again"}  # by threads_only
+RERUN = {False: "close the review again", True: "resolve the PR's comments again"}  # by threads_only
 
 
 @dataclass
@@ -261,7 +261,7 @@ def review_close(
     replies, paths = (held.plan.replies, list(held.plan.paths) or None) if held else (replies, paths)
     found = [] if threads_only else reviews(repo, pr, key, tree, review_dir)
     if not threads_only and not found:
-        raise ToolError("review", f"no crew PR review of {repo}#{pr} among the review directories", "summary", "run `crew review PR` first", 2)
+        raise ToolError("review", f"no crew PR review of {repo}#{pr} among the review directories", "summary", "review the PR first", 2)
     loaded, closes, digest = review_findings(found), read_closes(repo, key), replies_hash(replies)
     resumed = resumable(closes, digest, mode)
     run = fresh_action_run(repo, pr, held, resumed is not None)

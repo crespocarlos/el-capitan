@@ -1,6 +1,6 @@
 ---
 name: crew-e2e
-description: "Only when the message starts with 'crew e2e': start and read a nightshift e2e run for a PR on demand: real browser/API tests of a deployed Kibana PR. Forms: 'crew e2e PR #X', 'crew e2e <URL>', 'crew e2e' (current branch), 'crew e2e status', 'crew e2e ask \"<text>\"', 'crew e2e stop', 'crew e2e teardown', 'crew e2e setup'."
+description: "Use only when the user explicitly asks to start, check, query, stop, tear down or set up a nightshift end-to-end run (real browser and API tests of a deployed Kibana PR or the current branch); it starts real runs, so a passing mention of testing is not a request."
 ---
 
 # On-demand e2e runs
