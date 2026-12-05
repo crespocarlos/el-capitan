@@ -14,7 +14,7 @@ dispatched with no package, or never dispatched at all.
    `test_reviewer_eval.py` holds every `reviewer-*` file to the size, and each to
    the section except these exemptions: `reviewer-adversarial`, deliberately kept in its focus-area
    shape as the reference the others were rewritten from, and the workers that are not review lenses
-   (`reviewer-explorer`, `reviewer-layers`, `reviewer-probe`). `persona-turn-budget` fails a
+   (`reviewer-explorer`, `reviewer-probe`). `persona-turn-budget` fails a
    `reviewer-*` file without `tool_budget`, and holds `maxTurns` at `tool_budget + 2` or more. Copy the
    frontmatter from an existing persona rather than inventing tool ids; install fills the placeholder
    with the configured docs and code-search servers, and `agents-inherit-tools` fails any other line.
@@ -41,9 +41,8 @@ checking query quality, false-positive risk, and alert actionability.
 
 ## Adding a layer-map field
 
-A different change from a persona: it needs the kind vocabulary in `reviewer-layers.md`, the
-Primary-kinds table in `context-tiers.md`, and `check_layers` in `review_layers.py`, then
-`coverage` to confirm the map still validates.
+A different change from a persona: it needs the writer in `review_layers.py`, the Primary-kinds
+table in `context-tiers.md`, and `check_layers`, then `coverage` to confirm the map still validates.
 
 ## Frontmatter keys per harness
 

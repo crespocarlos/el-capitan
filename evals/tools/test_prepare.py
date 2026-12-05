@@ -643,7 +643,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert refused.returncode == 1 and all(problem in refused.stderr for problem in problems), refused.stderr
     assert not list(review.glob("*.in.md")) and (review / "assemble.json").read_text() == prepared, "refused before assembly"
     lenses = ["general", "code-quality", "prompt-quality"]  # code-quality not required, but any lens may be added
-    sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", json.dumps(dict.fromkeys(lenses, asked)), "--no-map", "--json", env=env)
+    sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", json.dumps(dict.fromkeys(lenses, asked)), "--json", env=env)
     assert json.loads((review / "assemble.json").read_text())["selected"] == sorted(lenses), "finish reads the dispatched lenses"
     for persona in lenses:
         text = (review / f"{persona}.in.md").read_text()
@@ -696,22 +696,13 @@ def test_a_changes_review_accepts_exactly_its_recommended_lenses_in_its_own_dire
     runs = [json.loads(prepare("--mode", mode).stdout)["data"] for mode in ("changes", "self")]
     assert runs[0]["review_dir"] != runs[1]["review_dir"], "a second run in the same second gets its own directory"
     layers = json.loads((Path(runs[0]["review_dir"]) / "layers.json").read_text())["layers"]
-    assert [layer["hunks"] for layer in layers] == [[h["id"] for h in runs[0]["hunks"]]] and not runs[0]["layers_prompt"], (
-        "one file: prepare writes the one-layer map, so coverage stays enforced"
-    )
+    assert [layer["hunks"] for layer in layers] == [[h["id"] for h in runs[0]["hunks"]]], "prepare writes the map, so coverage stays enforced"
     asked = json.dumps(dict.fromkeys(runs[0]["recommended"], ["Who calls a?", "What if a is empty?"]))
     sent = cli(TOOL, "review-dispatch", "--review-dir", runs[0]["review_dir"], "--questions", asked, "--json", env=env, cwd=repo)
     assert json.loads(sent.stdout)["ok"], sent.stdout
     packages = {path.stem: package_outcomes(path.read_text()) for path in Path(runs[0]["review_dir"]).glob("*.in.md")}
     shown = ["- [rejected] `src/a.py:2` Timeout unbounded: by design", "- [deferred] `src/a.py:2` Slow path left for later: by design"]
     assert packages and all(found == shown for found in packages.values()), packages
-    stuck = Path(runs[1]["review_dir"])
-    (stuck / "layers.out.md").write_text('```crew-reply\n{"layers": []}\n```\n')  # a map that failed twice, kept as evidence
-    asked = json.dumps(dict.fromkeys(runs[1]["recommended"], ["Who calls a?", "What if a is empty?"]))
-    refused = cli(TOOL, "review-dispatch", "--review-dir", str(stuck), "--questions", asked, env=env, cwd=repo)
-    assert refused.returncode == 1 and "no_map=true" in refused.stderr and "--no-map" in refused.stderr, refused.stderr
-    past = cli(TOOL, "review-dispatch", "--review-dir", str(stuck), "--questions", asked, "--no-map", "--json", env=env, cwd=repo)
-    assert json.loads(past.stdout)["ok"], "no_map dispatches past a bad map"
 
 
 @pytest.mark.parametrize("legacy_identity", [False, True])
@@ -843,7 +834,7 @@ def test_a_pr_head_probe_runs_only_the_owners_own_branch(tmp: Path, origin: str,
     run = json.loads((review / "run.json").read_text())
     assert ("checkout" in run, "remote" in run, "guidance_withheld" in run, run["probe_withheld"].startswith(why)) == (False, False, False, True), run
     asked = json.dumps(dict.fromkeys(prepared["recommended"], ["Who calls createStreamsClient?", "What does initializeClient return?"]))
-    assert json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--no-map", "--json", env=env, cwd=tree).stdout)["ok"]
+    assert json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=tree).stdout)["ok"]
     done = finish_with_an_unsettled_claim(review, prepared["recommended"], env, tree)
     assert done["status"] == "done" and f"- not probed: {run['probe_withheld']}" in done["report"], done
 
@@ -884,7 +875,7 @@ def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Pat
     assert f"{caller} (6 lines, unchanged: calls createStreamsClient, whose signature changed)" in prepared["head_files"], prepared["head_files"]
     asked = json.dumps(dict.fromkeys(prepared["recommended"], ["Who calls createStreamsClient?", "What does initializeClient return?"]))
     excerpt = json.dumps({"path": caller, "start": 4, "end": 4, "reason": "a caller passes one argument"})
-    sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--excerpts", excerpt, "--no-map", "--json", env=env, cwd=tree)
+    sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--excerpts", excerpt, "--json", env=env, cwd=tree)
     assert json.loads(sent.stdout)["ok"], sent.stdout
     package = (review / "architecture.in.md").read_text()
     assert f"`{caller}:4@aaaaaaa`" in package and "4: " + "  const client = createStreamsClient(esClient);" in package, package
@@ -980,7 +971,7 @@ def test_no_prepared_prompt_leaves_a_hand_filled_entry() -> None:
 
 
 LIGHT, BASE = ["general"], ["general"]
-FULL = ["adversarial", "code-quality", "general"]  # a full code review adds the `full` lenses to the base
+FULL = ["adversarial", "general"]  # a full code review adds the `full` lenses to the base
 ASKED = ["Who calls it?", "What if it is empty?"]
 
 
@@ -1172,8 +1163,8 @@ def test_light_tier_yields_to_full(tmp: Path) -> None:
 @pytest.mark.parametrize(
     ("files", "flags", "mode", "said"),
     [
-        ({"src/new.py": 1}, [], "self", "; light: 1 file, 1 changed line (ask for a full review to add adversarial and code-quality)"),
-        ({"src/new.py": 1}, [], "changes", "; light: 1 file, 1 changed line (ask for a full review to add adversarial and code-quality)"),
+        ({"src/new.py": 1}, [], "self", "; light: 1 file, 1 changed line (ask for a full review to add adversarial)"),
+        ({"src/new.py": 1}, [], "changes", "; light: 1 file, 1 changed line (ask for a full review to add adversarial)"),
         ({"src/new.py": 1}, ["--full"], "self", "; full: --full"),
         ({"skills/x/SKILL.md": 1}, [], "self", "; not light: prompt-quality selected (paths: skills/x/SKILL.md)"),
     ],
@@ -1251,4 +1242,4 @@ def test_the_manifest_records_the_commit_it_was_taken_on(tmp: Path) -> None:
 def test_light_review_report_names_the_tier(tmp: Path) -> None:
     repo, env, review = light_review(tmp)
     report = finished(review, LIGHT, env, repo)
-    assert "- light tier: one lens ran (1 file, 1 changed line); ask for a full review to add adversarial and code-quality" in report, report
+    assert "- light tier: one lens ran (1 file, 1 changed line); ask for a full review to add adversarial" in report, report

@@ -204,7 +204,7 @@ earlier review of the same checkout finished (its `REVIEW.md` and manifest exist
 differs from what that review read, with their hunks (`review_prepare.round_delta`), and the summary says
 `since review <run>`. A first review of a large branch is not light. The tier yields to a full review and to any other
 recommended lens. Every code review runs `general`. A full review adds the lenses whose `select` has `full`
-(`code-quality` and `adversarial`), which dispatch then requires, at any size and in every code mode
+(`adversarial`), which dispatch then requires, at any size and in every code mode
 (`review_vocabulary.full_reason`): `full=true`, a changed path of the branch, or a rename's old path, matching a
 `full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one that does not compile is noted
 and makes every code review full), or a change of that AGENTS.md. Without a local checkout the setting cannot be read,

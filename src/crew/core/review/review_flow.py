@@ -30,7 +30,6 @@ from crew.core.review.review_consolidate import (
 )
 from crew.core.review.review_context import head_file
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
-from crew.core.review.review_layers import write_map
 from crew.core.review.review_models import check_confidence_raise, check_probe_move, to_finding
 from crew.core.review.review_records import append_run
 from crew.core.review.review_report import NO_REPLY, Persist, persist_review, reviewer_lines
@@ -101,11 +100,6 @@ def dispatch_prompt(review_dir: Path, persona: str) -> str:
     return fill(__name__, "persona-dispatch.md", opening=opening(review_dir, persona), package=review_dir / f"{persona}.in.md")
 
 
-def layers_prompt(review_dir: Path) -> str:
-    """The marker, then the hunk file reviewer-layers maps; its captured reply (`layers.out.md`) is what dispatch reads."""
-    return fill(__name__, "layers-dispatch.md", opening=opening(review_dir, "layers"), hunks=review_dir / "hunks.md")
-
-
 def finish_call(review_dir: Path) -> str:
     return f'crew_review_finish(review_dir="{review_dir}")'
 
@@ -165,9 +159,7 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[str, lis
     atomic_write(review_dir / "assemble.json", json.dumps(config.to_json(), indent=2) + "\n")
 
 
-def review_dispatch(
-    review_dir: Path, questions: dict[str, list[str]], size_gate: str = "", excerpts: list[Excerpt] | None = None, no_map: bool = False
-) -> Dispatched:
+def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate: str = "", excerpts: list[Excerpt] | None = None) -> Dispatched:
     """Assemble one reviewer package per lens asked, check them, and return the prompt to send each.
 
     Args:
@@ -175,7 +167,6 @@ def review_dispatch(
         questions: the lenses to dispatch, each with 2 to 5 questions written from the diff and the spec's risks
         size_gate: the spine size-gate line, only when prepare found the diff spine-sized
         excerpts: PR mode: spans of head files (path, start, end, reason) every package carries
-        no_map: skip the layer map, once reviewer-layers has failed twice
     """
     from crew.core.review.review_coverage import package_problems
 
@@ -187,12 +178,6 @@ def review_dispatch(
     check_inputs(review_dir, config)
     extra = head_excerpts(review_dir, excerpts or [])
     take_questions(review_dir, config, questions, size_gate)
-    try:
-        if not no_map:
-            write_map(review_dir)
-    except ValueError as error:
-        hint = "send layers_prompt to reviewer-layers (once more, with this error); if it fails twice, dispatch with no_map=true (CLI: --no-map)"
-        raise ToolError("review", str(error), "layers", hint) from error
     assembled, lines = assemble(review_dir, config, extra)
     problems = package_problems(review_dir, config.selected, run_mode(review_dir))
     if problems:
