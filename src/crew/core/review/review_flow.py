@@ -339,6 +339,13 @@ def reviewed_head(review_dir: Path, mode: str, head: str, root: str) -> str:
         raise ValueError(f"cannot read HEAD in the recorded checkout {root}: {error}; pass head (the reviewed commit)") from error
 
 
+def refuse_finished(review_dir: Path) -> None:
+    """`ToolError` for a review already reported: it is rewritten only for a reply that arrived after its report."""
+    report = review_dir / "REVIEW.md"
+    if report.is_file() and not any(reply.stat().st_mtime_ns > report.stat().st_mtime_ns for reply in review_dir.glob("*.out.md")):
+        raise ToolError("review", f"already finished, no newer reply: {report}", "finish", "read that report, or prepare a new review")
+
+
 def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> Finished:
     """Collect and validate every persona's reply, probe what a read could not settle, then persist the review.
 
@@ -351,6 +358,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
     try:
         mode = run_mode(review_dir)
         personas = (config := read_config(review_dir)).selected
+        refuse_finished(review_dir)
         if personas and not any((review_dir / f"{persona}.out.md").exists() for persona in personas):
             why, hint = no_reply(review_dir, personas)
             raise ToolError("review", f"no persona has replied yet: {why}", "finish", hint)
