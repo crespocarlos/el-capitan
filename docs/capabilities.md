@@ -30,7 +30,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `crew-handoff` | crew_repo_facts | none |
 | `crew-log` | crew_mem_inbox, crew_mem_journal, crew_mem_write | named: skills/crew-memory/SKILL.md |
 | `crew-lookups` | none | named: agents/crew-pr-resolver.md; named: agents/references/reviewer-reads.md; named: agents/reviewer-probe.md; named: skills/crew-explorer-protocol/SKILL.md; named: skills/engineering/SKILL.md; named: skills/spec-writing/SKILL.md; preload: crew-pr-resolver; preload: reviewer-adversarial; preload: reviewer-architecture; preload: reviewer-code-quality; preload: reviewer-explorer; preload: reviewer-general; preload: reviewer-probe; preload: reviewer-product-flow; preload: reviewer-prompt-quality |
-| `crew-memory` | crew_mem_cite, crew_mem_consolidate, crew_mem_inbox, crew_mem_journal, crew_mem_rescope, crew_mem_write | none |
+| `crew-memory` | crew_mem_cite, crew_mem_consolidate, crew_mem_inbox, crew_mem_journal, crew_mem_read, crew_mem_rescope, crew_mem_retire, crew_mem_write | none |
 | `crew-open-pr` | crew_pr_read | none |
 | `crew-probing` | crew_review_finish | named: agents/reviewer-probe.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-review/SKILL.md; named: skills/crew-thread-method/SKILL.md; preload: reviewer-probe |
 | `crew-resolve` | crew_mem_journal, crew_pr_read, crew_resolve_prepare, crew_review_close, crew_review_outcomes, crew_review_record_outcome, crew_review_rounds | named: agents/crew-pr-resolver.md; named: skills/crew-address-review/SKILL.md |

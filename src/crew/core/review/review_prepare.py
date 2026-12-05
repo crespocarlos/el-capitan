@@ -45,7 +45,7 @@ from crew.lib.github import gh
 from crew.lib.markdown import headings
 
 SPINE_FILES, SPINE_LINES = 30, 1500
-HUNK_LINES, HUNKS_LINES = 40, 400  # the changed lines `Prepared.hunks` carries per hunk, and in all
+HUNK_LINES, HUNKS_LINES = 30, 250  # the changed lines `Prepared.hunks` carries per hunk, and in all
 # Untracked files whose name says secret: never copied into a diff that every persona package carries.
 SECRET_NAMES = (".env*", "*.pem", "*.key", "id_rsa*", "*.p12", "credentials*")
 

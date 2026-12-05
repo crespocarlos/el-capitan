@@ -46,7 +46,7 @@ ACCESS = ("readonly", "probe")  # an agent's frontmatter `access:`, which `lint_
 REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the installed revision
 # crew-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
 # (harness may not import tools; `test_install_blocks` holds the two equal).
-OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_pr_thread", "crew_review_close")
+OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_mem_retire", "crew_pr_thread", "crew_review_close")
 # `addons/<name>/`: an opt-in add-on's own `rules/`, `skills/` and `agents/`, rendered beside core once
 # `install.sh --addon <name>` records it in the manifest's `addons`.
 ADDONS = "addons"
