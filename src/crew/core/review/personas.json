@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "personas": {
+    "adversarial": {
+      "layers": ["core", "foundation", "wiring"],
+      "guidance": {"topics": ["contract", "code", "edit"], "cap": 16000},
+      "select": {"code": "code review", "plan": "plan failure modes"},
+      "consumers": true,
+      "uncapped_attention": true
+    },
+    "architecture": {
+      "layers": ["foundation", "wiring"],
+      "guidance": {"topics": ["layout", "contract"], "cap": 12000},
+      "select": {
+        "plan": "plan boundaries and compatibility",
+        "paths": "router|orchestrator|install|dispatch|tools\\.json|(^|/)\\.claude/",
+        "structural": true,
+        "compat": true
+      },
+      "consumers": true
+    },
+    "code-quality": {
+      "layers": ["core", "tests", "mechanical"],
+      "guidance": {"topics": ["code", "edit", "verify", "layout"], "cap": 16000},
+      "select": {"code": "code review"},
+      "light": true,
+      "sliced": true,
+      "path_skills_left_out": ["prompt-authoring"]
+    },
+    "product-flow": {
+      "layers": ["ui", "wiring", "docs"],
+      "guidance": {"topics": ["product", "contract"], "cap": 12000},
+      "select": {"plan": "plan coherence", "contract": true},
+      "consumers": true,
+      "sliced": true,
+      "whole_spec": true
+    },
+    "prompt-quality": {
+      "layers": ["prompts"],
+      "guidance": {"topics": ["prompt", "edit"], "cap": 14000},
+      "select": {"paths": "(^|/)(agents|skills|evals)/|\\.mdc$|(^|/)prompts/[^/]+\\.md$"},
+      "prompt_files": true
+    }
+  }
+}

@@ -73,8 +73,8 @@ def build(tmp: Path, config: dict | None = None, guidance: dict | None = None, l
     repo = tmp / "repo"
     repo.mkdir()
     (repo / "prompt.md").write_text(WHOLE)
-    (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")  # the task above the review directory
-    payload = {"mode": MODE, "repo": str(repo), "prompt_files": ["prompt.md"], "size_gate": GATE}
+    (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")
+    payload = {"mode": MODE, "repo": str(repo), "prompt_files": ["prompt.md"], "size_gate": GATE, "spec": str(tmp / "SPEC.md")}
     payload.update(config or {})
     (run / "assemble.json").write_text(json.dumps(payload))
     result = dispatch(run, lenses=lenses)
@@ -118,8 +118,8 @@ def test_a_wildcard_keeps_every_section(tmp: Path) -> None:
 
 
 def test_an_indented_heading_is_matched_by_its_words() -> None:
+    from crew.core.repo.guidance import split
     from crew.core.review.assemble_inputs import keep_sections
-    from crew.core.task.task_guidance import split
 
     content = "# R\n\n  ## Tests\nx\n\n## Data model\ny\n"
     body, kept, dropped = keep_sections(content, ["Tests"], set())
@@ -427,8 +427,8 @@ def layout(tmp: Path, config: dict | None = None) -> tuple[Path, str]:
     review.mkdir(parents=True)
     for name in ("package.diff", "hunks.index.md", "hunks.json", "layers.json", "agent-context.json", "mem.md"):
         (review / name).write_bytes((FIXTURES / name).read_bytes())
-    (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")  # the task above the review directory
-    payload = {"mode": MODE, "repo": str(repo), "size_gate": "Size gate: full diff — 2 files, 4 changed lines\n",
+    (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")
+    payload = {"mode": MODE, "repo": str(repo), "spec": str(tmp / "SPEC.md"), "size_gate": "Size gate: full diff — 2 files, 4 changed lines\n",
                "consumers": [["src/crew/core/review/assemble_build.py", 18, 21, "the builder"]], "prompt_files": ["prompts/rule.md"],
                "prior_review_dir": str(previous), "guidance_keep": {"code-quality": ["Testing"]}, **(config or {})}
     (review / "assemble.json").write_text(json.dumps(payload))

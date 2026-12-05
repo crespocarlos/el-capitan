@@ -19,9 +19,9 @@ from crew.core.review.review_models import Finding
 from crew.core.review.review_records import append_run
 from crew.core.review.review_render import ASSESSMENT_HEADING, assessment_section, capped, footer, with_banner, with_reviewers
 from crew.core.review.review_render import check as check_provenance
-from crew.core.review.review_vocabulary import CODE_MODES, EMITTED, OVER_CAP, AssessmentWord, Label, Lens, Mode, Outcome, Verdict, full_command, verdict
-from crew.core.review.review_workspace import MANIFEST_FILE, REVIEWS, read_run, record_task_review
-from crew.core.task.task_status import REVIEW_FILE, recorded_review_dir, verdict_word
+from crew.core.review.review_status import REVIEW_FILE, verdict_word
+from crew.core.review.review_vocabulary import CODE_MODES, EMITTED, FULL_ASK, LENSES, OVER_CAP, AssessmentWord, Label, Mode, Outcome, Verdict, verdict
+from crew.core.review.review_workspace import MANIFEST_FILE, read_run
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write
 from crew.lib.git import GitError, rev_parse
@@ -63,18 +63,14 @@ class Persisted:
 
 
 def owner_of(request: Persist) -> Path:
-    """The task directory the review directory belongs to; ValueError for a run persist cannot write."""
-    in_task = request.review_dir.parent.name == "review"
-    if not in_task and request.review_dir.resolve().parent.parent != RuntimePaths.default().reviews.resolve():
-        raise ValueError(f"--review-dir must be <task>/review/<timestamp> or ~/{REVIEWS}/<repo>/<timestamp>, got {request.review_dir}")
-    owner = request.review_dir.parent.parent if in_task else request.review_dir.parent
+    """The repository directory the review directory belongs to; ValueError for a run persist cannot write."""
+    if request.review_dir.resolve().parent.parent != RuntimePaths.default().reviews.resolve():
+        raise ValueError(f"--review-dir must be {RuntimePaths.default().reviews}/<repo>/<timestamp>, got {request.review_dir}")
     if request.mode in (Mode.SELF, Mode.CHANGES) and request.findings is None:
         raise ValueError(f"--mode {request.mode} requires --findings: the report and probe gates read it")
     if request.mode == Mode.PR and not request.head.strip():
         raise ValueError("--mode pr requires --head with the reviewed GitHub SHA")
-    if request.mode == Mode.PR and (owner / "SPEC.md").is_file():
-        raise ValueError(f"PR reviews must persist outside task state; use ~/{REVIEWS}/<repo>/<timestamp>")
-    return owner
+    return request.review_dir.parent
 
 
 def reviewed_head(head: str, mode: str, root: str) -> str:
@@ -128,13 +124,13 @@ def reviewer_lines(review_dir: Path, selected: list[str], reasons: dict[str, str
     lines = [f"- {run['summary']}"] if run.get("summary") else []
     try:
         config = read_config(review_dir)
-        light, mode = config.light, config.mode_kind
+        light = config.light
     except ValueError:  # no run config: nothing says the light tier ran
-        light, mode = "", ""
-    lines += [f"- light tier: one lens ran ({light.removeprefix('light: ')}); `{full_command(mode)}` runs every lens"] if light else []
+        light = ""
+    lines += [f"- light tier: one lens ran ({light.removeprefix('light: ')}); {FULL_ASK}"] if light else []
     lines.append(f"- lenses run: {', '.join(completed) or 'none'}")
     lines += [unanswered_line(lens, reason) for lens, reason in reasons.items()]
-    for lens in (lens for lens in Lens if lens not in selected):
+    for lens in (lens for lens in LENSES if lens not in selected):
         why = skips.get(lens) or (f"recommended ({recommended[lens]}) but not dispatched" if lens in recommended else "not recommended for this change")
         lines.append(f"- skipped: {lens} ({why})")
     lines += [f"- guidance withheld: {run['guidance_withheld']}"] if run.get("guidance_withheld") else []
@@ -174,7 +170,7 @@ def persist_review(request: Persist) -> Persisted:
     word, said = assessed_verdict(assessments, word)
     body = with_reviewers(request.body, (*request.reviewers, *trail.reviewers, *said))
     head = reviewed_head(request.head, request.mode, request.root)
-    coverage_section, coverage_gap = strict_gates(request.review_dir, request.mode, request.personas, owner, findings)
+    coverage_section, coverage_gap = strict_gates(request.review_dir, request.personas, findings)
     check_strict(emitted)
     generated = [
         Section("", assessment_section(assessments)),
@@ -191,7 +187,6 @@ def persist_review(request: Persist) -> Persisted:
     atomic_write(run_report, report)
     task_report = owner / (REVIEW_FILE if request.mode in CODE_MODES else f"REVIEW.{request.mode}.md")
     atomic_write(task_report, report)
-    record_task_review(str(owner), request.review_dir)
     counts = records.append(owner, rows) if rows else {}
     drafted = comments.write_for_mode(request.review_dir, findings, request.mode, request.head)
     append_run(str(request.review_dir), "end", outcome=word or "done", report=str(run_report))
@@ -216,18 +211,17 @@ class Reviewed:
     outcomes: dict
 
 
-def review_outcomes(review_dir: str = "", task_dir: str = "", acted: list[str] | None = None) -> Reviewed:
+def review_outcomes(review_dir: str, acted: list[str] | None = None) -> Reviewed:
     """A review's findings with their fingerprints and its recorded outcomes; refuses while an acted finding has none.
     At BLOCK, each lens requesting changes is listed too, as an `assessment:<lens>` entry to decide.
 
     Args:
-        review_dir: the review run's directory (default: the one the task's run.json records)
-        task_dir: the task whose recorded review to read
+        review_dir: the review run's directory
         acted: the fingerprints this run applied, adapted or rejected; each needs a recorded outcome
     """
-    found = Path(review_dir).resolve() if review_dir else recorded_review_dir(Path(task_dir)) if task_dir else None
+    found = Path(review_dir).resolve() if review_dir else None
     if found is None or not (found / "consolidation.json").is_file():
-        raise ToolError("review", f"no finished review in {review_dir or task_dir or 'the arguments'}", "review_dir", "run crew review first", 2)
+        raise ToolError("review", f"no finished review in {review_dir or 'the arguments'}", "review_dir", "finish a review first, then pass its directory", 2)
     items = json.loads((found / "consolidation.json").read_text(encoding="utf-8")).get("findings", [])
     keys = ("fingerprint", "persona", "label", "confidence", "title", "file", "line")
     findings = [{key: item.get(key) for key in keys if item.get(key) not in (None, "", [])} for item in items if isinstance(item, dict)]

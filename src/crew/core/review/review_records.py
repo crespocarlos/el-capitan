@@ -18,6 +18,7 @@ from crew.core.review.review_models import Finding, score_move
 from crew.core.review.review_render import label_with_score
 from crew.core.review.review_vocabulary import LABELS, OUTCOMES, PROBE_OUTCOMES, canonical_personas
 from crew.lib.files import parse_stamp, utc_date, utc_iso, utc_stamp
+from crew.lib.runtime import RuntimePaths
 
 # Disposition → the file it is recorded in, and the reason written when the finding states none.
 RECORDED = (("DEFERRED.md", "defer", "pre-existing or out of scope"), ("DROPPED.md", "dropped", "dropped in consolidation"))
@@ -196,7 +197,7 @@ class Run:
 
 
 def ledger() -> Path:
-    return Path.home() / ".agent" / "state" / "runs.jsonl"
+    return RuntimePaths.default().state / "runs.jsonl"
 
 
 def append_run(run_id: str, event: str, **values: str | list[str]) -> None:

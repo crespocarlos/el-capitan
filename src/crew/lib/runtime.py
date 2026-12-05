@@ -22,13 +22,16 @@ class RuntimePaths:
     state: Path
     references: Path
     config: Path
+    archive: Path
 
     @classmethod
     def default(cls, home: Path | None = None) -> RuntimePaths:
         """Build the installed default configuration at the process home."""
         base = (home or Path.home()).expanduser()
         agent = base / ".agent"
-        return cls(base, agent, agent / "reviews", agent / "memory", agent / "journal", agent / "state", agent / "references", agent / "config.json")
+        return cls(
+            base, agent, agent / "reviews", agent / "memory", agent / "journal", agent / "state", agent / "references", agent / "config.json", agent / "archive"
+        )
 
     @classmethod
     def from_agent(cls, agent: Path) -> RuntimePaths:

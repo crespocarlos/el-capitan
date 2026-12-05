@@ -1,6 +1,8 @@
 """crew resolve PR's kept plan (`resolve-<pr>.json` beside the PR's closes, one reader and one writer) and the hold on
-its edits: the close commits them only once a `changes` review of exactly their staged bytes passed, or has an outcome
-for each finding it emitted. A missing file is no plan; any other unreadable one refuses, naming the file."""
+its edits: when they touch a `full_review` path or root AGENTS.md, or are over the light tier's limits, the close
+commits them only once a `changes` review of exactly their staged bytes passed, or has an outcome for each finding it
+emitted; smaller edits commit without one. A missing file is no plan; any other unreadable one refuses, naming the
+file."""
 
 from __future__ import annotations
 
@@ -12,12 +14,13 @@ from crew.core.review.review_close_records import review_findings
 from crew.core.review.review_coverage import assessment_fingerprint, requested_changes
 from crew.core.review.review_models import to_finding
 from crew.core.review.review_records import decided, ledger_target
-from crew.core.review.review_vocabulary import Mode, Verdict
-from crew.core.review.review_workspace import REVIEWS, claimed, manifest, read, repo_reviews
-from crew.core.task.task_status import REVIEW_FILE, verdict_word
+from crew.core.review.review_status import REVIEW_FILE, verdict_word
+from crew.core.review.review_vocabulary import FULL_REVIEW, LIGHT_FILES, LIGHT_LINES, Mode, Verdict, full_review_paths
+from crew.core.review.review_workspace import claimed, manifest, read, repo_reviews
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write, read_json_object
-from crew.lib.git import GitError, head_sha
+from crew.lib.git import GitError, head_sha, output
+from crew.lib.runtime import RuntimePaths
 
 PLAN_VERSION = 2
 # A held close answers with either a review of the staged bytes or an explicit owner decision.
@@ -62,7 +65,9 @@ def read_plan(path: Path) -> KeptPlan | None:
         if not isinstance(plan.replies, dict):
             raise ValueError("replies is not an object")
     except (ValueError, TypeError) as error:
-        raise ToolError("failed", f"{path} is not a kept resolve plan: {error}", "plan", f"delete {path}, then run `crew resolve PR` to plan again") from error
+        raise ToolError(
+            "failed", f"{path} is not a kept resolve plan: {error}", "plan", f"delete {path}, then resolve the PR's comments again to plan anew"
+        ) from error
     return plan
 
 
@@ -75,7 +80,7 @@ def write_plan(path: Path, plan: KeptPlan) -> None:
 
 def resolving(root: Path) -> KeptPlan | None:
     """The current plan kept for the worktree `root`: a review there is the respond workflow's review of its edits."""
-    for path in sorted((Path.home() / REVIEWS).glob("*/resolve-*.json")):
+    for path in sorted(RuntimePaths.default().reviews.glob("*/resolve-*.json")):
         plan = read_plan(path)
         if plan is not None and plan.worktree == str(root) and plan.current():
             return plan
@@ -91,13 +96,14 @@ class Held:
     path: Path
 
     def check(self, tree: Path) -> None:
-        """Refuse (`refused`, step `review`) the commit until the edits' review lets them through."""
-        if not self.plan.paths or self.plan.no_review:
+        """Refuse (`refused`, step `review`) the commit until the edits' review lets them through; edits within the light
+        tier's limits that touch no `full_review` path or root AGENTS.md need none (`review_needed`)."""
+        if not self.plan.paths or self.plan.no_review or not review_needed(tree, list(self.plan.paths)):
             return
         key, why = unreviewed(tree, self.plan)
         if key:
             target = self.plan.target
-            kept = f"the plan for {target} is kept: `crew resolve PR {target}` resumes it, and its defer answer discards it"
+            kept = f"the plan for {target} is kept: resolving {target}'s comments again resumes it, and its defer answer discards it"
             raise ToolError("refused", f"{why}; nothing was committed or posted; {kept}", "review", "review the staged changes before closing")
 
     def committed(self, tree: Path) -> None:
@@ -127,9 +133,32 @@ def settled_plan(repo: str, pr: int, tree: Path, replies: dict, snapshot: list[s
     elif kept is None:
         return None
     elif not kept.current():
-        fix = f"run `crew resolve PR {kept.target}` to plan again: the new plan replaces it"
+        fix = f"resolve {kept.target}'s comments again to plan anew: the new plan replaces it"
         raise ToolError("refused", f"the plan in {path} was kept at {kept.head[:7]}, and {tree}'s HEAD moved since; nothing was posted", "plan", fix)
     return Held(replace(kept, no_review=no_review or kept.no_review), path)
+
+
+def review_needed(tree: Path, paths: list[str]) -> str:
+    """Why the staged edits of `paths` need a `changes` review before the close commits them, "" when they do not: a
+    `full_review` path of `tree`'s AGENTS.md (or an invalid setting), a change to that AGENTS.md, or more than the
+    light tier's files or changed lines. A count git cannot give, or a binary file, needs the review."""
+    patterns, problem = full_review_paths(tree)
+    if problem:
+        return problem
+    if hit := next((f"{FULL_REVIEW} {pattern.pattern} matches {path}" for pattern in patterns for path in paths if pattern.search(path)), ""):
+        return hit
+    if "AGENTS.md" in paths:
+        return "AGENTS.md changed"
+    try:
+        rows = [line.split("\t") for line in output(tree, ["diff", "--cached", "--numstat", "--", *paths]).splitlines() if line]
+    except GitError as error:
+        return f"the staged edits could not be measured ({error})"
+    if any(added == "-" or removed == "-" for added, removed, *_ in rows):
+        return "a binary file is staged"
+    lines = sum(int(added) + int(removed) for added, removed, *_ in rows)
+    if len(rows) > LIGHT_FILES or lines > LIGHT_LINES:
+        return f"{len(rows)} files, {lines} changed lines: over the light tier's limits"
+    return ""
 
 
 def unreviewed(tree: Path, plan: KeptPlan) -> tuple[str, str]:
@@ -139,7 +168,7 @@ def unreviewed(tree: Path, plan: KeptPlan) -> tuple[str, str]:
     staged = manifest(tree, list(plan.paths))["files"]
     matching = [review for review in claimed(str(tree), Mode.CHANGES) if (read(review) or {}).get("files") == staged]
     if not matching:
-        return UNREVIEWED, f"no `crew review changes` covers the staged bytes of {', '.join(plan.paths)}"
+        return UNREVIEWED, f"no review of the staged changes covers the staged bytes of {', '.join(plan.paths)}"
     review = matching[-1]
     try:
         verdict = (verdict_word((review / REVIEW_FILE).read_text(encoding="utf-8")) or "").upper()

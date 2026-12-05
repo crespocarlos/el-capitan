@@ -13,16 +13,18 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from crew.core.replies import Layer
+from crew.core.repo.guidance import from_heading, kinds
+from crew.core.repo.guidance import render as ranked
+from crew.core.review import review_personas as registry
 from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
 from crew.core.review.review_vocabulary import QUESTIONS_HEADING, Mode
 from crew.core.review.review_workspace import PRIOR_OUTCOMES_FILE
-from crew.core.task.task_guidance import from_heading, kinds
-from crew.core.task.task_guidance import render as ranked
 from crew.harness.mcp_roles import SERVERS_HEADING, servers_section
 from crew.lib.cli import fail
 from crew.lib.files import read_json_object
 from crew.lib.markdown import Section, fill, headed, render_document, render_joined, render_round_trip, render_section, render_spaced, sections
+from crew.lib.runtime import RuntimePaths
 
 MODE_HEADING = "# Mode"  # `prepare` writes the review's source under it; the reply shape is the contract's
 SOURCE_FILE = "source.md"  # a spec or idea review's reviewed text: no diff, no hunks
@@ -33,16 +35,10 @@ SOURCE_MODES = (Mode.SPEC, Mode.IDEA)
 INDEX_READING_KEYS = ("consumers", "prompt_files", "prior_review_dir")
 # The contract is two files so each stays under the prompt budget; a persona receives them as one text.
 CONTRACT_PARTS = ("reviewer-contract.md", "reviewer-reads.md")
-CANONICAL = ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality")
-PRIMARY_KINDS = {
-    "adversarial": {"core", "foundation", "wiring"},
-    "architecture": {"foundation", "wiring"},
-    "code-quality": {"core", "tests", "mechanical"},
-    "product-flow": {"ui", "wiring", "docs"},
-    "prompt-quality": {"prompts"},
-}
+CANONICAL = registry.NAMES
+PRIMARY_KINDS = {lens.name: lens.layers for lens in registry.ALL}
 # Lenses that reason about cross-file effects need the consumers of the changed contracts.
-CONSUMER_LENSES = frozenset({"adversarial", "architecture", "product-flow"})
+CONSUMER_LENSES = frozenset(lens.name for lens in registry.ALL if lens.consumers)
 READING_MAP_HEADING = "## Reading map"
 PRIOR_HEADING = "## Already reported in an earlier round"
 PRIOR_OUTCOMES_HEADING = "## Prior outcomes"  # rejected and deferred findings of earlier reviews on the same paths
@@ -74,6 +70,7 @@ class RunConfig:
     servers_root: str = ""  # PR mode: the local checkout when it is the PR's repository (`guidance_root`), else none
     prompt_files: list[str] = field(default_factory=list)
     prior_review_dir: str = ""
+    spec: str = ""  # a code-mode review given `spec`: the spec each package carries (`spec_for`)
     consumers: list[list] = field(default_factory=list)
     guidance_keep: dict[str, list[str]] = field(default_factory=dict)
     skip_personas: dict[str, str] = field(default_factory=dict)
@@ -163,7 +160,7 @@ def contract_path() -> Path:
         candidate = parent / "agents" / "references" / "reviewer-contract.md"
         if candidate.is_file():
             return candidate
-    return (Path.home() / ".agent" / "references" / "reviewer-contract.md").resolve()
+    return (RuntimePaths.default().references / "reviewer-contract.md").resolve()
 
 
 def contract_text() -> str:
@@ -176,11 +173,11 @@ def reviewer_personas() -> tuple[str, ...]:
     known = {name for name in REGISTERED if name != "explorer"}
     missing = known - set(CANONICAL)
     if missing:
-        fail(f"assemble-packages: {', '.join(sorted(missing))} is a reviewer persona with no entry here; add it with its primary layer kinds in PRIMARY_KINDS")
+        fail(f"assemble-packages: {', '.join(sorted(missing))} is a reviewer persona with no entry; add it to {registry.REGISTRY}")
     unranked = sorted(name for name in known if f"reviewer-{name}" not in kinds())
     if unranked:
         fail(
-            f"assemble-packages: {', '.join(unranked)} has no guidance kind; add `reviewer-<name>` with its topics and cap to KINDS in src/crew/core/task/task_guidance.py"
+            f"assemble-packages: {', '.join(unranked)} has no guidance kind; add `reviewer-<name>` with its topics and cap to KINDS in src/crew/core/repo/guidance.py"
         )
     return tuple(name for name in CANONICAL if name in known)
 

@@ -47,9 +47,19 @@ def normalize(tmp: Path, payload: list[dict]) -> dict:
     return normalize_findings(read_findings(source), []).to_json()
 
 
+@pytest.fixture(autouse=True)
+def reviews_home(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Persist writes only under `~/.agent/reviews`: each test's runs live under its own HOME."""
+    monkeypatch.setenv("HOME", str(tmp))
+
+
+def run_path(tmp: Path) -> Path:
+    return tmp / ".agent" / "reviews" / "task" / "ts"
+
+
 def review_dir(tmp: Path) -> Path:
     """A review directory that already satisfies the persona gate."""
-    directory = tmp / "task" / "review" / "ts"
+    directory = run_path(tmp)
     directory.mkdir(parents=True)
     (directory / "adversarial.in.md").write_text("in")
     (directory / "adversarial.out.md").write_text(ANSWERED)
@@ -57,8 +67,7 @@ def review_dir(tmp: Path) -> Path:
 
 
 def persist(tmp: Path, payload: list[dict], report_text: str = "## Verdict: PASS\n") -> Persisted:
-    directory = review_dir(tmp) if not (tmp / "task" / "review" / "ts").exists() else (
-        tmp / "task" / "review" / "ts")
+    directory = review_dir(tmp) if not run_path(tmp).exists() else run_path(tmp)
     findings = tmp / "findings.json"
     findings.write_text(json.dumps(payload))
     return persist_review(Persist(directory, report_text, read_findings(findings), "changes", ["a.ts"], ["adversarial"]))
@@ -147,7 +156,7 @@ def test_a_routed_finding_keeps_its_original_score(tmp: Path) -> None:
     listed = ("## Review: changes\n\n1. [needs more info · 2] **`a.ts — line 9`**"
               " — Retry loop may double-fire\n\nprobe: skipped no-runtime: no runner here\n\nVerdict: PASS\n")
     persist(tmp, [routed], listed)
-    written = (tmp / "task" / "review" / "ts" / "REVIEW.md").read_text()
+    written = (run_path(tmp) / "REVIEW.md").read_text()
     assert "[needs more info · 2]" in written, written
     # And the routed finding is not a raise, so it needs no `confidence_from`.
     stored = normalize(tmp, [routed])["findings"][0]
@@ -191,14 +200,14 @@ def test_a_deferred_finding_is_not_appended_twice_across_a_score_change(tmp: Pat
     """Dedupe keys on the title and anchor, so history and a later raise both stay one line."""
     directory = review_dir(tmp)
     # An entry written before the score existed: the old shape must still dedupe a newly scored line.
-    (tmp / "task" / "DEFERRED.md").write_text(
+    (run_path(tmp).parent / "DEFERRED.md").write_text(
         "- [2026-11-01] [attention] Old bug — `a.ts:3` — pre-existing\n")
     deferred = base(title="Old bug", disposition="defer", verified=None, evidence=None,
                     validation=None, confidence=2)
     raised = {**deferred, "confidence": 4, "confidence_from": 2,
               "validation": "read a.ts:1-9; the guard is absent"}
     persist(tmp, [raised], "## Review: changes\n")
-    lines = (tmp / "task" / "DEFERRED.md").read_text().splitlines()
+    lines = (run_path(tmp).parent / "DEFERRED.md").read_text().splitlines()
     assert len(lines) == 1, lines
     assert "[attention · 4]" not in lines[0], "the legacy line is left as written, not rewritten"
 
@@ -241,5 +250,5 @@ def test_the_deferred_line_and_the_coverage_table_carry_the_score(tmp: Path) -> 
     persist(tmp, payload, listed)
     written = (directory / "REVIEW.md").read_text()
     assert "[attention · 5] Guard missing" in written, written
-    deferred = (tmp / "task" / "DEFERRED.md").read_text()
+    deferred = (run_path(tmp).parent / "DEFERRED.md").read_text()
     assert "[attention · 3] Old bug" in deferred, deferred
