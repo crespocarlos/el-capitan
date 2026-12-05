@@ -322,9 +322,11 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
     echo "  Run manually: $PY -m crew.harness.merge_claude_settings $SETTINGS_SRC $SETTINGS_DEST --manifest $HOME" >&2
     FAILED=1
   fi
-  # ~/.claude's servers live in ~/.claude.json (the adapter writes it); another config dir reads <dir>/.claude.json.
+  # ~/.claude's servers live in ~/.claude.json (the adapter writes it); a config dir named by CLAUDE_CONFIG_DIR reads
+  # <dir>/.claude.json, ~/.claude included, so write that too where it exists or this run names it.
   # A dry run may compare dirs it has not created yet: those compare by path.
-  if [ "$(cd "$config_dir" 2>/dev/null && pwd -P || echo "$config_dir")" != "$(cd "$HOME/.claude" 2>/dev/null && pwd -P || echo "$HOME/.claude")" ] \
+  if { [ "$(cd "$config_dir" 2>/dev/null && pwd -P || echo "$config_dir")" != "$(cd "$HOME/.claude" 2>/dev/null && pwd -P || echo "$HOME/.claude")" ] \
+      || [ -f "$config_dir/.claude.json" ] || [ "${CLAUDE_CONFIG_DIR:-}" = "$config_dir" ]; } \
     && ! "$PY" -m crew.harness.harness_install servers "$config_dir/.claude.json" "$HOME" "${DRY_FLAG[@]}"; then
     echo "  ERROR: the crew MCP servers were not registered in $config_dir/.claude.json" >&2
     FAILED=1

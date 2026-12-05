@@ -502,7 +502,14 @@ def test_rendered_agents(tmp: Path) -> None:
     check("install registers both servers; no rendered agent is granted crew-ops",
           sorted(servers) == ["crew", "crew-ops"] and servers["crew-ops"]["args"] == ["crew-ops"]
           and not any("crew-ops" in line for line in lines.values()), (servers, lines))
+    # `CLAUDE_CONFIG_DIR=~/.claude` reads the servers inside that dir, not beside it
+    inside = home / ".claude" / ".claude.json"
+    inside.write_text('{"theme": "dark"}', encoding="utf-8")
+    done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
+    check("install registers both servers in an existing ~/.claude/.claude.json",
+          done.returncode == 0 and sorted(json.loads(inside.read_text())["mcpServers"]) == ["crew", "crew-ops"], done.stdout[-600:])
     done = subprocess.run(["bash", str(INSTALL), "--uninstall"], capture_output=True, text=True, env=env)
+    check("uninstall removes them there and keeps the rest", not json.loads(inside.read_text()).get("mcpServers"), inside.read_text())
     check("uninstall removes the rendered files and the servers (a config holding nothing else goes)",
           done.returncode == 0 and not any((home / d).exists() for d in AGENT_DIRS) and not (home / ".claude.json").exists(), done.stdout[-600:])
 
