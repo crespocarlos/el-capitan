@@ -21,6 +21,7 @@ from pathlib import Path
 from crew.core.replies import describe, diagnostic, expected, problem
 from crew.core.review.review_render import Saver, provenance_path, saved_persona, store_reply
 from crew.core.review.review_transcript import block_turn, first_prompt, model_of, needle_of, reply_and_origin, reply_of, saved_nonce, transcript_of
+from crew.core.review.review_usage import measure
 from crew.lib.cli import MARKER
 from crew.lib.files import atomic_write
 from crew.lib.markdown import fill
@@ -97,6 +98,9 @@ def save_reply(payload: dict, found: list[dict], match: re.Match | None) -> str:
         return f"{persona}: no {persona}.expect for this marker; nothing saved"
     if not hmac.compare_digest(wanted, nonce):
         return f"{persona}: the marker's nonce does not match {persona}.expect; nothing saved"
+    if used := measure(found):  # whatever becomes of the reply, the run was paid for; a resume's transcript holds it all
+        agent = re.sub(r"[^\w-]", "", payload["agent_id"] or "") or "run"
+        atomic_write(review_dir / f"{persona}.{agent}.usage.json", json.dumps({"persona": persona, **used}) + "\n")
     previous = saved_nonce(review_dir, persona)
     if previous and previous != nonce:
         return f"{persona}: {persona}.out.md answers another dispatch (a name collision); kept"

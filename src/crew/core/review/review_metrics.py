@@ -7,14 +7,17 @@ rate over too few verdicts is `not measurable`, never a quality claim.
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from statistics import median
 
 from crew.core.review import review_records as records
 from crew.core.review.outcome_schema import metric
-from crew.core.review.review_vocabulary import Outcome
+from crew.core.review.review_usage import dollars
+from crew.core.review.review_vocabulary import PROBE, Outcome
 from crew.lib.cli import ToolError
 from crew.lib.runtime import RuntimePaths
 
@@ -30,6 +33,9 @@ class Metrics:
     decisions: int
     personas: list[Row] = field(default_factory=list)
     labels: list[Row] = field(default_factory=list)
+    usd_per_review: float | None = None  # the median over measured reviews, lens runs only: no probe, no orchestrator
+    costs: list[Row] = field(default_factory=list)
+    tools: list[Row] = field(default_factory=list)
 
 
 def decisions(top: Path, repo: str) -> dict[tuple[Path, str], dict]:
@@ -55,8 +61,34 @@ def rates(name: str, counts: Counter[str]) -> Row:
     return {"name": name, **dict(sorted(counts.items())), "accepted": value, "status": accepted.status}
 
 
+def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], list[Row]]:
+    """`(median dollars per review, a row per agent, a row per tool)` over the usage records saved since `since`.
+    A run on a model with no price leaves its agent's and its review's dollars unknown, counted in `unpriced`."""
+    agents: dict[str, list[float | None]] = {}
+    reviews: dict[Path, list[float | None]] = {}
+    tools: dict[str, Counter[str]] = {}
+    for path in sorted(top.glob("*/*/*.usage.json")):
+        if (repo and repo.casefold() not in path.relative_to(top).parts[0].casefold()) or date.fromtimestamp(path.stat().st_mtime).isoformat() < since:
+            continue
+        record = json.loads(path.read_text(encoding="utf-8"))
+        cost = dollars(record["models"])
+        agents.setdefault(record["persona"], []).append(cost)
+        if record["persona"] != PROBE:
+            reviews.setdefault(path.parent, []).append(cost)
+        for name, counted in record["tools"].items():
+            tools.setdefault(name, Counter()).update(counted)
+    totals = [sum(cost for cost in costs if cost is not None) for costs in reviews.values() if None not in costs]
+    rows = []
+    for name, costs in sorted(agents.items()):
+        priced = [cost for cost in costs if cost is not None]
+        per_run = round(sum(priced) / len(priced), 2) if priced else None
+        rows.append({"name": name, "runs": len(costs), "unpriced": len(costs) - len(priced), "usd_per_run": per_run})
+    return round(median(totals), 2) if totals else None, rows, [{"name": name, **counted} for name, counted in sorted(tools.items())]
+
+
 def review_metrics(repo: str = "", since: str = "") -> Metrics:
-    """Per-lens and per-label outcome counts over the recorded reviews, with each one's accepted rate.
+    """Per-lens and per-label outcome counts over the recorded reviews, with each one's accepted rate, and what the
+    agents cost and which tools they called.
 
     Args:
         repo: keep only reviews whose repository folder contains this text (default: every repository)
@@ -79,4 +111,5 @@ def review_metrics(repo: str = "", since: str = "") -> Metrics:
         len(kept),
         [rates(lens, counts) for lens, counts in sorted(personas.items())],
         [rates(label, counts) for label, counts in sorted(labels.items())],
+        *usage(RuntimePaths.default().reviews, repo, since),
     )
