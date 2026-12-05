@@ -3,7 +3,7 @@
 # (lib/hook.sh), then runs each rule below in its own subshell, cheapest first; the first objection denies, naming
 # that rule's off switch (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped with one stderr line;
 # credentials handles its own failures and denies the commands it scans when it cannot scan them.
-# Everywhere: owner-only, crew-scripts, destructive-git, pr-draft, source-edit, credentials, and too-complex (a
+# Everywhere: owner-only, crew-scripts, destructive-git, pr-draft, commit-format, source-edit, credentials, and too-complex (a
 # command the parser cannot read); a deny rule matches the command's prefix and misses
 # `git -C <tree>`, the cwd and a write's target, which these parse. Demoted (`DEMOTED`): they run only where the
 # harness's manifest declares no deny rule that holds in this mode (`deny_rules` false in the event); elsewhere its
@@ -132,6 +132,83 @@ rule_pr_draft() {
       esac
     done
     [ "$draft" = 1 ] || deny 'PR blocked: open it as a draft. The user must ask before it is marked ready.'
+  done
+}
+
+CONVENTIONAL='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: [^ ].*'
+# Subjects git or a tool writes, never held to the format.
+GENERATED_SUBJECT='^(Merge |Revert "|fixup! |squash! |amend! )'
+
+# The first line of the heredoc that follows `commit` in the raw command: the message of `-m "$(cat <<'EOF' ...)"`,
+# which the parser flattens into one word.
+heredoc_subject() {
+  printf '%s\n' "$cmd" | awk '
+    !seen && /commit/ { seen = 1 }
+    seen && !delim && match($0, /<<-?[ \t]*["'"'"']?[A-Za-z_][A-Za-z0-9_]*/) {
+      delim = substr($0, RSTART, RLENGTH); sub(/^<<-?[ \t]*["'"'"']?/, "", delim); next
+    }
+    delim && $0 ~ "^[ \t]*" delim "[ \t]*$" { exit }
+    delim && /[^ \t]/ { sub(/^[ \t]+/, ""); print; exit }'
+}
+
+# How many of the repository's last 20 non-merge subjects are Conventional Commits, as `<matching> <total>`.
+history_format() {
+  local subjects
+  subjects=$(git -C "$1" log -20 --no-merges --format=%s 2>/dev/null) || subjects=""
+  [ -n "$subjects" ] || { printf '0 0\n'; return; }
+  printf '%s %s\n' "$(grep -cE "$CONVENTIONAL" <<<"$subjects" || true)" "$(grep -c . <<<"$subjects")"
+}
+
+# A commit subject in a repository whose own history is Conventional Commits (at least 14 of its last 20 subjects)
+# must be one too: `type(scope): summary`, at most 72 characters, no trailing period. Read from `-m`/`--message`
+# (a `$(cat <<EOF ...)` heredoc included) or `-F`/`--file`; a reused message (`-C`, `-c`, `--fixup`, `--squash`,
+# `--no-edit`) and a message from an editor are not checked. Elsewhere the repository's own format holds.
+rule_commit_format() {
+  local i=0 j word next message source subject counts matching total
+  while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
+    hook_seg "$i"
+    i=$((i + 1))
+    hook_git && [ "$GIT_SUB" = commit ] || continue
+    message="" source=""
+    j=0
+    while [ "$j" -lt "${#GIT_ARGS[@]}" ]; do
+      word=${GIT_ARGS[$j]}
+      next=${GIT_ARGS[$((j + 1))]:-}
+      j=$((j + 1))
+      case "$word" in
+        --) break ;;
+        -C | -c | --reuse-message* | --reedit-message* | --fixup* | --squash* | --no-edit) source=reuse; break ;;
+        --message=*) [ -n "$source" ] || { message=${word#--message=}; source=m; } ;;
+        --message) [ -n "$source" ] || { message=$next; source=m; }; j=$((j + 1)) ;;
+        --file=*) [ -n "$source" ] || { message=${word#--file=}; source=F; } ;;
+        --file) [ -n "$source" ] || { message=$next; source=F; }; j=$((j + 1)) ;;
+        --*) ;;
+        -*m) [ -n "$source" ] || { message=$next; source=m; }; j=$((j + 1)) ;;
+        -*m?*) [ -n "$source" ] || { message=${word#*m}; source=m; } ;;
+        -*F) [ -n "$source" ] || { message=$next; source=F; }; j=$((j + 1)) ;;
+        -*[Cc]*) source=reuse; break ;;
+      esac
+    done
+    case "$source" in
+      m) case "$message" in '$('*'<<'*) subject=$(heredoc_subject) ;; *) subject=${message%%$'\n'*} ;; esac ;;
+      F)
+        [ "$message" != - ] || continue
+        hook_path "$message" "$SEG_DIR"
+        [ -f "$HOOK_PATH" ] || continue
+        subject=$(grep -m1 -v '^[[:space:]]*\(#.*\)\{0,1\}$' "$HOOK_PATH" || true) ;;
+      *) continue ;;
+    esac
+    subject=${subject#"${subject%%[![:space:]]*}"}
+    subject=${subject%"${subject##*[![:space:]]}"}
+    [ -n "$subject" ] || continue
+    [[ ! "$subject" =~ $GENERATED_SUBJECT ]] || continue
+    case "$subject" in '$'*) continue ;; esac  # a variable or substitution the guard cannot read
+    counts=$(history_format "$GIT_TREE")
+    matching=${counts% *} total=${counts#* }
+    [ "$total" -ge 10 ] && [ $((matching * 20)) -ge $((total * 14)) ] || continue
+    if [[ ! "$subject" =~ $CONVENTIONAL ]] || [ "${#subject}" -gt 72 ] || [ "${subject%.}" != "$subject" ]; then
+      deny "Commit blocked: this repository's history uses Conventional Commits ($matching of its last $total subjects), and '$subject' is not one. Write \`<type>(<optional scope>): <imperative summary>\` (feat, fix, docs, refactor, perf, test, build, ci, chore, revert), at most 72 characters, no trailing period, then commit again."
+    fi
   done
 }
 
@@ -362,6 +439,7 @@ rule owner-only OWNER_ONLY
 rule crew-scripts CREW_SCRIPTS
 rule destructive-git DESTRUCTIVE_GIT
 rule pr-draft PR_DRAFT
+rule commit-format COMMIT_FORMAT
 rule source-edit SOURCE_EDIT
 if [ "$HOOK_DENY_RULES" = 0 ]; then
   for pair in $DEMOTED; do rule "${pair%:*}" "${pair#*:}"; done

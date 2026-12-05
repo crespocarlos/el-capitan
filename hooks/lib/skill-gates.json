@@ -1,0 +1,14 @@
+{
+  "about": "skill-gate: each skill the session must have loaded before the calls named here. `shell` is a regex over a shell command, `tool` over a non-shell tool name, `edit` over an edited path relative to the cwd (a path outside it never triggers), `repo` over the cwd. A skill not installed in ~/.agent/skills is never gated.",
+  "skills": {
+    "voice": {
+      "shell": "\\bgh\\s+(pr|issue)\\s+(create|comment|review)\\b|\\bgh\\s+(pr|issue)\\s+edit\\b.*\\s(--body|--body-file|--title|-b|-F|-t)\\b|\\bgh\\s+api\\b.*(\\b(addComment|addPullRequestReview\\w*|\\w*ReviewThreadReply|updateIssue|updatePullRequest)\\b|/(comments|reviews|replies)\\b.*\\s(-X|--method)\\s*(POST|PATCH)\\b|\\s(-f|-F|--field|--raw-field)\\s+body=)",
+      "tool": "^mcp__.+__crew_review_close$"
+    },
+    "engineering": {"edit": "."},
+    "typescript": {"edit": "\\.tsx?$"},
+    "kibana": {"edit": "\\.tsx?$", "repo": "(^|/)kibana(/|$)"},
+    "prompt-authoring": {"edit": "(^|/)(\\.cursor|\\.claude|rules|agents|skills|prompts?)/.*\\.mdc?$"},
+    "crew-testing": {"edit": "(^|/)(tests?|__tests__|evals)/|(^|/)test_[^/]+\\.py$|_test\\.(py|go)$|\\.(test|spec)\\.[cm]?[jt]sx?$"}
+  }
+}

@@ -9,6 +9,7 @@
     "session_start": {"native": "SessionStart"},
     "pre_shell": {"native": "PreToolUse", "matcher": "Bash"},
     "pre_read": {"fallback": "none: Codex reads files through its shell, so a PR review's read rule is the persona package's prose"},
+    "pre_tool": {"fallback": "none: no recorded PreToolUse payload covers apply_patch, so an edit's skills load from their descriptions; the voice gate holds on pre_shell"},
     "post_tool": {"native": "PostToolUse", "matcher": "Bash"},
     "subagent_stop": {"native": "SubagentStop"}
   },

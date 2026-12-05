@@ -5,12 +5,16 @@
     "session_start": "a session begins; a rule's text becomes context",
     "pre_shell": "before a shell command; a rule may deny it",
     "pre_read": "before a file read or a file search; a rule may deny it",
+    "pre_tool": "before a file edit or a gated non-shell tool call; a rule may deny it",
     "post_tool": "after a tool call, failed or not",
     "subagent_stop": "a subagent ended; a rule may ask it to continue"
   },
   "rules": [
     {"name": "shell-guard", "event": "pre_shell", "run": "guard/shell.sh", "fail": "closed", "timeout": 60},
+    {"name": "skill-gate", "event": "pre_shell", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
     {"name": "pr-review-reads", "event": "pre_read", "run": "pr-review-reads.sh", "fail": "open", "timeout": 10},
+    {"name": "skill-gate-tool", "event": "pre_tool", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
+    {"name": "skill-seen", "event": "post_tool", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
     {"name": "log-tool-use", "event": "post_tool", "run": "log-tool-use.sh", "fail": "open", "timeout": 30},
     {"name": "capture-reply", "event": "subagent_stop", "run": "capture-reply.sh", "fail": "open", "timeout": 30},
     {"name": "agents-refresh", "event": "session_start", "run": "agents-refresh.sh", "fail": "open", "timeout": 30}
