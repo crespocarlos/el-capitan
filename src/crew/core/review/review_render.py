@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal
 
 from crew.core.review.review_models import Finding
-from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, LAYERS, PROBE, Verdict, canonical_personas, persona_outcome
+from crew.core.review.review_vocabulary import ABSENT, ASSESSMENT_ORDER, PROBE, Verdict, canonical_personas, persona_outcome
 from crew.lib.files import atomic_write, utc_stamp
 from crew.lib.markdown import Section, atx_headings, render_joined, render_round_trip
 
@@ -205,9 +205,9 @@ def provenance_path(review_dir: Path, persona: str) -> Path:
 
 
 def saved_persona(name: str) -> str:
-    """The file stem a reply is saved under: `probe`, `layers`, or the canonical persona name (ValueError otherwise)."""
+    """The file stem a reply is saved under: `probe` or the canonical persona name (ValueError otherwise)."""
     named = name.strip().lower().removeprefix("reviewer-")
-    (persona,) = [named] if named in (PROBE, LAYERS) else canonical_personas([name], split_commas=False)
+    (persona,) = [named] if named == PROBE else canonical_personas([name], split_commas=False)
     return persona
 
 

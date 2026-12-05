@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Paste-ready review comments, dropped-finding records, and the layer-reply parse gate.
+"""Paste-ready review comments, dropped-finding records, and the layer map prepare builds.
 
-Three gaps this suite pins, all from one measured PR review:
+Gaps this suite pins, the first two from one measured PR review:
 
 - The protocol ended at `report.md`, so turning findings into comments on someone else's PR meant
   hand assembly: re-wording each one, choosing the anchor, and re-deciding that posting is external
   state. `comments.md` now carries one body per anchor and never posts.
 - Three legitimate nits were dropped to stay inside the nit budget and left no artifact, so a
   reviewer could not tell whether theirs had been seen. `dropped` now lands in `DROPPED.md`.
-- `reviewer-layers` emitted a stray comma inside its fenced block; coverage only failed later, or
-  not at all when the block was hand-repaired before writing. `check-map` parses it first.
+- A hunk nobody was asked to read is a coverage hole; prepare's map holds every hunk, with no
+  map pass.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import pytest
 from review_fixture import ANSWERED
 
 from crew.core.review.review_findings import normalize_findings, read_findings
-from crew.core.review.review_layers import write_map
+from crew.core.review.review_layers import check_coverage, write_one_layer
 from crew.core.review.review_pr_plan import review_comments
 from crew.core.review.review_report import Persist, Persisted, persist_review
 from crew.lib.cli import ToolError
@@ -214,21 +214,9 @@ def test_dropped_findings_are_recorded_not_lost(tmp: Path) -> None:
     assert result.dropped == 1 and result.deferred == 1
 
 
-def test_dispatch_writes_the_layer_map_and_refuses_a_hunk_left_out(tmp: Path) -> None:
-    """The layer map is the reply's crew-reply block (`test_capture_all_agents.py` covers a missing or malformed one)."""
-    (tmp / "hunks.json").write_text(json.dumps({"files": [], "hunks": [{"id": "h1"}, {"id": "h2"}]}))
-    layer = {"id": "a", "kind": "core", "title": "t", "explainer": "e", "review_focus": "- f", "hunks": ["h1", "h2"], "hunk_notes": {"h2": "the fix"}}
-    (tmp / "layers.out.md").write_text(f"Here is the map.\n\n```crew-reply\n{json.dumps({'layers': [layer]})}\n```\n")
-    write_map(tmp)
-    assert json.loads((tmp / "layers.json").read_text())["layers"][0]["hunk_notes"] == {"h2": "the fix"}
-    (tmp / "layers.out.md").write_text(f"```crew-reply\n{json.dumps({'layers': [{**layer, 'hunks': ['h1'], 'hunk_notes': {}}]})}\n```\n")
-    with pytest.raises(ValueError, match="h2"):
-        write_map(tmp)
-    assert json.loads((tmp / "layers.json").read_text())["layers"][0]["hunk_notes"] == {"h2": "the fix"}, "a refused map leaves the earlier one"
-    (tmp / "layers.out.md").unlink()
-    write_map(tmp)  # no reply, a map already written: nothing to do
-    (tmp / "layers.json").unlink()
-    write_map(tmp)  # no reply, one file: prepare's one-layer map case, nothing to refuse
-    (tmp / "hunks.json").write_text(json.dumps({"files": [{"path": "a"}, {"path": "b"}], "hunks": [{"id": "h1"}, {"id": "h2"}]}))
-    with pytest.raises(ValueError, match="no layer map"):
-        write_map(tmp)
+def test_prepare_maps_a_diff_across_files_with_no_map_pass(tmp: Path) -> None:
+    """Every hunk of a multi-file diff lands in prepare's one layer, so the coverage gate holds without an agent."""
+    hunks = [{"id": f"h{n}", "file": path} for n, path in enumerate(["a.py", "b.md", "a.py"], 1)]
+    (tmp / "hunks.json").write_text(json.dumps({"files": [], "hunks": hunks}))
+    write_one_layer(tmp)
+    assert [layer.hunks for layer in check_coverage(tmp / "hunks.json", tmp / "layers.json")] == [["h1", "h2", "h3"]]
