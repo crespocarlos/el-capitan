@@ -9,7 +9,10 @@ uv run crew-lint.py --budget    # catalog, references, module cap, imports, budg
 bash evals/ruff.sh check . && bash evals/ruff.sh format --check .   # Ruff, pinned in ruff.toml
 uv run basedpyright             # types, against the baseline in .basedpyright
 bash evals/test.sh -n auto      # every test: the dev group of pyproject.toml
+bash evals/test.sh --changed -n auto   # while iterating: only the suites the change since origin/main reaches
 ```
+
+`--changed` is a fast inner loop, not verification: a change is verified by the full run above.
 
 codespell and Vale, run with the exact commands of the
 `validate.yml` steps that name them, check prompt spelling and generic prose rules (`.vale/styles/Crew`:
