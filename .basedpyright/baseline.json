@@ -92,16 +92,6 @@
                 }
             }
         ],
-        "./src/crew/core/review/review_layers.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 53,
-                    "endColumn": 89,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/crew/core/review/review_models.py": [
             {
                 "code": "reportOperatorIssue",

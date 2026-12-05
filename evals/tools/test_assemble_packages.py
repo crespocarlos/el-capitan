@@ -29,7 +29,7 @@ GATE = "Size gate: full diff — 1 files, 3 changed lines"
 MODE = "# Mode\n\nSelf review of the test tree.\n"
 
 
-LENSES = ("adversarial", "architecture", "code-quality", "product-flow", "prompt-quality")
+LENSES = ("adversarial", "architecture", "code-quality", "general", "product-flow", "prompt-quality")
 
 
 def dispatch(run: Path, *flags: str, lenses: tuple[str, ...] = LENSES) -> subprocess.CompletedProcess:
@@ -128,7 +128,7 @@ def test_an_indented_heading_is_matched_by_its_words() -> None:
 
 
 def test_lens_questions_come_last_and_a_spine_diff_needs_its_size_gate(tmp: Path) -> None:
-    asked = ("adversarial", "code-quality", "prompt-quality")
+    asked = ("adversarial", "code-quality", "general", "prompt-quality")
     run = build(tmp, lenses=asked)
     text = read(run, "prompt-quality")
     section = text[text.index("## Questions for this lens"):]
@@ -283,7 +283,7 @@ def custom_run(tmp: Path, files: dict[str, str], layers: list[dict], config: dic
     (run / "mem.md").write_text("none\n")
     (run / "agent-context.json").write_text(json.dumps({"files": {}}))
     (run / "assemble.json").write_text(json.dumps({"mode": MODE, "size_gate": GATE, **(config or {})}))
-    done = dispatch(run, "--json", lenses=LENSES[:4])
+    done = dispatch(run, "--json", lenses=LENSES[:5])
     assert done.returncode == 0, done.stderr
     return run, done.stdout
 
@@ -299,28 +299,29 @@ def test_only_the_dispatched_lenses_are_packaged_and_sized(tmp: Path) -> None:
     assert not (run / "prompt-quality.in.md").exists() and (run / "adversarial.in.md").exists()
     assert "prompt-quality" not in out and "skipped:" not in out, out
     manifest = json.loads((run / "manifest.json").read_text())["personas"]
-    assert manifest["schema_version"] == 1 and manifest["packaged"] == list(LENSES[:4]) and manifest["skipped"] == []
+    assert manifest["schema_version"] == 1 and manifest["packaged"] == list(LENSES[:5]) and manifest["skipped"] == []
     assert "size: adversarial" in out, "the per-persona size report is printed"
 
 
 @pytest.mark.parametrize("addons,expected", [([], ["TypeScript and React"]), (["owner"], ["Kibana and EUI", "TypeScript and React"])],
                          ids=["core", "owner-addon"])
-def test_a_ts_diff_carries_its_path_skills_to_code_quality_only(tmp: Path, monkeypatch: pytest.MonkeyPatch, addons: list[str], expected: list[str]) -> None:
-    """Every skill declaring a matching `skill_paths`, core's and the enabled add-ons', in the code-quality package."""
+def test_a_ts_diff_carries_its_path_skills_to_the_code_lenses_only(tmp: Path, monkeypatch: pytest.MonkeyPatch, addons: list[str], expected: list[str]) -> None:
+    """Every skill declaring a matching `skill_paths`, core's and the enabled add-ons', in the code-quality and general
+    packages."""
     monkeypatch.setenv("HOME", str(tmp / "home"))
     (tmp / "home" / ".agent").mkdir(parents=True)
     (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": addons}))
     run, _ = custom_run(tmp, CODE_FILES, CODE_LAYERS)
-    for persona in LENSES[:4]:
+    for persona in LENSES[:5]:
         skills = read(run, persona).partition("\n## Skills for this run\n")[2]
         titles = [line[2:].split(" (")[0] for line in skills.splitlines() if line.startswith("# ")]
-        assert titles == (expected if persona == "code-quality" else []), persona
+        assert titles == (expected if persona in ("code-quality", "general") else []), persona
 
 
-def test_an_agent_file_diff_leaves_prompt_authoring_out_of_the_code_quality_package(tmp: Path) -> None:
-    """prompt-quality preloads prompt-authoring, so code-quality's package carries no copy for a prompt file's diff."""
+def test_an_agent_file_diff_leaves_prompt_authoring_out_of_the_code_lens_packages(tmp: Path) -> None:
+    """prompt-quality preloads prompt-authoring, so neither code lens's package carries a copy for a prompt file's diff."""
     run, _ = custom_run(tmp, {"agents/x.md": "Read the diff."}, [("prompts", ["agents/x.md"])])
-    assert "\n# Prompt authoring\n" not in read(run, "code-quality")
+    assert all("\n# Prompt authoring\n" not in read(run, lens) for lens in ("code-quality", "general"))
 
 
 def test_an_explicit_skip_is_recorded_and_gets_no_step(tmp: Path) -> None:
@@ -329,7 +330,7 @@ def test_an_explicit_skip_is_recorded_and_gets_no_step(tmp: Path) -> None:
     assert not (run2 / "architecture.in.md").exists() and "skipped: architecture: no contract changed" in out2
     sent = json.loads(out2)["data"]
     assert [step["id"] for step in sent["steps"]] == [name.removeprefix("reviewer-") for name in sent["prompts"]] == \
-        ["adversarial", "code-quality", "product-flow"], "a step only for each lens with a prompt"
+        ["general", "adversarial", "code-quality", "product-flow"], "a step only for each lens with a prompt"
 
 
 def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:
@@ -350,7 +351,7 @@ def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:
     assert deleted_scope in flow
     quality = shown(run, "code-quality")
     assert "docs/guide.md" not in quality and "web/App.tsx" in quality, "its caller travels with core code"
-    for persona in ("adversarial", "architecture"):
+    for persona in ("adversarial", "architecture", "general"):
         assert all(path in shown(run, persona) for path in CODE_FILES), f"{persona} keeps the whole diff"
     note = json.loads((run / "manifest.json").read_text())["personas"]["sliced"]["product-flow"]
     assert note["files"] == 3 and note["of"] == 4 and note["closure"] == ["core/engine.ts"], note
@@ -395,7 +396,7 @@ def test_package_keeps_surviving_reference_and_deletion_note_for_a_deleted_file(
     (run / "mem.md").write_text("none\n")
     (tmp / "SPEC.md").write_text("# Spec\n")
     (run / "assemble.json").write_text(json.dumps({"mode": MODE, "repo": str(repo), "size_gate": GATE}))
-    result = dispatch(run, "--no-map", lenses=("adversarial", "code-quality"))
+    result = dispatch(run, "--no-map", lenses=("adversarial", "code-quality", "general"))
     assert result.returncode == 0, result.stderr
     text = read(run, "adversarial")
     assert "Dangling reference: target.txt is deleted but still referenced." in text

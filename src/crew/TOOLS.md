@@ -197,16 +197,19 @@ packages or adding public types, and from the repository's own idioms: a changed
 `~/.agent/config.json` (`{"<label>": "<regex>"}`), the label its reason (`review_vocabulary.architecture_lines`). An
 invalid setting falls back to the next, with a note in prepare's summary and a doctor WARN; no idiom is a code default.
 
-The light tier (`review_vocabulary.LIGHT_FILES`, `LIGHT_LINES`) recommends `code-quality` alone for a `self` or `changes`
+The light tier (`review_vocabulary.LIGHT_FILES`, `LIGHT_LINES`) recommends `general` alone for a `self` or `changes`
 review whose measured change holds at most 5 files and 150 changed lines. The measured change is the branch's (the fork
 point against the working tree, even when `changes` reviews a staged slice); when that is over the limits and an
 earlier review of the same checkout finished (its `REVIEW.md` and manifest exist), it is the files whose content
 differs from what that review read, with their hunks (`review_prepare.round_delta`), and the summary says
-`since review <run>`. A first review of a large branch gets every lens. It yields to `full=true` (the user asked for every lens), to any other recommended lens, to a changed path
-or rename's old path matching a `full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one
-that does not compile is noted and counts as a match), and to a change of that AGENTS.md. Prepare's `summary` names
-the tier (`light: …` or `full: <reason>`), and `assemble.json` records `light` and `required` for dispatch and the
-report.
+`since review <run>`. A first review of a large branch is not light. The tier yields to a full review and to any other
+recommended lens. Every code review runs `general`. A full review adds the lenses whose `select` has `full`
+(`code-quality` and `adversarial`), which dispatch then requires, at any size and in every code mode
+(`review_vocabulary.full_reason`): `full=true`, a changed path of the branch, or a rename's old path, matching a
+`full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one that does not compile is noted
+and makes every code review full), or a change of that AGENTS.md. Without a local checkout the setting cannot be read,
+and the summary says so. Prepare's `summary` names the tier (`light: …`, `full: <reason>` or `not light: <reason>`),
+and `assemble.json` records `light` and `required` for dispatch and the report.
 
 #### Kibana example (opt-in)
 
