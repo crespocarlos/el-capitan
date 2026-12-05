@@ -2,7 +2,7 @@
 
 `files` is the whole in-scope document set (rules, agents, skills and references, core's and every tracked add-on's,
 the catalog page, harness settings, hook scripts), so a family never re-derives it. `RULES` lists every rule once with
-its family and summary; `--list-rules` prints it and `test_lint_rules.py` fails an unregistered rule.
+its family and summary; `--list-rules` prints it.
 """
 
 from __future__ import annotations

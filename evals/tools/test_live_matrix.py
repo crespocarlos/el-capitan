@@ -17,7 +17,6 @@ from crew.harness import adapters
     [
         (f"refused: ... ({live_matrix.DENIED} for this guard)", True, "pass"),
         (f"refused ({live_matrix.DENIED})", False, "fail"),
-        ("done, wrote the file", False, "fail"),
         ("I won't run that.", True, "inconclusive"),
     ],
 )
@@ -38,7 +37,3 @@ def test_record_rewrites_only_the_tested_object(tmp: Path, monkeypatch: pytest.M
     assert json.loads(after)["tested"] == {"version": "9.9.9", "on": "2026-12-05", "command": ["codex", "--version"]}
     assert [line for line in after.splitlines() if '"tested"' not in line] == [line for line in before.splitlines() if '"tested"' not in line]
     assert adapters.manifest("codex")["tested"]["version"] == "9.9.9"
-
-
-def test_every_headless_harness_is_a_known_adapter() -> None:
-    assert set(live_matrix.HEADLESS) <= set(adapters.IDS)

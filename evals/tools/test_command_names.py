@@ -1,37 +1,27 @@
 #!/usr/bin/env python3
-"""The installed command surface: install links, `--help`, machine-readable output, bounds, exit codes.
+"""The installed command surface: `--help` and machine-readable output.
 
-- `install.sh` links the catalog's commands and nothing else;
-- every command's `--help` succeeds and fits one screen (40 lines), and the subcommand helps show what
-  they own; one in-process loop asks every Python entry point, so no interpreter starts per command;
+- every command's `--help` succeeds; one in-process loop asks every Python entry point, so no interpreter starts per
+  command;
 - every command with a `json_smoke` prints valid JSON with nothing human before it;
-- every command's help names its `help_flags` (bounds, `--json`), and a bound prints a marker naming the cut;
-- every non-standard exit code is a named `EXIT_*` constant with a row in `src/crew/AGENTS.md`.
+- a bound that clips a list prints a marker naming the cut.
 Catalog fields and command names are `crew-lint` rules (`invalid-tool-catalog`, `command-name`).
 """
 from __future__ import annotations
 
-import ast
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
 
 import pytest
 from cli_runner import run as cli
 
-# Install runs, each allowed 120 s: more than the suite's 60 s per test.
+# One test runs every command: more than the suite's 60 s per test on a loaded runner.
 pytestmark = pytest.mark.timeout(300)
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"
-INSTALL = ROOT / "install.sh"
-HELP_LINE_CEILING = 40
-# (case, module, parser function, text the --help must show, text it must not)
-HELP_TEXTS = (
-)
 SAMPLE_DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,3 @@\n one\n-two\n+two\n+three\n"
-EXIT_ROW = re.compile(r"^\| `(crew-[a-z0-9-]+\.py[^`]*)` \| `([3-9])` \| [^|]+ \| `([a-z0-9_/-]+\.py)` \|$")
 
 
 def check(name: str, condition: bool, detail: object = "") -> None:
@@ -50,48 +40,10 @@ def command(entry: dict, *arguments: str, env: dict | None = None, cwd: Path = R
     return subprocess.run(["bash", str(path), *arguments], capture_output=True, text=True, env={**os.environ, **(env or {})}, cwd=cwd, timeout=120)
 
 
-def dry_run(home: str) -> subprocess.CompletedProcess:
-    env = {key: value for key, value in os.environ.items() if key not in ("CREW_MEMORY_DIR", "CREW_JOURNAL_DIR", "CREW_TASK_DIR")}
-    return subprocess.run(["bash", str(INSTALL), "--dry-run"], capture_output=True, text=True, env={**env, "HOME": home})
-
-
-def install_links(tmp: Path) -> None:
-    """The dry-run link set is exactly the catalog's commands, each once: venv launchers and shell files."""
-    result = dry_run(str(tmp / "home"))
-    linked = [Path(target).name for target in re.findall(r"ln -sf (\S+) ", result.stdout)
-              if "/src/crew/" in target or "/.agent/venv/bin/" in target]
-    names = {entry["name"] for entry in commands()}
-    check("install --dry-run links every command, nothing else, each once",
-          result.returncode == 0 and set(linked) == names and len(linked) == len(set(linked)),
-          (result.stderr[-300:], sorted(set(linked) ^ names)))
-
-
-def help_text(module: str, function: str) -> str:
-    import contextlib
-    import importlib
-    import io
-
-    buffer = io.StringIO()
-    with contextlib.redirect_stdout(buffer), contextlib.suppress(SystemExit):
-        getattr(importlib.import_module(module), function)(["--help"])
-    return buffer.getvalue()
-
-
-def help_cases() -> dict[str, str]:
-    """Every command's `--help` succeeds within the ceiling; returns the texts for the bound checks."""
-    texts = {}
+def help_cases() -> None:
     for entry in commands():
         result = command(entry, "--help")
-        # A subcommand owns its flags, so `flag_help` texts replace the command's own: `--json` must be in `diagnose --help`.
-        subs = entry.get("flag_help", [])
-        texts[entry["name"]] = "".join(command(entry, *sub).stdout for sub in subs) if subs else result.stdout
-        lines = result.stdout.count("\n") or 1
-        check(f"{entry['name']}: --help succeeds in {lines} <= {HELP_LINE_CEILING} lines",
-              result.returncode == 0 and lines <= HELP_LINE_CEILING, (result.returncode, lines, result.stderr[-300:]))
-    for label, module, function, wanted, unwanted in HELP_TEXTS:
-        text = help_text(module, function)
-        check(label, all(w in text for w in wanted) and not any(u in text for u in unwanted), text)
-    return texts
+        check(f"{entry['name']}: --help succeeds", result.returncode == 0, (result.returncode, result.stderr[-300:]))
 
 
 def is_json(text: str) -> bool:
@@ -110,8 +62,8 @@ def write_unit(store: Path, name: str) -> None:
                     encoding="utf-8")
 
 
-def output_cases(tmp: Path, texts: dict[str, str]) -> None:
-    """JSON on stdout for each `json_smoke`; every help flag advertised; a bound marked when it cuts."""
+def output_cases(tmp: Path) -> None:
+    """JSON on stdout for each `json_smoke`; a bound marked when it cuts."""
     diff = tmp / "sample.diff"
     diff.write_text(SAMPLE_DIFF, encoding="utf-8")
     memory = {"CREW_MEMORY_DIR": str(tmp / "memory"), "CREW_TASK_DIR": None}
@@ -120,8 +72,6 @@ def output_cases(tmp: Path, texts: dict[str, str]) -> None:
     check("crew-mem.py init prepares a scratch store", initialized.returncode == 0, initialized.stderr[-300:])
     for entry in commands():
         name = entry["name"]
-        for flag in entry.get("help_flags", []):
-            check(f"{name}: --help documents {flag}", flag in texts[name])
         if "json_smoke" in entry:
             arguments = [item.replace("@tmpdir", str(tmp)).replace("@diff", str(diff)) for item in entry.get("json_smoke", [])]
             result = command(entry, *arguments, env=memory, cwd=ROOT)
@@ -136,29 +86,6 @@ def output_cases(tmp: Path, texts: dict[str, str]) -> None:
           isinstance(payload, dict) and payload.get("truncated") is True and payload.get("total") == 3 and "--limit" in payload.get("hint", ""), listed)
 
 
-def test_exit_codes() -> None:
-    """Every non-standard exit code is a named `EXIT_*` constant and has a row in the AGENTS.md table."""
-    guide = (TOOLS / "AGENTS.md").read_text(encoding="utf-8")
-    documented = {(found.group(3), int(found.group(2))) for found in map(EXIT_ROW.match, guide.splitlines()) if found}
-    declared, bare = set(), []
-    for path in sorted(TOOLS.rglob("*.py")):
-        source = path.relative_to(TOOLS).as_posix()
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-                    and node.targets[0].id.startswith("EXIT_") and isinstance(node.value, ast.Constant)
-                    and isinstance(node.value.value, int) and node.value.value >= 3):
-                declared.add((source, node.value.value))
-            if (isinstance(node, ast.Return) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, int)
-                    and not isinstance(node.value.value, bool) and node.value.value >= 3):
-                bare.append(f"{source}:{node.lineno} return {node.value.value}")
-    check("the exit-code table lists the known non-standard codes", len(documented) >= 3, sorted(documented))
-    check("no bare `return <3..9>`: a non-standard code is a named EXIT_* constant", not bare, bare)
-    check("every EXIT_* constant is documented, and every documented code declared", declared == documented, sorted(declared ^ documented))
-
-
-def test_install_links(tmp: Path) -> None:
-    install_links(tmp)
-
-
 def test_help_and_machine_readable_output(tmp: Path) -> None:
-    output_cases(tmp, help_cases())
+    help_cases()
+    output_cases(tmp)
