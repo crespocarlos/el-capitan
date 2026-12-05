@@ -202,6 +202,37 @@ def mem_cite(root: str, ids: list[str], outcome: Literal["used", "helped", "misl
     return stored(lambda: cite(argparse.Namespace(ids=ids, outcome=outcome, root=top)), "cite")
 
 
+def mem_read(root: str, id: str = "", scope: str = "", status: Literal["", "active", "superseded", "archived"] = "active") -> Ran:
+    """One stored memory unit in full by `id`, or the list of units. To find units for a task, use `mem-recall`.
+
+    Args:
+        root: the checkout whose repository scope an id is looked up in before global
+        id: the unit to print; without it, units are listed (id, type, scope, status, title)
+        scope: only this scope: global or a repository's name
+        status: list: only units in this status ("" for every one)
+    """
+    top = checkout_root(root)
+    if id:
+        return stored(lambda: show(argparse.Namespace(id=id, scope=scope or None, root=top)), "show")
+    options = argparse.Namespace(scope=scope, status=status, json=False, limit=50, max_chars=8000, root=top)
+    return stored(lambda: listing(options), "list")
+
+
+def mem_retire(root: str, id: str, reason: str, replaced_by: str = "") -> Ran:
+    """Retire one memory unit the owner approved retiring: archived, or superseded by `replaced_by`. History keeps it.
+
+    Args:
+        root: the checkout whose repository scope the id is looked up in before global
+        id: the unit to retire
+        reason: why, in one line
+        replaced_by: the unit that supersedes it, in the same scope
+    """
+    top = checkout_root(root)
+    if replaced_by:
+        return stored(lambda: supersede(argparse.Namespace(old=id, new=replaced_by, root=top)), "supersede")
+    return stored(lambda: archive(argparse.Namespace(id=id, reason=reason, root=top, scope=None)), "archive")
+
+
 def supersede(args: argparse.Namespace) -> int:
     """Mark one unit superseded by another, which must share its scope."""
     ensure_store()

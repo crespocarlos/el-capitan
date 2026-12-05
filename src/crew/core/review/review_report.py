@@ -262,6 +262,15 @@ class Recorded:
     recorded: list[str]  # the fingerprints written
 
 
+def scored(review_dir: Path) -> dict[str, int]:
+    """Each finding's confidence as the finished review recorded it; {} without one."""
+    try:
+        items = json.loads((review_dir / "consolidation.json").read_text(encoding="utf-8")).get("findings", [])
+    except (OSError, ValueError):
+        return {}
+    return {item["fingerprint"]: item["confidence"] for item in items if isinstance(item, dict) and item.get("confidence") is not None}
+
+
 def review_record_outcome(review_dir: Path, decisions: list[Decision]) -> Recorded:
     """Record what happened to each finding decided on, all in one call.
 
@@ -272,7 +281,12 @@ def review_record_outcome(review_dir: Path, decisions: list[Decision]) -> Record
             confidence_from, validation (the read that settled it) and probe
     """
     done = Recorded([])
-    for decision in decisions:
+    scores = scored(review_dir)
+    for given in decisions:
+        decision = given.copy()
+        # The score repeated with nothing to move from is no move: agents send it with every decision.
+        if "confidence_from" not in decision and "confidence" in decision and decision["confidence"] == scores.get(decision.get("fingerprint", "")):
+            del decision["confidence"]
         try:
             records.append_outcome(records.Outcome(review_dir, **decision))
         except (OSError, TypeError, ValueError) as error:

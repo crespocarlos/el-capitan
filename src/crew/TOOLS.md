@@ -76,12 +76,12 @@ another. A read-only agent is granted no `crew_*` tool; it reads an evidence pac
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
-- **Reads:** `repo-facts`, `guidance`, `pr-read`, `mem-recall`, `review-outcomes`, `review-rounds`,
+- **Reads:** `repo-facts`, `guidance`, `pr-read`, `mem-recall`, `mem-read`, `symbol`, `review-outcomes`, `review-rounds`,
   `review-metrics` (each lens's and label's outcomes across every recorded review: the measurement a lens, prompt
   or model change is compared by, with a rate over fewer than 3 verdicts `not measurable`). **Routine
   moves:** `review-prepare`, `resolve-prepare`, `review-dispatch`, `review-finish`, `review-record-outcome`,
   `review-comments`, `mem-write`, `mem-journal`, `mem-inbox`, `mem-cite`. **Gated moves** (the harness asks):
-  `pr-thread`, `review-close`, `mem-consolidate`, `mem-rescope`. Each verb's contract is its function's docstring.
+  `pr-thread`, `review-close`, `mem-consolidate`, `mem-rescope`, `mem-retire`. Each verb's contract is its function's docstring.
 - **No verb reads git from the process's cwd**, because an MCP server starts wherever the session did. Git and gh
   run in the call's `root`, else the review directory's recorded checkout
   (`assemble.json` `repo`); a verb with none refuses, naming the argument to pass. Every `crew.lib.git` helper
