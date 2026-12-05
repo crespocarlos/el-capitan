@@ -17,7 +17,7 @@ from pathlib import Path
 
 from crew.harness import adapters, claude_code, codex, cursor, install_blocks, mcp_roles
 from crew.harness.hooks_retirement import retired
-from crew.lib.files import REAL, Writes, atomic_write
+from crew.lib.files import REAL, Writes, atomic_write, stale_install
 
 MANIFEST = install_blocks.MANIFEST
 
@@ -437,6 +437,8 @@ def main(argv: list[str]) -> int:
                 changed, warnings = refresh(Path(home))
                 lines = [f"crew: re-rendered {changed} stale file(s) (agents, always-on rules)"] if changed else []
                 lines += [f"crew: warning: {line}" for line in warnings]
+                if code := stale_install(load(Path(home)).get("venv") or {}):
+                    lines.append(f"crew: warning: the tools and hooks run older code than the checkout's HEAD; {code}")
                 print("\n".join(lines), end="\n" if lines else "")
                 return 0
             case ["apply", home, checkout]:

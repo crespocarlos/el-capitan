@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from crew.harness import harness_install
 from crew.tools import crew_mcp
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
@@ -87,3 +88,13 @@ def test_served_answer_carries_the_warning(checkout: Path, monkeypatch: pytest.M
     monkeypatch.setattr(crew_mcp, "subprocess", stub)
     answer = crew_mcp.tool("repo-facts")()
     assert answer.startswith("answer: fine") and answer.endswith(f"stale: run bash {checkout}/install.sh")
+
+
+def test_session_start_refresh_reports_a_stale_install(checkout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """Would catch the session-start line going silent while hooks run code older than the checkout."""
+    record(checkout, git(checkout, "rev-parse", "HEAD"))
+    monkeypatch.setattr(harness_install, "refresh", lambda home: (0, []))
+    assert harness_install.main(["refresh", str(Path.home())]) == 0 and capsys.readouterr().out == ""
+    git(checkout, "commit", "-q", "--allow-empty", "-m", "two")
+    assert harness_install.main(["refresh", str(Path.home())]) == 0
+    assert capsys.readouterr().out.strip().endswith(f"stale: run bash {checkout}/install.sh")

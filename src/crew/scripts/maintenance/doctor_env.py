@@ -117,7 +117,8 @@ def check_harnesses() -> list[Line]:
             continue
         text = f"{spec['name']}: installed {installed}, tested {tested} on {spec['tested']['on']}"
         if DOTTED.fullmatch(installed) and installed != tested:
-            text += f"; adapter unverified on this version: run the live matrix and update `tested` in src/crew/harness/{harness}.json"
+            live = f"uv run python evals/live_matrix.py --harness {harness} --record"
+            text += f"; adapter unverified on this version: run `{live}` to update `tested` in src/crew/harness/{harness}.json"
             lines.append(Line("WARN", "harness", text))
         else:
             lines.append(Line("ok", "harness", text))
