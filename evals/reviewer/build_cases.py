@@ -169,7 +169,7 @@ SETTINGS_AFTER = '''{
 
 # ---------------------------------------------------------------- adversarial
 
-case(id="status-guard-cr-heading", lens="adversarial",
+case(id="status-guard-cr-heading", lens="attack",
      source="task 82FCCD58, review 20261127141048, adversarial finding 1 (a)",
      summary=GUARD_SUMMARY,
      defect="The hook reads Status with its own awk, which does not match a `## Status\\r` heading; "
@@ -179,7 +179,7 @@ case(id="status-guard-cr-heading", lens="adversarial",
      context={".agent/tools/task/task_status.py": TASK_STATUS},
      locations=[(".claude/hooks/check-task-spec-owner.sh", "printf '%s\\n' \"$1\" | awk")])
 
-case(id="status-guard-second-section", lens="adversarial",
+case(id="status-guard-second-section", lens="attack",
      source="task 82FCCD58, review 20261127141048, adversarial finding 1 (b)",
      summary=GUARD_SUMMARY,
      defect="The awk skips blank lines under the heading while `STATUS` does not: `## Status\\n\\nDRAFTING` plus a "
@@ -251,7 +251,7 @@ if __name__ == "__main__":
     sys.exit(main())
 '''
 
-case(id="status-guard-lone-cr", lens="adversarial",
+case(id="status-guard-lone-cr", lens="attack",
      source="task 82FCCD58, review 20261127150524, adversarial finding 1",
      summary="The Status guard moves from awk to Python and reads the value with the canonical "
              "`task_status.STATUS`, so the hook and every tool agree on a spec's Status; a write that leaves two "
@@ -264,7 +264,7 @@ case(id="status-guard-lone-cr", lens="adversarial",
      locations=[(".claude/hooks/lib/spec_guard.py", 'newline=""'),
                 (".claude/hooks/lib/spec_guard.py", "match = STATUS.search(text)")])
 
-case(id="status-guard-path-case", lens="adversarial",
+case(id="status-guard-path-case", lens="attack",
      source="task 82FCCD58, review 20261127141048, adversarial finding 2",
      summary="Background builders cannot answer prompts, so install allows every Edit and Write under "
              "`~/.agent/tasks` and drops the ask rule for task SPEC.md files. The SPEC.md owner hook "
@@ -336,7 +336,7 @@ GATES_AFTER = '''def mark_done(task_dir: str | Path, pr_url: str, force: bool) -
     return 0 if set_status(r, "DONE", f"{state} → DONE ({reason})") else 1
 '''
 
-case(id="force-before-approval", lens="adversarial",
+case(id="force-before-approval", lens="attack",
      source="task 285059E1, review 20261127153222, adversarial finding 2",
      summary="Stale tasks pile up in `crew ls`. `crew-task.py mark-done --force --pr-url <note>` now closes a task "
              "as DONE from any open state, with a free-text note logged as `closed: <note>`, so the owner can "
@@ -399,7 +399,7 @@ def place(found: Pull, tasks_dir: Path) -> list[str]:
     return [minimal_task(tasks_dir, found, scoped)] if scoped else []
 '''
 
-case(id="record-pr-duplicate", lens="adversarial",
+case(id="record-pr-duplicate", lens="attack",
      source="task B0334A9C, SPEC.md Summary item 1 (a duplicate task created in use); code from commit 130353e",
      summary="A PostToolUse hook runs after `gh pr create` and records the new PR on its task: the task whose "
              "`.task-id` `branch` is the PR's head branch. A PR opened with no spec gets a minimal DONE task, so "
@@ -441,7 +441,7 @@ def plugin_servers(directory: Path, settings: dict, names: set[str]) -> tuple[se
     return user, projects
 '''
 
-case(id="doctor-plugin-prefix", lens="code-quality",
+case(id="doctor-plugin-prefix", lens="core",
      source="task 2D916668, review 20261127143927, adversarial finding 3",
      summary="`crew doctor` reports whether each configured MCP server is reachable. Claude Code names a plugin's "
              "server `plugin_<plugin>_<server>`; doctor now credits a configured server to an installed, enabled "
@@ -522,7 +522,7 @@ def lint_native_tool_ids(root: Path, native: set[str]) -> Findings:
     return findings
 '''
 
-case(id="lint-budget-allowlist", lens="code-quality",
+case(id="lint-budget-allowlist", lens="core",
      source="task 1D001C12, review 20261127163032, code-quality finding 3",
      summary="Every reviewer persona and spec critic must declare its tool-call budget as `tool_budget:` with "
              "`maxTurns` at least two above it; the shared reviewer contract no longer states a fallback number, "
@@ -576,7 +576,7 @@ def test_handoff(case: str, files: dict[str, str], rule: str | None, tmp: Path) 
     assert rules_of(lint_handoffs(root)) == ([rule] if rule else []), case
 '''
 
-case(id="test-pins-prose", lens="code-quality",
+case(id="test-pins-prose", lens="core",
      source="task 1D001C12, review 20261127163032, code-quality finding 4",
      summary="crew-reviewer and crew-specwriter must resume a persona that ended with no reply once, with "
              "`deliver now`, and never dispatch it a second time. A test row checks that each orchestrator file "
@@ -653,7 +653,7 @@ INSTALL_AFTER = '''if [ -d "$SCRIPT_DIR/.cursor/skills" ]; then
 fi
 '''
 
-case(id="install-prune-user-folders", lens="architecture",
+case(id="install-prune-user-folders", lens="impact",
      source="task 2D916668, review 20261127143927, adversarial finding 8",
      summary="`install.sh` links each skill's files from this checkout into `~/.cursor/skills/<skill>/`, a folder "
              "the user may also keep their own files and folders in. When a skill file is deleted or moved in "
@@ -737,7 +737,7 @@ def worktrees(root: Path | None = None) -> list[tuple[Path, str]]:
     return found
 '''
 
-case(id="record-pr-wrong-folder", lens="architecture",
+case(id="record-pr-wrong-folder", lens="impact",
      source="task B0334A9C, SPEC.md Summary item 2 (the DONE gate failed in use); code from commit 130353e",
      summary="The PR hook fires in whatever folder the Claude Code session runs (the payload `cwd`). After "
              "recording a PR on its task it runs the DONE gate, which checks that the latest review covers the "
@@ -800,7 +800,7 @@ TASK_ID = '''{
 }
 '''
 
-case(id="ship-rederives-target", lens="architecture",
+case(id="ship-rederives-target", lens="impact",
      source="task 1D001C12, review 20261127171102, consolidated finding (adversarial and code-quality)",
      summary="`crew-task.py ship <TASK_DIR>` commits, pushes and opens the task's draft PR in one step. Gate 2 "
              "(`mark-implementing`) records the task's repository (`repo_remote_url`), branch, worktree and base in "
@@ -871,7 +871,7 @@ def moves(state: str, task: Path, prs: list[str]) -> list[Move]:
     return found
 '''
 
-case(id="tui-close-abandoned", lens="product-flow",
+case(id="tui-close-abandoned", lens="acceptance",
      source="task 285059E1, review 20261127153222, adversarial finding 1",
      summary="The task dashboard gains a \"close as done\" move for stale tasks: DRAFTING, APPROVED, ON-HOLD, or "
              "IMPLEMENTING without a PR. The owner picks it from a task row and types a short note. ABANDONED "
@@ -929,7 +929,7 @@ def run(ship: Ship) -> int:
     return 0
 '''
 
-case(id="ship-closed-pr-counts", lens="product-flow",
+case(id="ship-closed-pr-counts", lens="acceptance",
      source="task 1D001C12, review 20261127171102, consolidated finding (adversarial and code-quality)",
      summary="`crew-task.py ship` is the one command that ships a task: commit, merge the base, re-run the tests, "
              "push, open a draft PR, mark the task DONE. It is idempotent: after a stop the owner fixes the cause "
@@ -979,7 +979,7 @@ def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, enviro
     return lines
 '''
 
-case(id="doctor-none-is-a-note", lens="product-flow",
+case(id="doctor-none-is-a-note", lens="acceptance",
      source="task 2D916668, review 20261127143927, adversarial finding 5",
      summary="`crew doctor` checks that every agent can reach the owner's configured MCP servers (code search, "
              "docs) from each Claude Code config dir it finds; the owner runs it after install to learn whether "
@@ -1087,7 +1087,7 @@ Lookups: follow `~/.cursor/agents/references/lookups.md` when you need code you 
 | `crew review` | crew-reviewer |
 '''
 
-case(id="lookups-docs-scope", lens="prompt-quality",
+case(id="lookups-docs-scope", lens="prompts",
      source="task 2D916668, review 20261127143927, prompt-quality finding 1 (vendor names neutralised)",
      summary="Lookup guidance for the code index and the docs server moves into one shared reference, "
              "`lookups.md`, and every agent gets a one-line pointer to it: the reviewer contract and the "
@@ -1103,7 +1103,7 @@ case(id="lookups-docs-scope", lens="prompt-quality",
      locations=[(".cursor/agents/references/lookups.md", "Any claim about product, API, query-language"),
                 (".cursor/agents/references/lookups.md", "`unverified (docs server unreachable)`")])
 
-case(id="lookups-pointer-too-late", lens="prompt-quality",
+case(id="lookups-pointer-too-late", lens="prompts",
      source="task 2D916668, review 20261127143927, prompt-quality finding 4",
      summary="Lookup guidance for the code index and the docs server moves into one shared reference, "
              "`lookups.md`, and the reviewer contract keeps a one-line pointer to it instead of its own copy. "
@@ -1158,7 +1158,7 @@ clean pass. The specwriter cannot tell a budget stop from a clean pass, so a rep
 the Verdict line is treated as incomplete, not as approval.
 '''
 
-case(id="lookups-critic-verdict", lens="prompt-quality",
+case(id="lookups-critic-verdict", lens="prompts",
      source="task 2D916668, review 20261127143927, prompt-quality finding 3",
      summary="Lookup guidance moves into one shared reference, `lookups.md`; the spec critic contract, which "
              "`crew-specwriter` appends to every critic dispatch, gains the one-line pointer to it.",

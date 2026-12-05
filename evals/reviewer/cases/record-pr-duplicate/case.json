@@ -1,6 +1,6 @@
 {
   "id": "record-pr-duplicate",
-  "lens": "adversarial",
+  "lens": "attack",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task B0334A9C, SPEC.md Summary item 1 (a duplicate task created in use); code from commit 130353e",

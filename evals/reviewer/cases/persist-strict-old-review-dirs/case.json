@@ -1,6 +1,6 @@
 {
   "id": "persist-strict-old-review-dirs",
-  "lens": "architecture",
+  "lens": "impact",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task C5D81C7C, review 20261118150640, architecture finding 2",

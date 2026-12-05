@@ -6,8 +6,7 @@ it is required (`code` and `plan`: the reason in a code or a spec/idea review; `
 `structural`, `compat`, `contract`: a structural change, `--compat`, `--contract`; `full`: a full code review, from
 `--full`, a `full_review` path or an AGENTS.md change); and the flags `consumers` (its package carries the changed
 contracts' consumers), `uncapped_attention`, `light` (the light tier's one lens), `sliced`, `whole_spec`,
-`prompt_files` (its package carries prompt files whole) and `path_skills_left_out`; and `aliases`, the earlier names
-that recorded history still uses for it (`current`)."""
+`prompt_files` (its package carries prompt files whole) and `path_skills_left_out`."""
 
 from __future__ import annotations
 
@@ -40,7 +39,6 @@ class Persona:
     whole_spec: bool = False
     prompt_files: bool = False
     path_skills_left_out: tuple[str, ...] = field(default=())
-    aliases: tuple[str, ...] = ()
 
 
 FLAGS = ("consumers", "uncapped_attention", "light", "sliced", "whole_spec", "prompt_files")
@@ -49,7 +47,7 @@ SELECT_KEYS = {"code", "plan", "paths", "structural", "compat", "contract", "ful
 
 def persona(name: str, entry: dict) -> Persona:
     """One registry entry; ValueError naming the lens and key for anything the schema does not have."""
-    unknown = set(entry) - {"layers", "guidance", "select", "path_skills_left_out", "aliases", *FLAGS}
+    unknown = set(entry) - {"layers", "guidance", "select", "path_skills_left_out", *FLAGS}
     if unknown:
         raise ValueError(f"{REGISTRY}: {name} has no key {sorted(unknown)[0]!r}")
     select, guidance = entry.get("select") or {}, entry.get("guidance") or {}
@@ -70,7 +68,6 @@ def persona(name: str, entry: dict) -> Persona:
         contract=bool(select.get("contract")),
         full=bool(select.get("full")),
         path_skills_left_out=tuple(entry.get("path_skills_left_out") or ()),
-        aliases=tuple(entry.get("aliases") or ()),
         **{flag: bool(entry.get(flag)) for flag in FLAGS},
     )
 
@@ -94,9 +91,3 @@ BY_NAME = {entry.name: entry for entry in ALL}
 LIGHT = next(entry.name for entry in ALL if entry.light)
 CODE_BASE = frozenset(entry.name for entry in ALL if entry.code)  # the lenses every code review runs
 FULL = tuple(entry.name for entry in ALL if entry.full)  # the lenses a full code review adds to them
-ALIASES = {alias: entry.name for entry in ALL for alias in entry.aliases}
-
-
-def current(name: str) -> str:
-    """The lens `name` is called now; any other name unchanged."""
-    return ALIASES.get(name, name)

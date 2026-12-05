@@ -1,6 +1,6 @@
 {
   "id": "dispatch-size-trigger-unevaluable",
-  "lens": "prompt-quality",
+  "lens": "prompts",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task C5D81C7C, review 20261119135001, prompt-quality finding 5",

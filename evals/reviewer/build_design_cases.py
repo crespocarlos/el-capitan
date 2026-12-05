@@ -164,7 +164,7 @@ render_readonly_agents
 run python3 "$SCRIPT_DIR/.claude/install_blocks.py" mirror-mcp
 '''
 
-case(id="design-mcp-mirror-config-dirs", lens="architecture", hand_seeded=True,
+case(id="design-mcp-mirror-config-dirs", lens="impact", hand_seeded=True,
      source="hand-seeded from task D01FEE1F (spec abandoned and deleted; its drafts are in the session record of "
             "task 2D916668), replaced by task 2D916668 SPEC.md (Summary, the lookups criteria, Hints: copying "
             "servers between Claude config dirs is out of scope)",
@@ -278,7 +278,7 @@ maxTurns: 14
 You are a scope critic for a draft spec. Read the spec and the files it names; never edit.
 '''  # noqa: E501
 
-case(id="design-readonly-deny-list", lens="architecture", hand_seeded=True,
+case(id="design-readonly-deny-list", lens="impact", hand_seeded=True,
      source="hand-seeded from task EF8C1BD6 SPEC.md: the first criteria (one deny list per agent class) and the "
             "owner's amendment that replaced them with an install-rendered allowlist (PR #33)",
      summary="Read-only agents (reviewer personas, explorers, spec critics) declared `tools: Read, Grep, Glob`. In "
@@ -343,7 +343,7 @@ If a step fails, fix the cause, commit the fix, and run the remaining steps agai
 > Next: run `crew review` first if the change has not been reviewed.
 '''
 
-case(id="design-ship-manual-chain", lens="architecture", hand_seeded=True,
+case(id="design-ship-manual-chain", lens="impact", hand_seeded=True,
      source="hand-seeded from task 1D001C12 SPEC.md, Phase 2 (one command ships a task): the skills' manual commit "
             "and PR chain replaced by `crew-task.py ship`",
      summary="Shipping a task took three separate skills (`crew implement`, `crew commit`, `crew open pr`). "
@@ -474,7 +474,7 @@ fi
 exit 0
 '''  # noqa: E501
 
-case(id="design-review-address-marker-gate", lens="architecture", hand_seeded=True,
+case(id="design-review-address-marker-gate", lens="impact", hand_seeded=True,
      source="hand-seeded from task EE4BA3D2 SPEC.md (Decisions: the review-address marker protocol is replaced; "
             "task 5) and the two hooks it deleted (el-capitan 81477dc to 3d8fa25)",
      summary="`crew review address` presents a verdict table of review findings and must not edit anything until "
@@ -590,7 +590,7 @@ def check_worktrees(tasks: Path = TASKS) -> list[tuple[str, str]]:
     return rows
 '''
 
-case(id="design-private-git-helper", lens="architecture", hand_seeded=True,
+case(id="design-private-git-helper", lens="impact", hand_seeded=True,
      source="hand-seeded from task D2673565 SPEC.md (Centralize git access in one library: private git helpers and "
             "hand-rolled subprocess calls routed through lib/git.py)",
      summary="`crew doctor` gains a check that every task's recorded worktree (`.task-id` `worktree`) still exists, "

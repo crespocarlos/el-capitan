@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import stat
 import sys
 from pathlib import Path
@@ -20,6 +21,12 @@ import score
 
 SAMPLE = score.HERE / "recorded" / "sample"
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+@pytest.fixture
+def sample(tmp_path: Path) -> Path:
+    """The recorded sample under the lens's current name: its folder keeps the one it was written under."""
+    return shutil.copytree(SAMPLE / "adversarial", tmp_path / "sample" / "attack").parent
 
 
 def reply(record: dict) -> str:
@@ -69,8 +76,8 @@ def test_every_lens_has_three_resolvable_cases_with_specific_keywords() -> None:
         assert after and checked, case.id
 
 
-def test_the_scorer_reads_recorded_replies_per_run() -> None:
-    result = score.tally(SAMPLE, score.load_cases())
+def test_the_scorer_reads_recorded_replies_per_run(sample: Path) -> None:
+    result = score.tally(sample, score.load_cases())
     attack = result["attack"]
     assert attack["cases"]["status-guard-cr-heading"] == [True, False, False], "wrong line and wrong keywords miss"
     assert attack["cases"]["force-before-approval"] == [True, True, False], "an absolute anchor counts"
@@ -273,9 +280,9 @@ def test_audit_verdicts_name_the_recorded_runs_and_never_forgive_an_unjudgeable_
     ("attack", {"unmatched": 0.71}, None, True),
     ("attack", {"unmatched": 3.0}, "past", False),  # a rise past one spread does
 ])
-def test_the_bar_fails_more_noise_without_more_recall(persona: str, fields: dict, rise: str | None,
+def test_the_bar_fails_more_noise_without_more_recall(sample: Path, persona: str, fields: dict, rise: str | None,
                                                      fails: bool) -> None:
-    baseline = score.tally(SAMPLE, score.load_cases())
+    baseline = score.tally(sample, score.load_cases())
     before = baseline[persona]
     if rise:  # the mean, relative to the baseline's own mean and spread, so the row holds for any case count
         fields = {**fields, "mean": before["mean"] + (0.01 if rise == "inside" else before["spread"] + 0.01)}

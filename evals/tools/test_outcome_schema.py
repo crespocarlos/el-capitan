@@ -37,19 +37,18 @@ def journal(path: Path, *rows: tuple[str, str, str, str, str]) -> None:
 
 
 def test_review_metrics_count_each_finding_once_and_mark_a_small_sample(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Would catch a re-decided finding counted twice, a filter ignored, a 1-of-1 lens reported as a 100% rate, or
-    outcomes recorded under a lens's earlier name left out of its rate."""
+    """Would catch a re-decided finding counted twice, a filter ignored, or a 1-of-1 lens reported as a 100% rate."""
     monkeypatch.setenv("HOME", str(tmp))
     reviews = tmp / ".agent" / "reviews"
-    adversarial = [("r1", f"f{n}", "adversarial", "fixed", "2026-11-02") for n in range(3)]
+    attack = [("r1", f"f{n}", "attack", "fixed", "2026-11-02") for n in range(3)]
     journal(
         reviews / "app" / "outcomes.jsonl",
-        *adversarial,
-        ("r1", "f3", "adversarial", "deferred", "2026-11-02"),
+        *attack,
+        ("r1", "f3", "attack", "deferred", "2026-11-02"),
         ("r1", "f3", "attack", "rejected", "2026-11-03"),
-        ("r2", "g0", "architecture", "fixed", "2026-12-01"),
+        ("r2", "g0", "impact", "fixed", "2026-12-01"),
     )
-    journal(reviews / "other" / "outcomes.jsonl", ("r9", "h0", "adversarial", "rejected", "2026-12-02"))
+    journal(reviews / "other" / "outcomes.jsonl", ("r9", "h0", "attack", "rejected", "2026-12-02"))
 
     found = review_metrics(repo="app")
     assert (found.reviews, found.decisions) == (2, 5)

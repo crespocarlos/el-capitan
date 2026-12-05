@@ -2,7 +2,6 @@
   "schema_version": 1,
   "personas": {
     "core": {
-      "aliases": ["general", "code-quality"],
       "layers": ["core", "foundation", "wiring", "tests", "mechanical"],
       "guidance": {"topics": ["code", "contract", "edit", "verify", "layout"], "cap": 16000},
       "select": {"code": "code review"},
@@ -12,7 +11,6 @@
       "path_skills_left_out": ["prompt-authoring"]
     },
     "attack": {
-      "aliases": ["adversarial"],
       "layers": ["core", "foundation", "wiring"],
       "guidance": {"topics": ["contract", "code", "edit"], "cap": 16000},
       "select": {"plan": "plan failure modes", "full": true},
@@ -20,7 +18,6 @@
       "uncapped_attention": true
     },
     "impact": {
-      "aliases": ["architecture"],
       "layers": ["foundation", "wiring"],
       "guidance": {"topics": ["layout", "contract"], "cap": 12000},
       "select": {
@@ -32,7 +29,6 @@
       "consumers": true
     },
     "acceptance": {
-      "aliases": ["product-flow"],
       "layers": ["ui", "wiring", "docs"],
       "guidance": {"topics": ["product", "contract"], "cap": 12000},
       "select": {"plan": "plan coherence", "contract": true},
@@ -41,7 +37,6 @@
       "whole_spec": true
     },
     "prompts": {
-      "aliases": ["prompt-quality"],
       "layers": ["prompts"],
       "guidance": {"topics": ["prompt", "edit"], "cap": 14000},
       "select": {"paths": "(^|/)(agents|skills|evals)/|\\.mdc$|(^|/)prompts/[^/]+\\.md$"},

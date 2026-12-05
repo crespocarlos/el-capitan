@@ -14,7 +14,6 @@ from datetime import date
 from pathlib import Path
 from statistics import median
 
-from crew.core.review import review_personas as registry
 from crew.core.review import review_records as records
 from crew.core.review.outcome_schema import metric
 from crew.core.review.review_usage import ORCHESTRATOR, SESSION, dollars, orchestration
@@ -78,7 +77,7 @@ def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], li
     records_of += [(folder, {"persona": ORCHESTRATOR, **used}) for folder, used in orchestrated]
     for folder, record in records_of:
         cost = dollars(record["models"])
-        agents.setdefault(registry.current(record["persona"]), []).append(cost)
+        agents.setdefault(record["persona"], []).append(cost)
         if record["persona"] != PROBE:
             reviews.setdefault(folder, []).append(cost)
         for name, counted in record["tools"].items():
@@ -110,9 +109,8 @@ def review_metrics(repo: str = "", since: str = "") -> Metrics:
     kept = {key: record for key, record in decisions(RuntimePaths.default().reviews, repo).items() if str(record.get("ts", "")) >= since}
     for record in kept.values():
         named = record.get("persona")
-        # once per lens: two earlier names of one lens are one verdict on it
-        for lens in dict.fromkeys(registry.current(str(lens or "unknown")) for lens in (named if isinstance(named, list) else [named])):
-            personas.setdefault(lens, Counter())[record["outcome"]] += 1
+        for lens in named if isinstance(named, list) else [named]:
+            personas.setdefault(str(lens or "unknown"), Counter())[record["outcome"]] += 1
         labels.setdefault(str(record.get("label") or "unknown"), Counter())[record["outcome"]] += 1
     return Metrics(
         len({review for review, _ in kept}),

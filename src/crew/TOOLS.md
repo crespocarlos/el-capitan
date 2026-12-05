@@ -189,7 +189,6 @@ each as `title [fingerprint]` on its own line with the review directory.
 ### Lens selection
 
 The lenses, and when each is selected, are data: `core/review/personas.json`, read through `review_personas.py`.
-A lens's `aliases` are its earlier names, which recorded outcomes and usage are read under.
 `review-prepare` recommends impact for a code review from paths (its `select.paths`), from a change spanning
 packages or adding public types, and from the repository's own idioms: a changed line matching a pattern of the
 `architecture:` line in the checkout's AGENTS.md (`<label>=<regex>`, entries separated by `; `), else of `architecture` in

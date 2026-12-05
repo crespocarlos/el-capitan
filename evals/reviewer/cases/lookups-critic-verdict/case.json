@@ -1,6 +1,6 @@
 {
   "id": "lookups-critic-verdict",
-  "lens": "prompt-quality",
+  "lens": "prompts",
   "kind": "diff",
   "hand_seeded": false,
   "source": "task 2D916668, review 20261127143927, prompt-quality finding 3",

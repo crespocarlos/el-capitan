@@ -99,9 +99,9 @@ in `--json`, apart from `bar`). A run with no reply, a tainted run, a failure re
 valid `crew-reply` block is a confirmed miss
 (`unjudgeable` in the tally), never sent to the judge nor forgiven; runs are named by their recorded
 numbers (`run_numbers`). Exit 1 outranks exit 4, so an unaudited miss is never a silent pass. The
-tally, the means and `cases` stay as the scorer computed them. A pre-block baseline
-(`baseline-2026-11-27`) is scored from its legacy items, which reproduce the pre-block scorer's per-case
-catches; finding counts can differ slightly, so read its noise clause as approximate.
+tally, the means and `cases` stay as the scorer computed them. A pre-block recording is scored from its
+legacy items, which reproduce the pre-block scorer's per-case catches; finding counts can differ slightly,
+so read its noise clause as approximate.
 
 ## Running
 
@@ -111,8 +111,8 @@ python3 evals/reviewer/score.py evals/reviewer/recorded/<new> --against evals/re
 python3 evals/reviewer/live.py                                              # the plan only: dispatches nothing
 ```
 
-Cases and recorded runs under earlier lens names are read as the current lens (`aliases` in `personas.json`);
-the results below keep the names they were measured under.
+The results below, and the recordings behind them, keep the lens names they were measured under; `score.py`
+reads only the current names, so it finds no replies in those folders.
 
 **The owner's baseline run** (opt-in: 24 cases x 3 runs = 72 persona sessions on the harness's model and
 account; refused under `CI`; never run by the test suite):

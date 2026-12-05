@@ -1,6 +1,6 @@
 {
   "id": "design-private-git-helper",
-  "lens": "architecture",
+  "lens": "impact",
   "kind": "diff",
   "hand_seeded": true,
   "source": "hand-seeded from task D2673565 SPEC.md (Centralize git access in one library: private git helpers and hand-rolled subprocess calls routed through lib/git.py)",

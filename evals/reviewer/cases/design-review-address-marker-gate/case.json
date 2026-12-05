@@ -1,6 +1,6 @@
 {
   "id": "design-review-address-marker-gate",
-  "lens": "architecture",
+  "lens": "impact",
   "kind": "diff",
   "hand_seeded": true,
   "source": "hand-seeded from task EE4BA3D2 SPEC.md (Decisions: the review-address marker protocol is replaced; task 5) and the two hooks it deleted (el-capitan 81477dc to 3d8fa25)",

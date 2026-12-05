@@ -24,7 +24,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.replies import BLOCK_INFO, ReplyError, Review, kind_of, parse
-from crew.core.review import review_personas as registry
 from crew.lib.markdown import fences
 
 HERE = Path(__file__).resolve().parent
@@ -109,7 +108,7 @@ class Case:
 
 def load_case(directory: Path) -> Case:
     data = json.loads((directory / "case.json").read_text(encoding="utf-8"))
-    return Case(id=data["id"], lens=registry.current(data["lens"]), kind=data.get("kind", "diff"),
+    return Case(id=data["id"], lens=data["lens"], kind=data.get("kind", "diff"),
                 locations=tuple((item["file"], int(item["line"])) for item in data["locations"]),
                 refs=tuple(data.get("refs") or ()), keywords=tuple(tuple(group) for group in data["keywords"]),
                 hand_seeded=bool(data.get("hand_seeded")), source=data["source"], summary=data["summary"],
@@ -134,13 +133,18 @@ class Scored:
     text: str
 
 
+def agent_of(arm: str) -> str:
+    """The lens whose agent answers `arm`: the `GENERAL` arm is `reviewer-core`'s."""
+    return "core" if arm == GENERAL else arm
+
+
 def record(reply: str, lens: str) -> object | None:
     """The reply's `crew-reply` record for its lens, or None when it has no valid block (a pre-block reply is read
     by `legacy_findings`; a malformed or invalid block is a miss). The plain arm has no record kind, so none."""
     if lens == PLAIN:
         return None
     try:
-        return parse(reply, lens)
+        return parse(reply, agent_of(lens))
     except ReplyError:
         return None
 
@@ -255,7 +259,7 @@ def assessment(reply: str, lens: str) -> str:
         heads = plain_heads(reply)
         return reply[:heads[0].start()] if heads else ""
     found = record(reply, lens)
-    if found is None and kind_of(lens) is Review and pre_block(reply):
+    if found is None and kind_of(agent_of(lens)) is Review and pre_block(reply):
         first = LEGACY_REVIEW_ITEM.search(reply)
         return reply[:first.start()] if first else ""
     if not isinstance(found, Review):
@@ -287,15 +291,9 @@ def volume(reply: str, case: Case, arm: str = "") -> tuple[int, int]:
     return len(found), sum(not located(item, case) for item in found)
 
 
-def recorded_as(run_dir: Path, persona: str) -> str:
-    """The folder `run_dir` holds this arm in: its name, else an earlier one of the lens (never the `GENERAL` arm's)."""
-    earlier = [old for old, new in registry.ALIASES.items() if new == persona and old != GENERAL]
-    return next((name for name in (persona, *earlier) if (run_dir / name).is_dir()), persona)
-
-
 def replies(run_dir: Path, persona: str, case: Case) -> dict[int, tuple[str, list[str], dict]]:
     """`{run number: (reply, tainted paths, meta)}` recorded for one case; the meta is `run-<n>.meta.json`."""
-    directory = run_dir / recorded_as(run_dir, persona) / case.id
+    directory = run_dir / persona / case.id
     found = {}
     for path in sorted(directory.glob("run-*.md")) if directory.is_dir() else []:
         number = RUN_FILE.match(path.name)
@@ -394,7 +392,7 @@ def digest(reply: str) -> str:
 def stored_verdicts(run_dir: Path, arm: str, recorded: dict[str, dict[int, tuple]]) -> dict[str, str]:
     """`{"<case>/run-<n>": "caught" | "missed"}` from `run_dir/audit.json` (`score.py --audit`), for each verdict
     stored for the reply recorded now: one whose `sha256` differs judged an older reply, so it is left out."""
-    stored, arm = load_audit(run_dir), recorded_as(run_dir, arm)
+    stored = load_audit(run_dir)
     found = {}
     for case_id, runs in recorded.items():
         for number, (reply, _, _) in runs.items():
@@ -632,9 +630,8 @@ def audit(run_dir: Path, cases: list[Case], unaudited: dict[str, list[Miss]], cl
     path, stored = run_dir / AUDIT_FILE, load_audit(run_dir)
     judged, cost, failed = 0, 0.0, 0
     for persona, case, number in todo:
-        folder = recorded_as(run_dir, persona)
-        key = f"{folder}/{case.id}/run-{number}"
-        reply = (run_dir / folder / case.id / f"run-{number}.md").read_text(encoding="utf-8", errors="replace")
+        key = f"{persona}/{case.id}/run-{number}"
+        reply = (run_dir / persona /case.id / f"run-{number}.md").read_text(encoding="utf-8", errors="replace")
         print(f"judging {key}…", file=sys.stderr)
         verdict = judge(claude, case, reply, persona)
         if isinstance(verdict, str):

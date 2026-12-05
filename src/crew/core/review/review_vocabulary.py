@@ -350,7 +350,7 @@ def canonical_personas(value: object, *, split_commas: bool = True) -> list[str]
     raw = value if isinstance(value, list) else str(value or "").split(",")
     result = []
     for item in raw:
-        name = registry.current(re.sub(r"\s+", "-", str(item).strip().lower()).removeprefix("reviewer-"))
+        name = re.sub(r"\s+", "-", str(item).strip().lower()).removeprefix("reviewer-")
         if not split_commas and "," in str(item):
             raise ValueError("comma-separated personas are invalid; pass each persona as a separate argument")
         if not name:

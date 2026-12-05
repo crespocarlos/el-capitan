@@ -29,7 +29,7 @@ from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
 from crew.core.review.review_records import read_runs
 from crew.core.review.review_report import coverage, reviewer_lines
-from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, canonical_personas, structural
+from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
 from crew.lib.cli import ToolError, text
 from crew.lib.files import utc_now, utc_stamp
 from crew.lib.runtime import RuntimePaths
@@ -451,8 +451,6 @@ def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> N
     nor merged. An old `unverified …` refusal replays through the new gate and is kept; a refutation replays as
     recorded. `coverage` adds up per lens, its `cut` the lens's lines under the cap."""
     found = json.loads((REPLAYS / name).read_text())
-    for item in found:
-        item["persona"] = canonical_personas(item["persona"])[0]  # recorded under earlier lens names
     refusals = [item for item in found if item.get("reason", "").startswith("unverified")]
     for item in found:
         if item["disposition"] == "dropped" and (item.get("reason") == OVER_CAP or item in refusals):
