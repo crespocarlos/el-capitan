@@ -22,7 +22,7 @@ from mcp.server.mcpserver.exceptions import ToolError as McpError
 
 from crew.lib.cli import text
 from crew.lib.files import installed_venv, stale_install
-from crew.tools.crew_tool import CALL, OPS, READ, function, signature
+from crew.tools.crew_tool import CALL, OPS, READ, VERBS, function, parameters, signature
 
 SERVERS = {"crew": READ, "crew-ops": OPS}
 CALL_TIMEOUT = 3600  # seconds: above the slowest verb, a verify run of the repository's CI
@@ -74,9 +74,19 @@ def tool(verb: str) -> typing.Callable[..., str]:
     return call
 
 
+class Strict(MCPServer):
+    """Refuses an argument its verb does not take: the library drops it, so a misspelled filter would answer unfiltered."""
+
+    async def call_tool(self, name: str, arguments: dict, context: object = None) -> object:  # pyright: ignore[reportIncompatibleMethodOverride]
+        verb = name.removeprefix("crew_").replace("_", "-")
+        if verb in VERBS and (unknown := sorted(set(arguments) - set(takes := parameters(function(verb))))):
+            raise McpError(f"error usage [{verb}]: unknown argument {', '.join(unknown)} (it takes {', '.join(takes) or 'none'})")
+        return await super().call_tool(name, arguments, context)  # pyright: ignore[reportArgumentType, reportUnknownVariableType]
+
+
 def server(name: str) -> MCPServer:
     role = "read" if name == "crew" else "mutating"
-    built = MCPServer(name, version=code_version(), instructions=f"el-capitan's {role} agent tools; the same verbs as crew-tool.py")
+    built = Strict(name, version=code_version(), instructions=f"el-capitan's {role} agent tools; the same verbs as crew-tool.py")
     for verb in SERVERS[name]:
         core = function(verb)
         built.add_tool(tool(verb), name=f"crew_{verb.replace('-', '_')}", description=(core.__doc__ or "").strip(), structured_output=False)
