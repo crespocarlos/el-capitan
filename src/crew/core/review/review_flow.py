@@ -97,8 +97,7 @@ def opening(review_dir: Path, name: str) -> str:
 
 
 def dispatch_prompt(review_dir: Path, persona: str) -> str:
-    package = review_dir / f"{persona}.in.md"
-    return fill(__name__, "persona-dispatch.md", opening=opening(review_dir, persona), lens=persona, package=package)
+    return fill(__name__, "persona-dispatch.md", opening=opening(review_dir, persona), package=review_dir / f"{persona}.in.md")
 
 
 def finish_call(review_dir: Path) -> str:
@@ -154,7 +153,7 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[str, lis
     if mode in CODE_MODES and bool(size_gate.strip()) == bool(config.size_gate):
         wrong.append("prepare wrote the size gate; pass none" if config.size_gate else "the diff is spine-sized: pass size_gate with the spine strategy")
     if wrong:
-        raise ToolError("review", "; ".join(wrong), "questions", "call review-dispatch again with the questions fixed")
+        raise ToolError("review", "; ".join(wrong), "questions", "call crew_review_dispatch again with the questions fixed")
     config.selected, config.questions, config.size_gate = list(asked), asked, config.size_gate or size_gate.strip()
     config.light = config.light if set(asked) <= set(config.required) else ""  # more lenses than the light one: not a light review
     atomic_write(review_dir / "assemble.json", json.dumps(config.to_json(), indent=2) + "\n")
