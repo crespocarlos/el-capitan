@@ -41,8 +41,8 @@ scratch files (temp, `artifacts/`, `review/`) only.
 - **Prompt growth** — a change that adds rule or prompt text names what it replaces, or justifies the
   net growth in its PR body; `crew-lint --budget` prints the byte delta since the merge base with
   `origin/main`, and fails a file above 90% of its ceiling.
-- **Templates** — edit `skills/spec-writing/references/`, the only copies; a change affects every
-  future spec.
+- **Templates** — edit `skills/plan-style/references/`, the only copies; a change affects every
+  future plan.
 - **Implementation** — plain requests are edited and verified by the harness itself; an agent may
  use its own separate worker or worktree. Crew adds review, resolve, memory and the shell guard.
 - **Guards are hooks, not prose** — a rule that must hold every time lives in `hooks/`,

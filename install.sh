@@ -394,7 +394,7 @@ for config_dir in "${CONFIG_DIRS[@]:1}"; do
 done
 
 # Retired: the template links earlier installs made in ~/.agent, each into a checkout's `.agent/`. The spec templates
-# live only in the spec-writing skill's references/. A link of that shape is removed; anything else is the user's.
+# live only in the plan-style skill's references/. A link of that shape is removed; anything else is the user's.
 for f in _SPEC_TEMPLATE.md _BUG_SPEC_TEMPLATE.md _JOURNAL_TEMPLATE.md _MEMORY_TEMPLATE.md; do
   if [ -L ~/.agent/"$f" ] && [[ "$(readlink ~/.agent/"$f")" == */.agent/"$f" ]]; then
     [ "$DRY_RUN" -eq 1 ] || echo "  Removing retired link: ~/.agent/$f"

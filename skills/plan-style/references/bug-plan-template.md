@@ -1,20 +1,7 @@
----
-type: bugfix
-branch: '[bugfix/short-description]'
-issue: '[the GitHub issue URL when the spec starts from one; delete the key otherwise]'
-# keep only the layers that apply; each value is a runnable command or a list of them
-tests:
-  unit: '[command]'
-  validation: '[lint, type-check, or other validation command]'
-# Delete when empty. Labels for checks that exist only after a PR opens are informational:
-# they store no result or evidence and do not block DONE.
-# post_pr: ["Scout suite passes on stateful classic"]
----
-
-# Spec: [title]
+# Plan: [title]
 
 ## Summary
-[What's broken and the minimal fix boundary. Link to issue.]
+[What's broken and the minimal fix boundary. Link to the issue.]
 
 Reproduction: [steps or failing command] Current behavior: [what happens] Expected behavior: [what
 should happen] Unchanged behavior: [adjacent behavior the fix must not alter] Out of scope:
@@ -26,7 +13,11 @@ should happen] Unchanged behavior: [adjacent behavior the fix must not alter] Ou
 ## Acceptance criteria
 - [ ] WHEN [reproduction] THEN [expected behavior] — verify: `[regression test command]`
 - [ ] Non-regression: [unchanged behavior preserved] — verify: `[command]`
-<!-- Put PR-only checks in `post_pr`, not as acceptance-criteria checkboxes. -->
+
+## Verification
+[Keep only the layers that apply; each is a runnable command.]
+- unit: `[command]`
+- validation: `[lint, type-check, or other validation command]`
 
 ## Tasks
 - [ ] 1) Add a failing regression test
@@ -35,6 +26,9 @@ should happen] Unchanged behavior: [adjacent behavior the fix must not alter] Ou
 - [ ] 2) [Fix]
   - [What to change, which files. Stay within the reproduction path.]
   - Verify: `[command]` passes
+
+## After the PR
+[Optional. A short label for each check that exists only once a PR is open. Delete when empty.]
 
 ## Hints
 [Optional. File paths, stack traces, canonical patterns.]

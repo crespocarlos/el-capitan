@@ -27,7 +27,7 @@ when it enforces a costly invariant, packages state, or provides an independentl
 | `skills/crew-log/SKILL.md` | package | Audit logging for owner-run records. |
 | `skills/engineering/SKILL.md` | specialized skill | General engineering constraints. |
 | `skills/prompt-authoring/SKILL.md` | specialized skill | Prompt authoring and evaluation. |
-| `skills/spec-writing/SKILL.md` | specialized skill | Spec authoring when explicitly requested. |
+| `skills/plan-style/SKILL.md` | specialized skill | How a plan is shaped, in any harness plan mode or without one. |
 | `skills/typescript/SKILL.md` | specialized skill | TypeScript-specific guidance. |
 | `skills/voice/SKILL.md` | specialized skill | User-authored external prose. |
 | Removed stage-routing source files | deleted surface | Old stage-command routing is removed; plain requests route directly. |

@@ -83,24 +83,34 @@ Never apply any change during this step. Collect all verdicts first.
 The user's answer is the gate: it is the only approval for recording outcomes and for editing the
 sources the findings cite. If you are about to edit without the table on screen, stop.
 
+Code mode shows `risks:` first, from Step 2's reads and the findings' failure scenarios: at most 3
+`file:line` spots to inspect and 3 assumptions the fixes rely on. It asks for no edit.
+
 Code mode table:
 
 | # | Label | Finding | Verdict | Proposed Fix |
 | --- | --- | --- | --- | --- |
-| 1 | [blocking · 4] | Title | Apply | Change X to Y in file.ts:42 |
+| 1 | [blocking · 4] | Title | Apply (call) | Change X to Y in file.ts:42. Risk: callers break if Z |
 | 2 | [attention · 3] | Title | Reject | Already uses the correct pattern |
 | 3 | [needs more info · 2] | Title | Answered | Intent is X — no change needed |
-| 4 | [nit · 5] | Title | Apply | Rename variable |
+| 4 | [nit · 5] | Title | Apply (rename) | Rename variable |
+
+An Apply or Adapt row is mechanical only when its fix names one kind: a rename, formatting, dead
+code removed, a lint fix, wording that changes no rule, or a test for existing behavior. Any other
+fix is a `call`, above all one that changes a public interface or schema, auth or permissions, a data
+migration, an external state mutation, error-handling semantics, or a rule, gate or output contract a
+prompt or tool enforces. A `call` row's fix ends `Risk: <what breaks if this is wrong>`. Reject,
+Defer, Already Addressed and Needs Input rows carry no mark.
 
 Each label carries its score, so the table shows what the reviewer doubted before the user approves
 anything. A `Needs Input` row keeps its original score.
 
 A fix containing a `|` goes in a fenced block beneath the table, labelled with its `#`, not in a cell.
 
-Summary counts: N apply / N adapt / N reject / N defer / N already addressed. Then ask:
+Summary counts: N apply / N adapt / N reject / N defer / N already addressed, with N call. Then ask:
 
-> **"Which fixes should I apply? (`all` = all Apply/Adapt rows; `none` = skip all; numbers =
-> cherry-pick, including to override a Reject)"**
+> **"Which fixes should I apply? (`all` = every mechanical Apply/Adapt row; `none` = skip all;
+> numbers = cherry-pick, required for each call row and to override a Reject)"**
 
 Idea mode table:
 
@@ -170,7 +180,8 @@ Idea updated:
 ```
 
 Under either, add `memory: <the drafted titles, or none>`, and `not drafted: <fingerprints>` when
-`candidates_due` ran past three.
+`candidates_due` ran past three. Code mode that edited anything also adds `changed:`, at most 3
+bullets on what moved in data flow, boundaries or state.
 
 **Then state the next action** in plain language, based on the recorded outcomes and any remaining
 external dependency.

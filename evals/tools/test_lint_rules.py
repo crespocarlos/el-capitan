@@ -174,12 +174,12 @@ FIXTURES = (
         {"no-incident-narration": 1},
     ),
     (
-        "a 12-word passage in two prompt files; the spec templates share by design",
+        "a 12-word passage in two prompt files; the plan templates share by design",
         {
             SKILL.format("a"): PASSAGE,
             SKILL.format("b"): PASSAGE,
-            "skills/spec-writing/references/spec-template.md": PASSAGE,
-            "skills/spec-writing/references/bug-spec-template.md": PASSAGE,
+            "skills/plan-style/references/plan-template.md": PASSAGE,
+            "skills/plan-style/references/bug-plan-template.md": PASSAGE,
         },
         {"duplicate-passages": 5},
     ),

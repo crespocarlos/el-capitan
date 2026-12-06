@@ -20,12 +20,12 @@ from crew.scripts.maintenance.lint_writing import PROMPT_SOURCES, narration
 Findings = list[tuple[str, int, str, str]]
 PROMPT_GLOBS = (*PROMPT_SOURCES, ".claude/CLAUDE.md", "AGENTS.md", "src/crew/AGENTS.md", CODE_TEMPLATES)
 PASSAGE_WORDS = 12
-TEMPLATES = f"{SKILLS}/spec-writing/references/"
+TEMPLATES = f"{SKILLS}/plan-style/references/"
 # File pairs that share passages by design, each with its reason.
 DISPATCH_SKILL = f"{SKILLS}/crew-dispatch/SKILL.md"
 DELIVER_NOW = "src/crew/core/review/prompts/deliver-now.md"
 SHARED_BY_DESIGN = {
-    frozenset({TEMPLATES + "spec-template.md", TEMPLATES + "bug-spec-template.md"}): "the templates share sections",
+    frozenset({TEMPLATES + "plan-template.md", TEMPLATES + "bug-plan-template.md"}): "the templates share sections",
     frozenset({DISPATCH_SKILL, DELIVER_NOW}): "the skill quotes the resume text the capture hook sends",
 }
 GLOSSARY_FILE = "src/crew/AGENTS.md"
