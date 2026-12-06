@@ -51,9 +51,10 @@ continue; approving this plan is not the go.
 
 ## Briefing
 [Delete this section when Decisions says `no fork`.]
-After the last task, end the report with `briefing:` and nothing more: the decisions made and the
-alternatives rejected, one line each; at most 3 `file:line` spots to inspect, the riskiest first; and
-at most 3 assumptions under which the design breaks.
+After the last task, close your final message to the owner with `briefing:`, placed after the
+verification report: the decisions made and the alternatives rejected, one line each; at most 3
+`file:line` spots to inspect, the riskiest first; and at most 3 assumptions under which the design
+breaks. The report at the Phase 1 checkpoint carries no briefing.
 
 ## After the PR
 [Optional. A short label for each check that exists only once a PR is open, for example "Scout suite

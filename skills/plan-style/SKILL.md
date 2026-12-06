@@ -15,7 +15,8 @@ read/search tools and, optionally, a structured-question tool and a memory recal
 - The request: an issue (URL, number, or pasted text) or a plain description.
 - Template: `references/bug-plan-template.md` when the request has reproduction steps, a `bug`
   label, or words such as "broken", "regression", "error", or "crash"; otherwise
-  `references/plan-template.md`. Link the issue in the Summary.
+  `references/plan-template.md`. Link the issue in the Summary. `## Decisions` and `## Briefing` live
+  only in `plan-template.md`, so a bug request that triggers the design fork uses it.
 
 ## Step 1: Research the code as it is
 
@@ -77,8 +78,8 @@ Acceptance criteria follow them.
   the template's `checkpoint:` line between them. An atomic group stays inside one phase, a Phase 1
   task verifies by type-check or inspection, and a stub task serves a structural criterion. A
   single-module plan keeps one list and no checkpoint.
-- **Briefing** — kept only when `## Decisions` records a fork; the template's text tells the builder
-  what to end its report with.
+- **Briefing** — the template says when to keep it and what the builder closes its final message
+  with.
 - **Hints** — optional; at most four short canonical excerpts where an implementer would otherwise
   guess wrong.
 
@@ -101,8 +102,8 @@ Fix every failure before presenting:
    Summary says why not.
 8. Every Verification command runs as written: no placeholder (`<files>`, `[command]`) and no flag
    that writes files (`--fix`, `--write`).
-9. `## Decisions` is present (`no fork:` counts), and a `checkpoint:` line appears only in a plan
-   that touches two or more modules.
+9. A plan on `plan-template.md` has `## Decisions` (`no fork:` counts), `## Briefing` exactly when
+   Decisions records a fork, and a `checkpoint:` line only when it touches two or more modules.
 10. A builder given only the approved plan text can follow it: nothing refers to anything outside the
     plan, such as the conversation or an option the plan does not name. Search for "as discussed",
     "previously agreed" and "earlier" as a start; a hit that points at a plan task or heading passes.
@@ -110,6 +111,6 @@ Fix every failure before presenting:
 
 ## Step 5: Present
 
-Show the whole plan in the reply (summary, decisions, acceptance criteria, verification, tasks, open
-questions) and stop for the owner's approval. In a harness with a plan mode this reply is what the
+Show the whole plan in the reply (summary, decisions, acceptance criteria, verification, tasks,
+briefing, open questions) and stop for the owner's approval. In a harness with a plan mode this reply is what the
 mode presents, and the harness stores it. Write a file only when the owner asks. Do not implement.
