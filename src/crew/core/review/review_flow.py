@@ -156,16 +156,19 @@ def head_excerpts(review_dir: Path, excerpts: list[Excerpt], shown: dict[str, se
         body = span_text(lines, start, end, (shown or {}).get(item["path"], set()))
         parts.append(Section(f"### `{item['path']}:{start}@{sha}` ({item['reason']})", fence(body) + "\n"))
     if wrong:
-        raise ToolError("review", "; ".join(wrong), "excerpts", "pick spans from prepare's head_files and dispatch again")
+        valid = sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())[:5]
+        raise ToolError(
+            "review", "; ".join(wrong) + f"; PR-head files include: {', '.join(valid)}", "excerpts", "pick spans from prepare's head_files and dispatch again"
+        )
     return render_joined(parts, "\n")
 
 
-def take_questions(review_dir: Path, config: RunConfig, questions: dict[str, list[str]], size_gate: str) -> None:
+def take_questions(review_dir: Path, config: RunConfig, questions: dict[str, list[str]], size_gate: str, problems: list[str] | None = None) -> None:
     """Record the lenses asked (the selection), their questions and the size gate in `assemble.json`; `ToolError`
-    naming each lens or gate out of rule."""
+    naming each lens or gate out of rule, with the `problems` the caller already found (the excerpts')."""
     mode = run_mode(review_dir)
     asked: dict[str, list[str]] = {lens: [q.strip() for q in items if q.strip()] for lens, items in sorted(questions.items())}
-    wrong = [f"{lens} is not a lens" for lens in asked if lens not in LENSES]
+    wrong = [*(problems or []), *(f"{lens} is not a lens" for lens in asked if lens not in LENSES)]
     base = list(selected(mode, [], False, False))
     required = config.required or base  # a run prepared before `required`: the mode's base lenses
     if config.light and set(asked) - set(required):
@@ -176,7 +179,7 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[str, lis
     if mode in CODE_MODES and bool(size_gate.strip()) == bool(config.size_gate):
         wrong.append("prepare wrote the size gate; pass none" if config.size_gate else "the diff is spine-sized: pass size_gate with the spine strategy")
     if wrong:
-        raise ToolError("review", "; ".join(wrong), "questions", "call crew_review_dispatch again with the questions fixed")
+        raise ToolError("review", "; ".join(wrong), "questions", "call crew_review_dispatch again with every problem named fixed")
     config.selected, config.questions, config.size_gate = list(asked), asked, config.size_gate or size_gate.strip()
     config.light = config.light if set(asked) <= set(config.required) else ""  # more lenses than the light one: not a light review
     atomic_write(review_dir / "assemble.json", json.dumps(config.to_json(), indent=2) + "\n")
@@ -201,8 +204,12 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
         raise ToolError("review", str(error), "assemble", exit=2) from error
     check_inputs(review_dir, config)
     # a spine-sized diff has no size gate and may be sliced per lens, so there every excerpt stays whole
-    extra = head_excerpts(review_dir, excerpts or [], shown_lines(review_dir) if config.size_gate else None)
-    take_questions(review_dir, config, questions, size_gate)
+    extra, excerpt_problems = "", []
+    try:
+        extra = head_excerpts(review_dir, excerpts or [], shown_lines(review_dir) if config.size_gate else None)
+    except ToolError as error:  # reported together with the questions' problems, so one retry fixes both
+        excerpt_problems = [str(error)]
+    take_questions(review_dir, config, questions, size_gate, excerpt_problems)  # raises when `excerpt_problems` is not empty
     assembled, lines = assemble(review_dir, config, extra)
     problems = package_problems(review_dir, config.selected, run_mode(review_dir))
     if problems:

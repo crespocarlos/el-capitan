@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from typing import Literal, overload
 
 from crew.lib.cli import ToolError
 
@@ -41,10 +42,15 @@ def run_git(root: Path, arguments: list[str], check: bool = True, timeout: float
     return run_unrooted(["-C", str(root), *arguments], check, timeout)
 
 
-def run_unrooted(arguments: list[str], check: bool = True, timeout: float = LOCAL_TIMEOUT) -> subprocess.CompletedProcess[str]:
-    """Run git outside any checkout, for a question no repository answers (`git --version`); GitTimeout past `timeout`."""
+@overload
+def run_unrooted(arguments: list[str], check: bool = True, timeout: float = LOCAL_TIMEOUT, text: Literal[True] = True) -> subprocess.CompletedProcess[str]: ...
+@overload
+def run_unrooted(arguments: list[str], check: bool, timeout: float, text: Literal[False]) -> subprocess.CompletedProcess[bytes]: ...
+def run_unrooted(arguments: list[str], check: bool = True, timeout: float = LOCAL_TIMEOUT, text: bool = True) -> subprocess.CompletedProcess:
+    """Run git outside any checkout, for a question no repository answers (`git --version`); GitTimeout past `timeout`.
+    `text=False` returns bytes, with no newline translation (`output_bytes`)."""
     try:
-        return subprocess.run(["git", *arguments], text=True, capture_output=True, check=check, env=_env(), timeout=timeout)
+        return subprocess.run(["git", *arguments], text=text, capture_output=True, check=check, env=_env(), timeout=timeout)
     except subprocess.TimeoutExpired as error:
         late = f"git {' '.join(arguments)} did not finish in {timeout:g} s"
         raise GitTimeout("git", late, "git", "report it; a person reruns it in a terminal to see what it awaits (a hook, a lock, an editor)") from error
@@ -64,6 +70,17 @@ def answered(root: Path, arguments: list[str], ok: tuple[int, ...] = (0,), timeo
 def output(root: Path, arguments: list[str], timeout: float = LOCAL_TIMEOUT) -> str:
     """Stdout of a git command that must succeed, or GitError (`answered`)."""
     return answered(root, arguments, timeout=timeout).stdout
+
+
+def output_bytes(root: Path, arguments: list[str], timeout: float = LOCAL_TIMEOUT) -> bytes:
+    """Stdout of a git command that must succeed, byte-exact (no newline translation), or GitError."""
+    try:
+        result = run_unrooted(["-C", str(root), *arguments], False, timeout, False)
+    except OSError as error:
+        raise GitError(f"git unavailable: {error}") from error
+    if result.returncode:
+        raise GitError(result.stderr.decode(errors="replace").strip() or f"git {' '.join(arguments)} exit {result.returncode}")
+    return result.stdout
 
 
 def rev_parse(root: Path, ref: str) -> str:
