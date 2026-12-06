@@ -5,16 +5,17 @@ answers the review directory, every finding's `fingerprint`, `persona`, `label` 
 the outcomes recorded so far. A `review` error means there is no finished review: skip outcome
 logging and say so; never invent a fingerprint.
 
-Run it after the user responds and before any edit. Every finding this run decides on gets one
-record: applied, adapted, and rejected alike. A finding it leaves alone gets none. Recording is part
+Run it after the user responds. Every finding this run decides on gets one record: applied, adapted,
+and rejected alike. All but `fixed` are recorded before any edit; `fixed` is recorded in Step 4, after the
+edits land. A finding it leaves alone gets none. Recording is part
 of making the decision, not a report on it, because the answer is only known at that moment: a later
 pass that reconstructs it either guesses or skips. A lens requesting changes is listed as
 `assessment:<lens>` and decided like a finding.
 
 **Record a raised score with the decision that raised it.** Step 2 may raise a 1-2 finding's
 `confidence` when the read settles what it doubted, and the raise is only evidence while it stays
-attached to the read: put the final score in that finding's decision (`confidence`,
-`confidence_from`, `validation`: the read) so the record keeps the score the finding was
+attached to the read: put the final score in that finding's own entry (its `fixed` entry in the Step 4 call, else its
+rejected, deferred or skipped entry) as `confidence`, `confidence_from` and `validation`, the read, so the record keeps the score the finding was
 acted on under, not the score it arrived with. The raise is refused without that sentence, and an
 unchanged pair is refused outright. Pass these fields only for a raise, and then all three: a finding
 whose score did not move passes none of them, and `confidence` alone, the finding's own score, is refused. A `Needs Input` row keeps the score it arrived with. Raise by at
