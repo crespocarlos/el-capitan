@@ -821,6 +821,24 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
     assert metrics.usd_per_review == 7.02, "the lens, plus the two turns of this review alone; the probe is outside it"
     assert [row["name"] for row in metrics.costs] == ["attack", "orchestrator", "probe"]
 
+    def called(name: str, at: str, message_id: str, **arguments: object) -> dict:
+        block = {"type": "tool_use", "id": message_id, "name": name, "input": arguments}
+        spent = {"id": message_id, "model": "claude-opus-5-5", "usage": {"output_tokens": 50_000}}
+        return {"type": "assistant", "timestamp": at, "message": {"role": "assistant", "content": [block], **spent}}
+
+    lines += [
+        called("Read", "2999-01-01T00:00:02.5Z", "d1", file_path="skills/crew-address-review/SKILL.md"),
+        called("mcp__crew__crew_review_outcomes", "2999-01-01T00:00:02.6Z", "d2", review_dir="/reviews/another-review"),
+        called("mcp__crew__crew_review_outcomes", "2999-01-01T00:00:03Z", "a1", review_dir=str(folder)),
+        called("mcp__crew-ops__crew_review_close", "2999-01-01T00:00:04Z", "a2"),
+        {"type": "user", "timestamp": "2999-01-01T00:00:04Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "a2", "content": "ok"}]}},
+        turn("posted", "a3", "2999-01-01T00:00:05Z"),
+    ]
+    session.write_text("".join(json.dumps(item) + "\n" for item in lines))
+    metrics = review_metrics()
+    assert metrics.usd_per_review == 7.02, "the address step is not part of the review's price"
+    assert {row["name"]: row["usd_per_run"] for row in metrics.costs}["address"] == 5.0, "the prompt through the close; decoys do not open it"
+
 
 @pytest.mark.parametrize(
     "case,says",
