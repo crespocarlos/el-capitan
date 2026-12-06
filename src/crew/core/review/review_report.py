@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, TypedDict
 
+from crew.core.memory.memory_paths import memory_root
 from crew.core.review import review_pr_plan as comments
 from crew.core.review import review_records as records
 from crew.core.review.assemble_inputs import read_config
@@ -212,7 +213,8 @@ class Reviewed:
 
 def review_outcomes(review_dir: str, acted: list[str] | None = None) -> Reviewed:
     """A review's findings with their fingerprints and its recorded outcomes; refuses while an acted finding has none.
-    At BLOCK, each lens requesting changes is listed too, as an `assessment:<lens>` entry to decide.
+    At BLOCK, each lens requesting changes is listed too, as an `assessment:<lens>` entry to decide. `candidates_due`
+    names each acted, rejected finding that no memory draft or entry cites yet.
 
     Args:
         review_dir: the review run's directory
@@ -236,7 +238,13 @@ def review_outcomes(review_dir: str, acted: list[str] | None = None) -> Reviewed
     missing = records.missing(found, acted or [])
     if missing:
         raise ToolError("refused", f"no recorded outcome for: {', '.join(missing)}", "outcomes", "record each with review-record-outcome")
-    return Reviewed(str(found), findings, records.summary(found))
+    due = [fingerprint for fingerprint in acted or [] if records.decided(found).get(fingerprint) == Outcome.REJECTED and not drafted(fingerprint)]
+    return Reviewed(str(found), findings, {**records.summary(found), **({"candidates_due": due} if due else {})})
+
+
+def drafted(fingerprint: str) -> bool:
+    """True when a memory draft or entry cites `fingerprint` as its evidence: the rejected finding already has its candidate."""
+    return any(fingerprint in path.read_text(encoding="utf-8", errors="replace") for path in memory_root().rglob("*.md") if path.is_file())
 
 
 class Moved(TypedDict, total=False):

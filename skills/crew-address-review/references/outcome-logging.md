@@ -31,7 +31,8 @@ immutable record each. Record `fixed` only in Step 4, after the edits land, in o
 Prove the record is complete: call `crew_review_outcomes(review_dir, acted=[<every fingerprint this
 run applied, adapted, or rejected>])`. It refuses naming any acted fingerprint with no outcome, and a
 refusal fails the summary: a summary that omits a decision reads as a clean pass over a corpus
-missing the evidence. Findings left alone need no record and are not passed in `acted`.
+missing the evidence. Findings left alone need no record and are not passed in `acted`. The result lists
+`candidates_due`: each rejected finding no memory draft cites yet; draft those first.
 
 Draft zero to three durable, evidence-backed memory candidates with `crew_mem_write(draft=true)` from
 the accepted outcomes, including the rejected-finding candidates below; nothing derivable from the

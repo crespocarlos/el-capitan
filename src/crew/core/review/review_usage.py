@@ -100,26 +100,24 @@ def session_share(review_dir: Path) -> dict | None:
 
 
 def address_window(found: list[dict], review_dir: Path, done: datetime) -> tuple[int, int] | None:
-    """Line range of the address step of a finished review, up to the owner's answer to its verdict table: from the typed
-    prompt that precedes the first `crew_review_outcomes` call naming this review directory after the report was written,
-    to the next typed prompt. The edits, checks and commit that follow the answer are the owner's work, not the address
-    step's. None until both exist."""
+    """Line range of the address step of a finished review, up to the owner's answer to its verdict table. The review is
+    the one whose directory the first `crew_review_outcomes` call after the report names; the step begins at the address
+    skill's start before that call, else at the call, and runs from the typed prompt before it to the next typed prompt.
+    The edits, checks and commit that follow the answer are the owner's work, not the address step's. None until both exist."""
 
-    def names_review(item: dict) -> bool:
+    def called(item: dict, tool: str, text: str) -> bool:
         return any(
-            isinstance(block, dict)
-            and block.get("type") == "tool_use"
-            and str(block.get("name")).endswith("crew_review_outcomes")
-            and review_dir.name in json.dumps(block.get("input"))
+            isinstance(block, dict) and block.get("type") == "tool_use" and str(block.get("name")).endswith(tool) and text in json.dumps(block.get("input"))
             for block in item["message"].get("content") or []
         )
 
     after = next((index for index, item in enumerate(found) if datetime.fromisoformat(item.get("timestamp") or "1970-01-01T00:00:00+00:00") > done), len(found))
-    begun = next((index for index in range(after, len(found)) if names_review(found[index])), None)
-    answered = next((index for index in range(begun + 1, len(found)) if typed(found[index])), None) if begun is not None else None
-    if begun is None or answered is None:
+    begun = next((index for index in range(after, len(found)) if called(found[index], "crew_review_outcomes", review_dir.name)), None)
+    if begun is None:
         return None
-    return next((index for index in range(begun, after - 1, -1) if typed(found[index])), begun), answered
+    anchor = next((index for index in range(begun, after - 1, -1) if called(found[index], "Skill", "crew-address-review")), begun)
+    answered = next((index for index in range(anchor + 1, len(found)) if typed(found[index])), None)
+    return (next((index for index in range(anchor, after - 1, -1) if typed(found[index])), anchor), answered) if answered is not None else None
 
 
 def address_share(review_dir: Path) -> dict | None:
