@@ -169,5 +169,8 @@ Idea updated:
   (self-review: N fixed inline)     ← include only if self-review found and fixed anything
 ```
 
+Under either, add `memory: <the drafted titles, or none>`, and `not drafted: <fingerprints>` when
+`candidates_due` ran past three.
+
 **Then state the next action** in plain language, based on the recorded outcomes and any remaining
 external dependency.
