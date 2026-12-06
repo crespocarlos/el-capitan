@@ -101,6 +101,8 @@ Fix every failure before presenting:
    that writes files (`--fix`, `--write`).
 9. `## Decisions` is present (`no fork:` counts), and a `checkpoint:` line appears only in a plan
    that touches two or more modules.
+10. A builder given only the approved plan text can follow every stop, go and cross-reference in it,
+    with no help from the conversation that produced it.
 
 ## Step 5: Present
 

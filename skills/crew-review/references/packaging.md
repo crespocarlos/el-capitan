@@ -48,7 +48,8 @@ the diff and the spec's risks. Each names a concrete input, path or claim and as
 persona's lens: an input that breaks the change (attack), the approach against its alternatives
 and a consumer (impact), the user's next step (acceptance), a rule that collides or fires too late
 (prompts), a test a wrong implementation would pass (core). A question the diff answers wastes the
-budget.
+budget. In a PR review, a question that names a file outside the diff gets that file as an `excerpts`
+entry, because the lens answers from its package and cannot search the checkout.
 
 Every mode passes them to `crew_review_dispatch`, which refuses a lens with other than 2 to 5 and
 renders them last, after the evidence.
