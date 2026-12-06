@@ -127,8 +127,8 @@ Only after the user responds.
 
 **Code mode:** apply each approved edit, reading the file first unless already loaded; a
 fix that adds or changes tests follows the `crew-testing` skill. Run the narrowest check that covers
-the edit (the tests of the changed files, lint and format on them), never the full suite. After each edit lands, log it with the
-Step 3b call and `outcome="fixed"`; a failed edit is logged `skipped` with a reason starting
+the edit (the tests of the changed files, lint and format on them), never the full suite. Once the edits have landed, log
+every fix in one Step 3b call with `outcome="fixed"`; a failed edit is logged `skipped` with a reason starting
 `edit-failed:`, so failures are distinguishable from user decisions.
 An edit that widens or narrows a capability gets a [capability sweep](references/capability-sweep.md).
 

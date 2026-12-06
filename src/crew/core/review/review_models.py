@@ -140,7 +140,10 @@ def score_move(args) -> dict:
     needs `--probe refuted` on top, and a raise refuses that outcome for the mirror reason.
     """
     if (args.confidence is None) != (args.confidence_from is None):
-        raise ValueError("--confidence and --confidence-from go together: a score move records both")
+        raise ValueError(
+            "--confidence and --confidence-from go together and only for a score move (with --validation); "
+            "a finding whose score did not move passes neither, the record keeps the score it arrived with"
+        )
     if args.confidence is None:
         return {}
     if args.confidence == args.confidence_from:
