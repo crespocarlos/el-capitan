@@ -240,10 +240,12 @@ def prior_outcomes(key: str, paths: list[str], skip: Path | None = None) -> list
     return [line for _, line in sorted(rows, key=lambda row: row[0], reverse=True)[:PRIOR_OUTCOMES_CAP]]
 
 
-def write_prior_outcomes(review_dir: Path, repo: str, root: Path | None, paths: list[str]) -> None:
+def write_prior_outcomes(review_dir: Path, repo: str, root: Path | None, paths: list[str], round_repeated: bool = True) -> None:
     """Record the run's repository in its `run.json` and write `PRIOR_OUTCOMES_FILE`, empty when no repository is known.
     The repository is OWNER/REPO `repo` (a PR's target), else the checkout `root`'s `upstream` remote, else its `origin`:
-    upstream first, as a PR targets it, so a fork's self review and its PR review share a key."""
+    upstream first, as a PR targets it, so a fork's self review and its PR review share a key. The newest earlier round
+    is left out when the package repeats it (`round_repeated`: self and changes reviews); a PR review does not, so its
+    decisions stay here."""
     key = repo.casefold()
     if not key and root is not None:
         with contextlib.suppress(GitError):
@@ -251,7 +253,7 @@ def write_prior_outcomes(review_dir: Path, repo: str, root: Path | None, paths: 
     lines = []
     if key:
         note_run(review_dir, **{REPO_KEY: key})
-        lines = prior_outcomes(key, paths, prior_review_dir(review_dir))
+        lines = prior_outcomes(key, paths, prior_review_dir(review_dir) if round_repeated else None)
     (review_dir / PRIOR_OUTCOMES_FILE).write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
 
 

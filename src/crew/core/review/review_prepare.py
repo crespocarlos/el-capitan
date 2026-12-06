@@ -166,7 +166,7 @@ def context_step(chosen: Path, paths: list[str], args: Request, found: dict) -> 
         notes.append(f"memory unavailable ({reason})")
     else:
         (chosen / "mem.md").write_text(text, encoding="utf-8")
-    write_prior_outcomes(chosen, args.repo, args.root, paths)
+    write_prior_outcomes(chosen, args.repo, args.root, paths, round_repeated=args.mode != Mode.PR)
     return notes, text or "", str(checkout or "")
 
 
