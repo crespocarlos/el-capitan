@@ -101,6 +101,10 @@ Fix every failure before presenting:
    that writes files (`--fix`, `--write`).
 9. `## Decisions` is present (`no fork:` counts), and a `checkpoint:` line appears only in a plan
    that touches two or more modules.
+10. A builder given only the approved plan text can follow it: nothing refers to anything outside the
+    plan, such as the conversation or an option the plan does not name. Search for "as discussed",
+    "previously agreed" and "earlier" as a start; a hit that points at a plan task or heading passes.
+    Every "see task N" and every stop at a task resolves to a task heading or id in the plan.
 
 ## Step 5: Present
 
