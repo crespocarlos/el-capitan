@@ -135,8 +135,9 @@ An edit that widens or narrows a capability gets a [capability sweep](references
 Never reach the summary with a decision unrecorded.
 
 **Idea mode with a file target:** the same edit hygiene applies — read the file immediately before
-writing, and log the write in that same Step 4 call, `outcome="fixed"`, after it. The write happens once, at
-step 8 of [idea synthesis](references/idea-synthesis.md), after verification and self-review.
+writing, and log the write once it has landed with `outcome="fixed"` in a `crew_review_record_outcome` call. The write happens once, at
+step 8 of [idea synthesis](references/idea-synthesis.md), after verification and self-review. Without a file target nothing is
+written, so nothing is recorded `fixed`.
 
 **Idea mode:** follow [idea synthesis](references/idea-synthesis.md) for the revision, verification,
 sibling check, decisions section, and self-review.
