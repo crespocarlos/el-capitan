@@ -42,7 +42,6 @@ change describes is touched, but a spec review does write its spec file.
    If a new `[blocking]` or `[concern]` turns up, fix it in the draft and note `(self-review: fixed
    inline)` in the summary. If a new `[needs more info]` needs user input, ask now, before the write —
    nothing is on disk yet, so the answer shapes one write rather than requiring a revert.
-8. **Write or emit the verified revision.** For a file target, write the draft in one pass, log each
-   landing with Step 3b `--outcome fixed`, and show a diff of the changed sections rather than pasting
-   the whole file. For pasted text, emit it inline under `## Revised Idea` and log each incorporated row
-   with Step 3b `--outcome fixed`.
+8. **Write or emit the verified revision.** For a file target, write the draft in one pass and show a
+   diff of the changed sections rather than pasting the whole file. For pasted text, emit it inline under
+   `## Revised Idea`. Either way, record each incorporated row `fixed` in the Step 4 call.

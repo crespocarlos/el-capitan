@@ -36,8 +36,8 @@ missing the evidence. Findings left alone need no record and are not passed in `
 
 Draft up to three durable, evidence-backed memory candidates with `crew_mem_write(draft=true)`: the
 `candidates_due` ones first, then any from the accepted outcomes; nothing derivable from the changed files or the
-review record. Name any `candidates_due` beyond three in the summary as not drafted. Show the titles (or `none`)
-with the summary and ask nothing: they wait for approval, per the memory contract's "Drafting".
+review record. Put any `candidates_due` beyond three on the summary's `not drafted:` line. Show the titles (or
+`none`) on its `memory:` line and ask nothing: they wait for approval, per the memory contract's "Drafting".
 
 ## Rejected-finding candidates
 
