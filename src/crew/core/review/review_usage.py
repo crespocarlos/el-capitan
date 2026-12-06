@@ -93,32 +93,42 @@ def session_share(review_dir: Path) -> dict | None:
         return None
     start = next((index for index in range(named, -1, -1) if typed(found[index])), named)
     later = (index for index in range(named + 1, len(found)) if typed(found[index]) and datetime.fromisoformat(found[index]["timestamp"]) > done)
-    return measure(found[start : next(later, len(found))])
+    end = next(later, len(found))
+    if window := address_window(found, review_dir, done):
+        end = min(end, max(window[0], start + 1))  # the address step is priced in its own row, not twice
+    return measure(found[start:end])
 
 
-def address_share(review_dir: Path) -> dict | None:
-    """`measure` of the address step of a finished review: from the typed prompt that precedes the first
-    `crew_review_outcomes` call or `crew-address-review` skill start after the report was written, through the result of
-    the first `crew_review_close` call after it. None when either is missing, or when the transcript is gone."""
-    pointer, report = review_dir / SESSION, review_dir / "REVIEW.md"
-    if not (pointer.is_file() and report.is_file() and (session := Path(pointer.read_text(encoding="utf-8").strip())).is_file()):
-        return None
-    found, done = entries(session), datetime.fromtimestamp(report.stat().st_mtime, UTC)
+def address_window(found: list[dict], review_dir: Path, done: datetime) -> tuple[int, int] | None:
+    """Line range of the address step of a finished review: from the typed prompt that precedes the first
+    `crew_review_outcomes` call naming this review directory after the report was written, through the result of the
+    first `crew_review_close` call after it. None when either is missing."""
 
-    def calls(after: int, wanted: str) -> int | None:
+    def call(after: int, tool: str, within: str = "") -> int | None:
         for index in range(after, len(found)):
             for block in found[index]["message"].get("content") or []:
-                if isinstance(block, dict) and block.get("type") == "tool_use" and wanted in json.dumps([block.get("name"), block.get("input")]):
+                named = str(block.get("name")).endswith(tool) if isinstance(block, dict) and block.get("type") == "tool_use" else False
+                if named and within in json.dumps(block.get("input")):
                     return index
         return None
 
     after = next((index for index, item in enumerate(found) if datetime.fromisoformat(item.get("timestamp") or "1970-01-01T00:00:00+00:00") > done), len(found))
-    begun = min((index for wanted in ("review_outcomes", "crew-address-review") if (index := calls(after, wanted)) is not None), default=None)
-    closed = calls(begun, "review_close") if begun is not None else None
+    begun = call(after, "crew_review_outcomes", review_dir.name)
+    closed = call(begun, "crew_review_close") if begun is not None else None
     if begun is None or closed is None:
         return None
-    start = next((index for index in range(begun, after - 1, -1) if typed(found[index])), begun)
-    return measure(found[start : closed + 2])  # the close call and its result
+    return next((index for index in range(begun, after - 1, -1) if typed(found[index])), begun), closed + 2  # the close call and its result
+
+
+def address_share(review_dir: Path) -> dict | None:
+    """`measure` of the address step of a finished review (`address_window`). None when the step is missing or the
+    transcript is gone."""
+    pointer, report = review_dir / SESSION, review_dir / "REVIEW.md"
+    if not (pointer.is_file() and report.is_file() and (session := Path(pointer.read_text(encoding="utf-8").strip())).is_file()):
+        return None
+    found = entries(session)
+    window = address_window(found, review_dir, datetime.fromtimestamp(report.stat().st_mtime, UTC))
+    return measure(found[window[0] : window[1]]) if window else None
 
 
 def addressing(review_dir: Path) -> dict | None:

@@ -119,7 +119,7 @@ Summary counts: N accept / N reject / N needs-input / N nit. Then ask:
 ### Step 3b: Log every decision
 
 Follow [outcome logging](references/outcome-logging.md) once the user has answered, ahead of any
-edit; the Summary step checks that each decision was recorded.
+edit, for every decision except `fixed`, which Step 4 records; the Summary step checks that each decision was recorded.
 
 ### Step 4: Execute approved fixes
 
@@ -127,15 +127,15 @@ Only after the user responds.
 
 **Code mode:** apply each approved edit, reading the file first unless already loaded; a
 fix that adds or changes tests follows the `crew-testing` skill. Run the narrowest check that covers
-the edit (the tests of the changed files, lint and format on them), never the full suite. Once the edits have landed, log
-every fix in one Step 3b call with `outcome="fixed"`; a failed edit is logged `skipped` with a reason starting
-`edit-failed:`, so failures are distinguishable from user decisions.
+the edit (the tests of the changed files, lint and format on them), never the full suite. Once the edits have landed, make one
+`crew_review_record_outcome` call for every fix, `outcome="fixed"`, with any failed edit in the same call as `skipped` with a
+reason starting `edit-failed:`, so failures are distinguishable from user decisions.
 An edit that widens or narrows a capability gets a [capability sweep](references/capability-sweep.md).
 
 Never reach the summary with a decision unrecorded.
 
 **Idea mode with a file target:** the same edit hygiene applies — read the file immediately before
-writing, and log the write with the Step 3b call and `outcome="fixed"`. The write happens once, at
+writing, and log the write in that same Step 4 call, `outcome="fixed"`, after it. The write happens once, at
 step 8 of [idea synthesis](references/idea-synthesis.md), after verification and self-review.
 
 **Idea mode:** follow [idea synthesis](references/idea-synthesis.md) for the revision, verification,

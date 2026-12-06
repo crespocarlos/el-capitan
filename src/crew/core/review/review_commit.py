@@ -92,10 +92,11 @@ def index_refusals(tree: Path) -> list[str]:
     found = []
     for header, path in pairs:
         _, _, old, new, status = header
+        shown = path.encode("utf-8", "backslashreplace").decode()  # a non-UTF-8 name prints as escapes, so the refusal can be shown
         if status == "A" and secret_name(path):
-            found.append(f"{path} (looks like a secret)")
+            found.append(f"{shown} (looks like a secret)")
         elif blob_size(tree, new) > MAX_BYTES and blob_size(tree, old) <= MAX_BYTES:
-            found.append(f"{path} (larger than 1 MB)")
+            found.append(f"{shown} (larger than 1 MB)")
     return found
 
 

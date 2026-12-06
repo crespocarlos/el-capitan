@@ -64,7 +64,7 @@ def rates(name: str, counts: Counter[str]) -> Row:
 def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], list[Row]]:
     """`(median dollars per review, a row per agent, a row per tool)` over the usage records saved since `since`, plus
     the orchestrator of each finished review. The median covers only reviews with a measured orchestrator, so a review
-    is never counted without it. A run on a model with no price leaves its dollars unknown, counted in `unpriced`."""
+    is never counted without it. The `address` row is outside the median. A run on a model with no price leaves its dollars unknown, counted in `unpriced`."""
     agents: dict[str, list[float | None]] = {}
     reviews: dict[Path, list[float | None]] = {}
     tools: dict[str, Counter[str]] = {}
