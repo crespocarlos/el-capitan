@@ -24,9 +24,9 @@ Out of scope: [adjacent work a reader might expect — one-phrase reason each]
   spec with open items cannot be approved.]
 
 ## Decisions
-[Delete this section when Step 2's design step did not run; write `no fork: <why>` instead.]
+[When the design step did not run, replace the lines below with `no fork: <why>`.]
 - Chosen: [option, one-line reason]. Rejected: [option, one-line reason each]
-- Invariant: [constraint] — confirmed | edited | added by the owner, [one-line reason]
+- Invariant: [constraint] — confirmed | edited | added | proposed, unconfirmed, [one-line reason]
 
 ## Acceptance criteria
 - [ ] WHEN [trigger or input] THEN [observable outcome] — verify: `[command]`
@@ -35,8 +35,8 @@ Out of scope: [adjacent work a reader might expect — one-phrase reason each]
 - [ ] Non-regression: [existing behavior X preserved] — verify: `[command]`
 
 ## Tasks
-[A change that touches more than one module splits its tasks into two phases. A single-module change
-keeps one list and drops the phase lines and the checkpoint.]
+[Skill Step 3 says when to split. A single-module spec keeps one list and drops the three phase
+lines and the checkpoint.]
 
 **Phase 1: skeleton.** Types, schema, interfaces and signatures only; bodies are `TODO` stubs. The run
 ends after the last Phase 1 task: implement Phase 1 only, then stop and show the skeleton.
@@ -45,7 +45,7 @@ ends after the last Phase 1 task: implement Phase 1 only, then stop and show the
   - [What to change, which files. 1-3 sentences.]
   - Verify: `[command]` or "inspect: [what to check]"
 
-checkpoint: pending [the owner changes this to `checkpoint: approved` after reading the skeleton]
+checkpoint: pending — the owner changes this to `checkpoint: approved` after reading the skeleton
 
 **Phase 2: logic.** Start only when the line above reads `checkpoint: approved`; otherwise stop and
 report that the checkpoint is pending.

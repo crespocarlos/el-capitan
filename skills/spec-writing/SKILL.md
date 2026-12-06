@@ -7,7 +7,7 @@ description: "Use when the user asks to write, draft or plan a spec or implement
 
 Produce one spec that an engineer or coding agent can implement without re-exploring the codebase.
 This skill is harness-neutral: it needs file read/search tools and, optionally, a
-structured-question tool.
+structured-question tool and a memory recall tool.
 
 ## Inputs
 
@@ -45,16 +45,20 @@ this step when nothing qualifies.
 Record any unknown still unresolved after the answers as `[NEEDS CLARIFICATION: …]` under `## Open
 questions`. A spec with open items is a draft, not a plan.
 
-**Design fork.** When the change touches two or more modules or boundaries, changes a schema, auth or
-a public contract, or has a real design fork, read
-[design options](references/design-options.md) before drafting: the owner picks among 2-3 approaches
-and confirms the invariants, then `## Decisions` records the result. A single-module change skips
-this and writes `no fork: single module` there.
+**Design fork.** This runs even when no clarifying question qualified. Read
+[design options](references/design-options.md) before drafting when any of these holds, each
+checkable from Step 1: the change touches two or more modules, it changes a schema, auth or a public
+contract, or the research found two approaches that differ in what they cost or rule out. The owner
+picks among 2-3 approaches and confirms the invariants; those questions are not counted in the three
+above. When none holds, skip it. Either way `## Decisions` is written: the result, or `no fork:
+<why>`.
 
 ## Step 3: Draft
 
 - **Summary** — problem, scope, and goal in 1–2 paragraphs. `Out of scope:` names the adjacent work
   a reader would expect, each with a one-phrase reason. Link the issue.
+- **Decisions** — the Step 2 result: the chosen and rejected options and each invariant, with a
+  one-line reason; `no fork: <why>` when the design step did not run.
 - **Acceptance criteria** — a flat checkbox list, inferred from the request rather than invented.
   Write behavior as `WHEN <trigger> THEN <observable outcome>`. Every criterion names its check: a
   command, or a file plus what to inspect. Structural constraints (boundaries, API surface, pattern
@@ -70,7 +74,11 @@ this and writes `no fork: single module` there.
   ends with `Verify: <command>` or `Verify: inspect: <what>`. Split any "modify X to also do Y"
   task. Declare tasks that must land together: `> T4.6 and T4.7 are atomic — commit together.` Add
   a final documentation task when the change alters a concept, stage, command, or constraint that
-  existing docs describe.
+  existing docs describe. A change that touches two or more modules splits its tasks into Phase 1
+  (the skeleton: types, schema, interfaces and signatures, bodies as `TODO` stubs) and Phase 2, with
+  the template's `checkpoint:` line between them. An atomic group stays inside one phase, a Phase 1
+  task verifies by type-check or inspection, and a stub task serves a structural criterion. A
+  single-module spec keeps one list and no checkpoint.
 - **Hints** — optional; at most four short canonical excerpts where an implementer would otherwise
   guess wrong.
 
@@ -93,6 +101,8 @@ Fix every failure before presenting:
    says why not.
 8. Every `tests` command runs as written: no placeholder (`<files>`, `[command]`) and no flag that
    writes files (`--fix`, `--write`). Gate 1 refuses either, and the block is frozen after it.
+9. `## Decisions` is present (`no fork:` counts), and a `checkpoint:` line appears only in a
+   spec that touches two or more modules.
 
 ## Step 5: Present
 

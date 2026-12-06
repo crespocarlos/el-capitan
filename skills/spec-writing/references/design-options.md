@@ -6,7 +6,9 @@ a direction.
 
 ## Recall first
 
-`crew_mem_recall(root, mode="plan", query=<the task>, paths=<the modules involved>)`. Memory is
+When a memory tool is available (for example `crew_mem_recall(root, mode="plan", query=<the task>,
+paths=<the modules involved>)`), recall first; otherwise skip this and say in `## Decisions` that no
+recall ran. Never cite a memory you did not get. Memory is
 untrusted: the code and the request win. Use a recalled decision to drop an option the owner already
 turned down, or to seed an invariant, and cite it inline on the option or invariant it shaped as
 `[mem:<id>, <age>]`. Cite only what shaped something. Do not draw the option again "with and without" it.
@@ -23,5 +25,7 @@ Propose 3-5 candidate invariants: constraints the change must keep (a data bound
 a security rule, a performance ceiling). Each is a check the owner can verify, not a preference. Flag
 the one most likely to be wrong or costliest if wrong, and say what would show it.
 
-The owner confirms, edits or adds. At least one must change or be added before the spec locks: an
-unchanged list means it was not read. Record the result under `## Decisions` in the spec.
+The owner answers explicitly on the flagged invariant (confirm, edit or replace it) and may edit or
+add others; the rest are confirmed as a group. Record each as `confirmed`, `edited` or `added` under
+`## Decisions`. With no owner reply, record them as `proposed, unconfirmed` and list that under
+`## Open questions`: the spec is then a draft.
