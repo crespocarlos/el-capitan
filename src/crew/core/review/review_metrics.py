@@ -16,7 +16,7 @@ from statistics import median
 
 from crew.core.review import review_records as records
 from crew.core.review.outcome_schema import metric
-from crew.core.review.review_usage import ORCHESTRATOR, SESSION, dollars, orchestration
+from crew.core.review.review_usage import ADDRESS, ORCHESTRATOR, SESSION, addressing, dollars, orchestration
 from crew.core.review.review_vocabulary import PROBE, Outcome
 from crew.lib.cli import ToolError
 from crew.lib.runtime import RuntimePaths
@@ -75,10 +75,13 @@ def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], li
     records_of = [(path.parent, json.loads(path.read_text(encoding="utf-8"))) for path in sorted(top.glob("*/*/*.usage.json")) if kept(path)]
     orchestrated = [(path.parent, used) for path in sorted(top.glob(f"*/*/{SESSION}")) if kept(path) and (used := orchestration(path.parent))]
     records_of += [(folder, {"persona": ORCHESTRATOR, **used}) for folder, used in orchestrated]
+    records_of += [
+        (path.parent, {"persona": ADDRESS, **used}) for path in sorted(top.glob(f"*/*/{SESSION}")) if kept(path) and (used := addressing(path.parent))
+    ]
     for folder, record in records_of:
         cost = dollars(record["models"])
         agents.setdefault(record["persona"], []).append(cost)
-        if record["persona"] != PROBE:
+        if record["persona"] not in (PROBE, ADDRESS):  # the address step follows the review; it is not in the review's price
             reviews.setdefault(folder, []).append(cost)
         for name, counted in record["tools"].items():
             tools.setdefault(name, Counter()).update(counted)

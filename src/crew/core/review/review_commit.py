@@ -12,12 +12,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.lib.files import checkout
-from crew.lib.git import SLOW_TIMEOUT, conflicted_paths, head_sha, output, run_git, staged_paths
+from crew.lib.git import SLOW_TIMEOUT, conflicted_paths, head_sha, output, output_bytes, run_git, staged_paths
 
 ATTRIBUTION = "Co-Authored-By: Claude <noreply@anthropic.com>"
 PUSH_TIMEOUT = 120
 MAX_BYTES = 1024 * 1024
 ZERO = "0" * 40
+HEADER = re.compile(r":\d{6} \d{6} [0-9a-f]+ [0-9a-f]+ [A-Z]\d*")  # a raw diff header: modes, object ids, status
 SECRET_NAMES = (
     ".env*",
     "*.env",
@@ -79,11 +80,18 @@ def blob_size(tree: Path, sha: str) -> int:
 
 def index_refusals(tree: Path) -> list[str]:
     """Staged files the close refuses: an added one named like a secret, or a blob that is or grew over 1 MB."""
-    raw = output(tree, ["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=AM"])
+    # bytes, not text: universal newlines would turn a carriage return inside a path into a newline
+    raw = output_bytes(tree, ["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=AM"]).decode("utf-8", errors="surrogateescape")
     fields = raw.split("\0")[:-1]  # -z ends every field with NUL
+    pairs, position = [], 0
+    while position < len(fields):
+        if not HEADER.fullmatch(fields[position]) or position + 1 >= len(fields):
+            raise Stop(f"git's staged-file listing was unreadable; first 200 characters: {raw[:200]!r}")
+        pairs.append((fields[position].split(), fields[position + 1]))
+        position += 2
     found = []
-    for header, path in zip(fields[0::2], fields[1::2], strict=True):
-        _, _, old, new, status = header.split()
+    for header, path in pairs:
+        _, _, old, new, status = header
         if status == "A" and secret_name(path):
             found.append(f"{path} (looks like a secret)")
         elif blob_size(tree, new) > MAX_BYTES and blob_size(tree, old) <= MAX_BYTES:

@@ -66,6 +66,17 @@ def output(root: Path, arguments: list[str], timeout: float = LOCAL_TIMEOUT) -> 
     return answered(root, arguments, timeout=timeout).stdout
 
 
+def output_bytes(root: Path, arguments: list[str], timeout: float = LOCAL_TIMEOUT) -> bytes:
+    """Stdout of a git command that must succeed, byte-exact (no newline translation), or GitError."""
+    try:
+        result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, check=False, env=_env(), timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise GitError(f"git {' '.join(arguments)} failed: {error}") from error
+    if result.returncode:
+        raise GitError(result.stderr.decode(errors="replace").strip() or f"git {' '.join(arguments)} exit {result.returncode}")
+    return result.stdout
+
+
 def rev_parse(root: Path, ref: str) -> str:
     """The object `ref` names; raises when it does not resolve."""
     return output(root, ["rev-parse", ref]).strip()
