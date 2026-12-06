@@ -49,6 +49,12 @@ continue; approving this plan is not the go.
   - [What to change, which files.]
   - Verify: `[command]`
 
+## Briefing
+[Delete this section when Decisions says `no fork`.]
+After the last task, end the report with `briefing:` and nothing more: the decisions made and the
+alternatives rejected, one line each; at most 3 `file:line` spots to inspect, the riskiest first; and
+at most 3 assumptions under which the design breaks.
+
 ## After the PR
 [Optional. A short label for each check that exists only once a PR is open, for example "Scout suite
 passes on stateful classic". Delete when empty.]

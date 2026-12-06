@@ -77,6 +77,8 @@ Acceptance criteria follow them.
   the template's `checkpoint:` line between them. An atomic group stays inside one phase, a Phase 1
   task verifies by type-check or inspection, and a stub task serves a structural criterion. A
   single-module plan keeps one list and no checkpoint.
+- **Briefing** — kept only when `## Decisions` records a fork; the template's text tells the builder
+  what to end its report with.
 - **Hints** — optional; at most four short canonical excerpts where an implementer would otherwise
   guess wrong.
 
