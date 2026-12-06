@@ -146,4 +146,4 @@ Filed/Updated: https://github.com/OWNER/REPO/issues/N
 - Read `issue-templates.md` every invocation — never draft from memory
 - Output shape matches the template, not the shape of the conversation
 - Confirm before `gh issue create` — never file without `yes`
-- This skill does **not** explore the codebase; use the standalone `spec-writing` skill for depth
+- This skill does **not** explore the codebase; use the standalone `plan-style` skill for depth, and file the approved plan here

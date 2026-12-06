@@ -96,6 +96,9 @@ Typical mappings (apply only when the label exists in that repo):
 - **Acceptance criteria:** each item should be **observable and testable** — describe the outcome,
   not the implementation step. Good: "`GET /api/foo` returns 200 with field `x`". Bad: "Update the
   handler to include field `x`".
+- **Decisions:** an issue has no decisions section. An open decision is a criterion,
+  `**Decision required:** <question>`; a made one goes in Implementation hints as `Decision recorded:
+  <chosen> over <rejected>, because <reason>`.
 - **Implementation hints:** group by area (`**Routes**`, `**Schema**`, `**UI**`). Include concrete
   file paths when the session has them. Omit the section only if there is nothing substantive to
   say.
@@ -105,7 +108,7 @@ Typical mappings (apply only when the label exists in that repo):
 ```markdown
 ## Issues           ← wrong: not a template section
 ## Domain hierarchy ← wrong: fold into Summary or Implementation hints
-## Proposed fix     ← wrong: fold decisions into AC as "Decision required: …"
+## Proposed fix     ← wrong: fold an open decision into AC as "Decision required: …", a made one into hints as "Decision recorded: …"
 ```
 
 ## Filled example (generic refactor)

@@ -1,24 +1,21 @@
 ---
-name: spec-writing
-description: "Use when the user asks to write, draft or plan a spec or implementation plan for a feature, bug fix or refactor: an implementation-ready spec with summary, acceptance criteria, tests and tasks."
+name: plan-style
+description: "Use when planning a feature, bug fix or refactor, including inside a harness plan mode: how the owner wants a plan shaped (code facts first, design options and invariants, decisions, acceptance criteria with checks, small verified tasks)."
 ---
 
-# Spec writing
+# Plan style
 
-Produce one spec that an engineer or coding agent can implement without re-exploring the codebase.
-This skill is harness-neutral: it needs file read/search tools and, optionally, a
-structured-question tool and a memory recall tool.
+How the owner likes a plan. The harness owns the loop: questions, approval, and where a plan is
+stored, plan mode included. This skill shapes the content, so an engineer or coding agent can
+implement the plan without re-exploring the codebase. It is harness-neutral: it needs file
+read/search tools and, optionally, a structured-question tool and a memory recall tool.
 
 ## Inputs
 
 - The request: an issue (URL, number, or pasted text) or a plain description.
-- Output path: the caller's path if given; otherwise `docs/specs/<slug>.md` in the repository, where
-  `<slug>` is the lowercase, hyphenated title (≤50 characters). Confirm the path before writing when
-  the directory does not exist.
-- Template: `references/bug-spec-template.md` when the request has reproduction steps, a `bug`
+- Template: `references/bug-plan-template.md` when the request has reproduction steps, a `bug`
   label, or words such as "broken", "regression", "error", or "crash"; otherwise
-  `references/spec-template.md`. The metadata (`type`, `branch`, `base`, `issue`, `tests`) is the
-  template's YAML frontmatter; omit the `branch` key when no branch is chosen.
+  `references/plan-template.md`. Link the issue in the Summary.
 
 ## Step 1: Research the code as it is
 
@@ -43,32 +40,28 @@ structured-question tool when available. Do not ask what the code or request alr
 this step when nothing qualifies.
 
 Record any unknown still unresolved after the answers as `[NEEDS CLARIFICATION: …]` under `## Open
-questions`. A spec with open items is a draft, not a plan.
+questions`. A plan with open items is a draft.
 
 **Design fork.** This runs even when no clarifying question qualified. Read
 [design options](references/design-options.md) before drafting when any of these holds, each
 checkable from Step 1: the change touches two or more modules, it changes a schema, auth or a public
 contract, or the research found two approaches that differ in what they cost or rule out. The owner
-picks among 2-3 approaches and confirms the invariants; those questions are not counted in the three
-above. When none holds, skip it. Either way `## Decisions` is written: the result, or `no fork:
-<why>`.
+picks among 2-3 approaches, then confirms the invariants for the chosen one; those questions are not
+counted in the three above. When none holds, skip it. Either way `## Decisions` is written: the
+result, or `no fork: <why>`.
 
 ## Step 3: Draft
 
+Read [criteria and decision rules](references/acceptance-criteria.md) before drafting; Decisions and
+Acceptance criteria follow them.
+
 - **Summary** — problem, scope, and goal in 1–2 paragraphs. `Out of scope:` names the adjacent work
   a reader would expect, each with a one-phrase reason. Link the issue.
-- **Decisions** — the Step 2 result: the chosen and rejected options and each invariant, with a
-  one-line reason; `no fork: <why>` when the design step did not run.
+- **Decisions** — the Step 2 result; `no fork: <why>` when the design step did not run.
 - **Acceptance criteria** — a flat checkbox list, inferred from the request rather than invented.
-  Write behavior as `WHEN <trigger> THEN <observable outcome>`. Every criterion names its check: a
-  command, or a file plus what to inspect. Structural constraints (boundaries, API surface, pattern
-  reuse) and non-regression items are criteria too. A check that exists only after a PR opens belongs
-  in `post_pr`, not this list: use non-empty, unique labels such as
-  `post_pr: ["Scout suite passes on stateful classic"]`. These labels are informational only; they
-  store no result or evidence and do not block `DONE`.
-- **Tests** — the frontmatter's `tests` map: keep only the layers that apply (`unit`,
-  `integration`, `e2e`, `validation`), each with a runnable command or a list of them. Lint,
-  type-check and other validation commands go under `validation`.
+- **Verification** — the commands that check the change, by layer (`unit`, `integration`, `e2e`,
+  `validation`): keep only the layers that apply. Lint, type-check and other validation commands go
+  under `validation`.
 - **Tasks** — ordered, one architectural unit each (a function, module, or file pair), touching 1–2
   files. Each task says what to change and where (paths from the repository root, never `./`), and
   ends with `Verify: <command>` or `Verify: inspect: <what>`. Split any "modify X to also do Y"
@@ -78,11 +71,11 @@ above. When none holds, skip it. Either way `## Decisions` is written: the resul
   (the skeleton: types, schema, interfaces and signatures, bodies as `TODO` stubs) and Phase 2, with
   the template's `checkpoint:` line between them. An atomic group stays inside one phase, a Phase 1
   task verifies by type-check or inspection, and a stub task serves a structural criterion. A
-  single-module spec keeps one list and no checkpoint.
+  single-module plan keeps one list and no checkpoint.
 - **Hints** — optional; at most four short canonical excerpts where an implementer would otherwise
   guess wrong.
 
-Keep the spec lean: include only what is needed to implement correctly.
+Keep the plan lean: include only what is needed to implement correctly.
 
 ## Step 4: Self-check
 
@@ -97,14 +90,15 @@ Fix every failure before presenting:
 5. Assumptions about services, environment, ordering, and permissions are stated.
 6. Every verify command runs from the repository root without state from an earlier task, or the
    dependency is explicit.
-7. API, UI, or cross-layer changes have an `integration` or `e2e` layer in `tests`, or the Summary
-   says why not.
-8. Every `tests` command runs as written: no placeholder (`<files>`, `[command]`) and no flag that
-   writes files (`--fix`, `--write`). Gate 1 refuses either, and the block is frozen after it.
-9. `## Decisions` is present (`no fork:` counts), and a `checkpoint:` line appears only in a
-   spec that touches two or more modules.
+7. API, UI, or cross-layer changes have an `integration` or `e2e` command under Verification, or the
+   Summary says why not.
+8. Every Verification command runs as written: no placeholder (`<files>`, `[command]`) and no flag
+   that writes files (`--fix`, `--write`).
+9. `## Decisions` is present (`no fork:` counts), and a `checkpoint:` line appears only in a plan
+   that touches two or more modules.
 
 ## Step 5: Present
 
-Write the file. Report the path, a plain-language summary of what will be built, the acceptance
-criteria, and any open questions. Stop: do not implement.
+Show the whole plan in the reply (summary, decisions, acceptance criteria, verification, tasks, open
+questions) and stop for the owner's approval. In a harness with a plan mode this reply is what the
+mode presents, and the harness stores it. Write a file only when the owner asks. Do not implement.

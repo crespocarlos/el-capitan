@@ -76,8 +76,9 @@ Every agent and skill is a Markdown file you can read and edit.
 - **crew-pr-resolver** (a read-only worker) challenges each review thread against the code and
   proposes Apply, Adapt, Decide, Reject, Defer, Already Addressed or Ask. The main session applies
   only what you approve.
-- **spec-writing** is an independently callable skill: spec and bug-spec templates for changes where
-  explicit acceptance criteria are useful; it is not a predecessor to editing.
+- **plan-style** is an independently callable skill: plan and bug-plan templates, design options and
+  invariants. It shapes a plan and leaves approval and storage to the harness; it is not a
+  predecessor to editing.
 
 ## File layout
 
@@ -88,7 +89,7 @@ el-capitan/
 ├── VERSION, CHANGELOG.md    # Owned by release-please
 ├── rules/                   # Always-loaded rules (.mdc)
 ├── agents/                  # Workers and personas; references/
-├── skills/                  # Skills: crew-<name>/SKILL.md, spec-writing/, prompt-authoring/
+├── skills/                  # Skills: crew-<name>/SKILL.md, plan-style/, prompt-authoring/
 ├── hooks/                   # Hook rules and contract.json (docs/hooks.md)
 ├── .claude/                 # Claude Code context and this checkout's settings (no hooks)
 ├── src/crew/                # The tools; tools.json is the catalog, TOOLS.md its contracts
