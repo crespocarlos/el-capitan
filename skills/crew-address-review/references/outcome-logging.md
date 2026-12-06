@@ -31,12 +31,13 @@ immutable record each. Record `fixed` only in Step 4, after the edits land, in o
 Prove the record is complete: call `crew_review_outcomes(review_dir, acted=[<every fingerprint this
 run applied, adapted, or rejected>])`. It refuses naming any acted fingerprint with no outcome, and a
 refusal fails the summary: a summary that omits a decision reads as a clean pass over a corpus
-missing the evidence. Findings left alone need no record and are not passed in `acted`.
+missing the evidence. Findings left alone need no record and are not passed in `acted`. The result lists
+`candidates_due`: each rejected finding no memory draft cites yet.
 
-Draft zero to three durable, evidence-backed memory candidates with `crew_mem_write(draft=true)` from
-the accepted outcomes, including the rejected-finding candidates below; nothing derivable from the
-changed files or the review record. Show their titles (or `none`) with the summary and ask nothing:
-they wait for approval, per the memory contract's "Drafting".
+Draft up to three durable, evidence-backed memory candidates with `crew_mem_write(draft=true)`: the
+`candidates_due` ones first, then any from the accepted outcomes; nothing derivable from the changed files or the
+review record. Name any `candidates_due` beyond three in the summary as not drafted. Show the titles (or `none`)
+with the summary and ask nothing: they wait for approval, per the memory contract's "Drafting".
 
 ## Rejected-finding candidates
 
@@ -45,5 +46,5 @@ For each rejected finding, draft a repo-scoped `feedback` candidate titled `revi
 directory, and `evidence` `["<review-dir> finding <fingerprint>: <rejection reason>"]` (with no
 review directory, the `## Review:` heading and the finding title). Keep the rejection reason to one
 clause. The body is a retrieval-ready claim and a `**Don't apply when:**` condition. These candidates
-count toward Step 4's limit. For cited memory ids, `crew_mem_cite(root, ids=[...], outcome="misled")`; a
+count toward the three above. For cited memory ids, `crew_mem_cite(root, ids=[...], outcome="misled")`; a
 `memory` error prints `warning: memory unavailable`.

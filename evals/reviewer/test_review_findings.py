@@ -845,8 +845,11 @@ def test_the_address_window_ends_at_the_owners_answer_to_this_reviews_table() ->
     def item(role: str, *blocks: dict, **extra: object) -> dict:
         return {"type": role, "timestamp": "2999-01-01T00:00:00Z", **extra, "message": {"role": role, "content": list(blocks)}}
 
+    def use(name: str, **arguments: str) -> dict:
+        return item("assistant", {"type": "tool_use", "id": "t", "name": name, "input": arguments})
+
     def outcomes(path: str) -> dict:
-        return item("assistant", {"type": "tool_use", "id": "t", "name": "crew_review_outcomes", "input": {"review_dir": path}})
+        return use("crew_review_outcomes", review_dir=path)
 
     def typed_prompt() -> dict:
         return item("user", {"type": "text", "text": "x"}, origin={"kind": "human"})
@@ -858,6 +861,9 @@ def test_the_address_window_ends_at_the_owners_answer_to_this_reviews_table() ->
     answered = [*waiting, typed_prompt(), item("assistant", {"type": "text", "text": "edits"})]
     assert address_window(answered, mine, done) == (0, 3)
     assert address_window(answered, Path("/reviews/r2"), done) is None, "another review's table is not this one's"
+    late = [typed_prompt(), use("Skill", skill="crew-address-review"), item("assistant", {"type": "text", "text": "the table"}), typed_prompt()]
+    late += [outcomes(str(mine)), item("assistant", {"type": "text", "text": "edits"}), typed_prompt()]
+    assert address_window(late, mine, done) == (0, 3), "outcomes logged after the answer: the skill's start anchors the window"
 
 
 @pytest.mark.parametrize(
@@ -1273,6 +1279,18 @@ def test_one_outcome_per_decision_the_latest_wins_and_a_gap_fails(tmp: Path) -> 
     assert len(journal.read_text().splitlines()) == 3
     code, payload = outcomes(directory, "aaa111", "bbb222")
     assert code == 0 and payload["recorded"] == 2 and payload["missing"] == [] and payload["outcomes"] == {"fixed": 1, "rejected": 1}, payload
+
+
+def test_a_rejected_finding_is_due_a_memory_candidate_until_one_cites_it(tmp: Path) -> None:
+    directory = outcome_dir(tmp)
+    log_outcome(directory, "aaa111", "fixed")
+    log_outcome(directory, "bbb222", "rejected")
+    assert "candidates_due" not in outcomes(directory, "aaa111")[1], "a fixed finding needs no candidate"
+    assert outcomes(directory, "aaa111", "bbb222")[1]["candidates_due"] == ["bbb222"]
+    inbox = tmp / ".agent" / "memory" / ".inbox"
+    inbox.mkdir(parents=True)
+    (inbox / "feedback_reviewer-false-positive.md").write_text("evidence: run finding bbb222: not a defect\n")
+    assert "candidates_due" not in outcomes(directory, "aaa111", "bbb222")[1], "a draft citing the fingerprint is the candidate"
 
 
 def test_a_relative_review_dir_attributes_to_its_own_review(tmp: Path) -> None:

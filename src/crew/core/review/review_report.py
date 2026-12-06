@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, TypedDict
 
+from crew.core.memory.memory_paths import memory_root
 from crew.core.review import review_pr_plan as comments
 from crew.core.review import review_records as records
 from crew.core.review.assemble_inputs import read_config
@@ -212,7 +213,8 @@ class Reviewed:
 
 def review_outcomes(review_dir: str, acted: list[str] | None = None) -> Reviewed:
     """A review's findings with their fingerprints and its recorded outcomes; refuses while an acted finding has none.
-    At BLOCK, each lens requesting changes is listed too, as an `assessment:<lens>` entry to decide.
+    At BLOCK, each lens requesting changes is listed too, as an `assessment:<lens>` entry to decide. `candidates_due`
+    names each acted, rejected finding that no memory draft or entry cites yet.
 
     Args:
         review_dir: the review run's directory
@@ -236,7 +238,16 @@ def review_outcomes(review_dir: str, acted: list[str] | None = None) -> Reviewed
     missing = records.missing(found, acted or [])
     if missing:
         raise ToolError("refused", f"no recorded outcome for: {', '.join(missing)}", "outcomes", "record each with review-record-outcome")
-    return Reviewed(str(found), findings, records.summary(found))
+    decided = records.decided(found)
+    rejected = [fingerprint for fingerprint in acted or [] if decided.get(fingerprint) == Outcome.REJECTED]
+    cited = memory_text() if rejected else ""
+    due = [fingerprint for fingerprint in rejected if f"finding {fingerprint}" not in cited]
+    return Reviewed(str(found), findings, {**records.summary(found), **({"candidates_due": due} if due else {})})
+
+
+def memory_text() -> str:
+    """The text of every memory draft and entry, read once: a rejected finding's candidate cites it as `finding <fingerprint>`."""
+    return "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in sorted(memory_root().rglob("*.md")) if path.is_file())
 
 
 class Moved(TypedDict, total=False):
