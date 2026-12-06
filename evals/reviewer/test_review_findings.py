@@ -26,7 +26,7 @@ from crew.core.review.review_layers import check_coverage
 from crew.core.review.review_metrics import review_metrics
 from crew.core.review.review_render import Saver, saved_persona, store_reply
 from crew.core.review.review_report import Persist, Persisted, assessed_verdict, persist_review
-from crew.core.review.review_usage import dollars, measure
+from crew.core.review.review_usage import address_window, dollars, measure
 from crew.core.review.review_vocabulary import Verdict
 from crew.lib.markdown import fill
 
@@ -830,14 +830,34 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
         called("Read", "2999-01-01T00:00:02.5Z", "d1", file_path="skills/crew-address-review/SKILL.md"),
         called("mcp__crew__crew_review_outcomes", "2999-01-01T00:00:02.6Z", "d2", review_dir="/reviews/another-review"),
         called("mcp__crew__crew_review_outcomes", "2999-01-01T00:00:03Z", "a1", review_dir=str(folder)),
-        called("mcp__crew-ops__crew_review_close", "2999-01-01T00:00:04Z", "a2"),
-        {"type": "user", "timestamp": "2999-01-01T00:00:04Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "a2", "content": "ok"}]}},
-        turn("posted", "a3", "2999-01-01T00:00:05Z"),
+        said("all", "2999-01-01T00:00:04Z", "human"),
+        turn("applied the edits", "a3", "2999-01-01T00:00:05Z"),
     ]
     session.write_text("".join(json.dumps(item) + "\n" for item in lines))
     metrics = review_metrics()
     assert metrics.usd_per_review == 7.02, "the address step is not part of the review's price"
-    assert {row["name"]: row["usd_per_run"] for row in metrics.costs}["address"] == 5.0, "the prompt through the close; decoys do not open it"
+    assert {row["name"]: row["usd_per_run"] for row in metrics.costs}["address"] == 4.0, "the prompt to the owner's answer, not the edits after it"
+
+
+def test_the_address_window_ends_at_the_owners_answer_to_this_reviews_table() -> None:
+    from datetime import UTC, datetime
+
+    def item(role: str, *blocks: dict, **extra: object) -> dict:
+        return {"type": role, "timestamp": "2999-01-01T00:00:00Z", **extra, "message": {"role": role, "content": list(blocks)}}
+
+    def outcomes(path: str) -> dict:
+        return item("assistant", {"type": "tool_use", "id": "t", "name": "crew_review_outcomes", "input": {"review_dir": path}})
+
+    def typed_prompt() -> dict:
+        return item("user", {"type": "text", "text": "x"}, origin={"kind": "human"})
+
+    done = datetime(2000, 1, 1, tzinfo=UTC)
+    mine = Path("/reviews/r1")
+    waiting = [typed_prompt(), outcomes(str(mine)), item("assistant", {"type": "text", "text": "the table"})]
+    assert address_window(waiting, mine, done) is None, "no answer yet: the edits would be priced as the address"
+    answered = [*waiting, typed_prompt(), item("assistant", {"type": "text", "text": "edits"})]
+    assert address_window(answered, mine, done) == (0, 3)
+    assert address_window(answered, Path("/reviews/r2"), done) is None, "another review's table is not this one's"
 
 
 @pytest.mark.parametrize(
