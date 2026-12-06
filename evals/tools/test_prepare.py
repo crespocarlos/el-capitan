@@ -568,6 +568,17 @@ def test_a_fork_self_review_sees_the_outcomes_of_a_pr_review_of_its_upstream(tmp
     assert (review / review_workspace.PRIOR_OUTCOMES_FILE).read_text() == "- [rejected] `src/a.py:2` Lock held too long: by design\n"
 
 
+def test_a_pr_review_lists_the_decisions_of_the_review_just_before_it(tmp: Path) -> None:
+    """A self review repeats the newest earlier round in its package, so that round's decisions leave this list; a PR
+    review repeats no round, and without them the rejection it just got would be raised again."""
+    env = environment(tmp, {"src/a.py": "a\nnew\n"})
+    pr = ["--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json"]
+    first = Path(json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tmp).stdout)["data"]["review_dir"])
+    decided(first.parent / f"{first.name}1", [("f1", "src/a.py", "Lock held too long", "rejected", 0)], "acme/widgets")  # the round before the next
+    second = Path(json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tmp).stdout)["data"]["review_dir"])
+    assert (second / review_workspace.PRIOR_OUTCOMES_FILE).read_text() == "- [rejected] `src/a.py:2` Lock held too long: by design\n"
+
+
 def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Path, monkeypatch) -> None:
     repo = repository(tmp)
     git(repo, "switch", "-qc", "feat/parent")
