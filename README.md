@@ -44,7 +44,7 @@ lists what the installer changes, how to undo it, and the one extra step Codex n
 | Plain change | Every change | The harness edits and verifies; the shell guard stays on |
 | Review ("review my branch") | A second look adds value | Parallel lenses with recorded findings and outcomes |
 | Resolve ("resolve the comments on PR #456") | Review threads need challenge | Evidence-backed apply, reject, defer, or ask decisions |
-| `spec-writing` | Explicit acceptance criteria are useful | Spec and bug-spec templates, with no implementation prerequisite |
+| `plan-style` | A plan should have a consistent shape | Plan and bug-plan templates, design options and invariants, with no implementation prerequisite |
 
 An agent may start its own separate worker or worktree for a change; nothing here depends on it.
 [Architecture](docs/architecture.md) has the full diagram.
