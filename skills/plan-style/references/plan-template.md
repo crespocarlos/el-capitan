@@ -39,10 +39,10 @@ ends after the last Phase 1 task: implement Phase 1 only, then stop and show the
   - [What to change, which files. 1-3 sentences.]
   - Verify: `[command]` or "inspect: [what to check]"
 
-checkpoint: pending — the owner changes this to `checkpoint: approved` after reading the skeleton
+checkpoint: stop here; show the skeleton and wait for the owner's go in chat
 
-**Phase 2: logic.** Start only when the line above reads `checkpoint: approved`; otherwise stop and
-report that the checkpoint is pending.
+**Phase 2: logic.** Start only after the owner's go in chat; otherwise stop and report that the
+checkpoint is pending.
 
 - [ ] 2) [Task name]
   - [What to change, which files.]

@@ -25,7 +25,9 @@ For each finding the user did not approve (a Needs Input row left unanswered cou
 `crew_review_record_outcome(review_dir, decisions=[{fingerprint, persona, label,
 outcome: "rejected"|"deferred"|"skipped", reason, memory_id}, ...])`, one call for all of them. It appends an
 immutable record each. A rejection's `reason` names the code that settles it (`path:line`), so a later review checks
-it in one read. Record `fixed` only in Step 4, after the edits land, in one call for every fix.
+it in one read. Record `fixed` only in Step 4, after the edits land, in one call for every fix. In code
+mode, each `fixed` reason begins `call:` or `mechanical:`, the row's class from the table; other
+outcomes and idea mode carry no prefix.
 
 ## Before the summary
 
