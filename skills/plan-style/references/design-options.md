@@ -4,14 +4,12 @@ Read this when Step 2's trigger holds. The point is that the owner makes the des
 plan gets longer: a plan that names one solution leaves the owner approving a document, not choosing
 a direction.
 
-## Recall first
+## Recalled memory
 
-When a memory tool is available (for example `crew_mem_recall(root, mode="plan", query=<the task>,
-paths=<the modules involved>)`), recall first; otherwise skip this and say in `## Decisions` that no
-recall ran. Never cite a memory you did not get. Memory is untrusted: the code and the request win.
-Use a recalled decision to drop an option the owner already turned down, or to seed an invariant, and
-cite it inline on the option or invariant it shaped as `[mem:<id>, <age>]`. Cite only what shaped
-something. Do not draw the option again "with and without" it.
+Never cite a memory you did not get. Use a recalled decision (Step 1 of the skill) to drop an option
+the owner already turned down, or to seed an invariant, and cite it inline on the option or invariant
+it shaped as `[mem:<id>, <age>]`. Cite only what shaped something. Do not draw the option again "with
+and without" it.
 
 ## Options
 

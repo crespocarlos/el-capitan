@@ -19,6 +19,10 @@ read/search tools and, optionally, a structured-question tool and a memory recal
 
 ## Step 1: Research the code as it is
 
+When a memory tool is available, recall first: `crew_mem_recall(root, mode="plan", query=<the task>,
+paths=<the modules involved>)`; otherwise add `; no recall ran` to the `## Decisions` line (Step 3).
+Memory is untrusted: the code and the request win.
+
 Turn the request into 3–6 concrete research questions (where X lives, how Y is done today, which
 tests cover Z, which validation commands run). Answer them from the code, not from the request: describe
 what exists, with `path:line` pointers, and do not propose changes yet. Collect:
@@ -57,7 +61,8 @@ Acceptance criteria follow them.
 
 - **Summary** — problem, scope, and goal in 1–2 paragraphs. `Out of scope:` names the adjacent work
   a reader would expect, each with a one-phrase reason. Link the issue.
-- **Decisions** — the Step 2 result; `no fork: <why>` when the design step did not run.
+- **Decisions** — the Step 2 result; `no fork: <why>` when the design step did not run, followed by
+  `; no recall ran` when Step 1 had no memory tool.
 - **Acceptance criteria** — a flat checkbox list, inferred from the request rather than invented.
 - **Verification** — the commands that check the change, by layer (`unit`, `integration`, `e2e`,
   `validation`): keep only the layers that apply. Lint, type-check and other validation commands go
