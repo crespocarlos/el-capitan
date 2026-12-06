@@ -42,6 +42,7 @@ def measure(found: list[dict]) -> dict | None:
     message carries usage (a harness that records none)."""
     messages: dict[object, tuple[str, dict]] = {}
     names: dict[str, str] = {}
+    answered: set[str] = set()  # a harness also stores copies of requests: a call and its result count once per id
     tools: dict[str, Counter[str]] = {}
     for index, item in enumerate(found):
         message = item["message"]
@@ -51,10 +52,11 @@ def measure(found: list[dict]) -> dict | None:
         for block in content if isinstance(content, list) else []:
             if not isinstance(block, dict):
                 continue
-            if block.get("type") == "tool_use":
+            if block.get("type") == "tool_use" and str(block.get("id")) not in names:
                 names[str(block.get("id"))] = name = str(block.get("name") or "unknown")
                 tools.setdefault(name, Counter(calls=0, errors=0, bytes=0))["calls"] += 1
-            elif block.get("type") == "tool_result" and (name := names.get(str(block.get("tool_use_id")))):
+            elif block.get("type") == "tool_result" and (name := names.get(str(block.get("tool_use_id")))) and str(block.get("tool_use_id")) not in answered:
+                answered.add(str(block.get("tool_use_id")))
                 tools[name].update(errors=int(block.get("is_error") is True), bytes=result_bytes(block.get("content") or ""))
     models: dict[str, Counter[str]] = {}
     for model, usage in messages.values():

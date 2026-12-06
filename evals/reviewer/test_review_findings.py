@@ -773,7 +773,8 @@ def test_capture_hook_saves_the_reply_its_marker_names(tmp: Path, persona: str, 
 
 
 def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """One message spread over two lines counts its usage once; a failed call counts; an unpriced model gives no
+    """One message spread over two lines counts its usage once, and a call repeated in a stored copy counts once; a
+    failed call counts; an unpriced model gives no
     dollars rather than a cheap-looking partial sum."""
     usage = {"input_tokens": 1000, "output_tokens": 1000, "cache_creation_input_tokens": 1_000_000, "cache_read_input_tokens": 0}
 
@@ -784,6 +785,8 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
     found = [
         line("assistant", {"type": "text", "text": "reading"}, **spent),
         line("assistant", {"type": "tool_use", "id": "t1", "name": "Grep", "input": {}}, **spent),
+        line("user", {"type": "tool_result", "tool_use_id": "t1", "content": "boom", "is_error": True}),
+        line("assistant", {"type": "tool_use", "id": "t1", "name": "Grep", "input": {}}),  # a stored copy of the request
         line("user", {"type": "tool_result", "tool_use_id": "t1", "content": "boom", "is_error": True}),
     ]
     used = measure(found)
