@@ -38,7 +38,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `crew-thread-method` | none | named: agents/crew-pr-resolver.md; preload: crew-pr-resolver |
 | `engineering` | none | named: rules/personal.mdc; preload: reviewer-core; preload: reviewer-impact |
 | `prompt-authoring` | none | by path `(^\|/)(\.cursor\|\.claude\|rules\|agents\|skills\|prompts?)/.*\.mdc?$`: ; named: agents/reviewer-prompts.md; named: skills/engineering/SKILL.md; preload: reviewer-prompts |
-| `spec-writing` | none | named: skills/crew-create-issue/SKILL.md |
+| `spec-writing` | crew_mem_recall | named: skills/crew-create-issue/SKILL.md |
 | `typescript` | none | by path `\.tsx?$`: core package; named: addons/owner/skills/kibana/SKILL.md; named: skills/engineering/SKILL.md |
 | `verification` | none | none |
 | `voice` | none | named: addons/owner/skills/crew-idp/SKILL.md; named: agents/crew-pr-resolver.md; named: rules/personal.mdc; named: skills/crew-address-review/references/pr-loop.md; named: skills/crew-create-issue/SKILL.md; named: skills/crew-open-pr/SKILL.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-review/references/evidence-and-comments.md; preload: crew-pr-resolver |
