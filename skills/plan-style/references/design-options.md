@@ -29,6 +29,6 @@ verify, not a preference. Flag the one most likely to be wrong or costliest if w
 would show it.
 
 The owner answers explicitly on the flagged invariant (confirm, edit or replace it) and may edit or
-add others; the rest are confirmed as a group. Record each as `confirmed`, `edited` or `added` under
-`## Decisions`, worded as the [decision rules](acceptance-criteria.md) say. With no owner reply, record
-them as `proposed, unconfirmed` and list that under `## Open questions`: the plan is then a draft.
+add others; the rest are confirmed as a group. Record each under `## Decisions` with its state, as
+the [decision rules](acceptance-criteria.md) say. With no owner reply, record them as `proposed,
+unconfirmed` and list that under `## Open questions`: the plan is then a draft.

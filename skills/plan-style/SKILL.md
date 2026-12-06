@@ -52,12 +52,13 @@ result, or `no fork: <why>`.
 
 ## Step 3: Draft
 
+Read [criteria and decision rules](references/acceptance-criteria.md) before drafting; Decisions and
+Acceptance criteria follow them.
+
 - **Summary** — problem, scope, and goal in 1–2 paragraphs. `Out of scope:` names the adjacent work
   a reader would expect, each with a one-phrase reason. Link the issue.
-- **Decisions** — the Step 2 result, worded as the [criteria and decision
-  rules](references/acceptance-criteria.md) say; `no fork: <why>` when the design step did not run.
-- **Acceptance criteria** — a flat checkbox list, inferred from the request rather than invented,
-  worded as the same rules say.
+- **Decisions** — the Step 2 result; `no fork: <why>` when the design step did not run.
+- **Acceptance criteria** — a flat checkbox list, inferred from the request rather than invented.
 - **Verification** — the commands that check the change, by layer (`unit`, `integration`, `e2e`,
   `validation`): keep only the layers that apply. Lint, type-check and other validation commands go
   under `validation`.
