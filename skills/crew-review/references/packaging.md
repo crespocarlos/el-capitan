@@ -48,9 +48,10 @@ the diff and the spec's risks. Each names a concrete input, path or claim and as
 persona's lens: an input that breaks the change (attack), the approach against its alternatives
 and a consumer (impact), the user's next step (acceptance), a rule that collides or fires too late
 (prompts), a test a wrong implementation would pass (core). A question the diff answers wastes the
-budget. In a PR review, a question that depends on a file outside the diff states the needed fact in
-the question itself: `excerpts` take only PR-head files, and the lens answers from its package and
-cannot search the checkout.
+budget. In a PR review, a question that depends on a file not in prepare's `head_files` states the
+needed fact itself, because `excerpts` take only PR-head files and the lens reads its package and
+those files. State the one relevant line or value; if it does not fit in a sentence, ask a question
+the diff answers, or drop it.
 
 Every mode passes them to `crew_review_dispatch`, which refuses a lens with other than 2 to 5 and
 renders them last, after the evidence.
