@@ -141,7 +141,7 @@ def score_move(args) -> dict:
     """
     if (args.confidence is None) != (args.confidence_from is None):
         raise ValueError(
-            "confidence, confidence_from and validation go together and only for a score raise; "
+            "confidence, confidence_from and validation go together and only for a score raise (or a lowering a probe refuted); "
             "a finding whose score did not change passes none of them, the record keeps the score it arrived with"
         )
     if args.confidence is None:

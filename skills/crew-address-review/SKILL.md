@@ -127,17 +127,19 @@ Only after the user responds.
 
 **Code mode:** apply each approved edit, reading the file first unless already loaded; a
 fix that adds or changes tests follows the `crew-testing` skill. Run the narrowest check that covers
-the edit (the tests of the changed files, lint and format on them), never the full suite. Once the edits have landed, make one
-`crew_review_record_outcome` call for every fix, `outcome="fixed"`, with any failed edit in the same call as `skipped` with a
-reason starting `edit-failed:`, so failures are distinguishable from user decisions.
+the edit (the tests of the changed files, lint and format on them), never the full suite.
 An edit that widens or narrows a capability gets a [capability sweep](references/capability-sweep.md).
+
+**Both modes record the fixes once**, in one `crew_review_record_outcome` call for every fix, `outcome="fixed"`,
+after the work has landed: the edits in code mode, the file write in idea mode, or the emitted revision when an idea
+review has no file target. A failed edit goes in the same call as `skipped` with a reason starting `edit-failed:`, so
+failures are distinguishable from user decisions.
 
 Never reach the summary with a decision unrecorded.
 
 **Idea mode with a file target:** the same edit hygiene applies — read the file immediately before
-writing, and log the write once it has landed with `outcome="fixed"` in a `crew_review_record_outcome` call. The write happens once, at
-step 8 of [idea synthesis](references/idea-synthesis.md), after verification and self-review. Without a file target nothing is
-written, so nothing is recorded `fixed`.
+writing. The write happens once, at step 8 of [idea synthesis](references/idea-synthesis.md), after verification and
+self-review.
 
 **Idea mode:** follow [idea synthesis](references/idea-synthesis.md) for the revision, verification,
 sibling check, decisions section, and self-review.
