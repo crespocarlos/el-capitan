@@ -11,7 +11,8 @@ Out of scope: [adjacent work a reader might expect — one-phrase reason each]
   plan with open items is a draft.]
 
 ## Decisions
-[When the design step did not run, replace the lines below with `no fork: <why>`.]
+[When the design step did not run, replace the lines below with `no fork: <why>`; add `; no recall
+ran` when no memory tool was available.]
 - Chosen: [option, one-line reason]. Rejected: [option, one-line reason each]
 - Invariant: [constraint] — confirmed | edited | added | proposed, unconfirmed, [one-line reason]
 
@@ -32,17 +33,17 @@ Out of scope: [adjacent work a reader might expect — one-phrase reason each]
 [Step 3 of the skill says when to split. A single-module plan keeps one list and drops the three
 phase lines and the checkpoint.]
 
-**Phase 1: skeleton.** Types, schema, interfaces and signatures only; bodies are `TODO` stubs. The run
-ends after the last Phase 1 task: implement Phase 1 only, then stop and show the skeleton.
+**Phase 1: skeleton.** Types, schema, interfaces and signatures only; bodies are `TODO` stubs.
+Implement Phase 1 only.
 
 - [ ] 1) [Task name]
   - [What to change, which files. 1-3 sentences.]
   - Verify: `[command]` or "inspect: [what to check]"
 
-checkpoint: stop here; show the skeleton and wait for the owner's go in chat
+checkpoint: stop here and show the skeleton. The go is a later message from the owner saying to
+continue; approving this plan is not the go.
 
-**Phase 2: logic.** Start only after the owner's go in chat; otherwise stop and report that the
-checkpoint is pending.
+**Phase 2: logic.** Start only after that go; otherwise report that the checkpoint is pending.
 
 - [ ] 2) [Task name]
   - [What to change, which files.]
