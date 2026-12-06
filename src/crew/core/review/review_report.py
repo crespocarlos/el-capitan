@@ -238,13 +238,16 @@ def review_outcomes(review_dir: str, acted: list[str] | None = None) -> Reviewed
     missing = records.missing(found, acted or [])
     if missing:
         raise ToolError("refused", f"no recorded outcome for: {', '.join(missing)}", "outcomes", "record each with review-record-outcome")
-    due = [fingerprint for fingerprint in acted or [] if records.decided(found).get(fingerprint) == Outcome.REJECTED and not drafted(fingerprint)]
+    decided = records.decided(found)
+    rejected = [fingerprint for fingerprint in acted or [] if decided.get(fingerprint) == Outcome.REJECTED]
+    cited = memory_text() if rejected else ""
+    due = [fingerprint for fingerprint in rejected if f"finding {fingerprint}" not in cited]
     return Reviewed(str(found), findings, {**records.summary(found), **({"candidates_due": due} if due else {})})
 
 
-def drafted(fingerprint: str) -> bool:
-    """True when a memory draft or entry cites `fingerprint` as its evidence: the rejected finding already has its candidate."""
-    return any(fingerprint in path.read_text(encoding="utf-8", errors="replace") for path in memory_root().rglob("*.md") if path.is_file())
+def memory_text() -> str:
+    """The text of every memory draft and entry, read once: a rejected finding's candidate cites it as `finding <fingerprint>`."""
+    return "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in sorted(memory_root().rglob("*.md")) if path.is_file())
 
 
 class Moved(TypedDict, total=False):
