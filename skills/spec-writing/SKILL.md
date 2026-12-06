@@ -45,6 +45,12 @@ this step when nothing qualifies.
 Record any unknown still unresolved after the answers as `[NEEDS CLARIFICATION: …]` under `## Open
 questions`. A spec with open items is a draft, not a plan.
 
+**Design fork.** When the change touches two or more modules or boundaries, changes a schema, auth or
+a public contract, or has a real design fork, read
+[design options](references/design-options.md) before drafting: the owner picks among 2-3 approaches
+and confirms the invariants, then `## Decisions` records the result. A single-module change skips
+this and writes `no fork: single module` there.
+
 ## Step 3: Draft
 
 - **Summary** — problem, scope, and goal in 1–2 paragraphs. `Out of scope:` names the adjacent work
