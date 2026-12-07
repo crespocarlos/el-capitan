@@ -17,7 +17,18 @@ A plain request ("open a PR", "update the PR body") runs here; nothing else is n
 3. **Draft.** Load the `voice` skill first. Title and body come from the commits and the diff against
    the base, not from a plan: keep the template's headings, state only checks that were run, and
    suggest a label only when the repository requires it or the same label is on at least two
-   path-related PRs (name them).
+   path-related PRs (name them). When neither `AGENTS.md` nor a PR template file gives a body layout,
+   use this one, filling both sections; drop the `Closes` line when no issue is known:
+
+   ```markdown
+   Closes #<issue>
+
+   ## Summary
+
+   <!-- Summarize your PR. If it involves visual changes include a screenshot or gif. -->
+
+   ## How to test
+   ```
 4. **Body matches the pushed code.** Before posting a new or updated body, compare it with the pushed
    head (`git status -sb`, `git log @{u}..`): when local commits are not pushed yet, push first if the
    user asked for it, otherwise hold the post and say so.
