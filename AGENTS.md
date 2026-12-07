@@ -42,7 +42,9 @@ scratch files (temp, `artifacts/`, `review/`) only.
   net growth in its PR body; `crew-lint --budget` prints the byte delta since the merge base with
   `origin/main`, and fails a file above 90% of its ceiling.
 - **Templates** — edit `skills/plan-style/references/`, the only copies; a change affects every
-  future plan.
+  future plan. Before review, give a subagent only a small plan built from the changed template and
+  check that it follows each stop and reports as the template says; a gap found there costs less than
+  a review round.
 - **Implementation** — plain requests are edited and verified by the harness itself; an agent may
  use its own separate worker or worktree. Crew adds review, resolve, memory and the shell guard.
 - **Guards are hooks, not prose** — a rule that must hold every time lives in `hooks/`,
