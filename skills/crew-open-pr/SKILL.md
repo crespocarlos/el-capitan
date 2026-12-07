@@ -28,6 +28,8 @@ A plain request ("open a PR", "update the PR body") runs here; nothing else is n
    <!-- Summarize your PR. If it involves visual changes include a screenshot or gif. -->
 
    ## How to test
+
+   <!-- Steps or commands a reviewer can run to check the change, and what they should see. -->
    ```
 4. **Body matches the pushed code.** Before posting a new or updated body, compare it with the pushed
    head (`git status -sb`, `git log @{u}..`): when local commits are not pushed yet, push first if the
