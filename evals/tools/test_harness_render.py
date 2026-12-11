@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -51,6 +52,16 @@ def test_each_rule_is_registered_once_with_its_fail_mode_and_timeout(harness: st
         served = [rule for rule in rules for event, mapped in spec["events"].items() if rule["event"] == event and entry["event"] in adapters.natives(mapped)]
         assert served and entry["timeout"] >= max(rule["timeout"] for rule in served), entry
         assert entry["closed"] == (own == "cursor" and any(rule["fail"] == "closed" for rule in served)), entry
+
+
+def test_claude_codes_tool_matcher_reaches_reads_and_code_search_only(tmp: Path) -> None:
+    """The rendered `PreToolUse` matcher is what makes Claude Code run `pr-review-reads`: it names Read, Grep, Glob
+    and a code-search server's tools, and leaves the docs and crew servers' tools out of the guard."""
+    matcher = next(entry["matcher"] for entry in registered("claude-code", tmp) if entry["event"] == "PreToolUse")
+    for tool in ("Read", "Grep", "Glob", "mcp__plugin_sourcerer_sourcerer__sourcerer_code_search"):
+        assert re.fullmatch(matcher, tool), tool
+    for tool in ("mcp__crew__crew_review_outcomes", "mcp__elastic-docs__search"):
+        assert not re.fullmatch(matcher, tool), tool
 
 
 def test_access_classes_are_mapped(tmp: Path) -> None:

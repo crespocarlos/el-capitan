@@ -38,7 +38,7 @@ def result_bytes(content: object) -> int:
 
 
 def measure(found: list[dict]) -> dict | None:
-    """`{"models": {id: tokens}, "tools": {name: {calls, errors, bytes}}}` for a transcript's lines, or None when no
+    """`{"models": {id: tokens}, "tools": {name: {calls, errors, bytes}}, "turns": n}` for a transcript's lines, or None when no
     message carries usage (a harness that records none)."""
     messages: dict[object, tuple[str, dict]] = {}
     names: dict[str, str] = {}
@@ -64,7 +64,11 @@ def measure(found: list[dict]) -> dict | None:
             models.setdefault(model, Counter()).update(counted)
     if not models:
         return None
-    return {"models": {model: dict(counted) for model, counted in models.items()}, "tools": {name: dict(counted) for name, counted in tools.items()}}
+    return {
+        "models": {model: dict(counted) for model, counted in models.items()},
+        "tools": {name: dict(counted) for name, counted in tools.items()},
+        "turns": len(messages),  # one per model response, the unit `maxTurns` caps
+    }
 
 
 def typed(item: dict) -> bool:

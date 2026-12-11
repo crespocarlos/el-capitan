@@ -20,7 +20,7 @@ SIBLING_COMMAND = re.compile(r"^(crew-[a-z0-9-]+\.py|crew\.\w+\.crew_\w+)$")
 SIBLING_PROCESS_ALLOWED = {"tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules"}
 NO_CWD_PACKAGES = ("core", "tools")
 # The names `core` may import from each harness module (`package-direction`): core reads no adapter render itself, only
-# the rendered skill set and the add-ons the install manifest enables (`guidance.path_skills`), through `adapters`.
+# the rendered skill set and the add-ons the install manifest enables (`guidance.run_skills`), through `adapters`.
 CORE_HARNESS_NAMES = {
     "adapters": {"addon_dirs", "enabled", "skills"},
     "install_blocks": {"config_dirs"},

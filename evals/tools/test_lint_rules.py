@@ -157,6 +157,18 @@ FIXTURES = (
         dict([classed("lens-a", ", ".join((*READONLY_AGENT_TOOLS, "Bash")) + MCP_PLACEHOLDER, True)]),
         {"agents-inherit-tools": 1},
     ),
+    ("a model: key pins an agent's model", dict([agent("lens-a", READONLY + "model: inherit\n")]), {"agent-model-key": 1}),
+    (
+        "a persona's preloads drift from its lens's registry entry",
+        {
+            **dict(
+                agent(f"reviewer-{lens}", f"{READONLY}maxTurns: 12\ntool_budget: 10\nskills:\n{skills}", "Stop calling tools at 10 and write the review.\n")
+                for lens, skills in (("attack", "  - crew-lookups\n"), ("impact", "  - crew-lookups\n  - engineering\n"))
+            ),
+            **{SKILL.format(name): f'---\nname: {name}\ndescription: "X."\n---\n' for name in ("crew-lookups", "engineering")},
+        },
+        {"persona-skills-registry": 1},
+    ),
     ("readonly: false is not a declaration", dict([agent("lens-a", READONLY.replace("true", "false"))]), {"missing-readonly": 1}),
     (
         "a persona budget that leaves the reply one turn",
@@ -205,6 +217,8 @@ FIXTURES = (
 FIXTURE_RULES = {
     "agent-preload-not-core",
     "addon-protected-rule",
+    "agent-model-key",
+    "persona-skills-registry",
     "agents-inherit-tools",
     "duplicate-passages",
     "invalid-agent-frontmatter",

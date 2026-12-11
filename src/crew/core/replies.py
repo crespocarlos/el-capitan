@@ -27,6 +27,7 @@ from crew.lib.files import atomic_write, first_user_line
 from crew.lib.markdown import fences
 
 Score = Literal[1, 2, 3, 4, 5]
+LensName = Literal[LENSES]  # type: ignore[valid-type]  # the judging personas, a closed set read from personas.json
 BLOCK_INFO = "crew-reply"
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 HOOK_LINE = re.compile(r"(capture-(?:reply|continue)):")
@@ -71,11 +72,25 @@ class Finding:
 
 
 @dataclass
+class Handoff:
+    """A serious defect in another lens's lane, raised for that lens when it is not in the run: not a finding."""
+
+    lens: LensName
+    file: str
+    line: int
+    clause: str
+
+
+@dataclass
 class Review:
-    """A reviewer persona: its assessment and its findings (`[]` is a complete review that found nothing)."""
+    """A reviewer persona: its assessment and its findings (`[]` is a complete review that found nothing); the files
+    it read beyond its package (`[]` none, None not said), its code-search note, and its handoffs to other lenses."""
 
     assessment: Assessment
     findings: list[Finding]
+    read_beyond: list[str] | None = None
+    code_search_note: str = ""
+    handoffs: list[Handoff] = field(default_factory=list)
 
 
 @dataclass
@@ -240,6 +255,8 @@ def gather(kind: object, value: object, where: str, found: list[str]) -> object:
     if kind is Label and isinstance(value, str):
         label = value.strip()
         value = label[1:-1] if label.startswith("[") and label.endswith("]") else label
+    if kind == LensName and isinstance(value, str):  # an agent's name or a capitalised lens is still that lens
+        value = value.strip().lower().removeprefix("reviewer-")
     if isinstance(kind, type) and issubclass(kind, StrEnum):  # a closed set, checked as a Literal's
         origin, args = Literal, tuple(member.value for member in kind)
     if origin is Literal:

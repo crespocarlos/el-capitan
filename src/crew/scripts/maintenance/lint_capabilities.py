@@ -13,8 +13,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from crew.core.repo.guidance import declared_path_skills
-from crew.core.review.assemble_build import PACKAGE_SKILLS_LEFT_OUT, package_skills
+from crew.core.repo.guidance import declared_skills
+from crew.core.review import review_personas as registry
+from crew.core.review.assemble_build import package_skills
 from crew.lib.files import atomic_write
 from crew.lib.markdown import Section, frontmatter, frontmatter_text, render_joined
 from crew.scripts.maintenance.lint_files import AGENTS, SKILLS, core_name, glob, line_no, rel
@@ -77,11 +78,14 @@ def capabilities(root: Path) -> Capabilities:
             found.granted.add(path.stem)
         for name in preloads:
             loaders.setdefault(name, set()).add(f"preload: {path.stem}")
-    table = declared_path_skills(root)
+    table = declared_skills(root)
     for name, (pattern, _) in table.items():
-        readers = [f"{lens} package" for lens in PACKAGE_SKILLS_LEFT_OUT if name in package_skills(lens, table)]
-        escaped = pattern.pattern.replace("|", "\\|")  # a table cell
-        loaders.setdefault(name, set()).add(f"by path `{escaped}`: {', '.join(readers)}")
+        readers = [f"{lens.name} package" for lens in registry.ALL if name in package_skills(lens.name, table)]
+        if pattern is not None:
+            escaped = pattern.pattern.replace("|", "\\|")  # a table cell
+            loaders.setdefault(name, set()).add(f"by path `{escaped}`: {', '.join(readers)}")
+        elif readers:
+            loaders.setdefault(name, set()).add(f"by a lens rule: {', '.join(readers)}")
     for path, text in texts.items():
         for name in {match.group(1) for match in SKILL_NAMED.finditer(text)} & set(skill_names):
             if not path.startswith(f"{SKILLS}/{name}/"):

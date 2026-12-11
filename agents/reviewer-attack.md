@@ -5,13 +5,12 @@ access: readonly
 skills:
   - crew-lookups
   - crew-testing
-model: inherit
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 12
 tool_budget: 10
 ---
-**Claim**: failure sequences across calls. Measured by the findings only this lens raised and the author kept.
+**Claim**: failure sequences across calls. Measured by the rate at which the author fixes its findings rather than rejecting them.
 
 **Tool budget.** Stop calling tools at 10 and write the attack review.
 

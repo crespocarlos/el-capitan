@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The rule of `pr-review-reads.sh`: one normalised Read, Grep or Glob event on stdin.
+"""The rule of `pr-review-reads.sh`: one normalised Read, Grep, Glob or code-search MCP event on stdin.
 
 Usage: python3 -I pr_reads.py <runs ledger>. Prints `deny <message>` or nothing.
 
@@ -91,14 +91,35 @@ def mode_of(review: str) -> str:
     return str(record.get("mode") or "") if isinstance(record, dict) else ""
 
 
+def code_search(event: dict, open_reviews: dict[str, str]) -> str:
+    """The deny for a code-search call: its index holds another ref (usually the default branch), not the PR head.
+
+    It binds a persona of a PR review: one whose own dispatch is a `pr` run, or whose dispatch cannot be read and
+    whose cwd lies in an open PR review's checkout. A persona of any other review, or in another tree, passes."""
+    review_dir = str(event.get("review_dir") or "")
+    own = review_dir if mode_of(review_dir) == "pr" else ""
+    if not own:
+        cwd = Path(str(event.get("cwd") or Path.cwd())).resolve()
+        own = next((review for review, tree in open_reviews.items() if inside(cwd, tree)), "")
+    if not own:
+        return ""
+    return (
+        f"deny a PR review reads only its package and {own}/head/, never a code-search index of another ref: "
+        "name the missing path@headSHA as a gap ([needs more info])"
+    )
+
+
 def verdict(event: dict, ledger: str) -> str:
     agent = str(event.get("agent_type") or "")
     if not agent.startswith("reviewer-") or agent in EXEMPT:
         return ""
     if mode_of(str(event.get("review_dir") or "")) in FREE_MODES:
         return ""  # the persona's own dispatch is a non-PR review's: a PR review beside it is not its
+    open_reviews = checkouts(ledger, time.time())
+    if str(event.get("tool") or "").startswith("mcp__"):
+        return code_search(event, open_reviews)
     path = target(event)
-    for review, tree in checkouts(ledger, time.time()).items():
+    for review, tree in open_reviews.items():
         if inside(path, tree) and not inside(path, review):
             return (
                 f"deny a PR review reads only its package and {review}/head/, never the local checkout {tree}: "

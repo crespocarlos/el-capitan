@@ -7,19 +7,18 @@ not infer the missing context from the working tree.
 ## Finding things in the codebase
 
 Look up code and product facts as the preloaded `crew-lookups` skill says. When it calls for its
-code-search note, put the note on its own line at the top of your reply.
+code-search note, it goes in `code_search_note` ("Your reply"). In a PR review the package and its
+`head/` files are the only reads: code search and the reads below do not apply, and a gap is
+`[needs more info]`.
 The package holds repository memory and guidance. A path with no guidance entry is withheld; label a
 finding `[needs more info]` for it only when the missing guidance would change that finding's verdict.
 `## Prior outcomes` carries its own rule.
 
-**Look beyond the package, briefly.** A package shows the change, not what depends on it, and an
-explorer section reaches only some packages. Spend at least one call, and at most a third of your
-budget, on what the change touches: a caller or consumer before any compatibility or blast-radius
-claim, the tests of the changed code, or sibling code before any reuse claim. Searches your persona's
-procedure or attacks require come first and may exceed that cap; it applies to discretionary reads.
-Put
-`Read beyond the package: <files, or none>` on its own line at the top of your reply (after the
-code-search note when there is one), so the reader can tell what the review saw.
+**Read beyond the package when a claim needs it.** A package shows the change, not what depends on it:
+read a caller or consumer before any compatibility or blast-radius claim, the tests of the changed code
+before a coverage claim, and sibling code before any reuse claim. Searches your persona's procedure or
+attacks require come first; other reads take at most a third of your budget. `read_beyond` ("Your
+reply") names them.
 
 **Tool-call budget: the number your persona file gives** ("stop calling tools at N", its
 `tool_budget` frontmatter), counting text search, read, index search, and docs lookup together.

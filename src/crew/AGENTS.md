@@ -205,7 +205,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   `readonly`, so `maxTurns` binds there only, every turn budget is prose-enforced in Cursor, and `tools`
   speaks Claude Code ids. `tool_budget` is read by neither harness: it is a persona's tool-call budget,
   stated once in its text and kept two turns under `maxTurns` (`persona-turn-budget`). Frontmatter
-  carries no harness comments and no `model:`.
+  carries no harness comments and no `model:` (`agent-model-key`).
 - **An agent states its claim.** Each file under `agents/` opens with one `**Claim**:` line: what it does
   that the main agent or another lens does not, and how that is measured. An agent that has no measured
   claim after the next `crew_review_outcomes` read is merged into a skill.

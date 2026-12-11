@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal, TypedDict
 
-from crew.core.replies import Probe, ReplyError, parse, write_expect
+from crew.core.replies import Handoff, Probe, ReplyError, parse, write_expect
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from crew.core.review.review_capture import no_reply, write_unanswered
@@ -34,7 +34,7 @@ from crew.core.review.review_findings import check_findings, normalize_findings,
 from crew.core.review.review_models import check_confidence_raise, check_probe_move, to_finding
 from crew.core.review.review_parse import parse as parse_diff
 from crew.core.review.review_records import append_run
-from crew.core.review.review_report import NO_REPLY, Persist, persist_review, reviewer_lines
+from crew.core.review.review_report import NO_REPLY, Persist, persist_review, reply_notes, reviewer_lines
 from crew.core.review.review_vocabulary import (
     ACTED_CONFIDENCE,
     CODE_MODES,
@@ -98,8 +98,11 @@ def opening(review_dir: Path, name: str) -> str:
     return write_expect(review_dir, name)
 
 
-def dispatch_prompt(review_dir: Path, persona: str) -> str:
-    return fill(__name__, "persona-dispatch.md", opening=opening(review_dir, persona), package=review_dir / f"{persona}.in.md")
+def dispatch_prompt(review_dir: Path, persona: str, questions: list[str] | None = None) -> str:
+    """The prompt a lens is sent: its marker, its package, and its questions first seen before the evidence (the
+    package repeats them last, after it)."""
+    asked = [text for item in questions or [] if (text := " ".join(str(item).split()))]
+    return fill(__name__, "persona-dispatch.md", opening=opening(review_dir, persona), package=review_dir / f"{persona}.in.md", questions=asked)
 
 
 def finish_call(review_dir: Path) -> str:
@@ -215,7 +218,7 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
     if problems:
         raise ToolError("review", "; ".join(problems), "check-packages", "fix the named package input and dispatch again")
     sent = [persona for persona, _, _ in assembled if persona in config.selected]
-    prompts = {f"reviewer-{persona}": dispatch_prompt(review_dir, persona) for persona in sent}
+    prompts = {f"reviewer-{persona}": dispatch_prompt(review_dir, persona, config.questions.get(persona)) for persona in sent}
     follow = f"send each prompt verbatim to its agent, all in parallel; once every one has returned, {finish_call(review_dir)}"
     append_run(str(review_dir), "steps", steps=sent)
     return Dispatched(prompts, lines, follow, [Step(lens, f"{lens} review", f"Reviewing {lens}") for lens in sent])
@@ -268,7 +271,27 @@ def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[l
                 record |= {"excerpt": lines} if lines else {}
             stamp = {"uncapped": True} if uncapped(finding.label, persona) else {}  # read from the label as raised, before any relabel
             found.append({**record, "persona": persona, "disposition": disposition, **stamp})
+        found += [handed_off(persona, handoff) for handoff in getattr(reply, "handoffs", []) if handoff.lens not in personas]
     return found, unanswered
+
+
+def handed_off(persona: str, handoff: Handoff) -> dict:
+    """A handoff to a lens not dispatched, as a `[needs more info]` finding of the lens that raised it: its owner never
+    saw it, so the address table, the outcomes and the PR summary carry it like any finding."""
+    clause = " ".join(handoff.clause.split())
+    return {
+        "label": Label.NEEDS_MORE_INFO.value,
+        "title": f"Handoff to {handoff.lens}: {clause}",
+        "kind": "other",
+        "confidence": ACTED_CONFIDENCE,
+        "file": handoff.file,
+        "line": handoff.line,
+        "verified": False,
+        "comment": f"{clause} ({persona} handed this to {handoff.lens}, which was not in this run: confirm it or dispatch {handoff.lens}.)",
+        "persona": persona,
+        "disposition": DISPOSITION[Label.NEEDS_MORE_INFO],
+        "uncapped": True,  # the contract allows a handoff only for a serious defect: no cap cuts it a second time
+    }
 
 
 def probe_prompt(review_dir: Path, unsettled: list[dict]) -> str:
@@ -428,8 +451,11 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         report = Path(render_report(review_dir, mode, source=source).path).read_text(encoding="utf-8")
         completed = [persona for persona in personas if persona not in unanswered]
         append_run(str(review_dir), "steps", completed=completed)  # before persist's end line, which stays the last
-        lines = reviewer_lines(review_dir, personas, reasons, found)
-        written = persist_review(Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo, reviewers=lines))
+        notes, handoffs = reply_notes(review_dir, completed, personas)
+        lines = (*reviewer_lines(review_dir, personas, reasons, found), *notes)
+        written = persist_review(
+            Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo, reviewers=lines, handoffs=handoffs)
+        )
     except (OSError, ValueError, KeyError) as error:
         raise ToolError("review", str(error), "finish", "fix the named reply or artifact and finish again") from error
     review = Path(written.review)

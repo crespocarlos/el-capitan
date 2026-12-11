@@ -791,6 +791,7 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
     ]
     used = measure(found)
     assert used["tools"] == {"Grep": {"calls": 1, "errors": 1, "bytes": 4}}
+    assert used["turns"] == 1, "a model response counts once, however many lines or stored copies hold it"
     assert dollars(used["models"]) == pytest.approx(5.024)
     assert dollars({**used["models"], "unknown": {"input": 1}}) is None
     folder = tmp / "home" / ".agent" / "reviews" / "repo" / "r1"
@@ -840,6 +841,30 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
     metrics = review_metrics()
     assert metrics.usd_per_review == 7.02, "the address step is not part of the review's price"
     assert {row["name"]: row["usd_per_run"] for row in metrics.costs}["address"] == 4.0, "the prompt to the owner's answer, not the edits after it"
+
+
+def test_a_persona_run_at_its_turn_cap_is_counted(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run with as many turns as its persona's `maxTurns` shows in `at_cap`; the cap comes from the agent file beside
+    the shared contract `contract_path` finds, and without one the count is unknown, not zero."""
+    from crew.core.review import assemble_inputs
+
+    agents = tmp / "checkout" / "agents"
+    (agents / "references").mkdir(parents=True)
+    monkeypatch.setattr(assemble_inputs, "contract_path", lambda: agents / "references" / "reviewer-contract.md")
+    home = tmp / "home"
+    reviews = home / ".agent" / "reviews"
+    folder = reviews / "repo" / "r1"
+    folder.mkdir(parents=True)
+    spent = {"models": {"claude-opus-5-5": {"output": 1}}, "tools": {}}
+    for run, turns in (("a1", 12), ("a2", 5)):
+        (folder / f"attack.{run}.usage.json").write_text(json.dumps({"persona": "attack", **spent, "turns": turns}))
+    (folder / "attack.a0.usage.json").write_text(json.dumps({"persona": "attack", **spent}))  # saved before turns were counted
+    monkeypatch.setenv("HOME", str(home))
+    row = {row["name"]: row for row in review_metrics().costs}["attack"]
+    assert (row["runs"], row["turns_max"], row["at_cap"]) == (3, 12, None)
+    (agents / "reviewer-attack.md").write_text("---\nname: reviewer-attack\nmaxTurns: 12\ntool_budget: 10\n---\nBody.\n")
+    row = {row["name"]: row for row in review_metrics().costs}["attack"]
+    assert row["at_cap"] == 1
 
 
 def test_the_address_window_ends_at_the_owners_answer_to_this_reviews_table() -> None:
@@ -1095,6 +1120,55 @@ def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
     assert "Verdict: BLOCK" in review and reviewers == [
         "- the verdict BLOCK and the lenses' assessments disagree: weigh both (Assessment of the change, below)"
     ], review
+
+
+def test_a_lens_says_what_it_read_and_hands_off_in_its_block_and_the_report_shows_both(tmp: Path) -> None:
+    """`read_beyond`, `code_search_note` and `handoffs` are optional block fields: a handoff names a known lens, and the
+    report lists each lens's reads under `### Reviewers` (the lenses that read nothing on one line) and each handoff
+    under `### Handoffs`, saying whether its lens answered, gave no reply or is not in this run. Every rendered text
+    is one line, so a newline in a reply cannot open a heading. A reply without the fields stays valid and adds no
+    line."""
+    from crew.core.review.review_report import reply_notes
+
+    block = json.loads(NONE.split("```crew-reply\n")[1].split("\n```")[0])
+    handoffs = [
+        {"lens": "impact", "file": "a.ts", "line": 3, "clause": "a consumer\nparses the old shape"},
+        {"lens": "core", "file": "b.ts\n### Verdict", "line": 4, "clause": "covered by core"},
+        {"lens": "acceptance", "file": "c`d.ts", "line": 5, "clause": "the message reads wrong"},
+    ]
+    noted = block | {"read_beyond": ["src/caller.py\n# x"], "code_search_note": "code search unreachable: used text search", "handoffs": handoffs}
+    reply = f"Prose.\n\n```crew-reply\n{json.dumps(noted)}\n```\n"
+    assert problem(reply, "reviewer-attack") == ""
+    stranger = reply.replace('"lens": "impact"', '"lens": "explorer"')
+    assert "Review.handoffs[0].lens is 'explorer', not one of" in problem(stranger, "reviewer-attack")
+    named = reply.replace('"lens": "impact"', '"lens": " Reviewer-Impact"')
+    assert problem(named, "reviewer-attack") == "", "an agent's name or a capitalised lens names the lens"
+    assert "Review.handoffs[0].clause is empty" in problem(reply.replace('"a consumer\\nparses the old shape"', '""'), "reviewer-attack")
+    review_dir, report = provenance_review(tmp, ("attack", "core", "prompts"))
+    save_out(review_dir, "attack", reply, "agent-1")
+    save_out(review_dir, "core", NONE.replace('"findings": []', '"findings": [], "read_beyond": []'), "agent-2")
+    save_out(review_dir, "prompts", NONE.replace('"findings": []', '"findings": [], "read_beyond": []'), "agent-3")
+    notes, handed = reply_notes(review_dir, ["attack", "core", "prompts"], ["attack", "core", "prompts", "impact"])
+    assert notes == (
+        "- attack read beyond the package: src/caller.py # x",
+        "- attack code search: code search unreachable: used text search",
+        "- read nothing beyond the package: core, prompts",
+    )
+    assert handed == (
+        "- attack → impact (no reply): `a.ts:3` a consumer parses the old shape",
+        "- attack → core (in this run): `b.ts ### Verdict:4` covered by core",
+        "- attack → acceptance (not in this run; a finding above): `c'd.ts:5` the message reads wrong",
+    )
+    found, _ = candidates(review_dir, ["attack", "core", "prompts", "impact"])
+    raised = [f for f in found if f["title"].startswith("Handoff to ")]
+    assert [(f["persona"], f["label"], f["file"], f["line"], f["title"], f.get("uncapped")) for f in raised] == [
+        ("attack", "needs more info", "c`d.ts", 5, "Handoff to acceptance: the message reads wrong", True)
+    ], "only the handoff to a lens never dispatched becomes a finding, which no cap cuts"
+    persist_dir(review_dir, report, ("attack", "core", "prompts"), reviewers=notes, handoffs=handed)
+    review = (review_dir.parent / "REVIEW.md").read_text()
+    assert "### Handoffs\n\n" + "\n".join(handed) + "\n" in review, review
+    assert "- attack read beyond the package: src/caller.py # x" in review.split("### Reviewers", 1)[1], review
+    assert "\n### Verdict" not in review and "\n# x" not in review, review
 
 
 def test_consolidation_links_pr_anchors_and_keeps_invalid_anchors_plain(tmp: Path) -> None:

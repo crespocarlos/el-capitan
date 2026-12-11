@@ -7,8 +7,8 @@ other modes never need it. `REVIEW_ROOT` is the review directory.
 
 In PR mode read only `head/files/` and `head/context/`, which `crew_review_prepare` lists in
 `head_files` with each file's line count, using the Read tool. Code outside that set is unknown: name it as a gap in a question or
-an excerpt `reason`. Never read or search the local checkout or another branch, and never check the
-PR out (`gh pr checkout` is denied). The one local input is repository guidance, below.
+an excerpt `reason`. Never read or search the local checkout, another branch or a code-search index
+of one (the read hook denies `sourcerer` tool ids only), and never check the PR out (`gh pr checkout` is denied). The one local input is repository guidance, below.
 
 - Prepare writes every changed file at the head SHA under `$REVIEW_ROOT/head/files/<path>`;
   `head/index.json` records the SHA and each path's status (`ok`, `absent`, `binary`, `oversized`,

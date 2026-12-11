@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -211,17 +212,42 @@ CODE_FILES = {"web/App.tsx": "const total = computeTotal(rows)", "core/engine.ts
 CODE_LAYERS = [("ui", ["web/App.tsx"]), ("core", ["core/engine.ts", "core/other.ts"]), ("docs", ["docs/guide.md"])]
 
 
-@pytest.mark.parametrize("addons,expected", [(["owner"], ["Kibana and EUI", "TypeScript and React"])], ids=["owner-addon"])
-def test_a_ts_diff_carries_its_path_skills_to_the_code_lenses_only(tmp: Path, monkeypatch: pytest.MonkeyPatch, addons: list[str], expected: list[str]) -> None:
-    """Every skill declaring a matching `skill_paths`, core's and the enabled add-ons', in the core lens's package."""
+@pytest.mark.parametrize(
+    "repo,expected",
+    [  # the add-on's Kibana skill is gated to a repository named kibana, like the edit gate
+        ("webapp", {"core": ["typescript"], "attack": [], "impact": [], "acceptance": []}),
+        ("kibana", {"core": ["kibana", "typescript"], "attack": [], "impact": ["kibana"], "acceptance": []}),
+    ],
+    ids=["other-repo", "kibana-repo"],
+)
+def test_a_ts_diff_carries_each_lens_the_skills_its_rules_name(tmp: Path, monkeypatch: pytest.MonkeyPatch, repo: str, expected: dict) -> None:
+    """Each lens's package carries the skills its `skills.when` rules in personas.json name for the diff's files (core:
+    every path skill; impact: those but the style and prompt ones), less a skill the edit gate limits to other
+    repositories (`skill-gates.json`); each is tagged by name, its headings nested under the section's."""
     monkeypatch.setenv("HOME", str(tmp / "home"))
     (tmp / "home" / ".agent").mkdir(parents=True)
-    (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": addons}))
-    run, _ = custom_run(tmp, CODE_FILES, CODE_LAYERS)
+    (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": ["owner"]}))
+    run, _ = custom_run(tmp, CODE_FILES, CODE_LAYERS, {"repo": str(tmp / repo)})
     for persona in LENSES[:4]:
-        skills = read(run, persona).partition("\n## Skills for this run\n")[2].partition("\n## Lenses in this run\n")[0]
-        titles = [line[2:].split(" (")[0] for line in skills.splitlines() if line.startswith("# ")]
-        assert titles == (expected if persona == "core" else []), persona
+        section = read(run, persona).partition("\n## Skills for this run\n")[2]
+        skills = section[: section.rfind("</skill>") + 1] if "</skill>" in section else ""
+        assert re.findall(r'^<skill name="([\w-]+)">$', skills, re.M) == expected[persona], persona
+        assert not re.search(r"^#{1,2} ", skills, re.M), "a skill's own headings sit below the section's"
+    assert '<skill name="typescript">\n### TypeScript and React\n' in read(run, "core")
+
+
+def test_a_lens_rule_picks_a_skill_by_its_own_paths_and_by_an_absent_lens() -> None:
+    """impact carries crew-testing only when the diff touches a test; core carries prompt-authoring for a prompt file
+    only while the prompts lens is not in the run (prompts preloads it)."""
+    from crew.core.repo.guidance import run_skills
+    from crew.core.review.assemble_build import SkillRun, package_skills
+
+    table, here = run_skills(), (Path("/x/webapp"),)
+    assert "crew-testing" in package_skills("impact", table, SkillRun(["src/a.py", "evals/tools/test_a.py"], ["core", "impact"], here))
+    assert "crew-testing" not in package_skills("impact", table, SkillRun(["src/a.py"], ["core", "impact"], here))
+    prompt = ["agents/reviewer-core.md"]
+    assert "prompt-authoring" in package_skills("core", table, SkillRun(prompt, ["core"], here))
+    assert "prompt-authoring" not in package_skills("core", table, SkillRun(prompt, ["core", "prompts"], here))
 
 
 def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:

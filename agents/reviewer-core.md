@@ -6,7 +6,6 @@ skills:
   - crew-lookups
   - crew-testing
   - engineering
-model: inherit
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 14
@@ -97,6 +96,8 @@ Unless `impact` is in the run, write before the findings:
 
 ```
 Approach: endorse | redirect | reject — <one sentence: the decision and the reason>
+Alternatives considered:
+- <alternative> — <why it wins or loses against the chosen approach>
 ```
 
 `redirect`: a different mechanism, owner or reuse of something existing is better; describe it.

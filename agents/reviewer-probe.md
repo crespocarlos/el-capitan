@@ -5,7 +5,6 @@ access: probe
 skills:
   - crew-probing
   - crew-lookups
-model: inherit
 tools: Read, Grep, Glob, Write, Bash  # {{mcp_servers}}
 maxTurns: 24
 ---

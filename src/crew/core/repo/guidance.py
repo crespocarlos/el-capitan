@@ -3,11 +3,12 @@
 `collect` is the `guidance` verb's record: per directory from the root to a target, `AGENTS.md`, else `CLAUDE.md`,
 each file once. `narrow` fills one byte cap per kind (`KINDS`) with sections: those naming the agent's paths first,
 then by the kind's topics, nearest file first; the note names every section the cap dropped or cut. `memory_context`
-is the ranked recall, or `(None, reason)`; `skills_section` the bodies of the path skills a run's paths match.
+is the ranked recall, or `(None, reason)`; `skills_section` the named skills a review package carries, each tagged.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import sys
@@ -15,7 +16,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from crew.core.review import review_personas as registry
-from crew.lib.markdown import Section, frontmatter, headed, render_joined, render_round_trip, sections, skill_body
+from crew.lib.markdown import Section, atx_headings, frontmatter, headed, render_joined, render_round_trip, sections, skill_body
 from crew.lib.runtime import RuntimePaths
 
 # A topic is a set of heading words, matched at a word start and case-insensitively.
@@ -44,7 +45,12 @@ PROMPT_PATH = re.compile(r"(^|/)(\.cursor|\.claude|rules|agents|skills|prompts?)
 # until a matching file is touched.
 PATH_KEY = "skill_paths"
 PathSkills = dict[str, tuple[re.Pattern[str], Path]]  # skill name: its pattern and its SKILL.md
+SkillTable = dict[str, tuple[re.Pattern[str] | None, Path]]  # every skill: its pattern (None: it declares none), its SKILL.md
 SKILLS_HEADING = "## Skills for this run"
+SKILLS_INTRO = (
+    "The author was held to these skills for what this change touches. Review against them: a breach is a finding "
+    "in your lane, and a rule outside your lane is context."
+)
 MIN_CUT = 200  # bytes: below this, a section that does not fit is dropped rather than cut to a stub
 RECOVERY = "Read that file for a dropped section you need."
 DIRECTORY = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+)")  # a path written with a trailing slash: `db/migrations/`
@@ -257,39 +263,80 @@ def render(kind: str, files: dict[str, str], paths: list[str] | None = None, sai
     return f'<guidance kind="{kind}" cap="{KINDS[kind][1]}">\n' + (f"{told}\n\n" if told else "") + body + "</guidance>\n", told
 
 
-def declared_path_skills(checkout: Path, addons: Sequence[Path] = ()) -> PathSkills:
-    """Each skill declaring `PATH_KEY` among the checkout's and `addons`' skills (the set install renders), by name; a
-    pattern that does not compile skips its skill with one stderr line (crew-lint's `skill-paths-regex` fails it)."""
+def declared_skills(checkout: Path, addons: Sequence[Path] = ()) -> SkillTable:
+    """Every skill among the checkout's and `addons`' skills (the set install renders), by name, with its `PATH_KEY`
+    pattern (None when it declares none); a pattern that does not compile is None, with one stderr line (crew-lint's
+    `skill-paths-regex` fails it)."""
     from crew.harness.adapters import skills
 
-    found: PathSkills = {}
+    found: SkillTable = {}
     for skill in skills(checkout, addons):
         file = skill / "SKILL.md"
         pattern = (frontmatter(file.read_text(encoding="utf-8"))[0] or {}).get(PATH_KEY)
-        if not isinstance(pattern, str):
-            continue
-        try:
-            found[skill.name] = (re.compile(pattern), file)
-        except re.error as error:
-            print(f"crew: skipped {file}: its {PATH_KEY} `{pattern}` does not compile ({error})", file=sys.stderr)
+        compiled = None
+        if isinstance(pattern, str):
+            try:
+                compiled = re.compile(pattern)
+            except re.error as error:
+                print(f"crew: skipped {file}'s {PATH_KEY}: `{pattern}` does not compile ({error})", file=sys.stderr)
+        found[skill.name] = (compiled, file)
     return found
 
 
-def path_skills(home: Path | None = None) -> PathSkills:
-    """`declared_path_skills` of this run: the checkout it runs from (the one holding `src/crew/tools.json`) with the
-    add-ons the install manifest under `home` enables, else, from the venv's package, the installed neutral home
+def declared_path_skills(checkout: Path, addons: Sequence[Path] = ()) -> PathSkills:
+    """The skills of `declared_skills` that declare a compiling `PATH_KEY` pattern."""
+    return {name: (pattern, file) for name, (pattern, file) in declared_skills(checkout, addons).items() if pattern is not None}
+
+
+def run_skills(home: Path | None = None) -> SkillTable:
+    """`declared_skills` of this run: the checkout it runs from (the one holding `src/crew/tools.json`) with the add-ons
+    the install manifest under `home` enables, else, from the venv's package, the installed neutral home
     (`~/.agent/skills`, already layered)."""
     from crew.harness.adapters import addon_dirs, enabled
 
     home = home or Path.home()
-    checkout = next((parent for parent in Path(__file__).resolve().parents if (parent / "src" / "crew" / "tools.json").is_file()), None)
+    checkout = run_checkout()
     if checkout is None:
-        return declared_path_skills(RuntimePaths.default(home).agent)
-    return declared_path_skills(checkout, addon_dirs(checkout, enabled(home)))
+        return declared_skills(RuntimePaths.default(home).agent)
+    return declared_skills(checkout, addon_dirs(checkout, enabled(home)))
 
 
-def skills_section(paths: list[str], table: PathSkills, names: Sequence[str] | None = None) -> str:
-    """The body of each skill in `table` (among `names`, when given) whose pattern matches one of `paths`, its
-    frontmatter dropped, in table order; "" when none matches."""
-    chosen = [file for name, (pattern, file) in table.items() if (names is None or name in names) and any(pattern.search(path) for path in paths)]
-    return "\n\n".join(skill_body(file) for file in chosen)
+def run_checkout() -> Path | None:
+    """The checkout this run is from (the one holding `src/crew/tools.json`), None from the venv's package."""
+    return next((parent for parent in Path(__file__).resolve().parents if (parent / "src" / "crew" / "tools.json").is_file()), None)
+
+
+def skill_repos(home: Path | None = None) -> dict[str, re.Pattern[str]]:
+    """The `repo` pattern the edit gate (`hooks/lib/skill-gates.json`) gives each skill, by name: the run checkout's
+    file, else the install's copy under `home`. A skill the gate gives none, or an unreadable file, is not repo-gated."""
+    checkout = run_checkout()
+    path = (checkout / "hooks" if checkout else RuntimePaths.default(home or Path.home()).agent / "hooks") / "lib" / "skill-gates.json"
+    found: dict[str, re.Pattern[str]] = {}
+    try:
+        for name, rule in json.loads(path.read_text(encoding="utf-8")).get("skills", {}).items():
+            if isinstance(rule, dict) and isinstance(rule.get("repo"), str):
+                found[name] = re.compile(rule["repo"])
+    except (OSError, ValueError, AttributeError, re.error) as error:
+        print(f"crew: repo-gated skills are not limited to their repositories: cannot use {path} ({error})", file=sys.stderr)
+        return {}
+    return found
+
+
+def skills_section(table: SkillTable, names: Sequence[str]) -> str:
+    """Each skill of `table` among `names`, in table order, as `<skill name="...">` around its body: its frontmatter
+    dropped and its headings two levels down, so they nest under `SKILLS_HEADING` rather than read as the package's own
+    sections; "" when `names` picks none."""
+    chosen = [(name, file) for name, (_, file) in table.items() if name in names]
+    if not chosen:
+        return ""
+    blocks = [f'<skill name="{name}">\n{nested(skill_body(file))}\n</skill>' for name, file in chosen]
+    return SKILLS_INTRO + "\n\n" + "\n\n".join(blocks)
+
+
+def nested(text: str, by: int = 2) -> str:
+    """`text` with each top-level ATX heading `by` levels deeper (at most 6); a fenced `#` line is not a heading."""
+    lines = text.split("\n")
+    for heading in atx_headings(text):
+        line = lines[heading.line]
+        lines[heading.line] = "#" * min(heading.level + by, 6) + line.lstrip()[heading.level :]
+    return "\n".join(lines)
