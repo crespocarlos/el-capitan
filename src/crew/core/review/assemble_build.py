@@ -14,8 +14,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from crew.core.replies import Layer
-from crew.core.repo.guidance import SKILLS_HEADING, PathSkills, path_skills, skills_section
+from crew.core.repo.guidance import SKILLS_HEADING, SkillTable, run_skills, skill_repos, skills_section
 from crew.core.review import review_personas as registry
+from crew.core.review.review_personas import SkillRule
 from crew.core.review.assemble_inputs import (
     CONSUMER_LENSES,
     PERSONAS,
@@ -45,9 +46,6 @@ from crew.lib.git import GitError, blob_at, rev_parse
 from crew.lib.markdown import Section, fence, fill, render_document, render_section
 
 SLICED = tuple(lens.name for lens in registry.ALL if lens.sliced)
-# Each lens whose package carries the path skills the diff's files call for, and the ones it leaves out: a skill
-# another lens preloads (the prompt lens's prompt-authoring).
-PACKAGE_SKILLS_LEFT_OUT = {lens.name: lens.path_skills_left_out for lens in registry.ALL if lens.path_skills_left_out}
 DEFINES = re.compile(
     r"\b(?:def|class|function|const|let|var|interface|type|enum|fn|func|struct|trait)"
     r"\s+([A-Za-z_]\w{3,})"
@@ -80,19 +78,53 @@ def prompt_tier(repo: Path, files: list[str], diff: str, hunks_json: dict | None
     return fill(__name__, "prompt-tier.md") + "\n\n" + "".join(blocks) if blocks else ""
 
 
-def package_skills(persona: str, table: PathSkills) -> list[str]:
-    """The path skills in `table` the lens's package may carry: none for a lens `PACKAGE_SKILLS_LEFT_OUT` does not name."""
-    left_out = PACKAGE_SKILLS_LEFT_OUT.get(persona)
-    return [] if left_out is None else [name for name in table if name not in left_out]
+@dataclass
+class SkillRun:
+    """What a lens's `skills.when` rules are matched against: the changed `paths`, the lenses `selected`, and the
+    reviewed checkout's paths `repos` (as configured and resolved, so a symlinked checkout matches as the edit gate's
+    cwd does)."""
+
+    paths: list[str]
+    selected: list[str]
+    repos: tuple[Path, ...]
+
+
+def rule_names(rule: SkillRule, table: SkillTable) -> list[str]:
+    """The skills of `table` one rule names: its `skill`, or each skill declaring `skill_paths` less its `exclude`."""
+    if rule.skill:
+        return [rule.skill] if rule.skill in table else []
+    return [name for name, (pattern, _) in table.items() if pattern is not None and name not in rule.exclude]
+
+
+def rule_holds(rule: SkillRule, name: str, table: SkillTable, run: SkillRun) -> bool:
+    """Whether `rule` carries skill `name` in `run`: its lens `absent` is not selected, and a changed path matches its
+    `paths` (the skill's own `skill_paths` by default)."""
+    if rule.absent and rule.absent in run.selected:
+        return False
+    pattern = rule.paths or table[name][0]
+    return pattern is not None and any(pattern.search(path) for path in run.paths)
+
+
+def package_skills(persona: str, table: SkillTable, run: SkillRun | None = None) -> list[str]:
+    """The skills a lens's package carries, in table order, by its `skills.when` rules (`review_personas.SkillRule`),
+    less any the edit gate limits to other repositories (`skill_repos`). Without `run`, every skill a rule can name."""
+    rules = registry.BY_NAME[persona].skill_rules
+    if run is None:
+        return [name for name in table if any(name in rule_names(rule, table) for rule in rules)]
+    gates = skill_repos()
+    carried = {name for rule in rules for name in rule_names(rule, table) if rule_holds(rule, name, table, run)}
+    return [name for name in table if name in carried and (name not in gates or any(gates[name].search(str(path)) for path in run.repos))]
 
 
 def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks_json: dict | None, narrowed: Narrowed) -> list[Section]:
     """Everything after the diff, in the order a lens reads it: what the run decided, then what it read from the repo."""
-    repo, prior = Path(config.repo or ".").resolve(), config.prior_review_dir
+    configured = Path(config.repo or ".")
+    repo, prior = configured.resolve(), config.prior_review_dir
     spec = Path(config.spec) if config.spec else None
     consumers = [excerpt(repo, *consumer) for consumer in config.consumers] if persona in CONSUMER_LENSES else []
     prompts = config.prompt_files if registry.BY_NAME[persona].prompt_files else []
-    table = path_skills()
+    table = run_skills()
+    run = SkillRun(changed_paths(diff), list(config.selected), (configured, repo))
     guidance, narrowed.guidance = guidance_block(review_dir, persona, config)
     return [
         Section("# Size gate", config.size_gate.rstrip() + "\n" if config.size_gate else ""),
@@ -102,7 +134,7 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
         *([prior_section(Path(prior))] if prior else []),
         Section("# Consumers of the changed contracts (unchanged files)", "".join(consumers)),
         Section("# Prompt tier: complete changed prompt and contract files", prompt_tier(repo, prompts, diff, hunks_json, narrowed)),
-        Section(SKILLS_HEADING, skills + "\n" if (skills := skills_section(changed_paths(diff), table, package_skills(persona, table))) else ""),
+        Section(SKILLS_HEADING, skills + "\n" if (skills := skills_section(table, package_skills(persona, table, run))) else ""),
         lenses_block(persona, config),
         questions_block(persona, config),
     ]

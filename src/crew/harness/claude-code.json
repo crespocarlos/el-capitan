@@ -6,7 +6,7 @@
   "events": {
     "session_start": {"native": "SessionStart"},
     "pre_shell": {"native": "PreToolUse", "matcher": "Bash"},
-    "pre_read": {"native": "PreToolUse", "matcher": "Read|Grep|Glob"},
+    "pre_read": {"native": "PreToolUse", "matcher": "Read|Grep|Glob|mcp__.*sourcerer.*"},
     "pre_tool": {"native": "PreToolUse", "matcher": "Write|Edit|MultiEdit|NotebookEdit|mcp__.+__crew_review_close"},
     "post_tool": {"native": ["PostToolUse", "PostToolUseFailure"], "matcher": "Bash|Write|Edit|Skill"},
     "subagent_stop": {"native": "SubagentStop"}

@@ -8,6 +8,7 @@ rate over too few verdicts is `not measurable`, never a quality claim.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
@@ -19,6 +20,7 @@ from crew.core.review.outcome_schema import metric
 from crew.core.review.review_usage import ADDRESS, ORCHESTRATOR, SESSION, addressing, dollars, orchestration
 from crew.core.review.review_vocabulary import PROBE, Outcome
 from crew.lib.cli import ToolError
+from crew.lib.markdown import frontmatter_text
 from crew.lib.runtime import RuntimePaths
 
 Row = dict[str, float | int | str | None]
@@ -61,6 +63,19 @@ def rates(name: str, counts: Counter[str]) -> Row:
     return {"name": name, **dict(sorted(counts.items())), "accepted": value, "status": accepted.status}
 
 
+def turn_caps() -> dict[str, int]:
+    """Each persona's `maxTurns`, from the agent files beside the shared contract (`contract_path`: the run
+    checkout's, else the one the installed `references` link leads to); empty when neither holds them."""
+    from crew.core.review.assemble_inputs import contract_path
+
+    found: dict[str, int] = {}
+    for path in contract_path().parent.parent.glob("reviewer-*.md"):
+        block, _ = frontmatter_text(path.read_text(encoding="utf-8", errors="replace"))
+        if block and (cap := re.search(r"^maxTurns:[ \t]*(\d+)[ \t]*$", block, re.MULTILINE)):
+            found[path.stem.removeprefix("reviewer-")] = int(cap.group(1))
+    return found
+
+
 def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], list[Row]]:
     """`(median dollars per review, a row per agent, a row per tool)` over the usage records saved since `since`, plus
     the orchestrator of each finished review. The median covers only reviews with a measured orchestrator, so a review
@@ -68,6 +83,7 @@ def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], li
     agents: dict[str, list[float | None]] = {}
     reviews: dict[Path, list[float | None]] = {}
     tools: dict[str, Counter[str]] = {}
+    turns: dict[str, list[int]] = {}  # a record saved before turns were counted has none, so it is left out
 
     def kept(path: Path) -> bool:
         return (not repo or repo.casefold() in path.relative_to(top).parts[0].casefold()) and date.fromtimestamp(path.stat().st_mtime).isoformat() >= since
@@ -81,6 +97,8 @@ def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], li
     for folder, record in records_of:
         cost = dollars(record["models"])
         agents.setdefault(record["persona"], []).append(cost)
+        if isinstance(record.get("turns"), int):
+            turns.setdefault(record["persona"], []).append(record["turns"])
         if record["persona"] not in (PROBE, ADDRESS):  # the address step follows the review; it is not in the review's price
             reviews.setdefault(folder, []).append(cost)
         for name, counted in record["tools"].items():
@@ -88,10 +106,17 @@ def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], li
     complete = {folder for folder, _ in orchestrated}
     totals = [sum(cost for cost in costs if cost is not None) for folder, costs in reviews.items() if folder in complete and None not in costs]
     rows = []
+    caps = turn_caps()
     for name, costs in sorted(agents.items()):
         priced = [cost for cost in costs if cost is not None]
         per_run = round(sum(priced) / len(priced), 2) if priced else None
-        rows.append({"name": name, "runs": len(costs), "unpriced": len(costs) - len(priced), "usd_per_run": per_run})
+        row: Row = {"name": name, "runs": len(costs), "unpriced": len(costs) - len(priced), "usd_per_run": per_run}
+        if used := turns.get(name):
+            # A run at its cap was cut off: it may have no final reply, so it reads like a quiet run without this count.
+            # A resumed run's saved transcript holds its resume too, so its messages count: a run resumed once can
+            # reach the cap without having been cut off.
+            row |= {"turns_max": max(used), "at_cap": sum(count >= caps[name] for count in used) if name in caps else None}
+        rows.append(row)
     return round(median(totals), 2) if totals else None, rows, [{"name": name, **counted} for name, counted in sorted(tools.items())]
 
 

@@ -4,13 +4,12 @@ description: "Product manager reviewer for the change against its stated purpose
 access: readonly
 skills:
   - crew-lookups
-model: inherit
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 10
 tool_budget: 8
 ---
-**Claim**: the change against its stated purpose. Measured by findings raised by no other lens and accepted.
+**Claim**: the change against its stated purpose. Measured by its fixed findings over its fixed and rejected ones.
 
 **Tool budget.** Stop calling tools at 8 and write the acceptance review.
 
@@ -88,5 +87,4 @@ Criteria: <n> satisfied, <n> partially satisfied, <n> contradicted, <n> unverifi
 ```
 
 A change can satisfy every criterion and still miss the problem; the assessment line carries that.
-Besides the lines the contract puts after the assessment, the criteria walk is the one permitted
-preamble.
+The criteria walk is the one permitted preamble before the findings.

@@ -8,14 +8,21 @@
       "consumers": true,
       "uncapped_attention": true,
       "light": true,
-      "path_skills_left_out": ["prompt-authoring"]
+      "skills": {
+        "preload": ["crew-lookups", "crew-testing", "engineering"],
+        "when": [
+          {"declared": true, "except": ["prompt-authoring"]},
+          {"skill": "prompt-authoring", "absent": "prompts"}
+        ]
+      }
     },
     "attack": {
       "layers": ["core", "foundation", "wiring"],
       "guidance": {"topics": ["contract", "code", "edit"], "cap": 16000},
       "select": {"plan": "plan failure modes", "full": true},
       "consumers": true,
-      "uncapped_attention": true
+      "uncapped_attention": true,
+      "skills": {"preload": ["crew-lookups", "crew-testing"]}
     },
     "impact": {
       "layers": ["foundation", "wiring"],
@@ -26,7 +33,14 @@
         "structural": true,
         "compat": true
       },
-      "consumers": true
+      "consumers": true,
+      "skills": {
+        "preload": ["crew-lookups", "engineering"],
+        "when": [
+          {"declared": true, "except": ["prompt-authoring", "typescript"]},
+          {"skill": "crew-testing", "paths": "(^|/)(tests?|evals|__tests__)/|[._-](test|spec)\\.[a-z]+$|(^|/)test_[^/]+$"}
+        ]
+      }
     },
     "acceptance": {
       "layers": ["ui", "wiring", "docs"],
@@ -34,13 +48,15 @@
       "select": {"plan": "plan coherence", "contract": true},
       "consumers": true,
       "sliced": true,
-      "whole_spec": true
+      "whole_spec": true,
+      "skills": {"preload": ["crew-lookups"]}
     },
     "prompts": {
       "layers": ["prompts"],
       "guidance": {"topics": ["prompt", "edit"], "cap": 14000},
       "select": {"paths": "(^|/)(agents|skills|evals)/|\\.mdc$|(^|/)prompts/[^/]+\\.md$"},
-      "prompt_files": true
+      "prompt_files": true,
+      "skills": {"preload": ["crew-lookups", "prompt-authoring"]}
     }
   }
 }

@@ -1,1 +1,1 @@
-Read only this package and the PR head's files under `{{ head }}`, never the local checkout: it holds another branch. A claim the package cannot ground is `[needs more info]`, naming the missing `path@headSHA`.
+Read only this package and the PR head's files under `{{ head }}`, never the local checkout or a code-search index: each holds another branch. A claim the package cannot ground is `[needs more info]`, naming the missing `path@headSHA`.

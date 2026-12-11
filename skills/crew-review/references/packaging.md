@@ -47,11 +47,12 @@ Every package ends with `## Questions for this lens`: 2 to 5 questions you write
 the diff and the spec's risks. Each names a concrete input, path or claim and asks what happens, in the
 persona's lens: an input that breaks the change (attack), the approach against its alternatives
 and a consumer (impact), the user's next step (acceptance), a rule that collides or fires too late
-(prompts), a test a wrong implementation would pass (core). A question the diff answers wastes the
-budget. In a PR review, a question that depends on a file not in prepare's `head_files` states the
+(prompts), a test a wrong implementation would pass (core). A question never asks what a linter,
+formatter or type check already enforces. It names the input or state under which the change
+misbehaves. In a PR review, a question that depends on a file not in prepare's `head_files` states the
 needed fact itself, because `excerpts` take only PR-head files and the lens reads its package and
-those files. State the one relevant line or value; if it does not fit in a sentence, ask a question
-the diff answers, or drop it.
+those files. State the one relevant line or value; if it does not fit in a sentence, drop the
+question.
 
 Every mode passes them to `crew_review_dispatch`, which refuses a lens with other than 2 to 5 and
 renders them last, after the evidence.

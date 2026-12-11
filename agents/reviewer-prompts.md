@@ -5,13 +5,12 @@ access: readonly
 skills:
   - crew-lookups
   - prompt-authoring
-model: inherit
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 12
 tool_budget: 10
 ---
-**Claim**: prompt defects. Measured by sole findings the author fixed.
+**Claim**: prompt defects. Measured by its prompt findings fixed against those rejected.
 
 **Tool budget.** Stop calling tools at 10 and write the prompt review.
 
@@ -70,8 +69,7 @@ not authoring.
 - **Text the agent cannot follow.** An instruction that conflicts with the agent's tools or turn
   budget; a file, heading, step or tool that does not resolve at run time; a requirement in a file
   the reader never loads; a harness tool required by name where the capability would do (CLI
-  commands and `tools:` lines are fine); in el-capitan agent files, a `model:` key on a changed line
-  (`[attention]`: agents inherit the invoking model).
+  commands and `tools:` lines are fine).
 - **A change nothing measures.** A prompt change to a parsed format, a label vocabulary, a gate or a
   behaviour an eval covers, with no eval case, regression row or check in the change: name which
   check would catch a regression, or ask once as `[needs more info]`.

@@ -220,13 +220,17 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
         bare,
         unhunked,
     ]
-    (review / "core.out.md").write_text(reply({"assessment": assessment, "findings": six}))
+    handoff = {"lens": "Reviewer-Attack", "file": "src/a.py", "line": 2, "clause": "a retry writes twice"}
+    absent = {"lens": "acceptance", "file": "src/a.py", "line": 1, "clause": "the error message names no field"}
+    (review / "core.out.md").write_text(reply({"assessment": assessment, "findings": six, "read_beyond": ["src/caller.py"], "handoffs": [handoff, absent]}))
     (review / "attack.out.md").write_text(
         reply({"assessment": assessment, "findings": [{**finding("Anchorless", 4, "other"), "file": ""}, {**finding("Untitled", 4, "other"), "title": ""}]})
     )
     (review / "prompts.unanswered").write_text("invalid: from an earlier reply\n")
     unknown = {**finding("Cites a hunk nobody wrote", 4, "security"), "line": 1, "evidence": "src/a.py:1", "hunks": ["h99"]}
-    (review / "prompts.out.md").write_text(reply({"assessment": assessment, "findings": [finding("B may be read twice", 2, "reliability"), unknown]}))
+    (review / "prompts.out.md").write_text(
+        reply({"assessment": assessment, "findings": [finding("B may be read twice", 2, "reliability"), unknown], "read_beyond": []})
+    )
     first = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert first["ok"] and first["data"]["status"] == "probe" and "B may be read twice" in first["data"]["prompt"], first
     assert (review / "attack.unanswered").read_text() == f"invalid: {VIOLATIONS}\n" and first["data"]["unanswered"] == ["attack"]
@@ -244,7 +248,11 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
         f"- unanswered: attack (invalid: {VIOLATIONS}); resume attack with these violations",
         "- skipped: impact (not recommended for this change)",
         "- skipped: acceptance (not recommended for this change)",
-    ], "finish owns the whole reply: no count of a finding not emitted, as every one was emitted"
+        "- core read beyond the package: src/caller.py",
+        "- read nothing beyond the package: prompts",
+    ], "finish owns the whole reply: no count of a finding not emitted, as every one was emitted; each answered lens's reads"
+    assert "### Handoffs\n\n- core → attack (no reply): `src/a.py:2` a retry writes twice\n" in report, "a handoff reaches the report finish writes"
+    assert "[needs more info · 3] — Handoff to acceptance: the error message names no field" in report, "a handoff to an absent lens is a finding"
     assert not any(re.fullmatch(r"([\w-]+: )?[\d ]+", line) for line in text(done).splitlines()), "no unexplained numeric line"
     assert all(f"— {title}" in report for title in ("C is never closed", "D is unused")), report
     assert "[attention · 4] — Cites a hunk nobody wrote" in report, "an unknown hunk id is dropped, the finding kept"
@@ -631,8 +639,11 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
         assert text[text.rindex("## Questions for this lens") :].endswith(f"1. {asked[0]}\n2. {asked[1]}\n"), persona
     data = json.loads(sent.stdout)["data"]
     assert list(data["prompts"]) == [f"reviewer-{lens}" for lens in lenses]
-    for persona, prompt in zip(lenses, data["prompts"].values(), strict=True):  # under 1 KB: it points at the package
-        assert prompt.startswith(f"crew-review-out: {review} {persona} ") and str(review / f"{persona}.in.md") in prompt and len(prompt.encode()) < 1024
+    for persona, prompt in zip(lenses, data["prompts"].values(), strict=True):  # under 1 KB beside its questions: it points at the package
+        listed = f"\n1. {asked[0]}\n2. {asked[1]}\n"
+        assert prompt.startswith(f"crew-review-out: {review} {persona} ") and str(review / f"{persona}.in.md") in prompt
+        assert listed in prompt, "the lens sees its questions before the evidence, as well as last in its package"
+        assert prompt.index(listed) < prompt.index('"Your reply" section') and len(prompt.encode()) - len(listed.encode()) < 1024
         assert '"Your reply" section' in prompt and "`crew-reply`" in prompt
     finish_with_stubbed_personas(review, env, repo)
     nothing = tmp / "clean"

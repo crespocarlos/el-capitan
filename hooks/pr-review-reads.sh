@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The `pre_read` rule (contract.json), one process per Read, Grep or Glob, with its rule in `lib/pr_reads.py`:
+# The `pre_read` rule (contract.json), one process per Read, Grep, Glob or code-search MCP call, with its rule in `lib/pr_reads.py`:
 #   pr-review-reads  a reviewer persona (not the probe) reading or searching the local checkout an open PR review
 #                    recorded in ~/.agent/state/runs.jsonl. A PR review's evidence is its package and `head/`, the
 #                    files at the PR head; the checkout holds another branch, so a claim read there is not the PR's.

@@ -5,13 +5,12 @@ access: readonly
 skills:
   - crew-lookups
   - engineering
-model: inherit
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 14
 tool_budget: 12
 ---
-**Claim**: effects outside the diff. Measured by this lens's sole findings that the author fixed.
+**Claim**: effects outside the diff. Measured by its findings fixed against its findings rejected.
 
 **Tool budget.** Stop calling tools at 12 and write the impact review.
 

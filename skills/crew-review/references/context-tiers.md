@@ -145,6 +145,7 @@ summary).
 `crew_review_dispatch` emits one order: shared head (contract, lookups, mode, `## Hunk reference`,
 `# Repo memory`), then `# Diff` with `package.diff` in full, then the per-persona tail (`# Size gate`,
 `## Spec`, `## Reading map`, `# Repository guidance`, prior-round block, consumers, `# Prompt tier`,
+`## Skills for this run` (each lens's `skills.when` rules in `personas.json`, one `<skill name>` block per skill),
 `## Lenses in this run` for core, `## Questions for this lens`). Absent sections are omitted; the rest keep this order.
 
 ## Repo memory and guidance

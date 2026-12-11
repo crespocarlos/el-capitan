@@ -6,7 +6,8 @@ it is required (`code` and `plan`: the reason in a code or a spec/idea review; `
 `structural`, `compat`, `contract`: a structural change, `--compat`, `--contract`; `full`: a full code review, from
 `--full`, a `full_review` path or an AGENTS.md change); and the flags `consumers` (its package carries the changed
 contracts' consumers), `uncapped_attention`, `light` (the light tier's one lens), `sliced`, `whole_spec`,
-`prompt_files` (its package carries prompt files whole) and `path_skills_left_out`."""
+`prompt_files` (its package carries prompt files whole); and `skills`: `preload`, the skills its agent file preloads
+(crew-lint holds the two equal), and `when`, the rules by which its package carries a skill for this run (`SkillRule`)."""
 
 from __future__ import annotations
 
@@ -17,6 +18,35 @@ from pathlib import Path
 
 REGISTRY = Path(__file__).with_name("personas.json")
 SCHEMA_VERSION = 1
+
+
+@dataclass(frozen=True)
+class SkillRule:
+    """When a lens's code-review package carries skills: `skill`, one by name, or `declared`, every skill declaring
+    `skill_paths` less `except`; when a changed path matches `paths` (a regex), by default each skill's own
+    `skill_paths`; and only while lens `absent` is not in the run, when given."""
+
+    skill: str = ""
+    declared: bool = False
+    exclude: tuple[str, ...] = ()
+    paths: re.Pattern[str] | None = None
+    absent: str = ""
+
+
+RULE_KEYS = {"skill", "declared", "except", "paths", "absent"}
+
+
+def skill_rule(name: str, entry: dict) -> SkillRule:
+    """One `skills.when` rule; ValueError naming the lens for a key the schema does not have or a rule that picks no skill."""
+    if not isinstance(entry, dict) or set(entry) - RULE_KEYS or bool(entry.get("skill")) == bool(entry.get("declared")):
+        raise ValueError(f"{REGISTRY}: {name}.skills.when needs objects with one of skill or declared, keys among {sorted(RULE_KEYS)}: {entry!r}")
+    return SkillRule(
+        str(entry.get("skill") or ""),
+        bool(entry.get("declared")),
+        tuple(entry.get("except") or ()),
+        re.compile(entry["paths"]) if entry.get("paths") else None,
+        str(entry.get("absent") or ""),
+    )
 
 
 @dataclass(frozen=True)
@@ -38,7 +68,8 @@ class Persona:
     sliced: bool = False
     whole_spec: bool = False
     prompt_files: bool = False
-    path_skills_left_out: tuple[str, ...] = field(default=())
+    preload: tuple[str, ...] = field(default=())
+    skill_rules: tuple[SkillRule, ...] = field(default=())
 
 
 FLAGS = ("consumers", "uncapped_attention", "light", "sliced", "whole_spec", "prompt_files")
@@ -47,10 +78,12 @@ SELECT_KEYS = {"code", "plan", "paths", "structural", "compat", "contract", "ful
 
 def persona(name: str, entry: dict) -> Persona:
     """One registry entry; ValueError naming the lens and key for anything the schema does not have."""
-    unknown = set(entry) - {"layers", "guidance", "select", "path_skills_left_out", *FLAGS}
+    unknown = set(entry) - {"layers", "guidance", "select", "skills", *FLAGS}
     if unknown:
         raise ValueError(f"{REGISTRY}: {name} has no key {sorted(unknown)[0]!r}")
-    select, guidance = entry.get("select") or {}, entry.get("guidance") or {}
+    select, guidance, skills = entry.get("select") or {}, entry.get("guidance") or {}, entry.get("skills") or {}
+    if set(skills) - {"preload", "when"}:
+        raise ValueError(f"{REGISTRY}: {name}.skills has no key {sorted(set(skills) - {'preload', 'when'})[0]!r}")
     if set(select) - SELECT_KEYS:
         raise ValueError(f"{REGISTRY}: {name}.select has no key {sorted(set(select) - SELECT_KEYS)[0]!r}")
     if not entry.get("layers") or not guidance.get("topics") or not isinstance(guidance.get("cap"), int):
@@ -67,7 +100,8 @@ def persona(name: str, entry: dict) -> Persona:
         compat=bool(select.get("compat")),
         contract=bool(select.get("contract")),
         full=bool(select.get("full")),
-        path_skills_left_out=tuple(entry.get("path_skills_left_out") or ()),
+        preload=tuple(skills.get("preload") or ()),
+        skill_rules=tuple(skill_rule(name, rule) for rule in skills.get("when") or ()),
         **{flag: bool(entry.get(flag)) for flag in FLAGS},
     )
 

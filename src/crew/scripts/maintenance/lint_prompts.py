@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 from crew.core.repo.guidance import PATH_KEY
+from crew.core.review import review_personas as registry
 from crew.harness.adapters import ACCESS, PROTECTED_RULE, always_on
 from crew.lib.markdown import after_frontmatter, frontmatter, frontmatter_text
 from crew.scripts.maintenance.lint_files import ADDONS, AGENTS, SKILLS, TEMPLATES, bases, core_name, is_template, line_no, rel, sources
@@ -295,6 +296,13 @@ def lint_agent_readonly(root: Path) -> Findings:
             )
         if "disallowedTools" in fields:
             findings.append((name, 1, "agents-inherit-tools", "drop disallowedTools: the tools: allowlist decides what the agent reaches"))
+        if "model" in fields:
+            findings.append((name, 1, "agent-model-key", "drop model: every harness runs an agent on the invoking model when the key is absent"))
+        lens = registry.BY_NAME.get(path.stem.removeprefix("reviewer-")) if path.stem.startswith("reviewer-") else None
+        preloads = [str(skill) for skill in fields.get("skills") or []]
+        if lens is not None and preloads != list(lens.preload):
+            want = ", ".join(lens.preload) or "none"
+            findings.append((name, 1, "persona-skills-registry", f"set skills: to {want}, the lens's skills.preload in personas.json"))
     return findings
 
 

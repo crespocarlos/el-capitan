@@ -30,6 +30,7 @@ from crew.lib.markdown import Section, render_document
 from crew.lib.runtime import RuntimePaths
 
 NO_REPLY = "no reply yet"  # a lens with no saved reply: shown, never written to `.unanswered`
+HANDOFFS_HEADING = "### Handoffs"
 COUNTS = ("raised", "emitted", "cut", "deferred", "refuted", "refused")
 NOT_EMITTED = {"cut": "cut past the review's cap", "deferred": "deferred as pre-existing", "refuted": "refuted by the probe", "refused": "dropped as refused"}
 
@@ -47,6 +48,7 @@ class Persist:
     head: str = ""
     root: str = ""  # the reviewed checkout, where a non-PR head must be a commit
     reviewers: tuple[str, ...] = ()  # `review_finish`'s `### Reviewers` lines (`reviewer_lines`)
+    handoffs: tuple[str, ...] = ()  # the lenses' handoffs (`reply_notes`), the `### Handoffs` section
 
 
 @dataclass
@@ -144,6 +146,41 @@ def reviewer_lines(review_dir: Path, selected: list[str], reasons: dict[str, str
     return tuple(lines)
 
 
+def one_line(text: str) -> str:
+    """`text` as one line of a report list item: its whitespace, newlines included, collapsed to single spaces."""
+    return " ".join(text.split())
+
+
+def reply_notes(review_dir: Path, completed: list[str], dispatched: list[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """What each answered lens's block says beside its findings: `### Reviewers` lines for the files it read beyond
+    its package (the lenses that read none on one line) and its code-search note, and one `### Handoffs` line per
+    handoff, saying whether the lens named answered, was `dispatched` with no reply, or is not in this run. Every
+    reply text is one line, so none can open a heading or a `Verdict:` line of its own."""
+    from crew.core.replies import ReplyError, parse
+
+    said: list[str] = []
+    handed: list[str] = []
+    none: list[str] = []
+    for lens in (name for name in completed if name in LENSES):
+        reply = review_dir / f"{lens}.out.md"
+        try:
+            found = parse(reply.read_text(encoding="utf-8"), lens)
+        except (OSError, ReplyError):
+            continue  # an unanswered lens is reported by `reviewer_lines`
+        if found.read_beyond:
+            said.append(f"- {lens} read beyond the package: {', '.join(one_line(path) for path in found.read_beyond)}")
+        elif found.read_beyond is not None:
+            none.append(lens)
+        if note := one_line(found.code_search_note):
+            said.append(f"- {lens} code search: {note}")
+        for handoff in found.handoffs:
+            ran = "in this run" if handoff.lens in completed else "no reply" if handoff.lens in dispatched else "not in this run; a finding above"
+            where = one_line(handoff.file).replace("`", "'")
+            handed.append(f"- {lens} → {handoff.lens} ({ran}): `{where}:{handoff.line}` {one_line(handoff.clause)}")
+    said += [f"- read nothing beyond the package: {', '.join(none)}"] if none else []
+    return tuple(said), tuple(handed)
+
+
 def assessed_verdict(assessments: dict, word: Verdict | Literal[""]) -> tuple[Verdict | Literal[""], tuple[str, ...]]:
     """The verdict the lenses' assessments allow, with its `### Reviewers` line: any lens requesting changes holds it
     at BLOCK, whatever relabelling left of the findings; a BLOCK some lens approved and none asked to change is said."""
@@ -174,6 +211,7 @@ def persist_review(request: Persist) -> Persisted:
     coverage_gap = strict_gates(request.review_dir, request.personas, findings)
     check_strict(emitted)
     generated = [
+        Section(HANDOFFS_HEADING, "\n".join(request.handoffs) + "\n" if request.handoffs else ""),
         Section("", assessment_section(assessments)),
         Section("", trail.section),
         Section("### Coverage", f"- {coverage_gap}\n" if coverage_gap else ""),
