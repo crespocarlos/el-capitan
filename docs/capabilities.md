@@ -16,6 +16,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `reviewer-impact` | crew-lookups, engineering | none |
 | `reviewer-probe` | crew-probing, crew-lookups | crew_review_finish |
 | `reviewer-prompts` | crew-lookups, prompt-authoring | none |
+| `reviewer-verifier` | crew-lookups | none |
 
 ## Skills
 
@@ -28,12 +29,12 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `crew-explorer-protocol` | none | named: agents/reviewer-explorer.md; preload: reviewer-explorer |
 | `crew-handoff` | crew_repo_facts | none |
 | `crew-log` | crew_mem_inbox, crew_mem_journal, crew_mem_write | named: skills/crew-memory/SKILL.md |
-| `crew-lookups` | none | named: addons/owner/skills/kibana/SKILL.md; named: agents/crew-pr-resolver.md; named: agents/references/reviewer-reads.md; named: agents/reviewer-probe.md; named: skills/crew-explorer-protocol/SKILL.md; named: skills/engineering/SKILL.md; named: skills/plan-style/SKILL.md; preload: crew-pr-resolver; preload: reviewer-acceptance; preload: reviewer-attack; preload: reviewer-core; preload: reviewer-explorer; preload: reviewer-impact; preload: reviewer-probe; preload: reviewer-prompts |
+| `crew-lookups` | none | named: addons/owner/skills/kibana/SKILL.md; named: agents/crew-pr-resolver.md; named: agents/references/reviewer-reads.md; named: agents/reviewer-probe.md; named: skills/crew-explorer-protocol/SKILL.md; named: skills/engineering/SKILL.md; named: skills/plan-style/SKILL.md; preload: crew-pr-resolver; preload: reviewer-acceptance; preload: reviewer-attack; preload: reviewer-core; preload: reviewer-explorer; preload: reviewer-impact; preload: reviewer-probe; preload: reviewer-prompts; preload: reviewer-verifier |
 | `crew-memory` | crew_mem_cite, crew_mem_consolidate, crew_mem_inbox, crew_mem_journal, crew_mem_read, crew_mem_rescope, crew_mem_retire, crew_mem_write | none |
 | `crew-open-pr` | crew_pr_read | none |
 | `crew-probing` | crew_review_finish | named: agents/reviewer-probe.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-review/SKILL.md; named: skills/crew-thread-method/SKILL.md; preload: reviewer-probe |
 | `crew-resolve` | crew_mem_journal, crew_pr_read, crew_resolve_prepare, crew_review_close, crew_review_outcomes, crew_review_record_outcome, crew_review_rounds | named: agents/crew-pr-resolver.md; named: skills/crew-address-review/SKILL.md |
-| `crew-review` | crew_guidance, crew_pr_read, crew_repo_facts, crew_review_comments, crew_review_dispatch, crew_review_finish, crew_review_metrics, crew_review_prepare | named: skills/crew-resolve/references/acting-on-threads.md |
+| `crew-review` | crew_guidance, crew_pr_read, crew_repo_facts, crew_review_comments, crew_review_dispatch, crew_review_finish, crew_review_head_read, crew_review_metrics, crew_review_prepare | named: skills/crew-resolve/references/acting-on-threads.md |
 | `crew-testing` | none | by a lens rule: impact package; named: skills/crew-address-review/SKILL.md; named: skills/engineering/SKILL.md; preload: reviewer-attack; preload: reviewer-core |
 | `crew-thread-method` | none | named: agents/crew-pr-resolver.md; preload: crew-pr-resolver |
 | `engineering` | none | named: rules/personal.mdc; preload: reviewer-core; preload: reviewer-impact |

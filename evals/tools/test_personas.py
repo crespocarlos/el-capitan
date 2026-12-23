@@ -7,7 +7,7 @@ from pathlib import Path
 from crew.core.review import review_personas
 
 ROOT = Path(__file__).resolve().parents[2]
-NOT_LENSES = {"explorer", "layers", "probe"}  # reviewer-*.md agents that are not judging lenses
+NOT_LENSES = {"explorer", "layers", "probe", "verifier"}  # reviewer-*.md agents that are not judging lenses
 
 
 def test_every_reviewer_agent_is_a_lens_in_the_registry_and_back() -> None:

@@ -105,13 +105,14 @@ def evidence_path(finding: Finding) -> str:
 
 def mark_outside(findings: list[Finding], files: list[str], pr: bool) -> None:
     """Mark each emitted comment anchor outside `files` `outside_diff`, never refused; in PR mode (read from the local
-    checkout, not the head) and for a blocking one with no `line_read`, its label is capped at `needs more info`."""
+    checkout, not the head) unless the verifier confirmed it at the head, and for a blocking one with no `line_read`,
+    its label is capped at `needs more info`."""
     for finding in findings:
         path = finding.text("file") or evidence_path(finding)
         if not finding.is_emitted() or not path or any(is_path_prefix(name, path) for name in files):
             continue
         finding.outside_diff = True
-        if pr or (finding.label == Label.BLOCKING and not finding.line_read):
+        if (pr and finding.text("result") != "confirmed") or (finding.label == Label.BLOCKING and not finding.line_read):
             why = "read from the local checkout, not the PR head" if pr else "a blocking anchor outside the diff whose line was not read"
             finding.label, finding.reason = Label.NEEDS_MORE_INFO, f"outside the diff: {why}"
 

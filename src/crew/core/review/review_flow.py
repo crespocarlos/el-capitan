@@ -35,6 +35,7 @@ from crew.core.review.review_models import check_confidence_raise, check_probe_m
 from crew.core.review.review_parse import parse as parse_diff
 from crew.core.review.review_records import append_run
 from crew.core.review.review_report import NO_REPLY, Persist, persist_review, reply_notes, reviewer_lines
+from crew.core.review.review_verify import numbered, settle_findings, verify_prompt
 from crew.core.review.review_vocabulary import (
     ACTED_CONFIDENCE,
     CODE_MODES,
@@ -48,6 +49,7 @@ from crew.core.review.review_vocabulary import (
     PROBE,
     QUESTIONS_MAX,
     QUESTIONS_MIN,
+    VERIFIER,
     Label,
     Mode,
     Verdict,
@@ -226,10 +228,11 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
 
 @dataclass
 class Finished:
-    """`probe`: send `prompt` to reviewer-probe, then the `next` call; `done`: the persisted report, the complete reply
-    (its `### Reviewers` section included), and in `next` the step its footer names."""
+    """`probe` or `verify`: send `prompt` to reviewer-probe or reviewer-verifier, then the `next` call; `done`: the
+    persisted report, the complete reply (its `### Reviewers` section included), and in `next` the step its footer
+    names."""
 
-    status: Literal["probe", "done"]
+    status: Literal["probe", "verify", "done"]
     prompt: str = ""
     next: str = ""
     report: str = ""
@@ -320,6 +323,47 @@ def settle(unsettled: list[dict], probe: Probe | None, skipped: str) -> None:
             finding.update(label=Label.NEEDS_MORE_INFO, disposition="decide", reason=skipped or "the probe did not settle it")
 
 
+def probe_step(review_dir: Path, mode: str, run: dict, unsettled: list[dict], skipped: str) -> str:
+    """The probe's prompt while it has not replied to claims it can probe here, else "" with each unsettled claim
+    settled. A PR probes only the owner's own branch, in its repository's checkout (`probe_target`)."""
+    local = run.get("checkout")
+    if mode == Mode.PR and not local:
+        skipped = skipped or str(run.get("probe_withheld") or "")
+    reply, probe = review_dir / f"{PROBE}.out.md", None
+    if unsettled and (mode in (Mode.SELF, Mode.CHANGES) or local) and not skipped:
+        if not reply.is_file():
+            return probe_prompt(review_dir, unsettled)
+        try:
+            probe = parse(reply.read_text(encoding="utf-8"), PROBE)
+        except ReplyError as error:
+            write_unanswered(review_dir, PROBE, error)
+            skipped = f"probe reply invalid: {error}"
+    settle(unsettled, probe, skipped)
+    return ""
+
+
+def verify_step(review_dir: Path, skipped: str) -> tuple[str, str]:
+    """A PR review's verify step, after consolidation: `("", prompt)` while reviewer-verifier has not replied, else
+    `(line, "")` with its results applied to `candidates.json` and the `### Reviewers` line saying so; `("", "")` with
+    nothing emitted to verify."""
+    if skipped:
+        return f"- not verified: {skipped}", ""
+    findings = json.loads((review_dir / "candidates.json").read_text(encoding="utf-8"))["findings"]
+    if not numbered(findings):
+        return "", ""
+    reply = review_dir / f"{VERIFIER}.out.md"
+    if not reply.is_file():
+        return "", verify_prompt(review_dir, findings)
+    resume = "resume reviewer-verifier once with this message, then finish again"
+    try:
+        return settle_findings(review_dir, parse(reply.read_text(encoding="utf-8"), VERIFIER)), ""
+    except ReplyError as error:
+        write_unanswered(review_dir, VERIFIER, error)
+        raise ToolError("review", f"the verifier's reply is not valid: {error}", "verify", resume) from error
+    except ValueError as error:
+        raise ToolError("review", str(error), "verify", resume) from error
+
+
 def refusal(finding: dict, index: int) -> str:
     """Why the per-finding gate refuses this record, else ""."""
     try:
@@ -401,13 +445,15 @@ def refuse_finished(review_dir: Path) -> None:
         raise ToolError("review", f"already finished, no newer reply: {report}", "finish", "read that report, or prepare a new review")
 
 
-def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> Finished:
-    """Collect and validate every persona's reply, probe what a read could not settle, then persist the review.
+def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", verify_skipped: str = "") -> Finished:
+    """Collect and validate every persona's reply, probe what a read could not settle, verify a PR review's findings at
+    its head, then persist the review.
 
     Args:
         review_dir: the review run's directory
         head: the reviewed commit (default: the PR head prepare fetched, else HEAD)
         probe_skipped: why the probe cannot run here (no-runtime, no-network or external-service, with the detail)
+        verify_skipped: why reviewer-verifier cannot run in this harness; the report then says the findings are unverified
     """
     review_dir = review_dir.resolve()
     try:
@@ -423,26 +469,19 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
             raise ToolError("review", f"no persona answered with a valid crew-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
         check_anchors(review_dir, found, read_hunks(review_dir), config.repo, pr=mode == Mode.PR)
         unsettled = [f for f in found if f["confidence"] < ACTED_CONFIDENCE and f["label"] not in UNPROBED]
-        reply, probe = review_dir / f"{PROBE}.out.md", None
         run = read_run(review_dir) if mode == Mode.PR else {}
-        local = run.get("checkout")  # a PR probes only the owner's own branch, in its repository's checkout (`probe_target`)
-        if mode == Mode.PR and not local:
-            probe_skipped = probe_skipped or str(run.get("probe_withheld") or "")
-        if unsettled and (mode in (Mode.SELF, Mode.CHANGES) or local) and not probe_skipped:
-            if not reply.is_file():
-                follow = f"send prompt verbatim to reviewer-probe; once it has returned, {finish_call(review_dir)}"
-                return Finished("probe", prompt=probe_prompt(review_dir, unsettled), next=follow, unanswered=unanswered, reasons=reasons)
-            try:
-                probe = parse(reply.read_text(encoding="utf-8"), "probe")
-            except ReplyError as error:
-                write_unanswered(review_dir, PROBE, error)
-                probe_skipped = f"probe reply invalid: {error}"
-        settle(unsettled, probe, probe_skipped)
+        if asked := probe_step(review_dir, mode, run, unsettled, probe_skipped):
+            follow = f"send prompt verbatim to reviewer-probe; once it has returned, {finish_call(review_dir)}"
+            return Finished("probe", prompt=asked, next=follow, unanswered=unanswered, reasons=reasons)
         paths, hunks = review_dir / "paths.txt", review_dir / "hunks.json"
         files = paths.read_text(encoding="utf-8").split() if paths.is_file() else []
         cap(found, read_hunks(review_dir) if hunks.is_file() else None, files, pr=mode == Mode.PR)
         atomic_write(review_dir / "raw-candidates.json", json.dumps(found, indent=2) + "\n")
         draft(review_dir)
+        verified, held = verify_step(review_dir, verify_skipped) if mode == Mode.PR else ("", "")
+        if held:
+            follow = f"send prompt verbatim to reviewer-verifier; once it has returned, {finish_call(review_dir)}"
+            return Finished("verify", prompt=held, next=follow, unanswered=unanswered, reasons=reasons)
         sha = reviewed_head(review_dir, mode, head, config.repo)
         normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == Mode.PR)
         atomic_write(review_dir / "consolidation.json", json.dumps(normalized.to_json(), indent=2, sort_keys=True) + "\n")
@@ -452,7 +491,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "") -> 
         completed = [persona for persona in personas if persona not in unanswered]
         append_run(str(review_dir), "steps", completed=completed)  # before persist's end line, which stays the last
         notes, handoffs = reply_notes(review_dir, completed, personas)
-        lines = (*reviewer_lines(review_dir, personas, reasons, found), *notes)
+        lines = (*reviewer_lines(review_dir, personas, reasons, found), *notes, *filter(None, [verified]))
         written = persist_review(
             Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo, reviewers=lines, handoffs=handoffs)
         )

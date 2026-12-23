@@ -387,6 +387,8 @@ READS = [
     ({"tool_name": "Grep", "pattern": "x", "path": "{review}/head"}, "reviewer-attack", "clean", None),
     ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "", "clean", None),
     ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-probe", "clean", None),
+    ({"tool_name": "mcp__plugin_sourcerer_sourcerer__sourcerer_code_search", "query": "add"}, "reviewer-verifier", "clean", None, "{review}"),
+    ({"tool_name": "Read", "file_path": "{clean}/base.txt"}, "reviewer-verifier", "clean", "pr-review-reads", "{review}"),
     ({"tool_name": "Grep", "pattern": "x", "path": "{source}"}, "reviewer-attack", "source", None),
     ({"tool_name": "Read", "file_path": "{staged}/base.txt"}, "reviewer-attack", "staged", None),
     ({"tool_name": "Read", "file_path": "{addable}/base.txt"}, "reviewer-attack", "addable", None),

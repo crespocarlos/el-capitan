@@ -177,7 +177,8 @@ class Finding:
     """One review finding: what the persona's block carried, then what consolidation and normalize decided
     (`group`, `merged_into`, `group_severity`; `outside_diff` for an anchor outside the diff;
     `uncapped`, stamped by `cap` from the label as raised, for one the caps never cut nor count; `anchor_from`, the
-    package line `check_anchors` mapped `line` from)."""
+    package line `check_anchors` mapped `line` from; in a PR review the verifier's `result`, and for a confirmed finding
+    the fix's `tradeoffs`, the titles it `depends_on` and whether it `ran`)."""
 
     title: str
     label: str
@@ -201,6 +202,10 @@ class Finding:
     suggestion: object = ABSENT
     reason: object = ABSENT
     memory_ids: object = ABSENT
+    result: object = ABSENT
+    tradeoffs: object = ABSENT
+    depends_on: object = ABSENT
+    ran: object = ABSENT
     group: str = ""
     merged_into: str = ""
     group_severity: str = ""

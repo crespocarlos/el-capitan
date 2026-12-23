@@ -22,7 +22,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from crew.core.review.review_vocabulary import EXPLORER, LENSES, AssessmentWord, Kind, Label, ProbeOutcome
+from crew.core.review.review_vocabulary import EXPLORER, LENSES, PROBE, VERIFIER, AssessmentWord, Kind, Label, ProbeOutcome, VerifyResult
 from crew.lib.files import atomic_write, first_user_line
 from crew.lib.markdown import fences
 
@@ -141,6 +141,34 @@ class Probe:
 
 
 @dataclass
+class Settled:
+    """One finding as the verifier left it, by its number in the prompt: the `result`, why, and what that result
+    needs (`review_verify.violations` holds the rules): the `path:line@sha` head read for `confirmed` and `dropped`, the
+    `label` and `fix` and whether the fix `ran` for `confirmed`, the finding it merges `into`, or what is `missing`."""
+
+    finding: int
+    result: VerifyResult
+    reason: str
+    evidence: str = ""
+    label: str = ""
+    fix: str = ""
+    suggestion: str = ""
+    tradeoffs: str = ""
+    depends_on: list[int] = field(default_factory=list)
+    ran: str = ""
+    into: int = 0
+    missing: str = ""
+
+
+@dataclass
+class Verification:
+    """`reviewer-verifier`: one result per numbered finding, and every head file it fetched beyond the package."""
+
+    results: list[Settled]
+    fetched: list[str] = field(default_factory=list)
+
+
+@dataclass
 class Claim:
     claim: str
     verify: str
@@ -184,7 +212,14 @@ class ResolvePlan:
     threads: list[ThreadPlan]
 
 
-KINDS: dict[str, type] = {**dict.fromkeys(LENSES, Review), EXPLORER: Exploration, "probe": Probe, "crew-builder": BuildReport, "crew-pr-resolver": ResolvePlan}
+KINDS: dict[str, type] = {
+    **dict.fromkeys(LENSES, Review),
+    EXPLORER: Exploration,
+    PROBE: Probe,
+    VERIFIER: Verification,
+    "crew-builder": BuildReport,
+    "crew-pr-resolver": ResolvePlan,
+}
 
 
 def describe(violations: list[str], limit: int = 5) -> str:

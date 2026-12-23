@@ -23,8 +23,8 @@ reply by.
 identify `path:line@headSHA7` and come from the PR head. A persona must not use the local checkout (no
 file reads, repository search, code-index search, or Explorer output, whatever the harness names those
 tools) to verify a PR claim. It may return `[needs more info]` only when it names the missing PR-head
-path or excerpt. The one exception, repository guidance the orchestrator collects, is in
-`crew-review`'s PR review mode.
+path or excerpt. Two exceptions are in `crew-review`'s PR review mode: repository guidance the
+orchestrator collects, and `reviewer-verifier`'s reads of further files at the head SHA.
 
 **The hook saves the reply; you never do.** The hook saves the agent's last `crew-reply` block with its
 harness, agent id and model, read from the transcript when the final message has none; a resume's

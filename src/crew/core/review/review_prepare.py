@@ -26,6 +26,7 @@ from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_status import REVIEW_FILE
 from crew.core.review.review_vocabulary import CODE_MODES, QUESTIONS_MAX, QUESTIONS_MIN, Mode, architecture_lines, is_prompt_path, mode_arg, selected
 from crew.core.review.review_workspace import (
+    PR_CONTRACT_FILE,
     changed_since,
     claim,
     finished_prior,
@@ -148,8 +149,8 @@ def guidance_root(mode: str, root: Path | None, repo: str) -> tuple[Path | None,
 
 
 def context_step(chosen: Path, paths: list[str], args: Request, found: dict) -> tuple[list[str], str, str]:
-    """`agent-context.json`, `mem.md` and in PR mode where finish may probe (`probe_target`, from the PR `found`);
-    returns the notes a gap leaves, the memory text and the guidance checkout."""
+    """`agent-context.json`, `mem.md` and in PR mode where finish may probe (`probe_target`, from the PR `found`) and the
+    PR's own contract (`pr-contract.md`); returns the notes a gap leaves, the memory text and the guidance checkout."""
     notes = []
     checkout, note, remote = guidance_root(args.mode, args.root, args.repo)
     record = {"files": {}, "targets": []}
@@ -160,6 +161,7 @@ def context_step(chosen: Path, paths: list[str], args: Request, found: dict) -> 
         note_run(chosen, guidance_withheld=note)
     if args.mode == Mode.PR:
         note_run(chosen, pr=args.pr, **probe_target(args.repo, found, str(checkout or ""), remote))
+        (chosen / PR_CONTRACT_FILE).write_text(found["contract"], encoding="utf-8")
     (chosen / "agent-context.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     text, reason = memory_context("review", args.query, paths, repo=args.repo or None, root=args.root)
     if text is None:

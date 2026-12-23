@@ -25,15 +25,19 @@ that could not be read.
 
 ## Paste-ready comments
 
-A PR review's findings are read by someone else, so the report is not the only output. **Every emitted
-finding carries a `comment` field** — `blocking`, `attention`, `needs more info`, and `nit` alike: the
-body as it will appear on the PR, in the `voice` skill's review-comment voice. First person,
-usually one or two sentences, phrased as a question or suggestion rather than an order, `nit:` for
-something small. Anchor the comment to the same `path:line` the finding carries.
+A PR review's findings are read by someone else, so the report is not the only output. **Every posted
+finding carries a `comment` field**: each finding `reviewer-verifier` confirmed, `blocking`,
+`attention` and `nit` alike, or every emitted finding when the verify step was skipped. It is the body
+as it will appear on the PR, in the `voice` skill's review-comment voice. First person, usually one or
+two sentences, phrased as a question or suggestion rather than an order, `nit:` for something small.
+A dropped, merged or unresolved finding gets no body: `comments.md` lists it under `# Not posted`
+with why. A comment that findings were merged into says their points too; each merged finding's
+text is listed there, so check the body against it.
 
-**A concrete fix is a `suggestion` field, not prose.** When the finding names the replacement, write
-the replacement lines into `suggestion` — exactly the lines that belong in the anchored range, no
-fence and no prose around them — and leave the fence out of `comment`. GitHub turns a bare
+**The verifier's fix is the fix.** `comments.md` renders its `fix`, tradeoffs, the fixes it depends
+on and whether it ran beside the body, so the body asks for the change rather than restating it.
+**A concrete fix is a `suggestion` field, not prose**: exactly the lines that replace the anchored
+range, no fence and no prose around them, and the fence stays out of `comment`. GitHub turns a bare
 ```` ```suggestion ```` block into a one-click commit of the anchored range, so the renderer builds
 that block from `suggestion` and places it last in the body: a language tag, a stray word in the
 fence, or prose inside it demotes the block to an ordinary code block and the author retypes the
@@ -49,11 +53,11 @@ PR review whose every finding was a nit: `comments.md` was never written, the wa
 and the user got a report with nothing to paste — the file is the deliverable, and the nits were the
 whole review.
 
-**Write the body yourself.** No persona supplies `comment` (`reviewer-contract.md` defines one body
-per finding, and the reviewer is forbidden to invent findings), so this is the orchestrator's text,
-composed from the finding it already holds. Omitting it costs the comment, never the review.
+**Write the body yourself.** It is the orchestrator's text, composed from the finding and the
+verifier's result, and it replaces any `comment` the lens wrote. Omitting it costs the comment, never
+the review.
 
-`crew_review_finish` writes one section per anchor to `comments.md` and returns the path. A review with
+`crew_review_finish` writes one section per anchor to `comments.md`, blocking first, and returns the path. A review with
 no drafted body says so and returns no `comments`: the report stays valid, but the review is
 incomplete without the file and the run must not read as finished. **A clean review — zero emitted
 findings — still writes the file**, saying no comments were drafted, because the report links its
