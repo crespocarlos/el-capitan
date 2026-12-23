@@ -86,7 +86,7 @@ class Strict(MCPServer):
         return await super().call_tool(name, arguments, context)  # pyright: ignore[reportArgumentType, reportUnknownVariableType]
 
 
-def annotations(verb: str) -> ToolAnnotations:
+def hints(verb: str) -> ToolAnnotations:
     """What a client may assume before calling: a read changes nothing; a gated move (the harness asks the owner) changes
     stored memory or posts as the owner; only the posting ones write outside this machine."""
     access = VERBS[verb][1]
@@ -99,7 +99,7 @@ def server(name: str) -> MCPServer:
     for verb in SERVERS[name]:
         core = function(verb)
         built.add_tool(
-            tool(verb), name=f"crew_{verb.replace('-', '_')}", description=(core.__doc__ or "").strip(), annotations=annotations(verb), structured_output=False
+            tool(verb), name=f"crew_{verb.replace('-', '_')}", description=(core.__doc__ or "").strip(), annotations=hints(verb), structured_output=False
         )
     return built
 
