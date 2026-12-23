@@ -78,7 +78,9 @@ another. A read-only agent is granted no `crew_*` tool; it reads an evidence pac
   line, exit 2.
 - **Reads:** `repo-facts`, `guidance`, `pr-read`, `mem-recall`, `mem-read`, `review-outcomes`, `review-rounds`,
   `review-metrics` (each lens's and label's outcomes across every recorded review: the measurement a lens, prompt
-  or model change is compared by, with a rate over fewer than 3 verdicts `not measurable`). **Routine
+  or model change is compared by, with a rate over fewer than 3 verdicts `not measurable`), `session-metrics`
+  (per agent type, the share of Claude Code transcripts that called the code index, a docs server or a text search
+  first, and the guard log's denies and skipped skills: the baseline a lookup or gate change is compared by). **Routine
   moves:** `review-prepare`, `resolve-prepare`, `review-dispatch`, `review-finish`, `review-record-outcome`,
   `review-comments`, `mem-write`, `mem-journal`, `mem-inbox`, `mem-cite`. **Gated moves** (the harness asks):
   `pr-thread`, `review-close`, `mem-consolidate`, `mem-rescope`, `mem-retire`. Each verb's contract is its function's docstring.

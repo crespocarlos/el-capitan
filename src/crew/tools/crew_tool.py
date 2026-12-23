@@ -44,6 +44,7 @@ VERBS: dict[str, tuple[str, Access]] = {
     "review-outcomes": ("crew.core.review.review_report:review_outcomes", Access.READ),
     "review-rounds": ("crew.core.review.review_close:review_rounds", Access.READ),
     "review-metrics": ("crew.core.review.review_metrics:review_metrics", Access.READ),
+    "session-metrics": ("crew.core.session_metrics:session_metrics", Access.READ),
     "review-prepare": ("crew.core.review.review_prepare:review_prepare", Access.ROUTINE),
     "resolve-prepare": ("crew.core.review.resolve_prepare:resolve_prepare", Access.ROUTINE),
     "review-dispatch": ("crew.core.review.review_flow:review_dispatch", Access.ROUTINE),
