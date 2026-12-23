@@ -20,6 +20,7 @@ def prepared(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict
         records = {
             "view": {"branch": "feature", "title": "Title", "files": [{"path": "src/a.py", "additions": 1, "deletions": 0}], "headRefOid": "remote"},
             "threads": {"threads": [{"id": "THREAD_1", "comments": [{"body": "Please change this."}]}]},
+            "checks": {"checks": [{"name": "Lint", "bucket": "fail", "log": "I001 unsorted imports"}, {"name": "Tests", "bucket": "pass"}], "failing": 1},
             "head": {"files": ["src/a.py"]},
         }
         return SimpleNamespace(record=records[kind])
@@ -39,10 +40,24 @@ def test_prepare_writes_nonempty_snapshot_and_dispatch_prompt(prepared: list[tup
     result = resolve_prepare.resolve_prepare(str(tmp), "owner/repo", 4)
     text = Path(result.package).read_text()
     assert Path(result.package).is_file()
-    assert [kind for kind, _ in prepared] == ["view", "threads", "head"]
+    assert [kind for kind, _ in prepared] == ["view", "threads", "checks", "head"]
+    assert "I001 unsorted imports" in text.split("## Failing checks")[1] and '"Tests"' not in text
     assert all(value in text for value in ('"repo": "owner/repo"', '"pr": 4', '"id": "THREAD_1"', "Please change this."))
     assert all(value in result.prompt for value in (result.package, "owner/repo", "4", str(tmp)))
     assert "## Provenance" in text and '[\n  "THREAD_1"\n]' in text.split("## Current thread ids")[1]
+
+
+def test_an_unread_check_list_is_noted_and_the_threads_still_go(prepared: list[tuple[str, dict]], tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    read = resolve_prepare.pr_read
+
+    def checks_fail(kind: str, **kwargs: object) -> SimpleNamespace:
+        if kind == "checks":
+            raise ToolError("gh", "HTTP 401: Bad credentials", "pr checks")
+        return read(kind, **kwargs)
+
+    monkeypatch.setattr(resolve_prepare, "pr_read", checks_fail)
+    text = Path(resolve_prepare.resolve_prepare(str(tmp), "owner/repo", 4).package).read_text()
+    assert "checks unavailable: HTTP 401: Bad credentials" in text and '"id": "THREAD_1"' in text
 
 
 @pytest.mark.parametrize(("head", "stale"), [("remote", False), ("local", True)])

@@ -28,15 +28,17 @@ class ResolvePrepared:
 
 
 def package_text(
-    view: dict, threads: dict, guide: object, memory: object, head: dict | None, stale: bool, fetched_at: str, repo: str, pr: int, worktree: Path
+    view: dict, threads: dict, checks: dict, guide: object, memory: object, head: dict | None, stale: bool, fetched_at: str, repo: str, pr: int, worktree: Path
 ) -> str:
     """The one evidence package the resolver consumes instead of crew tools."""
+    failing = [check for check in checks.get("checks") or [] if check.get("bucket") == "fail"]
     parts = [
         Section("# Resolve evidence", ""),
         Section("## Provenance", json.dumps({"fetched_at": fetched_at, "repo": repo, "pr": pr, "worktree": str(worktree)}, indent=2)),
         Section("## PR", json.dumps(view, indent=2, sort_keys=True)),
         Section("## Threads", json.dumps(threads, indent=2, sort_keys=True)),
         Section("## Current thread ids", json.dumps(current_ids(threads.get("threads") or []), indent=2)),
+        *([Section("## Failing checks", checks.get("note") or json.dumps(failing, indent=2, sort_keys=True))] if failing or checks.get("note") else []),
         Section("## Guidance", json.dumps(guide, default=lambda item: item.__dict__, indent=2, sort_keys=True)),
         Section("## Memory", json.dumps(memory, default=lambda item: item.__dict__, indent=2, sort_keys=True)),
     ]
@@ -46,7 +48,8 @@ def package_text(
 
 
 def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
-    """Prepare one evidence package for `crew-pr-resolver`: the PR, its review threads, guidance and memory.
+    """Prepare one evidence package for `crew-pr-resolver`: the PR, its review threads, its failing CI checks with
+    their log excerpts (a checks read that fails is noted, not fatal), guidance and memory.
 
     Args:
         root: the checkout of the PR's repository
@@ -61,6 +64,11 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
         paths = [str(entry["path"]) for entry in view.get("files") or []]  # gh returns each file as an object
         step = "threads"
         threads = pr_read("threads", repo=repo, pr=pr).record
+        step = "checks"
+        try:
+            checks = pr_read("checks", repo=repo, pr=pr).record
+        except ToolError as error:  # the threads are the run's work: an unread check is named, not fatal
+            checks = {"note": f"checks unavailable: {error}"}
         step = "guidance"
         guide = guidance(str(tree), paths, kind="resolver")
         step = "memory"
@@ -73,7 +81,7 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
         package = scratch / PACKAGE
         head = pr_read("head", repo=repo, pr=pr, out=str(package.parent / "head")).record if stale else None
         step = "package"
-        package.write_text(package_text(view, threads, guide, memory, head, stale, utc_iso(), repo, pr, tree), encoding="utf-8")
+        package.write_text(package_text(view, threads, checks, guide, memory, head, stale, utc_iso(), repo, pr, tree), encoding="utf-8")
     except (ToolError, OSError, ValueError) as error:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)

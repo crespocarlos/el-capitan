@@ -1,6 +1,6 @@
 ---
 name: crew-resolve
-description: "Use when the user asks to handle, answer or resolve the open review comments on a pull request (by number or URL): a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
+description: "Use when the user asks to handle, answer or resolve the open review comments or failing CI checks on a pull request (by number or URL): a read-only analysis proposes verdicts, edits and replies, the owner approves, then the edits are applied, pushed and replied to."
 ---
 
 # Resolve PR comments
@@ -26,7 +26,8 @@ message, and launch no resolver. Wait for its completion notice.
 ## Step 2: Show the plan and ask once
 
 Its final message is the plan: show it unchanged. A reply without the plan table counts as no report
-(the `crew-dispatch` retry). Surface threads needing input separately, then ask the initial approval
+(the `crew-dispatch` retry). The plan also has a row for each failing CI check; an approved check
+row's edit is committed with the thread edits, its files among the close's `paths`, and posts no reply. Surface threads needing input separately, then ask the initial approval
 question:
 
 **"Apply the plan? (1) apply the edits, push, and reply to every thread / (2) apply the edits only /
@@ -43,7 +44,8 @@ A staged-diff review finding after an approved edit needs the owner's decision b
 or recorded; otherwise this is the run's only question.
 
 Task items: one per approved plan row, titled by its `file:line`. An item is done when its thread
-resolves, or, for a thread left open (`Ask`, `Decide`, a reply only), when its reply posts. Under
+resolves, or, for a thread left open (`Ask`, `Decide`, a reply only), when its reply posts; a
+check row, titled by its check's name, when its commit is pushed. Under
 options 2 and 4 the items stay open, named in the handoff; an option-3 thread whose edit was not
 chosen owes no reply and is removed.
 

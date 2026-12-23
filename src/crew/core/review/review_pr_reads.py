@@ -1,8 +1,9 @@
-"""PR, related PR history, repository, issue, review-thread and PR-head facts: `crew-tool.py pr-read` (the `crew`
-MCP server's `crew_pr_read`), so a read-only agent reads GitHub without a shell.
+"""PR, related PR history, repository, issue, review-thread, CI-check and PR-head facts: `crew-tool.py pr-read` (the
+`crew` MCP server's `crew_pr_read`), so a read-only agent reads GitHub without a shell.
 
 `pr_read` returns the fields asked for; `threads` is a flat object (`pageInfo`, `threads`, three counts) over every
-page; `head` writes the changed files at the head (`review_head`). The gh argv of one read is `lib.github.read_argv`,
+page; `checks` lists the PR's checks, each failed one with an excerpt of its job log; `head` writes the changed files
+at the head (`review_head`). The gh argv of one read is `lib.github.read_argv`,
 which `crew-ls` also runs. A field gh did not return is absent; a failed call raises with gh's stderr.
 """
 
@@ -29,6 +30,14 @@ RELATED_PATH_LIMIT = 100
 DIFF_CAP = 40_000  # bytes of patch one `diff` read returns
 GH_SHAPE = "gh answered in a shape this tool does not read: update the gh CLI (`gh --version`), then retry"
 RELATED_FIELDS = ["number", "title", "url", "state", "isDraft", "updatedAt", "labels", "files", "changedFiles"]
+CHECK_FIELDS = "name,state,bucket,link,workflow"
+CHECKS_READ = (0, 1, 8)  # gh pr checks exits 1 when a check failed and 8 while one is pending: both still print JSON
+LOG_LINES = 150  # of a failed job's log, ending at its first error; a linter's report runs past 60
+LOG_BYTES = 8_000  # one excerpt
+LOGS_TOTAL = 24_000  # every excerpt of one read
+JOB = re.compile(r"/actions/runs/\d+/job/(\d+)")
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+STAMP = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 
 
 class ReadError(RuntimeError):
@@ -45,7 +54,7 @@ class PrRecord:
 
 
 def pr_read(
-    kind: Literal["view", "diff", "repo", "issue", "threads", "head", "related"],
+    kind: Literal["view", "diff", "repo", "issue", "threads", "checks", "head", "related"],
     repo: str = "",
     pr: int = 0,
     number: int = 0,
@@ -56,11 +65,12 @@ def pr_read(
     expected_thread_ids: list[str] | None = None,
     paths: list[str] | None = None,
 ) -> PrRecord:
-    """A PR, its diff, related PR history, review threads or head files, a repository or an issue, read through gh.
+    """A PR, its diff, related PR history, review threads, CI checks or head files, a repository or an issue, read through gh.
 
     Args:
-        kind: view (a PR), diff (its patch), related (recent PRs sharing paths), threads (every review thread), head (changed files), repo or issue
-        repo: OWNER/REPO (default: the repository of `root`; threads and head need it)
+        kind: view (a PR), diff (its patch), related (recent PRs sharing paths), threads (every review thread), checks (its CI
+            checks, a failed one with its job log's lines up to the first error), head (changed files), repo or issue
+        repo: OWNER/REPO (default: the repository of `root`; threads, checks and head need it)
         pr: the PR number (default: the PR of the branch checked out in `root`)
         number: the issue number (issue)
         fields: comma-separated gh JSON fields (view, repo, issue); a field gh did not return is absent
@@ -73,10 +83,12 @@ def pr_read(
     """
     if kind == "issue" and not number:
         raise ToolError("usage", "issue needs a number", "arguments", "pass number", 2)
-    if kind in ("threads", "head") and not ("/" in repo and pr):
+    if kind in ("threads", "checks", "head") and not ("/" in repo and pr):
         raise ToolError("usage", f"{kind} needs a repo and a pr", "arguments", "pass repo as owner/repo and pr", 2)
     if kind == "threads":
         return PrRecord(kind, review_threads(repo, pr, start_run, expected_thread_ids))
+    if kind == "checks":
+        return PrRecord(kind, pr_checks(repo, pr))
     if kind == "head":
         return PrRecord(kind, head_files(repo, pr, Path(out) if out else Path(tempfile.mkdtemp(prefix="crew-pr-head-"))))
     if kind == "related":
@@ -225,6 +237,50 @@ def one_page(command: list[str], cursor: str | None) -> dict:
     if payload.get("errors"):
         raise ReadError(json.dumps(payload["errors"]))
     return page_of(payload)
+
+
+def pr_checks(repo: str, pr: int) -> dict:
+    """The PR's checks (`name`, `workflow`, `state`, `bucket`, `link`) and how many failed; each failed check carries
+    `log`, its job log's excerpt, or why there is none. Excerpts stop once `LOGS_TOTAL` is spent."""
+    result = gh("pr", "checks", str(pr), "--repo", repo, "--json", CHECK_FIELDS, cwd=None)
+    if result.returncode and "no checks reported" in result.stderr:
+        return {"checks": [], "failing": 0}
+    if result.returncode not in CHECKS_READ:
+        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", "pr checks", gh_hint(result.stderr), result.returncode)
+    try:
+        checks = json.loads(result.stdout)
+    except ValueError as error:
+        raise ToolError("gh", f"checks returned no JSON ({error})", "pr checks", GH_SHAPE) from error
+    room = LOGS_TOTAL
+    for check in (check for check in checks if check.get("bucket") == "fail"):
+        log = job_log(repo, str(check.get("link") or "")) if room > 0 else ""
+        kept = bool(log) and len(log.encode()) <= room
+        check["log"] = log if kept else "omitted: the read's log total is spent"
+        room -= len(log.encode()) if kept else 0
+    return {"checks": checks, "failing": sum(check.get("bucket") == "fail" for check in checks)}
+
+
+def job_log(repo: str, link: str) -> str:
+    """The excerpt of the GitHub Actions job `link` names, or `unavailable: <why>`."""
+    job = JOB.search(link)
+    if not job:
+        return "unavailable: not a GitHub Actions job"
+    try:
+        result = gh("api", f"repos/{repo}/actions/jobs/{job[1]}/logs", "--allow-escape-sequences", cwd=None)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"unavailable: {error}"
+    if result.returncode:
+        return "unavailable: " + next(iter(result.stderr.strip().splitlines()), f"gh exit {result.returncode}")
+    return log_excerpt(result.stdout) or "unavailable: the log is empty"
+
+
+def log_excerpt(text: str) -> str:
+    """At most `LOG_LINES` lines ending at the first `##[error]` (the last lines when there is none), without colour
+    codes or timestamps, cut to the last `LOG_BYTES`: a job log ends in cleanup, so its tail rarely names the failure."""
+    lines = [STAMP.sub("", ANSI.sub("", line)) for line in text.splitlines()]
+    end = next((index + 1 for index, line in enumerate(lines) if line.startswith("##[error]")), len(lines))
+    excerpt = "\n".join(lines[max(0, end - LOG_LINES) : end]).strip()
+    return excerpt.encode()[-LOG_BYTES:].decode(errors="ignore")
 
 
 def review_threads(repo: str, pr: int, start_run: bool = False, expected_thread_ids: list[str] | None = None) -> dict:
