@@ -22,6 +22,7 @@ from crew.lib.runtime import RuntimePaths
 
 MANIFEST_FILE = "manifest.json"
 PRIOR_OUTCOMES_FILE = "prior-outcomes.md"  # the prior-outcome lines prepare writes and every persona package carries
+PR_CONTRACT_FILE = "pr-contract.md"  # a PR review's title, description and links, which every persona package carries
 PRIOR_OUTCOMES_CAP = 10
 PRIOR_OUTCOMES_DAYS = 90  # an older decision is history, not a constraint on this round
 REPO_KEY = "repo_key"  # in `run.json`: the reviewed repository (`remote_key`), which prior outcomes match on

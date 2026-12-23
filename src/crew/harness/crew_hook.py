@@ -14,7 +14,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from crew.harness import adapters
+from crew.harness import adapters, mcp_roles
 from crew.lib.files import atomic_write, checkout, parse_stamp, read_json_object, utc_now, utc_stamp
 
 Runner = Callable[..., subprocess.CompletedProcess]
@@ -85,10 +85,31 @@ def run_rule(rule: dict, hooks: Path, event: dict, errors: list[str], run: Runne
     return {}
 
 
+def repository(cwd: str) -> Path | None:
+    """The checkout holding `cwd`: the nearest directory with a `.git`, else `cwd` itself; None without a directory."""
+    if not cwd or not Path(cwd).is_dir():
+        return None
+    here = Path(cwd).resolve()
+    return next((place for place in (here, *here.parents) if (place / ".git").exists()), here)
+
+
+def with_code_search(event: dict) -> dict:
+    """A subagent's search or tool event with `code_search`, the repository's code-search servers, for the skill gate's
+    code-search lookup: the repository's AGENTS.md `mcp:` line decides, as it does for a dispatched package."""
+    if not event.get("agent_type") or not {"pre_shell", "pre_read", "post_tool"} & set(event["events"]):
+        return event
+    try:
+        roles = mcp_roles.repo_roles(repository(event.get("cwd") or ""), Path.home())[0]
+    except (OSError, ValueError):  # an unreadable map gates nothing: the lookup gate fails open
+        return event
+    return {**event, "code_search": roles.get("code_search", [])}
+
+
 def dispatch(event: dict, hooks: Path, errors: list[str], run: Runner = subprocess.run) -> dict:
     """Every rule of every canonical event the call serves, in contract order, until one denies. A contract stamped with
     another version than this crew-hook's denies for its closed rules: install wrote them together."""
     contract = adapters.contract(hooks)
+    event = with_code_search(event)
     followups: list[str] = []
     contexts: list[str] = []
     for canonical in event["events"]:

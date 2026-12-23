@@ -75,7 +75,9 @@ def write_plan(path: Path, plan: KeptPlan) -> None:
     try:
         atomic_write(path, json.dumps(asdict(plan), indent=2) + "\n")
     except OSError as error:
-        raise ToolError("failed", f"{path} could not keep the plan: {error}; nothing was posted", "plan") from error
+        raise ToolError(
+            "failed", f"{path} could not keep the plan: {error}; nothing was posted", "plan", hint="make its directory writable, then retry"
+        ) from error
 
 
 def resolving(root: Path) -> KeptPlan | None:

@@ -90,7 +90,7 @@ def write_new_unit(unit: dict, path: Path, previous: str | None) -> None:
             path.unlink(missing_ok=True)
         else:
             atomic_write(path, previous)
-        raise ToolError("memory", str(error), "commit", exit=2) from error
+        raise ToolError("memory", str(error), "commit", hint="nothing was stored; run crew doctor, then write the unit again", exit=2) from error
 
 
 @dataclass
@@ -214,7 +214,7 @@ def mem_read(root: str, id: str = "", scope: str = "", status: Literal["", "acti
     """
     top = checkout_root(root)
     if limit < 1:
-        raise ToolError("usage", f"limit must be at least 1, not {limit}", "limit", exit=2)
+        raise ToolError("usage", f"limit must be at least 1, not {limit}", "limit", hint="pass a limit of 1 or more", exit=2)
     if id:
         return stored(lambda: show(argparse.Namespace(id=id, scope=scope or None, root=top)), "show")
     options = argparse.Namespace(scope=scope, status=status, json=False, limit=limit, max_chars=30_000, root=top)
@@ -335,9 +335,11 @@ def mem_rescope(id: str, scope: str, root: str = "", from_scope: str = "") -> Wr
     try:
         commit_change(f"mem: rescope {id} to {target}", change, written)
     except ValueError as error:
-        raise ToolError("refused", str(error), "id", exit=2) from error
+        raise ToolError("refused", str(error), "id", hint="pass an id crew_mem_read lists, with from_scope when two scopes hold it", exit=2) from error
     except MemoryStoreError as error:
-        raise ToolError("memory", f"could not rescope {id}: {error}", "store", exit=2) from error
+        raise ToolError(
+            "memory", f"could not rescope {id}: {error}", "store", hint="the unit was left where it was; run crew doctor, then retry", exit=2
+        ) from error
     return Written(id, str(written[0][0]))
 
 

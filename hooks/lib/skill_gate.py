@@ -4,12 +4,24 @@
 Usage: python3 -I skill_gate.py <skill-gates.json> <skills dir> <state dir>. Prints `deny <message>` or nothing.
 
 A skill's description cannot make a model load it: the harness only offers it. So the calls that need one are gated.
-`pre_shell` and `pre_tool` judge a shell command, an edit or a tool call against `skill-gates.json`; the first
-matching call of a session and agent whose skill was not loaded is denied once, naming the skills to load, and the
-deny records them as asked (the retry passes, so a harness without a skill tool cannot loop). `post_tool` records a
-skill the agent loaded itself: a Skill tool call, or a shell or read call naming its SKILL.md. A skill missing from
-the skills dir, an event without a session, or an edit outside the cwd is never gated. State is one small file per
-session and agent; files older than `KEEP_DAYS` are removed when one is written.
+`pre_shell` and `pre_tool` judge a shell command, an edit or a tool call against `skill-gates.json`; a matching call
+of a session and agent whose skill was not loaded is denied, naming the skills to load, up to `MAX_ASKS` times per
+skill. A call needing only skills asked for that often passes, so a harness without a skill tool cannot loop, and the
+skip is one line of the guard log (`SKIP_RULE`). A deny within `WINDOW` seconds of the last counted ask is not counted,
+so one batch of parallel calls spends one ask, not all of them, before the agent has read a deny. `post_tool` records a
+skill the agent loaded itself: a Skill tool call, or a shell or read call naming its SKILL.md. A `session_start` after a
+compaction clears the main agent's loaded skills and asks, whose text the summary dropped, so the next gated call asks
+again. A skill missing from the skills dir, an event without a session, or an edit outside the cwd is never gated.
+State is one small file per session and agent, appended to, never rewritten except by a compaction: `loaded <skill>`
+and `asked <skill> <epoch>` lines (a bare name, the old form, is loaded); files older than `KEEP_DAYS` are removed when
+one is written.
+
+The code-search lookup (`LOOKUP`) follows the same asks, skips and state, with a call to a code-search server in place
+of a loaded skill: the explorer agent types' first shell command or text search waits for one. The servers are the
+event's `code_search`, which crew-hook resolves for the repository (its AGENTS.md `mcp:` line, else the home role map);
+`post_tool` records any call, failed or not, to one of them, so an unreachable server or an unindexed repository costs
+one attempt. A reviewer persona owes none in a PR review, whose read rule refuses code search, nor when its review's
+mode is unknown.
 """
 
 from __future__ import annotations
@@ -23,7 +35,20 @@ import time
 from pathlib import Path
 
 KEEP_DAYS = 3
+MAX_ASKS = 2  # denies per skill, session and agent before a call needing it passes as a logged skip
+# Seconds after a counted ask in which another deny for that name is not counted; the suites set it to 0.
+_WINDOW = os.environ.get("EL_CAPITAN_SKILL_GATE_WINDOW", "")
+WINDOW = float(_WINDOW) if re.fullmatch(r"\d+(\.\d+)?", _WINDOW) else 5.0
+SKIP_RULE = "skill-gate-skipped"
 EDIT_FIELDS = ("file_path", "path", "notebook_path")
+# The lookup: the agent types it binds (the prefilter in skill-gate.sh names them too: keep the two in step), the
+# tools it holds back (`Shell` is the shell), and the servers that count (those claude-code.json's post_tool matcher
+# reports).
+LOOKUP = "code-search"
+LOOKUP_AGENTS = re.compile(r"^(Explore|reviewer-explorer)$")
+LOOKUP_TOOLS = re.compile(r"^(Shell|Grep|Glob)$")
+LOOKUP_SERVER = re.compile("sourcerer")
+LOOKUP_ASK = "An explorer starts in the code index, not the shell or a text search: look for the code there first"
 
 
 def state_file(state: Path, event: dict) -> Path | None:
@@ -34,21 +59,43 @@ def state_file(state: Path, event: dict) -> Path | None:
     return state / f"{hashlib.sha256(session.encode()).hexdigest()[:24]}-{agent}.txt"
 
 
-def loaded(path: Path | None) -> set[str]:
+def read_state(path: Path | None) -> tuple[set[str], dict[str, list[float]]]:
+    """(the skills loaded, each name's counted asks as epoch times) from the state file; a bare name, the old form, is
+    loaded, and an ask without a time counts at 0."""
     try:
-        return set(path.read_text(encoding="utf-8").split()) if path else set()
+        lines = path.read_text(encoding="utf-8").splitlines() if path else []
     except OSError:
-        return set()
+        return set(), {}
+    loaded, asked = set(), {}
+    for words in (line.split() for line in lines if line.strip()):
+        if len(words) == 1 or words[0] == "loaded":
+            loaded.add(words[-1])
+        elif words[0] == "asked":
+            stamp = next((word for word in words[2:3] if re.fullmatch(r"\d+(\.\d+)?", word)), "0")
+            asked.setdefault(words[1], []).append(float(stamp))
+    return loaded, asked
 
 
-def remember(path: Path, names: set[str]) -> None:
+def append_state(path: Path, lines: list[str]) -> None:
+    """Add records in one append, so a concurrent call's record is never replaced; then prune old files."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(f".{os.getpid()}.tmp")
-    temporary.write_text("".join(f"{name}\n" for name in sorted(loaded(path) | names)), encoding="utf-8")
-    temporary.replace(path)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write("".join(f"{line}\n" for line in lines))
     cutoff = time.time() - KEEP_DAYS * 86400
     for old in path.parent.glob("*.txt"):
         prune(old, cutoff)
+
+
+def log_skip(event: dict, names: list[str]) -> None:
+    """One guard-log line for a call that passed without its skills: time, rule, harness and the skill names."""
+    try:
+        log = Path.home() / ".agent" / "state" / "guard.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write(f"{stamp}\t{SKIP_RULE}\t{event.get('harness') or 'unknown'}\t{','.join(names)}\n")
+    except OSError:
+        return
 
 
 def prune(path: Path, cutoff: float) -> None:
@@ -75,7 +122,9 @@ def edited(event: dict) -> str:
 
 
 def wanted(event: dict, gates: dict, installed: set[str]) -> list[str]:
-    """The installed skills this call needs, in table order."""
+    """The installed skills this call needs, in table order; a read needs none."""
+    if event.get("event") == "pre_read":
+        return []
     command = str((event.get("input") or {}).get("command") or "")
     tool, path, cwd = str(event.get("tool") or ""), edited(event), str(event.get("cwd") or "")
     found = []
@@ -101,6 +150,52 @@ def seen(event: dict, gates: dict) -> set[str]:
     return {name for name in gates if f"skills/{name}/SKILL.md" in text}
 
 
+def read_object(path: Path) -> dict:
+    """The JSON object in `path`; {} when it is missing, unreadable or no object."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def lookup_servers(event: dict) -> list[str]:
+    """The code-search servers that satisfy the lookup: the event's `code_search` names that `LOOKUP_SERVER` matches."""
+    named = event.get("code_search")
+    return [str(name) for name in named if LOOKUP_SERVER.search(str(name))] if isinstance(named, list) else []
+
+
+def owed(event: dict, servers: list[str]) -> list[str]:
+    """[LOOKUP] when this call must wait for a code-search call; [] with no server to make it on."""
+    agent, tool = str(event.get("agent_type") or ""), str(event.get("tool") or "")
+    if not servers or not LOOKUP_AGENTS.search(agent) or not LOOKUP_TOOLS.search(tool):
+        return []
+    if agent.startswith("reviewer-") and read_object(Path(str(event.get("review_dir") or "")) / "run.json").get("mode") in (None, "pr"):
+        return []
+    return [LOOKUP]
+
+
+def message(skills: Path, names: list[str], servers: list[str], last: bool) -> str:
+    """What the deny says: the skills to load, then the lookup to make, then what the next call without them gets."""
+    loads, parts = [name for name in names if name != LOOKUP], []
+    if loads:
+        shells = ", ".join(f"`cat {skills / name / 'SKILL.md'}`" for name in loads)
+        parts.append(f"Load the {', '.join(f'`{name}`' for name in loads)} skill{'s' * (len(loads) > 1)} first (the Skill tool, or {shells}).")
+    if LOOKUP in names:
+        tools = " or ".join(f"`mcp__{server}__*`" for server in servers)
+        parts.append(
+            f"{LOOKUP_ASK} (`{LOOKUP}`: {tools}; load a deferred tool with ToolSearch). One call is enough to continue, even if "
+            "it fails or the repository is not indexed. If none of these tools is available to you, write `code search "
+            "unreachable: used text search` in your output and repeat this call until it passes."
+        )
+    tail = (
+        "This was the last ask: the next call without that passes and is logged as skipped."
+        if last
+        else "A retry without that is denied once more, then passes and is logged as skipped."
+    )
+    return f"{' '.join(parts)} Then redo this call following it. {tail}"
+
+
 def main(argv: list[str]) -> int:
     gates = json.loads(Path(argv[1]).read_text(encoding="utf-8"))["skills"]
     skills, state = Path(argv[2]), Path(argv[3])
@@ -108,21 +203,31 @@ def main(argv: list[str]) -> int:
     path = state_file(state, event)
     if path is None:
         return 0
+    loaded, asked = read_state(path)
+    servers = lookup_servers(event)
+    if event.get("event") == "session_start":
+        if event.get("source") == "compact" and path.exists():
+            path.write_text("", encoding="utf-8")  # the summary dropped the skills' text: their asks start over too
+        return 0
     if event.get("event") == "post_tool":
-        if found := seen(event, gates):
-            remember(path, found)
+        tool = str(event.get("tool") or "")
+        made = {LOOKUP} if any(tool.startswith(f"mcp__{server}__") for server in servers) else set()
+        if found := (seen(event, gates) | made) - loaded:
+            append_state(path, [f"loaded {name}" for name in sorted(found)])
         return 0
     installed = {name for name in gates if (skills / name / "SKILL.md").is_file()}
-    missing = [name for name in wanted(event, gates, installed) if name not in loaded(path)]
-    if not missing:
+    missing = [name for name in [*wanted(event, gates, installed), *owed(event, servers)] if name not in loaded]
+    ask = [name for name in missing if len(asked.get(name, [])) < MAX_ASKS]
+    if not ask:
+        if missing:
+            log_skip(event, missing)
         return 0
-    remember(path, set(missing))
-    names = ", ".join(f"`{name}`" for name in missing)
-    files = ", ".join(str(skills / name / "SKILL.md") for name in missing)
-    print(
-        f"deny Load the {names} skill{'s' * (len(missing) > 1)} first (the Skill tool, or read {files}), then redo this "
-        "call following it. Asked once per session and agent: the retry is not blocked."
-    )
+    now = time.time()
+    counted = [name for name in ask if now - max(asked.get(name, [0.0])) >= WINDOW]
+    if counted:
+        append_state(path, [f"asked {name} {now:.3f}" for name in counted])
+    last = all(len(asked.get(name, [])) + (name in counted) >= MAX_ASKS for name in ask)
+    print(f"deny {message(skills, ask, servers, last)}")
     return 0
 
 

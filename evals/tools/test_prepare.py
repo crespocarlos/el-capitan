@@ -75,7 +75,9 @@ elif argv[:2] == ["pr", "view"]:
     views = sum(1 for line in open(os.environ["GH_LOG"]) if line.startswith('["pr", "view"'))
     sha = "b" * 40 if os.environ.get("GH_MOVE") and views > 1 else "a" * 40
     print(json.dumps({"headRefOid": sha, "headRepository": {"name": "widgets"}, "author": {"login": os.environ.get("GH_AUTHOR") or "me"},
-                      "headRepositoryOwner": {"login": os.environ.get("GH_HEAD_OWNER") or "acme"}}))
+                      "headRepositoryOwner": {"login": os.environ.get("GH_HEAD_OWNER") or "acme"}, "title": "Guard the widget",
+                      "body": "The panel shows only Overview until the space is set up.", "baseRefOid": "c" * 40,
+                      "closingIssuesReferences": [{"number": 3, "url": "https://github.com/acme/widgets/issues/3"}]}))
 elif argv[:2] == ["api", "user"]:
     print("me")
 elif argv[:2] == ["pr", "diff"]:
@@ -158,6 +160,22 @@ def own_temp(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def reply(block: dict | None) -> str:
     """A persona's reply: prose for people, then the crew-reply block (none: prose only)."""
     return "Read src/a.py.\n" + (f"\n```crew-reply\n{json.dumps(block)}\n```\n" if block is not None else "")
+
+
+def unresolved(row: dict) -> dict:
+    return {"finding": row["finding"], "result": "unresolved", "reason": "nothing read", "missing": "src/caller.ts"}
+
+
+def finish_pr(review: Path, env: dict, cwd: Path, decide=unresolved) -> dict:
+    """`review-finish` of a PR review; when it asks for the verifier, a reply holding `decide(row)` for each numbered
+    finding of its prompt, then finish again. The last envelope."""
+    call = ["review-finish", "--review-dir", str(review), "--json"]
+    done = json.loads(cli(TOOL, *call, env=env, cwd=cwd).stdout)
+    if done.get("data", {}).get("status") != "verify":
+        return done
+    rows = json.loads(done["data"]["prompt"].split("```json\n", 1)[1].split("\n```", 1)[0])
+    (review / "verifier.out.md").write_text(reply({"results": [decide(row) for row in rows]}))
+    return json.loads(cli(TOOL, *call, env=env, cwd=cwd).stdout)
 
 
 def finding(title: str, confidence: int, kind: str) -> dict:
@@ -452,6 +470,26 @@ def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     assert ("capture is not running (codex: " in why) == dead and ("skip the resume" in hint) == dead, (why, hint)
 
 
+def test_one_defect_seen_from_its_cause_and_its_symptom_in_two_files_is_grouped(tmp: Path) -> None:
+    """A finding whose evidence is a line another finding anchors in another file, with a claim word in common, joins
+    that finding's group; one citing the same line about something else, or sharing a word without the citation, does
+    not."""
+    def raised(title: str, path: str, line: int, evidence: str) -> dict:
+        return {**finding(title, 4, "correctness"), "file": path, "line": line, "evidence": evidence, "disposition": "patch"}
+
+    found = [
+        raised("Menu entries stay visible before setup finishes", "src/store.ts", 40, "src/store.ts:40"),
+        raised("Entries visible until the settings page mounts", "src/page.tsx", 90, "src/store.ts:40"),
+        raised("Loading state outlives the route change", "src/page.tsx", 120, "src/store.ts:40"),
+        raised("Menu ordering differs from the design", "src/menu.ts", 5, "src/menu.ts:5"),
+    ]
+    (tmp / "raw-candidates.json").write_text(json.dumps(found))
+    draft(tmp)
+    grouped = json.loads((tmp / "candidates.json").read_text())
+    assert [sorted(group["members"]) for group in grouped["groups"]] == [sorted([found[0]["title"], found[1]["title"]])], grouped["groups"]
+    assert grouped["groups"][0]["lines"] == [40, 40], "the group's lines are its representative's file's"
+
+
 @pytest.mark.parametrize("name", ["20261129191729596476.json"])
 def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> None:
     """A real review's candidates, the old cap's cuts reset to each lens's own label: every attention finding not
@@ -715,7 +753,7 @@ def test_a_pr_review_without_a_local_checkout_says_why_guidance_is_withheld(tmp:
     for index, lens in enumerate(lenses):
         findings = [link_finding] if index == 0 else []
         (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "approve", "clause": "it holds"}, "findings": findings}))
-    done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)
+    done = finish_pr(review, env, tmp)
     assert done["ok"] and done["data"]["status"] == "done", done
     withheld = json.loads((review / "run.json").read_text())["guidance_withheld"]
     assert withheld.startswith("no local checkout") and f"- guidance withheld: {withheld}" in done["data"]["report"], "run.json and the report say why"
@@ -767,7 +805,7 @@ def finish_with_an_unsettled_claim(review: Path, lenses: list[str], env: dict, c
     for lens in lenses:
         found = [low] if lens == "core" else []
         (review / f"{lens}.out.md").write_text(reply({"assessment": {"word": "comment", "clause": "a caller"}, "findings": found}))
-    return json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=cwd).stdout)["data"]
+    return finish_pr(review, env, cwd)["data"]
 
 
 FORK, UPSTREAM = "https://github.com/me/widgets-fork.git", "https://github.com/acme/widgets.git"
@@ -1129,3 +1167,106 @@ def test_light_dispatch_takes_one_lens_and_a_full_one_needs_the_full_lenses(tmp:
     # A lens added to a light run makes it a full review.
     report = finished(Path(prepared(repo, env)["review_dir"]), ["core", "prompts"], env, repo)
     assert "lenses run: core, prompts" in report and "light tier" not in report, report
+
+
+VERIFY_FINDINGS = {  # title: label; all anchored to src/a.py:1, the one line the stub diff shows, and no two sharing a claim word but the nits
+    "Classic view cannot reach the sections": "needs more info",
+    "Flag is not checked before the link shows": "attention",
+    "Hidden entries depend on the page mounting": "attention",
+    "Visibility waits for the first visit": "attention",
+    "Typo in the guard name": "nit",
+    "Guard name typo repeats in the test": "nit",
+}
+
+
+def verified_pr_review(tmp: Path, first_line: int = 1) -> tuple[Path, dict]:
+    """A PR review of acme/widgets#7, no local checkout, whose one lens raised `VERIFY_FINDINGS`, the first anchored at
+    `first_line`: the review directory and the environment, ready for finish."""
+    env = environment(tmp, {"src/a.py": "a\nnew\n"}, {"server/route.ts": "export const route = () => {\n  if (!flagEnabled) return notFound();\n};\n"})
+    pr = ["--mode", "pr", "--root", str(tmp), "--pr", "7", "--repo", "acme/widgets", "--json"]
+    prepared = json.loads(cli(TOOL, "review-prepare", *pr, env=env, cwd=tmp).stdout)["data"]
+    review, lenses = Path(prepared["review_dir"]), prepared["recommended"]
+    asked = json.dumps(dict.fromkeys(lenses, ["Who calls a?", "What if a is empty?"]))
+    assert json.loads(cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=tmp).stdout)["ok"]
+    raised = [
+        {**finding(title, 4, "correctness"), "label": label, "line": 1, "evidence": "src/a.py:1@aaaaaaa", "comment": f"{title}: also rename the test."}
+        for title, label in VERIFY_FINDINGS.items()
+    ]
+    raised[0]["line"] = first_line
+    for index, lens in enumerate(lenses):
+        said = {"assessment": {"word": "comment", "clause": "open questions"}, "findings": raised if index == 0 else []}
+        (review / f"{lens}.out.md").write_text(reply(said))
+    return review, env
+
+
+def test_a_pr_review_verifies_every_finding_at_the_head_before_it_reports(tmp: Path) -> None:
+    """Finish holds a PR review for reviewer-verifier, then reports its results: a question confirmed as blocking sets
+    BLOCK, a finding the head disproves is dropped with its line, a merged one keeps its text under Not posted, the nit
+    grouping folded by place is parted when the verifier decides it alone, and comments.md puts the blocking comment
+    first, says the fix was not run, and needs a body only for the confirmed findings. The package carries the PR's own
+    description."""
+    review, env = verified_pr_review(tmp)
+    assert "## PR contract" in (review / "core.in.md").read_text() and "only Overview until the space is set up" in (review / "core.in.md").read_text()
+    held = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)["data"]
+    assert held["status"] == "verify" and "reviewer-verifier" in held["next"], held
+    rows = {row["title"]: row for row in json.loads(held["prompt"].split("```json\n", 1)[1].split("\n```", 1)[0])}
+    number = {title: row["finding"] for title, row in rows.items()}
+    assert len(rows) == 6 and rows["Guard name typo repeats in the test"]["grouped_into"] == number["Typo in the guard name"], rows
+    read = ["review-head-read", "--review-dir", str(review), "--paths", "server/route.ts", "--reason", "flag check", "--json"]
+    fetched = json.loads(cli(TOOL, *read, env=env, cwd=tmp).stdout)
+    assert fetched["ok"] and "(3 lines)" in fetched["data"]["files"]["server/route.ts"], fetched
+    assert f'"e0={"a" * 40}:server/route.ts"' in (tmp / "gh.log").read_text().replace("', '", '", "'), "the head read asks for the reviewed SHA"
+    results = {
+        "Classic view cannot reach the sections": {"result": "confirmed", "reason": "no classic entry", "evidence": "src/a.py:1@aaaaaaa", "label": "blocking",
+                                                   "fix": "register the sections in the classic nav", "ran": "not run: read only; open the classic view"},
+        "Flag is not checked before the link shows": {"result": "dropped", "reason": "the route checks the flag", "evidence": "server/route.ts:2@aaaaaaa"},
+        "Hidden entries depend on the page mounting": {"result": "merged", "into": number["Classic view cannot reach the sections"], "reason": "one cause"},
+        "Visibility waits for the first visit": {"result": "unresolved", "reason": "the nav renderer is not in the head", "missing": "src/nav.ts"},
+        "Typo in the guard name": {"result": "confirmed", "reason": "misspelt", "evidence": "src/a.py:1@aaaaaaa", "label": "nit", "fix": "rename it",
+                                   "suggestion": "a", "ran": "not run: read only; rerun the test"},
+        "Guard name typo repeats in the test": {"result": "confirmed", "reason": "a second spelling", "evidence": "src/a.py:1@aaaaaaa", "label": "nit",
+                                                "fix": "rename it in the test", "ran": "not run: read only; rerun the test"},
+    }
+    (review / "verifier.out.md").write_text(reply({"results": [{"finding": number[title], **result} for title, result in results.items()]}))
+    done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)["data"]
+    assert done["status"] == "done" and done["verdict"] == "BLOCK", done
+    report = done["report"]
+    assert "- verified at the PR head: 3 confirmed, 1 dropped, 1 merged, 1 unresolved" in report, report
+    assert "verifier: the route checks the flag (`server/route.ts:2@aaaaaaa`)" in report, report
+    assert json.loads((review / "head" / "context.json").read_text())["files"]["server/route.ts"]["why"] == "verify: flag check"
+    kept = [f for f in json.loads((review / "consolidation.json").read_text())["findings"] if f.get("result") == "confirmed"]
+    bodies = json.dumps({f["fingerprint"]: f"I think {f['title'].lower()}." for f in kept})
+    wrote = json.loads(cli(TOOL, "review-comments", "--review-dir", str(review), "--bodies", bodies, "--json", env=env, cwd=tmp).stdout)
+    assert wrote["ok"] and wrote["data"]["drafted"] == 3, wrote
+    posted, _, left = (review / "comments.md").read_text().partition("# Not posted")
+    assert posted.index("Classic view cannot reach") < posted.index("Typo in the guard name"), "blocking first"
+    assert "Fix not run: read only; open the classic view" in posted, posted
+    assert "guard name typo repeats in the test" in posted, "a finding grouping folded by place alone, decided on its own, posts"
+    assert "Dropped: the route checks the flag" in left and "Unresolved, missing: src/nav.ts" in left, left
+    assert "Merged into comment 1: one cause" in left and "Hidden entries depend on the page mounting: also rename the test." in left, left
+
+
+@pytest.mark.parametrize(
+    ("change", "line", "says"),
+    [
+        ({"finding": 0}, 1, "finding 1 has no result"),
+        ({"fix": ""}, 1, "needs a fix"),
+        ({"evidence": "server/route.ts:2@aaaaaaa"}, 1, "does not hold at the head"),
+        ({"evidence": "src/a.py:1@bbbbbbb"}, 1, "not the reviewed head"),
+        ({"result": "merged", "into": 1}, 1, "not another confirmed finding"),
+        ({"result": "unresolved", "missing": "the flag check"}, 1, "the repository path"),
+        ({"result": "unresolved", "missing": "server/route.ts"}, 1, "which the run now holds"),
+        ({"suggestion": "x"}, 2, "not a line the diff shows"),
+        ({"suggestion": "x"}, 1, ""),
+    ],
+)
+def test_finish_refuses_a_verifier_reply_that_breaks_the_schema(tmp: Path, change: dict, line: int, says: str) -> None:
+    """Each broken result is refused by name and nothing persists; a suggestion on a line the diff shows passes."""
+    review, env = verified_pr_review(tmp, line)
+    good = {"result": "confirmed", "reason": "read", "evidence": "src/a.py:1@aaaaaaa", "label": "attention", "fix": "guard it", "ran": "not run: read only"}
+    done = finish_pr(review, env, tmp, decide=lambda row: {"finding": row["finding"], **good, **(change if row["finding"] == 1 else {})})
+    if not says:
+        assert done["ok"] and done["data"]["status"] == "done", done
+        return
+    assert not done["ok"] and says in done["error"]["message"] and "resume reviewer-verifier" in done["error"]["hint"], done
+    assert not (review / "REVIEW.md").exists(), "a refused reply persists nothing"

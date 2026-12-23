@@ -61,7 +61,9 @@ def read_closes(repo: str, target: str) -> list[CloseRecord]:
     except FileNotFoundError:
         return []
     except OSError as error:
-        raise ToolError("failed", f"{path} could not be read: {error}; nothing was posted", "record") from error
+        raise ToolError(
+            "failed", f"{path} could not be read: {error}; nothing was posted", "record", hint="fix or remove the file, then close again"
+        ) from error
     for line in lines:
         try:
             record = json.loads(line)

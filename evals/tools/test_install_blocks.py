@@ -266,8 +266,10 @@ def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def copy_install(installed: Path, home: Path) -> None:
     """A copy of the install whose manifest and links name the copy's directories, not the original's. The venv, which
-    no case damages and whose launchers name the original's interpreter anyway, is linked rather than copied."""
-    shutil.copytree(installed, home, symlinks=True, ignore=lambda top, _: ["venv"] if Path(top) == installed / ".agent" else [])
+    no case damages and whose launchers name the original's interpreter anyway, is linked rather than copied, and so is
+    uv's managed Python: a copied one is another interpreter to `uv sync --check`, which then reports the venv stale."""
+    shared = {installed / ".agent": "venv", installed / ".local" / "share" / "uv": "python"}
+    shutil.copytree(installed, home, symlinks=True, ignore=lambda top, _: [shared[Path(top)]] if Path(top) in shared else [])
     links = [Path(top) / name for top, dirs, files in os.walk(home) for name in dirs + files
              if (Path(top) / name).is_symlink()]
     for link in links:
@@ -276,6 +278,8 @@ def copy_install(installed: Path, home: Path) -> None:
             link.unlink()
             link.symlink_to(str(home) + target[len(str(installed)):])
     (home / ".agent" / "venv").symlink_to(installed / ".agent" / "venv")
+    if (pythons := installed / ".local" / "share" / "uv" / "python").is_dir():  # absent when uv keeps Pythons elsewhere
+        (home / ".local" / "share" / "uv" / "python").symlink_to(pythons)
     for name in (".agent/install-manifest.json", ".claude.json", ".cursor/mcp.json", ".codex/config.toml"):  # MCP servers name the launcher
         path = home / name
         path.write_text(path.read_text(encoding="utf-8").replace(str(installed), str(home)), encoding="utf-8")

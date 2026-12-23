@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 
 from crew.core.review.outcome_schema import metric, quality_verdict, report_record
 from crew.core.review.review_metrics import review_metrics
+from crew.core.session_metrics import session_metrics
 from crew.lib.cli import ToolError, ok, text
 
 
@@ -60,3 +62,42 @@ def test_review_metrics_count_each_finding_once_and_mark_a_small_sample(tmp: Pat
     assert review_metrics(since="2026-12-01").decisions == 2
     with pytest.raises(ToolError):
         review_metrics(since="last week")
+
+
+def transcript(path: Path, *calls: tuple[str, dict]) -> None:
+    """A transcript of one assistant message per tool call, in Claude Code's line shape."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": args}]}} for name, args in calls]
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+
+def test_session_metrics_count_searches_per_agent_type_in_the_window(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Would catch a subagent counted as the session, a text search after the index counted as first, a transcript or
+    guard line outside the window counted, or skipped skills not split per skill."""
+    monkeypatch.setenv("HOME", str(tmp))
+    (tmp / ".agent" / "state").mkdir(parents=True)
+    (tmp / ".agent" / "config.json").write_text(json.dumps({"mcp": {"docs": ["docs-a"], "code_search": ["index-b"]}}), encoding="utf-8")
+    project = tmp / "claude" / "projects" / "repo"
+    transcript(project / "s1.jsonl", ("Grep", {"pattern": "x"}), ("mcp__index-b__search", {}))
+    explore = project / "s1" / "subagents" / "agent-e1.jsonl"
+    transcript(explore, ("mcp__index-b__search", {}), ("Bash", {"command": "cd src && rg foo"}), ("mcp__docs-a__fetch", {}))
+    explore.with_suffix(".meta.json").write_text(json.dumps({"agentType": "Explore"}), encoding="utf-8")
+    old = project / "s0.jsonl"
+    transcript(old, ("Grep", {"pattern": "x"}))
+    os.utime(old, (0, 0))
+    (tmp / ".agent" / "state" / "guard.log").write_text(
+        "2026-01-01T00:00:00Z\tskill-gate\tclaude-code\t1\n"
+        "2026-12-20T00:00:00Z\tskill-gate\tclaude-code\t1\n"
+        "2026-12-20T00:00:01Z\tskill-gate-skipped\tclaude-code\tengineering,typescript\n",
+        encoding="utf-8",
+    )
+
+    found = session_metrics(since="2026-12-01", config_dir=[str(tmp / "claude")])
+    rows = {str(row["agent"]): row for row in found.agents}
+    counted = ("code_search", "docs", "text_search", "text_first")
+    assert found.transcripts == 2
+    assert [rows["main"][key] for key in counted] == [1, 0, 1, 1]
+    assert [rows["Explore"][key] for key in counted] == [1, 1, 1, 0]
+    assert rows["Explore"]["status"] == "not measurable" and rows["Explore"]["code_search_rate"] is None
+    assert found.guard == {"skill-gate": 1, "skill-gate-skipped": 1}
+    assert found.skipped_skills == {"engineering": 1, "typescript": 1}
