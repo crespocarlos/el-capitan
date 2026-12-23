@@ -11,6 +11,8 @@ style that apply on top.
 ## Research
 
 - **Search the index first** — follow the `crew-lookups` skill.
+- **Check what you write against the docs** — a query, API call or configuration you write or change
+  is a product claim: check it in a docs server as `crew-lookups` says, before relying on it.
 
 ## Engineering
 

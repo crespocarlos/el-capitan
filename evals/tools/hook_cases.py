@@ -411,8 +411,14 @@ PAYLOADS = [
 # skills a deny must name (and every other gated skill it must not). `{cwd}` is the session's checkout; `{kibana}` a
 # checkout named kibana. The home has every gated skill installed.
 SKILL_GATE = [
-    ("a post is denied once, then the retry passes", [
+    ("a post is denied until the skill loads, at most twice, then passes", [
         ("pre_shell", "gh pr comment 1 --body 'fixed'", "skill-gate", {"voice"}),
+        ("pre_shell", "gh pr comment 1 --body 'fixed'", "skill-gate", {"voice"}),
+        ("pre_shell", "gh pr comment 1 --body 'fixed'", None, set()),
+    ]),
+    ("a skill loaded after a deny lets the retry pass", [
+        ("pre_shell", "gh pr comment 1 --body 'fixed'", "skill-gate", {"voice"}),
+        ("post_tool", "cat ~/.agent/skills/voice/SKILL.md", None, set()),
         ("pre_shell", "gh pr comment 1 --body 'fixed'", None, set()),
     ]),
     ("a metadata edit and a read are not posts", [
@@ -434,12 +440,29 @@ SKILL_GATE = [
         ("pre_shell", "gh issue create --title t --body b", None, set()),
     ]),
 ]
-# Edits and tool calls: the harnesses that map `pre_tool`.
+EXPLORE = {"agent": "explore1", "agent_type": "Explore"}
+REVIEWER = {"agent_type": "reviewer-explorer"}
+# Edits and tool calls: the harnesses that map `pre_tool`. A step's `agent_type` is `general-purpose` unless it names
+# one, and `review` is the mode of the review that dispatched it.
 SKILL_GATE_TOOLS = [
-    ("a TypeScript edit asks for engineering and typescript once", [
+    ("a TypeScript edit asks for engineering and typescript twice, then passes", [
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, None, set()),
         ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/evals/test_app.py", "content": "x"}}, "skill-gate", {"crew-testing"}),
+    ]),
+    ("a compaction clears the loaded skills and their asks", [
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, "skill-gate", {"engineering"}),
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, "skill-gate", {"engineering"}),
+        ("post_tool", {"tool": "Skill", "fields": {"skill": "engineering"}}, None, set()),
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, None, set()),
+        ("session_start", {"source": "compact"}, None, set()),
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, "skill-gate", {"engineering"}),
+    ]),
+    ("a resumed session keeps them", [
+        ("post_tool", {"tool": "Skill", "fields": {"skill": "engineering"}}, None, set()),
+        ("session_start", {"source": "resume"}, None, set()),
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, None, set()),
     ]),
     ("a subagent asks for itself", [
         ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, "skill-gate", {"engineering"}),
@@ -460,5 +483,31 @@ SKILL_GATE_TOOLS = [
     ("a Skill call counts as loaded", [
         ("post_tool", {"tool": "Skill", "fields": {"skill": "engineering"}}, None, set()),
         ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, None, set()),
+    ]),
+    ("an explorer's shell passes once it called the code index", [
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "cd {cwd}; grep -rn foo src"}, **EXPLORE}, "skill-gate", {"code-search"}),
+        ("post_tool", {"tool": "mcp__plugin_sourcerer_sourcerer__sourcerer_code_grep", "fields": {}, **EXPLORE}, None, set()),
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "rg foo src"}, **EXPLORE}, None, set()),
+    ]),
+    ("a call to another server is no code-index lookup", [
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "rg foo src"}, **EXPLORE}, "skill-gate", {"code-search"}),
+        ("post_tool", {"tool": "mcp__sourcerer_other__search", "fields": {}, **EXPLORE}, None, set()),
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "rg foo src"}, **EXPLORE}, "skill-gate", {"code-search"}),
+    ]),
+    ("an explorer's Grep waits too, its Read does not", [
+        ("pre_read", {"tool": "Read", "fields": {"file_path": "{cwd}/a.py"}, **EXPLORE}, None, set()),
+        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **EXPLORE}, "skill-gate", {"code-search"}),
+    ]),
+    ("an explorer searches freely where the repository names no code-search server", [
+        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **EXPLORE, "cwd": "no-index"}, None, set()),
+    ]),
+    ("any other agent searches freely", [
+        ("pre_shell", "grep -rn foo src", None, set()),
+        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, "agent": "sub1"}, None, set()),
+    ]),
+    ("a review explorer waits in a self review, never in a PR review", [
+        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **REVIEWER, "agent": "e1", "review": "self"}, "skill-gate", {"code-search"}),
+        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **REVIEWER, "agent": "e2", "review": "pr"}, None, set()),
+        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **REVIEWER, "agent": "e3"}, None, set()),
     ]),
 ]

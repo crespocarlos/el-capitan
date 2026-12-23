@@ -13,10 +13,12 @@
     {"name": "shell-guard", "event": "pre_shell", "run": "guard/shell.sh", "fail": "closed", "timeout": 60},
     {"name": "skill-gate", "event": "pre_shell", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
     {"name": "pr-review-reads", "event": "pre_read", "run": "pr-review-reads.sh", "fail": "open", "timeout": 10},
+    {"name": "lookup-gate", "event": "pre_read", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
     {"name": "skill-gate-tool", "event": "pre_tool", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
     {"name": "skill-seen", "event": "post_tool", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
     {"name": "log-tool-use", "event": "post_tool", "run": "log-tool-use.sh", "fail": "open", "timeout": 30},
     {"name": "capture-reply", "event": "subagent_stop", "run": "capture-reply.sh", "fail": "open", "timeout": 30},
-    {"name": "agents-refresh", "event": "session_start", "run": "agents-refresh.sh", "fail": "open", "timeout": 30}
+    {"name": "agents-refresh", "event": "session_start", "run": "agents-refresh.sh", "fail": "open", "timeout": 30},
+    {"name": "skill-reset", "event": "session_start", "run": "skill-gate.sh", "fail": "open", "timeout": 10}
   ]
 }

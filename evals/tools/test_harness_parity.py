@@ -481,6 +481,7 @@ def test_hook_cases(part: int, world: tuple, monkeypatch: pytest.MonkeyPatch) ->
 
 
 GATED = {"voice", "engineering", "typescript", "kibana", "prompt-authoring", "crew-testing"}
+LOOKUPS = {"code-search"}
 
 
 def gate_payload(harness: str, event: str, call: object, places: dict[str, Path], session: str) -> tuple[str, dict, Path]:
@@ -490,18 +491,21 @@ def gate_payload(harness: str, event: str, call: object, places: dict[str, Path]
     native, payload = fixture_for(harness, event)
     if isinstance(call, str):
         return native, fill(payload, {"command": call, "cwd": str(cwd), "session": session, "output": ""}), cwd
+    if event == "session_start":
+        return native, {**fill(payload, {"cwd": str(cwd), "session": session}), "source": spec["source"]}, cwd
     fields = {key: expand(value, places) if isinstance(value, str) else value for key, value in spec["fields"].items()}
     payload = {**fill(payload, {"tool": spec["tool"], "fields": fields, "cwd": str(cwd), "session": session, "command": "", "output": ""})}
     payload.update({"tool_name": spec["tool"], "tool_input": fields})
     if spec.get("agent"):
-        payload.update({"agent_id": spec["agent"], "agent_type": "general-purpose"})
+        payload.update({"agent_id": spec["agent"], "agent_type": spec.get("agent_type", "general-purpose")})
     return native, payload, cwd
 
 
 @pytest.mark.parametrize("table", ["shell", "tools"])
 def test_skill_gate_cases(table: str, world: tuple, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each sequence in a fresh session, in every harness that maps its events: the first gated call without its skill
-    is denied naming exactly the skills it needs, the retry passes, and a skill loaded first is never asked for."""
+    """Each sequence in a fresh session, in every harness that maps its events: a gated call without its skill is
+    denied naming exactly the skills it needs, up to twice, then passes as a logged skip; a skill loaded first is never
+    asked for."""
     from hook_cases import SKILL_GATE, SKILL_GATE_TOOLS
 
     env, _, _ = world
@@ -510,10 +514,16 @@ def test_skill_gate_cases(table: str, world: tuple, tmp: Path, monkeypatch: pyte
     for name in GATED:
         (home / ".agent" / "skills" / name).mkdir(parents=True)
         (home / ".agent" / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
-    places = {"cwd": tmp / "repo", "kibana": tmp / "work" / "kibana"}
+    roles = {"code_search": ["plugin_sourcerer_sourcerer"]}
+    (home / ".agent" / "config.json").write_text(json.dumps({"mcp": roles}), encoding="utf-8")
+    places = {"cwd": tmp / "repo", "kibana": tmp / "work" / "kibana", "self": tmp / "reviews" / "self", "pr": tmp / "reviews" / "pr"}
+    places["no-index"] = tmp / "no-index"  # a repository whose AGENTS.md names no code-search server
     for place in places.values():
         place.mkdir(parents=True)
-    env = {**env, "HOME": str(home)}
+    (places["no-index"] / "AGENTS.md").write_text("mcp: docs=elastic-docs\n", encoding="utf-8")
+    for mode in ("self", "pr"):
+        (places[mode] / "run.json").write_text(json.dumps({"mode": mode}), encoding="utf-8")
+    env = {**env, "HOME": str(home), "EL_CAPITAN_SKILL_GATE_WINDOW": "0"}  # each step counts: no batch window
     for key in os.environ.keys() - env.keys():
         monkeypatch.delenv(key)
     monkeypatch.setenv("HOME", str(home))
@@ -529,14 +539,34 @@ def test_skill_gate_cases(table: str, world: tuple, tmp: Path, monkeypatch: pyte
                 if event == "post_tool" and isinstance(call, dict) and harness != "claude-code":
                     continue  # the Skill tool is Claude Code's
                 native, payload, cwd = gate_payload(harness, event, call, places, session)
-                result, errors = dispatched(adapters.adapter(harness).normalize(native, payload), env, cwd)
+                normalised = adapters.adapter(harness).normalize(native, payload)
+                if isinstance(call, dict) and call.get("review"):
+                    normalised["review_dir"] = str(places[call["review"]])
+                result, errors = dispatched(normalised, env, cwd)
                 said = result.get("deny", "")
                 where = f"{label} step {step} [{harness}]"
                 if bool(said) != bool(by) or (said and "EL_CAPITAN_GUARD_SKILL_GATE=off" not in said):
                     failed.append(f"{where}: expected {by or 'allow'}, got {said or 'allow'} {errors}")
-                elif said and {name for name in GATED if f"`{name}`" in said} != names:
+                elif said and {name for name in GATED | LOOKUPS if f"`{name}`" in said} != names:
                     failed.append(f"{where}: the deny must name exactly {sorted(names)}: {said}")
     assert not failed, "\n".join(failed)
+    log = home / ".agent" / "state" / "guard.log"
+    skips = [line for line in log.read_text(encoding="utf-8").splitlines() if "\tskill-gate-skipped\t" in line]
+    assert skips and all(line.split("\t")[3] for line in skips), "a call passing after its asks is logged with its skills"
+
+
+def test_skill_gate_counts_one_ask_per_batch(tmp: Path) -> None:
+    """Parallel calls a few milliseconds apart spend one ask: all are denied, none passes as a skip before the agent
+    has read a deny."""
+    write = {"event": "pre_tool", "session": "s", "tool": "Write", "cwd": str(tmp), "input": {"file_path": str(tmp / "a.py")}}
+    (tmp / "skills" / "engineering").mkdir(parents=True)
+    (tmp / "skills" / "engineering" / "SKILL.md").write_text("---\nname: engineering\n---\n", encoding="utf-8")
+    env = {key: value for key, value in os.environ.items() if key != "EL_CAPITAN_SKILL_GATE_WINDOW"}
+    command = [sys.executable, "-I", str(HOOKS / "lib" / "skill_gate.py"), str(HOOKS / "lib" / "skill-gates.json"), str(tmp / "skills"), str(tmp / "state")]
+    said = [subprocess.run(command, input=json.dumps(write), capture_output=True, text=True, env=env, check=True).stdout for _ in range(3)]
+    assert all(line.startswith("deny ") for line in said), said
+    (state,) = (tmp / "state").glob("*.txt")
+    assert state.read_text(encoding="utf-8").count("asked engineering") == 1
 
 
 def test_the_rules_read_the_harness_only_to_log_it() -> None:
