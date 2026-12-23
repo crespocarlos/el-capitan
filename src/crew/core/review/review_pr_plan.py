@@ -91,9 +91,9 @@ def pr_thread(
     try:
         owner, name = repository(repo)
     except argparse.ArgumentTypeError as error:
-        raise ToolError("usage", str(error), "repo", exit=2) from error
+        raise ToolError("usage", str(error), "repo", hint="pass repo as owner/repo", exit=2) from error
     if action == "reply" and not (comment_id and body):
-        raise ToolError("usage", "a reply needs comment_id and body", "arguments", exit=2)
+        raise ToolError("usage", "a reply needs comment_id and body", "arguments", hint="pass comment_id and body", exit=2)
     command = (
         ["gh", "api", "graphql", "-F", f"threadId={thread_id}", "-f", f"query={RESOLVE_QUERY}"]
         if action == "resolve"
@@ -103,7 +103,9 @@ def pr_thread(
         return ThreadAction(action, command, False)
     result = gh(*command[1:], cwd=None)
     if result.returncode:
-        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", action)
+        raise ToolError(
+            "gh", result.stderr.strip() or f"gh exit {result.returncode}", action, hint="check `gh auth status` and the thread or comment id, then retry"
+        )
     run = run or open_run(f"resolve {repo}#{pr}")
     append_run(run, "steps", completed=[thread_id])  # a reply completes an Ask or Decide thread, which stays open
     ledgered = next((each for each in read_runs() if each.id == run), None)
@@ -223,7 +225,7 @@ def review_comments(review_dir: Path, bodies: dict[str, str] | None = None, head
     try:
         payload = read_json_object(path, "findings")
     except ValueError as error:
-        raise ToolError("review", str(error), "comments", exit=2) from error
+        raise ToolError("review", str(error), "comments", hint="run crew_review_finish for this review_dir first", exit=2) from error
     for item in payload["findings"]:
         if isinstance(item, dict) and item.get("fingerprint") in (bodies or {}):
             item["comment"] = (bodies or {})[item["fingerprint"]]

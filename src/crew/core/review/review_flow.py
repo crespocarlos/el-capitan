@@ -147,7 +147,7 @@ def head_excerpts(review_dir: Path, excerpts: list[Excerpt], shown: dict[str, se
         return ""
     root = review_dir / "head" / "files"
     if not root.is_dir():
-        raise ToolError("review", "excerpts are PR mode only: this review has no head/files", "excerpts")
+        raise ToolError("review", "excerpts are PR mode only: this review has no head/files", "excerpts", hint="dispatch again without excerpts")
     sha = json.loads((review_dir / "head" / "index.json").read_text(encoding="utf-8"))["head"][:7]
     parts, wrong = [], []
     for item in excerpts:
@@ -204,7 +204,7 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
     try:
         config = read_config(review_dir)
     except ValueError as error:
-        raise ToolError("review", str(error), "assemble", exit=2) from error
+        raise ToolError("review", str(error), "assemble", hint="pass the review_dir crew_review_prepare returned, or prepare again", exit=2) from error
     check_inputs(review_dir, config)
     # a spine-sized diff has no size gate and may be sliced per lens, so there every excerpt stays whole
     extra, excerpt_problems = "", []

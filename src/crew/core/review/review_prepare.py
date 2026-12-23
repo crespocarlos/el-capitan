@@ -116,7 +116,7 @@ def diff_step(chosen: Path, mode: str, root: Path | None, args: Request, parts: 
     try:
         parsed = check_diff(text, "the diff")
     except ValueError as error:
-        raise ToolError("nothing_to_review", f"diff: {error}; nothing to review", "diff") from error
+        raise ToolError("nothing_to_review", f"diff: {error}; nothing to review", "diff", "change something, or pass base for a stacked branch") from error
     write_hunks(parsed, chosen, package_diff(text, parsed))
     (chosen / "paths.txt").write_text("".join(f"{e['path']}\n" for e in parsed["files"]), encoding="utf-8")
     return parsed

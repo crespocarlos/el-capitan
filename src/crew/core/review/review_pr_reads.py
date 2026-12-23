@@ -27,6 +27,7 @@ RELATED_SCAN_LIMIT = 30
 RELATED_RESULT_LIMIT = 8
 RELATED_PATH_LIMIT = 100
 DIFF_CAP = 40_000  # bytes of patch one `diff` read returns
+GH_SHAPE = "gh answered in a shape this tool does not read: update the gh CLI (`gh --version`), then retry"
 RELATED_FIELDS = ["number", "title", "url", "state", "isDraft", "updatedAt", "labels", "files", "changedFiles"]
 
 
@@ -71,9 +72,9 @@ def pr_read(
             without them a large patch is cut between files, and the cut files are named
     """
     if kind == "issue" and not number:
-        raise ToolError("usage", "issue needs --number", "arguments", exit=2)
+        raise ToolError("usage", "issue needs a number", "arguments", "pass number", 2)
     if kind in ("threads", "head") and not ("/" in repo and pr):
-        raise ToolError("usage", f"{kind} needs --repo OWNER/REPO and --pr", "arguments", exit=2)
+        raise ToolError("usage", f"{kind} needs a repo and a pr", "arguments", "pass repo as owner/repo and pr", 2)
     if kind == "threads":
         return PrRecord(kind, review_threads(repo, pr, start_run, expected_thread_ids))
     if kind == "head":
@@ -92,7 +93,7 @@ def pr_read(
     try:
         record = json.loads(result.stdout)
     except ValueError as error:
-        raise ToolError("gh", f"{kind} returned no JSON ({error})", f"pr {kind}") from error
+        raise ToolError("gh", f"{kind} returned no JSON ({error})", f"pr {kind}", GH_SHAPE) from error
     return PrRecord(kind, {name: record.get(ALIASES.get(name, name)) for name in names})
 
 
@@ -119,10 +120,10 @@ def related_prs(repo: str, paths: list[str]) -> dict:
     """The bounded PR history overlapping `paths`, with attached labels as evidence."""
     owner, separator, project = repo.partition("/")
     if not owner or not separator or not project or "/" in project:
-        raise ToolError("usage", "related needs --repo OWNER/REPO", "repo", exit=2)
+        raise ToolError("usage", "related needs a repo", "repo", "pass repo as owner/repo", 2)
     requested = sorted({path.strip() for path in paths if isinstance(path, str) and path.strip()})
     if not requested:
-        raise ToolError("usage", "related needs at least one changed path", "paths", exit=2)
+        raise ToolError("usage", "related needs at least one changed path", "paths", "pass paths, the files the PR changes", 2)
     selected = requested[:RELATED_PATH_LIMIT]
     result = gh(*pr_list_argv(repo, RELATED_SCAN_LIMIT, RELATED_FIELDS), cwd=None)
     if result.returncode:
@@ -130,9 +131,9 @@ def related_prs(repo: str, paths: list[str]) -> dict:
     try:
         records = json.loads(result.stdout)
     except ValueError as error:
-        raise ToolError("gh", f"pr list returned no JSON ({error})", "pr related") from error
+        raise ToolError("gh", f"pr list returned no JSON ({error})", "pr related", GH_SHAPE) from error
     if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
-        raise ToolError("gh", "pr list returned an unexpected record shape", "pr related")
+        raise ToolError("gh", "pr list returned an unexpected record shape", "pr related", GH_SHAPE)
 
     matches = []
     incomplete_files = False
@@ -141,23 +142,23 @@ def related_prs(repo: str, paths: list[str]) -> dict:
         files = record.get("files")
         labels = record.get("labels")
         if not isinstance(files, list) or not isinstance(labels, list):
-            raise ToolError("gh", "pr list omitted files or labels", "pr related")
+            raise ToolError("gh", "pr list omitted files or labels", "pr related", GH_SHAPE)
         file_paths = []
         for item in files:
             path = item.get("path") if isinstance(item, dict) else item if isinstance(item, str) else None
             if not isinstance(path, str):
-                raise ToolError("gh", "pr list returned an invalid file path", "pr related")
+                raise ToolError("gh", "pr list returned an invalid file path", "pr related", GH_SHAPE)
             file_paths.append(path)
         changed_files = record.get("changedFiles")
         if not isinstance(changed_files, int) or isinstance(changed_files, bool) or changed_files < len(files):
-            raise ToolError("gh", "pr list returned an invalid changed-file count", "pr related")
+            raise ToolError("gh", "pr list returned an invalid changed-file count", "pr related", GH_SHAPE)
         if changed_files > len(files):
             incomplete_files = True
         overlap = sorted(wanted.intersection(file_paths))
         if not overlap:
             continue
         if any(not isinstance(label, dict) or not isinstance(label.get("name"), str) for label in labels):
-            raise ToolError("gh", "pr list returned an invalid label", "pr related")
+            raise ToolError("gh", "pr list returned an invalid label", "pr related", GH_SHAPE)
         matches.append(
             {
                 "number": record.get("number"),

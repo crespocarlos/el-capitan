@@ -2,6 +2,7 @@
 list, call, time out and refuse a stale signature."""
 from __future__ import annotations
 
+import ast
 import json
 import os
 import subprocess
@@ -47,6 +48,20 @@ def test_error_paths(verb: str, tmp: Path) -> None:
     assert refused.returncode in (1, 2, 3) and envelope["v"] == 1 and envelope["ok"] is False, refused
     assert set(envelope["error"]) == {"code", "step", "message", "hint"} and envelope["error"]["message"], envelope
     assert envelope["error"]["code"] in typing.get_args(Code), envelope
+
+
+def test_every_tool_error_names_the_way_out() -> None:
+    """A model reads a refusal, not a person tailing a log: each `ToolError` raised in src/crew passes a hint, the next
+    move, so a new refusal cannot ship as a bare message."""
+    bare = []
+    for path in sorted((ROOT / "src" / "crew").rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "ToolError"):
+                continue
+            hint = node.args[3] if len(node.args) > 3 else next((word.value for word in node.keywords if word.arg == "hint"), None)
+            if hint is None or (isinstance(hint, ast.Constant) and not hint.value):
+                bare.append(f"{path.relative_to(ROOT)}:{node.lineno}")
+    assert not bare, "a ToolError without a hint:\n" + "\n".join(bare)
 
 
 def test_a_verb_reads_the_root_it_is_given_not_the_cwd(tmp: Path) -> None:

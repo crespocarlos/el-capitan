@@ -60,7 +60,7 @@ def ownership(tree: Path, repo: str, pr: int) -> list[str]:
     try:
         record = json.loads(view.stdout)
     except ValueError as error:
-        raise ToolError("gh", f"pr view returned no JSON ({error})", "pr") from error
+        raise ToolError("gh", f"pr view returned no JSON ({error})", "pr", hint="check `gh auth status` and that the PR exists, then retry") from error
     head_repo = f"{(record.get('headRepositoryOwner') or {}).get('login', '')}/{(record.get('headRepository') or {}).get('name', '')}"
     checks = (
         ("the checkout's branch", branch, "the PR's head branch", record.get("headRefName") or "", False),
@@ -96,7 +96,7 @@ def review_rounds(root: Path, repo: str, pr: int, review_dir: Path | None = None
     try:
         owner = not ownership(tree, repo, pr)
     except GitError as error:
-        raise ToolError("usage", f"{tree} is not a checkout: {error}", "pr", exit=2) from error
+        raise ToolError("usage", f"{tree} is not a checkout: {error}", "pr", hint="pass root as a checkout of the PR's repository", exit=2) from error
     found = [str(path) for path in reviews(repo, pr, ledger_target(None, repo, pr), tree, review_dir)]
     plan = read_plan(plan_file(repo, pr))
     current = plan if plan is not None and plan.worktree == str(tree) and plan.current() else None
@@ -200,7 +200,9 @@ def discarded(repo: str, pr: int) -> Closed:
     try:
         plan_file(repo, pr).unlink(missing_ok=True)
     except OSError as error:
-        raise ToolError("failed", f"{plan_file(repo, pr)} could not be removed: {error}; nothing was posted", "plan") from error
+        raise ToolError(
+            "failed", f"{plan_file(repo, pr)} could not be removed: {error}; nothing was posted", "plan", hint="fix the file's permissions, then close again"
+        ) from error
     return Closed("", [])
 
 
@@ -250,13 +252,17 @@ def review_close(
     replies, rerun, mode = replies or {}, RERUN[threads_only], CloseMode.THREADS if threads_only else CloseMode.PR
     malformed = [thread for thread, reply in replies.items() if not (isinstance(reply, dict) and reply.get("comment_id") and reply.get("body"))]
     if malformed:
-        raise ToolError("usage", f"a reply needs comment_id and body: {', '.join(malformed)}", "replies", exit=2)
+        raise ToolError(
+            "usage", f"a reply needs comment_id and body: {', '.join(malformed)}", "replies", hint="give each reply a comment_id and a body", exit=2
+        )
     tree, key = root.resolve(), ledger_target(None, repo, pr)
     try:
         owned_head(tree, repo, pr)
         git = Commit(tree=tree, branch=current_branch(tree), remote="origin", title=title.strip(), attribution=attribution.strip() or ATTRIBUTION, rerun=rerun)
     except GitError as error:
-        raise ToolError("usage", f"{tree} is not a checkout: {error}; nothing was posted", "pr", exit=2) from error
+        raise ToolError(
+            "usage", f"{tree} is not a checkout: {error}; nothing was posted", "pr", hint="pass root as a checkout of the PR's repository", exit=2
+        ) from error
     held = settled_plan(repo, pr, tree, replies, snapshot, paths, no_review) if threads_only else None
     replies, paths = (held.plan.replies, list(held.plan.paths) or None) if held else (replies, paths)
     found = [] if threads_only else reviews(repo, pr, key, tree, review_dir)

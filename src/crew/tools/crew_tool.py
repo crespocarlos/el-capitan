@@ -180,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         envelope = ok(verb(**wanted), [])
         data = envelope["data"]
         if args.field and (not isinstance(data, dict) or data.get(args.field) is None):
-            raise ToolError("unavailable", f"{args.field} is unavailable here", args.verb)
+            raise ToolError("unavailable", f"{args.field} is unavailable here", args.verb, "call without --field for the whole answer")
     except ToolError as error:
         envelope, code = failed(error, []), error.exit
     if args.json:
