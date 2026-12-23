@@ -214,7 +214,7 @@ def render(findings: list[Finding], head: str = "") -> str:
     top = Section(COMMENTS_HEADING, render_spaced([Section("", line) for line in lead]))
     comments = []
     for index, finding in enumerate(drafted, 1):
-        excerpt = finding.text("excerpt").strip()
+        excerpt = finding.text("excerpt").strip("\n").rstrip()  # blank lines go; the first line keeps its indent
         evidence = evidence_reference(finding)
         verified_label = f"Verified lines from `{evidence}`" if evidence and evidence != anchor(finding) else "Verified lines"
         verified_lines = f"{verified_label}:\n\n{fence(excerpt)}"
