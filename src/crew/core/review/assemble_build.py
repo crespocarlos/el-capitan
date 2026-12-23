@@ -16,7 +16,6 @@ from pathlib import Path
 from crew.core.replies import Layer
 from crew.core.repo.guidance import SKILLS_HEADING, SkillTable, run_skills, skill_repos, skills_section
 from crew.core.review import review_personas as registry
-from crew.core.review.review_personas import SkillRule
 from crew.core.review.assemble_inputs import (
     CONSUMER_LENSES,
     PERSONAS,
@@ -39,6 +38,7 @@ from crew.core.review.review_coverage import spec_for
 from crew.core.review.review_hunks import numbered
 from crew.core.review.review_layers import read_layers
 from crew.core.review.review_parse import HUNK_HEADER
+from crew.core.review.review_personas import SkillRule
 from crew.core.review.review_vocabulary import Mode
 from crew.core.review.review_workspace import MANIFEST_FILE
 from crew.lib.cli import ToolError
