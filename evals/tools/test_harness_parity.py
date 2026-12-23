@@ -569,6 +569,22 @@ def test_skill_gate_counts_one_ask_per_batch(tmp: Path) -> None:
     assert state.read_text(encoding="utf-8").count("asked engineering") == 1
 
 
+NETWORK = re.compile(r"(?<![\w.-])(curl|wget|nc|ncat|telnet|ssh)\s|^\s*(import|from)\s+(urllib|http|socket|requests|httpx)\b", re.M)
+
+
+def test_no_hook_reaches_the_network() -> None:
+    """Hooks run on every tool call of every session: one that dialled out would leak what it judges and stall the
+    call on a slow network. Would catch a network client invoked from a hook script or imported by its Python rule."""
+    sources = [path for path in sorted(HOOKS.rglob("*")) if path.suffix in (".sh", ".py") and "fixtures" not in path.parts]
+    found = [
+        f"{path.relative_to(HOOKS)}:{number}: {line.strip()}"
+        for path in sources
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if not line.lstrip().startswith("#") and NETWORK.search(line)
+    ]
+    assert sources and not found, "\n".join(found)
+
+
 def test_the_rules_read_the_harness_only_to_log_it() -> None:
     """What lets `jobs_for` share one rule run across adapters: a rule script reads the harness (`HOOK_HARNESS`, the
     event's `.harness`) or the native event name only to parse or log it, so a branch on either fails here. A
