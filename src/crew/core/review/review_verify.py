@@ -1,22 +1,25 @@
 #!/usr/bin/env python3
 """A PR review's verify step: `reviewer-verifier` settles each emitted finding at the PR head before the review persists.
 
-`verify_prompt` numbers the emitted findings of `candidates.json`, each with the findings grouping folded into it, and
-records the numbering in `verify.json`; `violations` lists every result of the reply that breaks the schema below, so
+`verify_prompt` numbers the emitted findings of `candidates.json`, each followed by the findings grouping folded into
+it (`grouped_into`), and records the numbering in `verify.json`; `violations` lists every result of the reply that breaks the schema below, so
 one refusal names them all; `apply` writes the results into the findings and groups. `review_head_read` fetches an
 unchanged file the verifier needs, at the reviewed SHA and no other, under `head/context/`.
 
 The schema: every number has one result. `confirmed` and `dropped` cite a `path:line@sha` read of a file the run holds
 at the head; `confirmed` also takes a posting label, a fix and whether the fix ran, and a `suggestion` only when its
-anchor is a line the diff shows; `merged` names a confirmed finding `into`; `unresolved` names what is `missing`.
+anchor is a line the diff shows; `merged` names a confirmed finding `into`; `unresolved` names the repository path it is
+`missing`, which `fetch_missing` tries at the head first: a file it returns refuses the result.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections import Counter
 from dataclasses import dataclass
+from itertools import batched
 from pathlib import Path
 
 from crew.core.replies import Settled, Verification, write_expect
@@ -31,19 +34,20 @@ from crew.lib.markdown import fence, fill
 VERIFY_FILE = "verify.json"
 HEAD_READ_MAX = 10  # files per head read: a claim turns on a few files, and each is one GraphQL alias
 READ_STRENGTH = 4  # a finding a head read confirmed scores as a read that settled it
+REPO_PATH = re.compile(r"[\w.@+-]+(?:/[\w.@+-]+)+")  # what `missing` names: a repository path, never prose
 SENT = ("title", "label", "confidence", "file", "line", "line_end", "comment", "evidence", "validation", "excerpt", "fix", "suggestion")
 
 
-def numbered(findings: list[dict]) -> list[int]:
-    """The indexes of the emitted findings, in `candidates.json` order: finding 1 is the first."""
-    return [index for index, finding in enumerate(findings) if finding.get("disposition") in EMITTED]
-
-
-def members(findings: list[dict], finding: dict) -> list[dict]:
-    """The findings grouping merged into `finding`, each with the text a comment could lose."""
+def members(findings: list[dict], finding: dict) -> list[int]:
+    """The indexes of the findings grouping folded into `finding`."""
     group = finding.get("group")
-    folded = [f for f in findings if group and f.get("merged_into") == group and f is not finding]
-    return [{key: f[key] for key in ("title", "label", "file", "line", "comment", "fix", "suggestion") if f.get(key)} for f in folded]
+    return [i for i, f in enumerate(findings) if group and f is not finding and f.get("merged_into") == group and f.get("disposition") == Disposition.MERGED]
+
+
+def numbered(findings: list[dict]) -> list[int]:
+    """The indexes the verifier decides, finding 1 first: each emitted finding in `candidates.json` order, then the
+    findings grouping folded into it, which grouping joined by place alone and the verifier may part."""
+    return [i for index, f in enumerate(findings) if f.get("disposition") in EMITTED for i in (index, *members(findings, f))]
 
 
 def head_sha(review_dir: Path) -> str:
@@ -54,9 +58,15 @@ def head_sha(review_dir: Path) -> str:
 def verify_prompt(review_dir: Path, findings: list[dict]) -> str:
     """The verifier's marker and brief, then each emitted finding numbered from 1; the numbering goes to `verify.json`."""
     order = numbered(findings)
+    number = {i: n for n, i in enumerate(order, 1)}
+    head = {i: number[j] for j in order for i in members(findings, findings[j])}
     rows = [
-        {"finding": number, **{key: findings[i][key] for key in SENT if findings[i].get(key) not in (None, "", [])}, "merged": members(findings, findings[i])}
-        for number, i in enumerate(order, 1)
+        {
+            "finding": n,
+            **{key: findings[i][key] for key in SENT if findings[i].get(key) not in (None, "", [])},
+            **({"grouped_into": head[i]} if i in head else {}),
+        }
+        for n, i in enumerate(order, 1)
     ]
     sha = head_sha(review_dir)
     sent = {"head": sha, "findings": [{"finding": number, "index": i, "title": findings[i]["title"]} for number, i in enumerate(order, 1)]}
@@ -121,9 +131,23 @@ def violations(review_dir: Path, findings: list[dict], order: list[int], results
             found += [f"{where} depends on {n}, which is not another confirmed finding" for n in result.depends_on if n == result.finding or n not in kept]
         if result.result == VerifyResult.MERGED and (result.into == result.finding or result.into not in kept):
             found.append(f"{where} merges into {result.into or 'nothing'}, which is not another confirmed finding")
-        if result.result == VerifyResult.UNRESOLVED and not result.missing.strip():
-            found.append(f"{where} needs missing: the file or fact that would settle it")
+        if result.result == VerifyResult.UNRESOLVED:
+            if not REPO_PATH.fullmatch(missing := result.missing.strip()):
+                found.append(f"{where} needs missing: the repository path of the file that would settle it; find it with code search")
+            elif held := head_file(review_dir, missing):
+                found.append(f"{where} misses {missing}, which the run now holds at {held}: read it and decide the finding")
     return found
+
+
+def fetch_missing(review_dir: Path, results: list[Settled]) -> None:
+    """Fetch at the head each path an unresolved result names as missing, so `violations` refuses one that exists; a
+    path the head read cannot return leaves its finding unresolved."""
+    wanted = [m for r in results if r.result == VerifyResult.UNRESOLVED and REPO_PATH.fullmatch(m := r.missing.strip()) and not head_file(review_dir, m)]
+    for paths in batched(dict.fromkeys(wanted), HEAD_READ_MAX):
+        try:
+            review_head_read(review_dir, list(paths), "the file a finding was left unresolved for")
+        except ToolError:
+            return
 
 
 def read_lines(review_dir: Path, evidence: str) -> str:
@@ -132,22 +156,37 @@ def read_lines(review_dir: Path, evidence: str) -> str:
     return head_lines(review_dir, cited["path"], int(cited["line"])) if cited else ""
 
 
-def merge_into(findings: list[dict], groups: list[dict], finding: dict, target: dict) -> None:
-    """Fold `finding`, and whatever grouping folded into it, into `target`'s group, opening one when it has none."""
+def merge_into(groups: list[dict], finding: dict, target: dict) -> None:
+    """Fold `finding` alone into `target`'s group, opening one when it has none: what grouping folded into `finding`
+    has results of its own."""
     if not target.get("group"):
         target["group"] = f"v{len(groups) + 1}"
-        target["group_severity"] = target["label"]
         line = int(target.get("line") or 0)
-        groups.append(
-            {"id": target["group"], "file": target.get("file"), "lines": [line, line], "representative": target["title"], "members": [target["title"]]}
-        )
-    group = next(g for g in groups if g["id"] == target["group"])
-    old = finding.get("group")
-    for f in [finding, *(f for f in findings if old and f.get("merged_into") == old)]:
-        f.update(group=target["group"], merged_into=target["group"], disposition=Disposition.MERGED)
-        f.pop("group_severity", None)
-        group["members"].append(f["title"])
-    group["group_severity"] = target["label"]
+        groups.append({"id": target["group"], "file": target.get("file"), "lines": [line, line], "representative": target["title"], "members": []})
+    finding.update(group=target["group"], merged_into=target["group"], disposition=Disposition.MERGED)
+    finding.pop("group_severity", None)
+
+
+def ungroup(finding: dict) -> None:
+    """Part a finding grouping folded in from its group: the verifier decided it on its own."""
+    if finding.get("merged_into"):
+        finding.pop("merged_into")
+        finding.pop("group", None)
+
+
+def regroup(findings: list[dict], groups: list[dict]) -> None:
+    """Rebuild each group's members from the findings and close a group left with none folded into it."""
+    for group in groups:
+        group["members"] = [f["title"] for f in findings if f.get("group") == group["id"]]
+    kept = {f["merged_into"] for f in findings if f.get("merged_into")}
+    for finding in findings:
+        if finding.get("group") and not finding.get("merged_into"):
+            if finding["group"] in kept:
+                finding["group_severity"] = finding["label"]
+            else:
+                finding.pop("group")
+                finding.pop("group_severity", None)
+    groups[:] = [group for group in groups if group["id"] in kept]
 
 
 def apply(review_dir: Path, findings: list[dict], groups: list[dict], order: list[int], results: list[Settled]) -> Counter:
@@ -158,6 +197,8 @@ def apply(review_dir: Path, findings: list[dict], groups: list[dict], order: lis
     for n, i in sorted(enumerate(order, 1), key=lambda pair: by[pair[0]].result != VerifyResult.CONFIRMED):
         finding, result = findings[i], by[n]
         finding["result"] = result.result
+        if result.result != VerifyResult.MERGED:
+            ungroup(finding)
         if result.result == VerifyResult.CONFIRMED:
             score = int(finding.get("confidence") or 0)
             label = Label(result.label)
@@ -171,19 +212,18 @@ def apply(review_dir: Path, findings: list[dict], groups: list[dict], order: lis
                 finding.pop(key, None)
                 if value:
                     finding[key] = value
-            if finding.get("group"):
-                finding["group_severity"] = label
         elif result.result == VerifyResult.DROPPED:
             finding.update(
                 disposition=Disposition.DROPPED, reason=f"verifier: {result.reason}", evidence=result.evidence, excerpt=read_lines(review_dir, result.evidence)
             )
         elif result.result == VerifyResult.MERGED:
             finding["reason"] = f"verifier: {result.reason}"
-            merge_into(findings, groups, finding, findings[order[result.into - 1]])
+            merge_into(groups, finding, findings[order[result.into - 1]])
         else:
             finding.update(
                 label=Label.NEEDS_MORE_INFO, disposition=DISPOSITION[Label.NEEDS_MORE_INFO], validation=result.reason, reason=f"missing: {result.missing}"
             )
+    regroup(findings, groups)
     return Counter(str(result.result) for result in results)
 
 
@@ -199,6 +239,7 @@ def settle_findings(review_dir: Path, reply: Verification) -> str:
     data = json.loads(path.read_text(encoding="utf-8"))
     findings, groups = data["findings"], data.setdefault("groups", [])
     order = sent_order(review_dir, findings)
+    fetch_missing(review_dir, reply.results)
     found = violations(review_dir, findings, order, reply.results)
     if found:
         raise ValueError("the verifier's results break the schema: " + "; ".join(found))

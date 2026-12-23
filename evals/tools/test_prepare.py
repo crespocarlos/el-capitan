@@ -163,7 +163,7 @@ def reply(block: dict | None) -> str:
 
 
 def unresolved(row: dict) -> dict:
-    return {"finding": row["finding"], "result": "unresolved", "reason": "nothing read", "missing": "the caller at the head"}
+    return {"finding": row["finding"], "result": "unresolved", "reason": "nothing read", "missing": "src/caller.ts"}
 
 
 def finish_pr(review: Path, env: dict, cwd: Path, decide=unresolved) -> dict:
@@ -1201,16 +1201,17 @@ def verified_pr_review(tmp: Path, first_line: int = 1) -> tuple[Path, dict]:
 
 def test_a_pr_review_verifies_every_finding_at_the_head_before_it_reports(tmp: Path) -> None:
     """Finish holds a PR review for reviewer-verifier, then reports its results: a question confirmed as blocking sets
-    BLOCK, a finding the head disproves is dropped with its line, a merged one and the nit grouping folded keep their
-    text under Not posted, and comments.md puts the blocking comment first, says the fix was not run, and needs a body
-    only for the confirmed findings. The package carries the PR's own description."""
+    BLOCK, a finding the head disproves is dropped with its line, a merged one keeps its text under Not posted, the nit
+    grouping folded by place is parted when the verifier decides it alone, and comments.md puts the blocking comment
+    first, says the fix was not run, and needs a body only for the confirmed findings. The package carries the PR's own
+    description."""
     review, env = verified_pr_review(tmp)
     assert "## PR contract" in (review / "core.in.md").read_text() and "only Overview until the space is set up" in (review / "core.in.md").read_text()
     held = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)["data"]
     assert held["status"] == "verify" and "reviewer-verifier" in held["next"], held
     rows = {row["title"]: row for row in json.loads(held["prompt"].split("```json\n", 1)[1].split("\n```", 1)[0])}
-    assert len(rows) == 5 and [m["title"] for m in rows["Typo in the guard name"]["merged"]] == ["Guard name typo repeats in the test"], rows
     number = {title: row["finding"] for title, row in rows.items()}
+    assert len(rows) == 6 and rows["Guard name typo repeats in the test"]["grouped_into"] == number["Typo in the guard name"], rows
     read = ["review-head-read", "--review-dir", str(review), "--paths", "server/route.ts", "--reason", "flag check", "--json"]
     fetched = json.loads(cli(TOOL, *read, env=env, cwd=tmp).stdout)
     assert fetched["ok"] and "(3 lines)" in fetched["data"]["files"]["server/route.ts"], fetched
@@ -1220,26 +1221,29 @@ def test_a_pr_review_verifies_every_finding_at_the_head_before_it_reports(tmp: P
                                                    "fix": "register the sections in the classic nav", "ran": "not run: read only; open the classic view"},
         "Flag is not checked before the link shows": {"result": "dropped", "reason": "the route checks the flag", "evidence": "server/route.ts:2@aaaaaaa"},
         "Hidden entries depend on the page mounting": {"result": "merged", "into": number["Classic view cannot reach the sections"], "reason": "one cause"},
-        "Visibility waits for the first visit": {"result": "unresolved", "reason": "the nav renderer is not in the head", "missing": "the nav renderer"},
+        "Visibility waits for the first visit": {"result": "unresolved", "reason": "the nav renderer is not in the head", "missing": "src/nav.ts"},
         "Typo in the guard name": {"result": "confirmed", "reason": "misspelt", "evidence": "src/a.py:1@aaaaaaa", "label": "nit", "fix": "rename it",
                                    "suggestion": "a", "ran": "not run: read only; rerun the test"},
+        "Guard name typo repeats in the test": {"result": "confirmed", "reason": "a second spelling", "evidence": "src/a.py:1@aaaaaaa", "label": "nit",
+                                                "fix": "rename it in the test", "ran": "not run: read only; rerun the test"},
     }
     (review / "verifier.out.md").write_text(reply({"results": [{"finding": number[title], **result} for title, result in results.items()]}))
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)["data"]
     assert done["status"] == "done" and done["verdict"] == "BLOCK", done
     report = done["report"]
-    assert "- verified at the PR head: 2 confirmed, 1 dropped, 1 merged, 1 unresolved" in report, report
+    assert "- verified at the PR head: 3 confirmed, 1 dropped, 1 merged, 1 unresolved" in report, report
     assert "verifier: the route checks the flag (`server/route.ts:2@aaaaaaa`)" in report, report
     assert json.loads((review / "head" / "context.json").read_text())["files"]["server/route.ts"]["why"] == "verify: flag check"
     kept = [f for f in json.loads((review / "consolidation.json").read_text())["findings"] if f.get("result") == "confirmed"]
     bodies = json.dumps({f["fingerprint"]: f"I think {f['title'].lower()}." for f in kept})
     wrote = json.loads(cli(TOOL, "review-comments", "--review-dir", str(review), "--bodies", bodies, "--json", env=env, cwd=tmp).stdout)
-    assert wrote["ok"] and wrote["data"]["drafted"] == 2, wrote
+    assert wrote["ok"] and wrote["data"]["drafted"] == 3, wrote
     posted, _, left = (review / "comments.md").read_text().partition("# Not posted")
     assert posted.index("Classic view cannot reach") < posted.index("Typo in the guard name"), "blocking first"
     assert "Fix not run: read only; open the classic view" in posted, posted
-    assert "Dropped: the route checks the flag" in left and "Unresolved, missing: the nav renderer" in left, left
-    assert "Merged into comment 1: one cause" in left and "Guard name typo repeats in the test: also rename the test." in left, left
+    assert "guard name typo repeats in the test" in posted, "a finding grouping folded by place alone, decided on its own, posts"
+    assert "Dropped: the route checks the flag" in left and "Unresolved, missing: src/nav.ts" in left, left
+    assert "Merged into comment 1: one cause" in left and "Hidden entries depend on the page mounting: also rename the test." in left, left
 
 
 @pytest.mark.parametrize(
@@ -1250,6 +1254,8 @@ def test_a_pr_review_verifies_every_finding_at_the_head_before_it_reports(tmp: P
         ({"evidence": "server/route.ts:2@aaaaaaa"}, 1, "does not hold at the head"),
         ({"evidence": "src/a.py:1@bbbbbbb"}, 1, "not the reviewed head"),
         ({"result": "merged", "into": 1}, 1, "not another confirmed finding"),
+        ({"result": "unresolved", "missing": "the flag check"}, 1, "the repository path"),
+        ({"result": "unresolved", "missing": "server/route.ts"}, 1, "which the run now holds"),
         ({"suggestion": "x"}, 2, "not a line the diff shows"),
         ({"suggestion": "x"}, 1, ""),
     ],

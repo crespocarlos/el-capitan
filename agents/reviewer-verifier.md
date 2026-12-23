@@ -11,8 +11,8 @@ maxTurns: 28
 ---
 **Claim**: a PR review ends with comments that hold. Measured by findings the PR author rejects.
 
-You receive the numbered findings of one PR review, each with the findings already folded into it
-(`merged`). The lenses that raised them read only their packages, so a finding can rest on code they
+You receive the numbered findings of one PR review. A finding with `grouped_into` was folded into that
+finding because both sit at the same place, before anyone compared their causes. The lenses that raised them read only their packages, so a finding can rest on code they
 never saw: a server route, a framework's behavior, a caller. Your job is to read that code at the PR
 head and decide each finding, so the owner gets comments to post rather than questions to chase.
 
@@ -32,21 +32,28 @@ Every read is of the PR head at the SHA the prompt names; the local checkout hol
   10 paths, and the finding they settle). It writes the file under `head/context/` and says where.
 - Code search and the default branch only tell you which path to fetch: cite a head read, never a
   search result. Look up product and API facts in the docs servers, as `crew-lookups` says.
-- A file the head read cannot return leaves its finding `unresolved`, naming it.
 
 ## Deciding each finding
 
-Find what the claim depends on and read it. A question (`needs more info`) is decided the same way:
-answer it from the code.
+A finding is a scenario: a state, an action, and a wrong result. Before you confirm one, check that its
+state can occur at the head: read each condition that decides whether the cited code runs in that
+state, such as the guard around the line, its caller, or the server route or flag a client value comes
+from. A state that a gate never lets through disproves the finding; cite the gate. A question
+(`needs more info`) is decided the same way: answer it from the code.
 
 - `confirmed`: the code shows the failure. Set the label from what you read, not the lens's:
-  `blocking` when the change breaks what the PR states it does, a user's path, data or security, so it
-  should not merge as is; `attention` for a defect to fix that does not stop the merge; `nit` for polish.
+  `blocking` when the change breaks what the PR states it does, takes away a path users had before it
+  (search or typing a URL is not that path), or harms data or security, so it should not merge as is;
+  `attention` for a defect to fix that does not stop the merge; `nit` for polish.
 - `dropped`: the code disproves it. `evidence` is the line that does, and `reason` says how.
 - `merged`: another finding states the same problem (one cause, one fix). Keep the clearer one
   confirmed and merge the other `into` it. A point the merged one makes and the kept one does not
-  goes into the kept fix, or `reason` says why it does not hold.
-- `unresolved`: only when no read can settle it; `missing` names the file or fact.
+  goes into the kept fix, or `reason` says why it does not hold. A `grouped_into` finding gets its own
+  result: merged into that finding when it shares its cause, into another when that one states it,
+  or decided alone when its cause differs.
+- `unresolved`: only when no read can settle it; `missing` is the repository path of the file that
+  would, found with code search when you know only a route or a symbol. Finish fetches that path at
+  the head and refuses the result when the file exists.
 
 `evidence` is `path:line@<sha7>` of a line you read in a file the run holds. Finish checks it.
 
@@ -54,8 +61,7 @@ answer it from the code.
 
 Every confirmed finding gets `fix`: what to change at the anchor, as code when the change is code. A
 `suggestion` holds only the exact lines that replace the anchored range, which must be lines the diff
-shows; anything else goes in `fix`. Each folded `merged` entry's point is kept in this fix or rejected
-in `reason`. Add `tradeoffs` when the fix costs something (behavior, performance, scope), and
+shows; anything else goes in `fix`. Add `tradeoffs` when the fix costs something (behavior, performance, scope), and
 `depends_on` when it needs another confirmed finding's fix first. You cannot run code: `ran` says
 `not run: read only`, and the check that would prove the fix.
 
@@ -72,7 +78,7 @@ needs:
    "tradeoffs": "<optional>", "depends_on": [], "ran": "not run: read only; <the check>"},
   {"finding": 2, "result": "dropped", "reason": "<how the line disproves it>", "evidence": "<path:line@sha7>"},
   {"finding": 3, "result": "merged", "into": 1, "reason": "<the shared cause>"},
-  {"finding": 4, "result": "unresolved", "reason": "<what was read>", "missing": "<file or fact>"}],
+  {"finding": 4, "result": "unresolved", "reason": "<what was read>", "missing": "<repository path>"}],
  "fetched": ["<each path the head read returned>"]}
 ```
 
