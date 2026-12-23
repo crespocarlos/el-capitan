@@ -105,7 +105,13 @@ def ran(call: Callable[[], int | None], step: str, stdin: str = "", refuse: bool
         sys.stdin = given
     lines = out.getvalue().splitlines()
     if code and refuse:
-        raise ToolError("failed", "; ".join(lines[-3:]) or f"exit {code}", step, exit=code)
+        raise ToolError(
+            "failed",
+            "; ".join(lines[-3:]) or f"exit {code}",
+            step,
+            hint=f"the message is the end of the {step} step's output: fix what it names, then retry",
+            exit=code,
+        )
     return Ran(code, lines)
 
 

@@ -10,8 +10,8 @@ own file still sets your budget, your tools and where a note goes in your output
 which lookup to make and what to do when it cannot be made.
 
 Docs and code search use the repository's servers named in your prompt's `## MCP servers` section.
-Call no other docs or code-search server; a prompt with no such section names none, so use text
-search. A read-only agent calls no `crew_*` tool. In Cursor, which
+Call no other docs or code-search server. Only a dispatched prompt has that section: without one, as in
+the main session, use the docs and code-search servers among your tools. A read-only agent calls no `crew_*` tool. In Cursor, which
 offers every session server, this line is its only limit. A full-access agent may call any other server.
 Tool names below are the ids of the servers this skill was written against (Sourcerer for code
 search), given as examples and reached as `mcp__<server>__<id>`. With other servers, match by function, not name, and keep the same order.
@@ -69,8 +69,10 @@ unreachable for the rest of the run: no in-session re-authentication exists, so 
 ## Product and API facts
 
 A claim about how a product, library, API, query language or configuration behaves, when your work
-depends on it, is checked and cited, never settled from memory. How this repository's own code
-behaves is a code question instead: read the code.
+depends on it, is checked and cited, never settled from memory. A query you write, change or judge is
+such a claim: look up each command, function, clause and option it uses that you have not already
+checked in this session. An edit that leaves the query itself unchanged needs none. How this
+repository's own code behaves is a code question instead: read the code.
 
 - **A product the docs server covers** (its tool descriptions name what it holds): search it
   (`search_internal_docs` in the example), fetch the page you cite (`get_internal_document_by_url`),

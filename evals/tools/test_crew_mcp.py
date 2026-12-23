@@ -1,7 +1,9 @@
-"""The crew MCP servers' stale-code warning (`crew.tools.crew_mcp.stale_warning`) on the served answer."""
+"""The crew MCP servers: the stale-code warning (`crew.tools.crew_mcp.stale_warning`) on the served answer, and the
+served catalog a client reads before a call."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import subprocess
 from pathlib import Path
@@ -9,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from crew.harness import harness_install
+from crew.harness import adapters, harness_install
 from crew.tools import crew_mcp
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
@@ -75,3 +77,25 @@ def test_session_start_refresh_reports_a_stale_install(checkout: Path, monkeypat
     git(checkout, "commit", "-q", "--allow-empty", "-m", "two")
     assert harness_install.main(["refresh", str(Path.home())]) == 0
     assert capsys.readouterr().out.strip().endswith(f"stale: run bash {checkout}/install.sh")
+
+
+SYNONYMS = {"checkout", "repo_root", "repository", "dir", "review", "pull", "pr_number"}  # root, repo, review_dir, pr
+
+
+def test_the_served_catalog_tells_a_client_what_each_tool_does_before_it_calls() -> None:
+    """The `tools/list` a client reads: would catch an argument its description never explains, a synonym for an
+    argument other verbs name one way, a tool on the read server that claims it may write, or an owner-gated tool
+    (the harness asks the owner) that a client could take for harmless."""
+    listed = {name: asyncio.run(crew_mcp.server(name).list_tools()) for name in crew_mcp.SERVERS}
+    problems = []
+    for name, tools in listed.items():
+        for entry in tools:
+            explained = entry.description.partition("Args:")[2]
+            problems += [f"{entry.name}: `{arg}` is not under Args:" for arg in entry.input_schema["properties"] if f"{arg}:" not in explained]
+            problems += [f"{entry.name}: `{arg}` has another name elsewhere" for arg in entry.input_schema["properties"] if arg in SYNONYMS]
+            hints = entry.annotations
+            if hints is None or hints.read_only_hint != (name == "crew") or (name == "crew" and hints.destructive_hint):
+                problems.append(f"{entry.name}: annotations {hints} disagree with the {name} server")
+            if entry.name in adapters.OWNER_ONLY and not (hints and hints.destructive_hint):
+                problems.append(f"{entry.name}: owner-gated but not marked destructive")
+    assert not problems, "\n".join(problems)

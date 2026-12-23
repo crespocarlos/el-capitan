@@ -7,9 +7,8 @@ not infer the missing context from the working tree.
 ## Finding things in the codebase
 
 Look up code and product facts as the preloaded `crew-lookups` skill says. When it calls for its
-code-search note, it goes in `code_search_note` ("Your reply"). In a PR review the package and its
-`head/` files are the only reads: code search and the reads below do not apply, and a gap is
-`[needs more info]`.
+code-search note, it goes in `code_search_note` ("Your reply"). In a PR review the package's read rule
+replaces code search and the reads below; a docs lookup still applies.
 The package holds repository memory and guidance. A path with no guidance entry is withheld; label a
 finding `[needs more info]` for it only when the missing guidance would change that finding's verdict.
 `## Prior outcomes` carries its own rule.

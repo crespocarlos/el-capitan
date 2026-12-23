@@ -118,10 +118,23 @@ def changed_paths(repo: str, pr: int) -> list[str]:
     return [line for line in result.stdout.splitlines() if line.strip()]
 
 
+def contract(record: dict, sha: str) -> str:
+    """The PR's own account of itself, as a package carries it: its title, base and head, linked issues and description."""
+    issues = [f"#{issue.get('number')} {issue.get('url') or ''}".strip() for issue in record.get("closingIssuesReferences") or [] if isinstance(issue, dict)]
+    lines = [
+        f"Title: {' '.join(str(record.get('title') or '').split())}",
+        f"Base: {str(record.get('baseRefOid') or '?')[:7]}; head: {sha[:7]}",
+        f"Linked issues: {', '.join(issues) or 'none'}",
+    ]
+    body = str(record.get("body") or "").strip()
+    return "\n".join(lines) + "\n\n" + (body or "(no description)") + "\n"
+
+
 def pr_head(repo: str, pr: int) -> dict:
-    """`{"sha", "head_repo", "author"}` from one `gh pr view`: the immutable head, the repository holding it (a fork's
-    own) and the author's login. RuntimeError with gh's message when the read fails."""
-    result = gh("pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,headRepository,headRepositoryOwner,author", cwd=None)
+    """`{"sha", "head_repo", "author", "contract"}` from one `gh pr view`: the immutable head, the repository holding it
+    (a fork's own), the author's login and the PR's `contract`. RuntimeError with gh's message when the read fails."""
+    fields = "headRefOid,headRepository,headRepositoryOwner,author,title,body,baseRefOid,closingIssuesReferences"
+    result = gh("pr", "view", str(pr), "--repo", repo, "--json", fields, cwd=None)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
     try:
@@ -134,7 +147,7 @@ def pr_head(repo: str, pr: int) -> dict:
     owner = (record.get("headRepositoryOwner") or {}).get("login")
     name = (record.get("headRepository") or {}).get("name")
     author = str((record.get("author") or {}).get("login") or "")
-    return {"sha": sha, "head_repo": f"{owner}/{name}" if owner and name else repo, "author": author}
+    return {"sha": sha, "head_repo": f"{owner}/{name}" if owner and name else repo, "author": author, "contract": contract(record, sha)}
 
 
 def pr_checkout(root: str) -> Path | None:

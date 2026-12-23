@@ -67,10 +67,18 @@ def claim_words(title: object) -> set[str]:
     return {word.removesuffix("s") for word in words if len(word) >= CLAIM_WORD_MIN and word not in STOP_WORDS}
 
 
+def cites(finding: dict, other: tuple[str, int, int]) -> bool:
+    """True when `finding`'s evidence is a line within `other`'s anchored range."""
+    cited = EVIDENCE_LOCATION.match(str(finding.get("evidence") or ""))
+    return bool(cited) and cited["path"] == other[0] and other[1] <= int(cited["line"]) <= other[2]
+
+
 def clusters(findings: list[dict]) -> list[list[int]]:
-    """Index lists of emitted findings of one file, linked pairwise when their ranges overlap and their titles share a
-    claim word that is not a word of the file's path: the connected sets of 2 or more. Lenses pick `kind` loosely (one
-    defect arrives as `other` and `documentation`), so only `security` keeps its own bucket, never folded into another."""
+    """Index lists of emitted findings, linked pairwise when their titles share a claim word that is not a word of their
+    file's path and either their ranges in one file overlap, or one's evidence is a line of the other's range in another
+    file (one defect seen from its cause and from its symptom): the connected sets of 2 or more. Lenses pick `kind`
+    loosely (one defect arrives as `other` and `documentation`), so only `security` keeps its own bucket, never folded
+    into another."""
     spans = {i: s for i, f in enumerate(findings) if f.get("disposition") in EMITTED and (s := span(f))}
     kind = lambda i: str(findings[i].get("kind", "")).strip().lower() == "security"  # noqa: E731
     words = {i: claim_words(findings[i].get("title")) - claim_words(spans[i][0]) for i in spans}
@@ -81,18 +89,20 @@ def clusters(findings: list[dict]) -> list[list[int]]:
             i = root[i]
         return i
 
-    done: list[list[int]] = []
     for path, same in sorted({(s[0], kind(i)) for i, s in spans.items()}):
         bucket = sorted((i for i, s in spans.items() if s[0] == path and kind(i) == same), key=lambda i: spans[i][1])
         for n, i in enumerate(bucket):
             for j in bucket[n + 1 :]:
                 if spans[j][1] <= spans[i][2] and words[i] & words[j]:
                     root[find(j)] = find(i)
-        components: dict[int, list[int]] = {}
-        for i in bucket:
-            components.setdefault(find(i), []).append(i)
-        done.extend(c for c in components.values() if len(c) > 1)
-    return done
+    for i in spans:
+        for j in spans:
+            if spans[i][0] != spans[j][0] and kind(i) == kind(j) and cites(findings[j], spans[i]) and words[i] & words[j]:
+                root[find(j)] = find(i)
+    components: dict[int, list[int]] = {}
+    for i in sorted(spans, key=lambda i: (spans[i][0], kind(i), spans[i][1])):
+        components.setdefault(find(i), []).append(i)
+    return [c for c in components.values() if len(c) > 1]
 
 
 def resolve_hunks(finding: dict, hunks: list[dict]) -> list[str]:
@@ -268,7 +278,8 @@ def group_all(findings: list[dict]) -> list[dict]:
                 findings[i]["disposition"] = "merged"
                 findings[i]["merged_into"] = gid
         findings[rep]["group_severity"] = findings[rep]["label"]
-        first, last = min(span(findings[i])[1] for i in members), max(span(findings[i])[2] for i in members)
+        local = [s for i in members if (s := span(findings[i])) and s[0] == findings[rep]["file"]]  # a cross-file member has no line here
+        first, last = min(s[1] for s in local), max(s[2] for s in local)
         groups.append(
             {
                 "id": gid,
@@ -431,8 +442,11 @@ def unemitted(findings: list[Finding]) -> str:
     left = [f for f in findings if not f.is_emitted() and f.disposition != "merged"]
     lens = lambda f: ", ".join(f.persona) or "unattributed"  # noqa: E731
     over = "".join(f"- {lens(f)}: {label_with_score(f)} {f.title} — `{anchor_text(f)}` [{f.fingerprint}]\n" for f in left if f.text("reason") == OVER_CAP)
+    disproved = lambda f: f" (`{f.text('evidence')}`)" if f.text("result") == "dropped" and f.text("evidence") else ""  # noqa: E731
     rest = "".join(
-        f"- {lens(f)}: {label_with_score(f)} {f.title} — {f.text('reason') or f.disposition} [{f.fingerprint}]\n" for f in left if f.text("reason") != OVER_CAP
+        f"- {lens(f)}: {label_with_score(f)} {f.title} — {f.text('reason') or f.disposition}{disproved(f)} [{f.fingerprint}]\n"
+        for f in left
+        if f.text("reason") != OVER_CAP
     )
     return render_document([Section("### Over the cap", over), Section("### Not emitted", rest)], separator="\n")
 

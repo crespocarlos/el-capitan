@@ -4,7 +4,8 @@
 Usage: python3 -I pr_reads.py <runs ledger>. Prints `deny <message>` or nothing.
 
 A reviewer persona (`agent_type` `reviewer-*`, the probe aside, which works in its own worktree at the PR head) may not
-read or search the local checkout an open PR review recorded: the ledger's `start` line of a `review` run in mode `pr`
+read or search the local checkout an open PR review recorded, nor search a code index; the verifier may search an index,
+only to find which path to fetch at the head, and like any persona never reads the checkout: the ledger's `start` line of a `review` run in mode `pr`
 names it as `checkout`, and the run is open until its `end` line or a later run's `start` on that tree, for
 `OPEN_HOURS` at most. A persona whose own dispatch marker names a review directory (the event's `review_dir`, which
 crew-hook reads from the persona's transcript) whose `run.json` mode is one of `FREE_MODES` (self, changes, spec,
@@ -23,6 +24,7 @@ from pathlib import Path
 
 OPEN_HOURS = 6  # an open run older than this is taken for a review that died without its end line
 EXEMPT = {"reviewer-probe"}
+LOCATOR = {"reviewer-verifier"}  # may code-search to find which path to fetch at the head, never to read the checkout
 GLOB = set("*?[{")
 # The non-PR modes of `review_vocabulary.Mode` (read by `review_flow.run_mode`), the source of truth this hook cannot
 # import: a mode outside this set, a renamed one included, is judged as a PR review's.
@@ -117,7 +119,7 @@ def verdict(event: dict, ledger: str) -> str:
         return ""  # the persona's own dispatch is a non-PR review's: a PR review beside it is not its
     open_reviews = checkouts(ledger, time.time())
     if str(event.get("tool") or "").startswith("mcp__"):
-        return code_search(event, open_reviews)
+        return "" if agent in LOCATOR else code_search(event, open_reviews)
     path = target(event)
     for review, tree in open_reviews.items():
         if inside(path, tree) and not inside(path, review):

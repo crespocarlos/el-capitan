@@ -95,7 +95,7 @@ def test_prose_fix_and_exact_github_suggestion_render_as_distinct_fields(tmp: Pa
                 fix="return early when the list is empty.",
                 suggestion="if (!rows.length) return;",
                 evidence="src/helper.ts:3@abc1234",
-                excerpt="helper line",
+                excerpt="\n  helper line\n    nested line\n",
             ),
             # A suggestion that arrives fenced renders one `suggestion` block, never its language tag.
             finding(title="Second", file="b.ts", comment="Same shape here.", suggestion="```ts\nconst x = 1;\n```"),
@@ -105,7 +105,7 @@ def test_prose_fix_and_exact_github_suggestion_render_as_distinct_fields(tmp: Pa
     text = (directory / "comments.md").read_text()
     assert "Fix: return early when the list is empty." in text, text
     assert "```suggestion\nif (!rows.length) return;\n```" in text, text
-    assert "Verified lines from `src/helper.ts:3`:" in text, text
+    assert "Verified lines from `src/helper.ts:3`:\n\n```\n  helper line\n    nested line\n```" in text, "the excerpt keeps its first line's indent"
     assert text.index("Fix:") < text.index("```suggestion"), text
     assert "```ts" not in text, "a language tag inside `suggestion` would demote the block"
     assert text.count("```suggestion") == 2, text

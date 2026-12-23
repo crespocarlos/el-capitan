@@ -245,7 +245,7 @@ def mem_inbox(root: str, action: Literal["list", "import", "discard", "drain"] =
         try:
             cutoff = datetime.fromisoformat(since.replace("Z", "+00:00")).timestamp()
         except ValueError as error:
-            raise ToolError("usage", f"since is not an ISO 8601 time: {since}", "since", exit=2) from error
+            raise ToolError("usage", f"since is not an ISO 8601 time: {since}", "since", hint="pass a time such as 2026-12-01T00:00:00Z", exit=2) from error
         shown = [item for item in pending if item["modified"] >= cutoff]
     queued = sum(1 for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()) if queue.is_file() else 0
     return Inbox(shown, len(pending) - len(shown), queued, done)

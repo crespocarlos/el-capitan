@@ -38,12 +38,14 @@ VERBS: dict[str, tuple[str, Access]] = {
     "repo-facts": ("crew.core.repo.api:repo_facts", Access.READ),
     "guidance": ("crew.core.repo.api:guidance", Access.READ),
     "pr-read": ("crew.core.review.review_pr_reads:pr_read", Access.READ),
+    "review-head-read": ("crew.core.review.review_verify:review_head_read", Access.READ),
     "mem-recall": ("crew.core.memory.memory_search:mem_recall", Access.READ),
     "mem-read": ("crew.core.memory.memory_add:mem_read", Access.READ),
     "mem-retire": ("crew.core.memory.memory_add:mem_retire", Access.GATED),
     "review-outcomes": ("crew.core.review.review_report:review_outcomes", Access.READ),
     "review-rounds": ("crew.core.review.review_close:review_rounds", Access.READ),
     "review-metrics": ("crew.core.review.review_metrics:review_metrics", Access.READ),
+    "session-metrics": ("crew.core.session_metrics:session_metrics", Access.READ),
     "review-prepare": ("crew.core.review.review_prepare:review_prepare", Access.ROUTINE),
     "resolve-prepare": ("crew.core.review.resolve_prepare:resolve_prepare", Access.ROUTINE),
     "review-dispatch": ("crew.core.review.review_flow:review_dispatch", Access.ROUTINE),
@@ -179,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         envelope = ok(verb(**wanted), [])
         data = envelope["data"]
         if args.field and (not isinstance(data, dict) or data.get(args.field) is None):
-            raise ToolError("unavailable", f"{args.field} is unavailable here", args.verb)
+            raise ToolError("unavailable", f"{args.field} is unavailable here", args.verb, "call without --field for the whole answer")
     except ToolError as error:
         envelope, code = failed(error, []), error.exit
     if args.json:

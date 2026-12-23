@@ -19,12 +19,14 @@ from subprocess import PIPE
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as McpError
+from mcp.types import ToolAnnotations
 
 from crew.lib.cli import text
 from crew.lib.files import installed_venv, stale_install
-from crew.tools.crew_tool import CALL, OPS, READ, VERBS, function, parameters, signature
+from crew.tools.crew_tool import CALL, OPS, READ, VERBS, Access, function, parameters, signature
 
 SERVERS = {"crew": READ, "crew-ops": OPS}
+POSTS = frozenset({"pr-thread", "review-close"})  # the verbs that write to GitHub as the owner
 CALL_TIMEOUT = 3600  # seconds: above the slowest verb, a verify run of the repository's CI
 RESTART = "restart the crew servers"
 
@@ -84,12 +86,21 @@ class Strict(MCPServer):
         return await super().call_tool(name, arguments, context)  # pyright: ignore[reportArgumentType, reportUnknownVariableType]
 
 
+def hints(verb: str) -> ToolAnnotations:
+    """What a client may assume before calling: a read changes nothing; a gated move (the harness asks the owner) changes
+    stored memory or posts as the owner; only the posting ones write outside this machine."""
+    access = VERBS[verb][1]
+    return ToolAnnotations(read_only_hint=access == Access.READ, destructive_hint=access == Access.GATED, open_world_hint=verb in POSTS)
+
+
 def server(name: str) -> MCPServer:
     role = "read" if name == "crew" else "mutating"
     built = Strict(name, version=code_version(), instructions=f"el-capitan's {role} agent tools; the same verbs as crew-tool.py")
     for verb in SERVERS[name]:
         core = function(verb)
-        built.add_tool(tool(verb), name=f"crew_{verb.replace('-', '_')}", description=(core.__doc__ or "").strip(), structured_output=False)
+        built.add_tool(
+            tool(verb), name=f"crew_{verb.replace('-', '_')}", description=(core.__doc__ or "").strip(), annotations=hints(verb), structured_output=False
+        )
     return built
 
 

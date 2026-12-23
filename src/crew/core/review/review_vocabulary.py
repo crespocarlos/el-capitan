@@ -128,6 +128,21 @@ DISPOSITION: dict[str, Disposition] = {
     Label.NEEDS_MORE_INFO: Disposition.DECIDE,
 }
 PROBE = "probe"  # the reviewer-probe reply: saved with provenance like a persona's, never a lens
+VERIFIER = "verifier"  # the reviewer-verifier reply, which settles a PR review's findings at the head: never a lens
+WORKERS = (PROBE, VERIFIER)  # the reply-saving agents that are not personas
+
+
+class VerifyResult(StrEnum):
+    """What the verifier decided of one finding: it holds, the code disproves it, another finding says it, or a read
+    it could not make leaves it open."""
+
+    CONFIRMED = "confirmed"
+    DROPPED = "dropped"
+    MERGED = "merged"
+    UNRESOLVED = "unresolved"
+
+
+POSTED_LABELS = (Label.BLOCKING, Label.ATTENTION, Label.NIT)  # the labels a confirmed finding takes, in comment order
 CODE_MODES = {Mode.SELF, Mode.CHANGES, Mode.PR}
 METRIC_MODES = {Mode.SELF, Mode.CHANGES, Mode.SPEC}  # the modes whose review records its METRICs on its task; never pr or idea
 # The orchestrator's per-lens questions, passed to `review_dispatch` (which refuses a count outside the range) and

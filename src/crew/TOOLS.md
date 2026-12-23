@@ -76,9 +76,12 @@ another. A read-only agent is granted no `crew_*` tool; it reads an evidence pac
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
-- **Reads:** `repo-facts`, `guidance`, `pr-read`, `mem-recall`, `mem-read`, `review-outcomes`, `review-rounds`,
+- **Reads:** `repo-facts`, `guidance`, `pr-read`, `review-head-read` (a PR review's unchanged files at its reviewed
+  SHA only, for `reviewer-verifier`, recorded with their reason in `head/context.json`), `mem-recall`, `mem-read`, `review-outcomes`, `review-rounds`,
   `review-metrics` (each lens's and label's outcomes across every recorded review: the measurement a lens, prompt
-  or model change is compared by, with a rate over fewer than 3 verdicts `not measurable`). **Routine
+  or model change is compared by, with a rate over fewer than 3 verdicts `not measurable`), `session-metrics`
+  (per agent type, the share of Claude Code transcripts that called the code index, a docs server or a text search
+  first, and the guard log's denies and skipped skills: the baseline a lookup or gate change is compared by). **Routine
   moves:** `review-prepare`, `resolve-prepare`, `review-dispatch`, `review-finish`, `review-record-outcome`,
   `review-comments`, `mem-write`, `mem-journal`, `mem-inbox`, `mem-cite`. **Gated moves** (the harness asks):
   `pr-thread`, `review-close`, `mem-consolidate`, `mem-rescope`, `mem-retire`. Each verb's contract is its function's docstring.
@@ -156,7 +159,8 @@ point to.
 
 A reply's `crew-reply` block is refused only for its own shape; a finding these rules refuse (an empty `evidence` or
 `validation` included) stays in it. `review-finish` sets a finding `dropped` only on a probe's refutation (reason
-`refuted by the probe`), past the caps (reason `past the review's cap`), or when these rules still refuse its record
+`refuted by the probe`), on the verifier's (reason `verifier: …`; `review_verify` owns the result schema it
+refuses a reply by, and a PR review persists only after its reply), past the caps (reason `past the review's cap`), or when these rules still refuse its record
 after mending (reason `refused: …`, the refusal left after mending). The caps cut by label, then score: a lower label
 before a higher one, never a record stamped `uncapped` (blocking, or core or attack `attention`, as raised: the stamp
 is set when the reply is read, before the probe or any mend, and survives a later relabel), nits and severity findings

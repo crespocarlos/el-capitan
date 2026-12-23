@@ -27,10 +27,13 @@ RESOLVE_QUERY = "mutation($threadId: ID!) { resolveReviewThread(input: {threadId
 COMMENTED_LABELS = frozenset({Label.BLOCKING, Label.ATTENTION, Label.NEEDS_MORE_INFO, Label.NIT})  # every emitted label, nits too
 COMMENTS_HEADING = "# Review comments"
 COMMENTS_INTRO = (
-    "One body per anchor, in the order of `report.md`. Paste each under its own line; nothing "
+    "One body per anchor, blocking first. Paste each under its own line; nothing "
     "here was posted. A body ending in a GitHub suggestion block is a one-click commit of the "
     "anchored range."
 )
+NOT_POSTED_HEADING = "# Not posted"
+NOT_POSTED_INTRO = "Findings the review does not post, each with why: dropped, merged into a comment above, or unresolved."
+SEVERITY = (Label.BLOCKING, Label.ATTENTION, Label.CONCERN, Label.NEEDS_MORE_INFO, Label.NIT)
 
 
 def default_query() -> Path:
@@ -91,9 +94,9 @@ def pr_thread(
     try:
         owner, name = repository(repo)
     except argparse.ArgumentTypeError as error:
-        raise ToolError("usage", str(error), "repo", exit=2) from error
+        raise ToolError("usage", str(error), "repo", hint="pass repo as owner/repo", exit=2) from error
     if action == "reply" and not (comment_id and body):
-        raise ToolError("usage", "a reply needs comment_id and body", "arguments", exit=2)
+        raise ToolError("usage", "a reply needs comment_id and body", "arguments", hint="pass comment_id and body", exit=2)
     command = (
         ["gh", "api", "graphql", "-F", f"threadId={thread_id}", "-f", f"query={RESOLVE_QUERY}"]
         if action == "resolve"
@@ -103,7 +106,9 @@ def pr_thread(
         return ThreadAction(action, command, False)
     result = gh(*command[1:], cwd=None)
     if result.returncode:
-        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", action)
+        raise ToolError(
+            "gh", result.stderr.strip() or f"gh exit {result.returncode}", action, hint="check `gh auth status` and the thread or comment id, then retry"
+        )
     run = run or open_run(f"resolve {repo}#{pr}")
     append_run(run, "steps", completed=[thread_id])  # a reply completes an Ask or Decide thread, which stays open
     ledgered = next((each for each in read_runs() if each.id == run), None)
@@ -151,34 +156,81 @@ def evidence_reference(finding: Finding) -> str:
     return f"{match.group('path')}:{match.group('line')}" if match else ""
 
 
+def is_verified(findings: list[Finding]) -> bool:
+    """True when reviewer-verifier settled this review's findings: only its confirmed ones are posted."""
+    return any(f.result is not ABSENT for f in findings)
+
+
+def is_posted(finding: Finding, verified: bool) -> bool:
+    """True for a finding that becomes a comment: an emitted one, and in a verified review a confirmed one."""
+    return finding.is_emitted() and finding.label in COMMENTED_LABELS and (not verified or finding.text("result") == "confirmed")
+
+
 def missing_comments(findings: list[Finding], mode: str) -> list[str]:
-    """Titles of a PR review's emitted findings that still need a comment body, in report order."""
+    """Titles of a PR review's posted findings that still need a comment body, in report order."""
     if mode != Mode.PR:
         return []
-    return [f.title for f in findings if f.is_emitted() and f.label in COMMENTED_LABELS and not comment_body(f)]
+    verified = is_verified(findings)
+    return [f.title for f in findings if is_posted(f, verified) and not comment_body(f)]
+
+
+def fix_status(finding: Finding) -> list[str]:
+    """The fix's tradeoffs, the fixes it waits for, and whether it ran: the parts of a verified comment beside its body."""
+    ran = finding.text("ran").strip()
+    after = finding.depends_on if isinstance(finding.depends_on, list) else []
+    return [
+        f"Tradeoffs: {finding.text('tradeoffs').strip()}" if finding.text("tradeoffs").strip() else "",
+        f"Depends on: {'; '.join(str(title) for title in after)}" if after else "",
+        ("Fix " + ran if ran.lower().startswith("not run") else f"Fix ran: {ran}") if ran else "",
+    ]
+
+
+def not_posted(findings: list[Finding], numbers: dict[str, int]) -> list[Section]:
+    """One section per finding the review does not post: why, and for a merged one the point it made, so text a
+    comment above left out is still in the file. `numbers` maps a posted comment's group to its number."""
+    out = []
+    for finding in findings:
+        result, reason = finding.text("result"), finding.text("reason").removeprefix("verifier: ").strip()
+        if finding.disposition == "merged":
+            into = numbers.get(finding.merged_into)
+            merged = f"Merged into {f'comment {into}' if into else 'a finding not posted'}" + (f": {reason}" if reason else ".")
+            parts = [merged, finding.text("comment").strip(), fix_guidance(finding)]
+        elif result == "dropped":
+            parts = [f"Dropped: {reason}", f"Disproved at `{finding.text('evidence')}`." if finding.text("evidence") else ""]
+        elif result == "unresolved":
+            parts = [f"Unresolved, {reason}" if reason else "Unresolved.", finding.text("validation").strip()]
+        else:
+            continue
+        out.append(Section(f"## {finding.title} ({anchor(finding) or 'no anchor'})", render_spaced([Section("", part) for part in parts if part])))
+    return out
 
 
 def render(findings: list[Finding], head: str = "") -> str:
-    """`comments.md`: one section per drafted comment, in report order, each ready to paste; a blank line below the
-    intro, and a `---` rule between comments."""
-    drafted = [f for f in findings if f.is_emitted() and comment_body(f)]
+    """`comments.md`: one section per drafted comment, blocking first, each ready to paste; then what is not posted.
+    A blank line below the intro, and a `---` rule between comments."""
+    verified = is_verified(findings)
+    drafted = sorted((f for f in findings if is_posted(f, verified) and comment_body(f)), key=lambda f: SEVERITY.index(Label(f.label)))
     lead = [COMMENTS_INTRO, f"Reviewed at: {head}" if head else "", "" if drafted else "No comments were drafted for this review."]
     top = Section(COMMENTS_HEADING, render_spaced([Section("", line) for line in lead]))
     comments = []
     for index, finding in enumerate(drafted, 1):
-        excerpt = finding.text("excerpt").strip()
+        excerpt = finding.text("excerpt").strip("\n").rstrip()  # blank lines go; the first line keeps its indent
         evidence = evidence_reference(finding)
         verified_label = f"Verified lines from `{evidence}`" if evidence and evidence != anchor(finding) else "Verified lines"
-        verified = f"{verified_label}:\n\n{fence(excerpt)}"
+        verified_lines = f"{verified_label}:\n\n{fence(excerpt)}"
         parts = [
             f"_{label_with_score(finding)} {finding.title}_",
             comment_body(finding),
             fix_guidance(finding),
+            *fix_status(finding),
             suggestion_block(finding),  # ends the pasted comment: GitHub reads the suggestion from its text
-            verified if excerpt else "",
+            verified_lines if excerpt else "",
         ]
         comments.append(Section(f"## {index}. {anchor(finding) or 'no anchor'}", render_spaced([Section("", part) for part in parts])))
-    return render_spaced([Section("", render_section(top)), Section("", render_joined(comments))])
+    numbers = {f.group: index for index, f in enumerate(drafted, 1) if f.group}
+    left = not_posted(findings, numbers)
+    tail = [Section("", render_section(Section(NOT_POSTED_HEADING, f"{NOT_POSTED_INTRO}\n\n" + render_joined(left))))] if left else []
+    return render_spaced([Section("", render_section(top)), Section("", render_joined(comments)), *tail])
 
 
 def write_for_mode(review_dir: Path, findings: list[Finding], mode: str, head: str = "") -> Path | None:
@@ -223,7 +275,7 @@ def review_comments(review_dir: Path, bodies: dict[str, str] | None = None, head
     try:
         payload = read_json_object(path, "findings")
     except ValueError as error:
-        raise ToolError("review", str(error), "comments", exit=2) from error
+        raise ToolError("review", str(error), "comments", hint="run crew_review_finish for this review_dir first", exit=2) from error
     for item in payload["findings"]:
         if isinstance(item, dict) and item.get("fingerprint") in (bodies or {}):
             item["comment"] = (bodies or {})[item["fingerprint"]]
@@ -233,4 +285,5 @@ def review_comments(review_dir: Path, bodies: dict[str, str] | None = None, head
     pending = missing_comments(findings, Mode.PR)
     if pending:
         raise ToolError("refused", "no comment drafted for: " + "; ".join(pending), "comments", "pass each one's body in bodies, by fingerprint")
-    return Commented(str(write(path.parent, findings, head)), sum(1 for f in findings if f.is_emitted() and comment_body(f)))
+    verified = is_verified(findings)
+    return Commented(str(write(path.parent, findings, head)), sum(1 for f in findings if is_posted(f, verified) and comment_body(f)))
