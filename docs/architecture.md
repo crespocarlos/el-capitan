@@ -137,6 +137,9 @@ produced it.
 - **Hook trust.** Codex runs a hook only after you trust it in the Codex CLI's `/hooks`
   ([Install](install.md#codex-trust-the-hooks-once)).
 - **Write boundary.** Cursor's `Write` refuses paths outside the workspace, `/tmp` included.
+- **Scheduling.** Crew has no scheduler. A periodic PR follow-up is the harness's own scheduler
+  running "follow up on PR N" (`/loop` in Claude Code), which `crew-resolve` answers from one status
+  read, dispatching a resolver only when a thread or a new failing check waits on the owner.
 - **Shell aliases.** An `ls` aliased to `eza` prints a link as `path -> target`; use `command ls`
   when output becomes a filename.
 

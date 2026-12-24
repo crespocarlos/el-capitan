@@ -133,7 +133,7 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
   builds a `git` or `gh` argv, because a hand-rolled call reads empty output when git fails and then
   acts on it. Import the helper for the question (root, branch, remote, ancestry, blob, diff base) and
   let `GitError` reach the caller. A prompt asks a tool (`crew_repo_facts`,
-  `crew_pr_read` for a PR, its diff, threads, head files, a repository or an
+  `crew_pr_read` for a PR, its diff, threads, checks, status, head files, a repository or an
   issue), never git; raw git stays only where the user approved a mutation, and raw `gh` only for a
   mutation or a search, because the hooks decide on the command text the caller wrote. Local reads use
   git alone; the network reads (`default_branch`, `fetch_remote`, `remote_tip`, `behind_count`) try

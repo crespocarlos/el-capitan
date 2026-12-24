@@ -432,6 +432,78 @@ def test_checks_reads_pending_and_empty_prs_caps_logs_and_fails_loudly(monkeypat
         review_pr_reads.pr_read("checks", repo="owner/repo", pr=4)
 
 
+def spoken(*speakers, latest=()):
+    """A current thread whose comments are by `speakers` (`bot:` marks an app), and `latest` past the first 10."""
+    def node(index, who) -> dict:
+        return {"id": f"c{index}", "author": {"__typename": "Bot" if who.startswith("bot:") else "User", "login": who.removeprefix("bot:")}}
+    return {"id": f"T_{len(speakers)}{''.join(latest)}", "isResolved": False, "isOutdated": False,
+            "comments": {"nodes": [node(n, who) for n, who in enumerate(speakers)]},
+            "latest": {"nodes": [node(100 + n, who) for n, who in enumerate(latest)]}}
+
+
+def status_gh(view, threads, checks, checks_code=0):
+    """A `gh` for `pr_status`: `pr view` answers `view`, `pr checks` `checks`, the threads query `threads`."""
+    def gh(*argv, cwd=None, timeout=None) -> subprocess.CompletedProcess:
+        if argv[:2] == ("pr", "view"):
+            return subprocess.CompletedProcess(argv, 0, json.dumps(view), "")
+        if argv[:2] == ("pr", "checks"):
+            return subprocess.CompletedProcess(argv, checks_code, json.dumps(checks), "")
+        assert not any(str(item).endswith("/logs") for item in argv), "the status read fetched a job log"
+        return subprocess.CompletedProcess(argv, 0, envelope(threads), "")
+    return gh
+
+
+OPEN = {"state": "OPEN", "mergeable": "MERGEABLE", "reviewDecision": "REVIEW_REQUIRED", "headRefOid": "h1", "baseRefName": "main", "author": {"login": "me"}}
+PENDING = {"name": "tests", "bucket": "pending", "link": FAILED_JOB.format(2)}
+
+
+@pytest.mark.parametrize(
+    ("view", "threads", "checks", "kept", "expected"),
+    [
+        ({"state": "MERGED"}, [spoken("rev")], [failed(1)], None, "closed"),
+        ({"mergeable": "CONFLICTING"}, [], [], None, "conflicts"),
+        ({"mergeable": "UNKNOWN"}, [spoken("rev", "me")], [], None, "nothing"),
+        ({}, [spoken("rev")], [], None, "work"),
+        ({}, [spoken("rev", "me", "bot:ci")], [], None, "nothing"),
+        ({}, [spoken("bot:linter")], [], None, "work"),
+        ({}, [spoken(*["rev"] * 10, latest=("me",))], [], None, "nothing"),
+        ({}, [], [failed(1)], None, "work"),
+        ({}, [], [failed(1)], "h1", "nothing"),
+        ({}, [], [failed(1)], "h0", "work"),
+        ({"reviewDecision": "CHANGES_REQUESTED"}, [spoken("rev", "me")], [], None, "changes_requested"),
+        ({}, [], [PENDING], None, "wait"),
+    ],
+    ids=["merged", "conflicting", "unknown mergeable", "reviewer spoke last", "bot after the answer", "bot only",
+         "answer past the first 10", "unplanned failure", "failure planned at this head", "planned at an older head",
+         "changes requested", "only pending"],
+)
+def test_status_says_whether_the_pr_needs_its_owner(monkeypatch, tmp_path, view, threads, checks, kept, expected):
+    """One read answers a scheduled follow-up: a thread waits only while someone else spoke last, and a failing check
+    a resolver already saw at this head does not dispatch it again."""
+    from crew.core.review import review_pr_reads
+    from crew.core.review.review_plan import keep_checks
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    if kept:
+        keep_checks("owner/repo", 4, kept, ["check 1"])
+    monkeypatch.setattr(review_pr_reads, "gh", status_gh({**OPEN, **view}, threads, checks, checks_code=1 if checks else 0))
+    record = review_pr_reads.pr_read("status", repo="owner/repo", pr=4).record
+    assert record["next"] == expected, record
+    assert record["planned"] is (kept == "h1")
+
+
+def test_a_failed_status_read_raises_with_ghs_message(monkeypatch):
+    from crew.core.review import review_pr_reads
+    from crew.lib.cli import ToolError
+
+    def gh(*argv, cwd=None, timeout=None) -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess(argv, 1, "", "HTTP 401: Bad credentials")
+
+    monkeypatch.setattr(review_pr_reads, "gh", gh)
+    with pytest.raises(ToolError, match="Bad credentials"):
+        review_pr_reads.pr_read("status", repo="owner/repo", pr=4)
+
+
 @pytest.mark.parametrize(
     "count_fields",
     [{}],

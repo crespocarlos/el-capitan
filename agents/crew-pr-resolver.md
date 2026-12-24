@@ -46,7 +46,9 @@ main session validates before action.
 - **Drop** every `isResolved: true` thread: never evaluated, edited, replied to, or resolved again.
 - **Route to Outdated Threads** every `isOutdated: true AND isResolved: false` thread; Step 6 surfaces
   them and nothing actions them.
-- Only `isResolved: false AND isOutdated: false` reaches Step 3.
+- **Route to Awaiting Reviewer** every current thread missing from `## Waiting threads`: the PR's
+  author replied last, so it waits on its reviewer. Step 6 lists its id and nothing actions it.
+- Only a thread in `## Waiting threads` reaches Step 3.
 
 ### Step 3: Triage and group unresolved threads
 
@@ -137,7 +139,9 @@ Failing checks follow in their own table, numbered on from the threads:
 |---|-------|-------------|-------|---------------|
 | 5 | Lint | Apply · 5 | `src/a.py:9` imports unsorted (I001) | Sort the import block (9-20) |
 
-**Every unresolved thread appears in that table or the outdated table**, and once more in the
+An `Awaiting reviewer:` line names the routed thread ids, or `none`.
+
+**Every unresolved thread appears in the threads table, the outdated table or that line**, and each tabled one once more in the
 `crew-reply` block that ends the message (`crew.core.replies.ResolvePlan`: `repo`, `pr`, `worktree`,
 `snapshot`, the package's `## Current thread ids` list copied as given, and per thread `thread_id`, `comment_id`, `file`, `reviewer`, `verdict` in lower case, `confidence`,
 `reply`, `edit`; per failing check, in `checks`, `name`, `cause`, `verdict`, `confidence`, `edit`); the main session acts on the block. Publish the plan even when nothing can be

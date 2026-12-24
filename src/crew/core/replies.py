@@ -215,7 +215,8 @@ class CheckPlan:
 
 @dataclass
 class ResolvePlan:
-    """`crew-pr-resolver`: one row per unresolved thread, outdated ones included, and one per failing check."""
+    """`crew-pr-resolver`: one row per unresolved thread, outdated ones included and those awaiting their reviewer
+    left out, and one per failing check."""
 
     repo: str
     pr: int

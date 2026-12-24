@@ -80,6 +80,28 @@ def write_plan(path: Path, plan: KeptPlan) -> None:
         ) from error
 
 
+def checks_file(repo: str, pr: int) -> Path:
+    """The failing checks a resolve run was handed (`checks-<pr>.json` beside the plan, outside its `resolve-*` glob)."""
+    return repo_reviews(repo) / f"checks-{pr}.json"
+
+
+def keep_checks(repo: str, pr: int, head: str, failing: list[str]) -> None:
+    """Remember that the resolver saw `failing` at `head`, so a follow-up at the same head does not dispatch again."""
+    path = checks_file(repo, pr)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, json.dumps({"head": head, "failing": sorted(failing)}) + "\n")
+
+
+def checks_planned(repo: str, pr: int, head: str, failing: list[str]) -> bool:
+    """A resolve run already saw exactly `failing` at `head`; a missing or unreadable file is not planned (the cost is
+    one more resolver run, never a skipped one at a new head)."""
+    try:
+        record = read_json_object(checks_file(repo, pr))
+    except (OSError, ValueError):
+        return False
+    return bool(failing) and record.get("head") == head and record.get("failing") == sorted(failing)
+
+
 def resolving(root: Path) -> KeptPlan | None:
     """The current plan kept for the worktree `root`: a review there is the respond workflow's review of its edits."""
     for path in sorted(RuntimePaths.default().reviews.glob("*/resolve-*.json")):

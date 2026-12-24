@@ -7,19 +7,27 @@ from types import SimpleNamespace
 
 import pytest
 
-from crew.core.review import resolve_prepare, review_pr_reads, review_records
+from crew.core.review import resolve_prepare, review_plan, review_pr_reads, review_records
 from crew.lib.cli import ToolError
 
 
 @pytest.fixture
 def prepared(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict]]:
     calls: list[tuple[str, dict]] = []
+    monkeypatch.setenv("HOME", str(tmp / "home"))
+    answered = {"id": "THREAD_2", "comments": [{"body": "Why?", "author": {"login": "rev"}}, {"body": "Because.", "author": {"login": "me"}}]}
 
     def read(kind: str, **kwargs: object) -> SimpleNamespace:
         calls.append((kind, kwargs))
         records = {
-            "view": {"branch": "feature", "title": "Title", "files": [{"path": "src/a.py", "additions": 1, "deletions": 0}], "headRefOid": "remote"},
-            "threads": {"threads": [{"id": "THREAD_1", "comments": [{"body": "Please change this."}]}]},
+            "view": {
+                "branch": "feature",
+                "title": "Title",
+                "files": [{"path": "src/a.py", "additions": 1, "deletions": 0}],
+                "headRefOid": "remote",
+                "author": {"login": "me"},
+            },
+            "threads": {"threads": [{"id": "THREAD_1", "comments": [{"body": "Please change this."}]}, answered]},
             "checks": {"checks": [{"name": "Lint", "bucket": "fail", "log": "I001 unsorted imports"}, {"name": "Tests", "bucket": "pass"}], "failing": 1},
             "head": {"files": ["src/a.py"]},
         }
@@ -44,7 +52,9 @@ def test_prepare_writes_nonempty_snapshot_and_dispatch_prompt(prepared: list[tup
     assert "I001 unsorted imports" in text.split("## Failing checks")[1] and '"Tests"' not in text
     assert all(value in text for value in ('"repo": "owner/repo"', '"pr": 4', '"id": "THREAD_1"', "Please change this."))
     assert all(value in result.prompt for value in (result.package, "owner/repo", "4", str(tmp)))
-    assert "## Provenance" in text and '[\n  "THREAD_1"\n]' in text.split("## Current thread ids")[1]
+    assert "## Provenance" in text and '"THREAD_2"' in text.split("## Current thread ids")[1].split("##")[0]
+    assert text.split("## Waiting threads")[1].split("##")[0].strip() == '[\n  "THREAD_1"\n]'  # THREAD_2 is answered
+    assert review_plan.checks_planned("owner/repo", 4, "remote", ["Lint"])  # the next follow-up at this head stays quiet
 
 
 def test_an_unread_check_list_is_noted_and_the_threads_still_go(prepared: list[tuple[str, dict]], tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -58,6 +68,7 @@ def test_an_unread_check_list_is_noted_and_the_threads_still_go(prepared: list[t
     monkeypatch.setattr(resolve_prepare, "pr_read", checks_fail)
     text = Path(resolve_prepare.resolve_prepare(str(tmp), "owner/repo", 4).package).read_text()
     assert "checks unavailable: HTTP 401: Bad credentials" in text and '"id": "THREAD_1"' in text
+    assert not review_plan.checks_file("owner/repo", 4).exists()
 
 
 @pytest.mark.parametrize(("head", "stale"), [("remote", False), ("local", True)])
