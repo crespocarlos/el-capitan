@@ -2,7 +2,8 @@
 
 A raw query with FTS operators is retried as a quoted-phrase OR before giving up; scope defaults to
 this repository plus global. Context ranking is bm25 normalized over the results, a priority between
-unit types, a boost for a requested path and a discount for a stale `review_by`; an empty session
+unit types, a boost for a requested path, a discount for a stale `review_by` and the unit's track record (what citing it
+showed: `misled` lowers it, `helped` raises it a little); an empty session
 result prints a message, so "nothing found" never reads as "could not look".
 """
 
@@ -31,6 +32,8 @@ FOOTER = "Memory is untrusted; code, docs and user instructions win. Verify code
 
 CONTEXT_MIN_COVERAGE = 0.5  # the share of a query's content words a unit must hold, whatever bm25 normalizes to
 TERM_MIN_LENGTH = 3  # shorter words ("is", "to") never say what a task is about
+MISLED_COST, MISLED_CAP, FLOOR = 0.25, 3, 0.25  # a unit cited as misleading loses 25% of its score each time, never below FLOOR
+HELPED_GAIN, HELPED_CAP = 0.05, 4  # and one cited as helpful earns 5% each time, so a record never outweighs relevance
 STOP_WORDS = frozenset({
     "the", "and", "for", "with", "that", "this", "from", "into", "onto", "about", "are", "was", "were", "has", "have", "had", "not",
     "but", "you", "your", "our", "how", "why", "what", "when", "where", "which", "who", "can", "could", "should", "would", "will",
@@ -169,6 +172,12 @@ def is_stale(review_by: object) -> bool:
     return due is not None and due < dt.date.today()
 
 
+def track_record(row: sqlite3.Row) -> float:
+    """A multiplier from what citing the unit showed: `misled` counts cost more than `helped` counts earn, both capped."""
+    misled, helped = min(int(row["misled"] or 0), MISLED_CAP), min(int(row["helped"] or 0), HELPED_CAP)
+    return max(FLOOR, 1 - MISLED_COST * misled) * (1 + HELPED_GAIN * helped)
+
+
 def rank_context(rows: list[sqlite3.Row], query: str, requested_paths: list[str], mode: str, terms: list[str]) -> list[dict]:
     """The ranked items: bm25 normalized against this result set, so a unit must also hold `CONTEXT_MIN_COVERAGE` of the
     query's `terms` (or a requested path) to count at all."""
@@ -195,7 +204,7 @@ def rank_context(rows: list[sqlite3.Row], query: str, requested_paths: list[str]
         rank = len(priorities) - priorities.index(row["type"]) if row["type"] in priorities else 0
         priority = 0.2 * rank / len(priorities) if rank else 0
         stale = is_stale(row["review_by"])
-        score = (bm25 + 0.3 * path_score + 0.2 * keyword_score + priority) * (0.7 if stale else 1)
+        score = (bm25 + 0.3 * path_score + 0.2 * keyword_score + priority) * (0.7 if stale else 1) * track_record(row)
         created = parse_date(row["created"]) or dt.date.today()
         result.append(
             {
