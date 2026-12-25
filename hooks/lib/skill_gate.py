@@ -175,8 +175,9 @@ def owed(event: dict, servers: list[str]) -> list[str]:
     return [LOOKUP]
 
 
-def message(skills: Path, names: list[str], servers: list[str], last: bool) -> str:
-    """What the deny says: the skills to load, then the lookup to make, then what the next call without them gets."""
+def message(skills: Path, names: list[str], servers: list[str]) -> str:
+    """What the deny says: the skills to load, then the lookup to make. It never says the gate lets a later call pass:
+    the gate fails open after its asks, and announcing that teaches the agent to wait it out."""
     loads, parts = [name for name in names if name != LOOKUP], []
     if loads:
         shells = ", ".join(f"`cat {skills / name / 'SKILL.md'}`" for name in loads)
@@ -188,12 +189,7 @@ def message(skills: Path, names: list[str], servers: list[str], last: bool) -> s
             "it fails or the repository is not indexed. If none of these tools is available to you, write `code search "
             "unreachable: used text search` in your output and repeat this call until it passes."
         )
-    tail = (
-        "This was the last ask: the next call without that passes and is logged as skipped."
-        if last
-        else "A retry without that is denied once more, then passes and is logged as skipped."
-    )
-    return f"{' '.join(parts)} Then redo this call following it. {tail}"
+    return f"{' '.join(parts)} Then redo this call following it."
 
 
 def main(argv: list[str]) -> int:
@@ -226,8 +222,7 @@ def main(argv: list[str]) -> int:
     counted = [name for name in ask if now - max(asked.get(name, [0.0])) >= WINDOW]
     if counted:
         append_state(path, [f"asked {name} {now:.3f}" for name in counted])
-    last = all(len(asked.get(name, [])) + (name in counted) >= MAX_ASKS for name in ask)
-    print(f"deny {message(skills, ask, servers, last)}")
+    print(f"deny {message(skills, ask, servers)}")
     return 0
 
 
