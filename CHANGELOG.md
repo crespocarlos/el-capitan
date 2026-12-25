@@ -8,6 +8,18 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.3.0](https://github.com/crespocarlos/el-capitan/compare/v0.2.1...v0.3.0) (2026-12-25)
+
+
+### Added
+
+* **review:** open the report with its outcome and finding counts ([#221](https://github.com/crespocarlos/el-capitan/issues/221)) ([4c857f6](https://github.com/crespocarlos/el-capitan/commit/4c857f6e652a765996e9f2fccce01906ec6fb1af))
+
+
+### Fixed
+
+* **ci:** keep uv.lock's version in step and cache the previous deps ([#224](https://github.com/crespocarlos/el-capitan/issues/224)) ([2fc8bdb](https://github.com/crespocarlos/el-capitan/commit/2fc8bdb3c179aa3cd02e0e26535784c6cce25118))
+
 ## [0.2.1](https://github.com/crespocarlos/el-capitan/compare/v0.2.0...v0.2.1) (2026-12-25)
 
 
