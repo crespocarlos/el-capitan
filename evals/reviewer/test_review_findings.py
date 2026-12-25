@@ -1203,7 +1203,8 @@ def test_consolidation_links_pr_anchors_and_keeps_invalid_anchors_plain(tmp: Pat
     invalid = to_finding({**candidate("No link", 0), "line": 0}, 1)
     assert entry(1, invalid, [], source) == ["1. [attention · 4] — No link", "   Anchor: a.ts:0", "   read the call site"]
     suggested = to_finding({**candidate("Use the guard", 3), "suggestion": "if (row == null) return;", "fix": "return early on a null row"}, 1)
-    assert entry(1, suggested, [], source)[-3:] == ["   ```suggestion", "   if (row == null) return;", "   ```"], "a suggestion shows as a GitHub block, with no prose Fix beside it"
+    block = ["   ```suggestion", "   if (row == null) return;", "   ```"]
+    assert entry(1, suggested, [], source)[-3:] == block, "a suggestion shows as a GitHub block, with no prose Fix beside it"
     assert not any(line.strip().startswith("Fix:") for line in entry(1, suggested, [], source))
 
 
