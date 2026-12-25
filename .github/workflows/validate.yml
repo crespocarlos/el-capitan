@@ -83,6 +83,14 @@ jobs:
         with:
           enable-cache: false
 
+      # The tests run offline, and the upgrade test installs origin/main: a PR that bumps a dependency would find the
+      # old versions missing from the cache, so fetch them first.
+      - name: Cache the previous release's dependencies
+        run: |
+          previous="$(mktemp -d)"
+          git archive origin/main | tar -x -C "$previous"
+          (cd "$previous" && uv sync --frozen --no-install-project)
+
       # shfmt, the hooks' parser, is the shfmt-py wheel in the venv test.sh syncs.
       - name: Tests (the dev group of pyproject.toml, pinned in uv.lock)
         run: bash evals/test.sh -n auto
