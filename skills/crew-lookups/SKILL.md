@@ -75,9 +75,8 @@ checked in this session. An edit that leaves the query itself unchanged needs no
 repository's own code behaves is a code question instead: read the code.
 
 - **A product the docs server covers** (its tool descriptions name what it holds): search it
-  (`search_internal_docs` in the example), fetch the page you cite (`get_internal_document_by_url`),
-  and cite the URL. The code index shows how code builds a query or calls an API, not whether the
-  syntax or the option is valid.
+  with its search tool, fetch the page you cite with its fetch tool, and cite the URL. The code index
+  shows how code builds a query or calls an API, not whether the syntax or the option is valid.
 - **Anything else:** check the official documentation or the library's source, and cite the URL or
   the `path:line`.
 
