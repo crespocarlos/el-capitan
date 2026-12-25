@@ -39,6 +39,13 @@ bash ~/el-capitan/install.sh
 
 `bash install.sh --help` lists the options, and `~/.agent/bin/crew-doctor.py` checks the result.
 
+To try only the skills in Claude Code, without the guards or the MCP tools:
+
+```text
+/plugin marketplace add crespocarlos/el-capitan
+/plugin install el-capitan@el-capitan
+```
+
 Then open any git repository in your agent and try one of these in its chat (not in a terminal):
 
 ```text
