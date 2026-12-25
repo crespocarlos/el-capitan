@@ -21,6 +21,7 @@ SIBLING_PROCESS_ALLOWED = {"tools/crew_mcp.py": "a fresh interpreter so the serv
 NO_CWD_PACKAGES = ("core", "tools")
 # The names `core` may import from each harness module (`package-direction`): core reads no adapter render itself, only
 # the rendered skill set and the add-ons the install manifest enables (`guidance.run_skills`), through `adapters`.
+HARNESS_GROUPS = ("targets", "install", "runtime")  # the subpackages of `crew.harness`; the module name is what follows
 CORE_HARNESS_NAMES = {
     "adapters": {"addon_dirs", "enabled", "skills"},
     "install_blocks": {"config_dirs"},
@@ -67,13 +68,16 @@ def imported(tree: ast.AST, package: tuple[str, ...]) -> list[tuple[int, str]]:
 
 
 def harness_names(tree: ast.AST, package: tuple[str, ...]) -> list[tuple[int, str, str]]:
-    """`(line, harness module, name)` of every `crew.harness` import; a whole module has the name "", and `import
-    crew.harness` the module "" too."""
+    """`(line, harness module, name)` of every `crew.harness` import, whichever of its `HARNESS_GROUPS` holds the module;
+    a whole module has the name "", and `import crew.harness` the module "" too."""
     found = []
     for line, module, name in absolute(tree, package):
         parts = module.split(".")
         if parts[:2] == ["crew", "harness"]:
-            found.append((line, name, "") if len(parts) == 2 else (line, parts[2], name))  # noqa: PLR2004 - `crew.harness` itself
+            rest = parts[2:]
+            if rest and rest[0] in HARNESS_GROUPS:
+                rest = rest[1:]
+            found.append((line, rest[0], name) if rest else (line, name, ""))
     return found
 
 

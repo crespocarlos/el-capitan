@@ -32,7 +32,8 @@ import pytest
 from harness_fixtures import fill, fixture_for
 from hook_cases import ALLOW, DENY, ENV, MESSAGES, MISSING, PAYLOADS, READS, SAYS, SECRET
 
-from crew.harness import adapters, crew_hook, cursor
+from crew.harness.runtime import crew_hook
+from crew.harness.targets import adapters, cursor
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"
@@ -169,7 +170,7 @@ def decode(code: int, out: str, err: str, loose: bool = False) -> tuple[str, str
 
 def hook(harness: str, native: str, payload: dict, env: dict, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-m", "crew.harness.crew_hook", harness, native],
+        [sys.executable, "-m", "crew.harness.runtime.crew_hook", harness, native],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
@@ -685,7 +686,8 @@ def test_an_unreadable_payload_is_denied_where_a_closed_rule_judges(world: tuple
     harness = "claude-code"
     for event, verdict in (("pre_shell", "deny"), ("subagent_stop", "allow")):
         native, _ = fixture_for(harness, event)
-        done = subprocess.run([sys.executable, "-m", "crew.harness.crew_hook", harness, native], input="{not json", capture_output=True, text=True, env=env)
+        command = [sys.executable, "-m", "crew.harness.runtime.crew_hook", harness, native]
+        done = subprocess.run(command, input="{not json", capture_output=True, text=True, env=env)
         assert decode(done.returncode, done.stdout.strip(), done.stderr.strip(), loose=True)[0] == verdict, (event, done)
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What install.sh writes into the harness config, and `crew-doctor.py`'s check of it.
 
-The block helpers are `crew.harness.install_blocks`, the module install.sh runs, so a change that breaks
+The block helpers are `crew.harness.install.install_blocks`, the module install.sh runs, so a change that breaks
 idempotency, removal or user prose fails here first. The permission rules (the claude-code manifest's) must not let an
 allow rule shadow an ask rule (the outcome would depend on evaluation order), gate commands must prompt, and the
 settings merge of the claude-code adapter's fragment retires a rule an earlier install added and the fragment dropped
@@ -25,8 +25,10 @@ import pytest
 from cli_runner import load as cli_load
 from cli_runner import run as cli
 
-from crew.harness import adapters, claude_code, harness_install, install_blocks, mcp_roles, uninstall
-from crew.harness.claude_code import import_problems
+from crew.harness.install import harness_install, install_blocks, uninstall
+from crew.harness.runtime import mcp_roles
+from crew.harness.targets import adapters, claude_code
+from crew.harness.targets.claude_code import import_problems
 from crew.tools.crew_tool import VERBS, Access
 
 # The fixture installs into a fake HOME: more than the suite's 60 s per test on a loaded runner.
@@ -34,9 +36,9 @@ pytestmark = pytest.mark.timeout(300)
 PROJECT = Path(__file__).resolve().parents[2]
 INSTALL = PROJECT / "install.sh"
 OUTWARD = ("git push", "gh pr create")  # each push and PR creation asks the owner (crew_task_ship, crew_review_close)
-MERGE = [sys.executable, "-m", "crew.harness.merge_claude_settings"]
+MERGE = [sys.executable, "-m", "crew.harness.install.merge_claude_settings"]
 # The install record's unmerge of one settings file (argv: the file, the manifest, the fragment), as uninstall runs it.
-UNMERGE = ("import json, sys; from crew.harness import settings_record as m; d = json.load(open(sys.argv[1])); "
+UNMERGE = ("import json, sys; from crew.harness.install import settings_record as m; d = json.load(open(sys.argv[1])); "
            "r = next(v for k, v in json.load(open(sys.argv[2])).items() if k.startswith('claude_settings')); ")
 DOCTOR = PROJECT / "src" / "crew" / "scripts" / "crew_doctor.py"
 MEMORY = "<!-- el-capitan:memory -->\nMEMORY\n<!-- /el-capitan:memory -->"
@@ -558,7 +560,7 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
     subagent_stop does not is named, and a stamp older than the install counts as never."""
     from review_fixture import register_hooks
 
-    from crew.harness.crew_hook import HEARTBEAT
+    from crew.harness.runtime.crew_hook import HEARTBEAT
     from crew.lib.files import checkout, utc_stamp
     from crew.scripts.maintenance.doctor_env import check_hooks_ran
 
@@ -605,8 +607,8 @@ def test_codex_config_is_rewritten_in_codex_form(tmp: Path, form: str) -> None:
     holds `]` too), and is idempotent; uninstall takes el-capitan's servers with their subtables."""
     import tomllib
 
-    from crew.harness.codex import el_capitan_keys
-    from crew.harness.harness_install import registered, set_servers
+    from crew.harness.install.harness_install import registered, set_servers
+    from crew.harness.targets.codex import el_capitan_keys
 
     config, docs = tmp / "config.toml", '[mcp_servers.docs] # see [docs]\ncommand = "d"\n'
     config.write_text(f'model = "m"\n\n{CODEX_FORMS[form]}\n{docs}')
@@ -627,7 +629,7 @@ def test_codex_config_is_rewritten_in_codex_form(tmp: Path, form: str) -> None:
 def test_mcp_config_that_stays_invalid_is_refused(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A Codex config broken outside el-capitan's tables, and a Cursor mcp.json that does not parse, are left byte for
     byte; the doctor names the TOML line, and install and uninstall warn naming each file and carry on."""
-    from crew.harness.harness_install import apply, diff, set_servers
+    from crew.harness.install.harness_install import apply, diff, set_servers
 
     config, cursor_mcp = tmp / ".codex" / "config.toml", tmp / ".cursor" / "mcp.json"
     broken = {config: 'model = "m"\nmodel = "n"\n\n[mcp_servers.crew]\ncommand = "old"\n', cursor_mcp: '{"mcpServers": '}
@@ -650,7 +652,7 @@ def test_render_rules(tmp: Path) -> None:
     """Server names keep only the characters a tool id keeps, matched whole; only the frontmatter `tools:` line is
     templated, so the placeholder in prose is text; an `mcp` section of any other shape is a config error."""
     cli_load(DOCTOR)
-    from crew.harness.config import ConfigError, load_config
+    from crew.harness.runtime.config import ConfigError, load_config
     for bad in ("elastic.docs", "docs\n", "docs a"):
         install_with_config(tmp, {"docs": [bad]})
         check(f"{bad!r} is rejected by install and by the config", mcp_roles.mcp_server_names(tmp)[0] == []

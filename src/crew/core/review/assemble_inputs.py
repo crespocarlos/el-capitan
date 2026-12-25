@@ -21,7 +21,7 @@ from crew.core.review.review_parse import header_paths
 from crew.core.review.review_vocabulary import PERSONAS as REGISTERED
 from crew.core.review.review_vocabulary import QUESTIONS_HEADING, Mode
 from crew.core.review.review_workspace import PR_CONTRACT_FILE, PRIOR_OUTCOMES_FILE
-from crew.harness.mcp_roles import SERVERS_HEADING, servers_section
+from crew.harness.runtime.mcp_roles import SERVERS_HEADING, servers_section
 from crew.lib.cli import fail
 from crew.lib.files import read_json_object
 from crew.lib.markdown import Section, fill, headed, render_document, render_joined, render_round_trip, render_section, render_spaced, sections

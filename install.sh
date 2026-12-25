@@ -177,7 +177,7 @@ delete() {
   if [ "$DRY_RUN" -eq 1 ]; then echo "  [dry-run] delete $1"; else rm -f "$1"; fi
 }
 
-# `--uninstall` (`crew.harness.uninstall`, this checkout's code on the venv's dependencies): the settings entries install
+# `--uninstall` (`crew.harness.install.uninstall`, this checkout's code on the venv's dependencies): the settings entries install
 # recorded as added and the managed blocks first, then the links into the recorded checkout and the directories install
 # created. ~/.agent data and backups stay.
 if [ "$UNINSTALL" -eq 1 ]; then
@@ -186,7 +186,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
   dry=()
   [ "$DRY_RUN" -eq 1 ] && dry=(--dry-run)
   status=0
-  PYTHONPATH="$SCRIPT_DIR/src${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1 "$PY" -m crew.harness.uninstall "$HOME" "$SCRIPT_DIR" "${dry[@]}" || status=$?
+  PYTHONPATH="$SCRIPT_DIR/src${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1 "$PY" -m crew.harness.install.uninstall "$HOME" "$SCRIPT_DIR" "${dry[@]}" || status=$?
   for backup in "$HOME"/.claude/*.bak.* "$HOME"/.cursor/hooks.json.bak.*; do
     if [ -e "$backup" ]; then echo "  Kept a backup install made: $backup"; fi
   done
@@ -261,14 +261,14 @@ run mkdir -p "$AGENT_HOME/journal" "$AGENT_HOME/bin"
 # The directories install links into (`install_blocks.LINKS`), and the record of which it created and
 # from which checkout, in ~/.agent/install-manifest.json: `--uninstall` removes only those.
 py_step "create the install directories and record them in ~/.agent/install-manifest.json" \
-  env CREW_AGENT_HOME="$AGENT_HOME" "$PY" -m crew.harness.install_blocks prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
+  env CREW_AGENT_HOME="$AGENT_HOME" "$PY" -m crew.harness.install.install_blocks prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
 # The Claude config dirs, ~/.claude first: the recorded ones and those this run names.
 CONFIG_DIRS=()
 while IFS= read -r config_dir; do
   [ -n "$config_dir" ] && CONFIG_DIRS+=("$config_dir")
-done < <("$PY" -m crew.harness.install_blocks config-dirs "$HOME" "${EXTRA_CONFIG_DIRS[@]}")
+done < <("$PY" -m crew.harness.install.install_blocks config-dirs "$HOME" "${EXTRA_CONFIG_DIRS[@]}")
 if [ "${#CONFIG_DIRS[@]}" -eq 0 ]; then
-  echo "error: could not list the Claude config dirs (python -m crew.harness.install_blocks config-dirs)" >&2
+  echo "error: could not list the Claude config dirs (python -m crew.harness.install.install_blocks config-dirs)" >&2
   exit 1
 fi
 
@@ -294,7 +294,7 @@ prune_broken_symlinks() {
 
 run mkdir -p "$HOME/.claude" "$HOME/.codex" "$AGENT_HOME"
 py_step "upsert the memory and rule-import blocks in ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md" \
-  "$PY" -m crew.harness.install_blocks upsert "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"
+  "$PY" -m crew.harness.install.install_blocks upsert "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"
 
 # Claude Code's settings: the claude-code adapter's fragment (hooks running crew-hook.py, and permissions) merged into
 # each config dir's settings.json rather than linked. What the merge adds (absent before) is recorded in the install
@@ -311,7 +311,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
 else
   mkdir -p "$AGENT_HOME/state"
 fi
-[ "$COARSE" -eq 1 ] || "$PY" -m crew.harness.harness_install show claude-code .claude/settings.json "$HOME" "$SCRIPT_DIR" >"$SETTINGS_SRC"
+[ "$COARSE" -eq 1 ] || "$PY" -m crew.harness.install.harness_install show claude-code .claude/settings.json "$HOME" "$SCRIPT_DIR" >"$SETTINGS_SRC"
 for config_dir in "${CONFIG_DIRS[@]}"; do
   SETTINGS_DEST="$config_dir/settings.json"
   if [ "$COARSE" -eq 1 ]; then
@@ -337,9 +337,9 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
   else
     echo "  auto-memory left on in $config_dir: could not check its Claude memory entries: ${left%%$'\n'*}" >&2
   fi
-  if ! "$PY" -m crew.harness.merge_claude_settings "$SETTINGS_SRC" "$SETTINGS_DEST" --manifest "$HOME" "${memory_flag[@]}" ${SANDBOX[@]+"${SANDBOX[@]}"} "${DRY_FLAG[@]}"; then
+  if ! "$PY" -m crew.harness.install.merge_claude_settings "$SETTINGS_SRC" "$SETTINGS_DEST" --manifest "$HOME" "${memory_flag[@]}" ${SANDBOX[@]+"${SANDBOX[@]}"} "${DRY_FLAG[@]}"; then
     echo "  ERROR: settings.json merge failed — hooks may not be registered" >&2
-    echo "  Run manually: $PY -m crew.harness.merge_claude_settings $SETTINGS_SRC $SETTINGS_DEST --manifest $HOME" >&2
+    echo "  Run manually: $PY -m crew.harness.install.merge_claude_settings $SETTINGS_SRC $SETTINGS_DEST --manifest $HOME" >&2
     FAILED=1
   fi
   # ~/.claude's servers live in ~/.claude.json (the adapter writes it); a config dir named by CLAUDE_CONFIG_DIR reads
@@ -347,7 +347,7 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
   # A dry run may compare dirs it has not created yet: those compare by path.
   if { [ "$(cd "$config_dir" 2>/dev/null && pwd -P || echo "$config_dir")" != "$(cd "$HOME/.claude" 2>/dev/null && pwd -P || echo "$HOME/.claude")" ] \
       || [ -f "$config_dir/.claude.json" ] || [ "${CLAUDE_CONFIG_DIR:-}" = "$config_dir" ]; } \
-    && ! "$PY" -m crew.harness.harness_install servers "$config_dir/.claude.json" "$HOME" "${DRY_FLAG[@]}"; then
+    && ! "$PY" -m crew.harness.install.harness_install servers "$config_dir/.claude.json" "$HOME" "${DRY_FLAG[@]}"; then
     echo "  ERROR: the crew MCP servers were not registered in $config_dir/.claude.json" >&2
     FAILED=1
   fi
@@ -359,8 +359,8 @@ done
 # rules, their contract and the registrations change together, only here. It runs after the settings merge, so the
 # layout before the adapters loses its registrations before its scripts.
 if ! py_step "install every adapter's rendered files (rules, agents, skills, hooks, MCP servers)" \
-  "$PY" -m crew.harness.harness_install apply "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"; then
-  echo "  ERROR: the harness files were not installed (python -m crew.harness.harness_install apply)" >&2
+  "$PY" -m crew.harness.install.harness_install apply "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"; then
+  echo "  ERROR: the harness files were not installed (python -m crew.harness.install.harness_install apply)" >&2
   FAILED=1
 fi
 

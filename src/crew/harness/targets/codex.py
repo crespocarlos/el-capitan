@@ -10,7 +10,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from crew.harness import adapters, claude_code
+from crew.harness.targets import adapters, claude_code
 from crew.lib.cli import MARKER_ANYWHERE
 
 ID = "codex"

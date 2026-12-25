@@ -8,7 +8,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from crew.harness import adapters, cursor
+from crew.harness.targets import adapters, cursor
 
 ID = "cursor-cli"
 

@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from crew.harness import adapters, cursor, harness_install, install_blocks
+from crew.harness.install import harness_install, install_blocks
+from crew.harness.targets import adapters, cursor
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,7 +48,7 @@ def test_an_addon_renders_only_when_enabled_and_replaces_a_same_named_core_entry
 def test_an_enabled_addon_stays_through_install_refresh_and_doctor_and_goes_at_uninstall(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """`--addon demo` in a dry run lists its entries and writes nothing; installed, the manifest records it, so a later
     plain install, the refresh and doctor keep and check it like core; uninstall removes its entries."""
-    from crew.harness import uninstall
+    from crew.harness.install import uninstall
     from crew.lib.files import Writes
 
     home = addon_home(tmp)

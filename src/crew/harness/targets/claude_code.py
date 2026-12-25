@@ -14,7 +14,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from crew.harness import adapters, cursor
+from crew.harness.targets import adapters, cursor
 
 ID = "claude-code"
 CONFIG = ".claude"  # the default config dir under HOME, and a project's settings folder
@@ -118,7 +118,7 @@ def render(checkout: Path, home: Path, addons: Sequence[Path] = ()) -> dict[str,
 
 def hook_files(home: Path) -> list[Path]:
     """The settings file of each config dir (`install_blocks.config_dirs`), where install merges the hooks."""
-    from crew.harness import install_blocks  # deferred: install_blocks imports this module
+    from crew.harness.install import install_blocks  # deferred: install_blocks imports this module
 
     return [directory / "settings.json" for directory in install_blocks.config_dirs(home)]
 
@@ -129,7 +129,7 @@ def config_files(home: Path, environ: dict[str, str]) -> list[tuple[Path, Path]]
     The dir `$CLAUDE_CONFIG_DIR` names keeps its user config (USER_CONFIG) inside it; the default dir, used without the
     variable, keeps it beside itself under HOME.
     """
-    from crew.harness import install_blocks  # deferred: install_blocks imports this module
+    from crew.harness.install import install_blocks  # deferred: install_blocks imports this module
 
     named = environ.get("CLAUDE_CONFIG_DIR", "")
     chosen = os.path.realpath(install_blocks.expand(home, named)) if named else None
@@ -224,7 +224,7 @@ def code_lines(text: str) -> set[int]:
 
 def import_problems(home: Path, source: Path) -> list[str]:
     """Why a managed `@` import in ~/.claude/CLAUDE.md would not load: inside code (every copy), or a missing file."""
-    from crew.harness import install_blocks  # deferred: install_blocks imports this module
+    from crew.harness.install import install_blocks  # deferred: install_blocks imports this module
 
     path = home / INSTRUCTIONS
     addons = adapters.addon_dirs(source, adapters.enabled(home))

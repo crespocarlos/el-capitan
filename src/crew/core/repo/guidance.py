@@ -267,7 +267,7 @@ def declared_skills(checkout: Path, addons: Sequence[Path] = ()) -> SkillTable:
     """Every skill among the checkout's and `addons`' skills (the set install renders), by name, with its `PATH_KEY`
     pattern (None when it declares none); a pattern that does not compile is None, with one stderr line (crew-lint's
     `skill-paths-regex` fails it)."""
-    from crew.harness.adapters import skills
+    from crew.harness.targets.adapters import skills
 
     found: SkillTable = {}
     for skill in skills(checkout, addons):
@@ -292,7 +292,7 @@ def run_skills(home: Path | None = None) -> SkillTable:
     """`declared_skills` of this run: the checkout it runs from (the one holding `src/crew/tools.json`) with the add-ons
     the install manifest under `home` enables, else, from the venv's package, the installed neutral home
     (`~/.agent/skills`, already layered)."""
-    from crew.harness.adapters import addon_dirs, enabled
+    from crew.harness.targets.adapters import addon_dirs, enabled
 
     home = home or Path.home()
     checkout = run_checkout()

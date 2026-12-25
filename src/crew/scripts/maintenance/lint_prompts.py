@@ -15,7 +15,7 @@ from pathlib import Path
 
 from crew.core.repo.guidance import PATH_KEY
 from crew.core.review import review_personas as registry
-from crew.harness.adapters import ACCESS, PROTECTED_RULE, always_on
+from crew.harness.targets.adapters import ACCESS, PROTECTED_RULE, always_on
 from crew.lib.markdown import after_frontmatter, frontmatter, frontmatter_text
 from crew.scripts.maintenance.lint_files import ADDONS, AGENTS, SKILLS, TEMPLATES, bases, core_name, is_template, line_no, rel, sources
 from crew.scripts.maintenance.lint_writing import VERB_ENTRY
@@ -41,7 +41,7 @@ DELTA_BASE = "origin/main"
 # What `prompt_byte_delta` measures: agent and skill Markdown, the templates, the rules, and the always-loaded files.
 DELTA_ROOTS = (*PROMPT_ROOTS, "src/crew", "rules", ADDONS, *ALWAYS_LOADED_PROJECT_FILES)
 # A dispatched agent's `tools:` line is an allowlist: its class's native tools, then the placeholder install
-# fills with one `mcp__<server>__*` per server in `mcp` of ~/.agent/config.json (crew.harness.adapters.render_agent).
+# fills with one `mcp__<server>__*` per server in `mcp` of ~/.agent/config.json (crew.harness.targets.adapters.render_agent).
 # A deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later; an
 # allowlist names exactly what the agent reaches. Agents that inherit (the writer and the inline
 # orchestrators) carry no `tools:` line, and no agent carries `disallowedTools`.

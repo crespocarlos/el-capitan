@@ -102,7 +102,8 @@ src/crew/
   lib/            shared helpers (each module's docstring says what it owns)
   core/           the domain logic, no entry points: task/ review/ memory/ evals/ maintenance/
                   (crew-lint and its lint_* families, the doctor checks)
-  harness/        hook runtime and the per-harness adapters
+  harness/        targets/ (the per-harness adapters and manifests), install/ (what install.sh and
+                  uninstall run), runtime/ (the hook entry point, config and the MCP role map)
 ```
 
 Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is Ruff):

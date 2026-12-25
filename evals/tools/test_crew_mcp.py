@@ -11,7 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from crew.harness import adapters, harness_install
+from crew.harness.install import harness_install
+from crew.harness.targets import adapters
 from crew.tools import crew_mcp
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]

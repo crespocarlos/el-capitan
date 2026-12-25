@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import TypeGuard
 
-from crew.harness import adapters
+from crew.harness.targets import adapters
 from crew.lib.files import agents_setting, atomic_write
 
 ROLES = {"docs": "docs server", "code_search": "code search"}  # each role and its label in doctor lines

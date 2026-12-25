@@ -50,7 +50,7 @@
     },
     {
       "name": "crew-hook.py",
-      "dir": "harness"
+      "dir": "harness/runtime"
       ,"disposition": "enforce",
       "reason": "normalizes hook events and applies harness policy"
     },

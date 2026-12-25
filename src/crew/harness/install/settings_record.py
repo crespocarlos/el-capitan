@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crew.harness import install_blocks
-from crew.harness.install_blocks import write_json
+from crew.harness.install import install_blocks
+from crew.harness.install.install_blocks import write_json
 from crew.lib.files import REAL, Writes
 
 # Written by install, not carried in the template: install turns auto-memory off in a config dir only once

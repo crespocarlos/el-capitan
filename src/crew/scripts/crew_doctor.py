@@ -14,8 +14,8 @@ import os
 import sys
 from pathlib import Path
 
-from crew.harness import mcp_roles
-from crew.harness.config import ConfigError, load_config
+from crew.harness.runtime import mcp_roles
+from crew.harness.runtime.config import ConfigError, load_config
 from crew.scripts.maintenance.doctor_checks import ROOT, Line, check_auto_memory, check_blocks, check_harness_files, check_hooks, check_links
 from crew.scripts.maintenance.doctor_env import check_architecture, check_environment, check_harnesses, check_hooks_ran, check_tools
 from crew.scripts.maintenance.doctor_mcp import check_crew_servers, check_role_servers, repo_root

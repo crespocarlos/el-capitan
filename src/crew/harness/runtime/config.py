@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from crew.harness.mcp_roles import NAMES_RULE, ROLES, server_names
+from crew.harness.runtime.mcp_roles import NAMES_RULE, ROLES, server_names
 from crew.lib.files import read_json_object
 
 DEFAULTS = {"mcp": {role: [] for role in ROLES}, "architecture": {}}  # project-agnostic: the user names their own servers

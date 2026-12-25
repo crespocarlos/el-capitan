@@ -448,7 +448,7 @@ def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     """crew-tool takes the dispatching harness from `CREW_HARNESS` (the crew server's registration) and `.expect` records
     it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran."""
     from crew.core.replies import DISPATCHER, expected, write_expect
-    from crew.harness.crew_hook import HEARTBEAT
+    from crew.harness.runtime.crew_hook import HEARTBEAT
     from crew.lib.files import utc_stamp
     from crew.tools import crew_tool
 

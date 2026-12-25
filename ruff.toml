@@ -29,10 +29,10 @@ split-on-trailing-comma = false
 # Baseline: existing violations per file. Remove an entry when its file is clean; never add one for new code.
 [lint.per-file-ignores]
 "evals/**" = ["S101", "PLR2004"]  # a test asserts, against the literal it expects
-"src/crew/harness/install_blocks.py" = ["PTH100", "PTH101", "PTH105", "PTH108", "PTH110", "PTH111", "PTH115", "PTH117", "PTH118", "PTH120"]
-"src/crew/harness/merge_claude_settings.py" = ["ANN001", "ANN201", "PTH110", "PTH111", "PTH123"]
-"src/crew/harness/settings_record.py" = ["ANN001", "ANN201"]  # moved out of merge_claude_settings.py with its baseline
-"src/crew/harness/uninstall.py" = ["E501", "PTH110", "PTH115", "PTH117", "PTH118", "PTH119", "PTH120"]
+"src/crew/harness/install/install_blocks.py" = ["PTH100", "PTH101", "PTH105", "PTH108", "PTH110", "PTH111", "PTH115", "PTH117", "PTH118", "PTH120"]
+"src/crew/harness/install/merge_claude_settings.py" = ["ANN001", "ANN201", "PTH110", "PTH111", "PTH123"]
+"src/crew/harness/install/settings_record.py" = ["ANN001", "ANN201"]  # moved out of merge_claude_settings.py with its baseline
+"src/crew/harness/install/uninstall.py" = ["E501", "PTH110", "PTH115", "PTH117", "PTH118", "PTH119", "PTH120"]
 "evals/compare_run.py" = ["ANN201", "S108"]
 "evals/memory/run.py" = ["ANN001", "ANN201", "E501", "E702", "PLR0915", "RET504"]
 "evals/reviewer/build_heldout.py" = ["S105"]

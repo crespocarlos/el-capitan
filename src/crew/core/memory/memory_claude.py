@@ -45,7 +45,7 @@ class Entry:
 
 def default_config_dirs() -> list[Path]:
     """The existing Claude config dirs (`install_blocks.config_dirs`: the default, those recorded, `$CLAUDE_CONFIG_DIR`)."""
-    from crew.harness.install_blocks import config_dirs  # deferred: `crew-mem context` at session start never needs it
+    from crew.harness.install.install_blocks import config_dirs  # deferred: `crew-mem context` at session start never needs it
 
     return [directory for directory in config_dirs(Path.home()) if directory.is_dir()]
 

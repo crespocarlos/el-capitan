@@ -100,7 +100,7 @@ def lint_entry(root: Path, entry: dict, scripts: dict) -> Findings:
         findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: reason explains why the disposition exists"))
     if not COMMAND_NAME.match(name):
         findings.append((MANIFEST, 1, "command-name", f"{name}: a command matches ^crew-[a-z0-9-]+\\.py$"))
-    if entry["dir"] not in AUDIENCES:
+    if entry["dir"].split("/")[0] not in AUDIENCES:
         findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: dir is one of {', '.join(AUDIENCES)}, which fixes its audience"))
     path = catalog_path(root, entry)
     if not (name.endswith(".py") and path.is_file()):

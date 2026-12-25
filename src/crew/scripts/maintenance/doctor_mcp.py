@@ -13,10 +13,11 @@ import re
 from pathlib import Path
 
 from crew.core.memory.memory_paths import known_repositories
-from crew.harness import claude_code, cursor, mcp_roles
-from crew.harness.adapters import OWNER_ONLY, REVISION_ENV, names_in, read_object
-from crew.harness.claude_code import config_files as claude_files
-from crew.harness.config import shown as tilde
+from crew.harness.runtime import mcp_roles
+from crew.harness.runtime.config import shown as tilde
+from crew.harness.targets import claude_code, cursor
+from crew.harness.targets.adapters import OWNER_ONLY, REVISION_ENV, names_in, read_object
+from crew.harness.targets.claude_code import config_files as claude_files
 from crew.lib.files import agents_setting
 from crew.lib.git import repo_name_from_url
 from crew.lib.runtime import RuntimePaths
