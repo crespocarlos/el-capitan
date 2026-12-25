@@ -29,11 +29,14 @@ RELEASE_FILES = (
     "CHANGELOG.md",
     "SECURITY.md",
     "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "LICENSE",
     "release-please-config.json",
     ".release-please-manifest.json",
     ".github/workflows/release-please.yml",
     ".github/pull_request_template.md",
-    ".github/ISSUE_TEMPLATE/bug_report.md",
+    ".github/ISSUE_TEMPLATE/bug_report.yml",
+    ".github/ISSUE_TEMPLATE/config.yml",
 )
 
 
