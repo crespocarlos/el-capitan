@@ -18,7 +18,7 @@ from crew.core.review.review_coverage import assessment_fingerprint, check_asses
 from crew.core.review.review_findings import check_strict
 from crew.core.review.review_models import Finding
 from crew.core.review.review_records import append_run
-from crew.core.review.review_render import ASSESSMENT_HEADING, assessment_section, capped, footer, with_banner, with_reviewers
+from crew.core.review.review_render import ASSESSMENT_HEADING, assessment_section, capped, footer, headline, with_banner, with_reviewers
 from crew.core.review.review_render import check as check_provenance
 from crew.core.review.review_status import REVIEW_FILE, verdict_word
 from crew.core.review.review_vocabulary import CODE_MODES, EMITTED, FULL_ASK, LENSES, OVER_CAP, AssessmentWord, Label, Mode, Outcome, Verdict, verdict
@@ -218,6 +218,9 @@ def persist_review(request: Persist) -> Persisted:
         Section("", footer(word, head)),
     ]
     body = with_banner(body, trail.degraded) if trail.degraded else body
+    if lead := headline(word, findings):
+        banner, gap, rest = body.partition("\n\n") if body.startswith("Degraded:") else ("", "", body)
+        body = f"{banner}{gap}{lead}\n\n{rest}"
     tidy = [Section(part.heading, part.body.strip("\n") + "\n" if part.body.strip() else "") for part in generated]
     report = body.rstrip("\n") + "\n" + render_document(tidy, "\n")
     rows = [f for f in findings if f.disposition in records.RECORDED_DISPOSITIONS]

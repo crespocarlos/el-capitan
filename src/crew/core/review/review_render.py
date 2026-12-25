@@ -114,6 +114,16 @@ def label_with_score(finding: Finding) -> str:
     return f"[{finding.label}{score_suffix(finding)}]"
 
 
+def headline(word: Verdict | Literal[""], findings: list[Finding]) -> str:
+    """The first line a reader sees: the outcome and how many emitted findings carry each label, worst first. It never
+    starts with `Verdict:`, so `verdict_word` keeps reading the footer."""
+    emitted = [f for f in findings if f.is_emitted()]
+    if not word:
+        return ""
+    counts = [f"{sum(f.label == label for f in emitted)} {label}" for label in dict.fromkeys(f.label for f in emitted)]
+    return f"**{word}**: {', '.join(counts)}" if counts else f"**{word}**: no findings"
+
+
 def footer(word: Verdict | Literal[""], head: str) -> str:
     """The decision block persisted last: the verdict and reviewed commit when available."""
     lines: list[str] = []

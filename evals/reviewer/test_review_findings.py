@@ -187,7 +187,7 @@ def test_persist_writes_both_reports_and_appends_deferred(tmp: Path) -> None:
         result = persist(review_dir, report, findings, files=["b.ts"], personas=["attack", "core"])
     for path in (review_dir / "REVIEW.md", task / "REVIEW.md"):
         text = path.read_text()
-        assert text.startswith("## Verdict: PASS")
+        assert text.startswith("**PASS**: 1 nit\n\n## Verdict: PASS") and text.endswith("Verdict: PASS\n")  # headline first, footer last
         assert "### Files reviewed" not in text
     assert (review_dir / "REVIEW.md").read_text() == (task / "REVIEW.md").read_text()
     deferred = (task / "DEFERRED.md").read_text().splitlines()
@@ -1008,6 +1008,7 @@ def test_a_shared_agent_id_is_a_degraded_review_capped_at_warn(tmp: Path) -> Non
     text = (review_dir / "REVIEW.md").read_text()
     assert text.startswith("Degraded: 1 agent, 2 lenses"), text[:80]
     assert "\nVerdict: WARN\n" in text and "Verdict: PASS" not in text
+    assert text.split("\n\n")[1].startswith("**WARN**:"), "the headline follows the degraded banner"
     assert (done.degraded, done.verdict) == ("Degraded: 1 agent, 2 lenses", "WARN")
 
 
