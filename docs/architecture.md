@@ -73,9 +73,9 @@ Every agent and skill is a Markdown file you can read and edit.
   `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the
   repository before it is shown, and each gets a recorded outcome. The personas: core (every code
   review), attack, impact, acceptance, prompts.
-- **crew-pr-resolver** (a read-only worker) challenges each review thread against the code and
-  proposes Apply, Adapt, Decide, Reject, Defer, Already Addressed or Ask. The main session applies
-  only what you approve.
+- **crew-pr-resolver** (a read-only worker) challenges each review thread, and each failing CI check
+  from an excerpt of its job log, against the code and proposes Apply, Adapt, Decide, Reject, Defer,
+  Already Addressed or Ask. The main session applies only what you approve.
 - **plan-style** is an independently callable skill: plan and bug-plan templates, design options and
   invariants. It shapes a plan and leaves approval and storage to the harness; it is not a
   predecessor to editing.
@@ -137,6 +137,9 @@ produced it.
 - **Hook trust.** Codex runs a hook only after you trust it in the Codex CLI's `/hooks`
   ([Install](install.md#codex-trust-the-hooks-once)).
 - **Write boundary.** Cursor's `Write` refuses paths outside the workspace, `/tmp` included.
+- **Scheduling.** Crew has no scheduler. A periodic PR follow-up is the harness's own scheduler
+  running "follow up on PR N" (`/loop` in Claude Code), which `crew-resolve` answers from one status
+  read, dispatching a resolver only when a thread or a new failing check waits on the owner.
 - **Shell aliases.** An `ls` aliased to `eza` prints a link as `path -> target`; use `command ls`
   when output becomes a filename.
 

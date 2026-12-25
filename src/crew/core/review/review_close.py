@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -22,9 +23,9 @@ from crew.core.review.review_close_records import (
     write_close,
 )
 from crew.core.review.review_commit import ATTRIBUTION, Commit, Stop, commit, push, stage
-from crew.core.review.review_plan import Held, plan_file, read_plan, settled_plan
+from crew.core.review.review_plan import Held, checks_file, plan_file, read_plan, settled_plan
 from crew.core.review.review_pr_plan import pr_thread
-from crew.core.review.review_pr_reads import MAX_PAGES, pr_read, thread_pages
+from crew.core.review.review_pr_reads import MAX_PAGES, current_ids, pr_read, thread_pages, waiting_ids
 from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import PUSHED, CloseMode
 from crew.lib.cli import ToolError
@@ -183,26 +184,34 @@ def finish(closed: Closed, close: CloseRecord, repo: str, reported: list[str], h
 
 
 def unanswered(closed: Closed, repo: str, pr: int) -> None:
-    """Add each unresolved thread no reply answered to `open`; `warning` when the read fails or leaves pages unread."""
+    """Add each unresolved thread no reply answered to `open`, `awaiting reviewer` when the PR's author spoke last;
+    `warning` when the read fails or leaves pages unread."""
     try:
         threads, more, _ = thread_pages(repo, pr)
+        author = str((pr_read("view", repo=repo, pr=pr, fields="author").record.get("author") or {}).get("login") or "")
     except ToolError as error:
         closed.warning = closed.warning or f"the unresolved threads could not be read ({error}); every post is done, so do not close again"
         return
     if more:
         closed.warning = closed.warning or f"the open list is partial: the threads read stopped after {MAX_PAGES} pages"
     answered = set(closed.replied) | set(closed.skipped)
-    closed.open += [f"thread {t['id']}: unanswered" for t in threads if t.get("id") and not t.get("isResolved") and t["id"] not in answered]
+    awaiting = set(current_ids(threads)) - set(waiting_ids(threads, author))  # the owner spoke last: the reviewer's turn
+    closed.open += [
+        f"thread {t['id']}: {'awaiting reviewer' if t['id'] in awaiting else 'unanswered'}"
+        for t in threads
+        if t.get("id") and not t.get("isResolved") and t["id"] not in answered
+    ]
 
 
 def discarded(repo: str, pr: int) -> Closed:
-    """crew resolve PR's defer answer: the kept plan removed, nothing committed or posted."""
-    try:
-        plan_file(repo, pr).unlink(missing_ok=True)
-    except OSError as error:
-        raise ToolError(
-            "failed", f"{plan_file(repo, pr)} could not be removed: {error}; nothing was posted", "plan", hint="fix the file's permissions, then close again"
-        ) from error
+    """crew resolve PR's defer answer: the kept plan and its handed-over checks removed, nothing committed or posted."""
+    for path in (plan_file(repo, pr), checks_file(repo, pr)):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as error:
+            raise ToolError(
+                "failed", f"{path} could not be removed: {error}; nothing was posted", "plan", hint="fix the file's permissions, then close again"
+            ) from error
     return Closed("", [])
 
 
@@ -293,5 +302,8 @@ def review_close(
             raise ToolError("gh", f"the summary comment failed: {posted.stderr.strip() or posted.returncode}; every thread is answered", "comment", rerun)
         closed.comment = posted.stdout.strip()
     finish(closed, close, repo, reported, held)
+    if held is not None:
+        with contextlib.suppress(OSError):  # left behind, a follow-up at this head stays quiet on the checks it names
+            checks_file(repo, pr).unlink(missing_ok=True)
     unanswered(closed, repo, pr)
     return closed

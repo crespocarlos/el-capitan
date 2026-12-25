@@ -20,13 +20,17 @@ query($owner: String!, $repo: String!, $pr: Int!, $cursor: String) {
             nodes {
               id
               databaseId
-              author { login }
+              author { __typename login }
               body
               path
               line
               originalLine
               diffHunk
             }
+          }
+          # who spoke last, past the first 10: the status read's `waiting`
+          latest: comments(last: 5) {
+            nodes { id author { __typename login } }
           }
         }
       }

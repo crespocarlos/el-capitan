@@ -75,7 +75,7 @@ class Finding:
 class Handoff:
     """A serious defect in another lens's lane, raised for that lens when it is not in the run: not a finding."""
 
-    lens: LensName
+    lens: LensName  # pyright: ignore[reportInvalidTypeForm]  # Literal built from personas.json; the parser reads it
     file: str
     line: int
     clause: str
@@ -202,14 +202,28 @@ class ThreadPlan:
 
 
 @dataclass
+class CheckPlan:
+    """One failing CI check's decision: the cause its log shows, the verdict and its score, and the edit. No reply:
+    a check has no thread to answer."""
+
+    name: str
+    cause: str
+    verdict: Literal["apply", "adapt", "decide", "reject", "defer", "ask"]
+    confidence: Score
+    edit: str = ""
+
+
+@dataclass
 class ResolvePlan:
-    """`crew-pr-resolver`: one row per unresolved thread, outdated ones included."""
+    """`crew-pr-resolver`: one row per unresolved thread, outdated ones included and those awaiting their reviewer
+    left out, and one per failing check."""
 
     repo: str
     pr: int
     worktree: str
     snapshot: list[str]
     threads: list[ThreadPlan]
+    checks: list[CheckPlan] = field(default_factory=list)
 
 
 KINDS: dict[str, type] = {

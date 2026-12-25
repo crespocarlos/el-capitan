@@ -5,7 +5,7 @@ description: "Use only inside crew-pr-resolver, which preloads it: how it judges
 
 # Judging a review thread
 
-`crew-pr-resolver` applies this to every unresolved thread: the challenge and the refutation in Step 4,
+`crew-pr-resolver` applies this to every thread that reaches its Step 3: the challenge and the refutation in Step 4,
 the probe whenever a thread is unsettled, the report in Step 6.
 
 ## Challenge each thread
@@ -68,7 +68,7 @@ the reply citing the observed value; a probe that cannot run or settle it leaves
 ## Reporting the run
 
 The report goes out even when nothing could be applied: a run that proposes no edit still evaluated
-every thread, and a zero count is the answer.
+every such thread, and a zero count is the answer.
 
 - **Outdated threads** (`isOutdated: true`, `isResolved: false`) are read-only: no edit, no
   resolution. List them in a table of their own, `| # | File | Reviewer | Note |`, each noted
