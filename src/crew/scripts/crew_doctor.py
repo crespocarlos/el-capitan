@@ -43,6 +43,10 @@ def main(argv: list[str] | None = None) -> int:
     home = Path.home()
     if args.mcp:
         return set_roles(home, args.mcp, args.allow_unregistered)
+    if not (home / ".agent" / "install-manifest.json").is_file():
+        # Nothing to check: a list of failed checks would read as a broken install, not a missing one.
+        print(f"crew doctor: el-capitan is not installed for {home}. Run `bash install.sh` from the checkout (`bash install.sh --help` lists the options).")
+        return 1
     lines = []
     mcp: dict | None
     try:

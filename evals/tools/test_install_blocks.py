@@ -531,6 +531,14 @@ def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tm
     check("a named ops tool and a recorded revision pass", check_crew_servers(tmp, {}) == [], check_crew_servers(tmp, {}))
 
 
+def test_doctor_on_a_machine_without_an_install_says_so_in_one_line(tmp: Path) -> None:
+    """No install manifest means nothing was installed: one line naming the fix and exit 1, never a list of FAILs."""
+    done = cli(DOCTOR, "--offline", env={"HOME": str(tmp), "CREW_MEMORY_DIR": None})
+    check("exit 1", done.returncode == 1, done.returncode)
+    said = done.stdout.count("\n") == 1 and "not installed" in done.stdout and "install.sh" in done.stdout
+    check("one line saying not installed, with the fix", said, done.stdout)
+
+
 def test_doctor_fails_on_an_unreadable_catalog(tmp: Path) -> None:
     """A checkout whose tools.json is unparsable is a FAIL row naming the file, never zero commands."""
     from crew.scripts.maintenance.doctor_checks import check_links
