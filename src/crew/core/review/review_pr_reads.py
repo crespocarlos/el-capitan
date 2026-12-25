@@ -258,6 +258,11 @@ def waiting_ids(threads: list[dict], author: str) -> list[str]:
     return sorted(waiting)
 
 
+def failing_names(checks: list[dict]) -> list[str]:
+    """The sorted names of the failed checks: what prepare keeps and the status read's `planned` compares."""
+    return sorted(str(check.get("name")) for check in checks if check.get("bucket") == "fail")
+
+
 def nodes_of(thread: dict, key: str) -> list[dict]:
     value = thread.get(key) or {}
     return list(value.get("nodes") or []) if isinstance(value, dict) else list(value)
@@ -277,7 +282,7 @@ def pr_status(repo: str, pr: int) -> dict:
         return {**found, "next": "closed"}
     threads, _more, _cursor = thread_pages(repo, pr)
     checks = pr_checks(repo, pr, logs=False)["checks"]
-    failing = sorted(str(check.get("name")) for check in checks if check.get("bucket") == "fail")
+    failing = failing_names(checks)
     pending = sorted(str(check.get("name")) for check in checks if check.get("bucket") == "pending")
     waiting = waiting_ids(threads, author)
     planned = checks_planned(repo, pr, head, failing)

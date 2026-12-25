@@ -55,6 +55,23 @@ def test_prepare_writes_nonempty_snapshot_and_dispatch_prompt(prepared: list[tup
     assert "## Provenance" in text and '"THREAD_2"' in text.split("## Current thread ids")[1].split("##")[0]
     assert text.split("## Waiting threads")[1].split("##")[0].strip() == '[\n  "THREAD_1"\n]'  # THREAD_2 is answered
     assert review_plan.checks_planned("owner/repo", 4, "remote", ["Lint"])  # the next follow-up at this head stays quiet
+    from crew.core.review import review_close
+
+    review_close.discarded("owner/repo", 4)  # option 4: the deferred checks can be planned again at this head
+    assert not review_plan.checks_planned("owner/repo", 4, "remote", ["Lint"])
+
+
+def test_the_open_list_tells_awaiting_reviewer_from_unanswered(monkeypatch: pytest.MonkeyPatch) -> None:
+    from crew.core.review import review_close
+
+    asked = {"id": "T1", "comments": [{"author": {"login": "rev"}}]}
+    answered = {"id": "T2", "comments": [{"author": {"login": "rev"}}, {"author": {"login": "me"}}]}
+    outdated = {"id": "T3", "isOutdated": True, "comments": [{"author": {"login": "me"}}]}
+    monkeypatch.setattr(review_close, "thread_pages", lambda *_args: ([asked, answered, outdated], False, None))
+    monkeypatch.setattr(review_close, "pr_read", lambda *_args, **_kwargs: SimpleNamespace(record={"author": {"login": "me"}}))
+    closed = review_close.Closed("", [])
+    review_close.unanswered(closed, "o/r", 4)
+    assert closed.open == ["thread T1: unanswered", "thread T2: awaiting reviewer", "thread T3: unanswered"]
 
 
 def test_an_unread_check_list_is_noted_and_the_threads_still_go(prepared: list[tuple[str, dict]], tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:

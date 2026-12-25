@@ -12,7 +12,7 @@ from pathlib import Path
 from crew.core.memory.memory_search import mem_recall
 from crew.core.repo.api import guidance, repo_facts
 from crew.core.review.review_plan import keep_checks
-from crew.core.review.review_pr_reads import current_ids, pr_read, waiting_ids
+from crew.core.review.review_pr_reads import current_ids, failing_names, pr_read, waiting_ids
 from crew.lib.cli import StepFailed, ToolError
 from crew.lib.files import utc_iso
 from crew.lib.markdown import Section, fill, render_spaced
@@ -87,7 +87,7 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
         head = pr_read("head", repo=repo, pr=pr, out=str(package.parent / "head")).record if stale else None
         step = "package"
         package.write_text(package_text(view, threads, checks, guide, memory, head, stale, utc_iso(), repo, pr, tree), encoding="utf-8")
-        failing = [str(check.get("name")) for check in checks.get("checks") or [] if check.get("bucket") == "fail"]
+        failing = failing_names(checks.get("checks") or [])
         if failing and view.get("headRefOid"):  # the status read's `planned`: this head's failures reached a resolver
             with contextlib.suppress(OSError):  # unkept, the next follow-up dispatches once more; the package still goes
                 keep_checks(repo, pr, str(view["headRefOid"]), failing)
