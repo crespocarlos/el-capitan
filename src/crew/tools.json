@@ -79,10 +79,6 @@
       "sourcerer_repos_search",
       "sourcerer_refs_list",
       "sourcerer_ki_search"
-    ],
-    "elastic-internal-docs": [
-      "get_internal_document_by_url",
-      "search_internal_docs"
     ]
   },
   "native_tools": [
