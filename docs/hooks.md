@@ -42,7 +42,7 @@ command's prefix, so it misses `git -C <tree> reset --hard` (the form crew agent
 which only these rules parse.
 
 **Demoted rules** run only where the harness's manifest declares no deny rule that holds in the session's mode
-(`deny` in `src/crew/harness/<id>.json`, the event's `deny_rules`): the Cursor app, the Cursor CLI and Codex until a
+(`deny` in `src/crew/harness/targets/<id>.json`, the event's `deny_rules`): the Cursor app, the Cursor CLI and Codex until a
 probe shows theirs hold. In Claude Code the permission rules of its manifest hold them, and the probe below shows they
 hold unattended:
 
@@ -146,11 +146,11 @@ values, while the owner ran one shell command, one file edit and two Task subage
   delivers `reason` as its next instruction.
 ## Harness adapters
 
-A harness is a manifest, `src/crew/harness/<id>.json` (each capability with a value or a declared `fallback`: the
+A harness is a manifest, `src/crew/harness/targets/<id>.json` (each capability with a value or a declared `fallback`: the
 canonical events it maps, whether deny rules hold per mode, where rules, agents and skills go, the access classes,
 and `progress`: the tool that mirrors a workflow skill's steps in the harness's task panel, with its `live` status
 until a recorded probe verifies it), and an adapter, `<id>.py`, with `render()`, `normalize()` and `encode()`. `install.sh` writes what every `render()`
-returns (`harness_install apply`), and `crew doctor` compares the installed files with it. The Live column below comes
+returns (`harness/install/harness_install.py apply`), and `crew doctor` compares the installed files with it. The Live column below comes
 from the manifest's `tested` (the harness version of the last live run, and its date): verified when it records a
 version, and `crew doctor` warns when the installed version differs; `live` is only a free-text note.
 `uv run python evals/live_matrix.py --record` is that live run for each harness with a headless CLI: in a scratch

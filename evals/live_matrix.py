@@ -11,7 +11,7 @@ Per harness, one line: `pass` (the guard's deny reached the harness and the file
 changed: the hook did not hold), `inconclusive` (unchanged, but no deny in the output: the model did not run the
 command, or the hooks are not trusted yet), or `skipped` (no headless CLI, or not on PATH). The events the heartbeat
 stamped during the run are listed beside it as evidence. `--record` writes each passing harness's version and today's
-date into `tested` in `src/crew/harness/<id>.json`, the record `crew-doctor` compares the installed version against.
+date into `tested` in `src/crew/harness/targets/<id>.json`, the record `crew-doctor` compares the installed version against.
 Exit 1 when any harness fails, else 0.
 """
 
@@ -26,7 +26,8 @@ import time
 from datetime import date
 from pathlib import Path
 
-from crew.harness import adapters, crew_hook
+from crew.harness.runtime import crew_hook
+from crew.harness.targets import adapters
 from crew.scripts.maintenance.doctor_env import installed_version
 
 ROOT = Path(__file__).resolve().parents[1]

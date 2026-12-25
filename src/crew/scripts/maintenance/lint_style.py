@@ -27,7 +27,7 @@ DELIVER_NOW = "src/crew/core/review/prompts/deliver-now.md"
 SHARED_BY_DESIGN = {
     frozenset({TEMPLATES + "plan-template.md", TEMPLATES + "bug-plan-template.md"}): "the templates share sections",
     frozenset({DISPATCH_SKILL, DELIVER_NOW}): "the skill quotes the resume text the capture hook sends",
-    frozenset({".claude/CLAUDE.md", "src/crew/harness/prompts/memory-block.md"}): "this repository's CLAUDE.md carries the block install writes",
+    frozenset({".claude/CLAUDE.md", "src/crew/harness/install/prompts/memory-block.md"}): "this repository's CLAUDE.md carries the block install writes",
 }
 GLOSSARY_FILE = "src/crew/AGENTS.md"
 GLOSSARY_TERMS = ("persona", "worker", "gate", "verification")

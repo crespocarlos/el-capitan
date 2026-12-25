@@ -1,7 +1,7 @@
 """What every harness adapter shares: its manifest, the hook contract, and the harness-free sources it renders.
 
-A harness is `harness/<id>.json` (its manifest: each capability with a value or a declared `fallback`) and
-`harness/<id>.py` (its adapter: `render`, `normalize`, `encode`). The hook rules are harness-free: `contract.json`
+A harness is `harness/targets/<id>.json` (its manifest: each capability with a value or a declared `fallback`) and
+`harness/targets/<id>.py` (its adapter: `render`, `normalize`, `encode`). The hook rules are harness-free: `contract.json`
 in the hooks directory names each rule's canonical event, script, fail mode and timeout, and a rule reads one
 normalised event on stdin. Only this package knows a harness's payloads, event names and config files.
 """
@@ -69,7 +69,7 @@ def manifest(harness: str) -> dict:
 
 
 def adapter(harness: str) -> ModuleType:
-    return importlib.import_module(f"crew.harness.{harness.replace('-', '_')}")
+    return importlib.import_module(f"crew.harness.targets.{harness.replace('-', '_')}")
 
 
 def ours(command: object, harness: str = "") -> bool:
@@ -282,7 +282,7 @@ def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = T
     """Each dispatched agent under `directory` (relative to HOME): a link, or a file rendered with the MCP servers when
     its `tools:` line carries the placeholder and, unless the harness `preloads` skills, its skills' bodies; the
     contracts the review tools append are linked beside it, from the neutral home (REFERENCES)."""
-    from crew.harness import mcp_roles  # deferred: mcp_roles imports this module
+    from crew.harness.runtime import mcp_roles  # deferred: mcp_roles imports this module
 
     servers = ["crew", *mcp_roles.mcp_server_names(home)[0]]
     found: dict[str, tuple[str, str]] = {}

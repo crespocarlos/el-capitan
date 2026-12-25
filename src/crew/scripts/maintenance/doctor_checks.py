@@ -2,7 +2,7 @@
 
 Each check returns `Line`s; a `FAIL` line is a problem the command's exit code counts, `ok`, `note` and
 `WARN` are not. The checkout is the one this file resolves into, so a doctor run through `~/.agent/bin`
-checks the install against the tree it links to. The block text is `crew.harness.install_blocks`'s.
+checks the install against the tree it links to. The block text is `crew.harness.install.install_blocks`'s.
 """
 
 from __future__ import annotations
@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.memory.memory_claude import remaining
-from crew.harness import adapters, claude_code, harness_install, install_blocks
-from crew.harness.config import shown as tilde
+from crew.harness.install import harness_install, install_blocks
+from crew.harness.runtime.config import shown as tilde
+from crew.harness.targets import adapters, claude_code
 from crew.lib.files import checkout
 from crew.scripts.maintenance.lint_catalog import installed_tool_names
 
@@ -156,7 +157,7 @@ def check_hooks(home: Path, root: Path = ROOT) -> list[Line]:
 
 
 def check_harness_files(home: Path, root: Path = ROOT) -> list[Line]:
-    """The installed files equal what every adapter's `render()` returns now (crew.harness.harness_install diff); the
+    """The installed files equal what every adapter's `render()` returns now (crew.harness.install.harness_install diff); the
     session-start refresh repairs a stale rendered file, a missing one needs install; a disabled add-on whose entries
     the manifest records is a WARN."""
     problems, found = harness_install.diff(root, home)

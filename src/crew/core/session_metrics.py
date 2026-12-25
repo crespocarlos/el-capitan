@@ -20,7 +20,7 @@ from pathlib import Path
 
 from crew.core.memory.memory_claude import default_config_dirs
 from crew.core.review.outcome_schema import metric
-from crew.harness.mcp_roles import repo_roles
+from crew.harness.runtime.mcp_roles import repo_roles
 from crew.lib.cli import ToolError
 from crew.lib.runtime import RuntimePaths
 

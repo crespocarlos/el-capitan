@@ -43,7 +43,7 @@ def uncaptured(review_dir: Path, names: list[str]) -> str:
     if not sent or any((review_dir / f"{name}{kind}").is_file() for name in names for kind in (".out.md", ".unanswered")):
         return ""
     try:
-        from crew.harness.crew_hook import capture_stalled  # deferred: the capture hook itself never needs it
+        from crew.harness.runtime.crew_hook import capture_stalled  # deferred: the capture hook itself never needs it
 
         last = max(sent, key=lambda path: path.stat().st_mtime)
         newest, harness = last.stat().st_mtime, expected(review_dir, last.stem)[1]

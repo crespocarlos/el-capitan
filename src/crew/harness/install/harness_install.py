@@ -1,4 +1,4 @@
-"""Install what each adapter's `render()` returns: `python -m crew.harness.harness_install apply|diff <home> <checkout>`,
+"""Install what each adapter's `render()` returns: `python -m crew.harness.install.harness_install apply|diff <home> <checkout>`,
 `refresh <home>` or `show <harness> <path> <home> <checkout>`; `apply --addon <name>` enables an add-on. `apply` retires the layout before the adapters
 (registrations first), writes each link and file, records them (`rendered`), removes a recorded one no adapter renders
 (none while an enabled add-on is missing) and keeps a user's own with one line; a `deny` entry adds tokens to an existing config, a `servers` or `hooks` entry
@@ -15,8 +15,10 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from crew.harness import adapters, claude_code, codex, cursor, install_blocks, mcp_roles
-from crew.harness.hooks_retirement import retired
+from crew.harness.install import install_blocks
+from crew.harness.install.hooks_retirement import retired
+from crew.harness.runtime import mcp_roles
+from crew.harness.targets import adapters, claude_code, codex, cursor
 from crew.lib.files import REAL, Writes, atomic_write, stale_install
 
 MANIFEST = install_blocks.MANIFEST

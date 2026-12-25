@@ -11,8 +11,9 @@ import sys
 from pathlib import Path
 
 from crew.core.review.review_vocabulary import architecture_lines
-from crew.harness import adapters, crew_hook
-from crew.harness.config import shown
+from crew.harness.runtime import crew_hook
+from crew.harness.runtime.config import shown
+from crew.harness.targets import adapters
 from crew.lib.files import read_json_object
 from crew.lib.git import GitError, run_git, run_unrooted
 from crew.lib.github import gh

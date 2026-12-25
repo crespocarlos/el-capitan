@@ -199,11 +199,11 @@ data = json.load(open(sys.argv[1]))
 print(json.dumps({k: len(v) for k, v in sorted(data["hooks"].items())}))
 PY
 }
-"$home/.agent/venv/bin/python" -m crew.harness.harness_install show claude-code .claude/settings.json "$home" "$root" > "$home/fragment.json"
+"$home/.agent/venv/bin/python" -m crew.harness.install.harness_install show claude-code .claude/settings.json "$home" "$root" > "$home/fragment.json"
 cp "$home/fragment.json" "$home/merge.json"
-"$home/.agent/venv/bin/python" -m crew.harness.merge_claude_settings "$home/fragment.json" "$home/merge.json" >/dev/null
+"$home/.agent/venv/bin/python" -m crew.harness.install.merge_claude_settings "$home/fragment.json" "$home/merge.json" >/dev/null
 first=$(counts "$home/merge.json")
-"$home/.agent/venv/bin/python" -m crew.harness.merge_claude_settings "$home/fragment.json" "$home/merge.json" >/dev/null
+"$home/.agent/venv/bin/python" -m crew.harness.install.merge_claude_settings "$home/fragment.json" "$home/merge.json" >/dev/null
 test "$first" = "$(counts "$home/merge.json")"
 
 # A hook this repository retired must be removed from an existing install: the guard files fail
@@ -219,7 +219,7 @@ data["hooks"].setdefault("PreToolUse", []).append({"hooks": [
     {"type": "command", "command": "bash \"$HOME/.claude/hooks/my-own-hook.sh\""}]})
 json.dump(data, open(path, "w"), indent=2)
 PY
-"$home/.agent/venv/bin/python" -m crew.harness.merge_claude_settings "$home/fragment.json" "$home/merge.json" >/dev/null
+"$home/.agent/venv/bin/python" -m crew.harness.install.merge_claude_settings "$home/fragment.json" "$home/merge.json" >/dev/null
 if grep -q 'block-destructive-git.sh' "$home/merge.json"; then exit 1; fi
 grep -q 'myhooks/session-start.sh' "$home/merge.json"
 grep -q 'my-own-hook.sh' "$home/merge.json"
@@ -231,7 +231,7 @@ assert any("crew-hook.py\" claude-code PreToolUse" in c for c in commands), "the
 assert any("crew-hook.py\" claude-code SessionStart" in c for c in commands), "the SessionStart entry point is not registered"
 PY
 printf '{bad' > "$home/broken.json"
-if "$home/.agent/venv/bin/python" -m crew.harness.merge_claude_settings "$home/fragment.json" "$home/broken.json" >/dev/null 2>&1; then exit 1; fi
+if "$home/.agent/venv/bin/python" -m crew.harness.install.merge_claude_settings "$home/fragment.json" "$home/broken.json" >/dev/null 2>&1; then exit 1; fi
 test "$(cat "$home/broken.json")" = '{bad'
 
 # Dry-run must change nothing, over an install.
@@ -421,7 +421,7 @@ test "$pristine_c2" = "$(tree_state "$c2")"
 # removing the key on uninstall are the merger's: test_install_blocks.py `test_settings_merge`.)
 mem=$(fresh_dir mem)
 # Neither the claude-code manifest nor the checkout's project settings carries the key itself.
-if grep -q autoMemoryEnabled "$root/src/crew/harness/claude-code.json" "$root/.claude/settings.json"; then exit 1; fi
+if grep -q autoMemoryEnabled "$root/src/crew/harness/targets/claude-code.json" "$root/.claude/settings.json"; then exit 1; fi
 # The checkout's project settings register no hooks, so neither harness loads a second copy of them.
 python3 -c 'import json, sys; assert "hooks" not in json.load(open(sys.argv[1]))' "$root/.claude/settings.json"
 auto_memory() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("autoMemoryEnabled"))' "$1"; }

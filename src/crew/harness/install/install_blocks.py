@@ -1,4 +1,4 @@
-"""What install.sh writes outside the checkout: `python -m crew.harness.install_blocks upsert|prepare <home> <checkout>
+"""What install.sh writes outside the checkout: `python -m crew.harness.install.install_blocks upsert|prepare <home> <checkout>
 [config dir ...] [--dry-run] | config-dirs <home> [config dir ...]`. `upsert` writes the managed blocks (`expected`, what
 crew-doctor compares against) into ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md; `prepare` creates the top directories and
 records them, the checkout and the Claude config dirs in the install manifest, where the settings merger adds its own
@@ -18,8 +18,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 # install.sh runs this on the venv's Python, or with the checkout's `src` on PYTHONPATH (a dry run)
-from crew.harness import adapters
-from crew.harness.claude_code import AGENTS, CONFIG, INSTRUCTIONS
+from crew.harness.targets import adapters
+from crew.harness.targets.claude_code import AGENTS, CONFIG, INSTRUCTIONS
 from crew.lib.files import REAL, Writes
 from crew.lib.git import GitError, head_sha
 from crew.lib.markdown import fill
@@ -62,7 +62,7 @@ OPERANDS = 2  # `<home> <checkout>`: all `upsert` takes, and what `prepare` star
 HOOK_SCRIPT = re.compile(r"""(\$HOME|\$\{HOME\}|~|/[^\s"';]*)/(""" + re.escape(CONFIG) + r"""/hooks/\S+?\.sh)""")
 
 # Named, not `__name__`: install.sh runs this module as a script, where `__name__` is `__main__` and has no package.
-MEMORY = f"<!-- el-capitan:memory -->\n{fill('crew.harness.install_blocks', 'memory-block.md')}\n<!-- /el-capitan:memory -->"
+MEMORY = f"<!-- el-capitan:memory -->\n{fill('crew.harness.install.install_blocks', 'memory-block.md')}\n<!-- /el-capitan:memory -->"
 TARGETS = (Path(INSTRUCTIONS), Path(".codex") / "AGENTS.md")
 NAMES = ("memory", "imports")
 
@@ -395,7 +395,7 @@ def main(argv: list[str]) -> int:
         print(f"install_blocks: {error}", file=sys.stderr)
         return 2
     usage = "upsert|prepare <home> <checkout> [config dir ...] [--addon <name> ...] [--dry-run] | config-dirs <home> [config dir ...]"
-    print(f"usage: python -m crew.harness.install_blocks {usage}", file=sys.stderr)
+    print(f"usage: python -m crew.harness.install.install_blocks {usage}", file=sys.stderr)
     return 2
 
 

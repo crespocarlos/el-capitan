@@ -98,7 +98,7 @@ HARNESS_WORDS = re.compile(
     r"failClosed|loop_limit|agent_transcript_path|last_assistant_message|stop_hook_active|CURSOR_TRANSCRIPT_PATH|"
     r"beforeShellExecution|afterShellExecution|subagentStop|SubagentStop|PreToolUse|PostToolUse|UserPromptSubmit)\b"
 )
-RETIRED_LIST = "src/crew/harness/hooks_retirement.py"  # every hook script a release registered
+RETIRED_LIST = "src/crew/harness/install/hooks_retirement.py"  # every hook script a release registered
 HARNESS_CODE = ("src/crew/**/*.py", f"{HOOKS}/**/*.sh", f"{HOOKS}/lib/*.py", "install.sh")
 
 

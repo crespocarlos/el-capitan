@@ -10,7 +10,7 @@ from __future__ import annotations
 from functools import cached_property
 from pathlib import Path
 
-from crew.harness.mcp_roles import repo_roles
+from crew.harness.runtime.mcp_roles import repo_roles
 from crew.lib import git, github
 
 STATUS = ("branch", "head", "upstream", "staged", "changed", "staged_dirty", "untracked", "dirty")

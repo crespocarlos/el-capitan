@@ -11,7 +11,7 @@ import os
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from crew.harness import adapters
+from crew.harness.targets import adapters
 from crew.lib.files import REAL, Writes
 
 ID = "cursor"

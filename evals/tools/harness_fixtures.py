@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from crew.harness import adapters
+from crew.harness.targets import adapters
 
 FIXTURES = Path(__file__).resolve().parents[2] / "evals" / "fixtures" / "harness"
 

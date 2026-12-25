@@ -1,4 +1,4 @@
-"""`install.sh --uninstall` (`python -m crew.harness.uninstall <home> <checkout> [--dry-run]`): every file is read
+"""`install.sh --uninstall` (`python -m crew.harness.install.uninstall <home> <checkout> [--dry-run]`): every file is read
 first, and an unreadable one stops the run (exit 2) before any change. Then the settings entries install recorded as
 added and the managed blocks go, then the links into a recorded checkout under the install layout (`LINKS`), the
 rendered files and the earlier layouts' (`harness_install.retire_legacy`), the directories install created once empty,
@@ -15,8 +15,9 @@ import shutil
 import sys
 from pathlib import Path
 
-from crew.harness import claude_code, cursor, harness_install, install_blocks, merge_claude_settings, settings_record
-from crew.harness.install_blocks import MANIFEST, commands_in, inside, layout_links, target_of, write_json
+from crew.harness.install import harness_install, install_blocks, merge_claude_settings, settings_record
+from crew.harness.install.install_blocks import MANIFEST, commands_in, inside, layout_links, target_of, write_json
+from crew.harness.targets import claude_code, cursor
 
 SHOWN = 5
 # A dangling link into an el-capitan layout, from an install whose checkout was moved or deleted: the earlier layout's
@@ -260,7 +261,7 @@ def report_leftovers(home: Path, roots: set[str], others: dict[str, int], dry_ru
 
 def main(argv: list[str]) -> int:
     if len(argv) not in (2, 3) or argv[2:] not in ([], ["--dry-run"]):
-        print("usage: python -m crew.harness.uninstall <home> <checkout> [--dry-run]", file=sys.stderr)
+        print("usage: python -m crew.harness.install.uninstall <home> <checkout> [--dry-run]", file=sys.stderr)
         return 2
     try:
         return uninstall(Path(argv[0]), Path(argv[1]), argv[2:] == ["--dry-run"])

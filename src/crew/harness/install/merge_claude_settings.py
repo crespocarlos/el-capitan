@@ -1,6 +1,6 @@
 """Merge the claude-code adapter's settings fragment into a Claude config dir's settings.json, idempotently.
 
-Usage: python -m crew.harness.merge_claude_settings <src> <dest> [--manifest <home>] [--auto-memory-off] [--sandbox]
+Usage: python -m crew.harness.install.merge_claude_settings <src> <dest> [--manifest <home>] [--auto-memory-off] [--sandbox]
 [--dry-run]. A template hook takes the place of the destination's hook with its command, every other hook and rule is
 kept, and a registration of a retired script (`hooks_retirement.retired`) is dropped; with `--manifest`, what the merge added is
 recorded (`settings_record.added`). `--dry-run` prints each write instead of making it (`crew.lib.files.Writes`).
@@ -13,10 +13,10 @@ import os
 import sys
 from pathlib import Path
 
-from crew.harness import install_blocks
-from crew.harness.hooks_retirement import retired
-from crew.harness.install_blocks import write_json
-from crew.harness.settings_record import AUTO_MEMORY_OFF, SANDBOX, added, forget, retire_recorded, same_rule
+from crew.harness.install import install_blocks
+from crew.harness.install.hooks_retirement import retired
+from crew.harness.install.install_blocks import write_json
+from crew.harness.install.settings_record import AUTO_MEMORY_OFF, SANDBOX, added, forget, retire_recorded, same_rule
 from crew.lib.files import REAL, Writes
 
 
@@ -172,7 +172,9 @@ def parse_arguments(argv: list[str]) -> tuple[str, str, str | None, dict, Writes
     flags = {"--auto-memory-off": AUTO_MEMORY_OFF, "--sandbox": SANDBOX}
     opt_in = {key: value for flag, keys in flags.items() if flag in argv for key, value in keys.items()}
     arguments = [argument for argument in argv if argument not in flags and argument != "--dry-run"]
-    usage = MergeError("usage: python -m crew.harness.merge_claude_settings <src> <dest> [--manifest <home>] [--auto-memory-off] [--sandbox] [--dry-run]")
+    usage = MergeError(
+        "usage: python -m crew.harness.install.merge_claude_settings <src> <dest> [--manifest <home>] [--auto-memory-off] [--sandbox] [--dry-run]"
+    )
     try:
         src, dest, *manifest = arguments
     except ValueError:

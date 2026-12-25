@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pytest
 
-from crew.harness import adapters
+from crew.harness.targets import adapters
 
 # Two installs into one HOME (each allowed 300 s): more than the suite's 60 s per test.
 pytestmark = pytest.mark.timeout(600)

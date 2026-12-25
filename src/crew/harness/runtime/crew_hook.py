@@ -14,7 +14,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from crew.harness import adapters, mcp_roles
+from crew.harness.runtime import mcp_roles
+from crew.harness.targets import adapters
 from crew.lib.files import atomic_write, checkout, parse_stamp, read_json_object, utc_now, utc_stamp
 
 Runner = Callable[..., subprocess.CompletedProcess]

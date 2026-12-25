@@ -13,7 +13,7 @@ from pathlib import Path
 
 # Opt-in add-ons, `addons/<name>/` with core's `rules/`, `agents/` and `skills/` layout: lint covers every one git
 # tracks in the checkout, whatever an install enables, so a local untracked add-on changes no tracked output.
-from crew.harness.adapters import ADDONS
+from crew.harness.targets.adapters import ADDONS
 from crew.lib.git import run_git
 
 SKILLS = "skills"  # the canonical skill sources
