@@ -69,6 +69,20 @@ Install is opinionated, so read this before running it:
   its first edit. [Hooks](docs/hooks.md) lists every rule, and each has an off switch.
 - `bash install.sh --uninstall` removes what install created; `--dry-run` shows it first.
 
+## What runs where
+
+| | Claude Code | Cursor | Codex |
+|---|---|---|---|
+| Skills and review agents | yes | yes | yes |
+| `crew` MCP tools | yes | yes | yes |
+| Always-on rules and the load rule | `CLAUDE.md` imports | session-start answer | `AGENTS.md` block |
+| Guards (hooks) | yes | yes | after you trust them once in `/hooks` |
+| Install without `install.sh` | skills-only plugin | no | no |
+| Last live check | verified | verified | verified, hooks trusted |
+
+The Cursor CLI is partial and unverified. [The harness table](docs/hooks.md#harness-adapters) lists the
+files each one reads, and `crew-doctor.py` checks an install against them.
+
 ## How it works
 
 | Capability | Use when | What it provides |

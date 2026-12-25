@@ -41,5 +41,6 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `plan-style` | crew_mem_recall | named: skills/crew-create-issue/SKILL.md |
 | `prompt-authoring` | none | by path `(^\|/)(\.cursor\|\.claude\|rules\|agents\|skills\|prompts?)/.*\.mdc?$`: core package; named: agents/reviewer-prompts.md; named: skills/engineering/SKILL.md; preload: reviewer-prompts |
 | `typescript` | none | by path `\.tsx?$`: core package; named: addons/owner/skills/kibana/SKILL.md; named: skills/engineering/SKILL.md |
+| `using-el-capitan` | crew_mem_recall | none |
 | `verification` | none | none |
 | `voice` | none | named: addons/owner/skills/crew-idp/SKILL.md; named: agents/crew-pr-resolver.md; named: rules/personal.mdc; named: skills/crew-address-review/references/pr-loop.md; named: skills/crew-create-issue/SKILL.md; named: skills/crew-open-pr/SKILL.md; named: skills/crew-resolve/SKILL.md; named: skills/crew-review/references/evidence-and-comments.md; preload: crew-pr-resolver |
