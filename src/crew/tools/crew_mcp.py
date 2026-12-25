@@ -23,6 +23,7 @@ from mcp.types import ToolAnnotations
 
 from crew.lib.cli import text
 from crew.lib.files import installed_venv, stale_install
+from crew.lib.markdown import fill
 from crew.tools.crew_tool import CALL, OPS, READ, VERBS, Access, function, parameters, signature
 
 SERVERS = {"crew": READ, "crew-ops": OPS}
@@ -93,9 +94,14 @@ def hints(verb: str) -> ToolAnnotations:
     return ToolAnnotations(read_only_hint=access == Access.READ, destructive_hint=access == Access.GATED, open_world_hint=verb in POSTS)
 
 
+def instructions(name: str) -> str:
+    """What a client reads before it lists the server's tools (Codex shows nothing else): which tool to call when."""
+    module = "crew.tools.crew_mcp"  # not `__name__`: the server also runs as a script, where that is `__main__`
+    return fill(module, "crew-instructions.md") if name == "crew" else fill(module, "crew-ops-instructions.md")
+
+
 def server(name: str) -> MCPServer:
-    role = "read" if name == "crew" else "mutating"
-    built = Strict(name, version=code_version(), instructions=f"el-capitan's {role} agent tools; the same verbs as crew-tool.py")
+    built = Strict(name, version=code_version(), instructions=instructions(name))
     for verb in SERVERS[name]:
         core = function(verb)
         built.add_tool(
