@@ -6,6 +6,7 @@
       "release-type": "simple",
       "package-name": "el-capitan",
       "version-file": "VERSION",
+      "extra-files": [{"type": "toml", "path": "pyproject.toml", "jsonpath": "$.project.version"}],
       "changelog-path": "CHANGELOG.md",
       "include-component-in-tag": false,
       "bump-minor-pre-major": true,
