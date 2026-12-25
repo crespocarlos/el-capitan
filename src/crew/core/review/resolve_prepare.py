@@ -87,7 +87,8 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
         head = pr_read("head", repo=repo, pr=pr, out=str(package.parent / "head")).record if stale else None
         step = "package"
         package.write_text(package_text(view, threads, checks, guide, memory, head, stale, utc_iso(), repo, pr, tree), encoding="utf-8")
-        failing = failing_names(checks.get("checks") or [])
+        listed = checks.get("checks")
+        failing = failing_names(listed if isinstance(listed, list) else [])
         if failing and view.get("headRefOid"):  # the status read's `planned`: this head's failures reached a resolver
             with contextlib.suppress(OSError):  # unkept, the next follow-up dispatches once more; the package still goes
                 keep_checks(repo, pr, str(view["headRefOid"]), failing)

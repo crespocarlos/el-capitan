@@ -75,7 +75,7 @@ class Finding:
 class Handoff:
     """A serious defect in another lens's lane, raised for that lens when it is not in the run: not a finding."""
 
-    lens: LensName
+    lens: LensName  # pyright: ignore[reportInvalidTypeForm]  # Literal built from personas.json; the parser reads it
     file: str
     line: int
     clause: str
