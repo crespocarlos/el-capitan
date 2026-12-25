@@ -412,26 +412,39 @@ def suggestion_lines(finding: Finding) -> list[str]:
 
 
 def entry(number: int, finding: Finding, absorbed: list[Finding], source: ReviewedSource | None = None) -> list[str]:
-    """One emitted finding's lines in the report, empty ones dropped."""
+    """One emitted finding as a reviewer would leave it: the title line, where, the message to the author and the
+    `suggestion` block that applies the fix, with a prose `Fix:` only when there is no block. Evidence and merged
+    originals are in `details`; `absorbed` is theirs, kept so a caller passes one finding's inputs."""
+    del absorbed
     anchor, body = anchor_text(finding), body_text(finding)
-    evidence = evidence_reference(finding, source)
+    block = suggestion_lines(finding)
     lines = [
         f"{number}. {label_with_score(finding)} — {finding.title}",
         f"   Anchor: {permalink(finding, source)}" if anchor else "",
-        f"   Evidence: {evidence}" if evidence else "",
-        f"   The persona cited line {finding.text('anchor_from')} of its review input; mapped to the file line." if finding.text("anchor_from") else "",
         f"   {finding.text('reason')}." if finding.text("reason").startswith("line dropped:") else "",
         f"   {body}" if body else "",
-        *fix_lines(finding),
-        *suggestion_lines(finding),
-        *excerpt_block(finding),
+        *([] if block else fix_lines(finding)),
+        *block,
         "   Outside the diff: read at the reviewed head, not a changed hunk." if finding.outside_diff else "",
         f"   Relabelled: {finding.text('reason')}" if finding.text("reason").startswith("refused:") else "",
         f"   Group severity: {finding.group_severity}" if finding.group_severity and finding.group_severity != finding.label else "",
-        f"   Merged {plural(len(absorbed), 'duplicate')}; originals:" if absorbed else "",
-        *(f"   - {label_with_score(o)} {o.title} ({', '.join(o.persona) or 'unattributed'}; {anchor_text(o) or 'no anchor'})" for o in absorbed),
     ]
     return [line for line in lines if line]
+
+
+def details(number: int, finding: Finding, absorbed: list[Finding], source: ReviewedSource | None = None) -> list[str]:
+    """What backs finding `number` up, for `details.md`: the linked evidence, the citation mapping, the excerpt and the
+    originals merged into it. Empty when it has none."""
+    evidence = evidence_reference(finding, source)
+    lines = [
+        f"Evidence: {evidence}" if evidence else "",
+        f"The persona cited line {finding.text('anchor_from')} of its review input; mapped to the file line." if finding.text("anchor_from") else "",
+        *(line.strip() if i == 0 else line[3:] for i, line in enumerate(excerpt_block(finding))),
+        f"Merged {plural(len(absorbed), 'duplicate')}; originals:" if absorbed else "",
+        *(f"- {label_with_score(o)} {o.title} ({', '.join(o.persona) or 'unattributed'}; {anchor_text(o) or 'no anchor'})" for o in absorbed),
+    ]
+    found = [line for line in lines if line]
+    return [f"### {number}. {finding.title}", *found] if found else []
 
 
 def unemitted(findings: list[Finding]) -> str:
@@ -458,7 +471,14 @@ def render_report(review_dir: Path, mode: str, *, source: ReviewedSource | None 
     merged = [f for f in findings if f.disposition == "merged"]
     counts = f"Consolidated {len(findings)} candidates: {len(emitted)} emitted, " + (f"merged {len(merged)} duplicates." if merged else "no duplicates merged.")
     items = ["\n".join(entry(number, finding, originals(findings, finding), source)) for number, finding in enumerate(emitted, 1)]
-    target = review_dir / "report.md"
-    body = "\n\n".join([counts, *(items or ["No emitted findings."])]) + "\n"
+    backing = {number: details(number, finding, originals(findings, finding), source) for number, finding in enumerate(emitted, 1)}
+    backing = {number: lines for number, lines in backing.items() if lines}
+    target, extra = review_dir / "report.md", review_dir / "details.md"
+    if backing:
+        atomic_write(extra, render_section(Section("# Details", "\n\n".join("\n".join(lines) for lines in backing.values()) + "\n")))
+    else:
+        extra.unlink(missing_ok=True)
+    pointer = [f"Evidence, excerpts and merged originals for findings {', '.join(map(str, backing))}: `{extra}`"] if backing else []
+    body = "\n\n".join([counts, *(items or ["No emitted findings."]), *pointer]) + "\n"
     atomic_write(target, render_section(Section(f"## Review: {mode}", body)) + unemitted(findings))
     return Consolidated(str(target), len(findings), len(merged), emitted=len(emitted))
