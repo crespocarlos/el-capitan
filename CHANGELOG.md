@@ -8,6 +8,18 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.2.1](https://github.com/crespocarlos/el-capitan/compare/v0.2.0...v0.2.1) (2026-12-25)
+
+
+### Fixed
+
+* **release:** bring pyproject, lock and plugin versions to 0.2.0 ([#218](https://github.com/crespocarlos/el-capitan/issues/218)) ([a7a94b2](https://github.com/crespocarlos/el-capitan/commit/a7a94b2dcf899d880c091aa93ce867f8f5854cda))
+
+
+### Changed
+
+* **lookups:** take the docs server from config, not a catalog name ([#219](https://github.com/crespocarlos/el-capitan/issues/219)) ([815b057](https://github.com/crespocarlos/el-capitan/commit/815b057067680d0493de6feb8f7f746b57bfc827))
+
 ## [0.2.0](https://github.com/crespocarlos/el-capitan/compare/v0.1.0...v0.2.0) (2026-12-25)
 
 
