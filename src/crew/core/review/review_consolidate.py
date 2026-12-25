@@ -4,7 +4,7 @@ and draft `candidates.json`; render `report.md` from `consolidation.json`.
 
 Grouping never rewrites a finding, its title or its label: two emitted findings (`patch`, `decide`)
 link when they name the same file and `kind`, their line ranges overlap and their titles share a content word that is
-not part of the anchored file's path (`claim_words`); a group is a connected set of links. The representative keeps
+not part of the anchored file's path (`claim_words`); a group is a set whose every pair links. The representative keeps
 `group_severity`, the others become `merged`. The report numbers emitted findings with their bodies.
 """
 
@@ -76,33 +76,32 @@ def cites(finding: dict, other: tuple[str, int, int]) -> bool:
 def clusters(findings: list[dict]) -> list[list[int]]:
     """Index lists of emitted findings, linked pairwise when their titles share a claim word that is not a word of their
     file's path and either their ranges in one file overlap, or one's evidence is a line of the other's range in another
-    file (one defect seen from its cause and from its symptom): the connected sets of 2 or more. Lenses pick `kind`
+    file (one defect seen from its cause and from its symptom). A group is a set in which every pair links: a chain
+    (A with B, B with C, A not with C) is two defects and stays two findings, each with its own fix. Lenses pick `kind`
     loosely (one defect arrives as `other` and `documentation`), so only `security` keeps its own bucket, never folded
     into another."""
     spans = {i: s for i, f in enumerate(findings) if f.get("disposition") in EMITTED and (s := span(f))}
     kind = lambda i: str(findings[i].get("kind", "")).strip().lower() == "security"  # noqa: E731
     words = {i: claim_words(findings[i].get("title")) - claim_words(spans[i][0]) for i in spans}
-    root = {i: i for i in spans}
-
-    def find(i: int) -> int:
-        while root[i] != i:
-            i = root[i]
-        return i
-
+    links: set[frozenset[int]] = set()
     for path, same in sorted({(s[0], kind(i)) for i, s in spans.items()}):
         bucket = sorted((i for i, s in spans.items() if s[0] == path and kind(i) == same), key=lambda i: spans[i][1])
         for n, i in enumerate(bucket):
-            for j in bucket[n + 1 :]:
-                if spans[j][1] <= spans[i][2] and words[i] & words[j]:
-                    root[find(j)] = find(i)
-    for i in spans:
-        for j in spans:
-            if spans[i][0] != spans[j][0] and kind(i) == kind(j) and cites(findings[j], spans[i]) and words[i] & words[j]:
-                root[find(j)] = find(i)
-    components: dict[int, list[int]] = {}
+            links |= {frozenset((i, j)) for j in bucket[n + 1 :] if spans[j][1] <= spans[i][2] and words[i] & words[j]}
+    links |= {
+        frozenset((i, j))
+        for i in spans
+        for j in spans
+        if spans[i][0] != spans[j][0] and kind(i) == kind(j) and cites(findings[j], spans[i]) and words[i] & words[j]
+    }
+    groups: list[list[int]] = []
     for i in sorted(spans, key=lambda i: (spans[i][0], kind(i), spans[i][1])):
-        components.setdefault(find(i), []).append(i)
-    return [c for c in components.values() if len(c) > 1]
+        home = next((group for group in groups if all(frozenset((i, member)) in links for member in group)), None)
+        if home is None:
+            groups.append([i])
+        else:
+            home.append(i)
+    return [group for group in groups if len(group) > 1]
 
 
 def resolve_hunks(finding: dict, hunks: list[dict]) -> list[str]:
@@ -428,7 +427,7 @@ def entry(number: int, finding: Finding, absorbed: list[Finding], source: Review
         *excerpt_block(finding),
         "   Outside the diff: read at the reviewed head, not a changed hunk." if finding.outside_diff else "",
         f"   Relabelled: {finding.text('reason')}" if finding.text("reason").startswith("refused:") else "",
-        f"   Group severity: {finding.group_severity}" if finding.group_severity else "",
+        f"   Group severity: {finding.group_severity}" if finding.group_severity and finding.group_severity != finding.label else "",
         f"   Merged {plural(len(absorbed), 'duplicate')}; originals:" if absorbed else "",
         *(f"   - {label_with_score(o)} {o.title} ({', '.join(o.persona) or 'unattributed'}; {anchor_text(o) or 'no anchor'})" for o in absorbed),
     ]
@@ -454,7 +453,8 @@ def unemitted(findings: list[Finding]) -> str:
 def render_report(review_dir: Path, mode: str, *, source: ReviewedSource | None = None) -> Consolidated:
     """`report.md` from `consolidation.json`: the counts, each emitted finding, then the ones not emitted."""
     findings = read_findings(review_dir / "consolidation.json")
-    emitted = [f for f in findings if f.is_emitted()]
+    by_severity = lambda f: rank({"label": f.label, "confidence": f.confidence})  # noqa: E731  # stable: ties keep lens order
+    emitted = sorted((f for f in findings if f.is_emitted()), key=by_severity)
     merged = [f for f in findings if f.disposition == "merged"]
     counts = f"Consolidated {len(findings)} candidates: {len(emitted)} emitted, " + (f"merged {len(merged)} duplicates." if merged else "no duplicates merged.")
     items = ["\n".join(entry(number, finding, originals(findings, finding), source)) for number, finding in enumerate(emitted, 1)]
