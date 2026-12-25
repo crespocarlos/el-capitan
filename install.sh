@@ -12,6 +12,25 @@ set -e
 # the agents link and the skills: ~/.claude, $CLAUDE_CONFIG_DIR when set, and each --claude-config-dir
 # (repeatable). They are recorded in ~/.agent/install-manifest.json, and a later install covers them too.
 # --sandbox turns Claude Code's sandbox on in each settings.json (filesystem and network limits for Bash and its children).
+usage() {
+  cat <<'USAGE'
+Usage: install.sh [--dry-run] [--sandbox] [--claude-config-dir DIR ...] [--addon NAME ...]
+       install.sh --uninstall [--dry-run]
+       install.sh --help
+
+Installs el-capitan from this checkout into Claude Code, Codex and Cursor, or upgrades an installed copy.
+
+  --dry-run             write nothing and list what would be written, merged, backed up or deleted
+  --addon NAME          also install addons/NAME (repeatable), for example `--addon owner`
+  --claude-config-dir   another Claude config dir to install into (repeatable); ~/.claude is always covered
+  --sandbox             turn Claude Code's sandbox on in each settings.json
+  --uninstall           remove what install created; ~/.agent data stays
+  -h, --help            print this text
+
+Needs git, gh (signed in), jq and uv. After it finishes, open a git repository in your agent and say
+"review my branch". `docs/install.md` covers what is written where.
+USAGE
+}
 DRY_RUN=0
 SANDBOX=()
 UNINSTALL=0
@@ -21,6 +40,7 @@ ADDONS=()  # each add-on this run enables
 ADDON_FLAGS=()  # the same, as `--addon NAME` pairs for the Python steps
 while [ $# -gt 0 ]; do
   case "$1" in
+    -h|--help) usage; exit 0 ;;
     --dry-run) DRY_RUN=1 ;;
     --uninstall) UNINSTALL=1 ;;
     --sandbox) SANDBOX=(--sandbox) ;;
@@ -33,7 +53,7 @@ while [ $# -gt 0 ]; do
       ADDONS+=("$2")
       ADDON_FLAGS+=(--addon "$2")
       shift ;;
-    *) echo "Unknown argument: $1" >&2; exit 1 ;;
+    *) echo "Unknown argument: $1" >&2; usage >&2; exit 1 ;;
   esac
   shift
 done

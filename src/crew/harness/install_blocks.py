@@ -22,6 +22,7 @@ from crew.harness import adapters
 from crew.harness.claude_code import AGENTS, CONFIG, INSTRUCTIONS
 from crew.lib.files import REAL, Writes
 from crew.lib.git import GitError, head_sha
+from crew.lib.markdown import fill
 from crew.lib.runtime import RuntimePaths
 
 # (directory under HOME, depth): where install.sh writes links: the adapters' render (crew.harness) and the neutral home
@@ -60,11 +61,8 @@ OPERANDS = 2  # `<home> <checkout>`: all `upsert` takes, and what `prepare` star
 # prefix (which `hook_scripts` keeps only when it is this HOME), as `hooks_retirement.MANAGED_PATH` reads it.
 HOOK_SCRIPT = re.compile(r"""(\$HOME|\$\{HOME\}|~|/[^\s"';]*)/(""" + re.escape(CONFIG) + r"""/hooks/\S+?\.sh)""")
 
-MEMORY = (
-    "<!-- el-capitan:memory -->\n"
-    'Session memory is injected at session start; task-start recall is `personal.mdc` "Recall memory first".\n'
-    "<!-- /el-capitan:memory -->"
-)
+# Named, not `__name__`: install.sh runs this module as a script, where `__name__` is `__main__` and has no package.
+MEMORY = f"<!-- el-capitan:memory -->\n{fill('crew.harness.install_blocks', 'memory-block.md')}\n<!-- /el-capitan:memory -->"
 TARGETS = (Path(INSTRUCTIONS), Path(".codex") / "AGENTS.md")
 NAMES = ("memory", "imports")
 

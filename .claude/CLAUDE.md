@@ -5,5 +5,6 @@ CLAUDE.md, so this file imports none; a scoped rule is a skill whose description
 routed skill runs in the main session, so it dispatches its subagents from there.
 
 <!-- el-capitan:memory -->
-Session memory is injected at session start; task-start recall is `personal.mdc` "Recall memory first".
+Nothing injects memory: at the start of non-trivial work call `crew_mem_recall` (the `crew` MCP server) with the task as the query.
+Before editing code load the `engineering` skill; before editing a prompt, agent, skill or rule file load `prompt-authoring`.
 <!-- /el-capitan:memory -->

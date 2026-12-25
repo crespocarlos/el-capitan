@@ -1,0 +1,11 @@
+{
+  "name": "el-capitan",
+  "owner": { "name": "crespocarlos" },
+  "plugins": [
+    {
+      "name": "el-capitan",
+      "source": "./",
+      "description": "Review, resolve, plan and memory skills for the coding agent you already use."
+    }
+  ]
+}

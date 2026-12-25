@@ -21,6 +21,18 @@ def git(root: Path, *arguments: str) -> str:
     return subprocess.run([*GIT, *arguments], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def test_each_server_tells_a_client_which_of_its_tools_to_call_and_names_only_tools_it_serves() -> None:
+    """A client that lists servers (Codex shows only this text) reads these instructions to decide whether to look inside, so
+    a tool renamed or moved to the other server must not leave a stale name here."""
+    import re
+
+    for name in crew_mcp.SERVERS:
+        text = crew_mcp.instructions(name)
+        served = {"crew_" + verb.replace("-", "_") for verb in crew_mcp.SERVERS[name]}
+        assert text.strip(), name
+        assert set(re.findall(r"crew_[a-z_]+", text)) <= served, (name, set(re.findall(r"crew_[a-z_]+", text)) - served)
+
+
 @pytest.fixture
 def checkout(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp / "checkout"

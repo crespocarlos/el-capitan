@@ -1,11 +1,15 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "bootstrap-sha": "cf843d2f7bc4e75cfcd3598845f7652b0eb91ea8",
+  "bootstrap-sha": "2d80e07a9329d8dc1389c1686772ac4f79cfe4ab",
   "packages": {
     ".": {
       "release-type": "simple",
       "package-name": "el-capitan",
       "version-file": "VERSION",
+      "extra-files": [
+        {"type": "toml", "path": "pyproject.toml", "jsonpath": "$.project.version"},
+        {"type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version"}
+      ],
       "changelog-path": "CHANGELOG.md",
       "include-component-in-tag": false,
       "bump-minor-pre-major": true,

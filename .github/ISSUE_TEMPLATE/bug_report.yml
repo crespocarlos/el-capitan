@@ -1,0 +1,46 @@
+name: Bug report
+description: A command, hook or agent that does not do what its docs say
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: A guard that lets through what it should block is a security issue. Report it privately as SECURITY.md describes.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The command or tool you ran, and what you saw. Paste the exact output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Harness
+      options: [Claude Code, Codex, Cursor, Cursor CLI, More than one]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: el-capitan (`cat VERSION` in your clone, or the commit), the harness, your operating system and `python3 --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor output
+      description: Run `~/.agent/bin/crew-doctor.py` and paste what it prints.
+      render: text
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true

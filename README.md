@@ -2,19 +2,23 @@
 
 [![validate](https://github.com/crespocarlos/el-capitan/actions/workflows/validate.yml/badge.svg)](https://github.com/crespocarlos/el-capitan/actions/workflows/validate.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Review, evidence, guards and memory for the coding agent you already use: Claude Code or Cursor
-(Codex is supported too, with one extra step). It adds what a harness lacks and replaces nothing the
-harness does: plans, task lists, edits, tests, commits and separate workers or worktrees stay the
-harness's own.
+**A second pair of eyes, guard rails and a memory for the coding agent you already use.** It works
+inside Claude Code, Cursor and Codex, and replaces nothing the agent does: plans, edits, tests,
+commits and separate workers or worktrees stay the agent's own. It adds four things it lacks:
 
-- **Rules that must hold are hooks, not prose.** A shell guard blocks secrets in commits and
-  destructive git, and each rule has an allow and a deny case run in CI.
-- **Review is split and checked.** Several personas read the diff in parallel, each through its own
-  lens, and a coverage gate refuses a review that skipped part of it.
-- **Review threads are challenged.** Resolving a PR's comments checks each thread against the code before
-  anything is applied or replied.
-- **Memory carries over.** Lessons, preferences and failure shields are recalled at the start of a
-  task and kept outside your repositories.
+- you say `review my branch` and several reviewers read the diff, each looking for one kind of
+  problem, and you get one report of what to fix;
+- you say `resolve the comments on PR 12` and each review thread is checked against the code before
+  anything is changed or answered;
+- a shell guard stops secrets reaching a commit and destructive git, in every harness that runs hooks;
+- you say `remember that we use pnpm` and the lesson comes back in later sessions, in any harness.
+
+What sets it apart:
+
+- **Rules that must hold are hooks, not prose.** Each guard has an allow and a deny case run in CI.
+- **Review is split and checked.** The reviewers (called lenses) read the diff in parallel, and a
+  coverage gate refuses a review that skipped part of it.
+- **Memory stays outside your repositories** and is recalled at the start of a task.
 
 It is pre-1.0: the command surface is stable, the module layout is not.
 
@@ -33,9 +37,37 @@ bash ~/el-capitan/install.sh --dry-run   # list each write, merge, backup and de
 bash ~/el-capitan/install.sh
 ```
 
-Then open any git repository in your agent. Plain requests are edited and verified by the agent
-itself; use the specialized skills only when their evidence is useful. [Install](docs/install.md)
-lists what the installer changes, how to undo it, and the one extra step Codex needs.
+`bash install.sh --help` lists the options, and `~/.agent/bin/crew-doctor.py` checks the result.
+
+To try only the skills in Claude Code, without the guards or the MCP tools:
+
+```text
+/plugin marketplace add crespocarlos/el-capitan
+/plugin install el-capitan@el-capitan
+```
+
+Then open any git repository in your agent and try one of these in its chat (not in a terminal):
+
+```text
+review my branch
+resolve the comments on PR 12
+remember that we use pnpm for this repository
+```
+
+Plain requests are edited and verified by the agent itself; the specialized skills load only when
+their evidence is useful. [Install](docs/install.md) lists what the installer changes, how to undo it,
+and the one extra step Codex needs.
+
+## What install changes in your agent
+
+Install is opinionated, so read this before running it:
+
+- It turns off Claude Code's own auto-memory (`autoMemoryEnabled: false`) so one memory store serves
+  every harness. [Memory](docs/memory.md) says where it lives and how to export it.
+- The guards deny a commit that holds a secret, destructive git, a non-draft PR, and a source edit made
+  by a shell rewrite instead of the edit tool; one skill gate asks the agent to load a skill before
+  its first edit. [Hooks](docs/hooks.md) lists every rule, and each has an off switch.
+- `bash install.sh --uninstall` removes what install created; `--dry-run` shows it first.
 
 ## How it works
 
@@ -86,5 +118,5 @@ Ask the agent in plain words: each skill's description tells the harness when to
 - [Capabilities](docs/capabilities.md): what each agent and skill can reach, generated from their text
 - [Dependencies](docs/dependencies.md): every pinned dependency and why it is there
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) ·
-[MIT license](LICENSE).
+[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) ·
+[Changelog](CHANGELOG.md) · [MIT license](LICENSE).

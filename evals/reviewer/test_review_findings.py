@@ -582,9 +582,7 @@ def test_check_packages_rejects_generated_hunks_and_persist_strict_agrees(tmp: P
     (review_dir / "attack.in.md").write_text(collapsed)
     assert check_packages(review_dir, "attack").returncode == 0
     # A git-quoted header path is matched too.
-    (review_dir / "attack.in.md").write_text(
-        CONTRACT_READS + 'diff --git "a/lock files/yarn.lock" "b/lock files/yarn.lock"\n@@ -1 +1 @@\n-a\n+b\n'
-    )
+    (review_dir / "attack.in.md").write_text(CONTRACT_READS + 'diff --git "a/lock files/yarn.lock" "b/lock files/yarn.lock"\n@@ -1 +1 @@\n-a\n+b\n')
     (review_dir / "hunks.json").write_text(
         json.dumps(
             {
@@ -1237,6 +1235,17 @@ def test_two_groups_with_one_title_keep_their_own_originals(tmp: Path) -> None:
     assert "Duplicate of the second group" in second and "Duplicate of the first group" not in second, text
 
 
+def test_the_report_lists_the_worst_finding_first(tmp: Path) -> None:
+    """Findings print by severity, not by the order the lenses answered: a nit raised first never leads the report."""
+    rows = [candidate("Rename the helper", 3, "nit"), candidate("Retry loop never ends", 40, "blocking"), candidate("Missing null guard", 80, "attention")]
+    review_dir, done = consolidate_raw(tmp / "review", rows)
+    assert done.returncode == 0, done.stderr
+    consolidate_to(review_dir / "candidates.json", review_dir / "consolidation.json")
+    assert render(review_dir) == 0
+    text = (review_dir / "report.md").read_text()
+    assert text.index("Retry loop never ends") < text.index("Missing null guard") < text.index("Rename the helper"), text
+
+
 @pytest.mark.parametrize(
     ("file", "rows", "members"),
     [
@@ -1244,13 +1253,13 @@ def test_two_groups_with_one_title_keep_their_own_originals(tmp: Path) -> None:
         (
             "a.ts",
             [("Null guard missing", "attack"), ("Guard skips empty row", "core"), ("Empty row crashes render", "impact")],
-            [["Null guard missing", "Guard skips empty row", "Empty row crashes render"]],
+            [["Null guard missing", "Guard skips empty row"]],  # "Empty row crashes render" links only the second: its own finding
         ),
     ],
 )
 def test_distinct_claims_stay_separate(tmp: Path, file: str, rows: list, members: list) -> None:
-    """Overlapping findings group only when their titles share a claim word outside the file's path; groups are the
-    connected sets, so a finding bridging two others joins all three."""
+    """Overlapping findings group only when their titles share a claim word outside the file's path, and every pair
+    of a group links: a finding that links only one member of a group is a different defect and keeps its own fix."""
     rows = [candidate(title, 6, "attention", persona, file=file) for title, persona in rows]
     review_dir, _ = consolidate_raw(tmp / "review", rows)
     draft = json.loads((review_dir / "candidates.json").read_text())
@@ -1380,5 +1389,3 @@ def test_a_relative_review_dir_attributes_to_its_own_review(tmp: Path) -> None:
         os.chdir(saved)
     payload = outcomes(directory)[1]
     assert payload["recorded"] == 1 and payload["fingerprints"] == ["aaa111"], payload
-
-

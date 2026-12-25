@@ -1,0 +1,22 @@
+name: Feature request
+description: A change to the pipeline, a command or a hook
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to do, and where the pipeline got in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+    validations:
+      required: true
+  - type: textarea
+    id: existing
+    attributes:
+      label: Existing tools
+      description: Does a maintained public tool already do this? el-capitan adopts one before writing its own code.
