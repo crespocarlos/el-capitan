@@ -1105,10 +1105,13 @@ def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
     consolidate_to(review_dir / "candidates.json", consolidation)
     render(review_dir)
     text = (review_dir / "report.md").read_text()
-    assert "merged 1 duplicates" in text and "originals:" in text and "Guard absent on empty row" in text, text
+    backing = (review_dir / "details.md").read_text()
+    assert "merged 1 duplicates" in text and "originals:" not in text and "Guard absent on empty row" not in text, text
+    assert "originals:" in backing and "Guard absent on empty row" in backing, backing
     assert text.count("\n1. [blocking") == 1 and "\n2. " not in text, text
-    assert "   Could `row` be null here? The caller passes `None` on an empty page.\n" in text, text
-    assert "Second paragraph" not in text and "   ```\n   const value = row.data;\n   ```\n" in text, text
+    assert "   Could `row` be null here? The caller passes `None` on an empty page.\n" in text and "Why:" not in text, text
+    assert "Second paragraph" not in text and "```" not in text and "```\nconst value = row.data;\n```" in backing, (text, backing)
+    assert "details.md" in text, "the report says where the evidence went"
     out_dir = tmp / ".agent" / "reviews" / "task" / "20261126000000"
     out_dir.mkdir(parents=True)
     (out_dir / "attack.in.md").write_text("package")
@@ -1194,10 +1197,15 @@ def test_consolidation_links_pr_anchors_and_keeps_invalid_anchors_plain(tmp: Pat
         "Anchor: [dir with space/a\\_\\[b\\]\\.py:3]"
         "(https://github.com/owner/repo/blob/0123456789abcdef0123456789abcdef01234567/dir%20with%20space/a_%5Bb%5D.py#L3)"
     ) in text
-    assert ("Evidence: [src/helper\\.ts:7](https://github.com/owner/repo/blob/0123456789abcdef0123456789abcdef01234567/src/helper.ts#L7)") in text
+    backing = (review_dir / "details.md").read_text()
+    assert ("Evidence: [src/helper\\.ts:7](https://github.com/owner/repo/blob/0123456789abcdef0123456789abcdef01234567/src/helper.ts#L7)") in backing
     assert "Fix: guard the caller before invoking the helper" in text
     invalid = to_finding({**candidate("No link", 0), "line": 0}, 1)
     assert entry(1, invalid, [], source) == ["1. [attention · 4] — No link", "   Anchor: a.ts:0", "   read the call site"]
+    suggested = to_finding({**candidate("Use the guard", 3), "suggestion": "if (row == null) return;", "fix": "return early on a null row"}, 1)
+    block = ["   ```suggestion", "   if (row == null) return;", "   ```"]
+    assert entry(1, suggested, [], source)[-3:] == block, "a suggestion shows as a GitHub block, with no prose Fix beside it"
+    assert not any(line.strip().startswith("Fix:") for line in entry(1, suggested, [], source))
 
 
 @pytest.mark.parametrize(
@@ -1230,8 +1238,8 @@ def test_two_groups_with_one_title_keep_their_own_originals(tmp: Path) -> None:
     assert len(json.loads((review_dir / "candidates.json").read_text())["groups"]) == 2
     consolidate_to(review_dir / "candidates.json", review_dir / "consolidation.json")
     assert render(review_dir) == 0
-    text = (review_dir / "report.md").read_text()
-    first, second = text.split("\n2. ")
+    text = (review_dir / "details.md").read_text()
+    first, second = text.split("\n### 2. ")
     assert "Duplicate of the first group" in first and "Duplicate of the second group" not in first, text
     assert "Duplicate of the second group" in second and "Duplicate of the first group" not in second, text
 

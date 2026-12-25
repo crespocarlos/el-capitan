@@ -76,7 +76,7 @@ outside the package (`[]` for none), so the reader can tell what the review saw;
 holds the note `crew-lookups` asks for, else `""`; `handoffs` is `[]` unless "One owner per lane"
 below calls for one. `kind` is one of `security`,
 `correctness`, `reliability`, `documentation`, `testing`, `other`. `verified` says you read `evidence`
-yourself; `validation` what that read showed. `comment` is a body the reader can paste unedited: the failure scenario, a nit's cost, or a `[needs more info]` question with its stakes.
+yourself; `validation` what that read showed. `comment` is the message a reviewer would type to the author, ready to paste: two sentences at most, plain and direct, saying the failure scenario, a nit's cost, or a `[needs more info]` question with its stakes. It does not restate the diff or the code the finding quotes.
 
 **The failure scenario** makes a `[blocking]` or `[attention]` finding actionable: the concrete input,
 state or sequence, and the wrong outcome it produces (inputs → wrong outcome), in words. "A second
@@ -96,9 +96,10 @@ not. If you cannot state one, the finding is `[needs more info]` with the questi
   `src/crew/TOOLS.md`). A claim you could verify only against a base revision is `[needs more info]`
   naming the base excerpt.
 - One issue per finding, even when two share a root cause.
-- `fix` is optional prose, distinct from the scenario in `comment`. `suggestion` is optional code only:
-  the exact replacement for the anchored lines. A choice for the author belongs in `comment` as a
-  question.
+- `fix` is one sentence on what to change at the anchor, distinct from the scenario in `comment`. When
+  that change is an edit to the anchored lines, also give `suggestion`: code only, the exact lines that
+  replace them, so the author applies it in one click. A finding has none when its fix is a choice for the
+  author (ask it in `comment`) or lies outside the anchored lines (`fix` says where).
 - Set `preexisting` when the cause is in code or text the change does not touch.
 
 ## Evidence rules

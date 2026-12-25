@@ -59,9 +59,10 @@ from. A state that a gate never lets through disproves the finding; cite the gat
 
 ## The fix
 
-Every confirmed finding gets `fix`: what to change at the anchor, as code when the change is code. A
-`suggestion` holds only the exact lines that replace the anchored range, which must be lines the diff
-shows; anything else goes in `fix`. Add `tradeoffs` when the fix costs something (behavior, performance, scope), and
+Every confirmed finding gets `fix`: one sentence on what to change at the anchor. When the change is an
+edit to the anchored range, add `suggestion` too: only the exact lines that replace it, which must be
+lines the diff shows. A finding whose fix is a choice, or lies outside the anchor, has no `suggestion`
+and `fix` says which. Add `tradeoffs` when the fix costs something (behavior, performance, scope), and
 `depends_on` when it needs another confirmed finding's fix first. You cannot run code: `ran` says
 `not run: read only`, and the check that would prove the fix.
 
