@@ -17,10 +17,10 @@ from pathlib import Path
 import pytest
 from review_fixture import ANSWERED
 
-from crew.core.review.review_findings import read_findings
-from crew.core.review.review_pr_plan import review_comments
-from crew.core.review.review_report import Persist, Persisted, persist_review
-from crew.lib.cli import ToolError
+from core.review.review_findings import read_findings
+from core.review.review_pr_plan import review_comments
+from core.review.review_report import Persist, Persisted, persist_review
+from lib.cli import ToolError
 
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 

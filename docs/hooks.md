@@ -1,7 +1,7 @@
 # Hooks
 
 Every harness registration runs one command, `crew-hook.py <harness> <event>`: the harness's adapter
-(`src/crew/harness/`) normalises the payload, the rules `hooks/contract.json` names for each canonical event
+(`src/harness/`) normalises the payload, the rules `hooks/contract.json` names for each canonical event
 run from `~/.agent/hooks` (install's copy), and the adapter encodes the answer ([Harness adapters](#harness-adapters)). Each rule is
 one small file under `hooks/`; read any of them before you install. Two of them are guards, one process each
 per tool call: the shell guard and the read guard. The guards are a security boundary:
@@ -13,7 +13,7 @@ per tool call: the shell guard and the read guard. The guards are a security bou
 | `pre_read` (`PreToolUse`; none in Cursor or Codex) | Read, Grep, Glob, `sourcerer` code-search MCP | `pr-review-reads.sh`, the read guard, with its rule in `lib/pr_reads.py`: during a PR review a reviewer persona reads its package and `head/`, never the local checkout (below). `skill-gate.sh` (`lookup-gate`) holds an explorer's first Grep or Glob until it calls the code index. Any other agent passes before Python loads. |
 | `pre_tool` (`PreToolUse`; none in Cursor or Codex) | Write, Edit, MultiEdit, NotebookEdit, `crew_review_close` | `skill-gate.sh`, with its rule in `lib/skill_gate.py` and its table in `lib/skill-gates.json` (below) |
 | `post_tool` (`PostToolUse`, `PostToolUseFailure` / `postToolUse`, `postToolUseFailure`) | Bash, Write, Edit, Skill, `sourcerer` code-search MCP; Cursor every tool | Emits local JSON telemetry; `skill-gate.sh` records a skill the agent loaded (the Skill tool, or a shell read of its `SKILL.md`) and a code-index call it made |
-| `subagent_stop` (`SubagentStop` / `subagentStop`) | Subagent ends | `capture-reply.sh` (`crew-review-findings.py capture`) saves a persona's or the probe's reply as `<name>.out.md` when the dispatch prompt carries the `crew-review-out: <dir> <name> <nonce>` marker and `<name>.expect` holds the same nonce; no one saves a reply by hand. A reply with no valid `crew-reply` block leaves `<name>.unanswered`, and the hook asks the agent once to deliver. A repeated stop changes nothing; a later, different reply moves the earlier one to `<name>.prev.md`. How the transcript is found in each harness: `src/crew/core/replies.py`. Outcomes go to `~/.agent/state/capture-reply.log`. |
+| `subagent_stop` (`SubagentStop` / `subagentStop`) | Subagent ends | `capture-reply.sh` (`crew-review-findings.py capture`) saves a persona's or the probe's reply as `<name>.out.md` when the dispatch prompt carries the `crew-review-out: <dir> <name> <nonce>` marker and `<name>.expect` holds the same nonce; no one saves a reply by hand. A reply with no valid `crew-reply` block leaves `<name>.unanswered`, and the hook asks the agent once to deliver. A repeated stop changes nothing; a later, different reply moves the earlier one to `<name>.prev.md`. How the transcript is found in each harness: `src/core/replies.py`. Outcomes go to `~/.agent/state/capture-reply.log`. |
 | `session_start` (`SessionStart` / `sessionStart`) | Session begins | `agents-refresh.sh` re-renders an agent file gone stale; `memory-session.sh` lists this repository's five best-record memory units; after a compaction `skill-gate.sh` clears the loaded skills; the adapter adds the always-on rules to the session context |
 
 ## Rules
@@ -42,7 +42,7 @@ command's prefix, so it misses `git -C <tree> reset --hard` (the form crew agent
 which only these rules parse.
 
 **Demoted rules** run only where the harness's manifest declares no deny rule that holds in the session's mode
-(`deny` in `src/crew/harness/targets/<id>.json`, the event's `deny_rules`): the Cursor app, the Cursor CLI and Codex until a
+(`deny` in `src/harness/targets/<id>.json`, the event's `deny_rules`): the Cursor app, the Cursor CLI and Codex until a
 probe shows theirs hold. In Claude Code the permission rules of its manifest hold them, and the probe below shows they
 hold unattended:
 
@@ -146,7 +146,7 @@ values, while the owner ran one shell command, one file edit and two Task subage
   delivers `reason` as its next instruction.
 ## Harness adapters
 
-A harness is a manifest, `src/crew/harness/targets/<id>.json` (each capability with a value or a declared `fallback`: the
+A harness is a manifest, `src/harness/targets/<id>.json` (each capability with a value or a declared `fallback`: the
 canonical events it maps, whether deny rules hold per mode, where rules, agents and skills go, the access classes,
 and `progress`: the tool that mirrors a workflow skill's steps in the harness's task panel, with its `live` status
 until a recorded probe verifies it), and an adapter, `<id>.py`, with `render()`, `normalize()` and `encode()`. `install.sh` writes what every `render()`

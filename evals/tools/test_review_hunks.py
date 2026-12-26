@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from crew.core.review.review_hunks import check_diff, numbered, package_diff, write_hunks
+from core.review.review_hunks import check_diff, numbered, package_diff, write_hunks
 
 RENDERED = Path(__file__).resolve().parent / "fixtures" / "render"  # outputs pinned byte for byte
 
@@ -170,8 +170,8 @@ def test_synthetic_and_empty_deletions_flush_one_note_each(tmp: Path) -> None:
 
 def test_prepare_summarizes_only_files_generated_by_name() -> None:
     """A snapshot is one summary line, never a prompt."""
-    from crew.core.review.review_prepare import hunk_records
-    from crew.core.review.review_vocabulary import is_prompt_path, selected
+    from core.review.review_prepare import hunk_records
+    from core.review.review_vocabulary import is_prompt_path, selected
 
     path = "evals/tools/__snapshots__/test_tui/test_snapshot_per_tab[plan].svg"
     lines = "".join(f"+<svg>{'x' * 3000}{n}</svg>\n" for n in range(3))

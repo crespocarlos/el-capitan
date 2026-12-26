@@ -142,7 +142,7 @@ Failing checks follow in their own table, numbered on from the threads:
 An `Awaiting reviewer:` line names the routed thread ids, or `none`.
 
 **Every unresolved thread appears in the threads table, the outdated table or that line**, and each tabled one once more in the
-`crew-reply` block that ends the message (`crew.core.replies.ResolvePlan`: `repo`, `pr`, `worktree`,
+`crew-reply` block that ends the message (`core.replies.ResolvePlan`: `repo`, `pr`, `worktree`,
 `snapshot`, the package's `## Current thread ids` list copied as given, and per thread `thread_id`, `comment_id`, `file`, `reviewer`, `verdict` in lower case, `confidence`,
 `reply`, `edit`; per failing check, in `checks`, `name`, `cause`, `verdict`, `confidence`, `edit`); the main session acts on the block. Publish the plan even when nothing can be
 applied, counts reading zero, with the outdated table, the summary line and the journal draft.

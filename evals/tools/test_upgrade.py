@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pytest
 
-from crew.harness.targets import adapters
+from harness.targets import adapters
 
 # Two installs into one HOME (each allowed 300 s): more than the suite's 60 s per test.
 pytestmark = pytest.mark.timeout(600)
@@ -127,7 +127,7 @@ def legacy_failures(home: Path) -> list[str]:
     failures = [f"{name} still registers a script under ~/.claude/hooks" for name in (".claude/settings.json", ".cursor/hooks.json")
                 if (home / name).is_file() and any("/.claude/hooks/" in c for c in commands(json.loads((home / name).read_text(encoding="utf-8"))))]
     rules, bin_dir = home / ".cursor" / "rules", home / ".agent" / "bin"
-    catalog = json.loads((ROOT / "src" / "crew" / "tools.json").read_text(encoding="utf-8"))["tools"]
+    catalog = json.loads((ROOT / "src" / "tools.json").read_text(encoding="utf-8"))["tools"]
     cataloged = {entry["name"] for entry in catalog}
     stale = [f"~/.agent/bin/{link.name} is a retired launcher" for link in sorted(bin_dir.iterdir()) if link.is_symlink() and link.name not in cataloged]
     return failures + stale + [f"{link} is left from the previous layout" for link in (sorted(rules.iterdir()) if rules.is_dir() else []) if link.is_symlink()]

@@ -26,7 +26,7 @@ dispatched with no package, or never dispatched at all.
    edit the tree: `reviewer-probe` is in it because it writes one throwaway artifact, runs it, and
    deletes it, and a read-only worker could not run the probe at all — deletion, not `readonly`, is
    what keeps that write honest.
-2. **Registry** — add the lens to `src/crew/core/review/personas.json`: its primary `layers`,
+2. **Registry** — add the lens to `src/core/review/personas.json`: its primary `layers`,
    its `guidance` topics and cap, and `select` (a `paths` regex, or a reason under `code` or `plan`).
    The keys are documented in `review_personas.py`. Selection, packages, guidance ranking and slicing
    all read this file, so `crew-review` Step 4's prose alone dispatches nothing. `explorer` is not a
@@ -41,5 +41,5 @@ checking query quality, false-positive risk, and alert actionability.
 
 ## Frontmatter keys per harness
 
-Which harness reads which key, `model:`, and backgrounding: `src/crew/AGENTS.md` → Authoring
+Which harness reads which key, `model:`, and backgrounding: `src/AGENTS.md` → Authoring
 agent and skill files.

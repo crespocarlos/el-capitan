@@ -46,7 +46,7 @@ checked; no stage trailer or stage-command table is required.
 | Specialized skills | `skills/crew-review`, `skills/crew-resolve` | Independently callable review and resolve flows |
 | Session start | `agents-refresh.sh` (`session_start` hook) | Re-renders an agent file that went stale |
 | Workers and personas | `agents/*.md` | The PR resolver, the reviewer personas |
-| Runtime | `hooks/`, `src/crew/` | Guards, telemetry, and the tools the prompts call |
+| Runtime | `hooks/`, `src/` | Guards, telemetry, and the tools the prompts call |
 
 A plain code change is edited and verified directly. Review and resolve remain independently callable
 specialized skills; small changes can use a light review, while `full_review:` paths receive the
@@ -92,7 +92,7 @@ el-capitan/
 ├── skills/                  # Skills: crew-<name>/SKILL.md, plan-style/, prompt-authoring/
 ├── hooks/                   # Hook rules and contract.json (docs/hooks.md)
 ├── .claude/                 # Claude Code context and this checkout's settings (no hooks)
-├── src/crew/                # The tools; tools.json is the catalog, TOOLS.md its contracts
+├── src/                # The tools; tools.json is the catalog, TOOLS.md its contracts
 ├── evals/                   # Hermetic test suites and the memory evaluation
 └── install.sh               # Installer and uninstaller
 ```
@@ -118,7 +118,7 @@ tokens and fails when the total passes `MAX_ALWAYS_RULE_TOKENS` (`lint_prompts.p
 file passes 90% of its ceiling.
 
 A dispatched agent gets the repository guidance ranked for its kind and capped
-(`src/crew/core/repo/guidance.py`); its prompt names every section the cap dropped.
+(`src/core/repo/guidance.py`); its prompt names every section the cap dropped.
 
 Staggered dispatch was measured, not adopted (2026-11-28): each persona is its own agent type, so
 the later personas' cache held only the shared system prefix (2,893 tokens), none of the 23k-token package.

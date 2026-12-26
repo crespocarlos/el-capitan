@@ -6,13 +6,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 BASE=6e81879
 # Each pattern also names the baseline's own paths (`.claude/hooks`, `.cursor/agents`), so both trees count the same files.
-CODE='^(\.agent/tools/.*\.py|src/crew/.*\.py|(\.claude/)?hooks/.*|\.claude/[^/]*\.py|install\.sh)$'
+CODE='^(\.agent/tools/.*\.py|src/.*\.py|(\.claude/)?hooks/.*|\.claude/[^/]*\.py|install\.sh)$'
 TESTS='^evals/.*\.py$'
 if [ "${1:-}" = --files ]; then
   git diff --numstat -M "$BASE" | awk -F'\t' -v path="$CODE|$TESTS" '$1 - $2 > 20 && $3 ~ path { printf "%+6d  %s\n", $1 - $2, $3 }' | sort -rn
   exit 0
 fi
-PROMPTS='^((\.cursor/)?agents/|(\.cursor/)?skills/|rules/|src/crew/.*/prompts/.*\.md$)'
+PROMPTS='^((\.cursor/)?agents/|(\.cursor/)?skills/|rules/|src/.*/prompts/.*\.md$)'
 ALWAYS='^rules/(personal|agent-output)\.mdc$'
 now() { git ls-files | grep -E "$1" | while read -r f; do [ -f "$f" ] && cat "$f"; done | wc "$2" | tr -d ' '; }
 base() { git ls-tree -r --name-only "$BASE" | grep -E "$1" | while read -r f; do git show "$BASE:$f"; done | wc "$2" | tr -d ' '; }

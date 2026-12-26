@@ -40,7 +40,7 @@ the code, or the reasoning that produced it.
 
 ## Writing standard in this repository
 
-`crew-lint` and Vale check each point by name; `src/crew/scripts/maintenance/lint_files.py` lists
+`crew-lint` and Vale check each point by name; `src/scripts/maintenance/lint_files.py` lists
 crew-lint's rules, and `.vale/styles/Crew/` holds Vale's.
 
 - State the rule that holds now. No incident narration, no measurements quoted as instructions
@@ -51,7 +51,7 @@ crew-lint's rules, and `.vale/styles/Crew/` holds Vale's.
   (`duplicate-passages`); a prompt file stays under 11,500 bytes (`prompt-budget`). A file that is
   appended to several dispatches (`reviewer-contract.md`, `critic-contract.md`) is how shared
   instructions reach personas without a copy in each.
-- Use the glossary in `src/crew/AGENTS.md` and its label table (`Crew.Glossary`,
+- Use the glossary in `src/AGENTS.md` and its label table (`Crew.Glossary`,
   `glossary-terms`).
 - Vendor-specific tool ids and examples live only in an add-on (`addons/<name>/`), whose prompts
   target one stack or one person by design, or under an `(opt-in)` heading (`vendor-tools-scoped`).

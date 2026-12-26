@@ -6,9 +6,9 @@ from pathlib import Path
 
 from jinja2 import meta
 
-from crew.lib.markdown import environment
+from lib.markdown import environment
 
-SOURCE = Path(__file__).resolve().parents[2] / "src" / "crew"
+SOURCE = Path(__file__).resolve().parents[2] / "src"
 
 
 def caller_fields() -> dict[str, set[str]]:
@@ -28,5 +28,5 @@ def test_every_template_takes_exactly_its_callers_fields() -> None:
     callers = caller_fields()
     assert set(callers) == set(templates), "a template no caller fills, or a fill of a missing template"
     for name, path in templates.items():
-        declared = meta.find_undeclared_variables(environment("crew.core.review.assemble_inputs").parse(path.read_text(encoding="utf-8")))
+        declared = meta.find_undeclared_variables(environment("core.review.assemble_inputs").parse(path.read_text(encoding="utf-8")))
         assert declared == callers[name], f"{name}: template fields {sorted(declared)}, callers pass {sorted(callers[name])}"

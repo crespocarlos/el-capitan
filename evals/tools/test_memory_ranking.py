@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from crew.core.memory.memory_search import rank_context
+from core.memory.memory_search import rank_context
 
 
 def row(ident: str, *, helped: int = 0, misled: int = 0, rank: float = -1.0) -> dict:

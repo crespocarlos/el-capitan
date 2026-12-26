@@ -11,9 +11,9 @@ None: skip the bootstrap step in any worktree.
 
 Hermetic suites, also run in CI (`.github/workflows/validate.yml`). Verification of a change means
 those plus any acceptance criteria the change's spec or issue states. Suites and full-permission runs:
-`src/crew/AGENTS.md`. Paths never given a light review:
+`src/AGENTS.md`. Paths never given a light review:
 
-full_review: ^hooks/ ^src/crew/harness/ review_vocabulary\.py review_prepare\.py review_flow\.py
+full_review: ^hooks/ ^src/harness/ review_vocabulary\.py review_prepare\.py review_flow\.py
 
 ## Layout
 
@@ -22,12 +22,12 @@ full_review: ^hooks/ ^src/crew/harness/ review_vocabulary\.py review_prepare\.py
 | `rules/` | Always-loaded rules: `personal.mdc` and `agent-output.mdc` |
 | `agents/`, `skills/`, `hooks/` | Canonical agent, skill and hook rule sources — edit only here |
 | `.claude/` | This repo's Claude Code settings, `CLAUDE.md` and `skills` link; no agents link (install renders them) |
-| `src/crew/` | Every command and module; catalog in `tools.json`, prose in `TOOLS.md` |
+| `src/` | Every command and module; catalog in `tools.json`, prose in `TOOLS.md` |
 | `evals/` | Hermetic suites, one file per tool or family |
 | `install.sh` | Links skills and references into `~/.agent/`, and each harness from there |
 
 Tool-tree layout, module naming, exit codes, output contracts, and the glossary:
-`src/crew/AGENTS.md`.
+`src/AGENTS.md`.
 
 ## Editing
 
@@ -36,7 +36,7 @@ rewrite bypasses the edit log and turns a wrong anchor into a silent no-op. Shel
 scratch files (temp, `artifacts/`, `review/`) only.
 
 - **Prompt files** — load the `prompt-authoring` skill before writing or editing a prompt file.
-  Frontmatter, tool ids, the size ceiling and `references/`: `src/crew/AGENTS.md` → Authoring agent
+  Frontmatter, tool ids, the size ceiling and `references/`: `src/AGENTS.md` → Authoring agent
   and skill files, enforced by `crew-lint`.
 - **Prompt growth** — a change that adds rule or prompt text names what it replaces, or justifies the
   net growth in its PR body; `crew-lint --budget` prints the byte delta since the merge base with
@@ -53,4 +53,4 @@ scratch files (temp, `artifacts/`, `review/`) only.
   [persona authoring](skills/crew-review/references/persona-authoring.md).
 
 The pipeline improves itself through its own `crew` commands. Persistent memory (`crew-mem.py`):
-`src/crew/AGENTS.md`.
+`src/AGENTS.md`.

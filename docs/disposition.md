@@ -5,7 +5,7 @@ when it enforces a costly invariant, packages state, or provides an independentl
 
 | Source | Disposition | Boundary |
 |---|---|---|
-| `src/crew/tools.json` entries | enforce/package | The catalog is the installed command boundary; each entry carries its reason. |
+| `src/tools.json` entries | enforce/package | The catalog is the installed command boundary; each entry carries its reason. |
 | `agents/crew-pr-resolver.md` | retained agent | Produces a read-only thread plan from an evidence package. |
 | `agents/reviewer-*.md` | retained agent | Independent review lenses; read-only and package-backed. |
 | `agents/references/*.md` | package | Shared contracts loaded by retained agents. |

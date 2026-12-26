@@ -20,10 +20,10 @@ from pathlib import Path
 
 import pytest
 
-from crew.lib.runtime import RuntimePaths
+from lib.runtime import RuntimePaths
 
 ROOT = Path(__file__).resolve().parents[2]
-MEM = ROOT / "src" / "crew" / "tools" / "crew_mem.py"
+MEM = ROOT / "src" / "tools" / "crew_mem.py"
 # (case, origin URL or None, the key repo_key must return for a checkout named "checkout")
 KEYS = (
     ("https remote", "https://github.com/acme/gadgets.git", "gadgets"),
@@ -273,7 +273,7 @@ def test_import_refuses_an_archive_whole(case: str, members: dict[str, str], blo
 
 def test_mutate_restores_when_the_index_cannot_parse_a_write(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
-    from crew.core.memory import memory_maintenance, memory_store
+    from core.memory import memory_maintenance, memory_store
 
     monkeypatch.setenv("CREW_MEMORY_DIR", str(tmp / "memory"))
     monkeypatch.setenv("HOME", str(tmp))
@@ -293,7 +293,7 @@ def test_mutate_restores_when_the_index_cannot_parse_a_write(tmp: Path, monkeypa
 def scoped_store(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A store in `tmp/memory` holding a stale unit in the placeholder scope `repo` and one in `kibana`, beside a
     `widgets` checkout; returns that checkout."""
-    from crew.core.memory import memory_maintenance
+    from core.memory import memory_maintenance
 
     monkeypatch.setenv("CREW_MEMORY_DIR", str(tmp / "memory"))
     monkeypatch.setenv("HOME", str(tmp))
@@ -309,9 +309,9 @@ def scoped_store(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_a_placeholder_scope_is_refused_at_write_and_import(scoped_store: Path, tmp: Path) -> None:
-    from crew.core.memory.memory_add import mem_write
-    from crew.core.memory.memory_inbox import mem_inbox
-    from crew.lib.cli import ToolError
+    from core.memory.memory_add import mem_write
+    from core.memory.memory_inbox import mem_inbox
+    from lib.cli import ToolError
 
     for scope in ("repo", "project", "nosuchrepo"):
         with pytest.raises(ToolError, match="names no repository: pass global"):
@@ -326,8 +326,8 @@ def test_a_placeholder_scope_is_refused_at_write_and_import(scoped_store: Path, 
 
 
 def test_a_unit_rescopes_by_id_to_a_real_scope(scoped_store: Path, tmp: Path) -> None:
-    from crew.core.memory.memory_add import mem_rescope
-    from crew.lib.cli import ToolError
+    from core.memory.memory_add import mem_rescope
+    from lib.cli import ToolError
 
     with pytest.raises(ToolError, match="procedure-misfiled is not in scope kibana"):
         mem_rescope("procedure-misfiled", "widgets", root=str(scoped_store), from_scope="kibana")
@@ -339,7 +339,7 @@ def test_a_unit_rescopes_by_id_to_a_real_scope(scoped_store: Path, tmp: Path) ->
 
 
 def test_consolidate_archives_across_scopes_and_reports_each_failure(scoped_store: Path) -> None:
-    from crew.core.memory import memory_maintenance
+    from core.memory import memory_maintenance
 
     applied = memory_maintenance.mem_consolidate(str(scoped_store), apply=True)
     assert {"procedure-misfiled", "procedure-old-kibana"} <= set(applied.archived) and not applied.failed, applied
@@ -357,9 +357,9 @@ def test_consolidate_archives_across_scopes_and_reports_each_failure(scoped_stor
 )
 def test_an_inbox_error_names_its_remedy(scoped_store: Path, tmp: Path, draft: str | None, named: tuple[str, ...], absent: tuple[str, ...]) -> None:
     """Consolidate's `inbox error` line and import's `parse error` line both say how to clear the draft."""
-    from crew.core.memory import memory_maintenance
-    from crew.core.memory.memory_inbox import mem_inbox
-    from crew.lib.cli import ToolError
+    from core.memory import memory_maintenance
+    from core.memory.memory_inbox import mem_inbox
+    from lib.cli import ToolError
 
     bad = tmp / "memory" / ".inbox" / "bad.md"
     bad.mkdir() if draft is None else bad.write_text(draft, encoding="utf-8")
@@ -374,8 +374,8 @@ def test_an_inbox_error_names_its_remedy(scoped_store: Path, tmp: Path, draft: s
 @pytest.mark.parametrize("case,url,expected", KEYS)
 def test_repo_key(case: str, url: str | None, expected: str, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
-    from crew.core.memory import memory_paths
-    from crew.core.repo import repo_facts
+    from core.memory import memory_paths
+    from core.repo import repo_facts
 
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     checkout = tmp / "checkout"

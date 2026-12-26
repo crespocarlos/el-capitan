@@ -399,9 +399,9 @@ rule_credentials() {
 # an agent calls the MCP tools instead. The launchers marked `agent_shell` in tools.json stay open (install's list
 # beside this lib, else the checkout's catalog).
 rule_crew_scripts() {
-  case "$cmd" in *crew-* | *crew.*) ;; *) return 0 ;; esac
+  case "$cmd" in *crew-* | *crew_*) ;; *) return 0 ;; esac
   local i=0 j word path open
-  open=$(cat "$HOOK_LIB/agent-shell.txt" 2>/dev/null || jq -er '.tools[] | select(.agent_shell) | .name' "$HOOK_LIB/../../src/crew/tools.json")
+  open=$(cat "$HOOK_LIB/agent-shell.txt" 2>/dev/null || jq -er '.tools[] | select(.agent_shell) | .name' "$HOOK_LIB/../../src/tools.json")
   while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
     hook_seg "$i"
     i=$((i + 1))
@@ -409,7 +409,7 @@ rule_crew_scripts() {
     while [ "$j" -lt "${#SEG_WORDS[@]}" ]; do
       word=${SEG_WORDS[$j]}
       j=$((j + 1))
-      case "$word" in -m) case "${SEG_WORDS[$j]:-}" in crew.*) deny "Blocked: -m ${SEG_WORDS[$j]} is el-capitan's code; use the crew_* tool of the MCP servers." ;; esac ;; esac
+      case "$word" in -m) case "${SEG_WORDS[$j]:-}" in core.*crew_* | harness.*crew_* | lib.*crew_* | scripts.*crew_* | tools.*crew_*) deny "Blocked: -m ${SEG_WORDS[$j]} is el-capitan's code; use the crew_* tool of the MCP servers." ;; esac ;; esac
       case "${word##*/}" in python* | bash | sh | zsh | env | exec | nohup | timeout | uv | run | xargs | -* | *=* | [0-9]*) continue ;; esac
       break
     done

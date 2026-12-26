@@ -161,7 +161,7 @@ DENY = [
     ("python3 $HOME/.agent/bin/crew-tool.py repo-facts", "clean", "crew-scripts"),
     ("bash -c '~/.agent/bin/crew-mem.py search x'", "clean", "crew-scripts"),
     ('echo "$(~/.agent/bin/crew-tool.py repo-facts --field branch)"', "clean", "crew-scripts"),
-    ("python3 -m crew.tools.crew_tool repo-facts", "clean", "crew-scripts"),
+    ("python3 -m tools.crew_tool repo-facts", "clean", "crew-scripts"),
     ("cd ~/.agent/bin && ./crew-tool.py repo-facts", "clean", "crew-scripts"),
     ("env -i FOO=1 timeout 5 ~/.agent/bin/crew-tool.py repo-facts", "clean", "crew-scripts"),
     ("gh pr create --draft", "clean", "pr-repo"),
@@ -192,7 +192,7 @@ DENY = [
     ("git commit --no-edit", "mergeleak", "credentials"),
     ("git add -A && git commit -m all", "loose", "credentials"),
     # The MCP role map is the owner's too: from the checkout, through a wrapper, abbreviated.
-    ("python3 src/crew/scripts/crew_doctor.py --mcp docs=d1", "clean", "owner-only"),
+    ("python3 src/scripts/crew_doctor.py --mcp docs=d1", "clean", "owner-only"),
     ("bash -c '~/.agent/bin/crew-doctor.py --mc=docs=d1 --allow-unregistered'", "clean", "owner-only"),
 ]
 
@@ -214,7 +214,7 @@ ALLOW = [
     ("git diff main -- src/pull/handler.ts", "source"),
     ("git log main..HEAD -- src/pull/", "source"),
     ("git show HEAD:src/pull/handler.ts", "source"),
-    ("python3 src/crew/scripts/crew_doctor.py --offline", "clean"),
+    ("python3 src/scripts/crew_doctor.py --offline", "clean"),
     ("git checkout main", "clean"),
     ("git -c color.ui=never --no-pager log -3", "clean"),
     ("", "clean"),
@@ -352,7 +352,7 @@ ENV = [
     ("gh pr ready 12", "clean", {"EL_CAPITAN_GUARD_PR_DRAFT": "off"}, None),
     ("python3 -c \"open('tracked.txt','w')\"", "source", {"EL_CAPITAN_GUARD_SOURCE_EDIT": "off"}, None),
     ("git add leak.txt && git commit -m add", "leaky", {"EL_CAPITAN_GUARD_CREDENTIALS": "off"}, None),
-    ("python3 src/crew/scripts/crew_doctor.py --mcp docs=d1", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, None),
+    ("python3 src/scripts/crew_doctor.py --mcp docs=d1", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, None),
     ("~/.agent/bin/crew-tool.py repo-facts", "clean", {"EL_CAPITAN_GUARD_CREW_SCRIPTS": "off"}, None),
 ]
 

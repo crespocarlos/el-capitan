@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """crew-lint's rules, each made to fire on a seeded violation.
 
-That the real tree reports nothing is CI's own `crew-lint.py --budget` step. One temp copy of `src/crew` carries every seeded Python and
+That the real tree reports nothing is CI's own `crew-lint.py --budget` step. One temp copy of `src` carries every seeded Python and
 removed-form violation at once, each in its own file, and must report each rule at its path; small
 fixture roots hold one agent or rule shape each. Lint runs in this process. Generic Python style is Ruff's.
 """
@@ -18,15 +18,15 @@ from pathlib import Path
 import pytest
 from cli_runner import run as cli
 
-from crew.scripts import crew_lint as LINT
-from crew.scripts.maintenance import lint_prompts as LINT_PROMPTS
-from crew.scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, READONLY_AGENT_TOOLS
+from scripts import crew_lint as LINT
+from scripts.maintenance import lint_prompts as LINT_PROMPTS
+from scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, READONLY_AGENT_TOOLS
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOLS = ROOT / "src" / "crew"
+TOOLS = ROOT / "src"
 LINT_PATH = TOOLS / "scripts" / "crew_lint.py"
 
-# (case, rule, file under src/crew, text appended to it: a new file starts empty)
+# (case, rule, file under src, text appended to it: a new file starts empty)
 SEEDED = (
     ("git-argv", "direct-git", "core/task/task_seeded_git.py", 'ARGV = ["git", "status"]\n'),
     ("long-module", "module-size", "core/task/task_seeded_long.py", "X = 1\n" * 601),
@@ -34,14 +34,14 @@ SEEDED = (
     ("getcwd-by-name", "no-cwd-git", "core/task/task_seeded_getcwd.py", "from os import getcwd\n\nHERE = getcwd()\n"),
     ("second-atomic-write", "single-owner", "core/task/task_seeded_atomic.py", "def atomic_write() -> None:\n    pass\n"),
     ("systemexit-message", "no-systemexit-str", "core/task/task_seeded_exit.py", "raise SystemExit(f'bad: {1}')\n"),
-    ("core-imports-tools", "package-direction", "core/task/task_seeded_import.py", "from crew.tools import crew_task\n"),
+    ("core-imports-tools", "package-direction", "core/task/task_seeded_import.py", "from tools import crew_task\n"),
     (
         "core-imports-an-unlisted-harness-name",
         "package-direction",
         "core/review/review_seeded_harness.py",
-        "from crew.harness.runtime.crew_hook import hooks_registered\n",
+        "from harness.runtime.crew_hook import hooks_registered\n",
     ),
-    ("core-imports-a-harness-module", "package-direction", "core/review/review_seeded_module.py", "import crew.harness.runtime.crew_hook\n"),
+    ("core-imports-a-harness-module", "package-direction", "core/review/review_seeded_module.py", "import harness.runtime.crew_hook\n"),
     ("core-imports-a-harness-name-relatively", "package-direction", "core/seeded_relative.py", "from ..harness.crew_hook import hooks_registered\n"),
     ("second-read-json", "single-owner", "core/review/review_seeded_json.py", "def read_json_object() -> None:\n    pass\n"),
     ("slug-regex", "single-owner", "core/task/task_seeded_slug.py", "import re\n\nSLUG = re.compile(r'[:/]([^/:]+)/([^/]+?)(?:\\.git)?$')\n"),
@@ -50,8 +50,8 @@ SEEDED = (
     ("removed-mark-flag", "removed-command-form", "TOOLS.md", '\nRun `crew-ls.py --mark-done "$TASK_DIR"`.\n'),
     ("removed-wrapped-form", "removed-command-form", "TOOLS.md", "\napplied by `crew-ls.py --reconcile\n--apply`.\n"),
     ("removed-flag-form", "removed-command-form", "TOOLS.md", "\nRun `crew-ls.py --apply out.json`.\n"),
-    ("removed-form-in-eval-doc", "removed-command-form", "../../evals/README.md", "run `crew-ls.py --mark-done x`\n"),
-    ("removed-form-in-workflow", "removed-command-form", "../../.github/workflows/seeded.yml", "run: crew-next.py --stages\n"),
+    ("removed-form-in-eval-doc", "removed-command-form", "../evals/README.md", "run `crew-ls.py --mark-done x`\n"),
+    ("removed-form-in-workflow", "removed-command-form", "../.github/workflows/seeded.yml", "run: crew-next.py --stages\n"),
     ("narrated-comment", "no-incident-narration", "core/task/task_seeded_story.py", "X = 1  # this used to crash\n"),
     ("measured-docstring", "no-incident-narration", "core/review/review_seeded_story.py", '"""A reader: measured over 9 runs, 3 of 9 failed."""\n'),
     ("prose-literal", "prose-in-code", "core/review/review_seeded_prose.py", f"INTRO = '{'Read the diff first. ' * 11}'\n"),
@@ -87,7 +87,7 @@ SEEDED = (
         "separator-imported",
         "one-renderer",
         "core/review/review_seeded_import.py",
-        "from crew.lib.markdown import RULE\n\n\ndef joined(a: str, b: str) -> str:\n    return a + RULE + b\n",
+        "from lib.markdown import RULE\n\n\ndef joined(a: str, b: str) -> str:\n    return a + RULE + b\n",
     ),
     ("sibling-run", "no-sibling-subprocess", "core/task/task_seeded_sibling.py", "import subprocess\n\nsubprocess.run(['python3', 'crew-ls.py'])\n"),
     (
@@ -97,13 +97,13 @@ SEEDED = (
         "import subprocess\nfrom pathlib import Path\n\nTOOL = Path(__file__).with_name('crew-pr-actions.py')\nsubprocess.run([TOOL, 'pr'])\n",
     ),
 )
-# (case, rule, file under src/crew, text appended to it): seeded beside SEEDED, and the rule must stay quiet there.
+# (case, rule, file under src, text appended to it): seeded beside SEEDED, and the rule must stay quiet there.
 SEEDED_CLEAN = (
     (
         "heading-only-section",
         "one-renderer",
         "core/review/review_seeded_section.py",
-        "from crew.lib.markdown import Section\n\nHEADING = '## Tasks'\n\n\ndef parts(body: str) -> list[Section]:\n"
+        "from lib.markdown import Section\n\nHEADING = '## Tasks'\n\n\ndef parts(body: str) -> list[Section]:\n"
         "    return [Section(HEADING, body), Section('### Coverage by layer', body)]\n",
     ),
     (
@@ -117,7 +117,7 @@ SEEDED_CLEAN = (
         "core-imports-a-listed-harness-name",
         "package-direction",
         "core/review/review_seeded_seam.py",
-        "def later() -> str:\n    from crew.harness.runtime.crew_hook import capture_stalled\n\n    return capture_stalled(0.0)\n",
+        "def later() -> str:\n    from harness.runtime.crew_hook import capture_stalled\n\n    return capture_stalled(0.0)\n",
     ),
     ("a-module-at-the-cap", "module-size", "core/task/task_seeded_cap.py", "X = 1\n" * 600),
 )
@@ -140,12 +140,12 @@ def classed(name: str, tools: str | None, readonly: bool) -> tuple[str, str]:
 
 
 SKILL = "skills/{}/SKILL.md"
-VERB_FILE = "src/crew/tools/crew_tool.py"
+VERB_FILE = "src/tools/crew_tool.py"
 
 
 def verbs(*names: str) -> str:
     """A `VERBS` table of `crew_tool.py` holding `names`."""
-    return "VERBS = {\n" + "".join(f'    "{name}": ("crew.x:y", 1),\n' for name in names) + "}\n"
+    return "VERBS = {\n" + "".join(f'    "{name}": ("core.x:y", 1),\n' for name in names) + "}\n"
 
 
 RULE, RULE_HEAD = "rules/fixture.mdc", '---\ndescription: "Fixture rule"\nalwaysApply: false\n---\n'
@@ -243,12 +243,12 @@ def write(root: Path, files: dict[str, str]) -> Path:
 def test_seeded_violations_are_reported_at_their_files(tmp: Path) -> None:
     """Every seed in one copy of the tool tree: each must be reported by its rule, at its file."""
     root = tmp / "seeded"
-    shutil.copytree(TOOLS, root / "src" / "crew", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy(TOOLS.parents[1] / "pyproject.toml", root)
+    shutil.copytree(TOOLS, root / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(TOOLS.parent / "pyproject.toml", root)
     (root / "rules").mkdir()
     expected = collections.Counter()
     for _, rule, target, text in SEEDED + SEEDED_CLEAN:
-        path = (root / "src" / "crew" / target).resolve()
+        path = (root / "src" / target).resolve()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((path.read_text() if path.exists() else "") + text)
         expected[(rule, path.relative_to(root.resolve()).as_posix())] += 1
@@ -261,17 +261,17 @@ def test_seeded_violations_are_reported_at_their_files(tmp: Path) -> None:
     tracked = [item[0] for item in found if item[2] == "tracked-local-state"]
     check("tracked task state is reported", any("tasks" in path for path in tracked), tracked)
     for case, rule, target, _ in SEEDED_CLEAN:
-        rel = (root / "src" / "crew" / target).resolve().relative_to(root.resolve()).as_posix()
+        rel = (root / "src" / target).resolve().relative_to(root.resolve()).as_posix()
         check(f"seeded {case} stays quiet for {rule}", not [item for item in found if item[2] == rule and item[0] == rel])
     for case, rule, target, _ in SEEDED:
-        rel = (root / "src" / "crew" / target).resolve().relative_to(root.resolve()).as_posix()
+        rel = (root / "src" / target).resolve().relative_to(root.resolve()).as_posix()
         at = [item for item in found if item[2] == rule and (item[0] == rel or rel in item[3])]
         check(f"seeded {case} reports {rule} at its file", len(at) >= expected[(rule, rel)], [item for item in found if item[2] == rule])
 
 
 @pytest.mark.parametrize("case,files,expected", FIXTURES, ids=[case for case, _, _ in FIXTURES])
 def test_fixture(case: str, files: dict[str, str], expected: dict[str, int], tmp: Path) -> None:
-    root = write(tmp, {"src/crew/tools.json": json.dumps(CATALOG), **files})
+    root = write(tmp, {"src/tools.json": json.dumps(CATALOG), **files})
     (root / "rules").mkdir(exist_ok=True)
     counts = collections.Counter(rule for _, _, rule, _ in LINT.lint(root, False))
     assert {rule: counts[rule] for rule in FIXTURE_RULES} == {rule: expected.get(rule, 0) for rule in FIXTURE_RULES}, dict(counts)
@@ -301,7 +301,7 @@ def test_readonly_agent_crew_tool_rule_follows_preloaded_skills_and_exempts_buil
 
 def test_an_untracked_addon_in_a_git_checkout_is_out_of_scope_until_tracked(tmp: Path) -> None:
     """A local add-on git does not track changes no finding (and so no tracked output); once added, lint covers it."""
-    root = write(tmp, {"src/crew/tools.json": json.dumps(CATALOG), "addons/local/" + SKILL.format("mine"): "This used to crash.\n"})
+    root = write(tmp, {"src/tools.json": json.dumps(CATALOG), "addons/local/" + SKILL.format("mine"): "This used to crash.\n"})
     (root / "rules").mkdir(exist_ok=True)
     git_repo(root, "init", "-q")
     git_repo(root, "add", "src")
@@ -311,7 +311,7 @@ def test_an_untracked_addon_in_a_git_checkout_is_out_of_scope_until_tracked(tmp:
 
 
 def test_findings_are_located(tmp: Path) -> None:
-    write(tmp / "fixture-0", {"src/crew/tools.json": json.dumps(CATALOG), **dict([agent("lens-a", "tools: Read\n")])})
+    write(tmp / "fixture-0", {"src/tools.json": json.dumps(CATALOG), **dict([agent("lens-a", "tools: Read\n")])})
     (tmp / "fixture-0" / "rules").mkdir()
     printed = cli(LINT_PATH, "--root", str(tmp / "fixture-0"))
     check(
@@ -323,11 +323,11 @@ def test_findings_are_located(tmp: Path) -> None:
 
 PRUNE_COMMANDS = ("crew-called.py", "crew-tested.py", "crew-orphan.py")
 PRUNE_ROOT = {
-    "src/crew/tools.json": json.dumps({**CATALOG, "tools": [{"name": name, "dir": "scripts"} for name in PRUNE_COMMANDS]}),
-    **{f"src/crew/task/{name}": f'#!/usr/bin/env python3\n"""{name} does a thing."""\n' for name in PRUNE_COMMANDS},
-    "src/crew/task/helper_module.py": '"""Wraps crew-orphan.py."""\n# crew-orphan.py is described here\nCOMMAND = "crew-called.py"\n',
+    "src/tools.json": json.dumps({**CATALOG, "tools": [{"name": name, "dir": "scripts"} for name in PRUNE_COMMANDS]}),
+    **{f"src/task/{name}": f'#!/usr/bin/env python3\n"""{name} does a thing."""\n' for name in PRUNE_COMMANDS},
+    "src/task/helper_module.py": '"""Wraps crew-orphan.py."""\n# crew-orphan.py is described here\nCOMMAND = "crew-called.py"\n',
     "install.sh": "#!/usr/bin/env bash\nln -sf a b\n",
-    "src/crew/TOOLS.md": "`crew-called.py`, `crew-tested.py`, and `crew-orphan.py` are all documented.\n",
+    "src/TOOLS.md": "`crew-called.py`, `crew-tested.py`, and `crew-orphan.py` are all documented.\n",
     "README.md": "Run `crew-orphan.py`.\n",
     "evals/tools/test_something.py": '"""A test."""\nTOOL = "crew-tested.py"\n',
 }

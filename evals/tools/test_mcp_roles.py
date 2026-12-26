@@ -1,4 +1,4 @@
-"""The MCP role map (`crew.harness.runtime.mcp_roles`): discovery through each adapter, `crew-doctor.py --mcp`, and the servers
+"""The MCP role map (`harness.runtime.mcp_roles`): discovery through each adapter, `crew-doctor.py --mcp`, and the servers
 a repository's prompts name. Its own file: the role map is a module of its own."""
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from crew.core.review.assemble_inputs import RunConfig, common
-from crew.harness.runtime import mcp_roles
-from crew.scripts import crew_doctor
+from core.review.assemble_inputs import RunConfig, common
+from harness.runtime import mcp_roles
+from scripts import crew_doctor
 
 # Every harness config a server can be registered in, el-capitan's own beside each to show they are left out; the
 # `bare` plugin has no readable manifest, so it serves the role names its prefix matches.

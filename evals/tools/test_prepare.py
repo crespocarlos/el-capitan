@@ -22,22 +22,22 @@ from pathlib import Path
 import pytest
 from cli_runner import run as cli
 
-from crew.core.review import review_workspace
-from crew.core.review.review_capture import GRACE, no_reply
-from crew.core.review.review_consolidate import draft
-from crew.core.review.review_entries import render_report
-from crew.core.review.review_findings import normalize_findings, read_findings
-from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
-from crew.core.review.review_records import read_runs
-from crew.core.review.review_report import coverage, reviewer_lines
-from crew.core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
-from crew.lib.cli import ToolError, text
-from crew.lib.files import utc_now, utc_stamp
-from crew.lib.runtime import RuntimePaths
+from core.review import review_workspace
+from core.review.review_capture import GRACE, no_reply
+from core.review.review_consolidate import draft
+from core.review.review_entries import render_report
+from core.review.review_findings import normalize_findings, read_findings
+from core.review.review_flow import candidates, cap, head_excerpts, settle
+from core.review.review_records import read_runs
+from core.review.review_report import coverage, reviewer_lines
+from core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
+from lib.cli import ToolError, text
+from lib.files import utc_now, utc_stamp
+from lib.runtime import RuntimePaths
 
 ROOT = Path(__file__).resolve().parents[2]
-FINDINGS = ROOT / "src" / "crew" / "tools" / "crew_review_findings.py"
-TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
+FINDINGS = ROOT / "src" / "tools" / "crew_review_findings.py"
+TOOL = ROOT / "src" / "tools" / "crew_tool.py"
 UNCHANGED = "c\n" * 10  # below the edited line 2: line 9 is in the file and outside every hunk
 REPLAYS = Path(__file__).resolve().parent / "fixtures" / "review-replay"  # raw-candidates.json of a real review
 PR_308191 = Path(__file__).resolve().parent / "fixtures" / "pr-308191"  # a PR shaped like elastic/kibana#308191
@@ -293,7 +293,7 @@ def finish_after_a_valid_resume(review: Path, env: dict, repo: Path, assessment:
 
 def test_prepare_carries_each_hunks_text_within_its_caps() -> None:
     """40 lines a hunk and 400 in all, the cut flagged: a large diff never floods the orchestrator's context."""
-    from crew.core.review.review_prepare import HUNK_LINES, HUNKS_LINES, hunk_records
+    from core.review.review_prepare import HUNK_LINES, HUNKS_LINES, hunk_records
 
     hunks = [{"id": f"h{n}", "header": "@@", "context": "", "lines": [{"t": "+", "s": str(i)} for i in range(50)]} for n in range(12)]
     records, cut = hunk_records({"files": [{"path": "a.py", "hunkIds": [h["id"] for h in hunks]}], "hunks": hunks})
@@ -448,10 +448,10 @@ def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
 ) -> None:
     """crew-tool takes the dispatching harness from `CREW_HARNESS` (the crew server's registration) and `.expect` records
     it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran."""
-    from crew.core.replies import DISPATCHER, expected, write_expect
-    from crew.harness.runtime.crew_hook import HEARTBEAT
-    from crew.lib.files import utc_stamp
-    from crew.tools import crew_tool
+    from core.replies import DISPATCHER, expected, write_expect
+    from harness.runtime.crew_hook import HEARTBEAT
+    from lib.files import utc_stamp
+    from tools import crew_tool
 
     home, review = tmp / "home", tmp / "review"
     review.mkdir()
@@ -568,7 +568,7 @@ def package_outcomes(package: str) -> list[str]:
 
 
 def test_a_skill_whose_path_pattern_does_not_compile_is_skipped_with_one_line(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from crew.core.repo.guidance import declared_path_skills
+    from core.repo.guidance import declared_path_skills
 
     for name, pattern in (("good", "\\.py$"), ("bad", "(\\.py")):
         (tmp / "skills" / name).mkdir(parents=True)
@@ -776,10 +776,10 @@ def test_a_pr_review_without_a_local_checkout_says_why_guidance_is_withheld(tmp:
     ],
 )
 def test_impact_is_recommended_from_the_paths_and_the_changed_lines(tmp: Path, changed: dict, why: str) -> None:
-    """With the Kibana example setting of src/crew/TOOLS.md, each signal selects impact alone; a bound handler
+    """With the Kibana example setting of src/TOOLS.md, each signal selects impact alone; a bound handler
     does not. Without a setting, only the generic signals remain."""
-    example = re.search(r"^`architecture: (.+?)`$", (ROOT / "src" / "crew" / "TOOLS.md").read_text(), re.M)
-    assert example, "src/crew/TOOLS.md ships the Kibana example"
+    example = re.search(r"^`architecture: (.+?)`$", (ROOT / "src" / "TOOLS.md").read_text(), re.M)
+    assert example, "src/TOOLS.md ships the Kibana example"
     (tmp / "AGENTS.md").write_text(f"architecture: {example.group(1)}\n")
     kibana, invalid = architecture_lines(tmp, tmp)
     assert structural(list(changed), changed, kibana) == why and not invalid

@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from crew.core.review import resolve_prepare, review_plan, review_pr_reads, review_records
-from crew.lib.cli import ToolError
+from core.review import resolve_prepare, review_plan, review_pr_reads, review_records
+from lib.cli import ToolError
 
 
 @pytest.fixture
@@ -55,14 +55,14 @@ def test_prepare_writes_nonempty_snapshot_and_dispatch_prompt(prepared: list[tup
     assert "## Provenance" in text and '"THREAD_2"' in text.split("## Current thread ids")[1].split("##")[0]
     assert text.split("## Waiting threads")[1].split("##")[0].strip() == '[\n  "THREAD_1"\n]'  # THREAD_2 is answered
     assert review_plan.checks_planned("owner/repo", 4, "remote", ["Lint"])  # the next follow-up at this head stays quiet
-    from crew.core.review import review_close
+    from core.review import review_close
 
     review_close.discarded("owner/repo", 4)  # option 4: the deferred checks can be planned again at this head
     assert not review_plan.checks_planned("owner/repo", 4, "remote", ["Lint"])
 
 
 def test_the_open_list_tells_awaiting_reviewer_from_unanswered(monkeypatch: pytest.MonkeyPatch) -> None:
-    from crew.core.review import review_close
+    from core.review import review_close
 
     asked = {"id": "T1", "comments": [{"author": {"login": "rev"}}]}
     answered = {"id": "T2", "comments": [{"author": {"login": "rev"}}, {"author": {"login": "me"}}]}
@@ -104,9 +104,9 @@ def kept(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A checkout holding a kept resolve plan for THREAD_1 whose close may not commit, post or ask gh anything."""
     import subprocess
 
-    from crew.core.review import review_close
-    from crew.core.review.review_plan import KeptPlan, plan_file, write_plan
-    from crew.lib.git import head_sha
+    from core.review import review_close
+    from core.review.review_plan import KeptPlan, plan_file, write_plan
+    from lib.git import head_sha
 
     monkeypatch.setenv("HOME", str(tmp / "home"))
     tree = (tmp / "tree").resolve()
@@ -122,7 +122,7 @@ def kept(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_a_first_close_refuses_a_changed_thread_set_before_any_edit(kept: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from crew.core.review import review_close
+    from core.review import review_close
 
     monkeypatch.setattr(review_pr_reads, "thread_pages", lambda *_args: ([{"id": "THREAD_2", "isResolved": False, "isOutdated": False}], False, None))
     with pytest.raises(ToolError, match="snapshot changed"):
@@ -136,10 +136,10 @@ def test_a_first_close_refuses_a_changed_thread_set_before_any_edit(kept: Path, 
 
 
 def test_a_resumed_close_is_not_refused_for_threads_its_earlier_run_answered(kept: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from crew.core.review import review_close
-    from crew.core.review.review_close_records import begin, replies_hash
-    from crew.core.review.review_plan import plan_file, read_plan
-    from crew.core.review.review_vocabulary import CloseMode
+    from core.review import review_close
+    from core.review.review_close_records import begin, replies_hash
+    from core.review.review_plan import plan_file, read_plan
+    from core.review.review_vocabulary import CloseMode
 
     replies = read_plan(plan_file("o/r", 4)).replies
     begin("o/r", "o/r#4", [], None, replies_hash(replies), CloseMode.THREADS)  # the partial close: unfinished, same replies
@@ -162,7 +162,7 @@ def test_the_close_asks_for_a_staged_review_only_past_the_light_tier(tmp: Path, 
     """Resolve's approved edits commit without a `changes` review when they are small and touch no `full_review` path."""
     import subprocess
 
-    from crew.core.review.review_plan import review_needed
+    from core.review.review_plan import review_needed
 
     def git(*args: str) -> None:
         subprocess.run(["git", "-C", str(tmp), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True)

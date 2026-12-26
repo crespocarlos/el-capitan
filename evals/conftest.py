@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-# What a harness, the crew server or the harness settings set and `src/crew` or `hooks/` read.
+# What a harness, the crew server or the harness settings set and `src` or `hooks/` read.
 HARNESS_PREFIXES = ("CREW_", "EL_CAPITAN_", "CURSOR_")
 HARNESS_VARIABLES = (
     "CLAUDE_CONFIG_DIR",
@@ -27,7 +27,7 @@ for _name in [name for name in os.environ if name.startswith(HARNESS_PREFIXES) o
 @pytest.fixture(autouse=True)
 def runs_ledger(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The runs ledger reviews and resolves append to, kept out of the real `~/.agent/state` for every test."""
-    from crew.core.review import review_records
+    from core.review import review_records
 
     path = tmp_path_factory.mktemp("state") / "runs.jsonl"
     monkeypatch.setattr(review_records, "ledger", lambda: path)

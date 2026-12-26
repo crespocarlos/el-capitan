@@ -8,7 +8,7 @@ set -uo pipefail
 py="$HOME/.agent/venv/bin/python"
 [ -x "$py" ] && [ -f "$HOME/.agent/install-manifest.json" ] || exit 0
 err=$(mktemp) || exit 0
-out=$("$py" -m crew.harness.install.harness_install refresh "$HOME" 2>"$err") || \
+out=$("$py" -m harness.install.harness_install refresh "$HOME" 2>"$err") || \
   printf 'agents-refresh: %s\n' "$(head -n 1 "$err")" >&2
 rm -f "$err"
 [ -n "$out" ] && printf '%s\n' "$out"

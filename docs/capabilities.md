@@ -37,7 +37,7 @@ What each agent and skill can reach: the skills an agent preloads, the `crew_*` 
 | `crew-review` | crew_guidance, crew_pr_read, crew_repo_facts, crew_review_comments, crew_review_dispatch, crew_review_finish, crew_review_head_read, crew_review_metrics, crew_review_prepare | named: skills/crew-resolve/references/acting-on-threads.md |
 | `crew-testing` | none | by a lens rule: impact package; named: skills/crew-address-review/SKILL.md; named: skills/engineering/SKILL.md; preload: reviewer-attack; preload: reviewer-core |
 | `crew-thread-method` | none | named: agents/crew-pr-resolver.md; preload: crew-pr-resolver |
-| `engineering` | none | named: .claude/CLAUDE.md; named: rules/personal.mdc; named: src/crew/harness/install/prompts/memory-block.md; preload: reviewer-core; preload: reviewer-impact |
+| `engineering` | none | named: .claude/CLAUDE.md; named: rules/personal.mdc; named: src/harness/install/prompts/memory-block.md; preload: reviewer-core; preload: reviewer-impact |
 | `plan-style` | crew_mem_recall | named: skills/crew-create-issue/SKILL.md |
 | `prompt-authoring` | none | by path `(^\|/)(\.cursor\|\.claude\|rules\|agents\|skills\|prompts?)/.*\.mdc?$`: core package; named: agents/reviewer-prompts.md; named: skills/engineering/SKILL.md; preload: reviewer-prompts |
 | `typescript` | none | by path `\.tsx?$`: core package; named: addons/owner/skills/kibana/SKILL.md; named: skills/engineering/SKILL.md |

@@ -84,7 +84,7 @@ above), or findings lack outcomes (ask the owner for a decision on each, then re
 `crew_review_record_outcome` using the fields from `crew_review_outcomes`). After an owner-approved
 non-edit outcome, retry the close. When the owner asks to address the review instead, stop.
 
-With nothing to commit it posts the replies only; the rest of its contract is `src/crew/TOOLS.md` →
+With nothing to commit it posts the replies only; the rest of its contract is `src/TOOLS.md` →
 "The close". After an error, report it: the handoff names what is still owed, and the
 same call run again resumes. Report the commit, the threads replied to, resolved and skipped, its
 `open` list and any `warning`.

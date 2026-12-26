@@ -17,9 +17,9 @@ from pathlib import Path
 import pytest
 from cli_runner import run as cli
 
-from crew.lib.markdown import fill
+from lib.markdown import fill
 
-TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_tool.py"
+TOOL = Path(__file__).resolve().parents[2] / "src" / "tools" / "crew_tool.py"
 
 
 ASKED = ["Does any other prompt still state the old rule?", "Which agent loads prompt.md and when?"]
@@ -239,8 +239,8 @@ def test_a_ts_diff_carries_each_lens_the_skills_its_rules_name(tmp: Path, monkey
 def test_a_lens_rule_picks_a_skill_by_its_own_paths_and_by_an_absent_lens() -> None:
     """impact carries crew-testing only when the diff touches a test; core carries prompt-authoring for a prompt file
     only while the prompts lens is not in the run (prompts preloads it)."""
-    from crew.core.repo.guidance import run_skills
-    from crew.core.review.assemble_build import SkillRun, package_skills
+    from core.repo.guidance import run_skills
+    from core.review.assemble_build import SkillRun, package_skills
 
     table, here = run_skills(), (Path("/x/webapp"),)
     assert "crew-testing" in package_skills("impact", table, SkillRun(["src/a.py", "evals/tools/test_a.py"], ["core", "impact"], here))
@@ -256,7 +256,7 @@ def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:
         return text[text.index("# Diff"):text.index("\n```\n", text.index("```diff"))]
 
     whole, _ = custom_run(tmp / "off", CODE_FILES, CODE_LAYERS)
-    deleted_scope = fill("crew.core.review.assemble_build", "deleted-scope.md")
+    deleted_scope = fill("core.review.assemble_build", "deleted-scope.md")
     whole_scope = shown(whole, "acceptance")
     assert "core/other.ts" in whole_scope, "no slice unless asked"
     assert deleted_scope in whole_scope
@@ -274,8 +274,8 @@ def test_slicing_is_opt_in_and_keeps_every_hunk_reachable(tmp: Path) -> None:
 
 
 def test_the_coverage_gate_refuses_a_slice_that_would_lose_a_hunk(tmp: Path) -> None:
-    from crew.core.replies import Layer
-    from crew.core.review import assemble_build
+    from core.replies import Layer
+    from core.review import assemble_build
     diff = "".join(file_diff(p, b) for p, b in CODE_FILES.items())
     hunks = {"hunks": [{"id": f"h{i}", "file": p} for i, p in enumerate(CODE_FILES, 1)]}
     layers = [Layer(kind, kind, kind, "e", "f", [hunk]) for kind, hunk in (("ui", "h1"), ("core", "h2"))]
@@ -301,12 +301,12 @@ def layout(tmp: Path, config: dict | None = None) -> tuple[Path, str]:
     repo = tmp / "repo"
     (repo / "prompts").mkdir(parents=True)
     (repo / "prompts" / "rule.md").write_text("# Rule\n\n## Rule\nnew wording\nextra wording\nkeep this line\n")
-    (repo / "src" / "crew" / "core" / "review").mkdir(parents=True)
-    (repo / "src" / "crew" / "core" / "review" / "assemble_build.py").write_text(
+    (repo / "src" / "core" / "review").mkdir(parents=True)
+    (repo / "src" / "core" / "review" / "assemble_build.py").write_text(
         "def build(persona, review_dir, config, shared, hunks_json):\n    report = {\"whole\": []}\n    parts = [shared]\n    return parts\n")
     previous = tmp / "review" / "20260101000000"
     previous.mkdir(parents=True)
-    (previous / "consolidation.json").write_text(json.dumps([{"file": "src/crew/core/review/assemble_build.py", "line": 18, "label": "nit",
+    (previous / "consolidation.json").write_text(json.dumps([{"file": "src/core/review/assemble_build.py", "line": 18, "label": "nit",
                                                                "fingerprint": "aaa", "title": "The build reads the diff twice", "disposition": "patch"}]))
     review = tmp / "review" / "20260102000000"
     review.mkdir(parents=True)
@@ -314,7 +314,7 @@ def layout(tmp: Path, config: dict | None = None) -> tuple[Path, str]:
         (review / name).write_bytes((FIXTURES / name).read_bytes())
     (tmp / "SPEC.md").write_text("# Spec\n\nSPEC for the task\n")
     payload = {"mode": MODE, "repo": str(repo), "spec": str(tmp / "SPEC.md"), "size_gate": "Size gate: full diff — 2 files, 4 changed lines\n",
-               "consumers": [["src/crew/core/review/assemble_build.py", 18, 21, "the builder"]], "prompt_files": ["prompts/rule.md"],
+               "consumers": [["src/core/review/assemble_build.py", 18, 21, "the builder"]], "prompt_files": ["prompts/rule.md"],
                "prior_review_dir": str(previous), "guidance_keep": {"core": ["Testing"]}, **(config or {})}
     (review / "assemble.json").write_text(json.dumps(payload))
     result = dispatch(review)
@@ -324,7 +324,7 @@ def layout(tmp: Path, config: dict | None = None) -> tuple[Path, str]:
 
 def fixture_diff() -> str:
     """The fixture's diff as a package carries it: each row behind its file line."""
-    from crew.core.review.review_hunks import numbered
+    from core.review.review_hunks import numbered
 
     return numbered((FIXTURES / "package.diff").read_text(encoding="utf-8"))
 
@@ -373,7 +373,7 @@ def prior_dir(tmp: Path, findings: list | None) -> Path:
 
 
 def test_the_prior_block_lists_findings_with_the_authors_decision_only_when_recorded(tmp: Path) -> None:
-    from crew.core.review.assemble_inputs import prior_section
+    from core.review.assemble_inputs import prior_section
 
     directory = prior_dir(tmp, [PRIOR, dict(PRIOR, fingerprint="bbb", title="word " * 200)])
     block = prior_section(directory).body
@@ -387,7 +387,7 @@ def test_the_prior_block_lists_findings_with_the_authors_decision_only_when_reco
 
 
 def test_content_identity_is_gits_blob_id_and_unchanged_needs_it_on_both_sides(tmp: Path) -> None:
-    from crew.core.review import review_workspace as manifest
+    from core.review import review_workspace as manifest
     target = tmp / "a.ts"
     target.write_text("one\n")
     assert manifest.blob_id(target) == hashlib.sha1(b"blob %d\0" % len(target.read_bytes()) + target.read_bytes()).hexdigest()
@@ -407,7 +407,7 @@ def test_content_identity_is_gits_blob_id_and_unchanged_needs_it_on_both_sides(t
 
 
 def test_discovery_finds_the_previous_review_round_only(tmp: Path) -> None:
-    from crew.core.review import review_workspace as manifest
+    from core.review import review_workspace as manifest
     review = tmp / "review"
     for name in ("20260101000000", "20260102000000", "20260103000000", "notes"):
         (review / name).mkdir(parents=True)

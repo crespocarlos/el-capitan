@@ -85,9 +85,9 @@ preflight
 # the installer from there, because every link it writes points into the checkout.
 source_file="${BASH_SOURCE[0]:-}"
 if [ -z "$source_file" ] || [ ! -f "$source_file" ] \
-  || [ ! -d "$(dirname "$source_file")/src/crew" ]; then
+  || [ ! -d "$(dirname "$source_file")/src" ]; then
   checkout="${EL_CAPITAN_HOME:-$HOME/el-capitan}"
-  if [ -f "$checkout/install.sh" ] && [ -f "$checkout/src/crew/tools.json" ]; then
+  if [ -f "$checkout/install.sh" ] && [ -f "$checkout/src/tools.json" ]; then
     echo "Using the existing checkout at $checkout (not updated; run git -C $checkout pull to upgrade)"
   elif [ "$UNINSTALL" -eq 1 ]; then
     echo "error: no el-capitan checkout at $checkout to uninstall from; run its install.sh --uninstall. Nothing was changed." >&2
@@ -177,7 +177,7 @@ delete() {
   if [ "$DRY_RUN" -eq 1 ]; then echo "  [dry-run] delete $1"; else rm -f "$1"; fi
 }
 
-# `--uninstall` (`crew.harness.install.uninstall`, this checkout's code on the venv's dependencies): the settings entries install
+# `--uninstall` (`harness.install.uninstall`, this checkout's code on the venv's dependencies): the settings entries install
 # recorded as added and the managed blocks first, then the links into the recorded checkout and the directories install
 # created. ~/.agent data and backups stay.
 if [ "$UNINSTALL" -eq 1 ]; then
@@ -186,7 +186,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
   dry=()
   [ "$DRY_RUN" -eq 1 ] && dry=(--dry-run)
   status=0
-  PYTHONPATH="$SCRIPT_DIR/src${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1 "$PY" -m crew.harness.install.uninstall "$HOME" "$SCRIPT_DIR" "${dry[@]}" || status=$?
+  PYTHONPATH="$SCRIPT_DIR/src${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1 "$PY" -m harness.install.uninstall "$HOME" "$SCRIPT_DIR" "${dry[@]}" || status=$?
   for backup in "$HOME"/.claude/*.bak.* "$HOME"/.cursor/hooks.json.bak.*; do
     if [ -e "$backup" ]; then echo "  Kept a backup install made: $backup"; fi
   done
@@ -205,15 +205,15 @@ fi
 # the venv (pyproject.toml `[project.scripts]`).
 catalog_commands() {
   jq -r --arg venv "$VENV/bin" '.tools[] | "\($venv)/\(.name)\t\(.name)"' \
-    "$SCRIPT_DIR/src/crew/tools.json"
+    "$SCRIPT_DIR/src/tools.json"
 }
 
 # Link only what the catalog lists. A module is imported and a data file is read, so neither belongs on
 # the command surface.
 link_catalog_commands() {
   local dest="$1" listing target name
-  if [[ ! -f "$SCRIPT_DIR/src/crew/tools.json" ]]; then
-    echo "error: missing tool catalog $SCRIPT_DIR/src/crew/tools.json" >&2
+  if [[ ! -f "$SCRIPT_DIR/src/tools.json" ]]; then
+    echo "error: missing tool catalog $SCRIPT_DIR/src/tools.json" >&2
     return 1
   fi
   listing=$(catalog_commands) || return 1
@@ -233,13 +233,13 @@ link_catalog_commands() {
 prune_retired_tool_links() {
   local dir="$1" commands link target name
   [[ -d "$dir" ]] || return 0
-  [[ -f "$SCRIPT_DIR/src/crew/tools.json" ]] || return 0
+  [[ -f "$SCRIPT_DIR/src/tools.json" ]] || return 0
   commands=$(catalog_commands | cut -f2) || return 1
   shopt -s nullglob
   for link in "$dir"/*; do
     [[ -L "$link" ]] || continue
     target=$(readlink "$link")
-    [[ "$target" == "$SCRIPT_DIR/src/crew/"* || "$target" == "$VENV/bin/"* ]] || continue
+    [[ "$target" == "$SCRIPT_DIR/src/"* || "$target" == "$VENV/bin/"* ]] || continue
     name=$(basename "$link")
     if grep -qxF "$name" <<< "$commands"; then
       continue
@@ -261,14 +261,14 @@ run mkdir -p "$AGENT_HOME/journal" "$AGENT_HOME/bin"
 # The directories install links into (`install_blocks.LINKS`), and the record of which it created and
 # from which checkout, in ~/.agent/install-manifest.json: `--uninstall` removes only those.
 py_step "create the install directories and record them in ~/.agent/install-manifest.json" \
-  env CREW_AGENT_HOME="$AGENT_HOME" "$PY" -m crew.harness.install.install_blocks prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
+  env CREW_AGENT_HOME="$AGENT_HOME" "$PY" -m harness.install.install_blocks prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
 # The Claude config dirs, ~/.claude first: the recorded ones and those this run names.
 CONFIG_DIRS=()
 while IFS= read -r config_dir; do
   [ -n "$config_dir" ] && CONFIG_DIRS+=("$config_dir")
-done < <("$PY" -m crew.harness.install.install_blocks config-dirs "$HOME" "${EXTRA_CONFIG_DIRS[@]}")
+done < <("$PY" -m harness.install.install_blocks config-dirs "$HOME" "${EXTRA_CONFIG_DIRS[@]}")
 if [ "${#CONFIG_DIRS[@]}" -eq 0 ]; then
-  echo "error: could not list the Claude config dirs (python -m crew.harness.install.install_blocks config-dirs)" >&2
+  echo "error: could not list the Claude config dirs (python -m harness.install.install_blocks config-dirs)" >&2
   exit 1
 fi
 
@@ -294,7 +294,7 @@ prune_broken_symlinks() {
 
 run mkdir -p "$HOME/.claude" "$HOME/.codex" "$AGENT_HOME"
 py_step "upsert the memory and rule-import blocks in ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md" \
-  "$PY" -m crew.harness.install.install_blocks upsert "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"
+  "$PY" -m harness.install.install_blocks upsert "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"
 
 # Claude Code's settings: the claude-code adapter's fragment (hooks running crew-hook.py, and permissions) merged into
 # each config dir's settings.json rather than linked. What the merge adds (absent before) is recorded in the install
@@ -307,11 +307,11 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "  [dry-run] write $SETTINGS_SRC"
   SCRATCH=$(mktemp -d)
   SETTINGS_SRC="$SCRATCH/claude-settings.json"
-  CREW_MEM=("$PY" -m crew.tools.crew_mem)
+  CREW_MEM=("$PY" -m tools.crew_mem)
 else
   mkdir -p "$AGENT_HOME/state"
 fi
-[ "$COARSE" -eq 1 ] || "$PY" -m crew.harness.install.harness_install show claude-code .claude/settings.json "$HOME" "$SCRIPT_DIR" >"$SETTINGS_SRC"
+[ "$COARSE" -eq 1 ] || "$PY" -m harness.install.harness_install show claude-code .claude/settings.json "$HOME" "$SCRIPT_DIR" >"$SETTINGS_SRC"
 for config_dir in "${CONFIG_DIRS[@]}"; do
   SETTINGS_DEST="$config_dir/settings.json"
   if [ "$COARSE" -eq 1 ]; then
@@ -337,9 +337,9 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
   else
     echo "  auto-memory left on in $config_dir: could not check its Claude memory entries: ${left%%$'\n'*}" >&2
   fi
-  if ! "$PY" -m crew.harness.install.merge_claude_settings "$SETTINGS_SRC" "$SETTINGS_DEST" --manifest "$HOME" "${memory_flag[@]}" ${SANDBOX[@]+"${SANDBOX[@]}"} "${DRY_FLAG[@]}"; then
+  if ! "$PY" -m harness.install.merge_claude_settings "$SETTINGS_SRC" "$SETTINGS_DEST" --manifest "$HOME" "${memory_flag[@]}" ${SANDBOX[@]+"${SANDBOX[@]}"} "${DRY_FLAG[@]}"; then
     echo "  ERROR: settings.json merge failed — hooks may not be registered" >&2
-    echo "  Run manually: $PY -m crew.harness.install.merge_claude_settings $SETTINGS_SRC $SETTINGS_DEST --manifest $HOME" >&2
+    echo "  Run manually: $PY -m harness.install.merge_claude_settings $SETTINGS_SRC $SETTINGS_DEST --manifest $HOME" >&2
     FAILED=1
   fi
   # ~/.claude's servers live in ~/.claude.json (the adapter writes it); a config dir named by CLAUDE_CONFIG_DIR reads
@@ -347,20 +347,20 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
   # A dry run may compare dirs it has not created yet: those compare by path.
   if { [ "$(cd "$config_dir" 2>/dev/null && pwd -P || echo "$config_dir")" != "$(cd "$HOME/.claude" 2>/dev/null && pwd -P || echo "$HOME/.claude")" ] \
       || [ -f "$config_dir/.claude.json" ] || [ "${CLAUDE_CONFIG_DIR:-}" = "$config_dir" ]; } \
-    && ! "$PY" -m crew.harness.install.harness_install servers "$config_dir/.claude.json" "$HOME" "${DRY_FLAG[@]}"; then
+    && ! "$PY" -m harness.install.harness_install servers "$config_dir/.claude.json" "$HOME" "${DRY_FLAG[@]}"; then
     echo "  ERROR: the crew MCP servers were not registered in $config_dir/.claude.json" >&2
     FAILED=1
   fi
 done
 
-# What every harness reads, rendered by its adapter (crew.harness, harness_install apply): Claude Code's rules, agents
+# What every harness reads, rendered by its adapter (harness, harness_install apply): Claude Code's rules, agents
 # and skills under ~/.claude, Cursor's hooks (~/.cursor/hooks.json) and agents, the Cursor CLI's deny tokens,
 # Codex's files, the neutral home every adapter links from (~/.agent/skills, ~/.agent/references), and the hook rules copied into ~/.agent/hooks, so the
 # rules, their contract and the registrations change together, only here. It runs after the settings merge, so the
 # layout before the adapters loses its registrations before its scripts.
 if ! py_step "install every adapter's rendered files (rules, agents, skills, hooks, MCP servers)" \
-  "$PY" -m crew.harness.install.harness_install apply "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"; then
-  echo "  ERROR: the harness files were not installed (python -m crew.harness.install.harness_install apply)" >&2
+  "$PY" -m harness.install.harness_install apply "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"; then
+  echo "  ERROR: the harness files were not installed (python -m harness.install.harness_install apply)" >&2
   FAILED=1
 fi
 

@@ -23,8 +23,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from crew.core.replies import BLOCK_INFO, ReplyError, Review, kind_of, parse
-from crew.lib.markdown import fences
+from core.replies import BLOCK_INFO, ReplyError, Review, kind_of, parse
+from lib.markdown import fences
 
 HERE = Path(__file__).resolve().parent
 CASES_DIR = HERE / "cases"

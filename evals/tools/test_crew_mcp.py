@@ -1,4 +1,4 @@
-"""The crew MCP servers: the stale-code warning (`crew.tools.crew_mcp.stale_warning`) on the served answer, and the
+"""The crew MCP servers: the stale-code warning (`tools.crew_mcp.stale_warning`) on the served answer, and the
 served catalog a client reads before a call."""
 
 from __future__ import annotations
@@ -11,9 +11,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from crew.harness.install import harness_install
-from crew.harness.targets import adapters
-from crew.tools import crew_mcp
+from harness.install import harness_install
+from harness.targets import adapters
+from tools import crew_mcp
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 
