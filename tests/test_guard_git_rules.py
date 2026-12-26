@@ -241,13 +241,16 @@ done <"$3"
 """
 
 
+GIT_RULES = {"destructive-git", "pr-draft"}  # the other Python rules (commit-format, source-edit) have their own bridge tests
+
+
 def new(command: str, cwd: Path, deny_rules: bool) -> str:
-    """The first objection of the Python rules after `owner-only` and `launchers`, as `<rule>\\t<message>`."""
+    """The first objection of the git and gh Python rules, as `<rule>\\t<message>`."""
     env = {"PATH": PATH_ENV, "HOME": HOME, **GIT_ENV}
     parsed = parse(command, str(cwd), env)
     if parsed.unparsed:
         return "too-complex"
-    for name, rule in shell.RULES[2:] + ([] if deny_rules else shell.DEMOTED):
+    for name, rule in [pair for pair in shell.RULES if pair[0] in GIT_RULES] + ([] if deny_rules else shell.DEMOTED):
         message = rule(command, parsed, env, ROOT / "hooks", str(cwd))
         if message:
             return f"{name}\t{message}"
