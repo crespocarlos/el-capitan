@@ -1,4 +1,4 @@
-"""`crew-tool.py review-close`: the owner's PR close, whose contract is TOOLS.md "The close"."""
+"""`elcap tool review-close`: the owner's PR close, whose contract is TOOLS.md "The close"."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def owned_head(tree: Path, repo: str, pr: int) -> None:
 
 
 def review_rounds(root: Path, repo: str, pr: int, review_dir: Path | None = None) -> dict[str, object]:
-    """Whether `root` is the owner's checkout of the PR (`owner`: the close's own check), the reviews `crew review
+    """Whether `root` is the owner's checkout of the PR (`owner`: the close's own check), the reviews `elcap review
     close` reports, oldest first (`reviews`: the PR review and the self-review rounds in `root` after it; [] with none),
     and the resolve run's approved plan its close has not finished (`plan`: null with none).
 
@@ -91,7 +91,7 @@ def review_rounds(root: Path, repo: str, pr: int, review_dir: Path | None = None
         root: the PR's worktree (PR_TREE) the self-review rounds ran in
         repo: OWNER/REPO
         pr: the PR number
-        review_dir: the crew PR review (default: the newest PR review of repo#pr among the review directories)
+        review_dir: the el-capitan PR review (default: the newest PR review of repo#pr among the review directories)
     """
     tree = root.resolve()
     try:
@@ -204,7 +204,7 @@ def unanswered(closed: Closed, repo: str, pr: int) -> None:
 
 
 def discarded(repo: str, pr: int) -> Closed:
-    """crew resolve PR's defer answer: the kept plan and its handed-over checks removed, nothing committed or posted."""
+    """elcap resolve PR's defer answer: the kept plan and its handed-over checks removed, nothing committed or posted."""
     for path in (plan_file(repo, pr), checks_file(repo, pr)):
         try:
             path.unlink(missing_ok=True)
@@ -245,14 +245,14 @@ def review_close(
         repo: OWNER/REPO
         pr: the PR number
         title: the commit message, in the repository's configured format
-        review_dir: the crew PR review the summary reports (default: the newest PR review of repo#pr among the review directories)
+        review_dir: the el-capitan PR review the summary reports (default: the newest PR review of repo#pr among the review directories)
         replies: thread id → {comment_id, body, resolve (default true)}; `{commit}` in a body becomes the fix commit
-        threads_only: crew resolve PR's close: no findings' summary; the replies, run and paths are kept as its plan, and
+        threads_only: elcap resolve PR's close: no findings' summary; the replies, run and paths are kept as its plan, and
             a call with neither replies nor paths resumes the kept plan (TOOLS.md "Respond's review")
         snapshot: the plan's unresolved current thread ids; the action validates them before it starts its run
         paths: the files the rounds changed: a staged set that differs refuses
         no_review: with `threads_only`, the owner's per-run answer: commit `paths` with no review (wins over the kept plan's)
-        discard_plan: with `threads_only`, remove the kept plan and post nothing (crew resolve PR's defer answer)
+        discard_plan: with `threads_only`, remove the kept plan and post nothing (elcap resolve PR's defer answer)
     """
     if threads_only and discard_plan:
         return discarded(repo, pr)
@@ -274,7 +274,7 @@ def review_close(
     replies, paths = (held.plan.replies, list(held.plan.paths) or None) if held else (replies, paths)
     found = [] if threads_only else reviews(repo, pr, key, tree, review_dir)
     if not threads_only and not found:
-        raise ToolError("review", f"no crew PR review of {repo}#{pr} among the review directories", "summary", "review the PR first", 2)
+        raise ToolError("review", f"no el-capitan PR review of {repo}#{pr} among the review directories", "summary", "review the PR first", 2)
     loaded, closes, digest = review_findings(found), read_closes(repo, key), replies_hash(replies)
     resumed = resumable(closes, digest, mode)
     run = fresh_action_run(repo, pr, held, resumed is not None)

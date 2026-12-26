@@ -1,9 +1,9 @@
-"""`crew-doctor.py`'s MCP checks: the role map against the discovered servers (`mcp_roles`), and each role per harness.
+"""`elcap doctor`'s MCP checks: the role map against the discovered servers (`mcp_roles`), and each role per harness.
 
 A role naming a server no local config registers is a WARN (maybe a claude.ai connector) `check_mcp` skips; a server
 with no role, or one the repo's `mcp:` line names outside the map, a note; a missing capability a WARN naming server
 and place; each fix the owner's to run. A Claude Code config dir is checked at user level, from its plugin manifests,
-and for projects with crew work (a task's `repo_remote_url` against the origin). Unreadable files count as empty.
+and for projects with elcap work (a task's `repo_remote_url` against the origin). Unreadable files count as empty.
 """
 
 from __future__ import annotations
@@ -25,11 +25,11 @@ from lib.runtime import RuntimePaths
 from scripts.maintenance.doctor_checks import RERUN, Line, capped
 
 CAPABILITIES = tuple(mcp_roles.ROLES.items())
-SET_ROLES = "owner: run crew-doctor.py --mcp docs=<server>,... code_search=<server>,..."
+SET_ROLES = "owner: run elcap doctor --mcp docs=<server>,... code_search=<server>,..."
 MCP_HOWTO = f"no MCP server has a role, so none is checked or allowlisted; {SET_ROLES}"
 MCP_INVALID = "the mcp section of ~/.agent/config.json is not valid (see the config line), so no MCP server is checked"
 UNCHECKED = "servers from claude.ai connectors are not checked"
-NONE_IN_DIR = "no configured MCP servers in {}: crew agents in sessions on it use text search"
+NONE_IN_DIR = "no configured MCP servers in {}: el-capitan agents in sessions on it use text search"
 
 
 def assigned(wanted: dict[str, list[str]]) -> frozenset[str]:
@@ -53,7 +53,7 @@ def check_roles(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, envi
         if name not in found
     ]
     if spare := sorted(set(found) - names):
-        lines.append(Line("note", "mcp", f"registered with no role, so no crew agent uses them: {', '.join(spare)}; to use one, {SET_ROLES}"))
+        lines.append(Line("note", "mcp", f"registered with no role, so no el-capitan agent uses them: {', '.join(spare)}; to use one, {SET_ROLES}"))
     try:
         declared = mcp_roles.parse(agents_setting(repo, "mcp")) if repo else None
     except ValueError as error:
@@ -75,18 +75,18 @@ def check_role_servers(home: Path, wanted: dict[str, list[str]] | None, cwd: Pat
     return [*check_roles(home, wanted, cwd, environ), *checked]
 
 
-def crew_repositories(home: Path) -> set[str]:
-    """The repositories crew keeps memory for: the ones it has worked in."""
+def elcap_repositories(home: Path) -> set[str]:
+    """The repositories el-capitan keeps memory for: the ones it has worked in."""
     return known_repositories(None, RuntimePaths.default(home))
 
 
 def available(
     config: dict, settings: dict, repo: Path | None, installs: list[tuple[str, str | None, set[str]]], home: Path
 ) -> tuple[set[str], dict[str, set[str]]]:
-    """The user-level servers, and per project with crew work the servers it can reach: user ones it did not
+    """The user-level servers, and per project with elcap work the servers it can reach: user ones it did not
     disable, its own, its enabled plugins', and the repo `.mcp.json` ones that are approved (by name, or all) and
     not disabled."""
-    known, projects = crew_repositories(home), config.get("projects")
+    known, projects = elcap_repositories(home), config.get("projects")
     user = names_in(config, "mcpServers") | provided(installs, enabled_plugins(settings, None), None)
     pairs = projects.items() if isinstance(projects, dict) else []
     entries = {key: value for key, value in pairs if isinstance(value, dict)}
@@ -109,18 +109,18 @@ def available(
 
 
 def claude_capability(where: str, names: set[str], user: set[str], reach: dict[str, set[str]]) -> Line:
-    """One capability in one config dir: ok when every crew project (or, with none, the user level) reaches a
+    """One capability in one config dir: ok when every el-capitan project (or, with none, the user level) reaches a
     server; otherwise a WARN naming the server and the projects that lack it."""
     missing = sorted(project for project, servers in reach.items() if not servers & names)
     if not missing and (reach or user & names):
         found = "at user level" if user & names else f"in every project ({len(reach)})"
         return Line("ok", "mcp", f"{where} {found}")
-    gaps = f" for {len(missing)} of {len(reach)} projects with crew work: {capped(missing)}" if reach else " at user level"
+    gaps = f" for {len(missing)} of {len(reach)} projects with elcap work: {capped(missing)}" if reach else " at user level"
     return Line("WARN", "mcp", f"{where} missing{gaps}")
 
 
-def check_crew_servers(home: Path, environ: dict[str, str]) -> list[Line]:
-    """No owner-only crew tool is allowlisted, and every crew server registration carries the installed revision."""
+def check_elcap_servers(home: Path, environ: dict[str, str]) -> list[Line]:
+    """No owner-only elcap tool is allowlisted, and every el-capitan server registration carries the installed revision."""
     banned = {"mcp__elcap-ops", "mcp__crew-ops", "mcp__elcap-ops__*", *(f"mcp__elcap-ops__{tool}" for tool in OWNER_ONLY)}
     lines, registered = [], [read_object(home / cursor.MCP)]
     for directory, config_file in claude_files(home, environ):
@@ -138,7 +138,18 @@ def check_crew_servers(home: Path, environ: dict[str, str]) -> list[Line]:
         if name in ("elcap", "elcap-ops", "crew", "crew-ops")
     ):
         lines.append(Line("WARN", "mcp", f"an el-capitan server is registered with an empty {REVISION_ENV}, so a new install does not restart it{RERUN}"))
+    stale = sorted({name for found in servers for name, entry in found.items() if name in ("elcap", "elcap-ops") and not serves_through_elcap(name, entry)})
+    if stale:
+        lines.append(Line("WARN", "mcp", f"{', '.join(stale)} not registered as `elcap mcp <server>` (a retired launcher or other arguments){RERUN}"))
     return lines
+
+
+def serves_through_elcap(name: str, entry: object) -> bool:
+    """A registration runs the `elcap` launcher with the arguments `mcp <name>`."""
+    if not isinstance(entry, dict):
+        return False
+    command = entry.get("command")
+    return isinstance(command, str) and Path(command).name == "elcap" and entry.get("args") == ["mcp", name]
 
 
 def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, environ: dict[str, str]) -> list[Line]:

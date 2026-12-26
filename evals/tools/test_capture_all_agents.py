@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Every crew agent's reply and usage is captured, in Cursor, in Claude Code and in Codex (its rollout file).
+"""Every el-capitan agent's reply and usage is captured, in Cursor, in Claude Code and in Codex (its rollout file).
 
-Each payload goes through `crew-hook.py`, as the harness sends it: `capture-reply.sh` reads Cursor's normalised
+Each payload goes through `elcap hook`, as the harness sends it: `capture-reply.sh` reads Cursor's normalised
 `subagentStop` (a transcript of `role` lines, `subagent_id`, `subagent_type`, the counts but no tokens) as it reads
 Claude Code's `SubagentStop`: each agent kind lands where its orchestrator reads it, a marker with no `.expect` saves
 nothing, the latest reply to a marker is the reply (the earlier one `.prev.md`), a reply that answers nothing leaves
 `.unanswered` and asks once for the reply, the subagent's transcript is found when the payload's path misses, and a
-repeated stop changes nothing. A reply answers when its closing `crew-reply`
+repeated stop changes nothing. A reply answers when its closing `elcap-reply`
 block validates against its agent kind's record (`core.replies`): one case per kind, valid and broken.
 """
 from __future__ import annotations
@@ -30,12 +30,12 @@ from core.review.review_provenance import saved_persona
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src"
-FINDINGS = TOOLS / "tools" / "crew_review_findings.py"
+FINDINGS = TOOLS / "tools" / "elcap_review_findings.py"
 
 
 def block(prose: str, record: dict) -> str:
-    """A reply: prose for people, then the crew-reply block a tool reads."""
-    return f"{prose}\n\n```crew-reply\n{json.dumps(record)}\n```\n"
+    """A reply: prose for people, then the elcap-reply block a tool reads."""
+    return f"{prose}\n\n```elcap-reply\n{json.dumps(record)}\n```\n"
 
 
 def persona(clause: str) -> str:
@@ -47,10 +47,10 @@ POINTER = "The findings are listed above.\n"
 
 
 def world(tmp: Path) -> tuple[Path, Path]:
-    """A HOME with the crew tools on its bin path and one IMPLEMENTING task with a gates file."""
+    """A HOME with the elcap tools on its bin path and one IMPLEMENTING task with a gates file."""
     home = tmp / "home"
     (home / ".agent" / "bin").mkdir(parents=True)
-    (home / ".agent" / "bin" / "crew-review-findings.py").symlink_to(launcher("crew-review-findings.py"))
+    (home / ".agent" / "bin" / "elcap").symlink_to(launcher("elcap"))
     task = home / ".agent" / "tasks" / "T"
     task.mkdir(parents=True)
     (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# T\n", encoding="utf-8")
@@ -159,11 +159,11 @@ def test_claude_codes_last_assistant_message_is_the_reply_when_the_transcript_la
 
 
 def test_a_quoted_marker_with_no_expect_saves_nothing(tmp: Path) -> None:
-    """A non-crew subagent whose prompt quotes a marker line: no `.expect` holds its nonce, so nothing is written."""
+    """A non-elcap subagent whose prompt quotes a marker line: no `.expect` holds its nonce, so nothing is written."""
     home, task = world(tmp)
     directory = task / "review" / "1"
     directory.mkdir(parents=True)
-    prompt = f"Explain this line:\ncrew-review-out: {directory} attack {'a' * 32}\n"
+    prompt = f"Explain this line:\nelcap-review-out: {directory} attack {'a' * 32}\n"
     done = claude_stop(home, claude_transcript(tmp / "q.jsonl", prompt, PERSONA_REPLY), "q1", "general-purpose")
     assert done.returncode == 0 and not (directory / "attack.out.md").exists(), done
     assert "no attack.expect for this marker; nothing saved" in state(home, "capture-reply.log")
@@ -200,7 +200,7 @@ def conversation(tmp: Path, prompt: str, replies: list[str], flat: bool = False)
     root = tmp / "agent-transcripts"
     parent = root / ("c1.jsonl" if flat else "c1/c1.jsonl")
     parent.parent.mkdir(parents=True, exist_ok=True)
-    cursor_transcript(parent, "crew review this branch", ["Dispatching."])
+    cursor_transcript(parent, "elcap review this branch", ["Dispatching."])
     (root / "c1" / "subagents").mkdir(parents=True, exist_ok=True)
     return parent, cursor_transcript(root / "c1" / "subagents" / "s1.jsonl", prompt, replies)
 
@@ -259,7 +259,7 @@ def test_a_transcript_that_fails_the_marker_check_is_never_read(tmp: Path) -> No
     line = marker(directory, "attack", home)
     parent, sub = conversation(tmp, line + "\nReview.", [PERSONA_REPLY])
     sub.unlink()
-    cursor_transcript(parent, "crew review this branch", [PERSONA_REPLY])
+    cursor_transcript(parent, "elcap review this branch", [PERSONA_REPLY])
     done = run_hook(home, native(str(parent), agent_transcript_path=str(parent), task=line + "\nReview."))
     assert done.returncode == 0, done
     assert not (directory / "attack.out.md").exists() and (directory / "attack.unanswered").exists()
@@ -307,7 +307,7 @@ def test_a_transcript_whose_first_line_lands_after_a_second_is_found(tmp: Path, 
     """The subagent's file exists but is empty when the hook fires; its user line is written 1 s later: polled for at
     most 3 s, then found. The poll's clock is stubbed in its module, the
     line written by the first sleep that reaches 1 s: time-machine 3 does not stub `time.monotonic`."""
-    _, sub = conversation(tmp, "crew-review-out: T\nReview.", [PERSONA_REPLY])
+    _, sub = conversation(tmp, "elcap-review-out: T\nReview.", [PERSONA_REPLY])
     body = sub.read_text(encoding="utf-8")
     sub.write_text("", encoding="utf-8")
 
@@ -325,12 +325,12 @@ def test_a_transcript_whose_first_line_lands_after_a_second_is_found(tmp: Path, 
                 sub.write_text(body, encoding="utf-8")
 
     monkeypatch.setattr(replies, "time", Clock)
-    found, _ = replies.resolve({"transcripts": [str(sub)], "transcript_dirs": []}, lambda line: "crew-review-out: " in line)
+    found, _ = replies.resolve({"transcripts": [str(sub)], "transcript_dirs": []}, lambda line: "elcap-review-out: " in line)
     assert (found, Clock.now >= 1.0) == (sub, True), Clock.now
 
 
 def test_a_stop_that_saves_nothing_logs_names_and_sizes_never_content(tmp: Path) -> None:
-    """A non-crew subagent: the log line names the payload's keys and nothing of either transcript's text."""
+    """A non-elcap subagent: the log line names the payload's keys and nothing of either transcript's text."""
     home, _ = world(tmp)
     parent, _ = conversation(tmp, "find the SECRET-PROMPT word", ["SECRET-REPLY"])
     done = run_hook(home, native(str(parent), agent_transcript_path=str(tmp / "gone.jsonl")))
@@ -359,7 +359,7 @@ def test_an_unanswered_first_stop_asks_for_the_reply_once(tmp: Path) -> None:
     parent, sub = conversation(tmp, prompt, [POINTER])
     first = run_hook(home, native(str(parent), agent_transcript_path=str(sub)))
     followup = json.loads(first.stdout)["followup_message"]
-    assert followup.startswith("deliver now:") and "dispatched package" in followup and "`crew-reply`" in followup, first
+    assert followup.startswith("deliver now:") and "dispatched package" in followup and "`elcap-reply`" in followup, first
     cursor_transcript(sub, prompt, [POINTER, POINTER + "Still looking."])
     again = run_hook(home, native(str(parent), agent_transcript_path=str(sub), loop_count=1))
     assert again.stdout == "{}\n" and (directory / "attack.unanswered").exists(), again
@@ -401,7 +401,7 @@ def test_a_half_written_final_line_keeps_the_dispatch_pending(tmp: Path) -> None
 
 
 def test_a_malformed_transcript_is_skipped_and_logged(tmp: Path) -> None:
-    body = '{"role": "user", "message": {"content": [{"type": "text", "text": "crew-review-out: x'
+    body = '{"role": "user", "message": {"content": [{"type": "text", "text": "elcap-review-out: x'
     home, task = world(tmp)
     path = tmp / "bad.jsonl"
     path.write_text(body, encoding="utf-8")
@@ -485,8 +485,8 @@ VALID = {
     "reviewer-explorer": {"sections": {"Similar patterns": ["a.py:3 retries the same way"]}},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
     "reviewer-verifier": {"results": [{"finding": 1, "result": "dropped", "reason": "the route checks it", "evidence": "a.py:2@abc1234"}]},
-    "crew-builder": {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": []},
-    "crew-pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "snapshot": ["T1"], "threads": [
+    "elcap-builder": {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": []},
+    "pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "snapshot": ["T1"], "threads": [
         {"thread_id": "T1", "comment_id": 11, "file": "a.py:2", "reviewer": "@r", "verdict": "reject", "confidence": 4, "reply": "No."}]},
 }
 INVALID = {
@@ -494,8 +494,8 @@ INVALID = {
     "reviewer-explorer": ("sections", {"Similar patterns": "a.py:3"}, "must be a list"),
     "reviewer-probe": ("tree", "dirty", "not one of"),
     "reviewer-verifier": ("results", [{"finding": 1, "result": "kept", "reason": "x"}], "not one of"),
-    "crew-builder": ("status", "done", "not one of"),
-    "crew-pr-resolver": ("pr", True, "must be an integer"),
+    "elcap-builder": ("status", "done", "not one of"),
+    "pr-resolver": ("pr", True, "must be an integer"),
 }
 
 
@@ -509,7 +509,7 @@ def test_one_validator_per_kind_parses_a_valid_block_and_names_a_broken_one(agen
     assert isinstance(parse(block("Prose with a stray\n~~~\nopener.", VALID[agent]), agent), kind_of(agent))
     field, value, says = INVALID[agent]
     cases = {"missing": "Prose only.\n",
-             "malformed": '```crew-reply\n{"findings": [,]}\n```\n', "invalid": block("Prose.", {**VALID[agent], field: value})}
+             "malformed": '```elcap-reply\n{"findings": [,]}\n```\n', "invalid": block("Prose.", {**VALID[agent], field: value})}
     for reason, text in cases.items():
         with pytest.raises(ReplyError) as error:
             parse(text, agent)

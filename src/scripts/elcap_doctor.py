@@ -18,16 +18,16 @@ from harness.runtime import mcp_roles
 from harness.runtime.config import ConfigError, load_config
 from scripts.maintenance.doctor_checks import ROOT, Line, check_auto_memory, check_blocks, check_harness_files, check_hooks, check_links
 from scripts.maintenance.doctor_env import check_architecture, check_environment, check_harnesses, check_hooks_ran, check_tools
-from scripts.maintenance.doctor_mcp import check_crew_servers, check_role_servers, repo_root
+from scripts.maintenance.doctor_mcp import check_elcap_servers, check_role_servers, repo_root
 
 
 def set_roles(home: Path, words: list[str], allow_unregistered: bool) -> int:
     try:
         roles, unlisted = mcp_roles.set_roles(home, words, dict(os.environ), repo_root(Path.cwd()), allow_unregistered)
     except (OSError, ValueError) as error:
-        print(f"crew doctor --mcp: {error}", file=sys.stderr)
+        print(f"elcap doctor --mcp: {error}", file=sys.stderr)
         return 2
-    print("crew doctor: MCP roles " + "; ".join(f"{role}: {', '.join(names) or 'none'}" for role, names in roles.items()))
+    print("elcap doctor: MCP roles " + "; ".join(f"{role}: {', '.join(names) or 'none'}" for role, names in roles.items()))
     if unlisted:
         print(f"accepted with --allow-unregistered: {', '.join(unlisted)} ({mcp_roles.UNLISTED})")
     print("the agents re-render at the next session start, or run install.sh")
@@ -35,7 +35,7 @@ def set_roles(home: Path, words: list[str], allow_unregistered: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="crew-doctor.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="elcap doctor", description=__doc__.splitlines()[0])
     parser.add_argument("--offline", action="store_true", help="skip `gh auth status`, the one network call")
     parser.add_argument("--mcp", nargs="+", metavar="ROLE=SERVERS", help="write the MCP role map (docs=a,b code_search=c) and exit")
     parser.add_argument("--allow-unregistered", action="store_true", help="with --mcp: accept a name no local config registers")
@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
         return set_roles(home, args.mcp, args.allow_unregistered)
     if not (home / ".agent" / "install-manifest.json").is_file():
         # Nothing to check: a list of failed checks would read as a broken install, not a missing one.
-        print(f"crew doctor: el-capitan is not installed for {home}. Run `bash install.sh` from the checkout (`bash install.sh --help` lists the options).")
+        print(f"elcap doctor: el-capitan is not installed for {home}. Run `bash install.sh` from the checkout (`bash install.sh --help` lists the options).")
         return 1
     lines = []
     mcp: dict | None
@@ -66,13 +66,13 @@ def main(argv: list[str] | None = None) -> int:
         *check_harnesses(),
         *check_architecture(home, repo_root(Path.cwd())),
         *check_role_servers(home, mcp, Path.cwd(), dict(os.environ)),
-        *check_crew_servers(home, dict(os.environ)),
+        *check_elcap_servers(home, dict(os.environ)),
     ]
-    print(f"crew doctor: install from {ROOT}")
+    print(f"elcap doctor: install from {ROOT}")
     for line in lines:
         print(f"  {line.level:<4}  {line.area:<6}  {line.text}")
     problems = sum(1 for line in lines if line.level == "FAIL")
-    print("healthy" if not problems else f"{problems} problem(s): fix each FAIL line, then run crew doctor again")
+    print("healthy" if not problems else f"{problems} problem(s): fix each FAIL line, then run elcap doctor again")
     return 1 if problems else 0
 
 

@@ -78,7 +78,7 @@ def reply_and_origin(found: list[dict], payload: dict) -> tuple[str, str]:
 
 
 def block_turn(found: list[dict], persona: str) -> str:
-    """The last assistant turn of the transcript whose `crew-reply` block is valid for `persona`, or ""."""
+    """The last assistant turn of the transcript whose `elcap-reply` block is valid for `persona`, or ""."""
     texts = (text_of(item["message"].get("content")) for item in reversed(found) if item.get("type") == "assistant")
     return next((text for text in texts if text.strip() and not problem(text, persona)), "")
 
@@ -119,7 +119,7 @@ def located(payload: dict) -> tuple[Path | None, list[Path], str]:
     if needle:
         path, tried = resolve(payload, lambda line: needle in line, needle)
         return path, tried, task
-    path, tried = resolve(payload, lambda line: "crew-review-out: " in line)
+    path, tried = resolve(payload, lambda line: "elcap-review-out: " in line)
     return path, tried, ""
 
 

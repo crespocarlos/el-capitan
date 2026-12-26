@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`crew-review-findings.py` normalize and `persist_review`: their evidence gates, coverage, outcomes, probes, review dirs.
+"""`elcap review-findings` normalize and `persist_review`: their evidence gates, coverage, outcomes, probes, review dirs.
 
 Every subcommand runs in this process through `evals/tools/cli_runner.py`; the reply-capture hook runs under bash.
 """
@@ -30,7 +30,7 @@ from core.review.review_vocabulary import Verdict
 from core.usage import dollars, measure
 from lib.markdown import fill
 
-TOOL = Path(__file__).resolve().parents[2] / "src" / "tools" / "crew_review_findings.py"
+TOOL = Path(__file__).resolve().parents[2] / "src" / "tools" / "elcap_review_findings.py"
 
 
 @pytest.fixture(autouse=True)
@@ -73,14 +73,14 @@ def consolidate_to(source: Path, output: Path, hunks: Path | None = None) -> Non
 
 
 def verb(*args: str) -> subprocess.CompletedProcess:
-    """One `crew-tool.py` verb: `review-finish`, `review-record-outcome`."""
-    return cli(TOOL.with_name("crew_tool.py"), *args)
+    """One `elcap tool` verb: `review-finish`, `review-record-outcome`."""
+    return cli(TOOL.with_name("elcap_tool.py"), *args)
 
 
 def answer(word: str = "approve", clause: str = "the change reads as intended and is covered", findings: list | None = None) -> str:
-    """A persona's reply: a line of prose, then its crew-reply block."""
+    """A persona's reply: a line of prose, then its elcap-reply block."""
     block = {"assessment": {"word": word, "clause": clause}, "findings": findings or []}
-    return f"Nothing in my lane.\n\n```crew-reply\n{json.dumps(block)}\n```\n"
+    return f"Nothing in my lane.\n\n```elcap-reply\n{json.dumps(block)}\n```\n"
 
 
 NONE = answer()
@@ -359,7 +359,7 @@ def test_persist_pr_mode_accepts_head_absent_from_local_repo(tmp: Path) -> None:
 def test_select_returns_required_personas(tmp: Path) -> None:
     from core.review.review_vocabulary import selected
 
-    paths = [".cursor/skills/x/SKILL.md", "rules/crew-router.mdc", "evals/a.json"]
+    paths = [".cursor/skills/x/SKILL.md", "rules/elcap-router.mdc", "evals/a.json"]
     assert sorted(selected("changes", paths, True, False)) == ["acceptance", "core", "impact", "prompts"]
     assert sorted(selected("pr", ["x.ts"], False, False)) == ["core"]
     assert "prompts" in selected("changes", ["evals/reviewer/helpers.py"], False, False)
@@ -722,13 +722,13 @@ RESUMED = answer(clause="re-emitted in full after the resume")
 
 
 def capture_hook(tmp: Path, prompt: str, agent: str, reply: str, handback: bool = True) -> subprocess.CompletedProcess:
-    """Run Claude Code's SubagentStop through crew-hook.py on a fixture transcript: the dispatch prompt, then one assistant turn that hands back
+    """Run Claude Code's SubagentStop through `elcap hook` on a fixture transcript: the dispatch prompt, then one assistant turn that hands back
     `reply` after the text `Handed back.` (the payload's `last_assistant_message`), or, without `handback`, says
     `reply` as its final text, which `last_assistant_message` then carries, as Claude Code documents."""
     home = tmp / "home"
-    if not (home / ".agent" / "bin" / "crew-review-findings.py").exists():
+    if not (home / ".agent" / "bin" / "elcap").exists():
         (home / ".agent" / "bin").mkdir(parents=True, exist_ok=True)
-        (home / ".agent" / "bin" / "crew-review-findings.py").symlink_to(launcher("crew-review-findings.py"))
+        (home / ".agent" / "bin" / "elcap").symlink_to(launcher("elcap"))
     content = [{"type": "text", "text": "Reviewing." if handback else reply}]
     if handback:
         content.append({"type": "tool_use", "name": "SubagentHandback", "input": {"message": reply}})
@@ -904,7 +904,7 @@ def test_capture_hook_saves_nothing_it_cannot_trust(tmp: Path, case: str, says: 
     """A marker with no `.expect`, a nonce that does not match, or a second dispatch under a name whose `.out.md`
     answers an earlier marker: nothing is written, each for its own stated reason."""
     review_dir, _ = provenance_review(tmp, ("attack",))
-    line = f"crew-review-out: {review_dir} attack {'0' * 32}"
+    line = f"elcap-review-out: {review_dir} attack {'0' * 32}"
     if case != "quoted marker":
         real = marker(review_dir, "attack")
         line = real if case == "a name collision" else line
@@ -958,7 +958,7 @@ def test_a_refused_reply_is_resumed_with_its_violations_and_every_writer_and_rea
     resume = json.loads(capture_hook(tmp, line, "a1", bad).stdout)["reason"]
     base = fill("core.review.review_capture", "deliver-now.md", reason="")
     pending = review_dir / "attack.unanswered"
-    assert resume.startswith(base) and "`crew-reply`" in resume
+    assert resume.startswith(base) and "`elcap-reply`" in resume
     assert f"previous reply was refused: {why}" in resume and "\n" not in resume, resume
     assert pending.read_text() == why + "\n", "the reason only, no suffix"
     assert candidates(review_dir, ["attack"])[1] == {"attack": why} and pending.read_text() == why + "\n", "finish writes the same text"
@@ -1132,14 +1132,14 @@ def test_a_lens_says_what_it_read_and_hands_off_in_its_block_and_the_report_show
     line."""
     from core.review.review_report import reply_notes
 
-    block = json.loads(NONE.split("```crew-reply\n")[1].split("\n```")[0])
+    block = json.loads(NONE.split("```elcap-reply\n")[1].split("\n```")[0])
     handoffs = [
         {"lens": "impact", "file": "a.ts", "line": 3, "clause": "a consumer\nparses the old shape"},
         {"lens": "core", "file": "b.ts\n### Verdict", "line": 4, "clause": "covered by core"},
         {"lens": "acceptance", "file": "c`d.ts", "line": 5, "clause": "the message reads wrong"},
     ]
     noted = block | {"read_beyond": ["src/caller.py\n# x"], "code_search_note": "code search unreachable: used text search", "handoffs": handoffs}
-    reply = f"Prose.\n\n```crew-reply\n{json.dumps(noted)}\n```\n"
+    reply = f"Prose.\n\n```elcap-reply\n{json.dumps(noted)}\n```\n"
     assert problem(reply, "reviewer-attack") == ""
     stranger = reply.replace('"lens": "impact"', '"lens": "explorer"')
     assert "Review.handoffs[0].lens is 'explorer', not one of" in problem(stranger, "reviewer-attack")

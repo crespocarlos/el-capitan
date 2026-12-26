@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What install.sh writes into the harness config, and `crew-doctor.py`'s check of it.
+"""What install.sh writes into the harness config, and `elcap doctor`'s check of it.
 
 The block helpers are `harness.install.install_blocks`, the module install.sh runs, so a change that breaks
 idempotency, removal or user prose fails here first. The permission rules (the claude-code manifest's) must not let an
@@ -29,18 +29,18 @@ from harness.install import harness_install, install_blocks, uninstall
 from harness.runtime import mcp_roles
 from harness.targets import adapters, claude_code
 from harness.targets.claude_code import import_problems
-from tools.crew_tool import VERBS, Access
+from tools.elcap_tool import VERBS, Access
 
 # The fixture installs into a fake HOME: more than the suite's 60 s per test on a loaded runner.
 pytestmark = pytest.mark.timeout(300)
 PROJECT = Path(__file__).resolve().parents[2]
 INSTALL = PROJECT / "install.sh"
-OUTWARD = ("git push", "gh pr create")  # each push and PR creation asks the owner (crew_task_ship, review_close)
+OUTWARD = ("git push", "gh pr create")  # each push and PR creation asks the owner (elcap_task_ship, review_close)
 MERGE = [sys.executable, "-m", "harness.install.merge_claude_settings"]
 # The install record's unmerge of one settings file (argv: the file, the manifest, the fragment), as uninstall runs it.
 UNMERGE = ("import json, sys; from harness.install import settings_record as m; d = json.load(open(sys.argv[1])); "
            "r = next(v for k, v in json.load(open(sys.argv[2])).items() if k.startswith('claude_settings')); ")
-DOCTOR = PROJECT / "src" / "scripts" / "crew_doctor.py"
+DOCTOR = PROJECT / "src" / "scripts" / "elcap_doctor.py"
 MEMORY = "<!-- el-capitan:memory -->\nMEMORY\n<!-- /el-capitan:memory -->"
 IMPORTS = "<!-- el-capitan:imports -->\n@~/.claude/el-capitan/x.md\n<!-- /el-capitan:imports -->"
 SEEDED = "# a\n\n<!-- el-capitan:memory -->\nstale\n<!-- /el-capitan:memory -->\n\n# b\n"
@@ -173,7 +173,7 @@ def test_permission_rules() -> None:
     shadowed = [(a, s) for s in ask for a in allow if a.startswith(s) or s.startswith(a)]
     check("no allow rule shadows an ask rule", not shadowed, shadowed)
     ops = {rule.removeprefix("mcp__elcap-ops__") for rule in allow_rules if rule.startswith("mcp__elcap-ops")}
-    check("no crew script is allowed: the read server and named ops tools are, never the whole ops server",
+    check("no elcap script is allowed: the read server and named ops tools are, never the whole ops server",
           not [c for c in allow if "agent/bin" in c] and "mcp__elcap" in allow_rules and "mcp__elcap-ops" not in allow_rules, allow_rules)
     tier = {access: {verb.replace("-", "_") for verb, (_, given) in VERBS.items() if given == access} for access in Access}
     check("every ops verb is classified: the allowlist names the routine tier, OWNER_ONLY the gated one",
@@ -258,7 +258,7 @@ def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
             (home / ".claude-work" / "skills").mkdir(parents=True)
             (home / ".claude" / "skills" / "my-notes").mkdir(parents=True)
             (home / ".claude" / "skills" / "my-notes" / "SKILL.md").write_text("---\nname: my-notes\n---\n", encoding="utf-8")
-            env ={**{k: v for k, v in os.environ.items() if not k.startswith(("CREW_", "ELCAP_"))}, "HOME": str(home),
+            env ={**{k: v for k, v in os.environ.items() if not k.startswith("ELCAP_")}, "HOME": str(home),
                    "CLAUDE_CONFIG_DIR": str(home / ".claude-work")}
             done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
             assert done.returncode == 0, done.stderr[-400:]
@@ -348,7 +348,7 @@ def own(*names: str) -> dict:
 
 
 def origin(url: str, *paths: str) -> dict[str, str]:
-    """A git config whose `remote.origin.url` is `url` in each path; CREW is the remote the temp task names."""
+    """A git config whose `remote.origin.url` is `url` in each path; ELCAP is the remote the temp task names."""
     return {f"{path}/.git/config": f'[core]\n\tbare = false\n[remote "origin"]\n\turl = {url}\n' for path in paths}
 
 
@@ -359,7 +359,7 @@ def plugin(*installs: dict, **others: list) -> dict[str, str]:
     return {"home/.claude/plugins/installed_plugins.json": json.dumps(listing)}
 
 
-def crew_project(path: str, url: str, extra: dict[str, str] | None = None) -> dict[str, str]:
+def elcap_project(path: str, url: str, extra: dict[str, str] | None = None) -> dict[str, str]:
     """A projects entry at `path` that disables docs-a (so a matched project WARNs), its repository's origin at
     `url` (the config one level up for a `/sub` path), and any extra files."""
     entry = {path.removeprefix("w/"): {"disabledMcpServers": ["docs-a"]}}
@@ -367,41 +367,41 @@ def crew_project(path: str, url: str, extra: dict[str, str] | None = None) -> di
             **(extra or {})}
 
 
-CREW = "git@example.com:o/crew.git"
-CREW_WARN = "docs server (docs-a, docs-b) missing for 1 of 1 projects with crew work: /w/"
+ELCAP = "git@example.com:o/elcap.git"
+ELCAP_WARN = "docs server (docs-a, docs-b) missing for 1 of 1 projects with elcap work: /w/"
 DOCS, SEARCH = "docs server (docs-a, docs-b)", "code search (search-x)"
 PLUGIN_WANTED = {"docs": ["docs-a"], "code_search": ["plugin_srch_srch"]}
 PLUGIN_SEARCH = "code search (plugin_srch_srch)"
-REPO = {"repo/.git/HEAD": "ref\n", **origin(CREW, "repo"),
+REPO = {"repo/.git/HEAD": "ref\n", **origin(ELCAP, "repo"),
         "repo/.mcp.json": json.dumps({"mcpServers": {"docs-b": {}, "search-x": {}}})}
 # The repo project of the unapproved case: docs-b approved but disabled, search-x never approved.
 UNAPPROVED = {"enabledMcpjsonServers": ["docs-b"], "disabledMcpjsonServers": ["docs-b"]}
 # (case, files under the temp root (`@TMP@` is that root), `mcp` config, CLAUDE_CONFIG_DIR under it,
 #  cwd under it, (level, text) lines that must appear, texts no line may contain). HOME is `home/`, with
-#  `home/.claude` and one task whose remote is CREW; every config file is a temp one; the temp root is cut from lines.
+#  `home/.claude` and one task whose remote is ELCAP; every config file is a temp one; the temp root is cut from lines.
 MCP_CASES = (
     ("both servers at user level",
      {"home/.claude.json": servers("docs-a", "search-x"), "home/.cursor/mcp.json": servers("docs-b", "search-x")},
      WANTED, None, ".", [("ok", f"Claude Code ~/.claude: {DOCS} at user level"), ("ok", f"Cursor: {SEARCH}")],
      ["WARN"]),
     ("the docs server only in a projects entry",
-     {"home/.claude.json": servers("search-x", kibana=own("docs-a"), other={}), **origin(CREW, "w/kibana", "w/other")},
+     {"home/.claude.json": servers("search-x", kibana=own("docs-a"), other={}), **origin(ELCAP, "w/kibana", "w/other")},
      WANTED, None, ".",
-     [("WARN", f"{DOCS} missing for 1 of 2 projects with crew work: /w/other"),
+     [("WARN", f"{DOCS} missing for 1 of 2 projects with elcap work: /w/other"),
       ("ok", f"{SEARCH} at user level"),
       ("WARN", "Cursor: docs server missing: none of docs-a, docs-b in ~/.cursor/mcp.json")],
      ["/w/kibana"]),
     ("a worktree resolves to its main repository's origin",
      {"home/.claude.json": servers("docs-a", "search-x", wt={"disabledMcpServers": ["docs-a"]}),
       "w/wt/.git": "gitdir: ../main/.git/worktrees/wt\n", "w/main/.git/worktrees/wt/commondir": "../..\n",
-      **origin(CREW, "w/main")}, WANTED, None, ".",
-     [("WARN", f"{DOCS} missing for 1 of 1 projects with crew work: /w/wt")], []),
-    ("an https origin matches the task's ssh remote", crew_project("w/https", "https://example.com/o/crew.git"),
-     WANTED, None, ".", [("WARN", CREW_WARN + "https")], []),
+      **origin(ELCAP, "w/main")}, WANTED, None, ".",
+     [("WARN", f"{DOCS} missing for 1 of 1 projects with elcap work: /w/wt")], []),
+    ("an https origin matches the task's ssh remote", elcap_project("w/https", "https://example.com/o/elcap.git"),
+     WANTED, None, ".", [("WARN", ELCAP_WARN + "https")], []),
     ("an unapproved or disabled repo server does not count; the primary dir keeps its WARNs",
      {**REPO, "home/.claude.json": json.dumps({"projects": {"@TMP@/repo": UNAPPROVED}})}, WANTED, None, "repo",
-     [("WARN", f"{DOCS} missing for 1 of 1 projects with crew work"),
-      ("WARN", f"{SEARCH} missing for 1 of 1 projects with crew work")], ["no configured MCP servers"]),
+     [("WARN", f"{DOCS} missing for 1 of 1 projects with elcap work"),
+      ("WARN", f"{SEARCH} missing for 1 of 1 projects with elcap work")], ["no configured MCP servers"]),
     ("a plugin disabled in settings.json provides nothing",
      {"home/.claude.json": servers("docs-a"), **plugin({"scope": "user"}),
       "home/.claude/settings.json": json.dumps({"enabledPlugins": {"srch@mkt": False}})}, PLUGIN_WANTED, None, ".",
@@ -424,13 +424,13 @@ MCP_CASES = (
                          ids=[row[0] for row in MCP_CASES])
 def test_doctor_mcp(tmp: Path, case: str, files: dict[str, str], wanted: dict, config_dir: str | None, cwd: str,
                     expected: list[tuple[str, str]], absent: list[str]) -> None:
-    """Each capability is found by the configured names at user level, from an enabled plugin, per crew project or
+    """Each capability is found by the configured names at user level, from an enabled plugin, per elcap project or
     in the approved repo file, minus disabled servers, in each existing config dir; a gap is a WARN naming the server
     and the place, never a FAIL and never a setup instruction."""
     cli_load(DOCTOR)
     from scripts.maintenance.doctor_mcp import check_mcp
     (tmp / "home" / ".claude").mkdir(parents=True)
-    files = {"home/.agent/memory/repos/crew/note.md": "x\n", **files}
+    files = {"home/.agent/memory/repos/elcap/note.md": "x\n", **files}
     for name, text in files.items():
         (tmp / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp / name).write_text(text.replace("@TMP@", str(tmp)), encoding="utf-8")
@@ -452,8 +452,8 @@ def tools_lines(home: Path, directory: str) -> dict[str, str]:
 
 
 def home_env(home: Path) -> dict[str, str]:
-    """The environment for an install into `home`: no crew or config-dir variable from the caller."""
-    drop = ("CREW_", "ELCAP_", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_JOB_DIR")
+    """The environment for an install into `home`: no elcap or config-dir variable from the caller."""
+    drop = ("ELCAP_","CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_JOB_DIR")
     return {**{k: v for k, v in os.environ.items() if not k.startswith(drop)}, "HOME": str(home)}
 
 
@@ -482,7 +482,7 @@ def test_rendered_agents(tmp: Path) -> None:
               done.returncode == 0 and sorted(lines) == templated
               and lines["reviewer-attack.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and lines["reviewer-probe.md"] == f"tools: Read, Grep, Glob, Write, Bash{servers_part}"
-              and lines["crew-pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
+              and lines["pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and all(f"{directory}/{name}" in recorded for name in templated), (done.stderr[-400:], lines))
     check("install warns once that no local config registers the role map's servers",
           done.stdout.count("WARNING: MCP roles") == 1,
@@ -502,11 +502,11 @@ def test_rendered_agents(tmp: Path) -> None:
     lines = tools_lines(home, AGENT_DIRS[0])
     check("a re-install with no mcp section renders the read server alone",
           done.returncode == 0 and lines["reviewer-attack.md"] == "tools: Read, Grep, Glob, mcp__elcap__*"
-          and lines["crew-pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__elcap__*" and sorted(lines) == templated
+          and lines["pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__elcap__*" and sorted(lines) == templated
           and "WARNING: MCP roles" not in done.stdout, lines)
     servers = json.loads((home / ".claude.json").read_text())["mcpServers"]
     check("install registers both servers; no rendered agent is granted elcap-ops",
-          sorted(servers) == ["elcap", "elcap-ops"] and servers["elcap-ops"]["args"] == ["elcap-ops"]
+          sorted(servers) == ["elcap", "elcap-ops"] and servers["elcap-ops"]["args"] == ["mcp", "elcap-ops"]
           and not any("elcap-ops" in line for line in lines.values()), (servers, lines))
     # `CLAUDE_CONFIG_DIR=~/.claude` reads the servers inside that dir, not beside it
     inside = home / ".claude" / ".claude.json"
@@ -521,16 +521,17 @@ def test_rendered_agents(tmp: Path) -> None:
 
 
 def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tmp: Path) -> None:
-    from scripts.maintenance.doctor_mcp import check_crew_servers
+    from scripts.maintenance.doctor_mcp import check_elcap_servers
 
     (tmp / ".claude").mkdir()
     (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__elcap", "mcp__elcap-ops__review_close"]}}))
     (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"elcap": {"command": "c", "env": {"ELCAP_REVISION": ""}}}}))
-    found = " | ".join(line.text for line in check_crew_servers(tmp, {}))
+    found = " | ".join(line.text for line in check_elcap_servers(tmp, {}))
     check("both are named", "mcp__elcap-ops__review_close" in found and "empty ELCAP_REVISION" in found, found)
     (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__elcap-ops__review_finish"]}}))
-    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"elcap": {"command": "c", "env": {"ELCAP_REVISION": "abc"}}}}))
-    check("a named ops tool and a recorded revision pass", check_crew_servers(tmp, {}) == [], check_crew_servers(tmp, {}))
+    registration = {"command": str(tmp / ".agent" / "bin" / "elcap"), "args": ["mcp", "elcap"], "env": {"ELCAP_REVISION": "abc"}}
+    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"elcap": registration}}))
+    check("a named ops tool and a recorded revision pass", check_elcap_servers(tmp, {}) == [], check_elcap_servers(tmp, {}))
 
 
 def test_doctor_on_a_machine_without_an_install_says_so_in_one_line(tmp: Path) -> None:
@@ -560,7 +561,7 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
     subagent_stop does not is named, and a stamp older than the install counts as never."""
     from review_fixture import register_hooks
 
-    from harness.runtime.crew_hook import HEARTBEAT
+    from harness.runtime.elcap_hook import HEARTBEAT
     from lib.files import checkout, utc_stamp
     from scripts.maintenance.doctor_env import check_hooks_ran
 
@@ -591,10 +592,10 @@ APPROVAL = '[mcp_servers.elcap-ops.tools.review_prepare]\napproval_mode = "appro
 # approvals); a header whose comment holds `]`; and the file that stopped Codex: orphaned `.env` tables, then quoted
 # tables with inline `env`.
 CODEX_FORMS = {
-    "codex-rewrite": '[mcp_servers.elcap]\ncommand = "old"\nargs = ["elcap"]\nenabled = false\n\n[mcp_servers.elcap.env]\nCREW_REVISION = "a"\n\n'
-    '[mcp_servers.elcap-ops]\ncommand = "old"\nargs = ["elcap-ops"]\n\n[mcp_servers.elcap-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL,
+    "codex-rewrite": '[mcp_servers.elcap]\ncommand = "old"\nargs = ["elcap"]\nenabled = false\n\n[mcp_servers.elcap.env]\nELCAP_REVISION = "a"\n\n'
+    '[mcp_servers.elcap-ops]\ncommand = "old"\nargs = ["elcap-ops"]\n\n[mcp_servers.elcap-ops.env]\nELCAP_REVISION = "a"\n\n' + APPROVAL,
     "commented-header": '[mcp_servers.elcap] # el-capitan [managed]\ncommand = "old"\nargs = ["elcap"]\n',
-    "duplicate-env": '[mcp_servers.elcap.env]\nCREW_REVISION = "a"\n\n[mcp_servers.elcap-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL
+    "duplicate-env": '[mcp_servers.elcap.env]\nELCAP_REVISION = "a"\n\n[mcp_servers.elcap-ops.env]\nELCAP_REVISION = "a"\n\n' + APPROVAL
     + '\n[mcp_servers."elcap"]\ncommand = "old"\nargs = ["elcap"]\nenv = { ELCAP_REVISION = "b" }\n\n'
     '[mcp_servers."elcap-ops"]\ncommand = "old"\nargs = ["elcap-ops"]\nenv = { ELCAP_REVISION = "b" }\n',
 }
@@ -671,17 +672,17 @@ def test_render_rules(tmp: Path) -> None:
             load_config(tmp / ".agent")
 
 
-def test_installed_hook_python_runs_under_the_system_python_without_crew(installed: Path, tmp: Path) -> None:
+def test_installed_hook_python_runs_under_the_system_python_without_elcap(installed: Path, tmp: Path) -> None:
     """The hooks run their Python as `python3 -I` from `~/.agent/hooks`, outside the venv: no file there imports a
-    `crew.*` module (a moved package would break every guard)."""
+    `elcap.*` module (a moved package would break every guard)."""
     hooks = installed / ".agent" / "hooks"
     scripts = sorted(hooks.rglob("*.py"))
-    crew = [str(p) for p in scripts if re.search(r"^\s*(from|import) crew\b", p.read_text(encoding="utf-8"), re.M)]
-    check("no installed hook Python imports crew", bool(scripts) and not crew, crew)
+    elcap = [str(p) for p in scripts if re.search(r"^\s*(from|import) elcap\b", p.read_text(encoding="utf-8"), re.M)]
+    check("no installed hook Python imports elcap", bool(scripts) and not elcap, elcap)
 
 
 def test_installed_venv_carries_the_prompt_templates(installed: Path) -> None:
-    """The venv's non-editable `crew` package holds every `prompts/*.md` template the checkout has, as package data, and
+    """The venv's non-editable `elcap` package holds every `prompts/*.md` template the checkout has, as package data, and
     the Jinja2 that renders them."""
     source = PROJECT / "src"
     wanted = sorted(path.relative_to(source).as_posix() for path in source.glob("**/prompts/*.md"))

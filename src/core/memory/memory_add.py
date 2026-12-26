@@ -90,7 +90,7 @@ def write_new_unit(unit: dict, path: Path, previous: str | None) -> None:
             path.unlink(missing_ok=True)
         else:
             atomic_write(path, previous)
-        raise ToolError("memory", str(error), "commit", hint="nothing was stored; run crew doctor, then write the unit again", exit=2) from error
+        raise ToolError("memory", str(error), "commit", hint="nothing was stored; run elcap doctor, then write the unit again", exit=2) from error
 
 
 @dataclass
@@ -338,7 +338,7 @@ def mem_rescope(id: str, scope: str, root: str = "", from_scope: str = "") -> Wr
         raise ToolError("refused", str(error), "id", hint="pass an id mem_read lists, with from_scope when two scopes hold it", exit=2) from error
     except MemoryStoreError as error:
         raise ToolError(
-            "memory", f"could not rescope {id}: {error}", "store", hint="the unit was left where it was; run crew doctor, then retry", exit=2
+            "memory", f"could not rescope {id}: {error}", "store", hint="the unit was left where it was; run elcap doctor, then retry", exit=2
         ) from error
     return Written(id, str(written[0][0]))
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate cross-file el-capitan conventions.
 
-Usage: crew-lint.py [--root DIR] [--budget] [--json] [--list-rules | --write-capabilities | --dead-code]
+Usage: elcap lint [--root DIR] [--budget] [--json] [--list-rules | --write-capabilities | --dead-code]
 
 Each family lives in its own `lint_*` module and every rule is registered in `lint_files.RULES`
 (`--list-rules` prints it). This file only parses arguments and maps findings to an exit code.
@@ -27,7 +27,7 @@ from scripts.maintenance.lint_prompts import (
     always_on_files,
     lint_agent_readonly,
     lint_budget,
-    lint_readonly_agent_crew_tools,
+    lint_readonly_agent_tools,
     lint_rule_setup,
     lint_skill_setup,
     lint_tool_surface,
@@ -93,7 +93,7 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_rule_setup(root))
     findings.extend(lint_skill_setup(root))
     findings.extend(lint_agent_readonly(root))
-    findings.extend(lint_readonly_agent_crew_tools(root))
+    findings.extend(lint_readonly_agent_tools(root))
     findings.extend(lint_turn_budget(root))
     all_files = files(root)
     installed_names = installed_tool_names(root)

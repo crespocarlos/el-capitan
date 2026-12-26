@@ -95,8 +95,8 @@ class Disposition(StrEnum):
 
 
 class CloseMode(StrEnum):
-    """What a `crew review close` answers: the owner's PR loop (threads and the findings' summary), or threads alone
-    (crew resolve PR)."""
+    """What an `elcap review close` answers: the owner's PR loop (threads and the findings' summary), or threads alone
+    (elcap resolve PR)."""
 
     PR = "pr"
     THREADS = "threads"
@@ -378,7 +378,7 @@ def canonical_personas(value: object, *, split_commas: bool = True) -> list[str]
 
 
 def persona_outcome(path) -> str:
-    """A saved reply `<name>.out.md`: `ok` when it ends with a valid `crew-reply` block for its agent, `missing` with
+    """A saved reply `<name>.out.md`: `ok` when it ends with a valid `elcap-reply` block for its agent, `missing` with
     no file, else `unanswered`."""
     from core.replies import problem
 

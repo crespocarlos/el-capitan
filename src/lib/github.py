@@ -2,7 +2,7 @@
 
 Remote questions (default branch, tip, fetch, behind count) try `gh` first, because it carries the authentication,
 and fall back to git through `lib.git`; when both fail the error names both. `read_argv` and `add_read_parser` build
-one gh read (`view`, `repo`, `issue`, `diff`) for the `pr-read` verb and for crew-ls alike; `pr_list_argv` builds its
+one gh read (`view`, `repo`, `issue`, `diff`) for the `pr-read` verb; `pr_list_argv` builds its
 bounded related-PR history read.
 """
 
@@ -192,7 +192,7 @@ def behind_count(root: Path, remote: str, branch: str) -> int:
     return int(text)
 
 
-# The gh read argv: what the `pr-read` verb runs and crew-ls reads a PR with.
+# The gh read argv: what the `pr-read` verb runs.
 
 
 def field_list(value: str) -> list[str]:

@@ -5,7 +5,7 @@ For any agent editing `src/`: the root `AGENTS.md` covers the pipeline, this fil
 ## Run it, do not guess
 
 ```bash
-uv run crew-lint.py --budget    # catalog, references, module cap, imports, budget
+uv run elcap lint --budget      # catalog, references, module cap, imports, budget
 bash evals/ruff.sh check . && bash evals/ruff.sh format --check .   # Ruff, pinned in ruff.toml
 uv run basedpyright             # types, against the baseline in .basedpyright
 bash evals/test.sh -n auto      # every test: the dev group of pyproject.toml
@@ -15,8 +15,8 @@ bash evals/test.sh --changed -n auto   # while iterating: only the suites the ch
 `--changed` is a fast inner loop, not verification: a change is verified by the full run above.
 
 codespell, run with the exact command of the `validate.yml` step that names it, checks prompt spelling;
-crew-lint's `style` rules are the writing standard (emphasis capitals, emoji and off-glossary terms among them), and
-`crew-lint.py --list-rules` prints every rule. Ruff (`ruff.toml`) owns generic Python style. `ruff.toml`'s `per-file-ignores` is a baseline of existing violations, as
+`elcap lint`'s `style` rules are the writing standard (emphasis capitals, emoji and off-glossary terms among them), and
+`elcap lint --list-rules` prints every rule. Ruff (`ruff.toml`) owns generic Python style. `ruff.toml`'s `per-file-ignores` is a baseline of existing violations, as
 `.basedpyright/baseline.json` is for types: delete an entry when its file is clean, never add one for
 new code. Behavioral changes also need the area's suite: `uv run python evals/memory/run.py`
 for memory, `bash evals/test.sh evals/tools/test_<name>.py` for one suite (`tmp` fixture: `evals/conftest.py`). Suites that create temporary git repositories
@@ -26,14 +26,14 @@ permitted`: run them with full permissions and check exit codes directly, not th
 ## Hooks
 
 Hook scripts under `hooks/` are shell, exempt from the module ceiling, and obey one contract, pinned by
-`evals/tools/test_harness_parity.py`. A rule reads the normalised event `crew-hook.py` gives it and
+`evals/tools/test_harness_parity.py`. A rule reads the normalised event `elcap hook` gives it and
 answers in no harness's format: a deny is `{"deny": MESSAGE}`, no objection is exit `0` with no output,
 an unreadable input is one stderr line and exit `0`; the adapter in `src/harness/` encodes it.
 
 - **One guard per event, a function per rule.** A new shell rule is a `rule_<name>` function in
   `guard/shell.sh`, called through `rule` (its own subshell, off switch and failure handling); a file
   rule is its own script listed in `hooks/contract.json`. A rule a harness's deny rules hold goes in `DEMOTED`.
-- **Register a new hook in both configs;** `crew-lint.py` fails an unregistered one, which guards nothing.
+- **Register a new hook in both configs;** `elcap lint` fails an unregistered one, which guards nothing.
 - **Pin both directions in `evals/tools/hook_cases.py`,** the verdict contract: a new rule adds its allow
   and deny cases there, and a new hook file is classified in it.
 
@@ -43,7 +43,7 @@ A refusal stays only when it protects data, a secret or an irreversible action.
 
 | Where | Stops |
 |---|---|
-| `guard/shell.sh` | `destructive-git`, `credentials`, `too-complex`, `owner-only`, `crew-scripts`, `source-edit` |
+| `guard/shell.sh` | `destructive-git`, `credentials`, `too-complex`, `owner-only`, `launchers`, `source-edit` |
 
 ## Interpreter and dependencies
 
@@ -63,9 +63,9 @@ disk and carry no entry. Fields, naming and the steps to add a command: `TOOLS.m
 A feature that fits an existing command is a subcommand or flag plus modules, never a new top-level
 command (it costs always-on router budget). Added this way:
 
-- `crew-doctor.py` (`doctor_checks.py`): install health; `--mcp` (owner only) writes the MCP role map.
-- `crew-review-findings.py capture` and `crew-tool.py review-finish` (`review_render.py`,
-  `review_consolidate.py`, `review_findings.py`); `crew-tool.py review-dispatch` records skips and
+- `elcap doctor` (`doctor_checks.py`): install health; `--mcp` (owner only) writes the MCP role map.
+- `elcap review-findings capture` and `elcap tool review-finish` (`review_render.py`,
+  `review_consolidate.py`, `review_findings.py`); `elcap tool review-dispatch` records skips and
   optional slices (`assemble_inputs.py` decides, `assemble_build.py` writes).
 - Prose for these stages lives in linked `references/` files (`stage-rules.md`, `worker-dispatch.md`).
 
@@ -96,16 +96,16 @@ code fence is not a setting). Each setting is optional, with one default.
 ```
 src/
   tools.json  TOOLS.md   the command catalog and its contracts
-  tools/          the agent tools: crew-tool.py and the agent commands
+  tools/          the agent tools: `elcap tool` and the agent commands
   scripts/        the owner's commands: doctor, lint, ls, inbox, evals, nightshift e2e
   lib/            shared helpers (each module's docstring says what it owns)
   core/           the domain logic, no entry points: task/ review/ memory/ evals/ maintenance/
-                  (crew-lint and its lint_* families, the doctor checks)
+                  (`elcap lint` and its lint_* families, the doctor checks)
   harness/        targets/ (the per-harness adapters and manifests), install/ (what install.sh and
                   uninstall run), runtime/ (the hook entry point, config and the MCP role map)
 ```
 
-Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is Ruff):
+Rules that `elcap lint` enforces (its rule names in parentheses; the rest is Ruff):
 
 - No module over 600 lines, entry points included, in every package under `src/` and in
   `evals/` (`module-size`). An entry point holds argument handling and exit codes; logic lives in modules.
@@ -141,12 +141,12 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 
 ## Imports
 
-Every `crew` import is `crew.<package>.<module>`, in tools and tests alike. Nothing touches `sys.path`. A module never runs a sibling command as a
+Every `elcap` import is `elcap.<package>.<module>`, in tools and tests alike. Nothing touches `sys.path`. A module never runs a sibling command as a
 process to reach its logic (`no-sibling-subprocess`): it imports the module that holds it.
 
 ## Persistent memory
 
-`crew-mem.py` keeps typed Markdown units in `~/.agent/memory` (SQLite FTS5 is a rebuildable index),
+`elcap mem` keeps typed Markdown units in `~/.agent/memory` (SQLite FTS5 is a rebuildable index),
 scoped by the upstream repository's bare name so forks and worktrees share it. Code, docs, and user
 instructions win over it. Contract: `skills/repo-memory/references/contract.md`.
 
@@ -165,12 +165,12 @@ one row here:
 
 | Command | Code | Meaning | Source |
 |---|---|---|---|
-| `crew-tool.py mem-write` | `3` | duplicate candidates; nothing written | `core/memory/memory_add.py` |
-| `crew-mem.py import-inbox` | `3` | every draft was a duplicate; nothing imported | `core/memory/memory_inbox.py` |
-| `crew-nightshift-e2e.py` | `3` | the server did not answer | `scripts/crew_nightshift_e2e.py` |
+| `elcap tool mem-write` | `3` | duplicate candidates; nothing written | `core/memory/memory_add.py` |
+| `elcap mem import-inbox` | `3` | every draft was a duplicate; nothing imported | `core/memory/memory_inbox.py` |
+| `elcap nightshift-e2e` | `3` | the server did not answer | `scripts/elcap_nightshift_e2e.py` |
 
 A command that cannot proceed says why on stderr and exits `2`: `lib.cli.fail(message)`, never
-`raise SystemExit("message")`, which exits `1` (crew-lint `no-systemexit-str`). Parsers are plain
+`raise SystemExit("message")`, which exits `1` (`elcap lint` `no-systemexit-str`). Parsers are plain
 `argparse.ArgumentParser(...)`, a required subcommand group `parser.add_subparsers(dest=...,
 required=True)`. Silence with `0` is for a genuinely empty result: "nothing found" must be
 distinguishable from a failure to look.
@@ -184,14 +184,14 @@ rest, because a model that receives a cut list assumes it was complete.
 
 ## Glossary
 
-One term per concept across every rule, agent, skill and reference (crew-lint `off-glossary` fails the
+One term per concept across every rule, agent, skill and reference (`elcap lint` `off-glossary` fails the
 synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prompt-authoring` skill before writing or editing a prompt file.
 
 | Term | Meaning |
 | --- | --- |
 | persona | A dispatched reviewer or explorer: one lens over one artifact, read-only (`reviewer-*`) |
 | orchestrator | A skill that coordinates several independent personas or steps in the main session |
-| worker | A dispatched agent that produces a bounded work product: `crew-pr-resolver` (read-only) |
+| worker | A dispatched agent that produces a bounded work product: `pr-resolver` (read-only) |
 | gate | A user approval for an action that is hard to reverse or costly to get wrong |
 | verification | The checks a stage runs (tests, lint, a criterion's `verify:` command); never called a gate |
 | label | A finding's severity, from the one table in `agents/references/reviewer-contract.md` (code, spec and idea modes) |
@@ -216,11 +216,11 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
   each dispatched agent's `tools:` line names exactly its class's native tools and ends with the YAML
   comment `  # {{mcp_servers}}`. Install replaces the comment
   with one `, mcp__<server>__*` per server the home role map (`mcp` of `~/.agent/config.json`,
-  written by `crew-doctor.py --mcp`) gives a role (removes it when none is), writing the agent into
+  written by `elcap doctor --mcp`) gives a role (removes it when none is), writing the agent into
   each harness's agents folder as a regular file, recorded in the install manifest (`rendered_agents`)
   and removed by uninstall; the SessionStart hook `agents-refresh.sh` rewrites a copy gone stale, and
-  `crew doctor` fails one still stale. The classes are `AGENT_CLASSES` in `lint_prompts.py`, and
-  `crew-lint`'s `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:
+  `elcap doctor` fails one still stale. The classes are `AGENT_CLASSES` in `lint_prompts.py`, and
+  `elcap lint`'s `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:
   - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, explorer, critic and resolver): `Read, Grep, Glob`.
   - **`reviewer-probe`** (`PROBE_AGENT_TOOLS`): plus `Write` and `Bash`, for its throwaway artifact.
   Cursor's `readonly: true` blocks MCP as well as native tools; a read-only agent calls no `elcap` MCP tool
@@ -229,11 +229,11 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
   `mcp_servers` and every native id against `native_tools` in `tools.json` (`tool-id-unknown`), so a
   typo fails: register a new one there, never only in prose. The configured servers are assumed
   read-only (search, read and list tools); name only such servers in `mcp`.
-- **`readonly: true` is enforced, not copied.** `crew-lint`'s `missing-readonly` rule fails any agent
+- **`readonly: true` is enforced, not copied.** `elcap lint`'s `missing-readonly` rule fails any agent
   under `agents/` that omits it, except the classes `AGENT_CLASSES` in `lint_prompts.py` exempts.
   One agent writes: `reviewer-probe`, one
   throwaway artifact, run and deleted; the orchestrators are skills, where `readonly` never applies.
-  `crew-pr-resolver` is a read-only analysis subagent: the main session creates its worktree before
+  `pr-resolver` is a read-only analysis subagent: the main session creates its worktree before
   dispatch and applies the plan it returns as its final message. Add a class there when an agent
   must write, so the reason is reviewable.
 - **Backgrounding is a call-site field.** Set `run_in_background: true` on the dispatch that needs it;
@@ -241,7 +241,7 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
 - **Skill files** follow the workflow header, execution model, numbered steps shape;
   `verification/SKILL.md` is the canonical standalone example. Material a step needs only sometimes goes in
   `references/` and is linked, not inlined. An agent or skill file stays under 11,500 bytes, and
-  `crew-lint --budget` fails one above 90% of that and the always-on set above 95% of its token ceiling
+  `elcap lint --budget` fails one above 90% of that and the always-on set above 95% of its token ceiling
   (`prompt-headroom`), so the next edit has room.
 - **Next actions are plain output.** A skill or tool states the next action only when checked facts
   leave one, and names any dependency. There is no required handoff trailer or next-step table.

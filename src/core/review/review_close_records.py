@@ -1,5 +1,5 @@
-"""What `crew review close` reads and records: the reviews it reports, found by their `run.json`, and `closes.jsonl`
-beside the repository's PR reviews (`repo_reviews`), which `crew gc` never prunes. A close is the lines of one `id`,
+"""What `elcap review close` reads and records: the reviews it reports, found by their `run.json`, and `closes.jsonl`
+beside the repository's PR reviews (`repo_reviews`), which `elcap gc` never prunes. A close is the lines of one `id`,
 merged in file order: `replied` and `reported` add up, any other field is the last written. A close depends on every
 write it makes here, so a failed one raises."""
 
@@ -157,5 +157,7 @@ def summary_comment(loaded: list[tuple[Path, list[dict]]], reported: set[str]) -
                 groups[OPEN].append(f"{line} ({outcome or 'no decision'}{': ' + record['reason'] if record.get('reason') else ''})")
     counts = f"{len(groups[Outcome.FIXED])} fixed, {len(groups[Outcome.REJECTED])} rejected, {len(groups[OPEN])} open"
     titles = {Outcome.FIXED: f"**Fixed in {COMMIT_MARK}**", Outcome.REJECTED: "**Rejected**", OPEN: "**Open**"}
-    parts = [Section("", f"Crew review findings: {counts}.")] + [Section("", f"{titles[key]}\n\n" + "\n".join(lines)) for key, lines in groups.items() if lines]
+    parts = [Section("", f"El-capitan review findings: {counts}.")] + [
+        Section("", f"{titles[key]}\n\n" + "\n".join(lines)) for key, lines in groups.items() if lines
+    ]
     return render_spaced(parts), groups[OPEN], reports

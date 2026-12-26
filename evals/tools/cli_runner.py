@@ -1,6 +1,6 @@
-"""Run a `crew-*.py` entry point in this process, the way its shell invocation would, without a new interpreter.
+"""Run an `elcap <command>` module in this process, the way its shell invocation would, without a new interpreter.
 
-`run(path, *args, env=..., cwd=...)` imports the entry module at `path` (under `src/`), sets `sys.argv`, the
+`run(path, *args, env=..., cwd=...)` imports the command module at `path` (`src/<dir>/elcap_<command>.py`), sets `sys.argv` (`elcap <command>`), the
 environment overrides (`None` unsets) and the cwd for the call, captures stdout and stderr, and turns
 `SystemExit` into the exit code (an uncaught error into a traceback on stderr and exit 1). The streams are
 UTF-8 text over bytes, as from a shell. The entry module is reloaded for each HOME it runs under; the modules
@@ -35,7 +35,7 @@ def load(path: Path) -> ModuleType:
 
 
 def launcher(name: str) -> Path:
-    """The dev environment's launcher of an installed command (`crew-task.py`): what ~/.agent/bin links to."""
+    """The dev environment's launcher (`elcap`, the one command): what ~/.agent/bin links to; a command is its first argument."""
     return Path(sys.executable).with_name(name)
 
 
@@ -70,7 +70,7 @@ def run(path: Path, *args: str, env: dict[str, str | None] | None = None, cwd: s
     code: object = 0
     try:
         with environment(env, cwd), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            sys.argv, sys.stdin = [Path(path).name, *args], stream(io.BytesIO(stdin.encode("utf-8")))
+            sys.argv, sys.stdin = [Path(path).stem.replace("elcap_", "elcap ", 1).replace("_", "-"), *args], stream(io.BytesIO(stdin.encode("utf-8")))
             try:
                 code = load(path).main()
             except SystemExit as stop:

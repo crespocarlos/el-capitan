@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hermetic checks for crew-nightshift-e2e.py against a stub nightshift server.
+"""Hermetic checks for `elcap nightshift-e2e` against a stub nightshift server.
 
 The tool's contract is entirely HTTP-shaped, so a local `http.server` pins it without touching a
 real nightshift install: the request bodies it sends, the endpoints it must never call, and how
@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 from cli_runner import run as cli
 
-TOOL = Path(__file__).resolve().parents[2] / "src" / "scripts" / "crew_nightshift_e2e.py"
+TOOL = Path(__file__).resolve().parents[2] / "src" / "scripts" / "elcap_nightshift_e2e.py"
 KEY = "elastic__kibana__12345"
 TESTED_HEAD = "0123456789ab"  # arbitrary: the tool must pass `meta.headSha` through unchanged
 
@@ -260,7 +260,7 @@ def test_remote_check_matches_the_exact_repo_only(tmp: Path) -> None:
 
 
 def test_doctor_prefers_plist_working_directory_over_the_default(tmp: Path) -> None:
-    """The checkout that serves the port wins, so crew does not inspect a different clone."""
+    """The checkout that serves the port wins, so elcap does not inspect a different clone."""
     stub = Stub()
     checkout = tmp / "served-checkout"
     (checkout / ".git").mkdir(parents=True)

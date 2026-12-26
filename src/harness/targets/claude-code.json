@@ -33,7 +33,7 @@
   "skills_preload": {"value": "frontmatter skills: injects each listed skill's full content at the subagent's start (https://code.claude.com/docs/en/sub-agents)"},
   "model": {"value": "frontmatter model: (alias, full id or inherit; omitted: the subagent model order); a reviewer persona, critic or the probe sets inherit"},
   "max_turns": {"value": "frontmatter maxTurns"},
-  "mcp": {"value": "crew and elcap-ops in ~/.claude.json; frontmatter tools: mcp__elcap__* (never elcap-ops) and one mcp__<server>__* per configured server"},
+  "mcp": {"value": "elcap and elcap-ops in ~/.claude.json; frontmatter tools: mcp__elcap__* (never elcap-ops) and one mcp__<server>__* per configured server"},
   "permissions": {
     "allow": [
       "Bash(jq *)",

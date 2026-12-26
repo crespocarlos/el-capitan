@@ -1,4 +1,4 @@
-# The `crew` package (src): install.sh builds ~/.agent/venv from this file and uv.lock
+# The `el-capitan` package (src): install.sh builds ~/.agent/venv from this file and uv.lock
 # (`uv sync --frozen`), and ~/.agent/bin links each catalog command to its launcher below.
 [project]
 name = "el-capitan"
@@ -15,16 +15,6 @@ dependencies = [
 
 [project.scripts]
 elcap = "scripts.elcap:main"
-"crew-lint.py" = "scripts.crew_lint:main"
-"crew-doctor.py" = "scripts.crew_doctor:main"
-"crew-review-findings.py" = "tools.crew_review_findings:main"
-"crew-nightshift-e2e.py" = "scripts.crew_nightshift_e2e:main"
-"crew-evals-compare.py" = "scripts.crew_evals_compare:main"
-"crew-evals-inspect.py" = "scripts.crew_evals_inspect:main"
-"crew-mem.py" = "tools.crew_mem:main"
-"crew-hook.py" = "harness.runtime.crew_hook:main"
-"crew-tool.py" = "tools.crew_tool:main"
-"crew-mcp.py" = "tools.crew_mcp:main"
 
 [dependency-groups]
 dev = ["pytest==8.4.2", "pytest-xdist==3.8.0", "pytest-timeout==2.4.0", "basedpyright==1.40.2"]

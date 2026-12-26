@@ -24,7 +24,7 @@ as evidence; finish refuses a result citing a file the run does not hold at the 
 - An unchanged file fetched with `review_head_read` lands at that SHA under `head/context/<path>`,
   with its reason in `head/context.json`; every package's `## Unchanged files at the PR head` says how.
 - `resolve_prepare` writes the same layout beside the resolver package when the worktree is stale;
-  `crew-pr-resolver` reads it there.
+  `pr-resolver` reads it there.
 
 ## Context packages
 

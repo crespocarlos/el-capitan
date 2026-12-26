@@ -21,38 +21,40 @@ Finding = tuple[str, int, str, str]
 # Forms removed from the command surface, each with its replacement (None: removed outright).
 # Words may wrap onto the next line, as they do in hard-wrapped prose. Up to three of the command's own
 # arguments may come first: an option (with its value), a quoted word, a `$VAR`, a `<placeholder>` or a path.
-# A bare word is none of these, so in `crew-ls.py and git log --apply` the flag is not the command's.
+# A bare word is none of these, so in `elcap-ls.py and git log --apply` the flag is not the command's.
 _VALUE = r"(?:\"[^\"]*\"|'[^']*'|[^\s;|&`'\"]+)"
 _ARG = r"(?:--?[\w-]+(?:=\S+|\s+(?!-)" + _VALUE + r")?|\"[^\"]*\"|'[^']*'|\$\{?\w+\}?|<[\w-]+>|[\w~$-]*[/.][^\s;|&`]*)"
 _ARGS = r"(?:\s+" + _ARG + r"){0,3}?\s+"
 REMOVED_FORMS = (
-    (re.compile(r"crew-progress(?:\.py)?\s+(?:verify|report-check)\b"), None),
-    (re.compile(r"crew-progress(?:\.py)?\s+(?:lock|blocked|worktree)\b"), "crew-task.py"),
-    (re.compile(r"crew-ls(?:\.py)?" + _ARGS + r"--(?:mark-approved|mark-implementing|mark-done|apply)\b"), "crew-task.py"),
-    (re.compile(r"crew-ls(?:\.py)?" + _ARGS + r"--tsv\b"), "`crew-ls.py --json`"),
-    (re.compile(r"crew-assemble-packages(?:\.py)?" + _ARGS + r"--config\b"), "`<review-dir>/assemble.json`"),
-    (re.compile(r"crew-mem(?:\.py)?\s+context\b" + _ARGS + r"--(?:budget-tokens|min-score)\b"), None),
-    (re.compile(r"crew-mem(?:\.py)?\s+(?:reindex|ingest|archive|stats|doctor)\b|\bcrew memory doctor\b"), None),
-    (re.compile(r"crew-next(?:\.py)?\b|crew-review-stats(?:\.py)?\b|\bcrew review-stats\b"), None),
-    (re.compile(r"\bcrew[ -](?:test|cleanup|diagnose|debug|recall|quick|explain)\b|\bcrew inbox\b"), None),
+    (re.compile(r"elcap-progress(?:\.py)?\s+(?:verify|report-check)\b"), None),
+    (re.compile(r"elcap-progress(?:\.py)?\s+(?:lock|blocked|worktree)\b"), "elcap-task.py"),
+    (re.compile(r"elcap-ls(?:\.py)?" + _ARGS + r"--(?:mark-approved|mark-implementing|mark-done|apply)\b"), "elcap-task.py"),
+    (re.compile(r"elcap-ls(?:\.py)?" + _ARGS + r"--tsv\b"), "`elcap-ls.py --json`"),
+    (re.compile(r"elcap-assemble-packages(?:\.py)?" + _ARGS + r"--config\b"), "`<review-dir>/assemble.json`"),
+    (re.compile(r"elcap[ -]mem(?:\.py)?\s+context\b" + _ARGS + r"--(?:budget-tokens|min-score)\b"), None),
+    (re.compile(r"elcap[ -]mem(?:\.py)?\s+(?:reindex|ingest|archive|stats|doctor)\b|\belcap memory doctor\b"), None),
+    (re.compile(r"elcap-next(?:\.py)?\b|elcap-review-stats(?:\.py)?\b|\belcap review-stats\b"), None),
+    (re.compile(r"\belcap[ -](?:test|cleanup|diagnose|debug|recall|quick|explain)\b|\belcap inbox\b"), None),
     (re.compile(r"\btester-explorer\b|\bsession-event\.sh\b"), None),
-    (re.compile(r"crew-review-findings(?:\.py)?\s+validate-map\b|`validate-map`"), "`crew-review-findings.py coverage`"),
+    (re.compile(r"elcap[ -]review-findings(?:\.py)?\s+validate-map\b|`validate-map`"), "`elcap review-findings coverage`"),
     (re.compile(r"evals/prompts/|evals/reviewer/(?:run|replay|mutate)\.py|evals/reviewer/fixtures\.json"), None),
-    (re.compile(r"crew-prune(?:\.py)?\b|\bprune_callers(?:\.py)?\b|\bcrew prune\b"), "`crew-lint.py --dead-code`"),
-    (re.compile(r"\bcrew remember\b"), "`crew memory add`"),
+    (re.compile(r"elcap-prune(?:\.py)?\b|\bprune_callers(?:\.py)?\b|\belcap prune\b"), "`elcap lint --dead-code`"),
+    (re.compile(r"\belcap remember\b"), "`elcap memory add`"),
+    # The per-command launchers (`~/.agent/bin/elcap-mem.py`) became `elcap <command>`.
+    (re.compile(r"\b(?:elcap|crew)-(?:doctor|evals-compare|evals-inspect|hook|lint|mcp|mem|nightshift-e2e|review-findings|tool)\.py\b"), "`elcap <command>`"),
     (re.compile(r"\bhooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`evals/tools/test_hook_cases.py`"),
 )
-# Every prompt calls the crew tools: no script command, no undefined tool, no harness path, no read of crew state.
+# Every prompt calls the elcap tools: no script command, no undefined tool, no harness path, no read of el-capitan state.
 CORE_PROMPTS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md")
 PROMPT_SOURCES = (*CORE_PROMPTS, *(f"{ADDONS}/*/{pattern}" for pattern in CORE_PROMPTS))  # core's, then every add-on's
 PROMPTS = (*PROMPT_SOURCES, ".claude/CLAUDE.md")
-SCRIPT_COMMAND = re.compile(r"~/\.agent/bin/|\bcrew-[\w-]+\.(?:py|sh)\b")
-VERB_ENTRY = re.compile(r'^\s+"([a-z-]+)": \("(?:core|harness|lib|scripts|tools)\.', re.M)  # a `VERBS` row of src/tools/crew_tool.py
+SCRIPT_COMMAND = re.compile(r"~/\.agent/bin/|\belcap-[\w-]+\.(?:py|sh)\b")
+VERB_ENTRY = re.compile(r'^\s+"([a-z-]+)": \("(?:core|harness|lib|scripts|tools)\.', re.M)  # a `VERBS` row of src/tools/elcap_tool.py
 
 
 def verb_tools(root: Path) -> set[str]:
     """The MCP tool names the verb table defines: each verb with `_` for `-`."""
-    verbs = root / "src/tools/crew_tool.py"
+    verbs = root / "src/tools/elcap_tool.py"
     return {verb.replace("-", "_") for verb in VERB_ENTRY.findall(verbs.read_text(encoding="utf-8"))} if verbs.is_file() else set()
 
 
@@ -68,7 +70,7 @@ def tool_mentions(text: str, known: set[str]) -> list[re.Match[str]]:
 HARNESS_PATH = re.compile(r"~/\.(?:agent|cursor|claude|codex|agents)/")
 CLAUDE_IMPORT = re.compile(r"^@~/\S+$", re.M)  # `.claude/CLAUDE.md`'s imports are Claude Code configuration
 FOREIGN_REFERENCE = re.compile(r"\]\((?!\.?/?references/|https?:)[^)]*references/[^)]*\)")
-CREW_FILE_READ = re.compile(
+FILE_READ = re.compile(
     r"(?i)\bread\b[^.\n`]{0,30}`?(?:\$TASK_DIR/(?:SPEC|PROGRESS|REPORT|REVIEW|HANDOFF)\b|\$REVIEW_ROOT|\$SPEC_RUN|[\w./-]*\.out\.md|assemble\.json|~/\.agent)"
 )
 # Phrases that narrate what code or a run once did, rather than state what holds now. A present
@@ -240,7 +242,7 @@ def lint_edit_discipline(root: Path, paths: list[Path]) -> Findings:
 def lint_local_state_tracked(root: Path) -> Findings:
     """No per-run state under `.agent/` may be tracked by git.
 
-    Task specs, review scratch, and journals are written by crew commands into `.agent/`, and two of
+    Task specs, review scratch, and journals are written by elcap commands into `.agent/`, and two of
     them were committed by an earlier `git add -A` and later swept away by another. `.gitignore` owns
     the rule; this check makes a regression a lint failure instead of a silent commit.
     """
@@ -262,7 +264,7 @@ def lint_local_state_tracked(root: Path) -> Findings:
 
 def lint_tools_not_scripts(root: Path) -> Findings:
     """Every prompt: no script command (`tools-not-scripts`), no absolute or harness path (`harness-path`), no link into
-    another skill's references (`foreign-reference`), no read of crew state by path (`crew-file-read`)."""
+    another skill's references (`foreign-reference`), no read of el-capitan state by path (`file-read`)."""
     catalog = root / "src/tools.json"
     entries = json.loads(catalog.read_text(encoding="utf-8"))["tools"] if catalog.is_file() else []
     shell = [(f"{SKILLS}/{entry['agent_shell']}/", entry["name"]) for entry in entries if entry.get("agent_shell")]  # the guard's open launchers
@@ -275,11 +277,11 @@ def lint_tools_not_scripts(root: Path) -> Findings:
             *(
                 ("tools-not-scripts", hit, "call the MCP tool")
                 for hit in SCRIPT_COMMAND.finditer(checked)
-                if not any(command in checked[hit.start() : hit.end() + 40] for command in vendor)
+                if not any(f"elcap {command}" in checked[hit.start() : hit.end() + 40] for command in vendor)
             ),
             *(("harness-path", hit, "name the skill or tool instead of a path") for hit in HARNESS_PATH.finditer(checked) if not vendor),
             *(("foreign-reference", hit, "link only your own references/; invoke another skill by name") for hit in FOREIGN_REFERENCE.finditer(checked)),
-            *(("crew-file-read", hit, "a crew tool returns what this step needs") for hit in CREW_FILE_READ.finditer(checked)),
+            *(("file-read", hit, "an elcap tool returns what this step needs") for hit in FILE_READ.finditer(checked)),
         ]
         found += [(name, line_no(checked, hit.start()), rule, f"`{hit.group(0)}`: {why}") for rule, hit, why in hits]
     return found

@@ -23,7 +23,7 @@ def field_ms(tool: Path, runs: int) -> float:
     times = []
     for _ in range(runs):
         start = time.perf_counter()
-        subprocess.run([str(tool), "repo-facts", "--field", "branch"], capture_output=True, check=True)
+        subprocess.run([str(tool), "tool", "repo-facts", "--field", "branch"], capture_output=True, check=True)
         times.append((time.perf_counter() - start) * 1000)
     return statistics.median(times)
 
@@ -37,7 +37,7 @@ def list_bytes(tool: Path) -> int:
             (task / "SPEC.md").write_text(f"---\nstatus: IMPLEMENTING\n---\n\n# Spec: task {n}\n\n- [ ] a\n- [x] b\n", encoding="utf-8")
             meta = {"slug": f"a-fairly-long-task-slug-number-{n}", "repo_remote_url": "git@github.com:owner/repository.git", "branch": f"feat/{n}"}
             (task / ".task-id").write_text(json.dumps(meta), encoding="utf-8")
-        done = subprocess.run([str(tool), "task-list", "--repo", "all"], capture_output=True, check=True, env={"HOME": home, "PATH": ""})
+        done = subprocess.run([str(tool), "tool", "task-list", "--repo", "all"], capture_output=True, check=True, env={"HOME": home, "PATH": ""})
         return len(done.stdout)
 
 
@@ -46,7 +46,7 @@ def main() -> int:
     parser.add_argument("--bin", type=Path, default=Path(sys.executable).parent)
     parser.add_argument("--runs", type=int, default=11)
     args = parser.parse_args()
-    tool = args.bin / "crew-tool.py"
+    tool = args.bin / "elcap"
     ms, size = field_ms(tool, args.runs), list_bytes(tool)
     print(f"repo-facts --field branch  {ms:6.1f} ms (budget {FIELD_MS:.0f})\ntask-list, 30 tasks        {size:6d} bytes (budget {LIST_BYTES})")
     return 1 if ms > FIELD_MS or size > LIST_BYTES else 0

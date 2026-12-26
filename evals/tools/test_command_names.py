@@ -5,12 +5,11 @@
   command;
 - every command with a `json_smoke` prints valid JSON with nothing human before it;
 - a bound that clips a list prints a marker naming the cut.
-Catalog fields and command names are `crew-lint` rules (`invalid-tool-catalog`, `command-name`).
+Catalog fields and command names are `elcap lint` rules (`invalid-tool-catalog`, `command-name`).
 """
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 from pathlib import Path
 
@@ -33,11 +32,8 @@ def commands() -> list[dict]:
 
 
 def command(entry: dict, *arguments: str, env: dict | None = None, cwd: Path = ROOT) -> subprocess.CompletedProcess:
-    """A Python command runs in this process; a shell one in bash."""
-    path = TOOLS / entry["dir"] / entry["name"]
-    if path.suffix == ".py":
-        return cli(path, *arguments, env=env, cwd=cwd)
-    return subprocess.run(["bash", str(path), *arguments], capture_output=True, text=True, env={**os.environ, **(env or {})}, cwd=cwd, timeout=120)
+    """`elcap <name>` runs its module in this process."""
+    return cli(TOOLS / entry["dir"] / f"elcap_{entry['name'].replace('-', '_')}.py", *arguments, env=env, cwd=cwd)
 
 
 def help_cases() -> None:
@@ -66,10 +62,10 @@ def output_cases(tmp: Path) -> None:
     """JSON on stdout for each `json_smoke`; a bound marked when it cuts."""
     diff = tmp / "sample.diff"
     diff.write_text(SAMPLE_DIFF, encoding="utf-8")
-    memory = {"ELCAP_MEMORY_DIR": str(tmp / "memory"), "CREW_TASK_DIR": None}
+    memory = {"ELCAP_MEMORY_DIR": str(tmp / "memory"), "ELCAP_TASK_DIR": None}
     by_name = {entry["name"]: entry for entry in commands()}
-    initialized = command(by_name["crew-mem.py"], "init", env=memory)
-    check("crew-mem.py init prepares a scratch store", initialized.returncode == 0, initialized.stderr[-300:])
+    initialized = command(by_name["mem"], "init", env=memory)
+    check("elcap mem init prepares a scratch store", initialized.returncode == 0, initialized.stderr[-300:])
     for entry in commands():
         name = entry["name"]
         if "json_smoke" in entry:
@@ -80,9 +76,9 @@ def output_cases(tmp: Path) -> None:
                   f"exit {result.returncode}; stdout starts {result.stdout[:160]!r}")
     for name in ("alpha", "beta", "gamma"):
         write_unit(tmp / "memory", name)
-    listed = command(by_name["crew-mem.py"], "list", "--json", "--limit", "1", env=memory).stdout
+    listed = command(by_name["mem"], "list", "--json", "--limit", "1", env=memory).stdout
     payload = json.loads(listed) if is_json(listed) else None
-    check("crew-mem.py: --limit wraps a clipped list in an envelope naming the bound",
+    check("elcap mem: --limit wraps a clipped list in an envelope naming the bound",
           isinstance(payload, dict) and payload.get("truncated") is True and payload.get("total") == 3 and "--limit" in payload.get("hint", ""), listed)
 
 

@@ -5,8 +5,9 @@ The previous tree (`origin/main`, or `UPGRADE_FROM_REF`) is exported with `git a
 temporary directory (no worktree is registered, so the main checkout's `.git` is untouched) and
 installed into a fake HOME; then this tree's `install.sh` runs into the same HOME. Afterwards:
 
-- every `crew-*` command, `~/.agent/bin/...`, `~/.cursor/skills/...`, `~/.cursor/agents/...` and `~/.claude/agents/...`
-  path named in a prompt (rules, agents, skills, `.claude/CLAUDE.md`) resolves under the fake HOME, and
+- no prompt names a retired `elcap-*.py` launcher, `~/.agent/bin/elcap` exists, and every `~/.agent/bin/...`,
+  `~/.cursor/skills/...`, `~/.cursor/agents/...` and `~/.claude/agents/...` path named in a prompt (rules, agents, skills,
+  `.claude/CLAUDE.md`) resolves under the fake HOME, and
   every repo skill is installed in the neutral home and for Claude Code and Cursor, every agent file for both;
 - no registration of the previous layout is left: no hook under ~/.claude/hooks in settings.json or ~/.cursor/hooks.json,
   no link in ~/.cursor/rules, and no link under the harness folders into the previous tree;
@@ -15,7 +16,7 @@ installed into a fake HOME; then this tree's `install.sh` runs into the same HOM
 - the generated `el-capitan:imports` block imports exactly the always-on rules (`alwaysApply: true`),
   each one resolving (the Phase 1 import check) and no `Read <path> before ...`
   pointer line (a scoped rule is a skill), and is printed so the report records it;
-- no crew script is allow-listed.
+- no elcap script is allow-listed.
 
 Every install runs with HOME set to the temporary directory; the real HOME's install surface is
 fingerprinted before and after and must not change.
@@ -37,12 +38,12 @@ pytestmark = pytest.mark.timeout(600)
 ROOT = Path(__file__).resolve().parents[2]
 PREVIOUS = os.environ.get("UPGRADE_FROM_REF", "origin/main")
 # Bare programs in the allow-list that el-capitan does not install; each needs a reason.
-EXTERNAL = {"uuidgen": "optional (absent on ubuntu-latest); crew-spec falls back to python3 uuid"}
+EXTERNAL = {"uuidgen": "optional (absent on ubuntu-latest); elcap-spec falls back to python3 uuid"}
 PROMPT_GLOBS = ("rules/*.mdc", "agents/**/*.md", "skills/**/*.md", ".claude/CLAUDE.md")
 HOME_PATH = re.compile(r"~/\.(?:agent/bin|agent/skills|agent/references|cursor/skills|cursor/agents|claude/agents)/[A-Za-z0-9._/-]+")
 # Where an install writes links, outside the data under ~/.agent: none may point into the previous tree after an upgrade.
 LINKED = (".claude", ".cursor", ".codex", ".agents", ".agent/skills", ".agent/references", ".agent/bin")
-BARE_COMMAND = re.compile(r"\bcrew-[a-z0-9-]+\.(?:py|sh)\b")
+BARE_COMMAND = re.compile(r"\b(?:elcap|crew)-[a-z0-9-]+\.(?:py|sh)\b")
 GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
 REAL_SURFACE = (".claude/settings.json", ".claude/CLAUDE.md", ".cursor/hooks.json",
@@ -67,7 +68,7 @@ def fingerprint(home: Path) -> dict[str, object]:
 
 def install(tree: Path, home: Path, cwd: Path) -> None:
     env = {**os.environ, **GIT_ID, "HOME": str(home)}
-    for key in ("ELCAP_MEMORY_DIR", "ELCAP_JOURNAL_DIR", "CREW_TASK_DIR"):
+    for key in ("ELCAP_MEMORY_DIR", "ELCAP_JOURNAL_DIR", "ELCAP_TASK_DIR"):
         env.pop(key, None)
     done = subprocess.run(["bash", str(tree / "install.sh")], cwd=cwd, env=env,
                           capture_output=True, text=True, timeout=300)
@@ -94,13 +95,14 @@ def reference_failures(home: Path) -> list[str]:
     text, failures = prompt_text(), []
     for ref in sorted(set(HOME_PATH.findall(text))):
         ref = ref.rstrip(".,/")
-        if ref.endswith("-"):  # a pattern such as `crew-<name>.md`, not a path
+        if ref.endswith("-"):  # a pattern such as `elcap-<name>.md`, not a path
             continue
         if not (home / ref[2:]).exists():
             failures.append(f"prompt names {ref}, which does not resolve after the upgrade")
     for name in sorted(set(BARE_COMMAND.findall(text))):
-        if not (home / ".agent" / "bin" / name).exists():
-            failures.append(f"prompt names command {name}, missing from ~/.agent/bin")
+        failures.append(f"prompt names the retired launcher {name}; the one command is `elcap <command>`")
+    if not (home / ".agent" / "bin" / "elcap").exists():
+        failures.append("~/.agent/bin/elcap is missing after the upgrade")
     for skill in sorted((ROOT / "skills").glob("*/SKILL.md")):
         for place in (adapters.SKILLS, ".claude/skills", ".cursor/skills"):
             if not (home / place / skill.parent.name / "SKILL.md").exists():
@@ -123,13 +125,11 @@ def commands(data: object) -> list[str]:
 
 
 def legacy_failures(home: Path) -> list[str]:
-    """What the previous layout registered is gone: hooks run through crew-hook.py only, no rule links in ~/.cursor."""
+    """What the previous layout registered is gone: hooks run through `elcap hook` only, no rule links in ~/.cursor."""
     failures = [f"{name} still registers a script under ~/.claude/hooks" for name in (".claude/settings.json", ".cursor/hooks.json")
                 if (home / name).is_file() and any("/.claude/hooks/" in c for c in commands(json.loads((home / name).read_text(encoding="utf-8"))))]
     rules, bin_dir = home / ".cursor" / "rules", home / ".agent" / "bin"
-    catalog = json.loads((ROOT / "src" / "tools.json").read_text(encoding="utf-8"))["tools"]
-    cataloged = {entry["name"] for entry in catalog} | {"elcap"}  # `elcap` fronts the catalog's commands
-    stale = [f"~/.agent/bin/{link.name} is a retired launcher" for link in sorted(bin_dir.iterdir()) if link.is_symlink() and link.name not in cataloged]
+    stale = [f"~/.agent/bin/{link.name} is a retired launcher" for link in sorted(bin_dir.iterdir()) if link.is_symlink() and link.name != "elcap"]
     return failures + stale + [f"{link} is left from the previous layout" for link in (sorted(rules.iterdir()) if rules.is_dir() else []) if link.is_symlink()]
 
 
@@ -164,9 +164,9 @@ def allowed_programs(home: Path) -> set[str]:
             if (match := re.fullmatch(r"Bash\(([^ )]+)[^)]*\)", rule))}
 
 
-def crew_script_failures(home: Path) -> list[str]:
-    """No crew script is allow-listed: agents call the tools."""
-    return [f"allow-list names a crew script: {name}" for name in allowed_programs(home) if "/.agent/bin/" in name]
+def elcap_script_failures(home: Path) -> list[str]:
+    """No elcap script is allow-listed: agents call the tools."""
+    return [f"allow-list names an elcap script: {name}" for name in allowed_programs(home) if "/.agent/bin/" in name]
 
 
 def runnable(program: str) -> bool:
@@ -200,7 +200,7 @@ def test_upgrade_from_the_previous_release(tmp: Path) -> None:
     install(previous, home, cwd)
     install(ROOT, home, cwd)
     failures = (reference_failures(home) + legacy_failures(home) + previous_link_failures(home, previous) + allow_list_failures(home)
-                + imports_failures(home) + crew_script_failures(home))
+                + imports_failures(home) + elcap_script_failures(home))
     if fingerprint(real_home) != before:
         failures.append(f"the real HOME's install surface changed under {real_home}")
     assert not failures, "\n".join(failures)

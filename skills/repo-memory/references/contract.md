@@ -23,7 +23,7 @@ with explicit approval and an observation ID in `evidence`. `mem_cite` skips obs
 are cited in `evidence` instead. `mem_journal` stores one observation per call; cite the
 observation and quote the paragraph.
 
-Persistent memory improves repeated work; it is not a transcript archive. Crew memory is the only
+Persistent memory improves repeated work; it is not a transcript archive. Elcap memory is the only
 store: never write Claude Code auto-memory (`<config dir>/projects/*/memory/`; install turns it off).
 
 ## What qualifies

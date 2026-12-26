@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Personal preferences
 
-**Precedence:** the current user instruction, then `crew` workflow rules and the repo's `AGENTS.md`,
+**Precedence:** the current user instruction, then `elcap` workflow rules and the repo's `AGENTS.md`,
 then this file. Hard constraints always apply. Code and prompt practices: the `engineering` skill.
 **Post as the user:** Before drafting text to post or send under the user's name, load the active
 `voice` skill. This covers replies, comments, reviews, issues, PRs and chat; an enabled owner add-on

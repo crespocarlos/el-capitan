@@ -42,7 +42,7 @@ def test_an_addon_renders_only_when_enabled_and_replaces_a_same_named_core_entry
     assert found[".claude/el-capitan/demo.md"][1] == str(DEMO / "rules" / "demo.mdc")
     assert "<!-- demo.mdc -->\n# Demo add-on rule" in found[adapters.ALWAYS_ON][1]
     assert "@~/.claude/el-capitan/demo.md" in install_blocks.global_rule_imports(ROOT, [DEMO])
-    assert "The demo add-on voice body." in found[f"{cursor.AGENTS}/crew-pr-resolver.md"][1]
+    assert "The demo add-on voice body." in found[f"{cursor.AGENTS}/pr-resolver.md"][1]
 
 
 def test_an_enabled_addon_stays_through_install_refresh_and_doctor_and_goes_at_uninstall(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:

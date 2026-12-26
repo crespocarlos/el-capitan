@@ -1,5 +1,5 @@
 """Render goldens: each contract rule is registered once per native event its manifest maps, with its fail mode and a
-timeout that covers it; each agent's access class is mapped; each harness's crew servers carry its id; Cursor's hooks
+timeout that covers it; each agent's access class is mapped; each harness's elcap servers carry its id; Cursor's hooks
 file merges beside the user's and its sessions start with the always-on rules."""
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def registered(harness: str, home: Path) -> list[dict]:
 @pytest.mark.parametrize("harness", adapters.IDS)
 def test_each_rule_is_registered_once_with_its_fail_mode_and_timeout(harness: str, tmp: Path) -> None:
     """Each contract rule's canonical event is served by one registration per native event its manifest maps, which
-    runs `crew-hook.py <harness> <event>`, fails closed in Cursor exactly when a rule it serves does, and allows the
+    runs `elcap hook <harness> <event>`, fails closed in Cursor exactly when a rule it serves does, and allows the
     rule's timeout; no other registration exists."""
     spec, rules = adapters.manifest(harness), adapters.contract(HOOKS)["rules"]
     found = registered(harness, tmp)
@@ -57,7 +57,7 @@ def test_each_rule_is_registered_once_with_its_fail_mode_and_timeout(harness: st
 
 def test_claude_codes_tool_matcher_reaches_reads_and_code_search_only(tmp: Path) -> None:
     """The rendered `PreToolUse` matcher is what makes Claude Code run `pr-review-reads`: it names Read, Grep, Glob
-    and a code-search server's tools, and leaves the docs and crew servers' tools out of the guard."""
+    and a code-search server's tools, and leaves the docs and elcap servers' tools out of the guard."""
     matcher = next(entry["matcher"] for entry in registered("claude-code", tmp) if entry["event"] == "PreToolUse")
     for tool in ("Read", "Grep", "Glob", "mcp__plugin_sourcerer_sourcerer__sourcerer_code_search"):
         assert re.fullmatch(matcher, tool), tool
@@ -92,12 +92,12 @@ def test_a_second_install_leaves_the_codex_hooks_file_unwritten(tmp: Path) -> No
     assert (codex_hooks.read_bytes(), codex_hooks.stat().st_mtime_ns) == (before, earlier)
 
 
-def test_each_harness_registers_the_crew_servers_with_its_id(tmp: Path) -> None:
-    """Each adapter's rendered crew servers carry its harness id (`HARNESS_ENV`), which a dispatch records on `.expect`."""
+def test_each_harness_registers_the_elcap_servers_with_its_id(tmp: Path) -> None:
+    """Each adapter's rendered elcap servers carry its harness id (`HARNESS_ENV`), which a dispatch records on `.expect`."""
     for harness in (claude_code.ID, cursor.ID, codex.ID):
         value = next(value for kind, value in adapters.adapter(harness).render(ROOT, tmp).values() if kind == "servers")
         servers = json.loads(value)
-        assert {servers[name]["env"][adapters.HARNESS_ENV] for name in adapters.CREW_SERVERS} == {harness}, servers
+        assert {servers[name]["env"][adapters.HARNESS_ENV] for name in adapters.ELCAP_SERVERS} == {harness}, servers
 
 
 @pytest.mark.parametrize(
@@ -164,10 +164,11 @@ def test_an_unusable_cursor_hooks_file_is_left_with_a_warning(text: str, tmp: Pa
 @pytest.mark.parametrize(
     ("command", "harness", "expected"),
     [
-        ('"$HOME/.agent/bin/crew-hook.py" cursor stop', "", True),
-        ("'/Users/my home/.agent/bin/crew-hook.py' codex Stop", "codex", True),
-        ('"$HOME/.agent/bin/crew-hook.py" cursor stop', "codex", False),
-        ("bash ~/myhooks/crew-hook.py.sh", "", False),
+        ('"$HOME/.agent/bin/elcap" hook cursor stop', "", True),
+        ("'/Users/my home/.agent/bin/elcap' hook codex Stop", "codex", True),
+        ('"$HOME/.agent/bin/elcap" hook cursor stop', "codex", False),
+        ('"$HOME/.agent/bin/elcap" mem search x', "", False),
+        ("bash ~/myhooks/elcap-hook.py.sh", "", False),
     ],
 )
 def test_an_entry_is_el_capitans_by_its_launcher_however_spelled(command: str, harness: str, expected: bool) -> None:

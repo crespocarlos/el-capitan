@@ -2,67 +2,67 @@
   "schema_version": 2,
   "tools": [
     {
-      "name": "crew-lint.py",
+      "name": "lint",
       "dir": "scripts",
       "disposition": "enforce",
       "reason": "validates the installed contract and prompt surface",
       "json_smoke": ["--json", "--root", "."]
     },
     {
-      "name": "crew-doctor.py",
+      "name": "doctor",
       "dir": "scripts",
       "disposition": "enforce",
       "reason": "checks installation and harness readiness"
     },
     {
-      "name": "crew-review-findings.py",
+      "name": "review-findings",
       "dir": "tools"
       ,"disposition": "enforce",
       "reason": "captures and validates review findings"
     },
     {
-      "name": "crew-nightshift-e2e.py",
+      "name": "nightshift-e2e",
       "dir": "scripts",
       "disposition": "specialized skill",
       "reason": "runs the owner-only live harness workflow",
       "agent_shell": "e2e"
     },
     {
-      "name": "crew-evals-compare.py",
+      "name": "evals-compare",
       "dir": "scripts",
       "disposition": "specialized skill",
       "reason": "compares recorded evaluation experiments",
       "agent_shell": "evals"
     },
     {
-      "name": "crew-evals-inspect.py",
+      "name": "evals-inspect",
       "dir": "scripts",
       "disposition": "specialized skill",
       "reason": "inspects recorded evaluation failures",
       "agent_shell": "evals"
     },
     {
-      "name": "crew-mem.py",
+      "name": "mem",
       "dir": "tools",
       "disposition": "package",
       "reason": "maintains the persistent memory store",
       "json_smoke": ["list", "--json", "--limit", "1"]
     },
     {
-      "name": "crew-hook.py",
+      "name": "hook",
       "dir": "harness/runtime"
       ,"disposition": "enforce",
       "reason": "normalizes hook events and applies harness policy"
     },
     {
-      "name": "crew-tool.py",
+      "name": "tool",
       "dir": "tools",
       "disposition": "package",
       "reason": "exposes state-changing and read-only workflow records",
       "json_smoke": ["repo-facts", "--json"]
     },
     {
-      "name": "crew-mcp.py",
+      "name": "mcp",
       "dir": "tools",
       "disposition": "enforce",
       "reason": "serves the configured agent tool boundary"

@@ -26,7 +26,7 @@ ran` when no memory tool was available.]
 [Keep only the layers that apply; each is a runnable command.]
 - unit: `[command]`
 - integration: `[command]`
-- e2e: `[command; a frontend feature gets one golden-path e2e from the first group, so crew review can run it]`
+- e2e: `[command; a frontend feature gets one golden-path e2e from the first group, so elcap review can run it]`
 - validation: `[lint, type-check, or other validation command]`
 
 ## Tasks

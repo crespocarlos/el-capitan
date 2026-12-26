@@ -1,4 +1,4 @@
-"""`crew-lint.py --dead-code`: catalog commands nothing references, so the next uncalled command is visible.
+"""`elcap lint --dead-code`: catalog commands nothing references, so the next uncalled command is visible.
 
 Callers are prompts, hooks, `install.sh`, other tools and the CI workflows. `TOOLS.md`, `README.md`,
 `tools.json` and the tool tree's `.md` docs describe commands, so they are not callers, and neither is a
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import tokenize
 from pathlib import Path
 
@@ -28,7 +29,7 @@ WIDTHS = {"name": 30, "verdict": 12, "other": 9}
 
 
 def tool_names(root: Path) -> list[str]:
-    """Every command basename in the catalog, sorted."""
+    """Every command name in the catalog, sorted."""
     try:
         data = json.loads((root / "src/tools.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
@@ -90,7 +91,7 @@ def caller_texts(root: Path) -> dict[str, list[tuple[Path, str]]]:
 
 
 def verdict(counts: dict[str, int]) -> str:
-    """Called when any caller group names it; test-only when only a test does; else uncalled.
+    """Called when any caller group runs it as `elcap <command>`; test-only when only a test does; else uncalled.
 
     A test keeps a command correct, not needed, so a command only a test exercises is not called.
     """
@@ -100,9 +101,14 @@ def verdict(counts: dict[str, int]) -> str:
 
 
 def command_row(name: str, corpus: dict) -> dict:
-    """One command's counts per caller group, its own file excluded, and the verdict they support."""
-    own = {path for group in ("tools", "tests") for path, _ in corpus[group] if path.name == name}
-    counts = {group: sum(1 for path, text in texts if path not in own and name in text) for group, texts in corpus.items()}
+    """One command's counts per caller group, its own module excluded, and the verdict they support.
+
+    A caller names the command as `elcap <name>`; a bare word like `mem` would match anything.
+    """
+    module = f"elcap_{name.replace('-', '_')}.py"
+    needle = re.compile(rf"\belcap[\"']?[\s,]+[\"']?{re.escape(name)}\b")  # `elcap mem`, `"$HOME/.agent/bin/elcap" hook`, `["elcap", "tool"`
+    own = {path for group in ("tools", "tests") for path, _ in corpus[group] if path.name == module}
+    counts = {group: sum(1 for path, text in texts if path not in own and needle.search(text)) for group, texts in corpus.items()}
     return {"name": name, **counts, "verdict": verdict(counts)}
 
 

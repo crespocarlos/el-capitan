@@ -12,19 +12,19 @@ report. There is nothing to reimplement, only to call.
 ## Execution model
 
 A run takes roughly 30 minutes and lives in nightshift's own process, so this skill **starts and
-returns**. Never block waiting for a report; `crew e2e status` is a separate invocation. Nothing polls
+returns**. Never block waiting for a report; `elcap e2e status` is a separate invocation. Nothing polls
 unless the user opts in (Step 3) — say that in the start message instead of waiting to be asked.
-`E2E_DIR` is `/tmp/crew-e2e-<key>`, where this skill keeps a run's files.
+`E2E_DIR` is `/tmp/elcap-e2e-<key>`, where this skill keeps a run's files.
 
 ## Step 0: preflight (always first)
 
 ```bash
-~/.agent/bin/crew-nightshift-e2e.py doctor
+~/.agent/bin/elcap nightshift-e2e doctor
 ```
 
 Exit 0 means every blocking check passed. Exit 1 means stop and print the failing check's `fix`
 verbatim — do not attempt the fix. On exit 3, or a `server unreachable` check, print the `fix` line and
-stop: `crew e2e setup` is the guided path to a working machine.
+stop: `elcap e2e setup` is the guided path to a working machine.
 
 `notes` may report a stale build or a missing LaunchAgent while the server still works. Keep them:
 - `build_fresh` appears only when the LaunchAgent is loaded (an `npm run dev` server never reads the
@@ -73,7 +73,7 @@ UI link to start it there first, `<nightshift base URL>/pr/<key>/e2e`, rather th
 ## Step 2: pick the worktree
 
 ```bash
-~/.agent/bin/crew-nightshift-e2e.py worktrees
+~/.agent/bin/elcap nightshift-e2e worktrees
 ```
 
 Each entry has an `id`, `label`, `branch`, `kibanaPort`, `kibanaRunning`, `path`, `dirty` (uncommitted
@@ -88,7 +88,7 @@ documented convention for the user's own dev checkout rather than a dedicated e2
 - Otherwise ask, listing `label`, `branch`, and the risk flags for each.
 
 If `worktrees` returns nothing, that is a one-time setup gap, not a missing argument: point at
-`crew e2e setup` rather than deploying into whatever came back.
+`elcap e2e setup` rather than deploying into whatever came back.
 
 `--deploy` replaces whatever is deployed in that worktree, so it is never implied. The PR counts as
 deployed only when the worktree's `branch` equals the PR's `headRefName` **and** `kibanaRunning` is
@@ -100,7 +100,7 @@ reset, not an incremental update.
 **Record the starting state** before any `--deploy` (skip for a worktree you are not deploying into)
 from `repo_facts(root=<worktree path>)`. Write the branch, HEAD SHA, every dirty path, and the yaml hash to `$E2E_DIR/e2e-state.json`. The stash count and yaml hash come from the
 worktree: `git stash list | wc -l` and `shasum -a 256 kibana.dev.yml`. This is the
-baseline that `crew e2e teardown` prints a diff against — record it even when you expect to restore nothing.
+baseline that `elcap e2e teardown` prints a diff against — record it even when you expect to restore nothing.
 
 **Auto-generate `--instructions`**. Build one or two sentences of focus
 from what is available, and let the user edit it rather than write from scratch:
@@ -126,7 +126,7 @@ and require an answer per number.
 Show the PR, the worktree and whether it deploys, and start only after the user's yes.
 
 ```bash
-~/.agent/bin/crew-nightshift-e2e.py start <key> --worktree <id> [--deploy] [--instructions "<focus>"]
+~/.agent/bin/elcap nightshift-e2e start <key> --worktree <id> [--deploy] [--instructions "<focus>"]
 ```
 
 Report the run page by copying the `run` field exactly (never retype or rebuild the URL), and stop. Do
@@ -135,14 +135,14 @@ external state the user has not asked for. A direct start reaches the same runne
 
 If the user chose to watch, poll through the harness's loop or schedule feature: `status` every 5
 minutes, at most 30 minutes, stop on `done` or `failed`, then run Step 4 once. State that nothing else
-runs in the background. Otherwise end with one line: nothing is polling the run; run `crew e2e status`
+runs in the background. Otherwise end with one line: nothing is polling the run; run `elcap e2e status`
 in about 30 minutes. The poll never stops the stack or the run.
 
-## Step 4: read the result (`crew e2e status`)
+## Step 4: read the result (`elcap e2e status`)
 
 ```bash
-~/.agent/bin/crew-nightshift-e2e.py status <key> [--worktree-path <path from Step 2>]
-~/.agent/bin/crew-nightshift-e2e.py report <key>
+~/.agent/bin/elcap nightshift-e2e status <key> [--worktree-path <path from Step 2>]
+~/.agent/bin/elcap nightshift-e2e report <key>
 ```
 
 `status` gives `state` (`waiting-deploy`, `running`, `done`, `failed`), whether the tested head is now
@@ -152,8 +152,8 @@ returns `fatal`: the dev-stack log's last `FATAL` line, usually the real cause, 
 `error`.
 
 **Stale runs.** `waiting-deploy` unchanged across two consecutive polls (10+ minutes) is stuck: report
-it as stale and suggest `crew e2e stop` then a fresh `start`. If `stop` already ran but `worktrees`
-still reports `kibanaRunning: true`, offer `crew e2e teardown` first: a leftover stack keeps the next
+it as stale and suggest `elcap e2e stop` then a fresh `start`. If `stop` already ran but `worktrees`
+still reports `kibanaRunning: true`, offer `elcap e2e teardown` first: a leftover stack keeps the next
 `start` in `waiting-deploy`.
 
 While `state` is `waiting-deploy` or `running` and not stale, report that and stop.
@@ -166,9 +166,9 @@ Render and persist the report per [report rendering](references/report-rendering
 
 ## Other commands
 
-`crew e2e ask`, `stop` and `teardown`: read [other commands](references/other-commands.md) first.
+`elcap e2e ask`, `stop` and `teardown`: read [other commands](references/other-commands.md) first.
 
-## crew e2e setup, recovery, and known limits
+## elcap e2e setup, recovery, and known limits
 
 Follow [setup and limits](references/setup-and-limits.md) for machine setup, the recovery playbook, and
 what nightshift cannot do.

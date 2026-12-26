@@ -16,9 +16,9 @@ from scripts.maintenance.lint_files import rel
 
 GIT_LIBRARY = Path("lib") / "git.py"
 PACKAGES = ("core", "harness", "lib", "scripts", "tools")  # the top-level modules of `src/`
-SIBLING_COMMAND = re.compile(r"^(crew-[a-z0-9-]+\.py|\w+\.crew_\w+)$")
+SIBLING_COMMAND = re.compile(r"^(elcap-[a-z0-9-]+\.py|\w+\.elcap_\w+)$")
 # A process is the point here, not a way to reach logic: the run must outlive its caller, or show as typed.
-SIBLING_PROCESS_ALLOWED = {"tools/crew_mcp.py": "a fresh interpreter so the server never serves old modules"}
+SIBLING_PROCESS_ALLOWED = {"tools/elcap_mcp.py": "a fresh interpreter so the server never serves old modules"}
 NO_CWD_PACKAGES = ("core", "tools")
 # The names `core` may import from each harness module (`package-direction`): core reads no adapter render itself, only
 # the rendered skill set and the add-ons the install manifest enables (`guidance.run_skills`), through `adapters`.
@@ -26,7 +26,7 @@ HARNESS_GROUPS = ("targets", "install", "runtime")  # the subpackages of `harnes
 CORE_HARNESS_NAMES = {
     "adapters": {"addon_dirs", "enabled", "skills"},
     "install_blocks": {"config_dirs"},
-    "crew_hook": {"capture_stalled"},
+    "elcap_hook": {"capture_stalled"},
     "mcp_roles": {"NAMES_RULE", "ROLES", "SERVERS_HEADING", "repo_roles", "server_names", "servers_section"},
 }
 Finding = tuple[str, int, str, str]
@@ -160,7 +160,7 @@ def imports_subprocess(tree: ast.AST) -> bool:
 
 
 def sibling_command_literals(tree: ast.AST) -> list[ast.Constant]:
-    """`crew-*.py` literals used as a path or an argv element, not as prose or a `prog=` keyword."""
+    """`elcap-*.py` literals used as a path or an argv element, not as prose or a `prog=` keyword."""
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):

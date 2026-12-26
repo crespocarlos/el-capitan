@@ -1,6 +1,6 @@
 # Hooks
 
-Every harness registration runs one command, `crew-hook.py <harness> <event>`: the harness's adapter
+Every harness registration runs one command, `elcap hook <harness> <event>`: the harness's adapter
 (`src/harness/`) normalises the payload, the rules `hooks/contract.json` names for each canonical event
 run from `~/.agent/hooks` (install's copy), and the adapter encodes the answer ([Harness adapters](#harness-adapters)). Each rule is
 one small file under `hooks/`; read any of them before you install. Two of them are guards, one process each
@@ -13,7 +13,7 @@ per tool call: the shell guard and the read guard. The guards are a security bou
 | `pre_read` (`PreToolUse`; none in Cursor or Codex) | Read, Grep, Glob, `sourcerer` code-search MCP | `pr-review-reads.sh`, the read guard, with its rule in `lib/pr_reads.py`: during a PR review a reviewer persona reads its package and `head/`, never the local checkout (below). `skill-gate.sh` (`lookup-gate`) holds an explorer's first Grep or Glob until it calls the code index. Any other agent passes before Python loads. |
 | `pre_tool` (`PreToolUse`; none in Cursor or Codex) | Write, Edit, MultiEdit, NotebookEdit, `review_close` | `skill-gate.sh`, with its rule in `lib/skill_gate.py` and its table in `lib/skill-gates.json` (below) |
 | `post_tool` (`PostToolUse`, `PostToolUseFailure` / `postToolUse`, `postToolUseFailure`) | Bash, Write, Edit, Skill, `sourcerer` code-search MCP; Cursor every tool | Emits local JSON telemetry; `skill-gate.sh` records a skill the agent loaded (the Skill tool, or a shell read of its `SKILL.md`) and a code-index call it made |
-| `subagent_stop` (`SubagentStop` / `subagentStop`) | Subagent ends | `capture-reply.sh` (`crew-review-findings.py capture`) saves a persona's or the probe's reply as `<name>.out.md` when the dispatch prompt carries the `crew-review-out: <dir> <name> <nonce>` marker and `<name>.expect` holds the same nonce; no one saves a reply by hand. A reply with no valid `crew-reply` block leaves `<name>.unanswered`, and the hook asks the agent once to deliver. A repeated stop changes nothing; a later, different reply moves the earlier one to `<name>.prev.md`. How the transcript is found in each harness: `src/core/replies.py`. Outcomes go to `~/.agent/state/capture-reply.log`. |
+| `subagent_stop` (`SubagentStop` / `subagentStop`) | Subagent ends | `capture-reply.sh` (`elcap review-findings capture`) saves a persona's or the probe's reply as `<name>.out.md` when the dispatch prompt carries the `elcap-review-out: <dir> <name> <nonce>` marker and `<name>.expect` holds the same nonce; no one saves a reply by hand. A reply with no valid `elcap-reply` block leaves `<name>.unanswered`, and the hook asks the agent once to deliver. A repeated stop changes nothing; a later, different reply moves the earlier one to `<name>.prev.md`. How the transcript is found in each harness: `src/core/replies.py`. Outcomes go to `~/.agent/state/capture-reply.log`. |
 | `session_start` (`SessionStart` / `sessionStart`) | Session begins | `agents-refresh.sh` re-renders an agent file gone stale; `memory-session.sh` lists this repository's five best-record memory units; after a compaction `skill-gate.sh` clears the loaded skills; the adapter adds the always-on rules to the session context |
 
 ## Rules
@@ -25,9 +25,9 @@ skip logs the skill names instead.
 
 | Rule | Guard | Where | What it refuses |
 |---|---|---|---|
-| `owner-only` | shell | everywhere | `crew-doctor.py --m*` (the MCP role map) from any agent shell |
-| `crew-scripts` | shell | everywhere | an agent running a `~/.agent/bin/crew-*.py` launcher, by any spelling of HOME, behind an interpreter, a wrapper or `sh -c`: it calls the `crew_*` MCP tools instead; fails closed. The owner add-on's Kibana skills' commands (`crew-evals-*`, `crew-nightshift-e2e`) are exempt until they have verbs; hooks never pass through an agent's shell |
-| `credentials` | shell | everywhere | a secret (gitleaks) in what `git commit` records, or in the commits on no remote that a push publishes: each refspec's local side, the current branch for a bare `git push` and `gh pr create`, every branch and tag for `--all`, `--branches`, `--tags`, `--mirror`, the matching refspec `:`, a glob refspec, and a bare push whose config pushes more (`push.default=matching`, `remote.<name>.push`); `--delete` and `:dst` publish nothing; a refspec naming no local commit, or a failed git read, denies with its cause; without gitleaks ("run install.sh", and `crew doctor` fails), or when gitleaks fails, only those commands are denied; a commit whose git index cannot be read is not scanned (one stderr line) |
+| `owner-only` | shell | everywhere | `elcap doctor --m*` (the MCP role map) from any agent shell |
+| `launchers` | shell | everywhere | an agent running `~/.agent/bin/elcap <owner command>`, by any spelling of HOME, behind an interpreter, a wrapper or `sh -c`: it calls the `elcap_*` MCP tools instead; fails closed. Commands flagged `agent_shell` in `tools.json` (the owner add-on's Kibana skills' `evals-*` and `nightshift-e2e`) stay open; hooks never pass through an agent's shell |
+| `credentials` | shell | everywhere | a secret (gitleaks) in what `git commit` records, or in the commits on no remote that a push publishes: each refspec's local side, the current branch for a bare `git push` and `gh pr create`, every branch and tag for `--all`, `--branches`, `--tags`, `--mirror`, the matching refspec `:`, a glob refspec, and a bare push whose config pushes more (`push.default=matching`, `remote.<name>.push`); `--delete` and `:dst` publish nothing; a refspec naming no local commit, or a failed git read, denies with its cause; without gitleaks ("run install.sh", and `elcap doctor` fails), or when gitleaks fails, only those commands are denied; a commit whose git index cannot be read is not scanned (one stderr line) |
 | `too-complex` | shell | everywhere | a command the parser rejects, or one with more than 64 characters that can nest (`\|`, `&`, `(`, `{`, a backtick), beyond which jq cannot read the tree; quoted text and quoted heredoc bodies count for nothing, so length alone never denies, and no count of `sh -c` or `eval` payloads does |
 | `destructive-git` | shell | everywhere | `reset --hard`, `clean` with force, force pushes (`-f`, `--force`, `+ref`, `--force-if-includes` without a lease) |
 | `pr-draft` | shell | everywhere | `gh pr create` without `--draft` or `-d`; `gh pr ready` unless `--undo` returns it to draft (the user must ask before marking ready) |
@@ -35,10 +35,10 @@ skip logs the skill names instead.
 | `local-pr-ref` | shell | Cursor | `gh pr checkout` |
 | `pr-repo` | shell | Cursor | `gh pr create` without `--repo` when an `upstream` remote exists |
 | `source-edit` | shell | everywhere | a `>`/`>>` redirect, `tee`, `sed -i`, `perl -i`, or a `python -c`, `node -e` or `perl -e` snippet or heredoc that writes an existing tracked file; scratch and new files pass, and a Python snippet whose write target is no literal counts every literal but dict data, read paths and read-only positions (a discarded `print`/`len`/`str`/`repr` argument, a comparison operand, a `subprocess` list or tuple argv running `cat`, `wc`, `head`, `tail`, `grep`, `rg`, `ls` or a read-only `git` verb), plus each word of a counted string split on whitespace, `; \| & < > ( ) , =` and quotes (a string over 2000 unique words denies) |
-| `skill-gate` | shell, tool | shell everywhere; tool Claude Code | per session and agent, a call that needs an installed skill the agent has not loaded: a posting `gh` call (`pr`/`issue` create, comment, review, a body or title edit, an API post to comments, reviews or replies) or `review_close` needs `voice`; an edit inside the cwd needs `engineering`, plus `typescript` (and `kibana` in a kibana checkout) for `.ts`/`.tsx`, `prompt-authoring` for a prompt file (a `SKILL.md`, `AGENTS.md` or `CLAUDE.md` anywhere counts), `voice` for a README, `CONTRIBUTING.md` or a page under `docs/`, `testing` for a test. The deny names the skills; a retry without loading them is denied again, and after four asks per skill the call passes as a `skill-gate-skipped` guard-log line naming the skills, so a harness without a skill tool cannot loop. A deny within 5 seconds of the last counted ask is not counted, so a batch of parallel calls spends one ask. A compaction (`session_start` source `compact`, the `skill-reset` rule) clears the main agent's loaded skills and its asks. A description only offers a skill (0 of 49 editing sessions loaded `engineering`, 6 of 20 posting ones `voice`); this makes it apply. The code-search lookup (`code-search`, constants in `lib/skill_gate.py`) follows the same asks, skips, state and off switch, in Claude Code only: the first shell command, Grep or Glob of `Explore` or `reviewer-explorer` needs one call to a code-search server of the repository, which crew-hook resolves as a package does (its AGENTS.md `mcp:` line, else the home role map); one call, even a failed one, satisfies it for that session and agent. Only a server whose name contains `sourcerer` counts, and with none nothing is gated; `reviewer-explorer` is exempt in a PR review, where `pr-review-reads` refuses code search. Fails open |
+| `skill-gate` | shell, tool | shell everywhere; tool Claude Code | per session and agent, a call that needs an installed skill the agent has not loaded: a posting `gh` call (`pr`/`issue` create, comment, review, a body or title edit, an API post to comments, reviews or replies) or `review_close` needs `voice`; an edit inside the cwd needs `engineering`, plus `typescript` (and `kibana` in a kibana checkout) for `.ts`/`.tsx`, `prompt-authoring` for a prompt file (a `SKILL.md`, `AGENTS.md` or `CLAUDE.md` anywhere counts), `voice` for a README, `CONTRIBUTING.md` or a page under `docs/`, `testing` for a test. The deny names the skills; a retry without loading them is denied again, and after four asks per skill the call passes as a `skill-gate-skipped` guard-log line naming the skills, so a harness without a skill tool cannot loop. A deny within 5 seconds of the last counted ask is not counted, so a batch of parallel calls spends one ask. A compaction (`session_start` source `compact`, the `skill-reset` rule) clears the main agent's loaded skills and its asks. A description only offers a skill (0 of 49 editing sessions loaded `engineering`, 6 of 20 posting ones `voice`); this makes it apply. The code-search lookup (`code-search`, constants in `lib/skill_gate.py`) follows the same asks, skips, state and off switch, in Claude Code only: the first shell command, Grep or Glob of `Explore` or `reviewer-explorer` needs one call to a code-search server of the repository, which `elcap hook` resolves as a package does (its AGENTS.md `mcp:` line, else the home role map); one call, even a failed one, satisfies it for that session and agent. Only a server whose name contains `sourcerer` counts, and with none nothing is gated; `reviewer-explorer` is exempt in a PR review, where `pr-review-reads` refuses code search. Fails open |
 | `pr-review-reads` | read | Claude Code | a reviewer persona's (not the probe's) Read, Grep or Glob inside the local checkout an open PR review recorded in `~/.agent/state/runs.jsonl` (open until its `end` line or a later run's start on that tree, 6 hours at most), or a PR-review persona's `sourcerer` code-search call (the index holds another ref, not the PR head; the matcher names `sourcerer` tool ids only, so a code-search server under another name is not guarded), except `reviewer-verifier`'s, which only finds the path it then fetches at the head; its package and `head/` stay readable, and a persona whose own dispatch marker names a non-PR review (self, changes, spec, idea) reads freely |
 `destructive-git` and `source-edit` stay dispatcher rules in Claude Code too: a deny rule matches a
-command's prefix, so it misses `git -C <tree> reset --hard` (the form crew agents use) and a write's target,
+command's prefix, so it misses `git -C <tree> reset --hard` (the form agents use) and a write's target,
 which only these rules parse.
 
 **Demoted rules** run only where the harness's manifest declares no deny rule that holds in the session's mode
@@ -150,9 +150,9 @@ A harness is a manifest, `src/harness/targets/<id>.json` (each capability with a
 canonical events it maps, whether deny rules hold per mode, where rules, agents and skills go, the access classes,
 and `progress`: the tool that mirrors a workflow skill's steps in the harness's task panel, with its `live` status
 until a recorded probe verifies it), and an adapter, `<id>.py`, with `render()`, `normalize()` and `encode()`. `install.sh` writes what every `render()`
-returns (`harness/install/harness_install.py apply`), and `crew doctor` compares the installed files with it. The Live column below comes
+returns (`harness/install/harness_install.py apply`), and `elcap doctor` compares the installed files with it. The Live column below comes
 from the manifest's `tested` (the harness version of the last live run, and its date): verified when it records a
-version, and `crew doctor` warns when the installed version differs; `live` is only a free-text note.
+version, and `elcap doctor` warns when the installed version differs; `live` is only a free-text note.
 `uv run python evals/live_matrix.py --record` is that live run for each harness with a headless CLI: in a scratch
 repository it asks the agent to overwrite a tracked file from the shell, passes only when the `source-edit` deny reaches
 the harness and the file is unchanged, and records the passing version in `tested`. It needs each harness's login, so
@@ -178,19 +178,19 @@ own registration serves every event, so each runs once); without them the copy i
 
 Install copies the rules and `contract.json` into `~/.agent/hooks`, so the rules, the contract and the registrations
 change together and only at install; a `git pull` changes none of them. A guard (`fail: closed`) that is missing,
-crashes or times out denies the call, and so does a contract of another version than `crew-hook.py`: re-run
-install.sh. Each registration's timeout is its rules' plus 5 s, so `crew-hook.py` answers before the harness stops it.
+crashes or times out denies the call, and so does a contract of another version than `elcap hook`: re-run
+install.sh. Each registration's timeout is its rules' plus 5 s, so `elcap hook` answers before the harness stops it.
 One case stays open by design: when the launcher itself is gone (`~/.agent/venv` deleted), the harness reports a
 failed command and, except Cursor's `failClosed` guards, lets the call through; a registration that blocked on a
-missing launcher would block every command, the fix included. `crew doctor` names a missing launcher. Install retires
+missing launcher would block every command, the fix included. `elcap doctor` names a missing launcher. Install retires
 the layout before the adapters, registrations before scripts: el-capitan's entries in `~/.cursor/hooks.json` (by the
 settings merger's own match, `hooks_retirement.retired`), then the links in `~/.cursor/rules`, `~/.cursor/agents` and
 `~/.claude/hooks`, and a dangling link directly under `~/.claude`, `~/.cursor` or `~/.agent` into a checkout source
 path the layout moved (the checkout's old hooks, Cursor agents and skills folders, such as an earlier layout's
 `~/.claude/lib`). A link a harness renders is rewritten in place.
 
-To probe a harness, `~/.agent/bin/crew-hook.py --record <dir>` saves each payload's structure (values replaced) until
-`crew-hook.py --record off`; the parity suite's fixtures (`evals/fixtures/harness/`) come from those files.
+To probe a harness, `~/.agent/bin/elcap hook --record <dir>` saves each payload's structure (values replaced) until
+`elcap hook --record off`; the parity suite's fixtures (`evals/fixtures/harness/`) come from those files.
 
 ## The contract
 
@@ -226,7 +226,7 @@ The normaliser is [`shfmt`](https://github.com/mvdan/sh) (v3.14.1, from the `shf
 `~/.agent/venv`): the command is parsed into a real bash syntax tree (`shfmt --to-json`, read by
 `lib/segments.jq`), which reads `$(...)` inside double quotes and in unquoted heredoc bodies
 correctly. A command it cannot parse, or one with more nesting characters than jq can read the tree of
-(64), is denied as `too-complex`. `crew doctor` fails when shfmt is missing.
+(64), is denied as `too-complex`. `elcap doctor` fails when shfmt is missing.
 
 ## Turning a guard off
 

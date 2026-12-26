@@ -1,8 +1,8 @@
-"""`crew-hook.py <harness> <event>`: the one entry point every hook registration runs. The adapter normalises the
+"""`elcap hook <harness> <event>`: the one entry point every hook registration runs. The adapter normalises the
 payload, each canonical event it serves runs its `contract.json` rules from ~/.agent/hooks (the event on stdin), and
 the adapter encodes the first deny, else the first followup, else the context. A `fail: closed` rule that is missing,
 fails or times out denies; an open one is skipped with one stderr line; an internal error denies an event with a
-closed rule and allows the rest. Each served event is first stamped in the heartbeat that crew-doctor and
+closed rule and allows the rest. Each served event is first stamped in the heartbeat that `elcap doctor` and
 `capture_stalled` read. `--record <dir>|off` saves each payload's structure, values replaced, for the owner's probe.
 """
 
@@ -21,10 +21,10 @@ from lib.files import atomic_write, checkout, parse_stamp, read_json_object, utc
 Runner = Callable[..., subprocess.CompletedProcess]
 
 RECORD = Path.home() / ".agent" / "state" / "hook-record"
-# Under HOME: per harness and canonical event, the UTC time crew-hook last ran for it (`utc_stamp`).
+# Under HOME: per harness and canonical event, the UTC time `elcap hook` last ran for it (`utc_stamp`).
 HEARTBEAT = ".agent/state/hooks-seen.json"
 FRESH = 60.0  # seconds: a stamp this young is not rewritten, so most hook calls skip the write
-USAGE = "usage: crew-hook.py <harness> <event> < payload | crew-hook.py --record <dir>|off"
+USAGE = "usage: elcap hook <harness> <event> < payload | elcap hook --record <dir>|off"
 
 
 def redacted(value: object) -> object:
@@ -81,8 +81,8 @@ def run_rule(rule: dict, hooks: Path, event: dict, errors: list[str], run: Runne
     if not why:
         return outcome(said)
     if rule["fail"] == "closed":
-        return {"deny": f"{rule['name']} could not judge this call ({why}); run crew doctor"}
-    errors.append(f"crew-hook: rule {rule['name']} skipped ({why})")
+        return {"deny": f"{rule['name']} could not judge this call ({why}); run elcap doctor"}
+    errors.append(f"elcap hook: rule {rule['name']} skipped ({why})")
     return {}
 
 
@@ -108,7 +108,7 @@ def with_code_search(event: dict) -> dict:
 
 def dispatch(event: dict, hooks: Path, errors: list[str], run: Runner = subprocess.run) -> dict:
     """Every rule of every canonical event the call serves, in contract order, until one denies. A contract stamped with
-    another version than this crew-hook's denies for its closed rules: install wrote them together."""
+    another version than this `elcap hook`'s denies for its closed rules: install wrote them together."""
     contract = adapters.contract(hooks)
     event = with_code_search(event)
     followups: list[str] = []
@@ -116,7 +116,7 @@ def dispatch(event: dict, hooks: Path, errors: list[str], run: Runner = subproce
     for canonical in event["events"]:
         for rule in (rule for rule in contract["rules"] if rule["event"] == canonical):
             if contract.get("version") != adapters.VERSION:
-                answer = {"deny": f"the hook rules are version {contract.get('version')}, crew-hook {adapters.VERSION}: re-run install.sh"}
+                answer = {"deny": f"the hook rules are version {contract.get('version')}, elcap hook {adapters.VERSION}: re-run install.sh"}
                 answer = answer if rule["fail"] == "closed" else {}
             else:
                 answer = run_rule(rule, hooks, {**event, "event": canonical, "v": adapters.VERSION}, errors, run)
@@ -167,8 +167,8 @@ def main(argv: list[str] | None = None) -> int:
             if "session_start" in event["events"] and not result.get("deny"):
                 result["context"] = "\n\n".join(part for part in (result.get("context", ""), adapters.questionnaire_context(harness)) if part)
     except Exception as error:  # the harness must get an answer whatever failed here
-        result = {"deny": f"crew-hook could not judge this {native} call ({error}); run crew doctor"} if guarded(harness, native) else {}
-        errors.append(f"crew-hook: internal error on {native}: {error}")
+        result = {"deny": f"elcap hook could not judge this {native} call ({error}); run elcap doctor"} if guarded(harness, native) else {}
+        errors.append(f"elcap hook: internal error on {native}: {error}")
     stdout, stderr, code = answer(harness, native, result, errors)
     sys.stdout.write(stdout)
     sys.stderr.write(stderr)

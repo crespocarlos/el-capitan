@@ -1,7 +1,7 @@
 """Reply capture: a dispatch writes an agent's nonce (`write_expect`); `capture` (the subagent-stop hook, on the normalised
-event) saves its reply. The marker `crew-review-out: <dir> <name> <nonce>` (the event's `prompt`, else the transcript's
+event) saves its reply. The marker `elcap-review-out: <dir> <name> <nonce>` (the event's `prompt`, else the transcript's
 first user line, or the adapter's reading: `review_transcript`) counts only when `<name>.expect` holds its nonce. The latest
-reply is `<name>.out.md` (the earlier `.prev.md`). A final message with no valid `crew-reply` block gives way to the last
+reply is `<name>.out.md` (the earlier `.prev.md`). A final message with no valid `elcap-reply` block gives way to the last
 transcript turn with one; with none anywhere it leaves `.unanswered` and, once per nonce, a `capture-continue:` line.
 The same stop twice changes nothing. Usage goes to the task, a builder's reply to REPORT.md. Exit 0.
 """
@@ -34,7 +34,7 @@ LOCK_WAIT = 10.0  # seconds: a stuck hook never stalls later stops longer than t
 GRACE = 600.0  # seconds after the newest dispatch before no subagent_stop since then means capture is not running
 NO_RESEND = (
     "a resent prompt is not saved either: skip the resume, stop the run, report the harness status this error names, "
-    "and tell the owner to run `crew doctor` from a terminal"
+    "and tell the owner to run `elcap doctor` from a terminal"
 )
 
 
@@ -44,7 +44,7 @@ def uncaptured(review_dir: Path, names: list[str]) -> str:
     if not sent or any((review_dir / f"{name}{kind}").is_file() for name in names for kind in (".out.md", ".unanswered")):
         return ""
     try:
-        from harness.runtime.crew_hook import capture_stalled  # deferred: the capture hook itself never needs it
+        from harness.runtime.elcap_hook import capture_stalled  # deferred: the capture hook itself never needs it
 
         last = max(sent, key=lambda path: path.stat().st_mtime)
         newest, harness = last.stat().st_mtime, expected(review_dir, last.stem)[1]

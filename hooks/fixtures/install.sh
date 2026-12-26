@@ -8,7 +8,7 @@ trap 'rm -rf "$scratch"' EXIT
 fresh_dir() { mkdir "$scratch/$1" && printf '%s' "$scratch/$1"; }
 home=$(fresh_dir home)
 # A config dir from the caller's environment would be installed into: only the rows below name one.
-unset ELCAP_MEMORY_DIR ELCAP_JOURNAL_DIR CREW_MEMORY_DIR CREW_JOURNAL_DIR CREW_TASK_DIR CLAUDE_CONFIG_DIR CLAUDE_CODE_DISABLE_AUTO_MEMORY
+unset ELCAP_MEMORY_DIR ELCAP_JOURNAL_DIR ELCAP_TASK_DIR CLAUDE_CONFIG_DIR CLAUDE_CODE_DISABLE_AUTO_MEMORY
 # Every throwaway HOME builds its venv offline, from this uv cache and interpreter (one sync warms them).
 UV_CACHE_DIR=$(uv cache dir) UV_PYTHON_INSTALL_DIR=$(uv python dir)
 export UV_CACHE_DIR UV_PYTHON_INSTALL_DIR
@@ -28,15 +28,15 @@ printf '{"version": 1, "hooks": {}}\n' > "$plugin/hooks/hooks.json"
 printf -- '---\nname: my-custom-agent\n---\n' > "$home/.claude/agents/my-custom-agent.md"
 printf -- '---\nname: my-skill\n---\n' > "$home/.claude/skills/my-skill/SKILL.md"
 ln -s "$root/rules" "$home/.cursor/rules"
-ln -s "$home/.cursor/plugins/local/el-capitan/agents/crew-builder.md" "$home/.cursor/agents/crew-builder.md"
+ln -s "$home/.cursor/plugins/local/el-capitan/agents/elcap-builder.md" "$home/.cursor/agents/elcap-builder.md"
 printf '# Mine\n\n@AGENTS.md\n' > "$home/.claude/CLAUDE.md"
 chmod 644 "$home/.claude/CLAUDE.md"
-# The layout before the `crew` skill: the orchestrator rule, imported by the block, and the renamed orchestrator skills.
+# The layout before the el-capitan skill: the orchestrator rule, imported by the block, and the renamed orchestrator skills.
 mkdir -p "$home/.claude/el-capitan"
-ln -s "$root/rules/crew-orchestrator.mdc" "$home/.claude/el-capitan/crew-orchestrator.md"
-printf '\n<!-- el-capitan:imports -->\n@~/.claude/el-capitan/crew-orchestrator.md\n<!-- /el-capitan:imports -->\n' >> "$home/.claude/CLAUDE.md"
-ln -s "$root/skills/crew-reviewer" "$home/.claude/skills/crew-reviewer"
-ln -s "$root/skills/crew-specwriter" "$home/.claude/skills/crew-specwriter"
+ln -s "$root/rules/elcap-orchestrator.mdc" "$home/.claude/el-capitan/elcap-orchestrator.md"
+printf '\n<!-- el-capitan:imports -->\n@~/.claude/el-capitan/elcap-orchestrator.md\n<!-- /el-capitan:imports -->\n' >> "$home/.claude/CLAUDE.md"
+ln -s "$root/skills/elcap-reviewer" "$home/.claude/skills/elcap-reviewer"
+ln -s "$root/skills/elcap-specwriter" "$home/.claude/skills/elcap-specwriter"
 # The layout before the neutral sources: a link into the checkout's `.claude/hooks/lib`, which moved to `hooks/lib`.
 ln -s "$root/.claude/hooks/lib" "$home/.claude/lib"
 # The retired template links, each into a checkout's `.agent/`.
@@ -77,15 +77,15 @@ gone = [home / rel for rel in before if not os.path.lexists(home / rel)]
 unlisted = [str(path) for path in gone if not ({path, *path.parents} & listed)]
 assert gone and not unlisted, f"deleted by install but not listed by --dry-run: {unlisted}"
 PY
-if grep -q 'crew-orchestrator' "$home/.claude/CLAUDE.md"; then exit 1; fi
-test ! -L "$home/.claude/el-capitan/crew-orchestrator.md" && test ! -L "$home/.claude/skills/crew-reviewer" && test ! -L "$home/.claude/skills/crew-specwriter"
+if grep -q 'elcap-orchestrator' "$home/.claude/CLAUDE.md"; then exit 1; fi
+test ! -L "$home/.claude/el-capitan/elcap-orchestrator.md" && test ! -L "$home/.claude/skills/elcap-reviewer" && test ! -L "$home/.claude/skills/elcap-specwriter"
 test ! -L "$home/.claude/lib"                               # a link into a moved checkout path is retired
 if compgen -G "$home/.agent/_*TEMPLATE*" >/dev/null; then exit 1; fi   # so are the template links
 # Each harness's skills link into the neutral home, which links into this checkout.
 test "$(readlink "$home/.claude/skills/journal-entry")" = "$home/.agent/skills/journal-entry" && test "$(readlink "$home/.agent/skills/journal-entry")" = "$root/skills/journal-entry"
 test "$(readlink "$home/.agent/references")" = "$root/agents/references" && test "$(readlink "$home/.cursor/agents/references")" = "$home/.agent/references"
 test -f "$home/.claude/agents/my-custom-agent.md"          # user agent stays loadable
-test -L "$home/.claude/agents/crew-builder.md" && test -f "$home/.cursor/agents/crew-builder.md" && test ! -L "$home/.cursor/agents/crew-builder.md"
+test -L "$home/.claude/agents/elcap-builder.md" && test -f "$home/.cursor/agents/elcap-builder.md" && test ! -L "$home/.cursor/agents/elcap-builder.md"
 test ! -e "$home/.cursor/plugins/local"                    # the unrecorded plugin and the folders it alone filled
 # Every relative link of every installed skill and reference resolves in each harness; every skill an agent preloads is
 # installed for Claude Code, and its body is in the Cursor and Codex agent files (neither preloads); an orchestrator is
@@ -97,13 +97,13 @@ home = Path(sys.argv[1])
 cursor_agents = home / ".cursor" / "agents"
 assert not (home / ".claude/agents/lens-review.md").exists() and not (cursor_agents / "lens-review.md").exists()
 for base in (".agent/skills", ".claude/skills", ".cursor/skills", ".agents/skills"):
-    files = [*(home / base).glob("crew-*/SKILL.md"), *(home / base).glob("crew-*/references/*.md")]
+    files = [*(home / base).glob("*/SKILL.md"), *(home / base).glob("*/references/*.md")]
     assert files, base
     for path in files:
         links = [link for link in re.findall(r"\]\(([^)#\s]+)", path.read_text(encoding="utf-8")) if "://" not in link and not link.startswith("mailto:")]
         missing = [link for link in links if not (path.parent / link).exists()]
         assert not missing, f"{path}: links that do not resolve: {missing}"
-for agent in (home / ".claude/agents").glob("crew-*.md"):
+for agent in (home / ".claude/agents").glob("elcap-*.md"):
     listed = re.findall(r"^  - ([\w-]+)$", agent.read_text(encoding="utf-8").split("\n---\n", 1)[0], re.M)
     assert all((home / ".claude/skills" / name / "SKILL.md").is_file() for name in listed), (agent, listed)
     heads = [(home / ".claude/skills" / name / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)[1].strip().splitlines()[0] for name in listed]
@@ -174,11 +174,38 @@ HOME="$home" bash "$root/install.sh" >/dev/null
 if grep -qe 'session-event.sh' -e '"SessionEnd"' -e '"sessionEnd"' "$home/.claude/settings.json" "$home/.cursor/hooks.json"; then exit 1; fi
 
 # A skill deleted from the repo leaves no folder behind, not even one holding its dangling reference links.
-mkdir -p "$home/.cursor/skills/crew-gone/references"
-ln -s "$root/skills/crew-gone/SKILL.md" "$home/.cursor/skills/crew-gone/SKILL.md"
-ln -s "$root/skills/crew-gone/references/policy.md" "$home/.cursor/skills/crew-gone/references/policy.md"
+mkdir -p "$home/.cursor/skills/elcap-gone/references"
+ln -s "$root/skills/elcap-gone/SKILL.md" "$home/.cursor/skills/elcap-gone/SKILL.md"
+ln -s "$root/skills/elcap-gone/references/policy.md" "$home/.cursor/skills/elcap-gone/references/policy.md"
 HOME="$home" bash "$root/install.sh" >/dev/null
-test ! -e "$home/.cursor/skills/crew-gone"
+test ! -e "$home/.cursor/skills/elcap-gone"
+# The earlier per-command launchers (`crew-*.py`, `elcap-*.py`): their links in ~/.agent/bin go, and a settings
+# registration of `crew-hook.py` or `elcap-hook.py`, and an MCP registration of `elcap-mcp.py`, are replaced by
+# `elcap hook` and `elcap mcp <server>`.
+ln -s "$home/.agent/venv/bin/crew-mem.py" "$home/.agent/bin/crew-mem.py"
+ln -s "$home/.agent/venv/bin/elcap-mem.py" "$home/.agent/bin/elcap-mem.py"
+python3 - "$home" <<'PY'
+import json, os, sys
+path = f"{sys.argv[1]}/.claude/settings.json"
+data = json.load(open(path))
+for old in ("crew-hook.py", "elcap-hook.py"):
+    data["hooks"].setdefault("SessionStart", []).append({"hooks": [{"type": "command", "command": f"\"$HOME/.agent/bin/{old}\" claude-code SessionStart"}]})
+json.dump(data, open(path, "w"), indent=2)
+path = f"{sys.argv[1]}/.claude.json"
+data = json.load(open(path)) if os.path.exists(path) else {}
+data.setdefault("mcpServers", {})["elcap"] = {"command": f"{sys.argv[1]}/.agent/bin/elcap-mcp.py", "args": ["elcap"]}
+json.dump(data, open(path, "w"), indent=2)
+PY
+HOME="$home" bash "$root/install.sh" >/dev/null
+test ! -L "$home/.agent/bin/crew-mem.py" && test ! -L "$home/.agent/bin/elcap-mem.py"
+if grep -qE '(crew|elcap)-hook.py' "$home/.claude/settings.json"; then exit 1; fi
+grep -qE 'bin/elcap[\\]?" hook claude-code' "$home/.claude/settings.json"
+python3 - "$home" <<'PY'
+import json, sys
+server = json.load(open(f"{sys.argv[1]}/.claude.json"))["mcpServers"]["elcap"]
+assert server["command"].endswith("/.agent/bin/elcap") and server["args"] == ["mcp", "elcap"], server
+PY
+test "$(ls "$home/.agent/bin" | grep -c '\.py$')" -eq 0
 # References moved out of a live skill: the stale links go at any depth and in names with spaces, with the
 # folders they alone filled; the user's file beside one and the user's own empty folder stay.
 refs="$home/.cursor/skills/plan-style/references"
@@ -227,8 +254,8 @@ python3 - "$home/merge.json" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))
 commands = [h["command"] for entries in data["hooks"].values() for e in entries for h in e.get("hooks", [])]
-assert any("crew-hook.py\" claude-code PreToolUse" in c for c in commands), "the PreToolUse entry point is not registered"
-assert any("crew-hook.py\" claude-code SessionStart" in c for c in commands), "the SessionStart entry point is not registered"
+assert any("elcap\" hook claude-code PreToolUse" in c for c in commands), "the PreToolUse entry point is not registered"
+assert any("elcap\" hook claude-code SessionStart" in c for c in commands), "the SessionStart entry point is not registered"
 PY
 printf '{bad' > "$home/broken.json"
 if "$home/.agent/venv/bin/python" -m harness.install.merge_claude_settings "$home/fragment.json" "$home/broken.json" >/dev/null 2>&1; then exit 1; fi
@@ -253,7 +280,7 @@ ln -s "$round/unmounted/hook.sh" "$round/.cursor/agents/dangling.md"
 python3 - "$round" <<'PY'
 import json, sys
 home = sys.argv[1]
-reconcile = {"type": "command", "command": "\"$HOME/.agent/bin/crew-hook.py\" claude-code SessionStart"}
+reconcile = {"type": "command", "command": "\"$HOME/.agent/bin/elcap\" hook claude-code SessionStart"}
 for path, data in ((f"{home}/.claude/settings.json", {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "bash mine.sh"}]}],
                                                                  "SessionStart": [{"hooks": [reconcile]}]},
                                                        "permissions": {"allow": ["Bash(my-own *)", "Bash(git *)", "Bash(ls:*)"]}}),
@@ -280,8 +307,8 @@ claude, cursor = json.load(open(f"{home}/.claude/settings.json"))["hooks"], json
 def has(entries, command, matcher=None):
     return any(command in hook.get("command", "") and (matcher is None or entry.get("matcher") == matcher)
                for entry in entries for hook in entry.get("hooks", [entry]))
-assert has(claude["PostToolUse"], "crew-hook.py\" claude-code PostToolUse", "Bash|Write|Edit|Skill|mcp__.*sourcerer.*") and has(claude["SubagentStop"], "crew-hook.py\" claude-code SubagentStop")
-assert has(cursor["subagentStop"], "crew-hook.py\" cursor subagentStop") and has(cursor["stop"], "bash mine.sh")
+assert has(claude["PostToolUse"], "elcap\" hook claude-code PostToolUse", "Bash|Write|Edit|Skill|mcp__.*sourcerer.*") and has(claude["SubagentStop"], "elcap\" hook claude-code SubagentStop")
+assert has(cursor["subagentStop"], "elcap\" hook cursor subagentStop") and has(cursor["stop"], "bash mine.sh")
 PY
 installed=$(tree_state "$round")
 HOME="$round" bash "$root/install.sh" --uninstall --dry-run >/dev/null
@@ -358,17 +385,17 @@ HOME="$retire" bash "$root/install.sh" --uninstall >/dev/null
 python3 -c 'import json, sys; p = json.load(open(sys.argv[1]))["permissions"]; assert p == {"ask": ["Edit(~/my/**)"]}, p' "$retire/.claude/settings.json"
 
 # Other Claude config dirs, from $CLAUDE_CONFIG_DIR and two --claude-config-dir: each gets the settings
-# merge and the crew agents and skills, never a CLAUDE.md block. What is the user's is kept and named: a real
-# `agents` dir with its own agent and a link under a crew agent's name, a `skills` link into dotfiles, a real
-# `skills` dir with `synced` and a link under a crew skill's name. A later plain run covers the recorded
+# merge and the el-capitan agents and skills, never a CLAUDE.md block. What is the user's is kept and named: a real
+# `agents` dir with its own agent and a link under an el-capitan agent's name, a `skills` link into dotfiles, a real
+# `skills` dir with `synced` and a link under an el-capitan skill's name. A later plain run covers the recorded
 # dirs and drops one that is gone; uninstall restores every dir and removes the one install created.
 two=$(fresh_dir two)
 cfg=$(fresh_dir cfg)
 c2=$(fresh_dir c2)
 mkdir -p "$cfg/agents" "$cfg/dotfiles/skills/mine" "$c2/skills/synced" "$c2/mine"
 printf -- '---\nname: myagent\n---\n' > "$cfg/agents/myagent.md"
-printf -- '---\nname: crew-builder\n---\nMINE\n' > "$cfg/dotfiles/my-builder.md"
-ln -s "$cfg/dotfiles/my-builder.md" "$cfg/agents/crew-builder.md"
+printf -- '---\nname: elcap-builder\n---\nMINE\n' > "$cfg/dotfiles/my-builder.md"
+ln -s "$cfg/dotfiles/my-builder.md" "$cfg/agents/elcap-builder.md"
 ln -s "$cfg/dotfiles/skills" "$cfg/skills"
 printf -- '---\nname: synced\n---\n' > "$c2/skills/synced/SKILL.md"
 ln -s "$c2/mine" "$c2/skills/repo-memory"
@@ -395,20 +422,20 @@ PY
 # The blocks go into ~/.claude/CLAUDE.md only: Claude Code reads the user CLAUDE.md from there.
 grep -q 'el-capitan:imports' "$two/.claude/CLAUDE.md" && test ! -e "$cfg/CLAUDE.md" && test ! -e "$c2/CLAUDE.md"
 test "$(readlink "$two/c1/agents")" = "$two/.claude/agents" && test "$(readlink "$two/c1/skills")" = "$two/.claude/skills"
-test -f "$cfg/agents/myagent.md" && test "$(readlink "$cfg/agents/crew-builder.md")" = "$cfg/dotfiles/my-builder.md"
-test "$(readlink "$cfg/agents/crew-pr-resolver.md")" = "$two/.claude/agents/crew-pr-resolver.md"
+test -f "$cfg/agents/myagent.md" && test "$(readlink "$cfg/agents/elcap-builder.md")" = "$cfg/dotfiles/my-builder.md"
+test "$(readlink "$cfg/agents/pr-resolver.md")" = "$two/.claude/agents/pr-resolver.md"
 test "$(readlink "$cfg/skills")" = "$cfg/dotfiles/skills" && test ! -e "$cfg/dotfiles/skills/repo-memory"
 test "$(readlink "$c2/skills/repo-memory")" = "$c2/mine" && test -f "$c2/skills/synced/SKILL.md"
 test "$(readlink "$c2/skills/commit")" = "$two/.claude/skills/commit" && test "$(readlink "$c2/agents")" = "$two/.claude/agents"
 test "$(readlink "$c2/skills/journal-entry")" = "$two/.claude/skills/journal-entry" && test "$(readlink "$c2/skills/lens-review")" = "$two/.claude/skills/lens-review"
 if grep -q "kept $c2/skills/journal-entry" "$two.out"; then exit 1; fi
-grep -q "kept $cfg/agents/crew-builder.md" "$two.out" && grep -q "kept $cfg/skills" "$two.out"
+grep -q "kept $cfg/agents/elcap-builder.md" "$two.out" && grep -q "kept $cfg/skills" "$two.out"
 grep -q "kept $c2/skills/repo-memory" "$two.out"
 rm -r "$two/c1"
 rm "$c2/settings.json"
 HOME="$two" bash "$root/install.sh" > "$two.out"
 grep -q "dropped $two/c1" "$two.out" && test ! -e "$two/c1"
-grep -q 'crew-hook.py' "$c2/settings.json" && grep -q 'crew-hook.py' "$cfg/settings.json"
+grep -qE 'elcap[\\]?" hook' "$c2/settings.json" && grep -qE 'elcap[\\]?" hook' "$cfg/settings.json"
 if HOME="$two" bash "$root/install.sh" --uninstall --claude-config-dir "$c2" >/dev/null 2>&1; then exit 1; fi
 rm -f "$two"/.claude/*.bak.*   # the second run's backups stay by design and keep the dirs
 HOME="$two" bash "$root/install.sh" --uninstall >/dev/null
@@ -430,7 +457,7 @@ mkdir -p "$mem/.claude/projects/$folder/memory" "$mem/.claude/projects/-gone/mem
 printf -- '---\ntype: feedback\n---\nA lesson.\n' > "$mem/.claude/projects/$folder/memory/feedback_lesson.md"
 printf -- '---\ntype: feedback\n---\nAnother lesson.\n' > "$mem/.claude/projects/-gone/memory/feedback_gone.md"
 HOME="$mem" bash "$root/install.sh" > "$mem/out"
-grep -q "Run ~/.agent/bin/crew-mem.py import-claude --config-dir $mem/.claude," "$mem/out"
+grep -q "Run ~/.agent/bin/elcap mem import-claude --config-dir $mem/.claude," "$mem/out"
 grep -q "for your review: 1" "$mem/out"
 test "$(auto_memory "$mem/.claude/settings.json")" = None
 rm -r "$mem/.claude/projects"
@@ -483,8 +510,8 @@ git -C "$bare/src" -c user.name=fixture -c user.email=fixture@example.invalid -c
 (cd "$bare/cwd" && HOME="$bare/h6" EL_CAPITAN_REPO_URL="file://$bare/src" "$bash_bin" -c "$script" > "$bare/out")
 test -f "$bare/h6/el-capitan/install.sh"
 # The launchers run on the venv's uv-managed CPython 3.12+, which holds its own copy of the clone's package.
-case "$(readlink "$bare/h6/.agent/bin/crew-mem.py")" in "$bare/h6/.agent/venv/bin/"*) ;; *) exit 1 ;; esac
-"$bare/h6/.agent/bin/crew-mem.py" --help >/dev/null
+case "$(readlink "$bare/h6/.agent/bin/elcap")" in "$bare/h6/.agent/venv/bin/"*) ;; *) exit 1 ;; esac
+"$bare/h6/.agent/bin/elcap" mem --help >/dev/null
 "$bare/h6/.agent/venv/bin/python" -c 'import sys, core; assert sys.version_info >= (3, 12) and "/h6/.agent/venv/" in core.__file__'
 grep -q '^Done. Installed' "$bare/out"
 test -z "$(ls -A "$bare/cwd")"
@@ -514,7 +541,7 @@ HOME="$bare/h8" bash "$bare/b/install.sh" >/dev/null
 rm "$bare/h8/.agent/install-manifest.json"
 if HOME="$bare/h8" bash "$root/install.sh" --uninstall > "$bare/out" 2>&1; then exit 1; fi
 grep -qF "installed from $(cd "$bare/b" && pwd -P); run $(cd "$bare/b" && pwd -P)/install.sh --uninstall" "$bare/out"
-test -L "$bare/h8/.agent/bin/crew-ls.py" && grep -q 'crew-hook.py' "$bare/h8/.cursor/hooks.json"
+test -L "$bare/h8/.agent/bin/elcap" && grep -qE 'elcap[\\]?" hook' "$bare/h8/.cursor/hooks.json"
 
 # The summary prints only after every step: a failing step ends the run without it.
 if [ "$(id -u)" = 0 ]; then

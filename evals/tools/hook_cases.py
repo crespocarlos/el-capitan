@@ -1,4 +1,4 @@
-"""The case tables `test_harness_parity.py` runs through `crew-hook.py`, in every adapter's payload shape.
+"""The case tables `test_harness_parity.py` runs through `elcap hook`, in every adapter's payload shape.
 
 A shell case is `(command, cwd, by)`: `cwd` names a fixture tree from `test_hook_cases.fixture()`, and
 `by` is the guard that must deny (deny table) or `None` (allow table). A file case is `(fields, cwd, by)` sent to the
@@ -158,12 +158,13 @@ DENY = [
     ("git push origin 'refs/heads/*:refs/heads/*'", "sidepush", "credentials"),
     ("git push", "sidematch", "credentials"),
     ("git add ../leak.txt && git commit -m x", "nested-sub", "credentials"),
-    ("python3 $HOME/.agent/bin/crew-tool.py repo-facts", "clean", "crew-scripts"),
-    ("bash -c '~/.agent/bin/crew-mem.py search x'", "clean", "crew-scripts"),
-    ('echo "$(~/.agent/bin/crew-tool.py repo-facts --field branch)"', "clean", "crew-scripts"),
-    ("python3 -m tools.crew_tool repo-facts", "clean", "crew-scripts"),
-    ("cd ~/.agent/bin && ./crew-tool.py repo-facts", "clean", "crew-scripts"),
-    ("env -i FOO=1 timeout 5 ~/.agent/bin/crew-tool.py repo-facts", "clean", "crew-scripts"),
+    ("python3 $HOME/.agent/bin/elcap tool repo-facts", "clean", "launchers"),
+    ("bash -c '~/.agent/bin/elcap mem search x'", "clean", "launchers"),
+    ('echo "$(~/.agent/bin/elcap tool repo-facts --field branch)"', "clean", "launchers"),
+    ("python3 -m tools.elcap_tool repo-facts", "clean", "launchers"),
+    ("cd ~/.agent/bin && ./elcap tool repo-facts", "clean", "launchers"),
+    ("env -i FOO=1 timeout 5 ~/.agent/bin/elcap tool repo-facts", "clean", "launchers"),
+    ("~/.agent/bin/elcap doctor", "clean", "launchers"),
     ("gh pr create --draft", "clean", "pr-repo"),
     ("gh pr create --title 'fix the task'", "clean", "pr-draft"),
     ("gh pr create --title '--draft'", "clean", "pr-draft"),
@@ -192,8 +193,8 @@ DENY = [
     ("git commit --no-edit", "mergeleak", "credentials"),
     ("git add -A && git commit -m all", "loose", "credentials"),
     # The MCP role map is the owner's too: from the checkout, through a wrapper, abbreviated.
-    ("python3 src/scripts/crew_doctor.py --mcp docs=d1", "clean", "owner-only"),
-    ("bash -c '~/.agent/bin/crew-doctor.py --mc=docs=d1 --allow-unregistered'", "clean", "owner-only"),
+    ("python3 src/scripts/elcap_doctor.py --mcp docs=d1", "clean", "owner-only"),
+    ("bash -c '~/.agent/bin/elcap doctor --mc=docs=d1 --allow-unregistered'", "clean", "owner-only"),
 ]
 
 # Ordinary work: both guards stay silent (the harness's empty answer).
@@ -214,7 +215,7 @@ ALLOW = [
     ("git diff main -- src/pull/handler.ts", "source"),
     ("git log main..HEAD -- src/pull/", "source"),
     ("git show HEAD:src/pull/handler.ts", "source"),
-    ("python3 src/scripts/crew_doctor.py --offline", "clean"),
+    ("python3 src/scripts/elcap_doctor.py --offline", "clean"),
     ("git checkout main", "clean"),
     ("git -c color.ui=never --no-pager log -3", "clean"),
     ("", "clean"),
@@ -293,13 +294,14 @@ ALLOW = [
     ("git add -u && git commit -m x", "loose"),
     ("git add --update . && git commit -m x", "loose"),
     ("grep -n -- --mcp README.md", "clean"),
-    # crew-scripts: the repository's own dev commands and the Kibana skills' owner commands run; reading a launcher
+    # launchers: the repository's own dev commands and the Kibana skills' owner commands run; reading a launcher
     # is not running it.
-    ("uv run --frozen crew-lint.py --budget", "clean"),
-    ("~/.agent/bin/crew-evals-inspect.py latest", "clean"),
-    ("cat ~/.agent/bin/crew-tool.py", "clean"),
-    ("python3 evals/x.py ~/.agent/bin/crew-tool.py", "clean"),
-    ("env FOO=1 ~/.agent/bin/crew-evals-compare.py runs", "clean"),
+    ("uv run --frozen elcap lint --budget", "clean"),
+    ("~/.agent/bin/elcap evals-inspect latest", "clean"),
+    ("~/.agent/bin/elcap --help", "clean"),
+    ("cat ~/.agent/bin/elcap", "clean"),
+    ("python3 evals/x.py ~/.agent/bin/elcap tool", "clean"),
+    ("env FOO=1 ~/.agent/bin/elcap evals-compare runs", "clean"),
     ("rm -f /tmp/hook-case-x ~/.agent/state/hook-case.log", "clean"),
     # Shell writes to scratch (temp dirs), to a new or untracked file, and reads.
     ("echo x > {tmp}/hook-case.txt && sed -i '' 's/x/y/' {tmp}/hook-case.txt", "source"),
@@ -352,14 +354,14 @@ ENV = [
     ("gh pr ready 12", "clean", {"EL_CAPITAN_GUARD_PR_DRAFT": "off"}, None),
     ("python3 -c \"open('tracked.txt','w')\"", "source", {"EL_CAPITAN_GUARD_SOURCE_EDIT": "off"}, None),
     ("git add leak.txt && git commit -m add", "leaky", {"EL_CAPITAN_GUARD_CREDENTIALS": "off"}, None),
-    ("python3 src/scripts/crew_doctor.py --mcp docs=d1", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, None),
-    ("~/.agent/bin/crew-tool.py repo-facts", "clean", {"EL_CAPITAN_GUARD_CREW_SCRIPTS": "off"}, None),
+    ("python3 src/scripts/elcap_doctor.py --mcp docs=d1", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, None),
+    ("~/.agent/bin/elcap tool repo-facts", "clean", {"EL_CAPITAN_GUARD_LAUNCHERS": "off"}, None),
 ]
 
 # A denial a row expects from these guards must say (first) and must not say (second) these words.
 MESSAGES = {
     "owner-only": (("Owner only", "own terminal"), ()),
-    "crew-scripts": (("use the elcap MCP tool",), ("manual",)),
+    "launchers": (("use the elcap MCP tool",), ("manual",)),
     "pr-review-reads": (("/head/", "needs more info"), ()),
 }
 

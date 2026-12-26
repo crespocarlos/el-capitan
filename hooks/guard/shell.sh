@@ -3,7 +3,7 @@
 # (lib/hook.sh), then runs each rule below in its own subshell, cheapest first; the first objection denies, naming
 # that rule's off switch (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped with one stderr line;
 # credentials handles its own failures and denies the commands it scans when it cannot scan them.
-# Everywhere: owner-only, crew-scripts, destructive-git, pr-draft, commit-format, source-edit, credentials, and too-complex (a
+# Everywhere: owner-only, launchers, destructive-git, pr-draft, commit-format, source-edit, credentials, and too-complex (a
 # command the parser cannot read); a deny rule matches the command's prefix and misses
 # `git -C <tree>`, the cwd and a write's target, which these parse. Demoted (`DEMOTED`): they run only where the
 # harness's manifest declares no deny rule that holds in this mode (`deny_rules` false in the event); elsewhere its
@@ -39,7 +39,7 @@ operands() {
   done
 }
 
-# `crew-doctor.py --mcp` (any `--m*` word, an abbreviation argparse accepts): the MCP role map, which sets every
+# `elcap doctor --mcp` (any `--m*` word, an abbreviation argparse accepts): the MCP role map, which sets every
 # read-only agent's allowlist, so only the owner runs it, in their own terminal. Found by file name behind an
 # interpreter, a wrapper, `sh -c` or `$(...)`.
 rule_owner_only() {
@@ -51,10 +51,14 @@ rule_owner_only() {
     tool=""
     for word in "${SEG_WORDS[@]}"; do
       if [ -z "$tool" ]; then
-        case "${word##*/}" in crew-doctor.py | crew_doctor.py) tool=doctor ;; esac
+        case "${word##*/}" in elcap_doctor.py) tool=doctor ;; elcap) tool=elcap ;; esac
         continue
       fi
-      case "$word" in --m*) deny "Owner only: crew-doctor.py --mcp writes the MCP role map, which sets every read-only agent's allowlist; report the fix, and the owner runs it in their own terminal." ;; esac
+      if [ "$tool" = elcap ]; then
+        [ "$word" = doctor ] && tool=doctor || tool=""
+        continue
+      fi
+      case "$word" in --m*) deny "Owner only: elcap doctor --mcp writes the MCP role map, which sets every read-only agent's allowlist; report the fix, and the owner runs it in their own terminal." ;; esac
     done
   done
 }
@@ -267,7 +271,7 @@ rule_source_edit() {
     if [ -z "$snippet" ] || ! grep -Eq -- "$pattern" <<<"$snippet"; then continue; fi
     parsed=3
     case "${SEG_WORDS[0]##*/}" in
-      python*) parsed=0; candidates=$(python3 -I "$HOOK_LIB/py_write_targets.py" <<<"$snippet" 2>/dev/null) || parsed=$? ;;  # crew-lint: allow-swallow
+      python*) parsed=0; candidates=$(python3 -I "$HOOK_LIB/py_write_targets.py" <<<"$snippet" 2>/dev/null) || parsed=$? ;;  # elcap-lint: allow-swallow
     esac
     if [ "$parsed" -eq 4 ]; then
       deny "Shell rewrite blocked: a Python snippet string holds too many words to check for a tracked file. Use the Edit or Write tool, or a shorter string."
@@ -394,13 +398,13 @@ rule_credentials() {
   [ "$rc" = 0 ] || return 1
 }
 
-# The command a segment runs, behind any runner, its options, assignments and durations: an el-capitan launcher under
-# ~/.agent/bin (any spelling of HOME, relative to the segment's directory, or found on PATH) or `-m crew.` is denied;
-# an agent calls the MCP tools instead. The launchers marked `agent_shell` in tools.json stay open (install's list
-# beside this lib, else the checkout's catalog).
-rule_crew_scripts() {
-  case "$cmd" in *crew-* | *crew_*) ;; *) return 0 ;; esac
-  local i=0 j word path open
+# The command a segment runs, behind any runner, its options, assignments and durations: `elcap <command>` through the
+# launcher under ~/.agent/bin (any spelling of HOME, relative to the segment's directory, or found on PATH) or `-m elcap_`
+# is denied; an agent calls the MCP tools instead. The commands marked `agent_shell` in tools.json stay open (install's
+# list beside this lib, else the checkout's catalog), and so do plain `elcap` and `elcap --help`.
+rule_launchers() {
+  case "$cmd" in *elcap*) ;; *) return 0 ;; esac
+  local i=0 j word path open sub
   open=$(cat "$HOOK_LIB/agent-shell.txt" 2>/dev/null || jq -er '.tools[] | select(.agent_shell) | .name' "$HOOK_LIB/../../src/tools.json")
   while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
     hook_seg "$i"
@@ -409,18 +413,20 @@ rule_crew_scripts() {
     while [ "$j" -lt "${#SEG_WORDS[@]}" ]; do
       word=${SEG_WORDS[$j]}
       j=$((j + 1))
-      case "$word" in -m) case "${SEG_WORDS[$j]:-}" in core.*crew_* | harness.*crew_* | lib.*crew_* | scripts.*crew_* | tools.*crew_*) deny "Blocked: -m ${SEG_WORDS[$j]} is el-capitan's code; use the elcap MCP tool." ;; esac ;; esac
+      case "$word" in -m) case "${SEG_WORDS[$j]:-}" in core.*elcap_* | harness.*elcap_* | lib.*elcap_* | scripts.*elcap_* | tools.*elcap_*) deny "Blocked: -m ${SEG_WORDS[$j]} is el-capitan's code; use the elcap MCP tool." ;; esac ;; esac
       case "${word##*/}" in python* | bash | sh | zsh | env | exec | nohup | timeout | uv | run | xargs | -* | *=* | [0-9]*) continue ;; esac
       break
     done
     case "$word" in /* | '~'/* | '$'*) path=$word ;; */*) path=$SEG_DIR/${word#./} ;; *) path=$(command -v -- "$word" 2>/dev/null || true) ;; esac
-    case "$path" in */.agent/bin/crew-*) ;; *) continue ;; esac
-    grep -qxF -- "${word##*/}" <<<"$open" || deny "Blocked: ${word##*/} is an el-capitan script; use the elcap MCP tool."
+    case "$path" in */.agent/bin/elcap) ;; *) continue ;; esac
+    sub=${SEG_WORDS[$j]:-}
+    case "$sub" in '' | -*) continue ;; esac
+    grep -qxF -- "$sub" <<<"$open" || deny "Blocked: elcap $sub is an el-capitan command; use the elcap MCP tool."
   done
 }
 
 # Run rule $1 in its own subshell unless its off switch is set ($2: the switch's suffix); deny on its objection.
-# A rule that fails is skipped with one stderr line, except credentials and crew-scripts, which fail closed.
+# A rule that fails is skipped with one stderr line, except credentials and launchers, which fail closed.
 # A rule's own stderr is discarded; a line it means to show goes to fd 3. The substitution stands alone, not in an
 # `||` list: bash 5.2 ignores `set -e` inside a substitution there, so errexit would hold on one platform only.
 rule() {
@@ -431,7 +437,7 @@ rule() {
   HOOK_NAME=$1
   [ -z "$out" ] || hook_deny "$out"
   [ "$rc" = 0 ] || [ "$1" != credentials ] || hook_deny "Blocked: the secret scan failed (exit $rc), so this commit or push was not checked."
-  [ "$rc" = 0 ] || [ "$1" != crew-scripts ] || hook_deny "Blocked: the crew-scripts check failed (exit $rc), so this command was not checked."
+  [ "$rc" = 0 ] || [ "$1" != launchers ] || hook_deny "Blocked: the launchers check failed (exit $rc), so this command was not checked."
   [ "$rc" = 0 ] || printf '%s: rule %s failed (exit %s); skipped\n' shell "$1" "$rc" >&2
 }
 
@@ -439,7 +445,7 @@ HOOK_NAME=too-complex
 hook_segments "$cmd"
 [ -z "$HOOK_UNPARSED" ] || hook_deny "Blocked: the guard could not parse this command $HOOK_UNPARSED."
 rule owner-only OWNER_ONLY
-rule crew-scripts CREW_SCRIPTS
+rule launchers LAUNCHERS
 rule destructive-git DESTRUCTIVE_GIT
 rule pr-draft PR_DRAFT
 rule commit-format COMMIT_FORMAT

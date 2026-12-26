@@ -37,20 +37,20 @@ scratch files (temp, `artifacts/`, `review/`) only.
 
 - **Prompt files** — load the `prompt-authoring` skill before writing or editing a prompt file.
   Frontmatter, tool ids, the size ceiling and `references/`: `src/AGENTS.md` → Authoring agent
-  and skill files, enforced by `crew-lint`.
+  and skill files, enforced by `elcap lint`.
 - **Prompt growth** — a change that adds rule or prompt text names what it replaces, or justifies the
-  net growth in its PR body; `crew-lint --budget` prints the byte delta since the merge base with
+  net growth in its PR body; `elcap lint --budget` prints the byte delta since the merge base with
   `origin/main`, and fails a file above 90% of its ceiling.
 - **Templates** — edit `skills/plan-style/references/`, the only copies; a change affects every
   future plan. Before review, give a subagent only a small plan built from the changed template and
   check that it follows each stop and reports as the template says; a gap found there costs less than
   a review round.
 - **Implementation** — plain requests are edited and verified by the harness itself; an agent may
- use its own separate worker or worktree. Crew adds review, resolve, memory and the shell guard.
+ use its own separate worker or worktree. El-capitan adds review, resolve, memory and the shell guard.
 - **Guards are hooks, not prose** — a rule that must hold every time lives in `hooks/`,
   named in `hooks/contract.json` with an allow and a deny case in `evals/tools/hook_cases.py`.
 - **Reviewer personas** — the procedure is
   [persona authoring](skills/lens-review/references/persona-authoring.md).
 
-The pipeline improves itself through its own `crew` commands. Persistent memory (`crew-mem.py`):
+The pipeline improves itself through its own `elcap` commands. Persistent memory (`elcap mem`):
 `src/AGENTS.md`.

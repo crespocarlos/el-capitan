@@ -40,7 +40,7 @@ the code, or the reasoning that produced it.
 
 ## Writing standard in this repository
 
-`crew-lint` checks each point by name; `src/scripts/maintenance/lint_files.py` lists its rules.
+`elcap lint` checks each point by name; `src/scripts/maintenance/lint_files.py` lists its rules.
 
 - State the rule that holds now. No incident narration, no measurements quoted as instructions
   (`no-incident-narration`).

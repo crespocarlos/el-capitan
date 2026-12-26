@@ -36,8 +36,8 @@ from lib.files import utc_now, utc_stamp
 from lib.runtime import RuntimePaths
 
 ROOT = Path(__file__).resolve().parents[2]
-FINDINGS = ROOT / "src" / "tools" / "crew_review_findings.py"
-TOOL = ROOT / "src" / "tools" / "crew_tool.py"
+FINDINGS = ROOT / "src" / "tools" / "elcap_review_findings.py"
+TOOL = ROOT / "src" / "tools" / "elcap_tool.py"
 UNCHANGED = "c\n" * 10  # below the edited line 2: line 9 is in the file and outside every hunk
 REPLAYS = Path(__file__).resolve().parent / "fixtures" / "review-replay"  # raw-candidates.json of a real review
 PR_308191 = Path(__file__).resolve().parent / "fixtures" / "pr-308191"  # a PR shaped like elastic/kibana#308191
@@ -159,8 +159,8 @@ def own_temp(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def reply(block: dict | None) -> str:
-    """A persona's reply: prose for people, then the crew-reply block (none: prose only)."""
-    return "Read src/a.py.\n" + (f"\n```crew-reply\n{json.dumps(block)}\n```\n" if block is not None else "")
+    """A persona's reply: prose for people, then the elcap-reply block (none: prose only)."""
+    return "Read src/a.py.\n" + (f"\n```elcap-reply\n{json.dumps(block)}\n```\n" if block is not None else "")
 
 
 def unresolved(row: dict) -> dict:
@@ -446,12 +446,12 @@ def test_a_lens_with_no_saved_reply_reads_no_reply_yet_and_writes_no_file(tmp: P
 def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     tmp: Path, monkeypatch: pytest.MonkeyPatch, env: str, recorded: str, stamped: str, dead: bool
 ) -> None:
-    """crew-tool takes the dispatching harness from `ELCAP_HARNESS` (the crew server's registration) and `.expect` records
+    """`elcap tool` takes the dispatching harness from `ELCAP_HARNESS` (the elcap server's registration) and `.expect` records
     it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran."""
     from core.replies import DISPATCHER, expected, write_expect
-    from harness.runtime.crew_hook import HEARTBEAT
+    from harness.runtime.elcap_hook import HEARTBEAT
     from lib.files import utc_stamp
-    from tools import crew_tool
+    from tools import elcap_tool
 
     home, review = tmp / "home", tmp / "review"
     review.mkdir()
@@ -460,8 +460,8 @@ def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("ELCAP_HARNESS", env)
     try:
-        with pytest.raises(SystemExit):  # a crew-tool run in this environment; the invalid verb ends it after the harness is read
-            crew_tool.main(["no-such-verb"])
+        with pytest.raises(SystemExit):  # an `elcap tool` run in this environment; the invalid verb ends it after the harness is read
+            elcap_tool.main(["no-such-verb"])
         write_expect(review, "attack")
     finally:
         DISPATCHER.set("")  # the next in-process test dispatches from no harness
@@ -680,10 +680,10 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert list(data["prompts"]) == [f"reviewer-{lens}" for lens in lenses]
     for persona, prompt in zip(lenses, data["prompts"].values(), strict=True):  # under 1 KB beside its questions: it points at the package
         listed = f"\n1. {asked[0]}\n2. {asked[1]}\n"
-        assert prompt.startswith(f"crew-review-out: {review} {persona} ") and str(review / f"{persona}.in.md") in prompt
+        assert prompt.startswith(f"elcap-review-out: {review} {persona} ") and str(review / f"{persona}.in.md") in prompt
         assert listed in prompt, "the lens sees its questions before the evidence, as well as last in its package"
         assert prompt.index(listed) < prompt.index('"Your reply" section') and len(prompt.encode()) - len(listed.encode()) < 1024
-        assert '"Your reply" section' in prompt and "`crew-reply`" in prompt
+        assert '"Your reply" section' in prompt and "`elcap-reply`" in prompt
     finish_with_stubbed_personas(review, env, repo)
     nothing = tmp / "clean"
     git(tmp, "clone", "-q", str(tmp / "origin.git"), str(nothing))
@@ -847,7 +847,7 @@ def test_a_pr_review_finds_its_checkout_and_prefetches_no_unchanged_file(tmp: Pa
     assert (Path(run["checkout"]), run["remote"], "guidance_withheld" in run) == (tree.resolve(), "upstream", False), run
     started = [json.loads(line) for line in runs_ledger.read_text().splitlines() if '"start"' in line]
     assert run["target"] == "acme/widgets#7" and [line["target"] for line in started] == ["acme/widgets#7"], (
-        "a PR review from a checkout keeps the PR's key, so `crew review close` finds it",
+        "a PR review from a checkout keeps the PR's key, so `elcap review close` finds it",
         run,
         started,
     )

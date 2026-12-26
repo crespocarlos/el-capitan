@@ -214,7 +214,7 @@ def outcomes(review_dir: Path) -> dict[str, str]:
     """Fingerprint → outcome from the run's own `.outcomes` journal, or {} when none was recorded.
 
     The journal sits beside the run directories (`<task>/review/outcomes.jsonl`), keyed by
-    fingerprint, and is written by `crew review address`. An unrecorded finding is absent rather than
+    fingerprint, and is written by `elcap review address`. An unrecorded finding is absent rather than
     guessed: "the author said nothing" and "the author fixed it" are different facts for a re-raise.
     """
     path = review_dir.parent / "outcomes.jsonl"

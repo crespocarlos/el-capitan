@@ -1,4 +1,4 @@
-"""The checks `crew-doctor.py` runs against an install: links, hooks, blocks, auto-memory, tools, state.
+"""The checks `elcap doctor` runs against an install: links, hooks, blocks, auto-memory, tools, state.
 
 Each check returns `Line`s; a `FAIL` line is a problem the command's exit code counts, `ok`, `note` and
 `WARN` are not. The checkout is the one this file resolves into, so a doctor run through `~/.agent/bin`
@@ -50,13 +50,15 @@ def links_under(directory: Path, depth: int) -> list[Path]:
 
 
 def check_links(home: Path, root: Path = ROOT) -> list[Line]:
-    """Every catalog command is linked into ~/.agent/bin to its venv launcher, no managed link broken; an unreadable catalog fails."""
+    """The `elcap` launcher is linked into ~/.agent/bin to its venv launcher and no retired `elcap-*.py` or `crew-*.py` link remains,
+    no managed link broken; an unreadable catalog fails."""
     try:
         names = installed_tool_names(root, strict=True)
     except ValueError as error:
         return [Line("FAIL", "links", str(error)), *check_config_links(home, root)]
     commands = {name: home / ".agent" / "venv" / "bin" / name for name in sorted(names)}
     bin_dir = home / ".agent" / "bin"
+    retired = sorted(link.name for pattern in ("elcap-*.py", "crew-*.py") for link in bin_dir.glob(pattern)) if bin_dir.is_dir() else []
     unlinked = [name for name in commands if not (bin_dir / name).is_symlink()]
     layout = install_blocks.LINKS
     broken = sorted({link for directory, depth in layout for link in links_under(home / directory, depth) if not link.exists()})
@@ -73,6 +75,8 @@ def check_links(home: Path, root: Path = ROOT) -> list[Line]:
             + (f"; missing: {capped(unlinked)}{RERUN}" if unlinked else ""),
         )
     ]
+    if retired:
+        lines.append(Line("FAIL", "links", f"retired launchers remain in ~/.agent/bin: {capped(retired)}{RERUN}"))
     if broken:
         shown = capped([f"{tilde(link, home)} -> {os.readlink(link)}" for link in broken])
         lines.append(Line("FAIL", "links", f"{len(broken)} broken: {shown}{RERUN}"))
@@ -100,7 +104,7 @@ def config_dir_links(directory: Path, source_dir: Path, root: Path) -> tuple[lis
 
 
 def check_config_links(home: Path, root: Path = ROOT) -> list[Line]:
-    """Each other config dir links `agents` and `skills`, or each crew entry inside a real one, to the default dir.
+    """Each other config dir links `agents` and `skills`, or each el-capitan entry inside a real one, to the default dir.
 
     An entry the user owns there (a link elsewhere, or a file of the same name) is kept by install: a WARN.
     """
@@ -111,7 +115,7 @@ def check_config_links(home: Path, root: Path = ROOT) -> list[Line]:
             text = f"{tilde(directory, home)}: not linked to {tilde(default, home)}: {capped(missing)}{RERUN}"
             lines.append(Line("FAIL", "links", text))
         if kept:
-            text = f"{tilde(directory, home)}: yours, so crew entries are not linked there: {capped(kept)}"
+            text = f"{tilde(directory, home)}: yours, so el-capitan entries are not linked there: {capped(kept)}"
             lines.append(Line("WARN", "links", text))
     return lines
 
@@ -170,12 +174,12 @@ def check_harness_files(home: Path, root: Path = ROOT) -> list[Line]:
 def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
     """Claude Code auto-memory is off in each recorded config dir and the environment; entries left are named.
 
-    Crew memory is the one store. A user's own `true` is kept by install, so it is a WARN, never a FAIL;
+    el-capitan memory is the one store. A user's own `true` is kept by install, so it is a WARN, never a FAIL;
     project-level settings are not checked.
     """
     lines, switch = [], os.environ.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY")
     if switch == "0":
-        lines.append(Line("WARN", "memory", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=0 forces Claude Code auto-memory on; crew memory is the only store"))
+        lines.append(Line("WARN", "memory", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=0 forces Claude Code auto-memory on; el-capitan memory is the only store"))
     for directory in install_blocks.config_dirs(home):
         name, (pending, review) = tilde(directory, home), remaining([directory])
         left = pending or review
@@ -188,7 +192,7 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
                 Line(
                     "note",
                     "memory",
-                    f"{name}: Claude auto-memory entries to import: {len(pending)}; run ~/.agent/bin/crew-mem.py import-claude --config-dir {directory}, import the drafts, then re-run install.sh",
+                    f"{name}: Claude auto-memory entries to import: {len(pending)}; run ~/.agent/bin/elcap mem import-claude --config-dir {directory}, import the drafts, then re-run install.sh",
                 )
             )
         if review:
@@ -196,12 +200,16 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
                 Line(
                     "note",
                     "memory",
-                    f"{name}: Claude auto-memory entries for your review: {len(review)} (crew-mem.py import-claude --check --config-dir {directory} lists them); decide, then delete or move each file",
+                    f"{name}: Claude auto-memory entries for your review: {len(review)} (elcap mem import-claude --check --config-dir {directory} lists them); decide, then delete or move each file",
                 )
             )
         if value is True:
             lines.append(
-                Line("WARN", "memory", f"{name}/settings.json: autoMemoryEnabled is true (your value, kept); crew memory is the only store, so set it to false")
+                Line(
+                    "WARN",
+                    "memory",
+                    f"{name}/settings.json: autoMemoryEnabled is true (your value, kept); el-capitan memory is the only store, so set it to false",
+                )
             )
         elif value is None and switch != "1" and not left:
             lines.append(Line("note", "memory", f"{name}: auto-memory is on (autoMemoryEnabled unset){RERUN}"))

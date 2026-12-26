@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about":"Each hook rule: its canonical event, the script under this directory that runs it (the normalised event on stdin), its fail mode (closed: the harness blocks when crew-hook cannot answer), and its timeout in seconds. Each harness maps the events in harness/<id>.json.",
+  "about":"Each hook rule: its canonical event, the script under this directory that runs it (the normalised event on stdin), its fail mode (closed: the harness blocks when `elcap hook` cannot answer), and its timeout in seconds. Each harness maps the events in harness/<id>.json.",
   "events": {
     "session_start": "a session begins; a rule's text becomes context",
     "pre_shell": "before a shell command; a rule may deny it",

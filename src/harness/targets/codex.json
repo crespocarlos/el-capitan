@@ -42,10 +42,10 @@
     "readonly": "sandbox_mode = \"read-only\"",
     "probe": "sandbox_mode = \"workspace-write\""
   },
-  "progress": {"fallback": "none: Codex reads no always-on rules, so the crew skill's progress rule reaches it only when the skill's description loads it; its update_plan tool (one item per step, pending, in_progress or completed) goes unused (unverified: built from the Codex docs only)"},
+  "progress": {"fallback": "none: Codex reads no always-on rules, so the el-capitan skill's progress rule reaches it only when the skill's description loads it; its update_plan tool (one item per step, pending, in_progress or completed) goes unused (unverified: built from the Codex docs only)"},
   "skills_preload": {"fallback": "unverified: a Codex agent file declares no skills; install appends each listed skill's body to developer_instructions (adapters.with_skills)"},
   "model": {"fallback": "not rendered: an agent's TOML carries no model, so it runs on the session's"},
   "sandbox": {"readonly": "read-only", "probe": "workspace-write"},
   "max_turns": {"fallback": "none: no turn cap in an agent file"},
-  "mcp": {"fallback": "the session's MCP servers: crew and elcap-ops in ~/.codex/config.toml; a read-only agent's sandbox keeps it from writing"}
+  "mcp": {"fallback": "the session's MCP servers: elcap and elcap-ops in ~/.codex/config.toml; a read-only agent's sandbox keeps it from writing"}
 }

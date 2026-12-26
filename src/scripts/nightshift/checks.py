@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The `doctor` preflight: its probes as one table, what blocks a run and what is only a note, and the JSON report.
 
-A failing check in `location_checks` or `server_checks` stops the skill, because `crew e2e` starts real runs; a note
+A failing check in `location_checks` or `server_checks` stops the skill, because `elcap e2e` starts real runs; a note
 (a stack already on the port) describes a usable machine. The blocking set stops at the first stage that cannot
 answer (no checkout, then no server), and `ok` is the verdict over the blocking checks only.
 """
@@ -216,9 +216,9 @@ def report_doctor(root: Path, checks: list[dict], notes: list[dict]) -> int:
 
 
 def doctor(_args: argparse.Namespace) -> int:
-    """Preflight for `crew e2e`, with checks ordered by what actually blocks a run.
+    """Preflight for `elcap e2e`, with checks ordered by what actually blocks a run.
 
-    Nothing in `checks` is a warning: `crew e2e` starts real e2e runs, so a check that cannot pass
+    Nothing in `checks` is a warning: `elcap e2e` starts real e2e runs, so a check that cannot pass
     must stop the skill. `launchd` and `build_fresh` are notes, and deliberately so: a server
     started with `npm run dev` answers and works, so gating on a LaunchAgent would reject a
     perfectly usable machine.

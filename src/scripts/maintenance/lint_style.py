@@ -39,8 +39,8 @@ OPT_IN_HEADING = re.compile(r"(?i)^#+ (?=.*(?:kibana|elastic)).*\(opt-in")
 # Every add-on: its prompts target one stack or one person by design, and a default install loads none of them.
 VENDOR_SCOPED = (f"{ADDONS}/",)
 PLACEHOLDER = re.compile(r"\$\{?([A-Z][A-Z0-9_]+)")
-ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "CREW_TASK_DIR", "CREW_WORKER_TASK", "ELCAP_MEMORY_DIR", "ELCAP_JOURNAL_DIR"}
-MEMORY_WRITE = re.compile(r"\bcrew_mem_journal\b|\bcrew_mem_inbox\((?:root, )?action=\"import\"")
+ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "ELCAP_TASK_DIR", "ELCAP_WORKER_TASK", "ELCAP_MEMORY_DIR", "ELCAP_JOURNAL_DIR"}
+MEMORY_WRITE = re.compile(r"\belcap_mem_journal\b|\belcap_mem_inbox\((?:root, )?action=\"import\"")
 # Where a journal write or a draft import may be instructed: the resolver and memory commands the
 # user invokes.
 MEMORY_WRITERS = (f"{SKILLS}/resolve-pr/", f"{SKILLS}/journal-entry/", f"{SKILLS}/repo-memory/", "src/AGENTS.md")

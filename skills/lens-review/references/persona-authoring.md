@@ -20,7 +20,7 @@ dispatched with no package, or never dispatched at all.
    with the configured docs and code-search servers, and `agents-inherit-tools` fails any other line.
    Never require a specific tool by name in the prompt body: the harnesses' tool surfaces differ, so
    a named tool may not exist on the other side.
-   Reviewers are analysis-only; leaving out `readonly: true` fails `crew-lint` with `missing-readonly`,
+   Reviewers are analysis-only; leaving out `readonly: true` fails `elcap lint` with `missing-readonly`,
    and setting it false requires giving the name a class in `AGENT_CLASSES` in `lint_prompts.py`,
    where the exemption and its reason are reviewable. That table is not limited to the agents that
    edit the tree: `reviewer-probe` is in it because it writes one throwaway artifact, runs it, and

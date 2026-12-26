@@ -1,4 +1,4 @@
-"""crew resolve PR's kept plan (`resolve-<pr>.json` beside the PR's closes, one reader and one writer) and the hold on
+"""elcap resolve PR's kept plan (`resolve-<pr>.json` beside the PR's closes, one reader and one writer) and the hold on
 its edits: when they touch a `full_review` path or root AGENTS.md, or are over the light tier's limits, the close
 commits them only once a `changes` review of exactly their staged bytes passed, or has an outcome for each finding it
 emitted; smaller edits commit without one. A missing file is no plan; any other unreadable one refuses, naming the
@@ -143,7 +143,7 @@ class Held:
 
 
 def settled_plan(repo: str, pr: int, tree: Path, replies: dict, snapshot: list[str] | None, paths: list[str] | None, no_review: bool) -> Held | None:
-    """crew resolve PR's plan for the close: the given replies or paths, kept so a later close resumes them after a
+    """elcap resolve PR's plan for the close: the given replies or paths, kept so a later close resumes them after a
     review, an address round or a new session; with neither, the plan kept earlier (None with none). A plan kept for
     another worktree, or at a HEAD that moved since, refuses; `no_review` given now wins over the kept answer."""
     path = plan_file(repo, pr)

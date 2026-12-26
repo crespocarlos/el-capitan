@@ -3,7 +3,7 @@ the one envelope every agent tool answers in, `fail` (exit with a message) and `
 run as an agent verb, its output captured). `checkout_root` is a verb's `root` as a checkout's top level.
 
 The envelope is `{v, ok, data | error:{code, step, message, hint}, warnings}`; concise text is its default rendering
-and compact JSON its `--json` one. crew-lint `no-systemexit-str` bans `raise SystemExit("message")` (exit 1).
+and compact JSON its `--json` one. `elcap lint` `no-systemexit-str` bans `raise SystemExit("message")` (exit 1).
 """
 
 from __future__ import annotations
@@ -25,11 +25,11 @@ from lib.markdown import Section, render_joined
 EXIT_INVALID = 2
 V = 1  # versions the envelope and the records in `data` together
 FRACTION = re.compile(r"\d+/\d+")  # a `done/total` count, which a line names like a number
-HARNESS_ENV = "ELCAP_HARNESS"  # in each crew server's registration: the harness id that starts it
+HARNESS_ENV = "ELCAP_HARNESS"  # in each elcap server's registration: the harness id that starts it
 HARNESS_ID = re.compile(r"[a-z][a-z-]*")  # the shape of a harness id (`harness.adapters.IDS`)
-# A dispatch's marker, `crew-review-out: <dir> <name> <nonce>`: MARKER as a whole line of a prompt, MARKER_ANYWHERE
+# A dispatch's marker, `elcap-review-out: <dir> <name> <nonce>`: MARKER as a whole line of a prompt, MARKER_ANYWHERE
 # inside other text (a tool's JSON output, where a quote or an escaped `\n` may touch it).
-MARKER_BODY = r"crew-review-out: ([^\\\"\n]+?) ([^\s\\\"]+) ([0-9a-f]{32})"
+MARKER_BODY = r"elcap-review-out: ([^\\\"\n]+?) ([^\s\\\"]+) ([0-9a-f]{32})"
 MARKER = re.compile(rf"^{MARKER_BODY}[ \t]*$", re.M)
 MARKER_ANYWHERE = re.compile(rf"{MARKER_BODY}(?![0-9a-f])")
 Code = Literal[

@@ -1,6 +1,6 @@
 """What install.sh writes outside the checkout: `python -m harness.install.install_blocks upsert|prepare <home> <checkout>
 [config dir ...] [--dry-run] | config-dirs <home> [config dir ...]`. `upsert` writes the managed blocks (`expected`, what
-crew-doctor compares against) into ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md; `prepare` creates the top directories and
+`elcap doctor` compares against) into ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md; `prepare` creates the top directories and
 records them, the checkout and the Claude config dirs in the install manifest, where the settings merger adds its own
 (`record`); `config-dirs` prints the config dirs (`config_dirs`, the one list every caller reads). `LINKS` is where install writes links. `--dry-run`, at
 any position, prints each write, backup and deletion (`lib.files.Writes`) instead of making it.
@@ -73,7 +73,7 @@ def global_rule_imports(source: Path, addons: Sequence[Path] = ()) -> str:
 
     Claude Code reads no `alwaysApply`, so an always-on rule loads only when `~/.claude/CLAUDE.md` imports it. The
     always-on set has one owner, the `alwaysApply` frontmatter, and this block is its only import; a project
-    CLAUDE.md imports none (crew-lint `project-rule-import`). Anything scoped is a skill, which its description triggers.
+    CLAUDE.md imports none (`elcap lint` `project-rule-import`). Anything scoped is a skill, which its description triggers.
     """
     stems = adapters.always_on(source, addons)
     if not stems:
@@ -348,7 +348,7 @@ def prepare(home: Path, source: Path, extra: tuple[str, ...] | list[str] = (), f
     manifest["dirs"] = union(manifest.get("dirs"), created)
     manifest["created_config_dirs"] = union(manifest.get("created_config_dirs"), made)
     manifest["checkouts"] = union(manifest.get("checkouts"), [real, str(source)])
-    # What ~/.agent/venv was built from: crew-doctor compares the revision with the checkout's HEAD.
+    # What ~/.agent/venv was built from: `elcap doctor` compares the revision with the checkout's HEAD.
     try:
         revision = head_sha(Path(real))
     except GitError:

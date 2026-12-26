@@ -1,6 +1,6 @@
 ---
 name: dispatch-agents
-description: "Use when a review, resolve or probe workflow dispatches its subagents (reviewer personas, explorers, the probe, crew-pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
+description: "Use when a review, resolve or probe workflow dispatches its subagents (reviewer personas, explorers, the probe, pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
 ---
 
 # Dispatching personas
@@ -26,7 +26,7 @@ tools) to verify a PR claim. It may return `[needs more info]` only when it name
 path or excerpt. Two exceptions are in `lens-review`'s PR review mode: repository guidance the
 orchestrator collects, and `reviewer-verifier`'s reads of further files at the head SHA.
 
-**The hook saves the reply; you never do.** The hook saves the agent's last `crew-reply` block with its
+**The hook saves the reply; you never do.** The hook saves the agent's last `elcap-reply` block with its
 harness, agent id and model, read from the transcript when the final message has none; a resume's
 reply supersedes the earlier one. The tools say which dispatches are answered: `review_finish`
 for a review. Never write, copy or edit a saved reply
@@ -40,11 +40,11 @@ not running, stop the run as that error says. Otherwise resume it yourself once 
 the tool's reason; a harness that cannot resume
 re-dispatches once, the same prompt with those two lines after it. Still unanswered, finish names the lens.
 
-**Workers run in the background.** `crew-pr-resolver` is launched asynchronously (Cursor's synchronous
+**Workers run in the background.** `pr-resolver` is launched asynchronously (Cursor's synchronous
 turn limit, about 30 seconds, ends a healthy run), with no `model` in its frontmatter, so it inherits
 the session's. Without native dispatch, stop and say so. A run that ends without its durable result
 (a resolver reply without its plan table) is retried once, asynchronously; a run that produced one is
-never restarted or resumed, since its context is a finished run's. Implementation is not a crew
+never restarted or resumed, since its context is a finished run's. Implementation is not an elcap
 worker: any harness worker or worktree the agent starts for it is the harness's own.
 
 **A message that arrives during a run** goes to the worker or persona, not to you; say so only when

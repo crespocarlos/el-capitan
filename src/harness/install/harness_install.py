@@ -3,7 +3,7 @@
 (registrations first), writes each link and file, records them (`rendered`), removes a recorded one no adapter renders
 (none while an enabled add-on is missing) and keeps a user's own with one line; a `deny` entry adds tokens to an existing config, a `servers` or `hooks` entry
 registers el-capitan's beside the user's own, a `merge` entry is install.sh's (`show`). `refresh` re-renders the
-recorded agent files and the always-on copy; `diff` (crew doctor) names each mismatch.
+recorded agent files and the always-on copy; `diff` (elcap doctor) names each mismatch.
 """
 
 from __future__ import annotations
@@ -302,7 +302,7 @@ def retire_cursor_hooks(home: Path, manifest: dict, fs: Writes = REAL) -> list[s
             else:
                 fs.write(hooks.resolve(), json.dumps(data, indent=2) + "\n")
             verb = "would remove" if fs.dry else "removed"
-            lines.append(f"  {verb} the earlier layout's registrations from ~/.cursor/hooks.json (crew-hook.py's entries replace them)")
+            lines.append(f"  {verb} the earlier layout's registrations from ~/.cursor/hooks.json (`elcap hook`'s entries replace them)")
     return lines
 
 
@@ -374,7 +374,7 @@ def apply(checkout: Path, home: Path, fs: Writes = REAL, extra: Sequence[str] = 
     lines.append(f"  {'would install' if fs.dry else 'installed'} {len(written)} rendered entries for {', '.join(adapters.IDS)}")
     if missing := mcp_roles.unregistered(home, dict(os.environ)):
         listed = "; ".join(missing)
-        lines.append(f"  WARNING: MCP roles name servers no local config registers ({listed}): a claude.ai connector, or a typo; crew-doctor.py lists them")
+        lines.append(f"  WARNING: MCP roles name servers no local config registers ({listed}): a claude.ai connector, or a typo; `elcap doctor` lists them")
     return lines
 
 
@@ -414,7 +414,7 @@ def diff(checkout: Path, home: Path, addons_root: Path | None = None) -> tuple[l
                 problems.append(f"~/{rel} does not parse: {error}")
                 continue
             if any(comparable(have.get(name), path.suffix == ".toml") != server for name, server in json.loads(value).items()):
-                problems.append(f"~/{rel} does not register el-capitan's MCP servers (crew, elcap-ops) as rendered")
+                problems.append(f"~/{rel} does not register el-capitan's MCP servers (elcap, elcap-ops) as rendered")
         elif kind == "hooks" and cursor.our_hooks(path) != json.loads(value)["hooks"]:
             problems.append(f"~/{rel} does not register el-capitan's hooks as rendered")
     warnings, covered = disabled_addons(checkout, home, wanted, addons_root)
@@ -433,15 +433,15 @@ def main(argv: list[str]) -> int:
                 print(adapters.adapter(harness).render(Path(checkout), Path(home))[path][1], end="")
                 return 0
             case ["servers", file, home, *flag] if flag in ([], ["--remove"]):  # <dir>/.claude.json
-                servers = json.loads(adapters.crew_servers(Path(home), claude_code.ID))
+                servers = json.loads(adapters.elcap_servers(Path(home), claude_code.ID))
                 set_servers(Path(file), servers, remove=flag == ["--remove"], fs=fs)
                 return 0
             case ["refresh", home] if not fs.dry and not addons:
                 changed, warnings = refresh(Path(home))
-                lines = [f"crew: re-rendered {changed} stale file(s) (agents, always-on rules)"] if changed else []
-                lines += [f"crew: warning: {line}" for line in warnings]
+                lines = [f"elcap: re-rendered {changed} stale file(s) (agents, always-on rules)"] if changed else []
+                lines += [f"elcap: warning: {line}" for line in warnings]
                 if code := stale_install(load(Path(home)).get("venv") or {}):
-                    lines.append(f"crew: warning: the tools and hooks run older code than the checkout's HEAD; {code}")
+                    lines.append(f"elcap: warning: the tools and hooks run older code than the checkout's HEAD; {code}")
                 print("\n".join(lines), end="\n" if lines else "")
                 return 0
             case ["apply", home, checkout]:

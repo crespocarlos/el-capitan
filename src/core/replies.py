@@ -1,5 +1,5 @@
 """A subagent's reply: the dispatch marker tying it to the directory that expects it, the transcript holding it, and
-its record, the last fenced `crew-reply` block of JSON, validated against its kind (prose around it is for people).
+its record, the last fenced `elcap-reply` block of JSON, validated against its kind (prose around it is for people).
 
 `write_expect` stores a nonce (and the dispatching harness) in `<name>.expect` and returns the marker line a dispatch
 prompt opens with (`lib.cli.MARKER` parses it back); `resolve` finds a stopped subagent's transcript among the hook
@@ -28,7 +28,7 @@ from lib.markdown import fences
 
 Score = Literal[1, 2, 3, 4, 5]
 LensName = Literal[LENSES]  # type: ignore[valid-type]  # the judging personas, a closed set read from personas.json
-BLOCK_INFO = "crew-reply"
+BLOCK_INFO = "elcap-reply"
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 HOOK_LINE = re.compile(r"(capture-(?:reply|continue)):")
 QUOTE_MAX = 80
@@ -176,7 +176,7 @@ class Claim:
 
 @dataclass
 class BuildReport:
-    """`crew-builder`: the run's `status`, the task ids it `completed`, the acceptance criteria it met (each by the text
+    """`elcap-builder`: the run's `status`, the task ids it `completed`, the acceptance criteria it met (each by the text
     before ` — verify:`), the claims left to check, and one line per check it ran."""
 
     schema_version: Literal[1]
@@ -215,7 +215,7 @@ class CheckPlan:
 
 @dataclass
 class ResolvePlan:
-    """`crew-pr-resolver`: one row per unresolved thread, outdated ones included and those awaiting their reviewer
+    """`pr-resolver`: one row per unresolved thread, outdated ones included and those awaiting their reviewer
     left out, and one per failing check."""
 
     repo: str
@@ -231,8 +231,8 @@ KINDS: dict[str, type] = {
     EXPLORER: Exploration,
     PROBE: Probe,
     VERIFIER: Verification,
-    "crew-builder": BuildReport,
-    "crew-pr-resolver": ResolvePlan,
+    "elcap-builder": BuildReport,
+    "pr-resolver": ResolvePlan,
 }
 
 
@@ -335,14 +335,14 @@ def gather(kind: object, value: object, where: str, found: list[str]) -> object:
 
 
 def parse(text: str, agent: str) -> typing.Any:
-    """The agent's record from the last `crew-reply` block in `text`, or ReplyError."""
+    """The agent's record from the last `elcap-reply` block in `text`, or ReplyError."""
     last = next((fence for fence in reversed(fences(text)) if fence.info == BLOCK_INFO), None)
     if last is None:
         raise ReplyError("missing", f"the reply has no ```{BLOCK_INFO} block")
     try:
         value = json.loads(last.body)
     except ValueError as error:
-        raise ReplyError("malformed", f"the crew-reply block is not JSON ({error})") from None
+        raise ReplyError("malformed", f"the elcap-reply block is not JSON ({error})") from None
     kind = kind_of(agent)
     return build(kind, value, kind.__name__)
 
@@ -364,7 +364,7 @@ def write_expect(directory: Path, name: str, harness: str | None = None) -> str:
         raise ValueError(f"no such review directory: {directory}")
     nonce, harness = secrets.token_hex(16), DISPATCHER.get() if harness is None else harness
     atomic_write(directory / f"{name}.expect", nonce + "\n" + (harness + "\n" if harness else ""))
-    return f"crew-review-out: {directory.resolve()} {name} {nonce}"
+    return f"elcap-review-out: {directory.resolve()} {name} {nonce}"
 
 
 def expected(directory: Path, name: str) -> tuple[str, str]:

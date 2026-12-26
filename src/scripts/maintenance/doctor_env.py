@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from core.review.review_vocabulary import architecture_lines
-from harness.runtime import crew_hook
+from harness.runtime import elcap_hook
 from harness.runtime.config import shown
 from harness.targets import adapters
 from lib.files import read_json_object
@@ -127,11 +127,11 @@ def check_harnesses() -> list[Line]:
 
 
 def check_hooks_ran(home: Path, root: Path = ROOT) -> list[Line]:
-    """Per registered harness: whether any hook, and whether `subagent_stop`, ran since install (`crew_hook.HEARTBEAT`)."""
+    """Per registered harness: whether any hook, and whether `subagent_stop`, ran since install (`elcap_hook.HEARTBEAT`)."""
     manifest = home / ".agent" / "install-manifest.json"
-    seen = crew_hook.seen_since(home, manifest.stat().st_mtime if manifest.is_file() else 0.0)
+    seen = elcap_hook.seen_since(home, manifest.stat().st_mtime if manifest.is_file() else 0.0)
     lines = []
-    for harness, path in crew_hook.hooks_registered(root, home).items():
+    for harness, path in elcap_hook.hooks_registered(root, home).items():
         ran = seen.get(harness, [])
         # A hook that ran proves the harness runs them, so the manifest's cause for silent hooks applies only when none did.
         cause = "" if ran else adapters.manifest(harness).get("hooks_silent_until")
@@ -139,8 +139,8 @@ def check_hooks_ran(home: Path, root: Path = ROOT) -> list[Line]:
         if ran:
             lines.append(Line("ok", "hooks", f"{harness}: hooks ran since install ({', '.join(sorted(ran))})"))
         else:
-            lines.append(Line("WARN", "hooks", f"{harness}: hooks registered in {shown(path, home)} never ran since install (~/{crew_hook.HEARTBEAT}){why}"))
-        status = crew_hook.capture_status(harness)
+            lines.append(Line("WARN", "hooks", f"{harness}: hooks registered in {shown(path, home)} never ran since install (~/{elcap_hook.HEARTBEAT}){why}"))
+        status = elcap_hook.capture_status(harness)
         if "subagent_stop" in ran:
             lines.append(Line("ok", "hooks", f"{status}; ran since install"))
         else:

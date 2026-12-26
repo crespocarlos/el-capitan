@@ -10,7 +10,7 @@ Code, git, and the harness's own plan or task list stay authoritative; the hando
 
 ## Step 1: Location
 
-`HANDOFF` is `/tmp/crew-handoff-<repo>/HANDOFF.md`, `<repo>` the last segment of `root`. Session start
+`HANDOFF` is `/tmp/elcap-handoff-<repo>/HANDOFF.md`, `<repo>` the last segment of `root`. Session start
 does not announce it; resume needs the user to ask for it.
 
 ## Step 2: Save or resume

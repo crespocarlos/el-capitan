@@ -33,7 +33,7 @@ def check(name: str, condition: bool, detail: object = "") -> None:
 
 def load_module(path: Path = GIT_MODULE):
     """The library imported by path, so the stub can be installed on the module it calls."""
-    spec = importlib.util.spec_from_file_location(f"crew_{path.stem}_lib", path)
+    spec = importlib.util.spec_from_file_location(f"elcap_{path.stem}_lib", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

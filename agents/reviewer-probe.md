@@ -48,10 +48,10 @@ the attempt limit. A leftover file is the run's own defect, and the compare is w
 ## What you return
 
 For people, per claim: what the observation settles and what it does not, since a probe covers the
-case it built, not the workflow around it. Then end the reply with one fenced `crew-reply` block,
+case it built, not the workflow around it. Then end the reply with one fenced `elcap-reply` block,
 nothing after it, one result per claim, `claim` its number as it arrived:
 
-```crew-reply
+```elcap-reply
 {"results": [{"claim": 1, "command": "<verbatim, re-runnable>", "observed": "<verbatim output>",
   "outcome": "confirmed"}], "tree": "clean", "dirty": []}
 ```

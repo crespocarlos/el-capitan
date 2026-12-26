@@ -19,7 +19,7 @@ def command(memory_dir, *arguments, journal_dir=None, input=None):
     }
     if journal_dir:
         env['ELCAP_JOURNAL_DIR'] = str(journal_dir)
-    result = subprocess.run([sys.executable, '-m', 'tools.crew_mem', *arguments], text=True,
+    result = subprocess.run([sys.executable, '-m', 'tools.elcap_mem', *arguments], text=True,
         capture_output=True, env=env, input=input)
     return result
 
@@ -37,7 +37,7 @@ def store_error_checks(temporary):
     missing = command(temporary / 'no-store', 'search', 'anything')
     return (hasattr(memory_paths, 'MemoryStoreError')
             and getattr(memory_paths, 'MemoryError', builtins.MemoryError) is builtins.MemoryError
-            and missing.returncode == 2 and 'Traceback' not in missing.stderr and 'run crew-mem.py init' in missing.stderr)
+            and missing.returncode == 2 and 'Traceback' not in missing.stderr and 'run elcap mem init' in missing.stderr)
 
 def main():
     queries = json.loads((ROOT / 'queries.json').read_text())
@@ -94,7 +94,7 @@ approval gate.
             '--repo', 'acme/acme-gamma', journal_dir=journal, input='Owner scoped.\n',
         )
         manual_observation = subprocess.run(
-            [sys.executable, '-m', 'tools.crew_tool', 'mem-write', '--type', 'observation', '--scope', 'global', '--title', 'immutable observation', '--body', 'Manual raw evidence.\n', '--no-draft', '--field', 'id'],
+            [sys.executable, '-m', 'tools.elcap_tool', 'mem-write', '--type', 'observation', '--scope', 'global', '--title', 'immutable observation', '--body', 'Manual raw evidence.\n', '--no-draft', '--field', 'id'],
             text=True, capture_output=True, env={**os.environ, 'ELCAP_MEMORY_DIR': str(store)},
         )
         supersede_observation = command(store, 'supersede', manual_observation.stdout.strip(), manual_observation.stdout.strip())
