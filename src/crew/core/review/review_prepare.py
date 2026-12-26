@@ -246,7 +246,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
             extra["prior"] = prior_step(chosen, root, paths, parts)
         if pr:
             step = "head"
-            parts += head_step(chosen / "head", args.repo, found, parsed["hunks"], paths)
+            parts += head_step(chosen / "head", found, paths)
         step = "context"
         notes, memory, extra["checkout"] = context_step(chosen, paths, args, found)
         step = "select"

@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 from cli_runner import run as cli
 
-from crew.core.review import review_context, review_workspace
+from crew.core.review import review_workspace
 from crew.core.review.review_capture import GRACE, no_reply
 from crew.core.review.review_consolidate import draft
 from crew.core.review.review_entries import render_report
@@ -834,19 +834,16 @@ def test_a_pr_head_probe_runs_only_the_owners_own_branch(tmp: Path, origin: str,
     assert done["status"] == "done" and f"- not probed: {run['probe_withheld']}" in done["report"], done
 
 
-def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Path, monkeypatch, runs_ledger: Path) -> None:
+def test_a_pr_review_finds_its_checkout_and_prefetches_no_unchanged_file(tmp: Path, runs_ledger: Path) -> None:
     """A diff shaped like #308191 (plugin setup, DI, a Core data-stream contract), reviewed from a worktree's
     subdirectory whose `origin` is a fork: guidance comes from the checkout through `upstream`, impact is
-    recommended, the changed function's and method's callers are searched, the unchanged caller lands in
-    `head/context/` and its excerpt in a package, the caller past the byte cap is named in every package, and the
+    recommended, no unchanged file is searched for or fetched (a package says how a lens fetches one), and the
     owner's own PR is probed in a throwaway worktree at the PR head."""
     head = json.loads((PR_308191 / "head.json").read_text())
     env = environment(tmp, head["changed"], head["unchanged"], PR_308191 / "pr.diff")
-    monkeypatch.setattr(review_context, "CONTEXT_BYTES", 300)
     prepared, review, tree = pr_from_a_worktree(tmp, env, FORK, UPSTREAM)
     run = json.loads((review / "run.json").read_text())
-    searched = [json.loads(line) for line in (tmp / "gh.log").read_text().splitlines() if "search/code" in line]
-    assert {"q=setup", "q=createStreamsClient"} <= {item.split()[0] for call in searched for item in call if item.startswith("q=")}, searched
+    assert not [line for line in (tmp / "gh.log").read_text().splitlines() if "search/code" in line], "no code search runs at prepare"
     assert (Path(run["checkout"]), run["remote"], "guidance_withheld" in run) == (tree.resolve(), "upstream", False), run
     started = [json.loads(line) for line in runs_ledger.read_text().splitlines() if '"start"' in line]
     assert run["target"] == "acme/widgets#7" and [line["target"] for line in started] == ["acme/widgets#7"], (
@@ -865,81 +862,16 @@ def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Pat
     assert guard.stdout.startswith("deny ") and str(tree.resolve()) in guard.stdout, "the read guard denies the checkout prepare recorded"
     assert str(tree.resolve() / "AGENTS.md") in json.loads((review / "agent-context.json").read_text())["files"]
     assert prepared["recommended"] == ["core", "impact"] and run["recommended"]["impact"].startswith("spans packages")
-    context, caller, past = review / "head" / "context", f"{PR_ROUTES}/ingest.ts", f"{PR_ROUTES}/bulk.ts"
-    assert (context / caller).is_file() and not (context / past).exists(), prepared["summary"]
-    assert f"{caller} (6 lines, unchanged: calls createStreamsClient, whose signature changed)" in prepared["head_files"], prepared["head_files"]
+    assert not (review / "head" / "context").exists() and not any("unchanged" in line for line in prepared["head_files"]), prepared["head_files"]
     asked = json.dumps(dict.fromkeys(prepared["recommended"], ["Who calls createStreamsClient?", "What does initializeClient return?"]))
-    excerpt = json.dumps({"path": caller, "start": 4, "end": 4, "reason": "a caller passes one argument"})
-    sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--excerpts", excerpt, "--json", env=env, cwd=tree)
+    sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=tree)
     assert json.loads(sent.stdout)["ok"], sent.stdout
     package = (review / "impact.in.md").read_text()
-    assert f"`{caller}:4@aaaaaaa`" in package and "4: " + "  const client = createStreamsClient(esClient);" in package, package
-    assert f"skipped at the 300-byte cap: `{past}`" in package
+    assert f'crew_review_head_read(review_dir="{review}"' in package, "the package says how to fetch an unchanged file"
     assert f"under `{review}/head/`" in package and "## What a PR review reads" in package, "the package states the read rule the hook enforces"
     probe = finish_with_an_unsettled_claim(review, prepared["recommended"], env, tree)
     assert probe["status"] == "probe" and "fetch upstream pull/7/head" in probe["prompt"], probe
     assert f"--detach <a new temporary directory> {'a' * 40}" in probe["prompt"], "the probe runs in a throwaway worktree at the PR head"
-
-
-def test_context_fetching_notes_every_limit_and_failure_and_never_aborts(tmp: Path, monkeypatch) -> None:
-    """A search at its hit limit, callers past the per-signature limit, and a GraphQL batch that times out each leave a
-    note in `context.json`; prepare goes on."""
-    name, callers = "createStreamsClient", [f"routes/c{index}.ts" for index in range(review_context.SEARCH_HITS)]
-    hunks = [{"file": "lib/client.ts", "lines": [{"t": "-", "s": f"export function {name}(a) {{"}, {"t": "+", "s": f"export function {name}(a, b) {{"}]}]
-
-    def ask(_repo: str, _sha: str, paths: list[str]) -> dict:
-        if paths[0] != callers[0]:
-            raise subprocess.TimeoutExpired("gh", 120)
-        blob = {"byteSize": 9, "isBinary": False, "isTruncated": False, "text": f"{name}()"}
-        return {f"f{index}": None if path == moved else blob for index, path in enumerate(paths)}
-
-    moved = callers[1]  # on the default branch, where code search looks, but not at the head
-    monkeypatch.setattr(review_context, "search", lambda _repo, _name: callers)
-    monkeypatch.setattr(review_context, "ask", ask)
-    monkeypatch.setattr(review_context, "BATCH", 10)
-    record = review_context.fetch_context("acme/widgets", "acme/widgets", "a" * 40, hunks, ["lib/client.ts"], tmp)
-    kept = [path for path in callers if path != moved][: review_context.CALLERS]
-    assert (
-        sorted(record["files"]) == kept
-        and record["notes"]
-        == [
-            f"code search for {name} kept its first {review_context.SEARCH_HITS} hits: other files may use it",
-            "10 unchanged files not fetched: Command 'gh' timed out after 120 seconds",
-            f"callers of {name} past the first {review_context.CALLERS} not fetched: {', '.join(callers[review_context.CALLERS + 1 : 10])}",
-            f"callers of {name} code search found but not fetched at the head: {moved} (absent)",
-        ]
-        == json.loads((tmp / "context.json").read_text())["notes"]
-    ), record
-
-
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [
-        ("export function build(a) {", "export function build(a, b) {"),
-        ("def build(a):", "def build(a, b):"),
-        ("func (s *Server) Build(a int) error {", "func (s *Server) Build(a int, b int) error {"),
-        ("pub fn build(a: u32) -> u32 {", "pub fn build(a: u32, b: u32) -> u32 {"),
-        ("  public int build(int a) {", "  public int build(int a, int b) {"),
-        ("static int build(int a);", "static int build(int a, int b);"),
-    ],
-)
-def test_a_changed_definition_is_a_changed_signature_in_any_language(before: str, after: str) -> None:
-    lines = [{"t": "-", "s": before}, {"t": "+", "s": after}]
-    assert [name.lower() for name in review_context.changed_signatures([{"file": "x", "lines": lines}])] == ["build"]
-
-
-def test_a_changed_call_is_not_a_changed_signature() -> None:
-    lines = [
-        {"t": "-", "s": "  result = build(core)"},
-        {"t": "+", "s": "  result = build(core, plugins)"},
-        {"t": "-", "s": "  return build(core)"},
-        {"t": "+", "s": "  return build(core, plugins)"},
-        {"t": "-", "s": "  build(core)"},
-        {"t": "+", "s": "  build(core, plugins)"},
-        {"t": "-", "s": "  if build(core):"},
-        {"t": "+", "s": "  if build(core, plugins):"},
-    ]
-    assert review_context.changed_signatures([{"file": "x", "lines": lines}]) == []
 
 
 def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, monkeypatch) -> None:
