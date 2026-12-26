@@ -90,6 +90,11 @@ Observed in codex-cli 0.172.0 on 2026-11-30: `/hooks` listed el-capitan's hooks,
 reviewed, the session-start hook ran, the shell guard denied an `elcap doctor --mcp` call, and a review's subagent stops
 fired.
 
+### Codex and Cursor plugin manifests
+
+`.codex-plugin/plugin.json` and `.cursor-plugin/plugin.json` expose the `skills/` directory, as the Claude
+manifest does. I have not tested either in the real Codex or Cursor app; `install.sh` stays the supported path.
+
 ## What install changes
 
 | Path | What lands there |

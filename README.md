@@ -46,6 +46,9 @@ To try only the skills in Claude Code, without the guards or the MCP tools:
 /plugin install el-capitan@el-capitan
 ```
 
+`.codex-plugin/` and `.cursor-plugin/` hold the same skills-only manifest for Codex and Cursor. I have not tested
+either in the real app.
+
 Then open any git repository in your agent and try one of these in its chat (not in a terminal):
 
 ```text
