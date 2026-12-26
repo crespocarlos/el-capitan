@@ -87,17 +87,19 @@ class Guidance:
     note: str = ""
 
 
-def guidance(root: str, paths: list[str], kind: str = "builder", full: bool = False) -> Guidance:
+def guidance(root: str, paths: list[str], kind: str = "editor", full: bool = False) -> Guidance:
     """The AGENTS.md (else CLAUDE.md) files from the checkout root to each path, ranked and capped for `kind`.
 
     Args:
         root: the checkout the paths belong to; a relative path is read from it
         paths: the files or folders the work touches
-        kind: whose cap and ranking apply (builder: whoever edits; reviewer-<lens>, explorer, ...)
+        kind: whose cap and ranking apply (editor: whoever edits; reviewer-<lens>, explorer, ...; `builder` is the old name of editor)
         full: every guidance file whole, uncapped
     """
     from core.repo.guidance import collect, kinds, narrow
 
+    renamed = kind == "builder"  # the kind's old name, accepted for one release
+    kind = "editor" if renamed else kind
     if kind not in kinds():
         raise ToolError("usage", f"unknown kind {kind}", "arguments", f"choose from {', '.join(kinds())}", 2)
     checkout = checkout_root(root)
@@ -105,6 +107,8 @@ def guidance(root: str, paths: list[str], kind: str = "builder", full: bool = Fa
     if all("error" in target for target in record["targets"]):
         raise ToolError("unresolved", "no target resolved", "paths", "pass paths inside the checkout")
     relative = [os.path.relpath((checkout / path).resolve(), checkout) for path in paths]
+    alias = "kind `builder` is now `editor`; pass `editor`." if renamed else ""
     if full:
-        return Guidance(record["files"])
-    return Guidance(*narrow(kind, record["files"], relative))
+        return Guidance(record["files"], alias)
+    files, note = narrow(kind, record["files"], relative)
+    return Guidance(files, f"{alias}\n{note}".strip())
