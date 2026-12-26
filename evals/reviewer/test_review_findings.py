@@ -18,8 +18,8 @@ from harness_hook import run as hook
 
 from crew.core.replies import problem, write_expect
 from crew.core.review.review_capture import no_reply
-from crew.core.review.review_consolidate import ReviewedSource, entry
 from crew.core.review.review_coverage import package_problems
+from crew.core.review.review_entries import ReviewedSource, entry
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_flow import candidates
 from crew.core.review.review_layers import check_coverage
@@ -1052,7 +1052,7 @@ def consolidate_raw(directory: Path, rows: list) -> tuple[Path, subprocess.Compl
 
 def render(review_dir: Path) -> int:
     """The render step of `review-finish`: `report.md` from `consolidation.json`."""
-    from crew.core.review.review_consolidate import render_report
+    from crew.core.review.review_entries import render_report
 
     render_report(review_dir, "changes")
     return 0
@@ -1174,10 +1174,10 @@ def test_a_lens_says_what_it_read_and_hands_off_in_its_block_and_the_report_show
 
 
 def test_consolidation_links_pr_anchors_and_keeps_invalid_anchors_plain(tmp: Path) -> None:
-    from crew.core.review.review_consolidate import render_report
+    from crew.core.review.review_entries import render_report
     from crew.core.review.review_models import to_finding
 
-    source = ReviewedSource("owner/repo", "0123456789abcdef0123456789abcdef01234567")
+    source =ReviewedSource("owner/repo", "0123456789abcdef0123456789abcdef01234567")
     review_dir, _ = consolidate_raw(
         tmp / "review",
         [

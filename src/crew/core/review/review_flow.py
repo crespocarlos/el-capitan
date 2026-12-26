@@ -18,18 +18,9 @@ from crew.core.replies import Handoff, Probe, ReplyError, parse, write_expect
 from crew.core.review.assemble_build import assemble
 from crew.core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from crew.core.review.review_capture import no_reply, write_unanswered
-from crew.core.review.review_consolidate import (
-    ReviewedSource,
-    check_anchors,
-    draft,
-    kept_excerpt,
-    mend_hunk_refs,
-    pasted_holds,
-    rank,
-    read_hunks,
-    render_report,
-)
+from crew.core.review.review_consolidate import check_anchors, draft, kept_excerpt, mend_hunk_refs, pasted_holds, rank, read_hunks
 from crew.core.review.review_context import head_file
+from crew.core.review.review_entries import ReviewedSource, render_report
 from crew.core.review.review_findings import check_findings, normalize_findings, read_findings
 from crew.core.review.review_models import check_confidence_raise, check_probe_move, to_finding
 from crew.core.review.review_parse import parse as parse_diff

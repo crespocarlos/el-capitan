@@ -24,7 +24,8 @@ from cli_runner import run as cli
 
 from crew.core.review import review_context, review_workspace
 from crew.core.review.review_capture import GRACE, no_reply
-from crew.core.review.review_consolidate import draft, render_report
+from crew.core.review.review_consolidate import draft
+from crew.core.review.review_entries import render_report
 from crew.core.review.review_findings import normalize_findings, read_findings
 from crew.core.review.review_flow import candidates, cap, head_excerpts, settle
 from crew.core.review.review_records import read_runs
