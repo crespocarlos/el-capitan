@@ -33,7 +33,8 @@ an unreadable input is one stderr line and exit `0`; the adapter in `src/harness
 
 - **One guard per event, a function per rule.** A new shell rule is a `rule_<name>` function in
   `guard/shell.sh`, called through `rule` (its own subshell, off switch and failure handling); a file
-  rule is its own script listed in `hooks/contract.json`. A rule a harness's deny rules hold goes in `DEMOTED`.
+  rule is its own script listed in `hooks/contract.json`. A rule a harness's deny rules hold goes in `DEMOTED` of
+  `harness/runtime/guard/shell.py`, as `local-pr-ref` and `pr-repo` do.
 - **Register a new hook in both configs;** `elcap lint` fails an unregistered one, which guards nothing.
 - **Pin both directions in `tests/hook_cases.py`,** the verdict contract: a new rule adds its allow
   and deny cases there, and a new hook file is classified in it.
@@ -44,7 +45,7 @@ A refusal stays only when it protects data, a secret or an irreversible action.
 
 | Where | Stops |
 |---|---|
-| `guard/shell.sh`, `harness/runtime/guard/` | `destructive-git`, `credentials`, `too-complex`, `source-edit`; in Python: `owner-only`, `launchers`, `commit-format` |
+| `guard/shell.sh`, `harness/runtime/guard/` | `credentials`, `source-edit`; in Python: `too-complex`, `owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`, and the demoted `local-pr-ref`, `pr-repo` |
 
 ## Interpreter and dependencies
 
