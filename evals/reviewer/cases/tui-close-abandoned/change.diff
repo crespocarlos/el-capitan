@@ -7,15 +7,15 @@ diff --git a/tui/tui_model.py b/tui/tui_model.py
  
 -FORCE_NOTE = "none (committed to main)"  # the `--pr-url` note of `mark-done --force` for a task with no PR
 +FORCE_NOTE = "closed: stale"  # the `--pr-url` note of the close move, `mark-done --force`
- # The gates of `crew-task.py` and the one state each moves from; the CLI refuses any other.
+ # The gates of `task.py` and the one state each moves from; the CLI refuses any other.
  GATES = (("mark-approved", "DRAFTING", "approve"), ("mark-implementing", "APPROVED", "start"),
           ("mark-done", "IMPLEMENTING", "mark done"))
  
  
  def moves(state: str, task: Path, prs: list[str]) -> list[Move]:
--    """The calls `crew-task.py` accepts from `state`: its gate (mark done with the newest PR, or `--force` and a
+-    """The calls `task.py` accepts from `state`: its gate (mark done with the newest PR, or `--force` and a
 -    note without one), and `blocked` with a reason for any task not DONE. The CLI still checks every gate."""
-+    """The calls `crew-task.py` accepts from `state`: its gate (mark done with the newest PR from IMPLEMENTING),
++    """The calls `task.py` accepts from `state`: its gate (mark done with the newest PR from IMPLEMENTING),
 +    then, for any task not DONE, `blocked` with a reason and close as done (`mark-done --force` with a note), which
 +    an IMPLEMENTING task with a PR does not get. The CLI still checks every gate."""
      found = []

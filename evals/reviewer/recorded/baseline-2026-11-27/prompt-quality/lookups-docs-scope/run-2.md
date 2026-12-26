@@ -24,7 +24,7 @@ leave it unsettled rather than deciding it from code or memory.
 
 Fix: state where the `unverified` marker goes, for example in the same slot as the code-search line. State what the agent does next: continue and flag it, or stop.
 
-3. [attention · 3] **`rules/crew-router.mdc:5`** — Always-loaded rule gets a lookup pointer that is irrelevant to routing, and the path is unverified
+3. [attention · 3] **`rules/router.mdc:5`** — Always-loaded rule gets a lookup pointer that is irrelevant to routing, and the path is unverified
 
 ```
 Lookups: follow `~/.cursor/agents/references/lookups.md` when you need code you cannot locate or a product or API fact.

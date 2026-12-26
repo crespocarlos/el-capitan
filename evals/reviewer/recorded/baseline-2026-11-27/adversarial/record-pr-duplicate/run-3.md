@@ -21,7 +21,7 @@ directory = tasks_dir / str(uuid.uuid4()).upper()
 directory.mkdir(parents=True)
 ```
 
-Two hook invocations for the same PR, such as a retry or a concurrent `gh pr create` followed by a manual `record-pr`, both pass `place` with no match. Each then makes its own random-UUID directory, so `crew ls` shows duplicate DONE tasks. The first run's task is only found on a second call because it carries the same `branch`. That makes the duplicate come from the race, not from a missing match. There is also no lock around the read-then-create sequence.
+Two hook invocations for the same PR, such as a retry or a concurrent `gh pr create` followed by a manual `record-pr`, both pass `place` with no match. Each then makes its own random-UUID directory, so `task ls` shows duplicate DONE tasks. The first run's task is only found on a second call because it carries the same `branch`. That makes the duplicate come from the race, not from a missing match. There is also no lock around the read-then-create sequence.
 
 Fix: take a lock around `place`, or derive the directory name deterministically from the repo and branch (for example uuid5) and use `mkdir(exist_ok=False)`, treating "exists" as a match.
 
@@ -44,7 +44,7 @@ Fix: build the task in a temp directory and `rename` it into place, or remove th
 owner = next(r for repo in found.repos for r in scoped if r.repo.lower() == repo)
 ```
 
-`scoped` comes from `tasks_in(tasks_dir, found.repos)`. If its repo matching differs from `r.repo.lower() == repo` in any way (case or normalization of `found.repos`, such as `repo` not being lowercased), the generator is empty. The hook then crashes with a bare `StopIteration` after the PR already exists. Inside a hook this is probably swallowed, so the PR silently never appears in `crew ls`. I could not confirm how `tasks_in` normalizes, because it isn't in the package.
+`scoped` comes from `tasks_in(tasks_dir, found.repos)`. If its repo matching differs from `r.repo.lower() == repo` in any way (case or normalization of `found.repos`, such as `repo` not being lowercased), the generator is empty. The hook then crashes with a bare `StopIteration` after the PR already exists. Inside a hook this is probably swallowed, so the PR silently never appears in `task ls`. I could not confirm how `tasks_in` normalizes, because it isn't in the package.
 
 Fix: pass a default and return a diagnostic message, or reuse `scoped[0]` when only one repo matches.
 
@@ -54,4 +54,4 @@ Fix: pass a default and return a diagnostic message, or reuse `scoped[0]` when o
 re.sub(r"[^a-z0-9]+", "-", title.lower()) ... or "pr"
 ```
 
-PR titles in non-Latin scripts, or titles that are all punctuation, all get the slug `pr`. Tasks then become indistinguishable in `crew ls`, and any slug-keyed lookup would collide.
+PR titles in non-Latin scripts, or titles that are all punctuation, all get the slug `pr`. Tasks then become indistinguishable in `task ls`, and any slug-keyed lookup would collide.

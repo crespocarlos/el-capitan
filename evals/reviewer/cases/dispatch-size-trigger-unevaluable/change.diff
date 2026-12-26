@@ -20,7 +20,7 @@ diff --git a/.cursor/agents/references/dispatch.md b/.cursor/agents/references/d
 +alternative when all three hold:
 +
 +1. The package was written to `$REVIEW_ROOT` and passed the `check-packages` gate of
-+   `crew-reviewer`'s dispatch step, so the file read is byte-for-byte the package the protocol checked.
++   `reviewer`'s dispatch step, so the file read is byte-for-byte the package the protocol checked.
 +2. The persona can read files — Cursor, or Claude Code with `Read` (a `readonly` subagent still
 +   reads). A run with no file access, such as the `claude -p` fallback, must embed.
 +3. The dispatch prompt names the absolute package path, states that this file is the persona's whole

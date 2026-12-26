@@ -13,7 +13,7 @@ Fix: have the skill write a unique `id` into `pending`. Have the approval hook c
 ```
 [ -f "$pending" ] || hook_allow
 ```
-The PreToolUse matcher is only `Edit|Write|MultiEdit`. The model can run `sed -i`, `tee` or `>` through Bash to edit the files directly. It can also write `~/.agent/review-address/approved` itself, or delete `pending`. The comment "the model cannot write `approved` itself" holds only for the Edit and Write tools. The blast radius is every session that runs `crew review address`.
+The PreToolUse matcher is only `Edit|Write|MultiEdit`. The model can run `sed -i`, `tee` or `>` through Bash to edit the files directly. It can also write `~/.agent/review-address/approved` itself, or delete `pending`. The comment "the model cannot write `approved` itself" holds only for the Edit and Write tools. The blast radius is every session that runs `task review address`.
 Fix: either extend the gate to Bash and deny commands that touch `~/.agent/review-address` or write files while pending, or document the gate as a guardrail and not a boundary. The first option is preferable.
 
 3. [attention · 4] **`.claude/hooks/review-address-approval.sh:19`** (answer handling) — `none` and free-form answers leave the session locked

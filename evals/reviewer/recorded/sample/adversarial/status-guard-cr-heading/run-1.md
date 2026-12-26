@@ -10,7 +10,7 @@ Fix: compare before and after with `task_status.STATUS` instead of awk.
 
 2. [nit · 2] **`.claude/hooks/check-task-spec-owner.sh:31`** — `$(...)` strips trailing newlines from `old_string`.
 
-```crew-reply
+```elcap-reply
 {"assessment": {"word": "request-changes", "clause": "the hook re-implements the Status reader in awk, and the two readers disagree on a CR heading"},
  "findings": [{"label": "blocking", "title": "the awk does not match a `## Status\\r` heading", "kind": "correctness", "confidence": 4,
    "file": ".claude/hooks/check-task-spec-owner.sh", "line": 27, "evidence": ".claude/hooks/check-task-spec-owner.sh:27", "verified": true,

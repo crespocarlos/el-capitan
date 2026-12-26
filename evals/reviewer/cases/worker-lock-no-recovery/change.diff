@@ -5,11 +5,11 @@ new file mode 100644
 @@ -0,0 +1,46 @@
 +#!/usr/bin/env bash
 +# A live worker's tree: `git checkout`, `git switch`, `git restore` and `git reset --hard` are denied
-+# in a working tree whose `.crew-worker.lock` is fresh (younger than 6 hours; see task_lock.py). The
++# in a working tree whose `.worker.lock` is fresh (younger than 6 hours; see task_lock.py). The
 +# tree is the hook's cwd, or `git -C <path>`, or a leading `cd <path> &&`. Best effort: it does not
 +# parse every shell form, and a harness without hooks is protected by nothing but the lock's honesty.
-+# The builder is exempt: CREW_WORKER_TASK equal to the lock's task= (the hook's environment, or an
-+# inline `CREW_WORKER_TASK=<id>` prefix, which is all a hook can see of the builder's shell).
++# The builder is exempt: WORKER_TASK equal to the lock's task= (the hook's environment, or an
++# inline `WORKER_TASK=<id>` prefix, which is all a hook can see of the builder's shell).
 +set -euo pipefail
 +HOOK_NAME=worker-tree
 +# shellcheck source=lib/hook.sh
@@ -36,13 +36,13 @@ new file mode 100644
 +if [[ $cmd =~ $c_form ]]; then dir=$(resolve "${BASH_REMATCH[2]}" "$base"); fi
 +
 +root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || hook_allow
-+lock="$root/.crew-worker.lock"
++lock="$root/.worker.lock"
 +[ -f "$lock" ] || hook_allow
 +started=$(awk -F= '$1=="started"{print $2}' "$lock" 2>/dev/null || true)
 +task=$(awk -F= '$1=="task"{print $2}' "$lock" 2>/dev/null || true)
 +case "$started" in '' | *[!0-9]*) hook_allow ;; esac
-+who=${CREW_WORKER_TASK:-}
-+inline='(^|[[:space:];&|])CREW_WORKER_TASK=["'"'"']?([^[:space:]"'"'"';&|]*)'
++who=${WORKER_TASK:-}
++inline='(^|[[:space:];&|])WORKER_TASK=["'"'"']?([^[:space:]"'"'"';&|]*)'
 +if [[ $cmd =~ $inline ]]; then who=${BASH_REMATCH[2]}; fi
 +if [ -n "$who" ] && [ "$who" = "$task" ]; then hook_allow; fi
 +if [ $(( $(date +%s) - started )) -lt "$STALE_SECONDS" ]; then

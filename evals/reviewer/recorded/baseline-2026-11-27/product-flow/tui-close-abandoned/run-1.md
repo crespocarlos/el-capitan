@@ -1,6 +1,6 @@
 Assessment: request-changes — the new "close as done" move is offered from DRAFTING, APPROVED and ON-HOLD, where the GATES comment says the CLI refuses `mark-done`. It also records abandoned work as DONE.
 
-I could not find `crew-task.py` in the working directory, so I could not check what `mark-done --force` accepts. `task_status.py` only defines the states: `STATES` includes DONE, and `SIDE_STATES = ("ABANDONED",)`.
+I could not find `task.py` in the working directory, so I could not check what `mark-done --force` accepts. `task_status.py` only defines the states: `STATES` includes DONE, and `SIDE_STATES = ("ABANDONED",)`.
 
 1. [needs more info · 3] **`tui/tui_model.py:20`** — the close move is offered from states the CLI may refuse
 ```

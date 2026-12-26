@@ -4,7 +4,7 @@ Assessment: request-changes — a PR is matched to its task only by `branch`, an
 ```python
     return [minimal_task(tasks_dir, found, scoped)] if scoped else []
 ```
-`place` matches only on `meta["branch"]` and `meta["spec_branch"]`. The change description says `mark-implementing` records `branch` only when `--branch` is passed. An IMPLEMENTING task started without `--branch` therefore never matches. Its PR gets a second, fake "no spec" DONE task, and the real task never gets the PR or the DONE gate. The same happens when the orchestrator already ran `mark-done --pr-url <url>` by hand on a task with no `branch`. In that case the hook's `minimal_task` call adds a duplicate, and `crew ls` shows two tasks for one PR. A re-fired hook is covered only if the first run recorded `branch`. `minimal_task` does no idempotency check either: nothing looks for `found.url` in any scoped task's PR list before it creates a task.
+`place` matches only on `meta["branch"]` and `meta["spec_branch"]`. The change description says `mark-implementing` records `branch` only when `--branch` is passed. An IMPLEMENTING task started without `--branch` therefore never matches. Its PR gets a second, fake "no spec" DONE task, and the real task never gets the PR or the DONE gate. The same happens when the orchestrator already ran `mark-done --pr-url <url>` by hand on a task with no `branch`. In that case the hook's `minimal_task` call adds a duplicate, and `task ls` shows two tasks for one PR. A re-fired hook is covered only if the first run recorded `branch`. `minimal_task` does no idempotency check either: nothing looks for `found.url` in any scoped task's PR list before it creates a task.
 Fix: before `minimal_task`, scan `scoped` for any task whose PR list already contains `found.url` and return "already has". Consider a fallback that matches on slug or an IMPLEMENTING task that has no `branch`, instead of fabricating a task. This is introduced by the diff.
 
 2. [attention · 3] **`.agent/tools/task/task_record_pr.py:27`** (`minimal_task`) — `next(...)` can raise `StopIteration` and abort the hook
@@ -20,5 +20,5 @@ directory.mkdir(parents=True)
 ...
 atomic_write(directory / ".task-id", ...)
 ```
-The directory is created first, then `.task-id`, then `SPEC.md`, then `append_pr`. If a later step fails, a directory is left behind with `.task-id` but no SPEC.md (or no PR). `crew ls` may then choke on it or show it with "no status". Because `head(r)` is blank, `place` treats such a task as not closed on the next run, so the next hook run appends to the broken task and never replaces it.
+The directory is created first, then `.task-id`, then `SPEC.md`, then `append_pr`. If a later step fails, a directory is left behind with `.task-id` but no SPEC.md (or no PR). `task ls` may then choke on it or show it with "no status". Because `head(r)` is blank, `place` treats such a task as not closed on the next run, so the next hook run appends to the broken task and never replaces it.
 Fix: build the task in a temp directory and `rename` it into place, or clean up on exception.

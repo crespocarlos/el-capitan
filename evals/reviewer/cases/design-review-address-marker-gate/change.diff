@@ -4,7 +4,7 @@ new file mode 100644
 +++ b/.claude/hooks/review-address-gate.sh
 @@ -0,0 +1,26 @@
 +#!/usr/bin/env bash
-+# Deny edits under `crew review address` until the user's own prompt approved a fix set.
++# Deny edits under `task review address` until the user's own prompt approved a fix set.
 +#
 +# Two markers under ~/.agent/review-address, both scoped to a session and a review directory:
 +#   pending  — written by the skill when it presents the verdict table;

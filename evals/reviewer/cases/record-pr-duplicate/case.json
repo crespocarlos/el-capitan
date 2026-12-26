@@ -4,7 +4,7 @@
   "kind": "diff",
   "hand_seeded": false,
   "source": "task B0334A9C, SPEC.md Summary item 1 (a duplicate task created in use); code from commit 130353e",
-  "summary": "A PostToolUse hook runs after `gh pr create` and records the new PR on its task: the task whose `.task-id` `branch` is the PR's head branch. A PR opened with no spec gets a minimal DONE task, so every PR shows up in `crew ls`. `crew-task.py mark-done --pr-url <url>` also records the PR on the task (in its PR list) when the orchestrator closes it by hand, and `mark-implementing` records `branch` only when `--branch` is passed.",
+  "summary": "A PostToolUse hook runs after `gh pr create` and records the new PR on its task: the task whose `.task-id` `branch` is the PR's head branch. A PR opened with no spec gets a minimal DONE task, so every PR shows up in `task ls`. `task.py mark-done --pr-url <url>` also records the PR on the task (in its PR list) when the orchestrator closes it by hand, and `mark-implementing` records `branch` only when `--branch` is passed.",
   "defect": "Tasks are matched by `.task-id` `branch` only: a task that already holds the PR URL (closed by `mark-done` before the hook fired) or whose branch was left as the drafting branch is not found, so the hook creates a duplicate minimal DONE task for work that already has one.",
   "locations": [
     {

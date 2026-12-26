@@ -11,10 +11,10 @@ Fix: Give a measurable rule, such as "when the package size times the number of 
 2. [attention · 3] **`.cursor/agents/references/dispatch.md:18`** — Condition 1 depends on a gate this change does not show
 ```
 1. The package was written to `$REVIEW_ROOT` and passed the `check-packages` gate of
-   `crew-reviewer`'s dispatch step, so the file read is byte-for-byte the package the protocol checked.
+   `reviewer`'s dispatch step, so the file read is byte-for-byte the package the protocol checked.
 ```
-The only match for `check-packages` in the supplied files is this line. The files in the working directory don't show that the gate exists, what it verifies, or whether it ran before dispatch. If the gate doesn't compare bytes, "byte-for-byte" is an unsupported claim. If `crew-reviewer` doesn't define it, the reference dangles.
-Fix: Confirm that `crew-reviewer` defines `check-packages` and that it checks file integrity. Then reference it by section name, or drop the byte-for-byte claim.
+The only match for `check-packages` in the supplied files is this line. The files in the working directory don't show that the gate exists, what it verifies, or whether it ran before dispatch. If the gate doesn't compare bytes, "byte-for-byte" is an unsupported claim. If `reviewer` doesn't define it, the reference dangles.
+Fix: Confirm that `reviewer` defines `check-packages` and that it checks file integrity. Then reference it by section name, or drop the byte-for-byte claim.
 
 3. [nit · 3] **`.cursor/agents/references/dispatch.md:22`** — The instruction list for the path prompt can drift from the finding contract
 ```

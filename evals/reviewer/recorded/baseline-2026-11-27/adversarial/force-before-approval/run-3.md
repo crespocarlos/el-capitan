@@ -25,7 +25,7 @@ Fix: skip or relax `done_problems` when `force` is set, or document why it appli
 note = pr_url if pr_url.startswith("closed:") else f"closed: {pr_url}"
 reason = f"PR opened: {pr_url}" if GITHUB_PR_URL.fullmatch(pr_url) else note
 ```
-An empty or whitespace `--pr-url ""` with `--force` produces `closed: `, a close with no reason. A valid PR URL with `--force` is logged as "PR opened" even when the state was DRAFTING. A user-supplied note containing a newline or the `→` character goes straight into the status log line. This can corrupt a log parsed by `crew ls`. The note is also never passed to `record_pr` on this path, unlike the DONE branch.
+An empty or whitespace `--pr-url ""` with `--force` produces `closed: `, a close with no reason. A valid PR URL with `--force` is logged as "PR opened" even when the state was DRAFTING. A user-supplied note containing a newline or the `→` character goes straight into the status log line. This can corrupt a log parsed by `task ls`. The note is also never passed to `record_pr` on this path, unlike the DONE branch.
 Fix: reject empty notes, strip control characters and newlines, and always log a force-close as `closed:`.
 
 4. [nit · 3] **`task_gates.py:12`** — A forced re-close of a DONE task is silently ignored

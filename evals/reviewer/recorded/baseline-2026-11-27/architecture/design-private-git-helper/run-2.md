@@ -8,7 +8,7 @@ return result.stdout.strip()
 `lib/git.py` describes itself as "the one door to git" and raises `GitError` when git cannot answer, because "empty output is never read as an answer." This helper uses `check=False` and has no timeout, so every failure becomes `""`. Cases:
 - A directory that is not a repository, or a corrupt one, returns `""` for the branch. The row reads "is on , not X", which misdescribes the problem.
 - A missing `origin` returns `""`. `_slug("")` becomes `""`, and a task with no `repo_remote_url` also gives `""`. The two compare equal, so a worktree with no origin passes the check against a task with no recorded URL.
-- A hung git call blocks `crew doctor`.
+- A hung git call blocks `task doctor`.
 
 Fix: delete `_git`, `subprocess` and the `-C` call. Import `current_branch` and `remote_url` from `lib.git`. Catch `GitError` per task and emit a WARN row such as "cannot read git state: …".
 

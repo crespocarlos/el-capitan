@@ -1,12 +1,12 @@
-diff --git a/.agent/tools/task/crew-ls.py b/.agent/tools/task/crew-ls.py
---- a/.agent/tools/task/crew-ls.py
-+++ b/.agent/tools/task/crew-ls.py
+diff --git a/.agent/tools/task/ls.py b/.agent/tools/task/ls.py
+--- a/.agent/tools/task/ls.py
++++ b/.agent/tools/task/ls.py
 @@ -1,7 +1,7 @@
  #!/usr/bin/env python3
- """List crew task state (read only) without failing on malformed task metadata (excerpt).
+ """List task state (read only) without failing on malformed task metadata (excerpt).
  
--Modes: the table, `--md`, `--json`; `--all` adds done specs. Writes: `crew-task.py`.
-+Modes: the table, `--md`, `--json`; `--status` filters; `--all` adds done specs. Writes: `crew-task.py`.
+-Modes: the table, `--md`, `--json`; `--all` adds done specs. Writes: `task.py`.
++Modes: the table, `--md`, `--json`; `--status` filters; `--all` adds done specs. Writes: `task.py`.
  """
  from __future__ import annotations
  

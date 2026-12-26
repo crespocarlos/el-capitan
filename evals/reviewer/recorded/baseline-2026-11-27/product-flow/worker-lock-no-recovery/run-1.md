@@ -4,8 +4,8 @@ Assessment: request-changes — a builder that crashes or is killed leaves a loc
 ```
 hook_deny "The builder for task ${task:-unknown} holds $root. Do not change its branch or files from outside; wait for it, or run git -C against another tree."
 ```
-The builder removes the lock only as its last step. If it crashes, is killed, or the session dies, the lock stays and the user is denied `checkout`, `switch`, `restore` and `reset --hard` in their own main checkout for up to 6 hours. The message tells them to wait or use another tree. It doesn't say how to tell a live builder from a dead one, how old the lock is, or that `crew-progress.py lock remove <tree>` clears it. Neither does `task_lock.py`'s docstring. The user ends up stuck, and the likely workaround is to `rm` the file by hand, or to disable the hook. Tell them they can remove it, so the guard isn't also a trap.
-Fix: Include the lock's age and the exact recovery command in the deny text. For example: "Started ${age} ago. If that builder is dead, run `crew-progress.py lock remove $root`, or delete $root/.crew-worker.lock."
+The builder removes the lock only as its last step. If it crashes, is killed, or the session dies, the lock stays and the user is denied `checkout`, `switch`, `restore` and `reset --hard` in their own main checkout for up to 6 hours. The message tells them to wait or use another tree. It doesn't say how to tell a live builder from a dead one, how old the lock is, or that `progress.py lock remove <tree>` clears it. Neither does `task_lock.py`'s docstring. The user ends up stuck, and the likely workaround is to `rm` the file by hand, or to disable the hook. Tell them they can remove it, so the guard isn't also a trap.
+Fix: Include the lock's age and the exact recovery command in the deny text. For example: "Started ${age} ago. If that builder is dead, run `progress.py lock remove $root`, or delete $root/.worker.lock."
 
 2. [attention · 3] **`.claude/hooks/guard/worker-tree.sh:11`** — Fixed 6-hour expiry fits neither dead nor long-running builders
 ```

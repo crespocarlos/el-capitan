@@ -15,7 +15,7 @@ diff --git a/.agent/tools/task/ls_data.py b/.agent/tools/task/ls_data.py
  
  import task_bootstrap  # noqa: F401
  
--PR_ACTIONS = Path(__file__).resolve().parents[1] / "review" / "crew-pr-actions.py"
+-PR_ACTIONS = Path(__file__).resolve().parents[1] / "review" / "pr-actions.py"
 +from lib.git import gh
 +
  PR_URL = re.compile(r"PR opened: (https?://[^/\s]+/([^/\s]+/[^/\s]+)/pull/(\d+))")
@@ -23,8 +23,8 @@ diff --git a/.agent/tools/task/ls_data.py b/.agent/tools/task/ls_data.py
  
  
  def read_pr_actions(arguments: list[str]) -> tuple[int, str]:
--    """Run one read of `crew-pr-actions.py`; a missing gh or a timeout is a failed read."""
-+    """One `crew-pr-actions.py` read (`view` or `repo` argv), in process; a missing gh or a timeout fails.
+-    """Run one read of `pr-actions.py`; a missing gh or a timeout is a failed read."""
++    """One `pr-actions.py` read (`view` or `repo` argv), in process; a missing gh or a timeout fails.
 +
 +    The review package is imported here, not at module load, so a listing that reads no PR never loads it.
 +    """
@@ -62,18 +62,18 @@ diff --git a/.agent/tools/review/review_records.py b/.agent/tools/review/review_
 -
 -# The one writer of a METRIC line, resolved through this file's real path: installed modules are
 -# symlinked from `~/.agent/bin` into the repository, so `resolve()` reaches the sibling package.
--METRIC = Path(__file__).resolve().parent.parent / "task" / "crew-metric.py"
+-METRIC = Path(__file__).resolve().parent.parent / "task" / "metric.py"
 +from task_progress import append_metric, has_metric
  
  
  def record_cost(owner: Path | None, review_dir: Path, mapped: bool) -> str:
--    """Append the cost line through `crew-metric.py`; "" when the run has no task directory.
+-    """Append the cost line through `metric.py`; "" when the run has no task directory.
 +    """Append the cost line through `task_progress.append_metric`; "" when the run has no task directory.
  
--    `crew-metric.py` stays the only writer of a METRIC line, but a hyphenated command cannot be
+-    `metric.py` stays the only writer of a METRIC line, but a hyphenated command cannot be
 -    imported, so the line reaches it as a subprocess argument. Nothing here may fail a review that
 -    already persisted, so both a non-zero exit and a failed spawn are reported and swallowed.
-+    `append_metric` is the one METRIC writer (`crew-metric.py` calls it too). Nothing here may fail a
++    `append_metric` is the one METRIC writer (`metric.py` calls it too). Nothing here may fail a
 +    review that already persisted, so a rejected payload or a failed write is reported and swallowed.
      """
      if owner is None or not owner.is_dir():

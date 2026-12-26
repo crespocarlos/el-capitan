@@ -30,7 +30,7 @@ diff --git a/.cursor/skills/address-review/SKILL.md b/.cursor/skills/address-rev
  1. If the user chose `none`, skip synthesis entirely — go straight to the summary.
  2. Collect all accepted/nit items plus any user answers to Needs Input items.
 -3. Locate the original idea text — it is in the session conversation (the pasted text or the output
--   of the prior `crew review idea` turn). If the original idea is not recoverable from context
+-   of the prior `task review idea` turn). If the original idea is not recoverable from context
 -   (scrolled out or session reset), ask: `"I can't locate the original idea text in context — please
 -   paste it and I'll produce the revised version."` Then wait.
 -4. Produce a **revised idea** that incorporates all accepted changes. Match the original structure
@@ -41,7 +41,7 @@ diff --git a/.cursor/skills/address-review/SKILL.md b/.cursor/skills/address-rev
 +   - **Spec review, or any review whose target is a file** (the `## Review:` heading names it, or the
 +     findings cite `SPEC.md`): read that file. Do not ask the user to paste what is already on disk.
 +   - **Idea review of pasted text**: it is in the session conversation (the pasted text or the output
-+     of the prior `crew review idea` turn). If it is not recoverable from context (scrolled out or
++     of the prior `task review idea` turn). If it is not recoverable from context (scrolled out or
 +     session reset), ask: `"I can't locate the original idea text in context — please paste it and
 +     I'll produce the revised version."` Then wait.
 +4. Produce the **revision** that incorporates all accepted changes: for a file target, edit that file

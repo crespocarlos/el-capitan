@@ -5,7 +5,7 @@ Assessment: request-changes — the new module bypasses the shared git module (`
 result = subprocess.run(["git", "-C", str(tree), *args], capture_output=True, text=True, check=False)
 return result.stdout.strip()
 ```
-`lib/git.py` is documented as "the one door to git", and every helper there raises `GitError` when git cannot answer, because "empty output is never read as an answer". This helper uses `check=False` and has no timeout. If `tree` is a directory but not a repository, `rev-parse` fails and returns `""`. The row then reads "is on , not X", which is misleading. A missing origin is also reported as a remote mismatch rather than as "no origin". A hung git call blocks the whole `crew doctor` run.
+`lib/git.py` is documented as "the one door to git", and every helper there raises `GitError` when git cannot answer, because "empty output is never read as an answer". This helper uses `check=False` and has no timeout. If `tree` is a directory but not a repository, `rev-parse` fails and returns `""`. The row then reads "is on , not X", which is misleading. A missing origin is also reported as a remote mismatch rather than as "no origin". A hung git call blocks the whole `task doctor` run.
 Fix: delete `_git`. Use `git.current_branch(tree)` and `git.remote_url(tree)`. Catch `GitError` per task and emit a WARN row such as "not a usable git repository".
 
 2. [attention · 4] **`.agent/tools/maintenance/doctor_worktrees.py:19`** — `_slug` duplicates `slug_from_url` and loses its None handling

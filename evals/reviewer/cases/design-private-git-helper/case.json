@@ -4,7 +4,7 @@
   "kind": "diff",
   "hand_seeded": true,
   "source": "hand-seeded from task D2673565 SPEC.md (Centralize git access in one library: private git helpers and hand-rolled subprocess calls routed through lib/git.py)",
-  "summary": "`crew doctor` gains a check that every task's recorded worktree (`.task-id` `worktree`) still exists, is on the task's branch, and has the task's repository (`repo_remote_url`) as `origin`. The new module reads git through a small `_git` helper and compares remotes by their `owner/name`. The tools' shared git module is in the working directory as `.agent/tools/lib/git.py`.",
+  "summary": "`task doctor` gains a check that every task's recorded worktree (`.task-id` `worktree`) still exists, is on the task's branch, and has the task's repository (`repo_remote_url`) as `origin`. The new module reads git through a small `_git` helper and compares remotes by their `owner/name`. The tools' shared git module is in the working directory as `.agent/tools/lib/git.py`.",
   "defect": "The check re-implements git access the shared library already provides: `current_branch`, `remote_url` and `slug_from_url` in `lib/git.py`, all raising `GitError`. The private `_git` ignores git's failure (`check=False`, no timeout) and reads empty output as an answer (no origin becomes an empty slug, a detached HEAD becomes the branch 'HEAD'), and `_slug` is a second URL parser. History (task D2673565) centralized git in `lib/git.py` precisely to remove private helpers with their own failure modes; new code calls the library.",
   "locations": [
     {

@@ -7,7 +7,7 @@ diff --git a/.claude/hooks/check-task-spec-owner.sh b/.claude/hooks/check-task-s
 +#
 +# It also guards the Status line. Install allows every edit under `~/.agent/tasks` without a prompt, so
 +# an Edit or Write that changes the value under `## Status` of an existing task SPEC.md is denied: the
-+# status moves only through `crew-task.py`, which keeps Gate 1 and Gate 2 with the user. A Write is
++# status moves only through `task.py`, which keeps Gate 1 and Gate 2 with the user. A Write is
 +# compared with the file on disk; an Edit is applied to the file on disk and the result compared.
  set -euo pipefail
  HOOK_NAME=check-task-spec-owner
@@ -40,7 +40,7 @@ diff --git a/.claude/hooks/check-task-spec-owner.sh b/.claude/hooks/check-task-s
 +  before=$(status_of "$disk")
 +  after=$(status_of "$written")
 +  [ "$before" = "$after" ] \
-+    || hook_deny "Task spec guard: this changes the Status of $task_dir/SPEC.md from '${before:-none}' to '${after:-none}'. The status moves only through crew-task.py mark-approved | mark-implementing | mark-done."
++    || hook_deny "Task spec guard: this changes the Status of $task_dir/SPEC.md from '${before:-none}' to '${after:-none}'. The status moves only through task.py mark-approved | mark-implementing | mark-done."
 +fi
 +
 +metadata="$task_dir/.task-id"
