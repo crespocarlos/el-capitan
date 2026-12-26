@@ -19,6 +19,7 @@
     {"name": "log-tool-use", "event": "post_tool", "run": "log-tool-use.sh", "fail": "open", "timeout": 30},
     {"name": "capture-reply", "event": "subagent_stop", "run": "capture-reply.sh", "fail": "open", "timeout": 30},
     {"name": "agents-refresh", "event": "session_start", "run": "agents-refresh.sh", "fail": "open", "timeout": 30},
-    {"name": "skill-reset", "event": "session_start", "run": "skill-gate.sh", "fail": "open", "timeout": 10}
+    {"name": "skill-reset", "event": "session_start", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
+    {"name": "memory-session", "event": "session_start", "run": "memory-session.sh", "fail": "open", "timeout": 10}
   ]
 }

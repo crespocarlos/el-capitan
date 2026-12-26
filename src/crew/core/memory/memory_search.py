@@ -119,7 +119,7 @@ def search(args: argparse.Namespace) -> int:
 
 
 def print_session(mode_json: bool, rows: list[sqlite3.Row], args: argparse.Namespace) -> None:
-    """The `--mode session` listing: unranked ids and titles, bounded by `--limit`/`--max-chars`."""
+    """The `--mode session` listing: ids and titles, the units with the best track record first, bounded by `--limit`/`--max-chars`."""
     result = [dict(row) for row in rows]
     if mode_json:
         print(json_payload(result, args.limit, args.max_chars, what="memory units"))
@@ -237,7 +237,7 @@ def context(args: argparse.Namespace) -> int:
             WHERE status = 'active' AND scope IN (?, ?)
         """
             + observation_clause
-            + " ORDER BY id",
+            + " ORDER BY CAST(helped AS INTEGER) - 2 * CAST(misled AS INTEGER) DESC, CAST(uses AS INTEGER) DESC, id",  # best record first
             scopes,
         ).fetchall()
         if not rows:
