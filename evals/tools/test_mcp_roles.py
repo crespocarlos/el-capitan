@@ -14,15 +14,15 @@ from scripts import crew_doctor
 # Every harness config a server can be registered in, el-capitan's own beside each to show they are left out; the
 # `bare` plugin has no readable manifest, so it serves the role names its prefix matches.
 HARNESSES = {
-    ".claude.json": {"mcpServers": {"crew": {}, "user-docs": {}}, "projects": {"/w/a": {"mcpServers": {"project-docs": {}}}}},
+    ".claude.json": {"mcpServers": {"elcap": {}, "user-docs": {}}, "projects": {"/w/a": {"mcpServers": {"project-docs": {}}}}},
     ".claude/plugins/installed_plugins.json": {"plugins": {"srch@mkt": [{"scope": "user", "installPath": "@HOME@/plugin"}], "bare@mkt": [{"scope": "user"}]}},
     "plugin/.mcp.json": {"mcpServers": {"srch": {}}},
     "work/.claude.json": {"mcpServers": {"work-only": {}}},
-    ".cursor/mcp.json": {"mcpServers": {"crew-ops": {}, "cursor-docs": {}}},
+    ".cursor/mcp.json": {"mcpServers": {"elcap-ops": {}, "cursor-docs": {}}},
     "repo/.mcp.json": {"mcpServers": {"repo-shared": {}}},
     "repo/.cursor/mcp.json": {"mcpServers": {"repo-cursor": {}}},
 }
-CODEX = '[mcp_servers.crew]\ncommand = "c"\n\n[mcp_servers."codex-search"]\ncommand = "s"\n'
+CODEX = '[mcp_servers.elcap]\ncommand = "c"\n\n[mcp_servers."codex-search"]\ncommand = "s"\n'
 REGISTERED = ["codex-search", "cursor-docs", "plugin_srch_srch", "project-docs", "user-docs", "work-only"]
 
 

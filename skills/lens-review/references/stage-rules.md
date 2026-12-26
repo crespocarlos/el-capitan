@@ -1,6 +1,6 @@
 # Review stage rules: e2e and skipped personas
 
-`lens-review` links here for e2e and the skipped personas. Its METRICs are `crew_review_finish`'s:
+`lens-review` links here for e2e and the skipped personas. Its METRICs are `review_finish`'s:
 the orchestrator logs none.
 
 ## e2e for a frontend diff
@@ -18,7 +18,7 @@ script exist.
 
 ## Skipped personas in the report
 
-`crew_review_dispatch` skips a persona that cannot apply, records it with the reason, and answers it
-with a per-persona size report; `crew_review_finish` names every lens not run, and why, under
+`review_dispatch` skips a persona that cannot apply, records it with the reason, and answers it
+with a per-persona size report; `review_finish` names every lens not run, and why, under
 `### Reviewers`. Only acceptance is ever sliced (callers and callees travel with a
 changed symbol); the size report says what each received.

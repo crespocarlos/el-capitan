@@ -126,7 +126,7 @@ bash ~/el-capitan/install.sh
 
 Most installed files are links into your clone, so the pull updates them. Re-running install links
 new commands and skill files, removes retired ones, and re-copies the hooks. A running session keeps
-the `crew_*` tools it started with: reconnect (`/mcp` in Claude Code) or start a new session.
+the `elcap` MCP tools it started with: reconnect (`/mcp` in Claude Code) or start a new session.
 
 `crew doctor` checks an install on one screen.
 

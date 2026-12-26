@@ -38,7 +38,7 @@ type definitions + import statements. Assigned to: **acceptance**
 
 **Spec in every code-mode package.** Code modes are self, changes, and PR (`CODE_MODES` in
 `review_vocabulary.py`); spec and idea reviews already send the whole artifact. When prepare
-was given `spec`, `crew_review_dispatch` adds it under a `## Spec` heading. acceptance
+was given `spec`, `review_dispatch` adds it under a `## Spec` heading. acceptance
 gets the whole spec; every other persona gets it without `## Tasks` and `## Hints`,
 which are implementation steps only acceptance checks against the diff.
 
@@ -142,7 +142,7 @@ summary).
 
 ## Package section order
 
-`crew_review_dispatch` emits one order: shared head (contract, lookups, mode, `## Hunk reference`,
+`review_dispatch` emits one order: shared head (contract, lookups, mode, `## Hunk reference`,
 `# Repo memory`), then `# Diff` with `package.diff` in full, then the per-persona tail (`# Size gate`,
 `## Spec`, `## Reading map`, `# Repository guidance`, prior-round block, consumers, `# Prompt tier`,
 `## Skills for this run` (each lens's `skills.when` rules in `personas.json`, one `<skill name>` block per skill),

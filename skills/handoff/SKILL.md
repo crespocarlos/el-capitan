@@ -52,7 +52,7 @@ Then output the path and the `## Next` list.
 ### Resume (asked to pick up earlier work)
 
 Read `$HANDOFF`. If it is
-missing, say so and stop. Verify the recorded state against `crew_repo_facts` (`branch`,
+missing, say so and stop. Verify the recorded state against `repo_facts` (`branch`,
 `head_short`, `dirty`) and report any drift before
 acting. Read every file under `## Pointers`, restate the goal and next action, and ask the open
 questions before starting work that depends on them.

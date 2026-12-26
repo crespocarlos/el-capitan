@@ -1,5 +1,5 @@
 """PR, related PR history, repository, issue, review-thread, CI-check and PR-head facts: `crew-tool.py pr-read` (the
-`crew` MCP server's `crew_pr_read`), so a read-only agent reads GitHub without a shell.
+`elcap` MCP server's `pr_read`), so a read-only agent reads GitHub without a shell.
 
 `pr_read` returns the fields asked for; `threads` is a flat object (`pageInfo`, `threads`, three counts) over every
 page; `checks` lists the PR's checks, each failed one with an excerpt of its job log; `status` says in one call

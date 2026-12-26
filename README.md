@@ -74,7 +74,7 @@ Install is opinionated, so read this before running it:
 | | Claude Code | Cursor | Codex |
 |---|---|---|---|
 | Skills and review agents | yes | yes | yes |
-| `crew` MCP tools | yes | yes | yes |
+| `elcap` MCP tools | yes | yes | yes |
 | Always-on rules and the load rule | `CLAUDE.md` imports | session-start answer | `AGENTS.md` block |
 | Guards (hooks) | yes | yes | after you trust them once in `/hooks` |
 | Install without `install.sh` | skills-only plugin | no | no |

@@ -18,7 +18,7 @@ from core.review import review_personas as registry
 from harness.targets.adapters import ACCESS, PROTECTED_RULE, always_on
 from lib.markdown import after_frontmatter, frontmatter, frontmatter_text
 from scripts.maintenance.lint_files import ADDONS, AGENTS, SKILLS, TEMPLATES, bases, core_name, is_template, line_no, rel, sources
-from scripts.maintenance.lint_writing import VERB_ENTRY
+from scripts.maintenance.lint_writing import tool_mentions, verb_tools
 
 # The always-on total plus 300 tokens of headroom; raise it only with a new measurement.
 MAX_ALWAYS_RULE_TOKENS = 3254
@@ -308,10 +308,9 @@ def lint_agent_readonly(root: Path) -> Findings:
 
 def lint_readonly_agent_crew_tools(root: Path) -> Findings:
     """Read-only agents cannot name a catalogued crew tool, including through their references or preloaded skills."""
-    verb_file = root / "src/tools/crew_tool.py"
-    if not verb_file.is_file():
+    verbs = verb_tools(root)
+    if not verbs:
         return []
-    verbs = {f"crew_{name.replace('-', '_')}" for name in VERB_ENTRY.findall(verb_file.read_text(encoding="utf-8"))}
     found: dict[tuple[str, int, str], list[str]] = {}
     for path in sources(root, f"{AGENTS}/*.md"):
         readonly, _tools = AGENT_CLASSES.get(path.stem, (True, READONLY_AGENT_TOOLS))
@@ -323,10 +322,9 @@ def lint_readonly_agent_crew_tools(root: Path) -> Findings:
         related = linked_references(root, related)
         for candidate in related:
             content = candidate.read_text(errors="replace")
-            for match in re.finditer(r"\bcrew_[a-z_]+\b", content):
-                if match.group() in verbs:
-                    key = (rel(root, candidate), line_no(content, match.start()), match.group())
-                    found.setdefault(key, []).append(path.stem)
+            for match in tool_mentions(content, verbs):
+                key = (rel(root, candidate), line_no(content, match.start()), match.group(1))
+                found.setdefault(key, []).append(path.stem)
     return [
         (file, line, "readonly-agent-crew-tool", f"read-only agent{'s' if len(set(agents)) > 1 else ''} {', '.join(sorted(set(agents)))} cannot call {tool}")
         for (file, line, tool), agents in found.items()
@@ -438,6 +436,4 @@ def lint_tool_surface(root: Path, all_files: list[Path]) -> Findings:
     servers, native, findings = load_tool_surface(root)
     if findings:
         return findings
-    verbs = root / "src/tools/crew_tool.py"
-    crew = [f"crew_{verb.replace('-', '_')}" for verb in VERB_ENTRY.findall(verbs.read_text(encoding="utf-8"))] if verbs.is_file() else []
-    return lint_mcp_references(root, all_files, {**servers, "crew-ops": crew}) + lint_native_tool_ids(root, native)
+    return lint_mcp_references(root, all_files, {**servers, "elcap-ops": sorted(verb_tools(root))}) + lint_native_tool_ids(root, native)

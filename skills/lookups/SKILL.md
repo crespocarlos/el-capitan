@@ -11,7 +11,7 @@ which lookup to make and what to do when it cannot be made.
 
 Docs and code search use the repository's servers named in your prompt's `## MCP servers` section.
 Call no other docs or code-search server. Only a dispatched prompt has that section: without one, as in
-the main session, use the docs and code-search servers among your tools. A read-only agent calls no `crew_*` tool. In Cursor, which
+the main session, use the docs and code-search servers among your tools. A read-only agent calls no `elcap` MCP tool. In Cursor, which
 offers every session server, this line is its only limit. A full-access agent may call any other server.
 Tool names below are the ids of the servers this skill was written against (Sourcerer for code
 search), given as examples and reached as `mcp__<server>__<id>`. With other servers, match by function, not name, and keep the same order.

@@ -57,11 +57,11 @@ whole review.
 verifier's result, and it replaces any `comment` the lens wrote. Omitting it costs the comment, never
 the review.
 
-`crew_review_finish` writes one section per anchor to `comments.md`, blocking first, and returns the path. A review with
+`review_finish` writes one section per anchor to `comments.md`, blocking first, and returns the path. A review with
 no drafted body says so and returns no `comments`: the report stays valid, but the review is
 incomplete without the file and the run must not read as finished. **A clean review — zero emitted
 findings — still writes the file**, saying no comments were drafted, because the report links its
-path. Pass the bodies with `crew_review_comments(review_dir, bodies={<fingerprint>: <body>},
+path. Pass the bodies with `review_comments(review_dir, bodies={<fingerprint>: <body>},
 head=<headSHA>)`; it refuses naming each finding still missing a body, so a partial file never reads
 as the whole set. Nothing in this path posts. Posting is external state the user asks for separately; the draft is
 what they paste.

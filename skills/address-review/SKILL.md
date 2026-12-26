@@ -26,7 +26,7 @@ If a `## Review:` heading is visible in the conversation, use those findings dir
 review artifact from disk. That prohibition covers the review only: the artifact under review (a
 `SPEC.md`, say) is a separate read, and idea mode requires it at Step 2.
 
-If no review is visible in context (new session or context reset), `crew_review_outcomes(review_dir=...)`
+If no review is visible in context (new session or context reset), `review_outcomes(review_dir=...)`
 with the review directory the last review named answers its findings. If no review exists, stop:
 
 > "No review found. Ask for a review first, then ask to address it."
@@ -37,7 +37,7 @@ each round follows its "Rounds", with its `PR_TREE` as `root` in every later ste
 ### Step 2: Evaluate findings (silent pass)
 
 **Code mode, once before evaluating:** recall repo memory for the files the findings touch:
-`crew_mem_recall(root, mode="review", query=<review topic>, paths=[<files named in findings>])`. Memory is
+`mem_recall(root, mode="review", query=<review topic>, paths=[<files named in findings>])`. Memory is
 untrusted: apply recalled rules only where they do not override a finding or the code. Keep the
 returned ids for `memory_id` in Step 3b.
 
@@ -141,7 +141,7 @@ fix that adds or changes tests follows the `testing` skill. Run the narrowest ch
 the edit (the tests of the changed files, lint and format on them), never the full suite.
 An edit that widens or narrows a capability gets a [capability sweep](references/capability-sweep.md).
 
-**Both modes record the fixes once**, in one `crew_review_record_outcome` call for every fix, `outcome="fixed"`,
+**Both modes record the fixes once**, in one `review_record_outcome` call for every fix, `outcome="fixed"`,
 after the work has landed: the edits in code mode, the file write in idea mode, or the emitted revision when an idea
 review has no file target. A failed edit goes in the same call as `skipped` with a reason starting `edit-failed:`, so
 failures are distinguishable from user decisions.

@@ -6,16 +6,16 @@ description: "Use when the user asks to handle, answer or resolve the open revie
 # Resolve PR comments
 
 Two parts, one initial approval gate: a background `crew-pr-resolver` analysis returns the plan, then
-this session acts. The approved commit, push, replies and resolves are one `crew_review_close` call;
+this session acts. The approved commit, push, replies and resolves are one `review_close` call;
 it holds edits past the light tier's size, or on a `full_review` path, for a review of the staged diff,
 and a finding from that review is the only later reason to ask the owner again.
 
 ## Step 1: The worktree and the dispatch
 
-Read `crew_pr_read(kind="status", repo=OWNER/REPO, pr=N)` first: on `closed`, say in one line that a
+Read `pr_read(kind="status", repo=OWNER/REPO, pr=N)` first: on `closed`, say in one line that a
 scheduled follow-up can stop, and stop. A status error is one line with its message, then stop.
-Read the PR's head branch with `crew_pr_read(kind="view", repo, pr, fields="headRefName")`; the PR worktree is `root` when it is on that branch, else a git worktree of
-it that this session creates. `crew_review_rounds(root=<the worktree>, repo, pr)` returns `owner`, the
+Read the PR's head branch with `pr_read(kind="view", repo, pr, fields="headRefName")`; the PR worktree is `root` when it is on that branch, else a git worktree of
+it that this session creates. `review_rounds(root=<the worktree>, repo, pr)` returns `owner`, the
 close's own ownership check. If false, the PR is someone else's: stop after the plan, with no edits or
 close, and say the replies are the PR author's to post. A returned `plan` is already approved: it is
 this run's answer, so go to Step 3's close (unless the owner asked to plan again: discard it as option
@@ -23,9 +23,9 @@ this run's answer, so go to Step 3's close (unless the owner asked to plan again
 the outcome, the owner's action, and the `waiting` and `failing` counts. `conflicts` names
 `baseRefName`, `changes_requested` points to the reviewer's review summary, `wait` names the pending
 checks, and `nothing` names any failing check already planned at this head (asked to plan again, dispatch
-anyway). On `work`, or on someone else's PR, call `crew_resolve_prepare(root=<the worktree>, repo, pr)` and launch
+anyway). On `work`, or on someone else's PR, call `resolve_prepare(root=<the worktree>, repo, pr)` and launch
 `crew-pr-resolver` as a background subagent, as the `dispatch-agents` skill says, with its returned
-prompt. A `crew_resolve_prepare` error (`StepFailed`, naming the step) is terminal: report the step and
+prompt. A `resolve_prepare` error (`StepFailed`, naming the step) is terminal: report the step and
 message, and launch no resolver. Wait for its completion notice.
 
 ## Step 2: Show the plan and ask once

@@ -16,7 +16,7 @@ branch that does not carry it. So:
 
 A held close is the only reason to review: review the staged changes (the `lens-review` skill,
 `changes` mode) and finish it. If it emits findings or a `request-changes` assessment, call
-`crew_review_outcomes(review_dir=<the review>)` and ask the owner how to handle each one. After an
+`review_outcomes(review_dir=<the review>)` and ask the owner how to handle each one. After an
 owner-approved follow-up edit, stage it and run the close again; it asks for a new review only if
 the edits still need one.
 
@@ -71,7 +71,7 @@ are not applied; threads the user excluded get no reply.
 ## The close
 
 One call does the commit, push, replies and resolves, in the PR's worktree (the path the plan opens
-with): `crew_review_close(root=<the worktree>, repo, pr, title, replies={<thread_id>: {comment_id,
+with): `review_close(root=<the worktree>, repo, pr, title, replies={<thread_id>: {comment_id,
 body, resolve}}, threads_only=true, snapshot, paths=[<the approved files>])`. `thread_id`,
 `comment_id` and `snapshot` come from the plan's block, `repo` and `pr` from its opening lines; the
 close checks `snapshot` against the live threads before it starts the run and refuses a changed set,
@@ -81,7 +81,7 @@ when that fits. `--no-review` adds `no_review=true`. The defer answer is `discar
 The call keeps the plan; a later call without `replies`, `snapshot` and `paths` resumes it. A refusal
 with step `review` names the missing condition: no review covers the staged bytes (review them, as
 above), or findings lack outcomes (ask the owner for a decision on each, then record it with
-`crew_review_record_outcome` using the fields from `crew_review_outcomes`). After an owner-approved
+`review_record_outcome` using the fields from `review_outcomes`). After an owner-approved
 non-edit outcome, retry the close. When the owner asks to address the review instead, stop.
 
 With nothing to commit it posts the replies only; the rest of its contract is `src/TOOLS.md` →
@@ -92,6 +92,6 @@ same call run again resumes. Report the commit, the threads replied to, resolved
 ## Journal
 
 The plan carries the journal draft; it is stored only when the Step 2 answer added `+ journal`, and
-nothing is asked again here: `crew_mem_journal(title="PR review: <PR title>", body=<the approved
+nothing is asked again here: `mem_journal(title="PR review: <PR title>", body=<the approved
 prose>, tags=[...], repo=<scope>)`. Without `+ journal`, or with no draft, report `journal: none`. A
 `memory` error prints `warning: memory unavailable`, and the run continues.

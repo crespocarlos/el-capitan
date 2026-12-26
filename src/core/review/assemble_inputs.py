@@ -107,7 +107,7 @@ def check_inputs(review_dir: Path, config: RunConfig) -> None:
     needed = (SOURCE_FILE,) if config.mode_kind in SOURCE_MODES else ("package.diff", "hunks.index.md")
     missing = [name for name in needed if not (review_dir / name).is_file()]
     if missing:
-        raise ToolError("review", f"{review_dir} has no {missing[0]}", "assemble", hint="pass the review_dir crew_review_prepare returned", exit=2)
+        raise ToolError("review", f"{review_dir} has no {missing[0]}", "assemble", hint="pass the review_dir review_prepare returned", exit=2)
     leaked = [key for key in INDEX_READING_KEYS if getattr(config, key)] if config.mode_kind == Mode.PR else []
     if leaked:
         raise ToolError(
@@ -312,7 +312,7 @@ def guidance_block(review_dir: Path, persona: str, config: RunConfig) -> tuple[s
     means the guidance step failed, not that there was none.
     """
     path = review_dir / "agent-context.json"
-    fix = "rerun crew_review_prepare with root set to the reviewed repo's checkout"
+    fix = "rerun review_prepare with root set to the reviewed repo's checkout"
     text = path.read_text(encoding="utf-8") if path.is_file() else None
     if text is None:
         raise ValueError(f"agent-context.json is missing: {fix}")

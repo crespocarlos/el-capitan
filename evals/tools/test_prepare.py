@@ -867,7 +867,7 @@ def test_a_pr_review_finds_its_checkout_and_prefetches_no_unchanged_file(tmp: Pa
     sent = cli(TOOL, "review-dispatch", "--review-dir", str(review), "--questions", asked, "--json", env=env, cwd=tree)
     assert json.loads(sent.stdout)["ok"], sent.stdout
     package = (review / "impact.in.md").read_text()
-    assert f'crew_review_head_read(review_dir="{review}"' in package, "the package says how to fetch an unchanged file"
+    assert f'review_head_read(review_dir="{review}"' in package, "the package says how to fetch an unchanged file"
     assert f"under `{review}/head/`" in package and "## What a PR review reads" in package, "the package states the read rule the hook enforces"
     probe = finish_with_an_unsettled_claim(review, prepared["recommended"], env, tree)
     assert probe["status"] == "probe" and "fetch upstream pull/7/head" in probe["prompt"], probe

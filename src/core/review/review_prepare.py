@@ -215,7 +215,7 @@ def next_call(chosen: Path, spine: bool, pr: bool) -> str:
     """The dispatch call the orchestrator makes next, its arguments named."""
     gate = (', size_gate="<the spine size-gate line>"' if spine else "") + (", excerpts=[{path, start, end, reason}, ...]" if pr else "")
     asked = f'{{"<lens>": [{QUESTIONS_MIN} to {QUESTIONS_MAX} questions], ...}}'
-    return f'crew_review_dispatch(review_dir="{chosen}", questions={asked}{gate}): one key per lens you dispatch, every recommended one included'
+    return f'review_dispatch(review_dir="{chosen}", questions={asked}{gate}): one key per lens you dispatch, every recommended one included'
 
 
 def run_steps(args: Request, root: Path | None) -> Prepared:

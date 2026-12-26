@@ -335,7 +335,7 @@ def mem_rescope(id: str, scope: str, root: str = "", from_scope: str = "") -> Wr
     try:
         commit_change(f"mem: rescope {id} to {target}", change, written)
     except ValueError as error:
-        raise ToolError("refused", str(error), "id", hint="pass an id crew_mem_read lists, with from_scope when two scopes hold it", exit=2) from error
+        raise ToolError("refused", str(error), "id", hint="pass an id mem_read lists, with from_scope when two scopes hold it", exit=2) from error
     except MemoryStoreError as error:
         raise ToolError(
             "memory", f"could not rescope {id}: {error}", "store", hint="the unit was left where it was; run crew doctor, then retry", exit=2

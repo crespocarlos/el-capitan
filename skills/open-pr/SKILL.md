@@ -12,7 +12,7 @@ A plain request ("open a PR", "update the PR body") runs here; nothing else is n
    Pass `--repo` to `gh pr create` (the `pr-repo` guard requires it where `upstream` exists).
 2. **Conventions.** Read the target's `AGENTS.md`, contribution guide and PR template from the
    checkout, and follow them. Without a title convention there, read recent PRs that share changed
-   paths, `crew_pr_read(kind="related", repo=…, paths=[…])`, or `gh pr list --state all --json
+   paths, `pr_read(kind="related", repo=…, paths=[…])`, or `gh pr list --state all --json
    title,labels,files` when the tool is not available. Use them as style evidence only.
 3. **Draft.** Load the `voice` skill first. Title and body come from the commits and the diff against
    the base, not from a plan: keep the template's headings, state only checks that were run, and

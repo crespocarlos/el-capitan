@@ -56,8 +56,8 @@ Never paste an unmasked value, even partially, even from a local file.
 ## Step 1: resolve the PR
 
 Take `PR #123` (passed as `pr=123`), a URL, or nothing (current branch):
-`crew_pr_read(kind="view", root, fields="number,headRefName,headRefOid,url,title,state,isDraft")` and
-`crew_pr_read(kind="repo", root, fields="nameWithOwner")`.
+`pr_read(kind="view", root, fields="number,headRefName,headRefOid,url,title,state,isDraft")` and
+`pr_read(kind="repo", root, fields="nameWithOwner")`.
 
 Build nightshift's key as `<owner>__<repo>__<number>`, with `/` replaced by `__` in the repo part:
 `elastic/kibana` + `12345` becomes `elastic__kibana__12345`. Pass it to every later command.
@@ -98,14 +98,14 @@ checkout --force --detach <headRefOid>`, removes untracked files, clears the rsp
 reset, not an incremental update.
 
 **Record the starting state** before any `--deploy` (skip for a worktree you are not deploying into)
-from `crew_repo_facts(root=<worktree path>)`. Write the branch, HEAD SHA, every dirty path, and the yaml hash to `$E2E_DIR/e2e-state.json`. The stash count and yaml hash come from the
+from `repo_facts(root=<worktree path>)`. Write the branch, HEAD SHA, every dirty path, and the yaml hash to `$E2E_DIR/e2e-state.json`. The stash count and yaml hash come from the
 worktree: `git stash list | wc -l` and `shasum -a 256 kibana.dev.yml`. This is the
 baseline that `crew e2e teardown` prints a diff against — record it even when you expect to restore nothing.
 
 **Auto-generate `--instructions`**. Build one or two sentences of focus
 from what is available, and let the user edit it rather than write from scratch:
 - the spec's acceptance criteria, when the user names a spec;
-- the PR description (`crew_pr_read(kind="view", root, pr=N, fields="body")`);
+- the PR description (`pr_read(kind="view", root, pr=N, fields="body")`);
 - a changed-file classification from Step 1's diff — server route/service, UI component, or
   prompt/agent file — each implying a different check worth asking the tester to run.
 
