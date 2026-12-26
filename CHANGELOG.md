@@ -8,6 +8,15 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.5.1](https://github.com/crespocarlos/el-capitan/compare/v0.5.0...v0.5.1) (2026-12-26)
+
+
+### Changed
+
+* **commit:** move review_commit to core and drop its trailer ([#233](https://github.com/crespocarlos/el-capitan/issues/233)) ([3b86899](https://github.com/crespocarlos/el-capitan/commit/3b86899fa6b6a0ef42c6a125499d0936a5b57050))
+* **review:** regroup render, report and consolidate ([#234](https://github.com/crespocarlos/el-capitan/issues/234)) ([65190b6](https://github.com/crespocarlos/el-capitan/commit/65190b661fdc1480569cfe9318312fb977730584))
+* **usage:** move token and cost measuring out of the review package ([#232](https://github.com/crespocarlos/el-capitan/issues/232)) ([bc2cbec](https://github.com/crespocarlos/el-capitan/commit/bc2cbec36e7e56762866931bde428e4d8268ed6a))
+
 ## [0.5.0](https://github.com/crespocarlos/el-capitan/compare/v0.4.0...v0.5.0) (2026-12-26)
 
 

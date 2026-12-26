@@ -2,7 +2,7 @@
 # (`uv sync --frozen`), and ~/.agent/bin links each catalog command to its launcher below.
 [project]
 name = "el-capitan"
-version = "0.5.0"
+version = "0.5.1"
 requires-python = ">=3.12"
 dependencies = [
     "jinja2==3.1.6",
