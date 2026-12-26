@@ -11,6 +11,7 @@ from pathlib import Path
 
 from core.memory.memory_search import mem_recall
 from core.repo.api import guidance, repo_facts
+from core.review.review_personas import worker_for
 from core.review.review_plan import keep_checks
 from core.review.review_pr_reads import current_ids, failing_names, pr_read, waiting_ids
 from lib.cli import StepFailed, ToolError
@@ -75,7 +76,7 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
         except ToolError as error:  # the threads are the run's work: an unread check is named, not fatal
             checks = {"note": f"checks unavailable: {error}"}
         step = "guidance"
-        guide = guidance(str(tree), paths, kind="resolver")
+        guide = guidance(str(tree), paths, kind=worker_for("resolver").name)
         step = "memory"
         memory = mem_recall(str(tree), mode="review", query=str(view.get("title") or ""), paths=paths)
         step = "worktree"

@@ -106,12 +106,64 @@ def persona(name: str, entry: dict) -> Persona:
     )
 
 
-def load(path: Path = REGISTRY) -> tuple[Persona, ...]:
-    """The lenses in file order; ValueError for another schema version, no lens, or not exactly one `light` lens."""
+@dataclass(frozen=True)
+class Worker:
+    """An agent that is not a judging lens (`role: worker`). `name` (the entry's key) is the job the engine looks it up
+    by and its guidance kind; `kind`, the name its reply is saved and parsed under; `agent`, its agent file's name;
+    `reply`, the class in `core.replies` that parses its reply; `persona`, whether a review may name it as a persona
+    (it still gets no lens package); `topics` and `cap`, its guidance when it is given any."""
+
+    name: str
+    kind: str
+    agent: str
+    reply: str
+    persona: bool = False
+    topics: tuple[str, ...] = ()
+    cap: int = 0
+
+
+WORKER_KEYS = {"role", "kind", "agent", "reply", "persona", "guidance"}
+
+
+def worker(name: str, entry: dict) -> Worker:
+    """One `role: worker` entry; ValueError naming it and the key for anything the schema does not have."""
+    unknown = set(entry) - WORKER_KEYS
+    if unknown:
+        raise ValueError(f"{REGISTRY}: worker {name} has no key {sorted(unknown)[0]!r}")
+    if not entry.get("kind") or not entry.get("agent") or not entry.get("reply"):
+        raise ValueError(f"{REGISTRY}: worker {name} needs kind, agent and reply")
+    guidance = entry.get("guidance") or {}
+    if guidance and (not guidance.get("topics") or not isinstance(guidance.get("cap"), int)):
+        raise ValueError(f"{REGISTRY}: worker {name}.guidance needs topics and cap")
+    topics, cap = tuple(guidance.get("topics") or ()), guidance.get("cap", 0)
+    return Worker(name, entry["kind"], entry["agent"], entry["reply"], bool(entry.get("persona")), topics, cap)
+
+
+def entries(path: Path, role: str) -> dict[str, dict]:
+    """The registry's entries of one `role` (`lens` when an entry names none); ValueError for another schema version or role."""
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("schema_version") != SCHEMA_VERSION:
         raise ValueError(f"{path}: schema_version {data.get('schema_version')!r} is not {SCHEMA_VERSION}")
-    found = tuple(persona(name, entry) for name, entry in (data.get("personas") or {}).items())
+    every = data.get("personas") or {}
+    for name, entry in every.items():
+        if entry.get("role", "lens") not in ("lens", "worker"):
+            raise ValueError(f"{path}: {name}.role is {entry['role']!r}, not lens or worker")
+    return {name: entry for name, entry in every.items() if entry.get("role", "lens") == role}
+
+
+def load_workers(path: Path = REGISTRY) -> tuple[Worker, ...]:
+    """The workers in file order; ValueError for a kind or agent shared with a lens or another worker."""
+    found = tuple(worker(name, entry) for name, entry in entries(path, "worker").items())
+    taken = set(entries(path, "lens"))
+    kinds = [w.kind for w in found]
+    if taken & ({w.name for w in found} | set(kinds)) or len(set(kinds)) != len(kinds) or len({w.agent for w in found}) != len(found):
+        raise ValueError(f"{path}: a worker shares its name or kind with a lens, or its kind or agent with another worker")
+    return found
+
+
+def load(path: Path = REGISTRY) -> tuple[Persona, ...]:
+    """The lenses in file order; ValueError for another schema version, no lens, or not exactly one `light` lens."""
+    found = tuple(persona(name, {k: v for k, v in entry.items() if k != "role"}) for name, entry in entries(path, "lens").items())
     if not found:
         raise ValueError(f"{path} names no lens")
     if sum(entry.light for entry in found) != 1:
@@ -120,8 +172,15 @@ def load(path: Path = REGISTRY) -> tuple[Persona, ...]:
 
 
 ALL = load()
+WORKERS = load_workers()
+WORKER_BY_NAME = {entry.name: entry for entry in WORKERS}
 NAMES = tuple(entry.name for entry in ALL)
 BY_NAME = {entry.name: entry for entry in ALL}
 LIGHT = next(entry.name for entry in ALL if entry.light)
 CODE_BASE = frozenset(entry.name for entry in ALL if entry.code)  # the lenses every code review runs
 FULL = tuple(entry.name for entry in ALL if entry.full)  # the lenses a full code review adds to them
+
+
+def worker_for(job: str) -> Worker:
+    """The worker an engine step looks up by its job (`explorer`, `probe`, `verifier`, `resolver`); KeyError when the registry has none."""
+    return WORKER_BY_NAME[job]

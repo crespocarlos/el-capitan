@@ -15,7 +15,7 @@ from core.review import review_personas as registry
 from core.review.deletion_notes import is_note_shaped, parse_deletion_note, removed_count
 from core.review.review_layers import check_coverage, check_hunk_refs, hunk_ids
 from core.review.review_parse import HUNK_HEADER, header_paths
-from core.review.review_vocabulary import CODE_MODES, LENSES, AssessmentWord, canonical_personas, persona_outcome
+from core.review.review_vocabulary import CODE_MODES, LENSES, WORKER_PERSONAS, AssessmentWord, canonical_personas, persona_outcome
 from lib.files import read_json_object
 from lib.markdown import render_round_trip, sections
 
@@ -180,7 +180,7 @@ def check_assessments(review_dir: Path, personas: list[str]) -> dict:
         outcome = persona_outcome(reply)
         if outcome != "ok":
             unavailable[persona] = outcome
-        elif persona != "explorer":
+        elif persona not in WORKER_PERSONAS:
             found = parse(reply.read_text(encoding="utf-8"), persona).assessment
             assessed[persona] = (found.word, found.clause)
     return {"assessed": assessed, "unavailable": unavailable}
