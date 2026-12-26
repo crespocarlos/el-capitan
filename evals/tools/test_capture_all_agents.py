@@ -485,7 +485,6 @@ VALID = {
     "reviewer-explorer": {"sections": {"Similar patterns": ["a.py:3 retries the same way"]}},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
     "reviewer-verifier": {"results": [{"finding": 1, "result": "dropped", "reason": "the route checks it", "evidence": "a.py:2@abc1234"}]},
-    "elcap-builder": {"schema_version": 1, "status": "passed", "completed": ["T1"], "criteria": [], "unverified_claims": [], "checks": []},
     "pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "snapshot": ["T1"], "threads": [
         {"thread_id": "T1", "comment_id": 11, "file": "a.py:2", "reviewer": "@r", "verdict": "reject", "confidence": 4, "reply": "No."}]},
 }
@@ -494,7 +493,6 @@ INVALID = {
     "reviewer-explorer": ("sections", {"Similar patterns": "a.py:3"}, "must be a list"),
     "reviewer-probe": ("tree", "dirty", "not one of"),
     "reviewer-verifier": ("results", [{"finding": 1, "result": "kept", "reason": "x"}], "not one of"),
-    "elcap-builder": ("status", "done", "not one of"),
     "pr-resolver": ("pr", True, "must be an integer"),
 }
 

@@ -50,6 +50,14 @@ def test_error_paths(verb: str, tmp: Path) -> None:
     assert envelope["error"]["code"] in typing.get_args(Code), envelope
 
 
+def test_the_old_guidance_kind_builder_answers_as_editor_with_a_note() -> None:
+    """The tool's input is public: an installed agent that still passes `builder` gets the editor's files and the rename."""
+    from core.repo.api import guidance
+
+    old, new = guidance(str(ROOT), ["src/core"], kind="builder"), guidance(str(ROOT), ["src/core"])
+    assert old.files == new.files and old.note.startswith("kind `builder` is now `editor`") and "builder" not in new.note
+
+
 def test_every_tool_error_names_the_way_out() -> None:
     """A model reads a refusal, not a person tailing a log: each `ToolError` raised in src passes a hint, the next
     move, so a new refusal cannot ship as a bare message."""
