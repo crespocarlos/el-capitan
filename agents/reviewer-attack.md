@@ -1,10 +1,10 @@
 ---
 name: reviewer-attack
-description: "Paranoid reviewer for failure sequences: edge inputs, partial failure, concurrency, security. Works on code diffs, plans, proposals, and session discussions. Dispatched by crew-review — do not invoke directly."
+description: "Paranoid reviewer for failure sequences: edge inputs, partial failure, concurrency, security. Works on code diffs, plans, proposals, and session discussions. Dispatched by lens-review — do not invoke directly."
 access: readonly
 skills:
-  - crew-lookups
-  - crew-testing
+  - lookups
+  - testing
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 12

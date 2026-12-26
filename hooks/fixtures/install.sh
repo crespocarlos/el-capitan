@@ -82,7 +82,7 @@ test ! -L "$home/.claude/el-capitan/crew-orchestrator.md" && test ! -L "$home/.c
 test ! -L "$home/.claude/lib"                               # a link into a moved checkout path is retired
 if compgen -G "$home/.agent/_*TEMPLATE*" >/dev/null; then exit 1; fi   # so are the template links
 # Each harness's skills link into the neutral home, which links into this checkout.
-test "$(readlink "$home/.claude/skills/crew-log")" = "$home/.agent/skills/crew-log" && test "$(readlink "$home/.agent/skills/crew-log")" = "$root/skills/crew-log"
+test "$(readlink "$home/.claude/skills/journal-entry")" = "$home/.agent/skills/journal-entry" && test "$(readlink "$home/.agent/skills/journal-entry")" = "$root/skills/journal-entry"
 test "$(readlink "$home/.agent/references")" = "$root/agents/references" && test "$(readlink "$home/.cursor/agents/references")" = "$home/.agent/references"
 test -f "$home/.claude/agents/my-custom-agent.md"          # user agent stays loadable
 test -L "$home/.claude/agents/crew-builder.md" && test -f "$home/.cursor/agents/crew-builder.md" && test ! -L "$home/.cursor/agents/crew-builder.md"
@@ -95,7 +95,7 @@ import re, sys
 from pathlib import Path
 home = Path(sys.argv[1])
 cursor_agents = home / ".cursor" / "agents"
-assert not (home / ".claude/agents/crew-review.md").exists() and not (cursor_agents / "crew-review.md").exists()
+assert not (home / ".claude/agents/lens-review.md").exists() and not (cursor_agents / "lens-review.md").exists()
 for base in (".agent/skills", ".claude/skills", ".cursor/skills", ".agents/skills"):
     files = [*(home / base).glob("crew-*/SKILL.md"), *(home / base).glob("crew-*/references/*.md")]
     assert files, base
@@ -371,12 +371,12 @@ printf -- '---\nname: crew-builder\n---\nMINE\n' > "$cfg/dotfiles/my-builder.md"
 ln -s "$cfg/dotfiles/my-builder.md" "$cfg/agents/crew-builder.md"
 ln -s "$cfg/dotfiles/skills" "$cfg/skills"
 printf -- '---\nname: synced\n---\n' > "$c2/skills/synced/SKILL.md"
-ln -s "$c2/mine" "$c2/skills/crew-memory"
+ln -s "$c2/mine" "$c2/skills/repo-memory"
 python3 -c 'import json, sys; open(sys.argv[1], "w").write(json.dumps({"permissions": {"allow": ["Bash(mine *)"], "additionalDirectories": ["~/mine"]}}, indent=2) + "\n")' "$cfg/settings.json"
 pristine_two=$(tree_state "$two")
 pristine_cfg=$(tree_state "$cfg")
 pristine_c2=$(tree_state "$c2")
-ln -s "$two/.cursor/skills/crew-log" "$c2/skills/crew-log"   # an earlier layout's link: repointed, and uninstall takes it
+ln -s "$two/.cursor/skills/journal-entry" "$c2/skills/journal-entry"   # an earlier layout's link: repointed, and uninstall takes it
 CLAUDE_CONFIG_DIR="$cfg" HOME="$two" bash "$root/install.sh" --claude-config-dir "$two/c1" --claude-config-dir "$c2" > "$two.out"
 for dir in "$two/.claude" "$cfg" "$two/c1" "$c2"; do grep -q 'claude-code PreToolUse' "$dir/settings.json"; done
 # Each other config dir reads its MCP servers from its own .claude.json; ~/.claude's are in ~/.claude.json.
@@ -397,13 +397,13 @@ grep -q 'el-capitan:imports' "$two/.claude/CLAUDE.md" && test ! -e "$cfg/CLAUDE.
 test "$(readlink "$two/c1/agents")" = "$two/.claude/agents" && test "$(readlink "$two/c1/skills")" = "$two/.claude/skills"
 test -f "$cfg/agents/myagent.md" && test "$(readlink "$cfg/agents/crew-builder.md")" = "$cfg/dotfiles/my-builder.md"
 test "$(readlink "$cfg/agents/crew-pr-resolver.md")" = "$two/.claude/agents/crew-pr-resolver.md"
-test "$(readlink "$cfg/skills")" = "$cfg/dotfiles/skills" && test ! -e "$cfg/dotfiles/skills/crew-memory"
-test "$(readlink "$c2/skills/crew-memory")" = "$c2/mine" && test -f "$c2/skills/synced/SKILL.md"
-test "$(readlink "$c2/skills/crew-commit")" = "$two/.claude/skills/crew-commit" && test "$(readlink "$c2/agents")" = "$two/.claude/agents"
-test "$(readlink "$c2/skills/crew-log")" = "$two/.claude/skills/crew-log" && test "$(readlink "$c2/skills/crew-review")" = "$two/.claude/skills/crew-review"
-if grep -q "kept $c2/skills/crew-log" "$two.out"; then exit 1; fi
+test "$(readlink "$cfg/skills")" = "$cfg/dotfiles/skills" && test ! -e "$cfg/dotfiles/skills/repo-memory"
+test "$(readlink "$c2/skills/repo-memory")" = "$c2/mine" && test -f "$c2/skills/synced/SKILL.md"
+test "$(readlink "$c2/skills/commit")" = "$two/.claude/skills/commit" && test "$(readlink "$c2/agents")" = "$two/.claude/agents"
+test "$(readlink "$c2/skills/journal-entry")" = "$two/.claude/skills/journal-entry" && test "$(readlink "$c2/skills/lens-review")" = "$two/.claude/skills/lens-review"
+if grep -q "kept $c2/skills/journal-entry" "$two.out"; then exit 1; fi
 grep -q "kept $cfg/agents/crew-builder.md" "$two.out" && grep -q "kept $cfg/skills" "$two.out"
-grep -q "kept $c2/skills/crew-memory" "$two.out"
+grep -q "kept $c2/skills/repo-memory" "$two.out"
 rm -r "$two/c1"
 rm "$c2/settings.json"
 HOME="$two" bash "$root/install.sh" > "$two.out"

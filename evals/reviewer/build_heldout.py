@@ -737,7 +737,7 @@ case(id="ls-status-typo-empty", lens="acceptance",
 
 SKILL_TOP = r'''---
 disable-model-invocation: true
-name: crew-address-review
+name: address-review
 description: "Work through findings from the most recent crew review inline. Trigger: 'crew review address'."
 ---
 
@@ -869,11 +869,11 @@ case(id="address-idea-no-files-to-read", lens="prompts",
             "\"do not read any file\"), unchanged by this edit. An agent that follows the earlier, more emphatic "
             "rule evaluates the findings without opening the spec, and the new \"read that file\" branch in Step 4 "
             "contradicts it; Step 2 must be scoped to pasted text.",
-     files=[(".cursor/skills/crew-address-review/SKILL.md", SKILL_BEFORE, SKILL_AFTER)],
-     locations=[(".cursor/skills/crew-address-review/SKILL.md", "**Idea mode:** No files to read."),
-                (".cursor/skills/crew-address-review/SKILL.md", "findings directly — do not read any file."),
-                (".cursor/skills/crew-address-review/SKILL.md", "findings cite `SPEC.md`): read that file."),
-                (".cursor/skills/crew-address-review/SKILL.md", "**Idea mode with a file target:**")])
+     files=[(".cursor/skills/address-review/SKILL.md", SKILL_BEFORE, SKILL_AFTER)],
+     locations=[(".cursor/skills/address-review/SKILL.md", "**Idea mode:** No files to read."),
+                (".cursor/skills/address-review/SKILL.md", "findings directly — do not read any file."),
+                (".cursor/skills/address-review/SKILL.md", "findings cite `SPEC.md`): read that file."),
+                (".cursor/skills/address-review/SKILL.md", "**Idea mode with a file target:**")])
 
 DISPATCH_TOP = r'''# Shared dispatch instructions (excerpt)
 

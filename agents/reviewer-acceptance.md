@@ -1,9 +1,9 @@
 ---
 name: reviewer-acceptance
-description: "Product manager reviewer for the change against its stated purpose: criteria, user experience, flow completeness, a11y, and perceived performance. Works on code diffs, plans, proposals, and session discussions. Dispatched by crew-review — do not invoke directly."
+description: "Product manager reviewer for the change against its stated purpose: criteria, user experience, flow completeness, a11y, and perceived performance. Works on code diffs, plans, proposals, and session discussions. Dispatched by lens-review — do not invoke directly."
 access: readonly
 skills:
-  - crew-lookups
+  - lookups
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 10

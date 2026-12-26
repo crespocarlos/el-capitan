@@ -8,5 +8,5 @@
 
 - [ ] `bash evals/test.sh -n auto`
 - [ ] `uv run crew-lint.py --budget`
-- [ ] Tests follow the testing policy (`skills/crew-testing/SKILL.md`)
+- [ ] Tests follow the testing policy (`skills/testing/SKILL.md`)
 - [ ] A removed or renamed command has no caller or doc left

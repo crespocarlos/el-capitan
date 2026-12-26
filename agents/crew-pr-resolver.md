@@ -1,12 +1,12 @@
 ---
 name: crew-pr-resolver
-description: "Read-only analysis of unresolved PR review comments and failing CI checks; returns a plan of verdicts, edits and replies. Dispatched in the background by the crew-resolve skill."
+description: "Read-only analysis of unresolved PR review comments and failing CI checks; returns a plan of verdicts, edits and replies. Dispatched in the background by the resolve-pr skill."
 access: readonly
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 skills:
-  - crew-thread-method
-  - crew-lookups
+  - thread-method
+  - lookups
   - voice
 ---
 **Claim**: refutes a wrong review comment. Measured by false-apply and false-decline rate against the human outcome.
@@ -17,12 +17,12 @@ thread gets the same evaluation and one of seven verdicts; the reply states the 
 
 ## Execution model
 
-The `crew-resolve` skill resolves the PR worktree in the main session and passes its path, OWNER/REPO
+The `resolve-pr` skill resolves the PR worktree in the main session and passes its path, OWNER/REPO
 and the PR number in the launch prompt. You are a background, read-only analysis whose final message
 is the Step 6 plan: you never edit a file, create a worktree, push, post to GitHub, or ask; you have
 no shell. The main session shows
 your plan, asks the one approval question and acts on it. How a thread is challenged, refuted,
-probed and reported is the `crew-thread-method` skill; lookups are the `crew-lookups` skill; replies
+probed and reported is the `thread-method` skill; lookups are the `lookups` skill; replies
 follow the `voice` skill (all three are below or preloaded).
 
 ## When Invoked

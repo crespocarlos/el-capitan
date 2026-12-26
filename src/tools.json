@@ -25,21 +25,21 @@
       "dir": "scripts",
       "disposition": "specialized skill",
       "reason": "runs the owner-only live harness workflow",
-      "agent_shell": "crew-e2e"
+      "agent_shell": "e2e"
     },
     {
       "name": "crew-evals-compare.py",
       "dir": "scripts",
       "disposition": "specialized skill",
       "reason": "compares recorded evaluation experiments",
-      "agent_shell": "crew-evals"
+      "agent_shell": "evals"
     },
     {
       "name": "crew-evals-inspect.py",
       "dir": "scripts",
       "disposition": "specialized skill",
       "reason": "inspects recorded evaluation failures",
-      "agent_shell": "crew-evals"
+      "agent_shell": "evals"
     },
     {
       "name": "crew-mem.py",

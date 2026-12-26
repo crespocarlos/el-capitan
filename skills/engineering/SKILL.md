@@ -10,9 +10,9 @@ style that apply on top.
 
 ## Research
 
-- **Search the index first** — follow the `crew-lookups` skill.
+- **Search the index first** — follow the `lookups` skill.
 - **Check what you write against the docs** — a query, API call or configuration you write or change
-  is a product claim: check it in a docs server as `crew-lookups` says, before relying on it.
+  is a product claim: check it in a docs server as `lookups` says, before relying on it.
 
 ## Engineering
 
@@ -20,11 +20,11 @@ style that apply on top.
   designing abstractions; add one at the third concrete use case.
 - **One concern per change** — keep diffs reviewable and revertable; unrelated refactors get their own
   commit.
-- **Commits and PRs** — the `crew-commit` and `crew-open-pr` skills; the `commit-format`,
+- **Commits and PRs** — the `commit` and `open-pr` skills; the `commit-format`,
   `pr-draft` and `pr-repo` guards enforce the format, the draft state and the target.
 - **Multi-item work uses the harness task list** — any run with several tasks, plan rows or findings
   keeps one list item each, ticked as it lands; a skill names only what its items are and when they
-  are done. The list is session-only: the spec file is the record, and a reset needs `crew-handoff`.
+  are done. The list is session-only: the spec file is the record, and a reset needs `handoff`.
 - **Performance is a requirement** — consider latency and bundle size; prefer patterns that scale.
 - **Explicit dependencies** — pass configuration and dependencies explicitly; no hidden module state.
 - **Keep changes coherent** — update related code, docs, diagrams, and references in the same change;
@@ -48,7 +48,7 @@ that runs in normal CI, through public interfaces. Add a test only for behavior 
 would fail silently; a moved or refactored function keeps its existing tests. Say what each new test
 would have caught. Never weaken a test to make it pass. Prompt
 changes are checked with `crew-lint` and the prompts review. Full policy, before planning
-tests: the `crew-testing` skill.
+tests: the `testing` skill.
 
 ## Skills by file
 

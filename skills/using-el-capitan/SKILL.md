@@ -10,13 +10,13 @@ start it. A harness that lists skills by description shows you this one first; t
 
 - **First, recall.** Call `crew_mem_recall` with the task as the query. It returns what earlier sessions
   learned about this repository. Treat it as advice: the code and the user's words win.
-- **Editing code:** `engineering`. **Tests:** `crew-testing`. **A prompt, agent, skill or rule file:**
+- **Editing code:** `engineering`. **Tests:** `testing`. **A prompt, agent, skill or rule file:**
   `prompt-authoring`.
-- **A plan:** `plan-style`. **A review of local work, a PR, a spec or an idea:** `crew-review`; fixing what
-  it found: `crew-address-review`. **Review comments or failing checks on a PR:** `crew-resolve`.
-- **A commit, a PR description, an issue:** `crew-commit`, `crew-open-pr`, `crew-create-issue`. Text you
+- **A plan:** `plan-style`. **A review of local work, a PR, a spec or an idea:** `lens-review`; fixing what
+  it found: `address-review`. **Review comments or failing checks on a PR:** `resolve-pr`.
+- **A commit, a PR description, an issue:** `commit`, `open-pr`, `create-issue`. Text you
   write as the user: `voice`.
-- **Finding code, or checking what a product or API does:** `crew-lookups`.
-- **A lesson worth keeping for later sessions:** `crew-memory`.
+- **Finding code, or checking what a product or API does:** `lookups`.
+- **A lesson worth keeping for later sessions:** `repo-memory`.
 
 When a tool a skill names is missing, say so and stop that step. A script run by hand is not a substitute.

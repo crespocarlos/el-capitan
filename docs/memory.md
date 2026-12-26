@@ -40,7 +40,7 @@ environment). Its entries move first:
 
 ## Writing memory
 
-Ask the agent in plain words; the `crew-memory` skill handles each request:
+Ask the agent in plain words; the `repo-memory` skill handles each request:
 
 - "Remember that …" records one durable fact that is not derivable from code or project rules. It
   checks the write gate and asks before adding a near-duplicate.

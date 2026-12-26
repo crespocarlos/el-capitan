@@ -1,10 +1,10 @@
 ---
 name: reviewer-core
-description: "Code reviewer for correctness and quality inside the change, which also covers the lanes of specialists not dispatched. Works on code diffs. Dispatched by crew-review — do not invoke directly."
+description: "Code reviewer for correctness and quality inside the change, which also covers the lanes of specialists not dispatched. Works on code diffs. Dispatched by lens-review — do not invoke directly."
 access: readonly
 skills:
-  - crew-lookups
-  - crew-testing
+  - lookups
+  - testing
   - engineering
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
@@ -43,7 +43,7 @@ the rest. Assume the change is broken or misleading until each attack you hold h
   or return disagrees. Errors caught too early or broadly, or logged without diagnostic context.
 - Names, docstrings, comments, docs and log messages that mislead or went stale.
 - Tests that would pass a broken implementation, new guards no test shows rejecting their target,
-  and the `crew-testing` shape breaches.
+  and the `testing` shape breaches.
 - A new helper, parser or constant that duplicates an existing one (search for it).
 - Code nobody can retire: unreachable branches, commented-out code, a disabled check or workaround
   with no linked cause.

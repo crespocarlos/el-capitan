@@ -9,6 +9,6 @@
     "typescript": {"edit": "\\.tsx?$"},
     "kibana": {"edit": "\\.tsx?$", "repo": "(^|/)kibana(/|$)"},
     "prompt-authoring": {"edit": "(^|/)(\\.cursor|\\.claude|rules|agents|skills|prompts?)/.*\\.mdc?$"},
-    "crew-testing": {"edit": "(^|/)(tests?|__tests__|evals)/|(^|/)test_[^/]+\\.py$|_test\\.(py|go)$|\\.(test|spec)\\.[cm]?[jt]sx?$"}
+    "testing": {"edit": "(^|/)(tests?|__tests__|evals)/|(^|/)test_[^/]+\\.py$|_test\\.(py|go)$|\\.(test|spec)\\.[cm]?[jt]sx?$"}
   }
 }

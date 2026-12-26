@@ -81,7 +81,7 @@ def address_window(found: list[dict], review_dir: Path, done: datetime) -> tuple
     begun = next((index for index in range(after, len(found)) if called(found[index], "crew_review_outcomes", review_dir.name)), None)
     if begun is None:
         return None
-    anchor = next((index for index in range(begun, after - 1, -1) if called(found[index], "Skill", "crew-address-review")), begun)
+    anchor = next((index for index in range(begun, after - 1, -1) if called(found[index], "Skill", "address-review")), begun)
     answered = next((index for index in range(anchor + 1, len(found)) if typed(found[index])), None)
     return (next((index for index in range(anchor, after - 1, -1) if typed(found[index])), anchor), answered) if answered is not None else None
 
