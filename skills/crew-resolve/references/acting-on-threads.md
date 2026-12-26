@@ -72,7 +72,7 @@ are not applied; threads the user excluded get no reply.
 
 One call does the commit, push, replies and resolves, in the PR's worktree (the path the plan opens
 with): `crew_review_close(root=<the worktree>, repo, pr, title, replies={<thread_id>: {comment_id,
-body, resolve}}, attribution, threads_only=true, snapshot, paths=[<the approved files>])`. `thread_id`,
+body, resolve}}, threads_only=true, snapshot, paths=[<the approved files>])`. `thread_id`,
 `comment_id` and `snapshot` come from the plan's block, `repo` and `pr` from its opening lines; the
 close checks `snapshot` against the live threads before it starts the run and refuses a changed set,
 and `paths` are the approved edits' files, relative to the worktree. The title is one repository-format commit line, naming what the review asked for

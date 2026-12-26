@@ -14,7 +14,6 @@ from pathlib import Path
 from crew.lib.files import checkout
 from crew.lib.git import SLOW_TIMEOUT, conflicted_paths, head_sha, output, output_bytes, run_git, staged_paths
 
-ATTRIBUTION = "Co-Authored-By: Claude <noreply@anthropic.com>"
 PUSH_TIMEOUT = 120
 MAX_BYTES = 1024 * 1024
 ZERO = "0" * 40
@@ -52,7 +51,6 @@ class Commit:
     branch: str
     remote: str  # the remote a push publishes the branch to
     title: str
-    attribution: str  # the commit's trailer line
     rerun: str = "re-run the close"  # what a stop's message asks for once its cause is fixed
 
 
@@ -141,7 +139,7 @@ def commit(git: Commit) -> str:
             raise Stop(
                 f"staged changes in {', '.join(leaked)} contain a credential-like token or private key; remove it (rotate it if it was real), then {git.rerun}"
             )
-        result = run_git(git.tree, ["commit", "--quiet", "-m", git.title, "-m", git.attribution], check=False, timeout=SLOW_TIMEOUT)
+        result = run_git(git.tree, ["commit", "--quiet", "-m", git.title], check=False, timeout=SLOW_TIMEOUT)
         if result.returncode:
             raise Stop(f"git commit failed: {(result.stderr or result.stdout).strip()}")
     return head_sha(git.tree)
