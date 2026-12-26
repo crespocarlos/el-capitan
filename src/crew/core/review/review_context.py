@@ -1,15 +1,14 @@
 """A PR's files at its head SHA: the changed ones (`head_step`, `head_listing`) and the unchanged ones its hunks reference.
 
-`fetch_context` picks the files defining what the changed lines use from an import (a relative import resolved by
-path, any other by one code search per name) and the callers of each function whose signature changed (one code
-search each), fetches them in `review_head.ask`'s GraphQL batch, and writes them under `head/context/` up to the caps;
+`fetch_context` picks the callers of each function whose signature changed (a definition line in any language that a
+hunk both removes and adds in another form; one code search each), fetches them in `review_head.ask`'s GraphQL batch,
+and writes them under `head/context/` up to the caps;
 `head/context.json` records each file and why, each skipped at a cap, and each failed search or fetch, never aborting.
 """
 
 from __future__ import annotations
 
 import json
-import posixpath
 import re
 import subprocess
 from pathlib import Path, PurePosixPath
@@ -23,22 +22,12 @@ CONTEXT_BYTES = 192 * 1024
 SEARCHES = 8  # code searches per prepare: GitHub allows ten a minute
 SEARCH_HITS = 20
 CALLERS = 5  # files kept per changed signature
-MIN_SEARCHED = 4  # a shorter name matches too much of a repository to search
 NAME = r"[A-Za-z_$][\w$]{3,}"
-MODIFIERS = r"(?:(?:public|private|protected|static|async|override|abstract)\s+)"
-NOT_A_METHOD = r"(?!(?:while|switch|catch|return|function)\b)"  # a control statement shaped like `name(...) {`
-PARAMETERS = r"\((?:[^()]|\([^()]*\))*\)"  # closed on its line: a call whose callback body opens there (`f(() => {`) is not
-SIGNATURE = re.compile(
-    rf"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?"
-    rf"(?:function\s*\*?\s*({NAME})\s*[(<]|def\s+({NAME})\s*\(|(?:const|let)\s+({NAME})\s*=\s*(?:async\s*)?(?:<[^>=]*>\s*)?(?:\(|function\b)"
-    rf"|{MODIFIERS}+({NAME})\s*(?:<[^>]*>\s*)?\(|{NOT_A_METHOD}({NAME})\s*(?:<[^>]*>\s*)?{PARAMETERS}\s*(?::[^;={{]+)?\{{\s*$)"
-)
-TS_IMPORT = re.compile(r"""\bimport\s+(?:type\s+)?([^;'"]*?)\s+from\s+['"]([^'"]+)['"]""", re.S)
-PY_IMPORT = re.compile(r"^\s*from\s+([.\w]+)\s+import\s+\(?([^)\n]+)", re.M)
-IDENTIFIER = re.compile(r"[A-Za-z_$][\w$]*")
-KEYWORDS = {"type", "as", "from", "import", "default"}
-SCRIPT_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py")
-RESOLVE = (".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.js")
+# A definition line in any language is words, then `name(`: `def name(`, `func name(`, `pub fn name(`, `public int name(`,
+# `export function name(`. A call has nothing before its name or an `=` or keyword (`name(`, `x = name(`, `return name(`),
+# and a control statement starts with its keyword.
+NOT_DEFINITION = r"(?!(?:if|else|elif|for|foreach|while|until|switch|case|when|match|catch|except|return|yield|await|throw|raise|new|print|assert|with)\b)"
+SIGNATURE = re.compile(rf"^\s*(?:{NOT_DEFINITION}(?:[\w$@.<>\[\]*&?]+|\([^()]*\))\s+)+({NAME})\s*(?:<[^>()]*>\s*)?\(")  # `(s *T)`: a Go receiver
 
 
 def changed_signatures(hunks: list[dict]) -> list[str]:
@@ -54,33 +43,6 @@ def changed_signatures(hunks: list[dict]) -> list[str]:
     return [name for name in removed if name in added and removed[name] != added[name]]
 
 
-def imported(path: str, text: str, used: str) -> list[tuple[list[str], str]]:
-    """Each import of `text` whose names `used` (the changed lines) mentions: `(names, module)`."""
-    found = [(match.group(1), match.group(2)) for match in TS_IMPORT.finditer(text)]
-    found += [(match.group(2), match.group(1)) for match in PY_IMPORT.finditer(text)] if path.endswith(".py") else []
-    result = []
-    for clause, module in found:
-        names = [name for name in IDENTIFIER.findall(clause) if name not in KEYWORDS and mentions(name, used)]
-        if names:
-            result.append((names, module))
-    return result
-
-
-def resolved(path: str, module: str) -> list[str]:
-    """The paths a relative import of `path` may name, most likely first; [] for a package import."""
-    here = posixpath.dirname(path)
-    if path.endswith(".py"):
-        dots = len(module) - len(module.lstrip("."))
-        if not dots:
-            return []
-        base = posixpath.join(here, *[".."] * (dots - 1), *module.lstrip(".").split("."))
-        return [posixpath.normpath(base) + ".py", posixpath.normpath(base) + "/__init__.py"]
-    if not module.startswith("."):
-        return []
-    base = posixpath.normpath(posixpath.join(here, module))
-    return [base] if base.endswith(SCRIPT_SUFFIXES) else [base + suffix for suffix in RESOLVE]
-
-
 def search(repo: str, name: str) -> list[str]:
     """The paths GitHub's code search finds `name` in, in `repo`'s default branch; RuntimeError with gh's message."""
     result = gh("api", "-X", "GET", "search/code", "-f", f"q={name} repo:{repo}", "-f", f"per_page={SEARCH_HITS}", cwd=None, timeout=FETCH_TIMEOUT)
@@ -92,31 +54,15 @@ def search(repo: str, name: str) -> list[str]:
         raise RuntimeError(f"code search returned no paths ({error})") from error
 
 
-def defines(name: str, text: str) -> bool:
-    return bool(re.search(rf"\b(?:function|class|def|const|let|var|interface|type|enum)\s+{re.escape(name)}\b", text))
-
-
 def mentions(name: str, text: str) -> bool:
     return bool(re.search(rf"(?<![\w$]){re.escape(name)}(?![\w$])", text))
 
 
-def candidates(repo: str, head: Path, hunks: list[dict], changed: list[str], notes: list[str]) -> dict[str, tuple[str, str, str]]:
-    """`{path: (why, name, test)}` in priority order: relative imports, callers of a changed signature, definers of a
-    package import; `test` is what a searched file must show (`mentions` or `defines`)."""
-    wanted: dict[str, tuple[str, str, str]] = {}
-    searched: list[tuple[str, str]] = []  # (name, test)
-    for path in changed:
-        source = head / FILES / path
-        used = "\n".join(row["s"] for hunk in hunks if hunk.get("file") == path for row in hunk.get("lines") or [] if row["t"] in "+-")
-        if not used or not source.is_file():
-            continue
-        for names, module in imported(path, source.read_text(encoding="utf-8"), used):
-            guesses = resolved(path, module)
-            for guess in guesses:
-                wanted.setdefault(guess, (f"defines {', '.join(names)}, imported by {path}", "", ""))
-            searched += [] if guesses or module.startswith(".") else [(name, "defines") for name in names if len(name) >= MIN_SEARCHED]
-    searched = [(name, "mentions") for name in changed_signatures(hunks)] + searched
-    for name, test in list(dict.fromkeys(searched))[:SEARCHES]:
+def candidates(repo: str, hunks: list[dict], changed: list[str], notes: list[str]) -> dict[str, tuple[str, str]]:
+    """`{path: (why, name)}`: the unchanged files a code search finds for each changed signature, up to `SEARCHES` names."""
+    wanted: dict[str, tuple[str, str]] = {}
+    names = changed_signatures(hunks)
+    for name in names[:SEARCHES]:
         try:
             found = search(repo, name)
         except (RuntimeError, subprocess.TimeoutExpired) as error:
@@ -124,20 +70,18 @@ def candidates(repo: str, head: Path, hunks: list[dict], changed: list[str], not
             continue
         if len(found) >= SEARCH_HITS:
             notes.append(f"code search for {name} kept its first {SEARCH_HITS} hits: other files may use it")
-        hits = [hit for hit in found if hit not in changed]
-        why = f"calls {name}, whose signature changed" if test == "mentions" else f"defines {name}"
-        for hit in hits:
-            wanted.setdefault(hit, (why, name, test))
-    for skipped, _ in list(dict.fromkeys(searched))[SEARCHES:]:
-        notes.append(f"not searched past {SEARCHES} names: {skipped}")
-    return {path: entry for path, entry in wanted.items() if path not in changed}
+        for hit in found:
+            if hit not in changed:
+                wanted.setdefault(hit, (f"calls {name}, whose signature changed", name))
+    notes += [f"not searched past {SEARCHES} names: {skipped}" for skipped in names[SEARCHES:]]
+    return wanted
 
 
 def fetch_context(repo: str, head_repo: str, sha: str, hunks: list[dict], changed: list[str], head: Path) -> dict:
     """Write the unchanged files the hunks reference under `head/context/` up to `CONTEXT_BYTES`, and return the record
     (also `head/context.json`)."""
     notes: list[str] = []
-    wanted = candidates(repo, head, hunks, changed, notes)
+    wanted = candidates(repo, hunks, changed, notes)
     record: dict = {"head": sha, "files": {}, "skipped": {}, "notes": notes}
     paths = [path for path in wanted if not path.startswith("/") and ".." not in PurePosixPath(path).parts]
     spent, kept = 0, dict.fromkeys(wanted.values(), 0)
@@ -151,13 +95,13 @@ def fetch_context(repo: str, head_repo: str, sha: str, hunks: list[dict], change
             notes.append(f"{len(chunk)} unchanged files not fetched: {error}")
             continue
         for index, path in enumerate(chunk):
-            blob, (why, name, test) = answer.get(f"f{index}"), wanted[path]
+            blob, (why, name) = answer.get(f"f{index}"), wanted[path]
             text = str(blob["text"]) if isinstance(blob, dict) and classify(blob) == "ok" else ""
-            if not text and test == "mentions":
+            if not text:
                 gone.setdefault(name, []).append(f"{path} ({classify(blob)})")
-            if not text or (test == "mentions" and not mentions(name, text)) or (test == "defines" and not defines(name, text)):
+            if not text or not mentions(name, text):
                 continue
-            if test == "mentions" and kept[wanted[path]] >= CALLERS:
+            if kept[wanted[path]] >= CALLERS:
                 past.setdefault(name, []).append(path)
                 continue
             size = len(text.encode())
