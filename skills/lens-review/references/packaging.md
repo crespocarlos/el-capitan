@@ -68,7 +68,7 @@ for them once per run instead of once per persona. A subagent loads only its own
 persona file, so a rule living in a reference file reaches it only if the package carries it.
 Composing by hand can deliver a prebuilt header instead of the contract, which the package checks
 cannot see: they check the rules whose absence is detectable, not that two reviewers read the same
-evidence. `evals/tools/test_assemble_packages.py` checks that every
+evidence. `tests/test_assemble_packages.py` checks that every
 package opens with the same contract and hunk reference.
 
 A spec or idea review has no diff: the tool packages the same shared head, then the whole spec or

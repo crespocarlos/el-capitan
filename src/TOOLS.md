@@ -45,7 +45,7 @@ new id is added here in the same change.
    shell.
 4. Specialized skills are independently callable; do not add a stage-command route.
 5. A feature that fits an existing command is a subcommand or a flag, never a new command (`src/AGENTS.md`).
-6. Run `uv run elcap lint` and `bash evals/test.sh evals/tools/test_command_names.py`.
+6. Run `uv run elcap lint` and `bash tests/test.sh tests/test_command_names.py`.
 
 ## Package edges
 

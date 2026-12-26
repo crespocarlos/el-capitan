@@ -43,5 +43,5 @@ version, the operating system, and the `shfmt --version` the guards parse with. 
 public issue or pull request for it.
 
 A confirmed bypass is fixed with a case added to
-`evals/tools/hook_cases.py`, so it stays fixed, and credited in the release notes unless you ask
+`tests/hook_cases.py`, so it stays fixed, and credited in the release notes unless you ask
 otherwise.

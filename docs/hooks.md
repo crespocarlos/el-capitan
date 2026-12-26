@@ -190,7 +190,7 @@ path the layout moved (the checkout's old hooks, Cursor agents and skills folder
 `~/.claude/lib`). A link a harness renders is rewritten in place.
 
 To probe a harness, `~/.agent/bin/elcap hook --record <dir>` saves each payload's structure (values replaced) until
-`elcap hook --record off`; the parity suite's fixtures (`evals/fixtures/harness/`) come from those files.
+`elcap hook --record off`; the parity suite's fixtures (`tests/fixtures/harness/`) come from those files.
 
 ## The contract
 

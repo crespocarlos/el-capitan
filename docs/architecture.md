@@ -93,7 +93,8 @@ el-capitan/
 ├── hooks/                   # Hook rules and contract.json (docs/hooks.md)
 ├── .claude/                 # Claude Code context and this checkout's settings (no hooks)
 ├── src/                # The tools; tools.json is the catalog, TOOLS.md its contracts
-├── evals/                   # Hermetic test suites and the memory evaluation
+├── tests/                   # Hermetic test suites
+├── evals/                   # The memory and reviewer evals, and the live harness matrix
 └── install.sh               # Installer and uninstaller
 ```
 

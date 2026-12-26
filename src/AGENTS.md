@@ -6,10 +6,10 @@ For any agent editing `src/`: the root `AGENTS.md` covers the pipeline, this fil
 
 ```bash
 uv run elcap lint --budget      # catalog, references, module cap, imports, budget
-bash evals/ruff.sh check . && bash evals/ruff.sh format --check .   # Ruff, pinned in ruff.toml
+bash scripts/dev/ruff.sh check . && bash scripts/dev/ruff.sh format --check .   # Ruff, pinned in ruff.toml
 uv run basedpyright             # types, against the baseline in .basedpyright
-bash evals/test.sh -n auto      # every test: the dev group of pyproject.toml
-bash evals/test.sh --changed -n auto   # while iterating: only the suites the change since origin/main reaches
+bash tests/test.sh -n auto      # every test: the dev group of pyproject.toml
+bash tests/test.sh --changed -n auto   # while iterating: only the suites the change since origin/main reaches
 ```
 
 `--changed` is a fast inner loop, not verification: a change is verified by the full run above.
@@ -19,14 +19,14 @@ codespell, run with the exact command of the `validate.yml` step that names it, 
 `elcap lint --list-rules` prints every rule. Ruff (`ruff.toml`) owns generic Python style. `ruff.toml`'s `per-file-ignores` is a baseline of existing violations, as
 `.basedpyright/baseline.json` is for types: delete an entry when its file is clean, never add one for
 new code. Behavioral changes also need the area's suite: `uv run python evals/memory/run.py`
-for memory, `bash evals/test.sh evals/tools/test_<name>.py` for one suite (`tmp` fixture: `evals/conftest.py`). Suites that create temporary git repositories
+for memory, `bash tests/test.sh tests/test_<name>.py` for one suite (`tmp` fixture: `tests/conftest.py`). Suites that create temporary git repositories
 (`test_harness_parity.py`, `evals/memory/run.py`) fail in the Cursor sandbox with `Operation not
 permitted`: run them with full permissions and check exit codes directly, not through `tail`.
 
 ## Hooks
 
 Hook scripts under `hooks/` are shell, exempt from the module ceiling, and obey one contract, pinned by
-`evals/tools/test_harness_parity.py`. A rule reads the normalised event `elcap hook` gives it and
+`tests/test_harness_parity.py`. A rule reads the normalised event `elcap hook` gives it and
 answers in no harness's format: a deny is `{"deny": MESSAGE}`, no objection is exit `0` with no output,
 an unreadable input is one stderr line and exit `0`; the adapter in `src/harness/` encodes it.
 
@@ -34,7 +34,7 @@ an unreadable input is one stderr line and exit `0`; the adapter in `src/harness
   `guard/shell.sh`, called through `rule` (its own subshell, off switch and failure handling); a file
   rule is its own script listed in `hooks/contract.json`. A rule a harness's deny rules hold goes in `DEMOTED`.
 - **Register a new hook in both configs;** `elcap lint` fails an unregistered one, which guards nothing.
-- **Pin both directions in `evals/tools/hook_cases.py`,** the verdict contract: a new rule adds its allow
+- **Pin both directions in `tests/hook_cases.py`,** the verdict contract: a new rule adds its allow
   and deny cases there, and a new hook file is classified in it.
 
 ## Hard stops
@@ -249,7 +249,7 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
 ## Editing and tests
 
 Text changes follow the root `AGENTS.md` "Editing" section. A test goes in the area's file in
-`evals/tools/` or `evals/reviewer/` (one file per tool or family), hermetic (no network, no API key);
-CI runs every `test_*.py` there. Run a command in process with `evals/tools/cli_runner.py` unless the
+`tests/` (reviewer tests in `tests/reviewer/`; one file per tool or family), hermetic (no network, no API key);
+CI runs every `test_*.py` there. Run a command in process with `tests/cli_runner.py` unless the
 test is about the process itself; the runner shares imported modules between calls, so a tool reads
 HOME and the environment at call time, never at import. Otherwise follow the `testing` skill.

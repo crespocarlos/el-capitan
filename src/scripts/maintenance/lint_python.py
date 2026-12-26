@@ -2,7 +2,7 @@
 """Repository-specific rules for the Python under `src/`; Ruff owns the generic ones.
 
 `module-size` (a module holds at most 600 lines), `single-owner`, `prose-in-code` (model-facing
-prose lives in templates), `one-renderer` (documents are `lib.markdown` Sections), `pipe-read-eof` (`evals/` too),
+prose lives in templates), `one-renderer` (documents are `lib.markdown` Sections), `pipe-read-eof` (`tests/` and `evals/` too),
 and the import and call rules of `lint_imports`.
 """
 
@@ -226,7 +226,7 @@ def check_pipe_reads(name: str, tree: ast.AST) -> list[Finding]:
 
 def pipe_read_files(root: Path) -> list[Path]:
     """The Python of the tools and the tests: the tests are where subprocess output is read in a loop."""
-    bases = [root / base for base in ("src", "evals") if (root / base).is_dir()]
+    bases = [root / base for base in ("src", "tests", "evals") if (root / base).is_dir()]
     return sorted(path for base in bases for path in base.rglob("*.py") if "__pycache__" not in path.parts and ".venv" not in path.parts)
 
 
