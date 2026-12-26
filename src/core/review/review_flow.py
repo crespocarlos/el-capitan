@@ -24,6 +24,7 @@ from core.review.review_entries import ReviewedSource, render_report
 from core.review.review_findings import check_findings, normalize_findings, read_findings
 from core.review.review_models import check_confidence_raise, check_probe_move, to_finding
 from core.review.review_parse import parse as parse_diff
+from core.review.review_personas import worker_for
 from core.review.review_records import append_run
 from core.review.review_report import NO_REPLY, Persist, persist_review, reply_notes, reviewer_lines
 from core.review.review_verify import numbered, settle_findings, verify_prompt
@@ -100,6 +101,11 @@ def dispatch_prompt(review_dir: Path, persona: str, questions: list[str] | None 
 
 def finish_call(review_dir: Path) -> str:
     return f'review_finish(review_dir="{review_dir}")'
+
+
+def send_to(job: str, review_dir: Path) -> str:
+    """The `next` line of a probe or verify step: the prompt goes verbatim to the registry's agent for `job`."""
+    return f"send prompt verbatim to {worker_for(job).agent}; once it has returned, {finish_call(review_dir)}"
 
 
 class Excerpt(TypedDict):
@@ -296,7 +302,7 @@ def probe_prompt(review_dir: Path, unsettled: list[dict]) -> str:
     if run.get("checkout"):  # a PR review: the head lives only on GitHub until a throwaway worktree checks it out
         sha = json.loads((review_dir / "head" / "index.json").read_text(encoding="utf-8"))["head"]
         where = "\n\n" + fill(__name__, "probe-pr-head.md", checkout=run["checkout"], remote=run["remote"], pr=run["pr"], sha=sha)
-    return fill(__name__, "probe-dispatch.md", opening=opening(review_dir, "probe")) + where + f"\n\n{fence(claims, 'json')}\n"
+    return fill(__name__, "probe-dispatch.md", opening=opening(review_dir, PROBE)) + where + f"\n\n{fence(claims, 'json')}\n"
 
 
 def settle(unsettled: list[dict], probe: Probe | None, skipped: str) -> None:
@@ -345,7 +351,7 @@ def verify_step(review_dir: Path, skipped: str) -> tuple[str, str]:
     reply = review_dir / f"{VERIFIER}.out.md"
     if not reply.is_file():
         return "", verify_prompt(review_dir, findings)
-    resume = "resume reviewer-verifier once with this message, then finish again"
+    resume = f"resume {worker_for('verifier').agent} once with this message, then finish again"
     try:
         return settle_findings(review_dir, parse(reply.read_text(encoding="utf-8"), VERIFIER)), ""
     except ReplyError as error:
@@ -462,7 +468,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", ver
         unsettled = [f for f in found if f["confidence"] < ACTED_CONFIDENCE and f["label"] not in UNPROBED]
         run = read_run(review_dir) if mode == Mode.PR else {}
         if asked := probe_step(review_dir, mode, run, unsettled, probe_skipped):
-            follow = f"send prompt verbatim to reviewer-probe; once it has returned, {finish_call(review_dir)}"
+            follow = send_to("probe", review_dir)
             return Finished("probe", prompt=asked, next=follow, unanswered=unanswered, reasons=reasons)
         paths, hunks = review_dir / "paths.txt", review_dir / "hunks.json"
         files = paths.read_text(encoding="utf-8").split() if paths.is_file() else []
@@ -471,7 +477,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", ver
         draft(review_dir)
         verified, held = verify_step(review_dir, verify_skipped) if mode == Mode.PR else ("", "")
         if held:
-            follow = f"send prompt verbatim to reviewer-verifier; once it has returned, {finish_call(review_dir)}"
+            follow = send_to("verifier", review_dir)
             return Finished("verify", prompt=held, next=follow, unanswered=unanswered, reasons=reasons)
         sha = reviewed_head(review_dir, mode, head, config.repo)
         normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == Mode.PR)

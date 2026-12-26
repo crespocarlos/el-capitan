@@ -22,7 +22,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from core.review.review_vocabulary import EXPLORER, LENSES, PROBE, VERIFIER, AssessmentWord, Kind, Label, ProbeOutcome, VerifyResult
+from core.review.review_personas import WORKERS
+from core.review.review_vocabulary import LENSES, AssessmentWord, Kind, Label, ProbeOutcome, VerifyResult
 from lib.files import atomic_write, first_user_line
 from lib.markdown import fences
 
@@ -207,7 +208,7 @@ class ResolvePlan:
     checks: list[CheckPlan] = field(default_factory=list)
 
 
-KINDS: dict[str, type] = {**dict.fromkeys(LENSES, Review), EXPLORER: Exploration, PROBE: Probe, VERIFIER: Verification, "pr-resolver": ResolvePlan}
+KINDS: dict[str, type] = {**dict.fromkeys(LENSES, Review), **{w.kind: globals()[w.reply] for w in WORKERS}}
 
 
 def describe(violations: list[str], limit: int = 5) -> str:

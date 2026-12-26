@@ -34,11 +34,10 @@ TOPICS = {
 KINDS: dict[str, tuple[tuple[str, ...], int]] = {
     **{f"reviewer-{lens.name}": (lens.topics, lens.cap) for lens in registry.ALL},  # the lenses' own, from personas.json
     "editor": (("verify", "edit", "contract", "code", "layout"), 24000),
-    "explorer": (("verify", "layout", "code"), 10000),
-    "resolver": (("verify", "edit", "code"), 14000),
+    **{w.name: (w.topics, w.cap) for w in registry.WORKERS if w.cap},  # the workers' own, from personas.json
 }
 # These kinds rank the prompt-authoring rules second when a path they work on is a prompt file.
-PROMPT_PROMOTED = ("editor", "explorer", "resolver")
+PROMPT_PROMOTED = ("editor", *(w.name for w in registry.WORKERS if w.cap))
 PROMPT_PATH = re.compile(r"(^|/)(\.cursor|\.claude|rules|agents|skills|prompts?)/.*\.mdc?$|prompt")
 # The frontmatter key by which a skill names the paths that call for it (a regex over a repository-relative path): the
 # core package carries it by its diff's files. Not `paths`, which Claude Code reads as globs that hide a skill

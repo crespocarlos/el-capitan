@@ -19,7 +19,7 @@ from core.repo.guidance import render as ranked
 from core.review import review_personas as registry
 from core.review.review_parse import header_paths
 from core.review.review_vocabulary import PERSONAS as REGISTERED
-from core.review.review_vocabulary import QUESTIONS_HEADING, Mode
+from core.review.review_vocabulary import QUESTIONS_HEADING, WORKER_PERSONAS, Mode
 from core.review.review_workspace import PR_CONTRACT_FILE, PRIOR_OUTCOMES_FILE
 from harness.runtime.mcp_roles import SERVERS_HEADING, servers_section
 from lib.cli import fail
@@ -176,7 +176,7 @@ def contract_text() -> str:
 
 def reviewer_personas() -> tuple[str, ...]:
     """The reviewer names that receive a package, in the canonical order."""
-    known = {name for name in REGISTERED if name != "explorer"}
+    known = {name for name in REGISTERED if name not in WORKER_PERSONAS}
     missing = known - set(CANONICAL)
     if missing:
         fail(f"assemble-packages: {', '.join(sorted(missing))} is a reviewer persona with no entry; add it to {registry.REGISTRY}")

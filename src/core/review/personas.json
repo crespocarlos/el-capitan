@@ -60,23 +60,27 @@
     },
     "explorer": {
       "role": "worker",
+      "kind": "explorer",
       "agent": "reviewer-explorer",
       "reply": "Exploration",
-      "package": true,
+      "persona": true,
       "guidance": {"topics": ["verify", "layout", "code"], "cap": 10000}
     },
     "probe": {
       "role": "worker",
+      "kind": "probe",
       "agent": "reviewer-probe",
       "reply": "Probe"
     },
     "verifier": {
       "role": "worker",
+      "kind": "verifier",
       "agent": "reviewer-verifier",
       "reply": "Verification"
     },
     "resolver": {
       "role": "worker",
+      "kind": "pr-resolver",
       "agent": "pr-resolver",
       "reply": "ResolvePlan",
       "guidance": {"topics": ["verify", "edit", "code"], "cap": 14000}

@@ -108,19 +108,21 @@ def persona(name: str, entry: dict) -> Persona:
 
 @dataclass(frozen=True)
 class Worker:
-    """An agent that is not a judging lens (`role: worker`): `agent`, its agent file's name; `reply`, the class in
-    `core.replies` that parses its reply; `package`, whether a review hands it a package like a lens; `topics` and
-    `cap`, its guidance when it is given any."""
+    """An agent that is not a judging lens (`role: worker`). `name` (the entry's key) is the job the engine looks it up
+    by and its guidance kind; `kind`, the name its reply is saved and parsed under; `agent`, its agent file's name;
+    `reply`, the class in `core.replies` that parses its reply; `persona`, whether a review may name it as a persona
+    (it still gets no lens package); `topics` and `cap`, its guidance when it is given any."""
 
     name: str
+    kind: str
     agent: str
     reply: str
-    package: bool = False
+    persona: bool = False
     topics: tuple[str, ...] = ()
     cap: int = 0
 
 
-WORKER_KEYS = {"role", "agent", "reply", "package", "guidance"}
+WORKER_KEYS = {"role", "kind", "agent", "reply", "persona", "guidance"}
 
 
 def worker(name: str, entry: dict) -> Worker:
@@ -128,12 +130,13 @@ def worker(name: str, entry: dict) -> Worker:
     unknown = set(entry) - WORKER_KEYS
     if unknown:
         raise ValueError(f"{REGISTRY}: worker {name} has no key {sorted(unknown)[0]!r}")
-    if not entry.get("agent") or not entry.get("reply"):
-        raise ValueError(f"{REGISTRY}: worker {name} needs agent and reply")
+    if not entry.get("kind") or not entry.get("agent") or not entry.get("reply"):
+        raise ValueError(f"{REGISTRY}: worker {name} needs kind, agent and reply")
     guidance = entry.get("guidance") or {}
     if guidance and (not guidance.get("topics") or not isinstance(guidance.get("cap"), int)):
         raise ValueError(f"{REGISTRY}: worker {name}.guidance needs topics and cap")
-    return Worker(name, entry["agent"], entry["reply"], bool(entry.get("package")), tuple(guidance.get("topics") or ()), guidance.get("cap", 0))
+    topics, cap = tuple(guidance.get("topics") or ()), guidance.get("cap", 0)
+    return Worker(name, entry["kind"], entry["agent"], entry["reply"], bool(entry.get("persona")), topics, cap)
 
 
 def entries(path: Path, role: str) -> dict[str, dict]:
@@ -149,10 +152,12 @@ def entries(path: Path, role: str) -> dict[str, dict]:
 
 
 def load_workers(path: Path = REGISTRY) -> tuple[Worker, ...]:
-    """The workers in file order; ValueError for a name shared with a lens or an agent file named twice."""
+    """The workers in file order; ValueError for a kind or agent shared with a lens or another worker."""
     found = tuple(worker(name, entry) for name, entry in entries(path, "worker").items())
-    if set(entries(path, "lens")) & {w.name for w in found} or len({w.agent for w in found}) != len(found):
-        raise ValueError(f"{path}: a worker shares its name with a lens or its agent with another worker")
+    taken = set(entries(path, "lens"))
+    kinds = [w.kind for w in found]
+    if taken & ({w.name for w in found} | set(kinds)) or len(set(kinds)) != len(kinds) or len({w.agent for w in found}) != len(found):
+        raise ValueError(f"{path}: a worker shares its name or kind with a lens, or its kind or agent with another worker")
     return found
 
 
@@ -174,3 +179,8 @@ BY_NAME = {entry.name: entry for entry in ALL}
 LIGHT = next(entry.name for entry in ALL if entry.light)
 CODE_BASE = frozenset(entry.name for entry in ALL if entry.code)  # the lenses every code review runs
 FULL = tuple(entry.name for entry in ALL if entry.full)  # the lenses a full code review adds to them
+
+
+def worker_for(job: str) -> Worker:
+    """The worker an engine step looks up by its job (`explorer`, `probe`, `verifier`, `resolver`); KeyError when the registry has none."""
+    return WORKER_BY_NAME[job]
