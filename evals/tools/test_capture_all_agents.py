@@ -26,7 +26,7 @@ from harness_hook import run as hook
 from crew.core import replies
 from crew.core.replies import KINDS as REPLY_KINDS
 from crew.core.replies import ReplyError, kind_of, parse, write_expect
-from crew.core.review.review_render import saved_persona
+from crew.core.review.review_provenance import saved_persona
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src" / "crew"

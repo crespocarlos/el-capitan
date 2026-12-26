@@ -17,9 +17,9 @@ from crew.core.review.assemble_inputs import read_config
 from crew.core.review.review_coverage import assessment_fingerprint, check_assessments, check_personas_present, requested_changes, requesting, strict_gates
 from crew.core.review.review_findings import check_strict
 from crew.core.review.review_models import Finding
+from crew.core.review.review_provenance import check as check_provenance
 from crew.core.review.review_records import append_run
 from crew.core.review.review_render import ASSESSMENT_HEADING, assessment_section, capped, footer, headline, with_banner, with_reviewers
-from crew.core.review.review_render import check as check_provenance
 from crew.core.review.review_status import REVIEW_FILE, verdict_word
 from crew.core.review.review_vocabulary import CODE_MODES, EMITTED, FULL_ASK, LENSES, OVER_CAP, AssessmentWord, Label, Mode, Outcome, Verdict, verdict
 from crew.core.review.review_workspace import MANIFEST_FILE, read_run
