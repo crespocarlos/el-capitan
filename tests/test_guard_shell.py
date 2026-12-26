@@ -4,12 +4,13 @@ and a crash of the whole rule follows the rule's `fail` mode. Verdicts of the ru
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
 
 from harness.runtime import elcap_hook
-from harness.runtime.guard import shell
+from harness.runtime.guard import parse, shell
 
 COMMAND = {"input": {"command": "echo hi"}, "harness": "claude-code", "cwd": "/"}
 
@@ -25,6 +26,16 @@ def test_a_launchers_crash_denies_and_its_switch_allows(tmp: Path, monkeypatch: 
     denied = shell.run(COMMAND, env, tmp, [])
     assert "the launchers check failed" in denied["deny"] and "EL_CAPITAN_GUARD_LAUNCHERS=off" in denied["deny"]
     assert shell.run(COMMAND, {**env, "EL_CAPITAN_GUARD_LAUNCHERS": "off"}, tmp, []) == {}
+
+
+def test_shfmt_is_found_beside_the_interpreter_when_path_and_home_have_none(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI has no shfmt on PATH and no `~/.agent/venv`; the venv that runs the hook holds the `shfmt-py` wheel next to its python."""
+    (tmp / "bin").mkdir()
+    shfmt = tmp / "bin" / "shfmt"
+    shfmt.write_text("#!/bin/sh\n")
+    shfmt.chmod(0o755)
+    monkeypatch.setattr(sys, "executable", str(tmp / "bin" / "python"))
+    assert parse.shfmt_path({"HOME": str(tmp), "PATH": str(tmp / "nowhere")}) == str(shfmt)
 
 
 @pytest.mark.parametrize("fail, denied", [("closed", True), ("open", False)])

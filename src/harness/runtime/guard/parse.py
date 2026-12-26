@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,9 +28,12 @@ class Parsed:
 
 
 def shfmt_path(env: Mapping[str, str]) -> str | None:
-    """The shfmt on PATH, else the installed venv's; None when neither runs."""
-    found = shutil.which("shfmt", path=env.get("PATH")) or str(Path(env.get("HOME", "")) / ".agent" / "venv" / "bin" / "shfmt")
-    return found if Path(found).is_file() and os.access(found, os.X_OK) else None
+    """The shfmt on PATH, else the one beside the running interpreter (the venv that holds the `shfmt-py` wheel), else the installed
+    venv's; None when none runs."""
+    beside = Path(sys.executable).parent / "shfmt"
+    installed = Path(env.get("HOME", "")) / ".agent" / "venv" / "bin" / "shfmt"
+    runs = (str(path) for path in (beside, installed) if path.is_file() and os.access(path, os.X_OK))
+    return shutil.which("shfmt", path=env.get("PATH")) or next(runs, None)
 
 
 def parse(command: str, directory: str, env: Mapping[str, str]) -> Parsed:
