@@ -39,7 +39,6 @@ from lib.runtime import RuntimePaths
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / "hooks"
 FILE_HOOKS = [HOOKS / "pr-review-reads.sh", HOOKS / "skill-gate.sh"]
-GUARDS = [HOOKS / "guard" / "shell.sh"]
 # The rules a harness with a deny capability holds with its own deny and ask rules (docs/hooks.md).
 DEMOTED = {"local-pr-ref", "pr-repo"}
 DENIER = re.compile(r"EL_CAPITAN_GUARD_([A-Z_]+)=off for this guard")
@@ -629,7 +628,7 @@ def test_a_scan_that_cannot_read_git_says_why(command: str, tree: str, code: int
 
 
 def test_a_broken_shfmt_is_too_complex(world: tuple) -> None:
-    """A shfmt that prints invalid JSON makes jq fail: the command is too complex to judge, never allowed."""
+    """A shfmt that prints invalid JSON cannot be read: the command is too complex to judge, never allowed."""
     env, places, _ = world
     stub = places["home"] / "broken-shfmt"
     stub.mkdir(exist_ok=True)
@@ -754,7 +753,7 @@ def test_a_closed_rule_that_cannot_judge_denies(label: str, script: str | None, 
 def unreadable(job: tuple[Path, str, str], env: dict, places: dict[str, str]) -> str:
     """A rule that cannot read its event or lacks `jq` reports one line and gets out of the way."""
     script, label, stdin = job
-    blocking = script in GUARDS + FILE_HOOKS
+    blocking = script in FILE_HOOKS
     run_env = {**env, "PATH": places[label.replace(" ", "-")]} if label in ("no jq", "no shfmt") else env
     done = subprocess.run(["bash", str(script)], input=stdin, capture_output=True, text=True, env=run_env, cwd=places["nogit"], timeout=120)
     lines = len(done.stderr.strip().splitlines())

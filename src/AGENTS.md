@@ -31,10 +31,10 @@ Hook scripts under `hooks/` are shell, exempt from the module ceiling (a rule th
 answers in no harness's format: a deny is `{"deny": MESSAGE}`, no objection is exit `0` with no output,
 an unreadable input is one stderr line and exit `0`; the adapter in `src/harness/` encodes it.
 
-- **One guard per event, a function per rule.** A new shell rule is a `rule_<name>` function in
-  `guard/shell.sh`, called through `rule` (its own subshell, off switch and failure handling); a file
+- **One guard per event, a function per rule.** A new shell rule is a function in
+  `harness/runtime/guard/`, listed in `RULES` of `shell.py` (off switch and failure handling included); a file
   rule is its own script listed in `hooks/contract.json`. A rule a harness's deny rules hold goes in `DEMOTED` of
-  `harness/runtime/guard/shell.py`, as `local-pr-ref` and `pr-repo` do.
+  `shell.py`, as `local-pr-ref` and `pr-repo` do.
 - **Register a new hook in both configs;** `elcap lint` fails an unregistered one, which guards nothing.
 - **Pin both directions in `tests/hook_cases.py`,** the verdict contract: a new rule adds its allow
   and deny cases there, and a new hook file is classified in it.
@@ -45,7 +45,7 @@ A refusal stays only when it protects data, a secret or an irreversible action.
 
 | Where | Stops |
 |---|---|
-| `guard/shell.sh`, `harness/runtime/guard/` | in Python: `too-complex`, `owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`, `source-edit`, `credentials` (last, its own contract rule), and the demoted `local-pr-ref`, `pr-repo`; `guard/shell.sh` holds no rule |
+| `harness/runtime/guard/` | all in Python, in `elcap hook`'s process: `too-complex`, `owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`, `source-edit`, `credentials` (last, its own contract rule), and the demoted `local-pr-ref`, `pr-repo` |
 
 ## Interpreter and dependencies
 

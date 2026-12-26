@@ -49,11 +49,11 @@ jobs:
       - name: Shell syntax
         run: |
           bash -n install.sh
-          for f in hooks/*.sh hooks/guard/*.sh hooks/lib/*.sh; do bash -n "$f"; done
+          for f in hooks/*.sh hooks/lib/*.sh; do bash -n "$f"; done
           find src -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
 
       - name: Shell lint (ShellCheck, pinned; rules in .shellcheckrc)
-        run: uvx --from shellcheck-py==0.11.0.1 shellcheck install.sh hooks/*.sh hooks/guard/*.sh hooks/lib/*.sh
+        run: uvx --from shellcheck-py==0.11.0.1 shellcheck install.sh hooks/*.sh hooks/lib/*.sh
 
   tests:
     name: Tests (${{ matrix.os }}, ${{ matrix.python }})
