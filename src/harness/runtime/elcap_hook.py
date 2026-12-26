@@ -8,10 +8,13 @@ closed rule and allows the rest. Each served event is first stamped in the heart
 
 from __future__ import annotations
 
+import importlib
 import json
+import os
 import subprocess
 import sys
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from harness.runtime import mcp_roles
@@ -64,10 +67,33 @@ def outcome(stdout: str) -> dict:
     return {"context": text} if text else {}
 
 
-def run_rule(rule: dict, hooks: Path, event: dict, errors: list[str], run: Runner = subprocess.run) -> dict:
+def run_module(rule: dict, hooks: Path, event: dict, errors: list[str], env: Mapping[str, str]) -> tuple[str, dict]:
+    """A rule named by `python`, run in this process on a thread the rule's timeout bounds: the reason it could not
+    answer (empty when it did) and its answer."""
+    found: dict = {}
+    failed: list[BaseException] = []
+
+    def call() -> None:
+        try:
+            found.update(importlib.import_module(rule["python"]).run(event, env, hooks, errors))
+        except BaseException as error:
+            failed.append(error)
+
+    worker = threading.Thread(target=call, daemon=True)
+    worker.start()
+    worker.join(rule["timeout"])
+    if worker.is_alive():
+        return "did not finish: TimeoutExpired", {}
+    return (f"did not finish: {type(failed[0]).__name__}" if failed else ""), found
+
+
+def run_rule(rule: dict, hooks: Path, event: dict, errors: list[str], run: Runner = subprocess.run, env: Mapping[str, str] | None = None) -> dict:
     """The rule's answer; when it cannot give one, a deny for a closed rule and nothing (one stderr line) for an open one.
-    `run` starts the rule's process (a test passes one bound to its own environment)."""
-    script, why, said = hooks / rule["run"], "", ""
+    `run` starts a script rule's process (a test passes one bound to its own environment); `env` is what a module rule reads."""
+    if "python" in rule:
+        why, answer = run_module(rule, hooks, event, errors, os.environ if env is None else env)
+        return refusal(rule, why, errors) if why else answer
+    why, said, script = "", "", hooks / rule["run"]
     cwd = event["cwd"] if event["cwd"] and Path(event["cwd"]).is_dir() else None
     try:
         if not script.is_file():
@@ -78,8 +104,11 @@ def run_rule(rule: dict, hooks: Path, event: dict, errors: list[str], run: Runne
             why, said = (f"exit {done.returncode}" if done.returncode else ""), done.stdout
     except (OSError, subprocess.TimeoutExpired) as error:
         why = f"did not finish: {type(error).__name__}"
-    if not why:
-        return outcome(said)
+    return outcome(said) if not why else refusal(rule, why, errors)
+
+
+def refusal(rule: dict, why: str, errors: list[str]) -> dict:
+    """A rule that could not answer: a deny for a closed rule, nothing (one stderr line) for an open one."""
     if rule["fail"] == "closed":
         return {"deny": f"{rule['name']} could not judge this call ({why}); run elcap doctor"}
     errors.append(f"elcap hook: rule {rule['name']} skipped ({why})")
@@ -106,9 +135,10 @@ def with_code_search(event: dict) -> dict:
     return {**event, "code_search": roles.get("code_search", [])}
 
 
-def dispatch(event: dict, hooks: Path, errors: list[str], run: Runner = subprocess.run) -> dict:
+def dispatch(event: dict, hooks: Path, errors: list[str], run: Runner = subprocess.run, env: Mapping[str, str] | None = None) -> dict:
     """Every rule of every canonical event the call serves, in contract order, until one denies. A contract stamped with
-    another version than this `elcap hook`'s denies for its closed rules: install wrote them together."""
+    another version than this `elcap hook`'s denies for its closed rules: install wrote them together. `run` and `env` are
+    what a test binds the rules to: the process starter of a script rule, and the environment a module rule reads."""
     contract = adapters.contract(hooks)
     event = with_code_search(event)
     followups: list[str] = []
@@ -119,7 +149,7 @@ def dispatch(event: dict, hooks: Path, errors: list[str], run: Runner = subproce
                 answer = {"deny": f"the hook rules are version {contract.get('version')}, elcap hook {adapters.VERSION}: re-run install.sh"}
                 answer = answer if rule["fail"] == "closed" else {}
             else:
-                answer = run_rule(rule, hooks, {**event, "event": canonical, "v": adapters.VERSION}, errors, run)
+                answer = run_rule(rule, hooks, {**event, "event": canonical, "v": adapters.VERSION}, errors, run, env)
             if answer.get("deny"):
                 return {"deny": answer["deny"]}
             followups += [answer["followup"]] if answer.get("followup") else []

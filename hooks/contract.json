@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "about":"Each hook rule: its canonical event, the script under this directory that runs it (the normalised event on stdin), its fail mode (closed: the harness blocks when `elcap hook` cannot answer), and its timeout in seconds. Each harness maps the events in harness/<id>.json.",
+  "version": 2,
+  "about":"Each hook rule: its canonical event, what runs it (`run`: a script under this directory, given the normalised event on stdin; or `python`: a module under harness.runtime that `elcap hook` runs in its own process), its fail mode (closed: the harness blocks when `elcap hook` cannot answer), and its timeout in seconds. Each harness maps the events in harness/<id>.json.",
   "events": {
     "session_start": "a session begins; a rule's text becomes context",
     "pre_shell": "before a shell command; a rule may deny it",
@@ -10,6 +10,7 @@
     "subagent_stop": "a subagent ended; a rule may ask it to continue"
   },
   "rules": [
+    {"name": "shell-guard-py", "event": "pre_shell", "python": "harness.runtime.guard.shell", "fail": "closed", "timeout": 60},
     {"name": "shell-guard", "event": "pre_shell", "run": "guard/shell.sh", "fail": "closed", "timeout": 60},
     {"name": "skill-gate", "event": "pre_shell", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
     {"name": "pr-review-reads", "event": "pre_read", "run": "pr-review-reads.sh", "fail": "open", "timeout": 10},

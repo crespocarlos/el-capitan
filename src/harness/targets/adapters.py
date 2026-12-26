@@ -24,7 +24,7 @@ from lib.runtime import RuntimePaths
 HERE = Path(__file__).resolve().parent
 IDS = tuple(sorted(path.stem for path in HERE.glob("*.json")))
 # The version of the normalised event and the contract (`version`): `elcap hook` refuses a contract stamped otherwise.
-VERSION = 1
+VERSION = 2
 # The one entry point every registration runs: a launcher in ~/.agent/bin, so a refactor that moves a rule file never
 # strands an installed registration.
 LAUNCHER = "elcap"
@@ -100,8 +100,19 @@ def hooks_dir(checkout: Path | None = None) -> Path:
     return checkout / "hooks" if checkout else Path.home() / ".agent" / "hooks"
 
 
+PYTHON_RULES = "harness.runtime."  # a rule's `python` module lives here: `contract.json` never names other code
+
+
 def contract(hooks: Path) -> dict:
-    return json.loads((hooks / "contract.json").read_text(encoding="utf-8"))
+    """The hook rules. Each names exactly one of `run` (a script under `hooks`) and `python` (a module under
+    `harness.runtime` with `run(event, env, hooks, errors)`); a rule that names neither or both, or a module elsewhere,
+    is a ValueError."""
+    rules = json.loads((hooks / "contract.json").read_text(encoding="utf-8"))
+    for rule in rules.get("rules", []):
+        script, module = rule.get("run"), rule.get("python")
+        if (script is None) == (module is None) or (module is not None and not str(module).startswith(PYTHON_RULES)):
+            raise ValueError(f"hook rule {rule.get('name')}: name one script (`run`) or one module under {PYTHON_RULES} (`python`)")
+    return rules
 
 
 def natives(spec: dict) -> list[str]:
