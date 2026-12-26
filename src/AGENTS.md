@@ -45,7 +45,7 @@ A refusal stays only when it protects data, a secret or an irreversible action.
 
 | Where | Stops |
 |---|---|
-| `guard/shell.sh`, `harness/runtime/guard/` | `credentials`, `source-edit`; in Python: `too-complex`, `owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`, and the demoted `local-pr-ref`, `pr-repo` |
+| `guard/shell.sh`, `harness/runtime/guard/` | `source-edit`; in Python: `too-complex`, `owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`, `credentials` (last, its own contract rule), and the demoted `local-pr-ref`, `pr-repo` |
 
 ## Interpreter and dependencies
 
