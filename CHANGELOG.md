@@ -8,6 +8,14 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.4.0](https://github.com/crespocarlos/el-capitan/compare/v0.3.0...v0.4.0) (2026-12-25)
+
+
+### Added
+
+* **memory:** rank recall by what citing each unit showed ([#228](https://github.com/crespocarlos/el-capitan/issues/228)) ([9a02dd6](https://github.com/crespocarlos/el-capitan/commit/9a02dd61a8160b457cf28b02aedf38f1c6273e62))
+* **review:** reviewer-style findings and an entry skill ([#227](https://github.com/crespocarlos/el-capitan/issues/227)) ([28ca681](https://github.com/crespocarlos/el-capitan/commit/28ca6817c69dcba1988a84e3095b095af445ab63))
+
 ## [0.3.0](https://github.com/crespocarlos/el-capitan/compare/v0.2.1...v0.3.0) (2026-12-25)
 
 
