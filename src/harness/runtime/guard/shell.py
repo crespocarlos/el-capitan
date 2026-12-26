@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from harness.runtime.guard.commit_format import commit_format
 from harness.runtime.guard.denial import deny, switch
 from harness.runtime.guard.parse import Parsed, parse
 from harness.runtime.guard.rules import launchers, owner_only
@@ -16,6 +17,7 @@ Rule = Callable[[str, Parsed, Mapping[str, str], Path], str]
 RULES: list[tuple[str, Rule]] = [
     ("owner-only", lambda command, parsed, env, hooks: owner_only(command, parsed)),
     ("launchers", lambda command, parsed, env, hooks: launchers(command, parsed, env, hooks)),
+    ("commit-format", lambda command, parsed, env, hooks: commit_format(command, parsed, env)),
 ]
 FAIL_CLOSED = {"launchers": "Blocked: the launchers check failed ({why}), so this command was not checked."}
 
