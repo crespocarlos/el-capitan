@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -99,7 +100,7 @@ def commands() -> list[str]:
     return sorted({re.sub(r"\{([a-z-]+)\}", r"/fixtures/\1", row) for row in rows} | set(ADVERSARIAL))
 
 
-PATH_ENV = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+PATH_ENV = f"{Path(sys.executable).parent}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"  # the venv's bin holds the shfmt-py wheel CI relies on
 # Reads NUL-separated commands from the file $2; one `C` line opens each command's records.
 OLD = r"""
 HOOK_CWD=$1
