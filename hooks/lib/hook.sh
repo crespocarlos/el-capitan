@@ -227,6 +227,7 @@ hook_redir() {
 
 # An absolute path for $1 relative to $2, in HOOK_PATH; `~` is the hook's HOME.
 hook_path() {
+  # shellcheck disable=SC2088 # `~` is the literal text a command wrote, not a path to expand
   case "$1" in
     "~") HOOK_PATH=${HOME:-/} ;;
     "~/"*) HOOK_PATH=${HOME:-}/${1#"~/"} ;;
@@ -333,6 +334,7 @@ hook_git_added() {
 hook_git_read() {
   local err rc=0
   { err=$(git -C "$@" 2>&1 >&3 3>&-); } 3>&1 || rc=$?
+  # shellcheck disable=SC2016 # the backticks in the message are literal text
   [ "$rc" = 0 ] || printf '`git -C %s` exited %s: %s\n' "$*" "$rc" "${err%%$'\n'*}" >&2
   return "$rc"
 }
