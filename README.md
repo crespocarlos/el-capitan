@@ -150,13 +150,26 @@ Ask the agent in plain words: each skill's description tells the harness when to
 
 ## Documentation
 
+**Set up and use**
+
 - [Install](docs/install.md): requirements, what install changes, updating, uninstalling, moving machines
-- [Architecture](docs/architecture.md): the review and resolve workflows, where state lives, extending it
 - [Hooks](docs/hooks.md): every guard rule, the adapters, and the off switches
 - [Memory](docs/memory.md): how memory is written, recalled and moved
+
+**Understand how it works**
+
+- [Architecture](docs/architecture.md): the review and resolve workflows, where state lives, extending it
 - [Glossary](docs/glossary.md): spec, persona, hunk and the rest
+
+**Look something up**
+
 - [Capabilities](docs/capabilities.md): what each agent and skill can reach, generated from their text
 - [Dependencies](docs/dependencies.md): every pinned dependency and why it is there
+
+**For maintainers**
+
+- [Surface disposition](docs/disposition.md): the inventory of agent-facing sources and why each stays
+- [Demo script](docs/demo-script.md): a draft for a short recording, not published
 
 [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) ·
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE).
