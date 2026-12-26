@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The `memory-session` rule (`session_start`): the five memory units of this repository with the best track record, as
-# context, because agents told to call `crew_mem_recall` mostly do not (16% of recorded sessions). The listing is
-# `crew-mem.py context --mode session`; the agent reads one unit in full with `crew_mem_read`. Never blocks: a missing
+# context, because agents told to call `mem_recall` mostly do not (16% of recorded sessions). The listing is
+# `crew-mem.py context --mode session`; the agent reads one unit in full with `mem_read`. Never blocks: a missing
 # install, an empty store, a failed listing or a compaction (the context survives it) prints nothing.
 set -uo pipefail
 HOOK_NAME=memory-session
@@ -13,4 +13,4 @@ tool="$HOME/.agent/bin/crew-mem.py"
 [ -x "$tool" ] || hook_allow
 list=$(cd "$HOOK_CWD" && "$tool" context --mode session --limit 5 --max-chars 700 2>/dev/null) || hook_allow
 case "$list" in "" | "memory: no relevant entries") hook_allow ;; esac
-printf 'Memory of this repository, best record first. Read one with crew_mem_read; recall more with crew_mem_recall.\n%s\n' "$list"
+printf 'Memory of this repository, best record first. Read one with mem_read; recall more with mem_recall.\n%s\n' "$list"

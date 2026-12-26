@@ -23,7 +23,7 @@ max-statements = 50
 max-complexity = 15
 
 [lint.isort]
-known-first-party = ["crew"]
+known-first-party = ["core", "harness", "lib", "scripts", "tools"]
 split-on-trailing-comma = false
 
 # Baseline: existing violations per file. Remove an entry when its file is clean; never add one for new code.

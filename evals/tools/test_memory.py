@@ -49,7 +49,7 @@ def store(root: Path) -> Path:
 def inbox(root: Path, *arguments: str) -> dict:
     """`mem-inbox` through the agent CLI: the envelope."""
     command = [sys.executable, str(MEM.with_name("crew_tool.py")), "mem-inbox", "--json", "--root", str(MEM.parent), *arguments]
-    done = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "CREW_MEMORY_DIR": str(root)})
+    done = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "ELCAP_MEMORY_DIR": str(root)})
     return json.loads(done.stdout)
 
 
@@ -88,7 +88,7 @@ def test_add_cite_and_journal_round_trip(tmp: Path) -> None:
     """The write side the prompts use: `add` a unit from stdin, `cite` it, `journal add` an entry."""
     from cli_runner import run as cli
 
-    env = {"CREW_MEMORY_DIR": str(tmp / "memory"), "CREW_JOURNAL_DIR": str(tmp / "journal"), "HOME": str(tmp)}
+    env = {"ELCAP_MEMORY_DIR": str(tmp / "memory"), "ELCAP_JOURNAL_DIR": str(tmp / "journal"), "HOME": str(tmp)}
 
     def mem(*arguments: str, stdin: str = "") -> subprocess.CompletedProcess:
         return cli(MEM, *arguments, env=env, cwd=tmp, stdin=stdin)
@@ -150,7 +150,7 @@ def test_add_cite_and_journal_round_trip(tmp: Path) -> None:
         "the export is private and names no owner",
         (tmp / "units.tar.gz").stat().st_mode & 0o777 == 0o600 and all((m.uid, m.gid, m.uname, m.gname) == (0, 0, "", "") for m in members),
     )
-    env["CREW_MEMORY_DIR"] = str(tmp / "other")
+    env["ELCAP_MEMORY_DIR"] = str(tmp / "other")
     mem("init")
     first, again = mem("import", str(tmp / "units.tar.gz")), mem("import", str(tmp / "units.tar.gz"))
     found = json.loads(mem("search", "hook suite", "--repo", "*", "--json").stdout or "[]")
@@ -169,7 +169,7 @@ def test_add_cite_and_journal_round_trip(tmp: Path) -> None:
         (conflict.returncode, conflict.stdout, conflict.stderr),
     )
     (tmp / "not-a-dir").write_text("x", encoding="utf-8")
-    env["CREW_MEMORY_DIR"] = str(tmp / "not-a-dir" / "memory")
+    env["ELCAP_MEMORY_DIR"] = str(tmp / "not-a-dir" / "memory")
     plain, warned = mem("context", "--query", "x"), mem("context", "--query", "x", "--warn-unavailable")
     check(
         "an unavailable store exits 2, or with --warn-unavailable prints none and a warning and exits 0",
@@ -183,7 +183,7 @@ def test_cite_resolves_a_repo_scoped_unit_in_root_not_the_process_cwd(tmp: Path)
     in the scope of `root`, and the same cite with that other repository as root does not."""
     from cli_runner import run as cli
 
-    env = {"CREW_MEMORY_DIR": str(tmp / "memory"), "HOME": str(tmp), "GIT_CONFIG_GLOBAL": os.devnull}
+    env = {"ELCAP_MEMORY_DIR": str(tmp / "memory"), "HOME": str(tmp), "GIT_CONFIG_GLOBAL": os.devnull}
     for name in ("widgets", "other"):
         subprocess.run(["git", "init", "-q", str(tmp / name)], check=True)
         subprocess.run(["git", "-C", str(tmp / name), "remote", "add", "origin", f"https://github.com/acme/{name}.git"], check=True)
@@ -249,7 +249,7 @@ def test_import_refuses_an_archive_whole(case: str, members: dict[str, str], blo
 
     from cli_runner import run as cli
 
-    env = {"CREW_MEMORY_DIR": str(tmp / "memory"), "CREW_JOURNAL_DIR": str(tmp / "journal"), "HOME": str(tmp)}
+    env = {"ELCAP_MEMORY_DIR": str(tmp / "memory"), "ELCAP_JOURNAL_DIR": str(tmp / "journal"), "HOME": str(tmp)}
 
     def mem(*arguments: str, stdin: str = "") -> subprocess.CompletedProcess:
         return cli(MEM, *arguments, env=env, cwd=tmp, stdin=stdin)
@@ -275,7 +275,7 @@ def test_mutate_restores_when_the_index_cannot_parse_a_write(tmp: Path, monkeypa
 
     from core.memory import memory_maintenance, memory_store
 
-    monkeypatch.setenv("CREW_MEMORY_DIR", str(tmp / "memory"))
+    monkeypatch.setenv("ELCAP_MEMORY_DIR", str(tmp / "memory"))
     monkeypatch.setenv("HOME", str(tmp))
     memory_maintenance.init_store()
     bad = tmp / "memory" / "global" / "bad.md"
@@ -295,7 +295,7 @@ def scoped_store(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     `widgets` checkout; returns that checkout."""
     from core.memory import memory_maintenance
 
-    monkeypatch.setenv("CREW_MEMORY_DIR", str(tmp / "memory"))
+    monkeypatch.setenv("ELCAP_MEMORY_DIR", str(tmp / "memory"))
     monkeypatch.setenv("HOME", str(tmp))
     memory_maintenance.init_store()
     widgets = tmp / "widgets"
@@ -462,7 +462,7 @@ def test_import_claude(tmp: Path) -> None:
     from cli_runner import run as cli
 
     paths = claude_store(tmp)
-    env = {"CREW_MEMORY_DIR": str(tmp / "memory"), "HOME": str(tmp / "home"), "CLAUDE_CONFIG_DIR": None}
+    env = {"ELCAP_MEMORY_DIR": str(tmp / "memory"), "HOME": str(tmp / "home"), "CLAUDE_CONFIG_DIR": None}
 
     def mem(*arguments: str, stdin: str = "") -> subprocess.CompletedProcess:
         return cli(MEM, *arguments, env=env, cwd=tmp, stdin=stdin)

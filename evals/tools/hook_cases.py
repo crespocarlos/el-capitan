@@ -359,7 +359,7 @@ ENV = [
 # A denial a row expects from these guards must say (first) and must not say (second) these words.
 MESSAGES = {
     "owner-only": (("Owner only", "own terminal"), ()),
-    "crew-scripts": (("use the crew_* tool",), ("manual",)),
+    "crew-scripts": (("use the elcap MCP tool",), ("manual",)),
     "pr-review-reads": (("/head/", "needs more info"), ()),
 }
 
@@ -451,7 +451,7 @@ SKILL_GATE_TOOLS = [
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, None, set()),
-        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/evals/test_app.py", "content": "x"}}, "skill-gate", {"crew-testing"}),
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/evals/test_app.py", "content": "x"}}, "skill-gate", {"testing"}),
     ]),
     ("a compaction clears the loaded skills and their asks", [
         ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, "skill-gate", {"engineering"}),
@@ -480,7 +480,7 @@ SKILL_GATE_TOOLS = [
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/skills/x/SKILL.md"}}, "skill-gate", {"engineering", "prompt-authoring"}),
     ]),
     ("the close posts replies", [
-        ("pre_tool", {"tool": "mcp__crew-ops__crew_review_close", "fields": {"repo": "o/r", "pr": 1}}, "skill-gate", {"voice"}),
+        ("pre_tool", {"tool": "mcp__elcap-ops__review_close", "fields": {"repo": "o/r", "pr": 1}}, "skill-gate", {"voice"}),
     ]),
     ("a Skill call counts as loaded", [
         ("post_tool", {"tool": "Skill", "fields": {"skill": "engineering"}}, None, set()),

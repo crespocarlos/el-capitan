@@ -14,6 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
+elcap = "scripts.elcap:main"
 "crew-lint.py" = "scripts.crew_lint:main"
 "crew-doctor.py" = "scripts.crew_doctor:main"
 "crew-review-findings.py" = "tools.crew_review_findings:main"

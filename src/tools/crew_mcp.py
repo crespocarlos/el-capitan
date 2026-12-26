@@ -1,4 +1,4 @@
-"""The agent tools over MCP: `crew-mcp.py crew` serves the read verbs, `crew-mcp.py crew-ops` the mutating ones.
+"""The agent tools over MCP: `crew-mcp.py crew` serves the read verbs, `crew-mcp.py elcap-ops` the mutating ones.
 
 Each tool is a `crew-tool.py` verb (schema from its signature, description from its docstring). A call runs the verb
 in a fresh `crew-tool.py --call` child on the installed code, so the server never serves old modules: the arguments
@@ -26,7 +26,7 @@ from lib.files import installed_venv, stale_install
 from lib.markdown import fill
 from tools.crew_tool import CALL, OPS, READ, VERBS, Access, function, parameters, signature
 
-SERVERS = {"crew": READ, "crew-ops": OPS}
+SERVERS = {"elcap": READ, "elcap-ops": OPS}
 POSTS = frozenset({"pr-thread", "review-close"})  # the verbs that write to GitHub as the owner
 CALL_TIMEOUT = 3600  # seconds: above the slowest verb, a verify run of the repository's CI
 RESTART = "restart the crew servers"
@@ -79,7 +79,7 @@ class Strict(MCPServer):
     """Refuses an argument its verb does not take: the library drops it, so a misspelled filter would answer unfiltered."""
 
     async def call_tool(self, name: str, arguments: dict, context: object = None) -> object:  # pyright: ignore[reportIncompatibleMethodOverride]
-        verb = name.removeprefix("crew_").replace("_", "-")
+        verb = name.replace("_", "-")
         if verb in VERBS and (unknown := sorted(set(arguments) - set(takes := parameters(function(verb))))):
             raise McpError(f"error usage [{verb}]: unknown argument {', '.join(unknown)} (it takes {', '.join(takes) or 'none'})")
         return await super().call_tool(name, arguments, context)  # pyright: ignore[reportArgumentType, reportUnknownVariableType]
@@ -95,16 +95,14 @@ def hints(verb: str) -> ToolAnnotations:
 def instructions(name: str) -> str:
     """What a client reads before it lists the server's tools (Codex shows nothing else): which tool to call when."""
     module = "tools.crew_mcp"  # not `__name__`: the server also runs as a script, where that is `__main__`
-    return fill(module, "crew-instructions.md") if name == "crew" else fill(module, "crew-ops-instructions.md")
+    return fill(module, "elcap-instructions.md") if name == "elcap" else fill(module, "elcap-ops-instructions.md")
 
 
 def server(name: str) -> MCPServer:
     built = Strict(name, version=code_version(), instructions=instructions(name))
     for verb in SERVERS[name]:
         core = function(verb)
-        built.add_tool(
-            tool(verb), name=f"crew_{verb.replace('-', '_')}", description=(core.__doc__ or "").strip(), annotations=hints(verb), structured_output=False
-        )
+        built.add_tool(tool(verb), name=verb.replace("-", "_"), description=(core.__doc__ or "").strip(), annotations=hints(verb), structured_output=False)
     return built
 
 

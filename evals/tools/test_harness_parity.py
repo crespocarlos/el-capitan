@@ -437,7 +437,7 @@ def world() -> Iterator[tuple[dict, dict[str, Path], list[dict]]]:
         "GIT_CEILING_DIRECTORIES": str(home.parent),
         "PATH": f"{home / 'gitleaks-bin'}{os.pathsep}{os.environ.get('PATH', '')}",
     }
-    for key in [k for k in env if k.startswith(("CREW_", "EL_CAPITAN_", "CURSOR_"))]:
+    for key in [k for k in env if k.startswith(("CREW_", "ELCAP_", "EL_CAPITAN_", "CURSOR_"))]:
         env.pop(key)
     try:
         places: dict[str, Path] = {**fixture(home), "home": home, "tmp": tmp, "tasks": home / ".agent" / "tasks"}
@@ -481,7 +481,7 @@ def test_hook_cases(part: int, world: tuple, monkeypatch: pytest.MonkeyPatch) ->
     assert not failed, "\n".join(failed)
 
 
-GATED = {"voice", "engineering", "typescript", "kibana", "prompt-authoring", "crew-testing"}
+GATED = {"voice", "engineering", "typescript", "kibana", "prompt-authoring", "testing"}
 LOOKUPS = {"code-search"}
 
 

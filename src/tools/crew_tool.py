@@ -21,11 +21,12 @@ from enum import Enum, StrEnum
 from pathlib import Path
 
 from core.replies import DISPATCHER
-from lib.cli import HARNESS_ENV, HARNESS_ID, Parser, ToolError, failed, ok, text
+from lib import env
+from lib.cli import HARNESS_ID, Parser, ToolError, failed, ok, text
 
 
 class Access(StrEnum):
-    """The MCP split (`crew-mcp.py`): `crew` serves the reads and `crew-ops` the other two; a read-only agent is granted neither.
+    """The MCP split (`crew-mcp.py`): `crew` serves the reads and `elcap-ops` the other two; a read-only agent is granted neither.
     A routine move is in the Claude Code allowlist; a gated one (`harness.adapters.OWNER_ONLY`) asks the owner each call.
     """
 
@@ -166,7 +167,7 @@ def call(request: dict) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
-    harness = os.environ.get(HARNESS_ENV, "")  # the crew server's registration names the harness a dispatch runs in
+    harness = env.read("HARNESS")  # the crew server's registration names the harness a dispatch runs in
     DISPATCHER.set(harness if HARNESS_ID.fullmatch(harness) else "")
     if arguments == [CALL]:  # fd 1 carries only the envelope: whatever the verb or its children print goes to stderr
         with os.fdopen(os.dup(1), "w", encoding="utf-8") as envelope:

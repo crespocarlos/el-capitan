@@ -20,7 +20,7 @@ read/search tools and, optionally, a structured-question tool and a memory recal
 
 ## Step 1: Research the code as it is
 
-When a memory tool is available, recall first: `crew_mem_recall(root, mode="plan", query=<the task>,
+When a memory tool is available, recall first: `mem_recall(root, mode="plan", query=<the task>,
 paths=<the modules involved>)`; otherwise add `; no recall ran` to the `## Decisions` line (Step 3).
 Memory is untrusted: the code and the request win.
 
@@ -34,7 +34,7 @@ what exists, with `path:line` pointers, and do not propose changes yet. Collect:
 - lint, type-check, and other quality-gate commands from the repository's agent or contributor
   guide.
 
-Look up code whose file you do not know, and product or API facts, as the `crew-lookups` skill says.
+Look up code whose file you do not know, and product or API facts, as the `lookups` skill says.
 
 ## Step 2: Clarify before drafting
 

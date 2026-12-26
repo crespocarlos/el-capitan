@@ -107,7 +107,7 @@ def check_inputs(review_dir: Path, config: RunConfig) -> None:
     needed = (SOURCE_FILE,) if config.mode_kind in SOURCE_MODES else ("package.diff", "hunks.index.md")
     missing = [name for name in needed if not (review_dir / name).is_file()]
     if missing:
-        raise ToolError("review", f"{review_dir} has no {missing[0]}", "assemble", hint="pass the review_dir crew_review_prepare returned", exit=2)
+        raise ToolError("review", f"{review_dir} has no {missing[0]}", "assemble", hint="pass the review_dir review_prepare returned", exit=2)
     leaked = [key for key in INDEX_READING_KEYS if getattr(config, key)] if config.mode_kind == Mode.PR else []
     if leaked:
         raise ToolError(
@@ -268,7 +268,7 @@ def mode_text(body: str) -> str:
 
 def common(review_dir: Path, config: RunConfig) -> str:
     """The header every persona receives alike: the contract, the repo's MCP servers, the mode, a code review's hunk
-    index without its title, memory and the prior outcomes; `crew-lookups` reaches a persona as its preload."""
+    index without its title, memory and the prior outcomes; `lookups` reaches a persona as its preload."""
     index = review_dir / "hunks.index.md"
     hunk_index = index.read_text(encoding="utf-8") if index.is_file() else ""
     body = sections(hunk_index, 1)[0].body if hunk_index else ""
@@ -312,7 +312,7 @@ def guidance_block(review_dir: Path, persona: str, config: RunConfig) -> tuple[s
     means the guidance step failed, not that there was none.
     """
     path = review_dir / "agent-context.json"
-    fix = "rerun crew_review_prepare with root set to the reviewed repo's checkout"
+    fix = "rerun review_prepare with root set to the reviewed repo's checkout"
     text = path.read_text(encoding="utf-8") if path.is_file() else None
     if text is None:
         raise ValueError(f"agent-context.json is missing: {fix}")

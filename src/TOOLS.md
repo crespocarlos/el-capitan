@@ -68,9 +68,9 @@ lib ->
 `crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/repo/api.py`'s `repo_facts` and `guidance`, `review_prepare`, `resolve_prepare`,
 `review_flow`, `review_report`, `review_outcomes`, `review_pr_reads`, `memory_search`, `memory_add`) that returns a dataclass or raises
 `lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `crew-mcp.py`
-registers the same functions on the MCP SDK: `crew` serves the reads, `crew-ops` the routine and gated moves (each
+registers the same functions on the MCP SDK: `crew` serves the reads, `elcap-ops` the routine and gated moves (each
 `VERBS` entry names its `Access` class). Each server reports the revision install recorded and refuses a call once a later install recorded
-another. A read-only agent is granted no `crew_*` tool; it reads an evidence package from `review-prepare` or
+another. A read-only agent is granted no `elcap` MCP tool; it reads an evidence package from `review-prepare` or
 `resolve-prepare`.
 
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
@@ -93,11 +93,11 @@ another. A read-only agent is granted no `crew_*` tool; it reads an evidence pac
 - **GitHub mutations stay literal `gh`** in prompts (`gh pr create`, `gh pr comment`, `gh issue create`), because
   the deny rules and the shell guard decide on the command text. Two verbs mutate GitHub, both gated:
   `pr-thread`, only with `execute`, and `review-close`, which pushes the owner's PR fixes and answers the PR (the
-  review loop's close and crew-resolve's Act step).
+  review loop's close and resolve-pr's Act step).
 
 ## The close
 
-`review-close` (`core/review/review_close.py`) is the one contract the owner's PR loop and crew-resolve's Act step
+`review-close` (`core/review/review_close.py`) is the one contract the owner's PR loop and resolve-pr's Act step
 point to.
 
 - **Refusals post nothing.** It refuses (`usage`) unless `root` is on the PR's head branch, origin is the head
@@ -113,7 +113,7 @@ point to.
   each fixed or rejected decision no earlier close reported, and every open one.
 - **Records.** The reviews are found by their `run.json` (`mode`, `target`). Each close appends lines to
   `closes.jsonl` beside the repository's PR reviews: `repo#pr`, its id and `mode` (`pr`, or
-  `threads` for crew-resolve), `replies_hash`, the named commit and its push state, each thread replied to, and an
+  `threads` for resolve-pr), `replies_hash`, the named commit and its push state, each thread replied to, and an
   end line with the fingerprints the summary reported. Every write before the posts refuses on failure; a failed end
   line is a `warning`. The runs ledger gets the same close as telemetry only.
 - **Re-run.** After an error, run the same close again with the same replies: it resumes the last unfinished close

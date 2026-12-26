@@ -163,9 +163,9 @@ FIXTURES = (
         {
             **dict(
                 agent(f"reviewer-{lens}", f"{READONLY}maxTurns: 12\ntool_budget: 10\nskills:\n{skills}", "Stop calling tools at 10 and write the review.\n")
-                for lens, skills in (("attack", "  - crew-lookups\n"), ("impact", "  - crew-lookups\n  - engineering\n"))
+                for lens, skills in (("attack", "  - lookups\n"), ("impact", "  - lookups\n  - engineering\n"))
             ),
-            **{SKILL.format(name): f'---\nname: {name}\ndescription: "X."\n---\n' for name in ("crew-lookups", "engineering")},
+            **{SKILL.format(name): f'---\nname: {name}\ndescription: "X."\n---\n' for name in ("lookups", "engineering")},
         },
         {"persona-skills-registry": 1},
     ),
@@ -285,11 +285,11 @@ def test_readonly_agent_crew_tool_rule_follows_preloaded_skills_and_exempts_buil
             SKILL.format(
                 "lookup"
             ): '---\nname: lookup\ndescription: "Use when looking up."\n---\nRead [the detail](references/detail.md) and [it again](references/detail.md).\n',
-            "skills/lookup/references/detail.md": "Call `crew_mem_recall`. See [the loop](loop.md).\n",
+            "skills/lookup/references/detail.md": "Call `mem_recall`. See [the loop](loop.md).\n",
             "skills/lookup/references/loop.md": "See [the detail](detail.md).\n",
             **dict([agent("lens-a", READONLY + "skills:\n  - lookup\n")]),
-            **dict([agent("crew-builder", "", "Call `crew_mem_recall`.\n")]),
-            **dict([agent("lens-b", READONLY, "Call `crew_mem_recall`.\n")]),
+            **dict([agent("crew-builder", "", "Call `mem_recall`.\n")]),
+            **dict([agent("lens-b", READONLY, "Call `mem_recall`.\n")]),
             **dict([agent("lens-c", READONLY, "A `crew_helper_word` is no catalogued tool.\n")]),
         },
     )

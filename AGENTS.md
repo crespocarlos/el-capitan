@@ -50,7 +50,7 @@ scratch files (temp, `artifacts/`, `review/`) only.
 - **Guards are hooks, not prose** — a rule that must hold every time lives in `hooks/`,
   named in `hooks/contract.json` with an allow and a deny case in `evals/tools/hook_cases.py`.
 - **Reviewer personas** — the procedure is
-  [persona authoring](skills/crew-review/references/persona-authoring.md).
+  [persona authoring](skills/lens-review/references/persona-authoring.md).
 
 The pipeline improves itself through its own `crew` commands. Persistent memory (`crew-mem.py`):
 `src/AGENTS.md`.

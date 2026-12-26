@@ -35,7 +35,7 @@ from tools.crew_tool import VERBS, Access
 pytestmark = pytest.mark.timeout(300)
 PROJECT = Path(__file__).resolve().parents[2]
 INSTALL = PROJECT / "install.sh"
-OUTWARD = ("git push", "gh pr create")  # each push and PR creation asks the owner (crew_task_ship, crew_review_close)
+OUTWARD = ("git push", "gh pr create")  # each push and PR creation asks the owner (crew_task_ship, review_close)
 MERGE = [sys.executable, "-m", "harness.install.merge_claude_settings"]
 # The install record's unmerge of one settings file (argv: the file, the manifest, the fragment), as uninstall runs it.
 UNMERGE = ("import json, sys; from harness.install import settings_record as m; d = json.load(open(sys.argv[1])); "
@@ -172,10 +172,10 @@ def test_permission_rules() -> None:
     ask = [c for c in map(command_of, ask_rules) if c]
     shadowed = [(a, s) for s in ask for a in allow if a.startswith(s) or s.startswith(a)]
     check("no allow rule shadows an ask rule", not shadowed, shadowed)
-    ops = {rule.removeprefix("mcp__crew-ops__") for rule in allow_rules if rule.startswith("mcp__crew-ops")}
+    ops = {rule.removeprefix("mcp__elcap-ops__") for rule in allow_rules if rule.startswith("mcp__elcap-ops")}
     check("no crew script is allowed: the read server and named ops tools are, never the whole ops server",
-          not [c for c in allow if "agent/bin" in c] and "mcp__crew" in allow_rules and "mcp__crew-ops" not in allow_rules, allow_rules)
-    tier = {access: {f"crew_{verb.replace('-', '_')}" for verb, (_, given) in VERBS.items() if given == access} for access in Access}
+          not [c for c in allow if "agent/bin" in c] and "mcp__elcap" in allow_rules and "mcp__elcap-ops" not in allow_rules, allow_rules)
+    tier = {access: {verb.replace("-", "_") for verb, (_, given) in VERBS.items() if given == access} for access in Access}
     check("every ops verb is classified: the allowlist names the routine tier, OWNER_ONLY the gated one",
           (ops, set(adapters.OWNER_ONLY)) == (tier[Access.ROUTINE], tier[Access.GATED]), (ops, adapters.OWNER_ONLY))
     outward = [c for c in allow if pre_approves_outward(c)]
@@ -258,7 +258,7 @@ def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
             (home / ".claude-work" / "skills").mkdir(parents=True)
             (home / ".claude" / "skills" / "my-notes").mkdir(parents=True)
             (home / ".claude" / "skills" / "my-notes" / "SKILL.md").write_text("---\nname: my-notes\n---\n", encoding="utf-8")
-            env ={**{k: v for k, v in os.environ.items() if not k.startswith("CREW_")}, "HOME": str(home),
+            env ={**{k: v for k, v in os.environ.items() if not k.startswith(("CREW_", "ELCAP_"))}, "HOME": str(home),
                    "CLAUDE_CONFIG_DIR": str(home / ".claude-work")}
             done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
             assert done.returncode == 0, done.stderr[-400:]
@@ -289,7 +289,7 @@ def copy_install(installed: Path, home: Path) -> None:
 
 def doctor(home: Path) -> tuple[int, list[tuple[str, str]]]:
     """The exit code and the (area, text) of each FAIL line; tools and gh are left out (they depend on the machine)."""
-    done = cli(DOCTOR, "--offline", env={"HOME": str(home), "CREW_MEMORY_DIR": None})
+    done = cli(DOCTOR, "--offline", env={"HOME": str(home), "ELCAP_MEMORY_DIR": None})
     fails = [tuple(line.split(None, 2)[1:]) for line in done.stdout.splitlines() if line.split()[:1] == ["FAIL"]]
     return done.returncode, [(area, text) for area, text in fails if area not in ("tools", "gh")]
 
@@ -453,7 +453,7 @@ def tools_lines(home: Path, directory: str) -> dict[str, str]:
 
 def home_env(home: Path) -> dict[str, str]:
     """The environment for an install into `home`: no crew or config-dir variable from the caller."""
-    drop = ("CREW_", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_JOB_DIR")
+    drop = ("CREW_", "ELCAP_", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_JOB_DIR")
     return {**{k: v for k, v in os.environ.items() if not k.startswith(drop)}, "HOME": str(home)}
 
 
@@ -473,7 +473,7 @@ def test_rendered_agents(tmp: Path) -> None:
     install_with_config(home, {"docs": ["docs-a", "docs-b"], "code_search": ["search-x"]})
     config, env = home / ".agent" / "config.json", home_env(home)
     templated = sorted(path.name for path in (PROJECT / "agents").glob("*.md") if "{{mcp_servers}}" in path.read_text())
-    servers_part = ", mcp__crew__*, mcp__docs-a__*, mcp__docs-b__*, mcp__search-x__*"  # the read server, never crew-ops
+    servers_part = ", mcp__elcap__*, mcp__docs-a__*, mcp__docs-b__*, mcp__search-x__*"  # the read server, never elcap-ops
     done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
     recorded = json.loads((home / ".agent/install-manifest.json").read_text())["rendered"]
     for directory in AGENT_DIRS:
@@ -496,24 +496,24 @@ def test_rendered_agents(tmp: Path) -> None:
           first.returncode == second.returncode == 0 and second.stdout == "" and first.stderr == ""
           and len(first.stdout.splitlines()) == 1
           and always_on.read_text(encoding="utf-8") == adapters.shared(PROJECT)[adapters.ALWAYS_ON][1]
-          and tools_lines(home, AGENT_DIRS[1])["reviewer-attack.md"] == "tools: Read, Grep, Glob, mcp__crew__*, mcp__docs-a__*", (first, second))
+          and tools_lines(home, AGENT_DIRS[1])["reviewer-attack.md"] == "tools: Read, Grep, Glob, mcp__elcap__*, mcp__docs-a__*", (first, second))
     config.write_text("{}", encoding="utf-8")
     done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
     lines = tools_lines(home, AGENT_DIRS[0])
     check("a re-install with no mcp section renders the read server alone",
-          done.returncode == 0 and lines["reviewer-attack.md"] == "tools: Read, Grep, Glob, mcp__crew__*"
-          and lines["crew-pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__crew__*" and sorted(lines) == templated
+          done.returncode == 0 and lines["reviewer-attack.md"] == "tools: Read, Grep, Glob, mcp__elcap__*"
+          and lines["crew-pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__elcap__*" and sorted(lines) == templated
           and "WARNING: MCP roles" not in done.stdout, lines)
     servers = json.loads((home / ".claude.json").read_text())["mcpServers"]
-    check("install registers both servers; no rendered agent is granted crew-ops",
-          sorted(servers) == ["crew", "crew-ops"] and servers["crew-ops"]["args"] == ["crew-ops"]
-          and not any("crew-ops" in line for line in lines.values()), (servers, lines))
+    check("install registers both servers; no rendered agent is granted elcap-ops",
+          sorted(servers) == ["elcap", "elcap-ops"] and servers["elcap-ops"]["args"] == ["elcap-ops"]
+          and not any("elcap-ops" in line for line in lines.values()), (servers, lines))
     # `CLAUDE_CONFIG_DIR=~/.claude` reads the servers inside that dir, not beside it
     inside = home / ".claude" / ".claude.json"
     inside.write_text('{"theme": "dark"}', encoding="utf-8")
     done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
     check("install registers both servers in an existing ~/.claude/.claude.json",
-          done.returncode == 0 and sorted(json.loads(inside.read_text())["mcpServers"]) == ["crew", "crew-ops"], done.stdout[-600:])
+          done.returncode == 0 and sorted(json.loads(inside.read_text())["mcpServers"]) == ["elcap", "elcap-ops"], done.stdout[-600:])
     done = subprocess.run(["bash", str(INSTALL), "--uninstall"], capture_output=True, text=True, env=env)
     check("uninstall removes them there and keeps the rest", not json.loads(inside.read_text()).get("mcpServers"), inside.read_text())
     check("uninstall removes the rendered files and the servers (a config holding nothing else goes)",
@@ -524,18 +524,18 @@ def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tm
     from scripts.maintenance.doctor_mcp import check_crew_servers
 
     (tmp / ".claude").mkdir()
-    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew", "mcp__crew-ops__crew_review_close"]}}))
-    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"CREW_REVISION": ""}}}}))
+    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__elcap", "mcp__elcap-ops__review_close"]}}))
+    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"elcap": {"command": "c", "env": {"ELCAP_REVISION": ""}}}}))
     found = " | ".join(line.text for line in check_crew_servers(tmp, {}))
-    check("both are named", "mcp__crew-ops__crew_review_close" in found and "empty CREW_REVISION" in found, found)
-    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew-ops__crew_review_finish"]}}))
-    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"CREW_REVISION": "abc"}}}}))
+    check("both are named", "mcp__elcap-ops__review_close" in found and "empty ELCAP_REVISION" in found, found)
+    (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__elcap-ops__review_finish"]}}))
+    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"elcap": {"command": "c", "env": {"ELCAP_REVISION": "abc"}}}}))
     check("a named ops tool and a recorded revision pass", check_crew_servers(tmp, {}) == [], check_crew_servers(tmp, {}))
 
 
 def test_doctor_on_a_machine_without_an_install_says_so_in_one_line(tmp: Path) -> None:
     """No install manifest means nothing was installed: one line naming the fix and exit 1, never a list of FAILs."""
-    done = cli(DOCTOR, "--offline", env={"HOME": str(tmp), "CREW_MEMORY_DIR": None})
+    done = cli(DOCTOR, "--offline", env={"HOME": str(tmp), "ELCAP_MEMORY_DIR": None})
     check("exit 1", done.returncode == 1, done.returncode)
     said = done.stdout.count("\n") == 1 and "not installed" in done.stdout and "install.sh" in done.stdout
     check("one line saying not installed, with the fix", said, done.stdout)
@@ -586,17 +586,17 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
     assert ran["codex"] == "ok" and capture["codex"].level == "WARN", lines
 
 
-APPROVAL = '[mcp_servers.crew-ops.tools.crew_review_prepare]\napproval_mode = "approve"\n'
+APPROVAL = '[mcp_servers.elcap-ops.tools.review_prepare]\napproval_mode = "approve"\n'
 # Codex's own rewrite of an install (a header with the owner's `enabled`, an `.env` subtable, the owner's `.tools`
 # approvals); a header whose comment holds `]`; and the file that stopped Codex: orphaned `.env` tables, then quoted
 # tables with inline `env`.
 CODEX_FORMS = {
-    "codex-rewrite": '[mcp_servers.crew]\ncommand = "old"\nargs = ["crew"]\nenabled = false\n\n[mcp_servers.crew.env]\nCREW_REVISION = "a"\n\n'
-    '[mcp_servers.crew-ops]\ncommand = "old"\nargs = ["crew-ops"]\n\n[mcp_servers.crew-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL,
-    "commented-header": '[mcp_servers.crew] # el-capitan [managed]\ncommand = "old"\nargs = ["crew"]\n',
-    "duplicate-env": '[mcp_servers.crew.env]\nCREW_REVISION = "a"\n\n[mcp_servers.crew-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL
-    + '\n[mcp_servers."crew"]\ncommand = "old"\nargs = ["crew"]\nenv = { CREW_REVISION = "b" }\n\n'
-    '[mcp_servers."crew-ops"]\ncommand = "old"\nargs = ["crew-ops"]\nenv = { CREW_REVISION = "b" }\n',
+    "codex-rewrite": '[mcp_servers.elcap]\ncommand = "old"\nargs = ["elcap"]\nenabled = false\n\n[mcp_servers.elcap.env]\nCREW_REVISION = "a"\n\n'
+    '[mcp_servers.elcap-ops]\ncommand = "old"\nargs = ["elcap-ops"]\n\n[mcp_servers.elcap-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL,
+    "commented-header": '[mcp_servers.elcap] # el-capitan [managed]\ncommand = "old"\nargs = ["elcap"]\n',
+    "duplicate-env": '[mcp_servers.elcap.env]\nCREW_REVISION = "a"\n\n[mcp_servers.elcap-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL
+    + '\n[mcp_servers."elcap"]\ncommand = "old"\nargs = ["elcap"]\nenv = { ELCAP_REVISION = "b" }\n\n'
+    '[mcp_servers."elcap-ops"]\ncommand = "old"\nargs = ["elcap-ops"]\nenv = { ELCAP_REVISION = "b" }\n',
 }
 
 
@@ -612,16 +612,16 @@ def test_codex_config_is_rewritten_in_codex_form(tmp: Path, form: str) -> None:
 
     config, docs = tmp / "config.toml", '[mcp_servers.docs] # see [docs]\ncommand = "d"\n'
     config.write_text(f'model = "m"\n\n{CODEX_FORMS[form]}\n{docs}')
-    servers = {name: {"command": "/py", "args": [name], "env": {"CREW_REVISION": "r"}} for name in ("crew", "crew-ops")}
+    servers = {name: {"command": "/py", "args": [name], "env": {"ELCAP_REVISION": "r"}} for name in ("elcap", "elcap-ops")}
     assert set_servers(config, servers) and not set_servers(config, servers)
     text = config.read_text()
-    assert text.startswith('model = "m"\n\n[mcp_servers.crew]\n') and "[mcp_servers.crew-ops.env]\n" in text and '[mcp_servers."' not in text
+    assert text.startswith('model = "m"\n\n[mcp_servers.elcap]\n') and "[mcp_servers.elcap-ops.env]\n" in text and '[mcp_servers."' not in text
     have = tomllib.loads(text)["mcp_servers"]
     assert {name: el_capitan_keys(have[name]) for name in servers} == servers and have["docs"] == {"command": "d"}
     if APPROVAL in CODEX_FORMS[form]:
-        assert have["crew-ops"]["tools"] == {"crew_review_prepare": {"approval_mode": "approve"}}
+        assert have["elcap-ops"]["tools"] == {"review_prepare": {"approval_mode": "approve"}}
     if "enabled = false" in CODEX_FORMS[form]:
-        assert have["crew"]["enabled"] is False
+        assert have["elcap"]["enabled"] is False
     assert set_servers(config, servers, remove=True) and registered(config) == {"docs": {"command": "d"}}
     assert config.read_text() == f'model = "m"\n\n{docs}'
 
@@ -632,12 +632,12 @@ def test_mcp_config_that_stays_invalid_is_refused(tmp: Path, capsys: pytest.Capt
     from harness.install.harness_install import apply, diff, set_servers
 
     config, cursor_mcp = tmp / ".codex" / "config.toml", tmp / ".cursor" / "mcp.json"
-    broken = {config: 'model = "m"\nmodel = "n"\n\n[mcp_servers.crew]\ncommand = "old"\n', cursor_mcp: '{"mcpServers": '}
+    broken = {config: 'model = "m"\nmodel = "n"\n\n[mcp_servers.elcap]\ncommand = "old"\n', cursor_mcp: '{"mcpServers": '}
     for path, text in broken.items():
         path.parent.mkdir()
         path.write_text(text)
     with pytest.raises(ValueError, match="line 2"):
-        set_servers(config, {"crew": {"command": "/py", "args": ["crew"]}})
+        set_servers(config, {"elcap": {"command": "/py", "args": ["elcap"]}})
     assert any("config.toml" in line and "line 2" in line for line in diff(PROJECT, tmp)[0])
     installed = [line for line in apply(PROJECT, tmp) if line.startswith("  WARNING:")]
     uninstall.remove_rendered(PROJECT, tmp, {}, set(), [], "removed", dry_run=False)

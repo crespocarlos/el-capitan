@@ -67,7 +67,7 @@ def fingerprint(home: Path) -> dict[str, object]:
 
 def install(tree: Path, home: Path, cwd: Path) -> None:
     env = {**os.environ, **GIT_ID, "HOME": str(home)}
-    for key in ("CREW_MEMORY_DIR", "CREW_JOURNAL_DIR", "CREW_TASK_DIR"):
+    for key in ("ELCAP_MEMORY_DIR", "ELCAP_JOURNAL_DIR", "CREW_TASK_DIR"):
         env.pop(key, None)
     done = subprocess.run(["bash", str(tree / "install.sh")], cwd=cwd, env=env,
                           capture_output=True, text=True, timeout=300)
@@ -128,7 +128,7 @@ def legacy_failures(home: Path) -> list[str]:
                 if (home / name).is_file() and any("/.claude/hooks/" in c for c in commands(json.loads((home / name).read_text(encoding="utf-8"))))]
     rules, bin_dir = home / ".cursor" / "rules", home / ".agent" / "bin"
     catalog = json.loads((ROOT / "src" / "tools.json").read_text(encoding="utf-8"))["tools"]
-    cataloged = {entry["name"] for entry in catalog}
+    cataloged = {entry["name"] for entry in catalog} | {"elcap"}  # `elcap` fronts the catalog's commands
     stale = [f"~/.agent/bin/{link.name} is a retired launcher" for link in sorted(bin_dir.iterdir()) if link.is_symlink() and link.name not in cataloged]
     return failures + stale + [f"{link} is left from the previous layout" for link in (sorted(rules.iterdir()) if rules.is_dir() else []) if link.is_symlink()]
 

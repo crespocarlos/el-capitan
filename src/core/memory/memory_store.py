@@ -26,7 +26,7 @@ from lib.git import dirty_files as _dirty_files
 from lib.git import run_git as _run_git
 
 SCHEMA_VERSION = 1
-UNAVAILABLE_HINT = "set CREW_MEMORY_DIR to a writable store, or run install.sh"
+UNAVAILABLE_HINT = "set ELCAP_MEMORY_DIR to a writable store, or run install.sh"
 DUPLICATE_OVERLAP = 0.6  # the body-token Jaccard overlap at which two units of one scope and type are duplicates
 
 

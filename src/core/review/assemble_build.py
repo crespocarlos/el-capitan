@@ -373,7 +373,7 @@ def assemble(review_dir: Path, config: RunConfig, excerpts: str = "") -> tuple[l
         hunks_path = review_dir / "hunks.json"
         assembled, skipped, sliced, note = assemble_run(review_dir, config, read_artifact(hunks_path, "the hunk index") if hunks_path.is_file() else None)
     except ValueError as error:
-        raise ToolError("review", str(error), "assemble", hint="run crew_review_prepare again for a fresh review_dir", exit=2) from error
+        raise ToolError("review", str(error), "assemble", hint="run review_prepare again for a fresh review_dir", exit=2) from error
     reads = fill(__name__, "pr-reads.md", head=f"{review_dir}/head/") if config.mode_kind == Mode.PR else ""
     extra = render_document([Section(PR_READS_HEADING, reads), Section("## PR-head excerpts", excerpts), Section(CONTEXT_HEADING, context_lines(review_dir))])
     assembled = [(persona, content + extra, rest) for persona, content, rest in assembled]

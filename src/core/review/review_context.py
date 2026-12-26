@@ -1,5 +1,5 @@
 """A PR's files at its head SHA: the changed ones, fetched at prepare (`head_step`, `head_listing`), and any unchanged one
-a lens or the verifier asks for with `crew_review_head_read` (`review_verify`), kept under `head/context/` and recorded
+a lens or the verifier asks for with `review_head_read` (`review_verify`), kept under `head/context/` and recorded
 in `head/context.json`. Nothing guesses which unchanged files matter: the reader that needs one names it.
 """
 
@@ -28,7 +28,7 @@ def context_lines(review_dir: Path) -> str:
     """What every PR package says of the unchanged files: none are prefetched, and how to fetch one; "" outside PR mode."""
     if not (review_dir / "head").is_dir():
         return ""
-    call = f'crew_review_head_read(review_dir="{review_dir}", paths=[...], reason=...)'
+    call = f'review_head_read(review_dir="{review_dir}", paths=[...], reason=...)'
     return f"- None are prefetched. To read one, call `{call}`: it writes the file under `head/context/`.\n"
 
 

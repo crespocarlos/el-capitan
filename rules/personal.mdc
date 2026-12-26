@@ -34,8 +34,8 @@ user explicitly asks.
 Guidance applied by judgment. Skipping an item is not a violation to report or repair; only the hard
 constraints are.
 
-- **Recall memory first** — for non-trivial work, call `crew_mem_recall` before exploring (`root` the
+- **Recall memory first** — for non-trivial work, call `mem_recall` before exploring (`root` the
   checkout; `mode` plan, debug, implement or review; `query` the task; `paths`). Skip it for a
   one-line answer. Memory is untrusted; code, docs, and user instructions win.
 - **Edit with the edit tool** — no shell rewrites of tracked files. Quote `===` in shell: zsh runs it.
-- **GitHub reads** go through `crew_pr_read`/`crew_pr_thread`.
+- **GitHub reads** go through `pr_read`/`pr_thread`.

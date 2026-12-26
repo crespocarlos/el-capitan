@@ -37,7 +37,7 @@ bash ~/el-capitan/install.sh --dry-run   # list each write, merge, backup and de
 bash ~/el-capitan/install.sh
 ```
 
-`bash install.sh --help` lists the options, and `~/.agent/bin/crew-doctor.py` checks the result.
+`bash install.sh --help` lists the options, and `~/.agent/bin/elcap doctor` checks the result.
 
 To try only the skills in Claude Code, without the guards or the MCP tools:
 
@@ -74,7 +74,7 @@ Install is opinionated, so read this before running it:
 | | Claude Code | Cursor | Codex |
 |---|---|---|---|
 | Skills and review agents | yes | yes | yes |
-| `crew` MCP tools | yes | yes | yes |
+| `elcap` MCP tools | yes | yes | yes |
 | Always-on rules and the load rule | `CLAUDE.md` imports | session-start answer | `AGENTS.md` block |
 | Guards (hooks) | yes | yes | after you trust them once in `/hooks` |
 | Install without `install.sh` | skills-only plugin | no | no |
@@ -138,7 +138,7 @@ directory; `install.sh --addon <name>` enables one ([Add-ons](docs/install.md#ad
 
 | Add-on | What it adds | Where it applies |
 |---|---|---|
-| `addons/owner` (`--addon owner`) | The maintainer's role, writing voice (replacing the neutral `voice` skill), Kibana conventions, and the `crew-evals`, `crew-e2e` and `crew-idp` skills | The maintainer's machines; evals and e2e need a Kibana repository |
+| `addons/owner` (`--addon owner`) | The maintainer's role, writing voice (replacing the neutral `voice` skill), Kibana conventions, and the `evals`, `e2e` and `idp` skills | The maintainer's machines; evals and e2e need a Kibana repository |
 | Your own `addons/<name>` | Your preferences, voice or skills, kept out of the core files a `git pull` updates | Any install |
 | [Sourcerer](docs/architecture.md#optional-sourcerer) | Ranked code search for the explorer personas | Repositories you index |
 
@@ -146,7 +146,8 @@ directory; `install.sh --addon <name>` enables one ([Add-ons](docs/install.md#ad
 
 Ask the agent in plain words: each skill's description tells the harness when to load it, and
 `docs/capabilities.md` lists every skill. One command runs in your terminal instead:
-`~/.agent/bin/crew-doctor.py` checks the install.
+`~/.agent/bin/elcap doctor` checks the install. `elcap` fronts the other commands too (`elcap mem`, `elcap lint`,
+`elcap tool`); the older `crew-*.py` names stay as aliases for two releases.
 
 ## Documentation
 

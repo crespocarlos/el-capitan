@@ -151,24 +151,25 @@ def set_servers(path: Path, servers: dict, remove: bool = False, fs: Writes = RE
     would not parse (ValueError naming the line)."""
     # Routed by suffix: the one TOML config is Codex's; a harness id here would mean threading it through every caller.
     toml, wanted = path.suffix == ".toml", {} if remove else servers
+    names = [*servers, *(name for name in adapters.LEGACY_SERVERS if name not in servers)]  # the pre-rename names go too
     try:
         have = registered(path)
     except ValueError as error:
         if not toml:
             raise ValueError(f"{path} does not parse: {error}") from error
         have = None  # a TOML config that does not parse is rewritten, when removing el-capitan's tables repairs it
-    if have is not None and all((have.get(name) if remove else comparable(have.get(name), toml)) == wanted.get(name) for name in servers):
+    if have is not None and all((have.get(name) if remove else comparable(have.get(name), toml)) == wanted.get(name) for name in names):
         return False
     fs.mkdir(path.parent)
     if toml:
         try:
-            text = codex.with_servers(path.read_text(encoding="utf-8") if path.is_file() else "", set(servers), wanted, remove)
+            text = codex.with_servers(path.read_text(encoding="utf-8") if path.is_file() else "", set(names), wanted, remove)
         except ValueError as error:
             raise ValueError(f"{path} is left as it is: {error}") from error
     else:
         data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
         table = data.setdefault("mcpServers", {})
-        for name in servers:
+        for name in names:
             table.pop(name, None)
         table.update(wanted)
         text = "" if data == {"mcpServers": {}} else json.dumps(data, indent=2) + "\n"
@@ -413,7 +414,7 @@ def diff(checkout: Path, home: Path, addons_root: Path | None = None) -> tuple[l
                 problems.append(f"~/{rel} does not parse: {error}")
                 continue
             if any(comparable(have.get(name), path.suffix == ".toml") != server for name, server in json.loads(value).items()):
-                problems.append(f"~/{rel} does not register el-capitan's MCP servers (crew, crew-ops) as rendered")
+                problems.append(f"~/{rel} does not register el-capitan's MCP servers (crew, elcap-ops) as rendered")
         elif kind == "hooks" and cursor.our_hooks(path) != json.loads(value)["hooks"]:
             problems.append(f"~/{rel} does not register el-capitan's hooks as rendered")
     warnings, covered = disabled_addons(checkout, home, wanted, addons_root)

@@ -1,6 +1,6 @@
 Assessment: request-changes — the Ship step moves commit, push and PR creation into `crew-implement` and drops the review gate, so the old review → commit → PR order is no longer enforced anywhere.
 
-I could only read `SKILL.md`. The package has no `crew-task.py`, `crew-commit` or `crew-open-pr`, so the checks below rest on the diff alone. I could not count consumers of the old skills or of the `.task-id` fields.
+I could only read `SKILL.md`. The package has no `crew-task.py`, `commit` or `open-pr`, so the checks below rest on the diff alone. I could not count consumers of the old skills or of the `.task-id` fields.
 
 1. [blocking · 4] **`.cursor/skills/crew-implement/SKILL.md:27`** — Review is no longer a precondition for push and PR creation
 ```
@@ -16,7 +16,7 @@ git commit -m "$TITLE" -m "Co-Authored-By: $ATTRIBUTION"
 ...
 ~/.agent/bin/crew-task.py mark-done "$TASK_DIR" --pr-url "$PR_URL"
 ```
-`crew-task.py` owns task state, and this block reads its `.task-id` file directly with `jq` (`.worktree`, `.base`). That bypasses the CLI and makes the file's schema an implicit contract with this skill. The commit, merge, test and PR logic previously lived in `crew-commit` and `crew-open-pr`. It is now copied into a skill document that any orchestrator interprets differently. `$TITLE`, `$ATTRIBUTION`, `$BODY_FILE` and `$TASK_DIR` are never defined in the block. The skills `crew-commit` and `crew-open-pr` are not shown, so I could not check whether they are removed or kept and now drift from this block.
+`crew-task.py` owns task state, and this block reads its `.task-id` file directly with `jq` (`.worktree`, `.base`). That bypasses the CLI and makes the file's schema an implicit contract with this skill. The commit, merge, test and PR logic previously lived in `commit` and `open-pr`. It is now copied into a skill document that any orchestrator interprets differently. `$TITLE`, `$ATTRIBUTION`, `$BODY_FILE` and `$TASK_DIR` are never defined in the block. The skills `commit` and `open-pr` are not shown, so I could not check whether they are removed or kept and now drift from this block.
 Fix: Add a `crew-task.py ship` subcommand that reads the worktree and base itself and runs these steps. Have the skill call that one command. Delete or redirect the old skills so there is one implementation.
 
 3. [attention · 4] **`.cursor/skills/crew-implement/SKILL.md:13-15`** — `git add -A` after `cd` into a worktree with no guard

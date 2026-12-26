@@ -273,7 +273,7 @@ def review_comments(review_dir: Path, bodies: dict[str, str] | None = None, head
     try:
         payload = read_json_object(path, "findings")
     except ValueError as error:
-        raise ToolError("review", str(error), "comments", hint="run crew_review_finish for this review_dir first", exit=2) from error
+        raise ToolError("review", str(error), "comments", hint="run review_finish for this review_dir first", exit=2) from error
     for item in payload["findings"]:
         if isinstance(item, dict) and item.get("fingerprint") in (bodies or {}):
             item["comment"] = (bodies or {})[item["fingerprint"]]

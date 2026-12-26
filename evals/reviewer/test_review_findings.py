@@ -829,9 +829,9 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
         return {"type": "assistant", "timestamp": at, "message": {"role": "assistant", "content": [block], **spent}}
 
     lines += [
-        called("Read", "2999-01-01T00:00:02.5Z", "d1", file_path="skills/crew-address-review/SKILL.md"),
-        called("mcp__crew__crew_review_outcomes", "2999-01-01T00:00:02.6Z", "d2", review_dir="/reviews/another-review"),
-        called("mcp__crew__crew_review_outcomes", "2999-01-01T00:00:03Z", "a1", review_dir=str(folder)),
+        called("Read", "2999-01-01T00:00:02.5Z", "d1", file_path="skills/address-review/SKILL.md"),
+        called("mcp__elcap__review_outcomes", "2999-01-01T00:00:02.6Z", "d2", review_dir="/reviews/another-review"),
+        called("mcp__elcap__review_outcomes", "2999-01-01T00:00:03Z", "a1", review_dir=str(folder)),
         said("all", "2999-01-01T00:00:04Z", "human"),
         turn("applied the edits", "a3", "2999-01-01T00:00:05Z"),
     ]
@@ -875,7 +875,7 @@ def test_the_address_window_ends_at_the_owners_answer_to_this_reviews_table() ->
         return item("assistant", {"type": "tool_use", "id": "t", "name": name, "input": arguments})
 
     def outcomes(path: str) -> dict:
-        return use("crew_review_outcomes", review_dir=path)
+        return use("review_outcomes", review_dir=path)
 
     def typed_prompt() -> dict:
         return item("user", {"type": "text", "text": "x"}, origin={"kind": "human"})
@@ -887,7 +887,7 @@ def test_the_address_window_ends_at_the_owners_answer_to_this_reviews_table() ->
     answered = [*waiting, typed_prompt(), item("assistant", {"type": "text", "text": "edits"})]
     assert address_window(answered, mine, done) == (0, 3)
     assert address_window(answered, Path("/reviews/r2"), done) is None, "another review's table is not this one's"
-    late = [typed_prompt(), use("Skill", skill="crew-address-review"), item("assistant", {"type": "text", "text": "the table"}), typed_prompt()]
+    late = [typed_prompt(), use("Skill", skill="address-review"), item("assistant", {"type": "text", "text": "the table"}), typed_prompt()]
     late += [outcomes(str(mine)), item("assistant", {"type": "text", "text": "edits"}), typed_prompt()]
     assert address_window(late, mine, done) == (0, 3), "outcomes logged after the answer: the skill's start anchors the window"
 

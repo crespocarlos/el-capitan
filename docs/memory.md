@@ -40,7 +40,7 @@ environment). Its entries move first:
 
 ## Writing memory
 
-Ask the agent in plain words; the `crew-memory` skill handles each request:
+Ask the agent in plain words; the `repo-memory` skill handles each request:
 
 - "Remember that …" records one durable fact that is not derivable from code or project rules. It
   checks the write gate and asks before adding a near-duplicate.
@@ -52,7 +52,7 @@ Ask the agent in plain words; the `crew-memory` skill handles each request:
 
 Implementation completion, review-address completion, and a journal entry draft up to three
 evidence-backed candidates into the inbox automatically. Lightweight session telemetry records only
-tool categories and outcomes; no hook asks for a review, so ask for one (`crew_mem_inbox` lists the
+tool categories and outcomes; no hook asks for a review, so ask for one (`mem_inbox` lists the
 drafts waiting). Candidates are never imported automatically: review the batch
 and approve it in a seed or with `crew-mem.py import-inbox <file> ...`. A bare
 `import-inbox` refuses, because the inbox may hold drafts from earlier sessions; `--all` takes the

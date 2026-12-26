@@ -207,7 +207,7 @@ def unreviewed(tree: Path, plan: KeptPlan) -> tuple[str, str]:
     undecided = [finding for finding in emitted if finding.fingerprint not in outcomes]
     if undecided:
         listed = "; ".join(f"`{finding.fingerprint}` {finding.title}" for finding in undecided)
-        call = f'crew_review_record_outcome(review_dir="{review}", decisions=[...])'
+        call = f'review_record_outcome(review_dir="{review}", decisions=[...])'
         return FINDINGS, f"the changes review {review.name} has {len(undecided)} findings with no outcome: {listed}. Record them with {call}"
     asking = [lens for lens in requested_changes(review) if assessment_fingerprint(lens) not in outcomes] if verdict == Verdict.BLOCK else []
     if asking:

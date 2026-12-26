@@ -33,20 +33,21 @@ ENTRY = f'"$HOME/.agent/bin/{LAUNCHER}"'
 # Outside ~/.agent/hooks (install-only): the session-start refresh rewrites this file after a pull.
 ALWAYS_ON = ".agent/always-on.md"
 # A read-only agent's frontmatter `tools:` line ends with this YAML comment, so the source line is a valid list by
-# itself; rendering replaces it with one `, mcp__<server>__*` for el-capitan's read server (`crew`, never `crew-ops`)
+# itself; rendering replaces it with one `, mcp__<server>__*` for el-capitan's read server (`crew`, never `elcap-ops`)
 # and per server in `mcp` of ~/.agent/config.json.
 PLACEHOLDER_COMMENT = re.compile(r"[ \t]+#[ \t]*\{\{mcp_servers\}\}[ \t]*$")
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)  # the shape `lint_prompts.TOOLS_LINE` reads
-CREW_SERVERS = ("crew", "crew-ops")  # el-capitan's own servers, which no role names
+CREW_SERVERS = ("elcap", "elcap-ops")  # el-capitan's own servers, which no role names
+LEGACY_SERVERS = ("crew", "crew-ops")  # their names before the rename: install removes them so no harness runs both
 # The neutral installed home every harness links from: one link per skill, and the contracts the review tools append to
 # a dispatch (the checkout's `agents/references`).
 SKILLS = ".agent/skills"
 REFERENCES = ".agent/references"
 ACCESS = ("readonly", "probe")  # an agent's frontmatter `access:`, which `lint_prompts` checks
-REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the installed revision
-# crew-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
+REVISION_ENV = "ELCAP_REVISION"  # in each crew server's registration: the installed revision
+# elcap-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
 # (harness may not import tools; `test_install_blocks` holds the two equal).
-OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_mem_retire", "crew_pr_thread", "crew_review_close")
+OWNER_ONLY = ("mem_consolidate", "mem_rescope", "mem_retire", "pr_thread", "review_close")
 # `addons/<name>/`: an opt-in add-on's own `rules/`, `skills/` and `agents/`, rendered beside core once
 # `install.sh --addon <name>` records it in the manifest's `addons`.
 ADDONS = "addons"
@@ -284,7 +285,7 @@ def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = T
     contracts the review tools append are linked beside it, from the neutral home (REFERENCES)."""
     from harness.runtime import mcp_roles  # deferred: mcp_roles imports this module
 
-    servers = ["crew", *mcp_roles.mcp_server_names(home)[0]]
+    servers = ["elcap", *mcp_roles.mcp_server_names(home)[0]]
     found: dict[str, tuple[str, str]] = {}
     for agent in agents(checkout, addons):
         text = agent.read_text(encoding="utf-8")

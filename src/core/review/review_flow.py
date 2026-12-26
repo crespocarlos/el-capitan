@@ -99,7 +99,7 @@ def dispatch_prompt(review_dir: Path, persona: str, questions: list[str] | None 
 
 
 def finish_call(review_dir: Path) -> str:
-    return f'crew_review_finish(review_dir="{review_dir}")'
+    return f'review_finish(review_dir="{review_dir}")'
 
 
 class Excerpt(TypedDict):
@@ -175,7 +175,7 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[str, lis
     if mode in CODE_MODES and bool(size_gate.strip()) == bool(config.size_gate):
         wrong.append("prepare wrote the size gate; pass none" if config.size_gate else "the diff is spine-sized: pass size_gate with the spine strategy")
     if wrong:
-        raise ToolError("review", "; ".join(wrong), "questions", "call crew_review_dispatch again with every problem named fixed")
+        raise ToolError("review", "; ".join(wrong), "questions", "call review_dispatch again with every problem named fixed")
     config.selected, config.questions, config.size_gate = list(asked), asked, config.size_gate or size_gate.strip()
     config.light = config.light if set(asked) <= set(config.required) else ""  # more lenses than the light one: not a light review
     atomic_write(review_dir / "assemble.json", json.dumps(config.to_json(), indent=2) + "\n")
@@ -197,7 +197,7 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
     try:
         config = read_config(review_dir)
     except ValueError as error:
-        raise ToolError("review", str(error), "assemble", hint="pass the review_dir crew_review_prepare returned, or prepare again", exit=2) from error
+        raise ToolError("review", str(error), "assemble", hint="pass the review_dir review_prepare returned, or prepare again", exit=2) from error
     check_inputs(review_dir, config)
     # a spine-sized diff has no size gate and may be sliced per lens, so there every excerpt stays whole
     extra, excerpt_problems = "", []

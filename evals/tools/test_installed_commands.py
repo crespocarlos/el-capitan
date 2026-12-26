@@ -98,9 +98,9 @@ def verdict(name: str, label: str, done: subprocess.CompletedProcess, accepted: 
 
 def environment(tmp: Path) -> dict:
     env = {**os.environ, **GIT_ID, "HOME": str(tmp / "home"),
-           "CREW_MEMORY_DIR": str(tmp / "memory"), "ES_URL": "http://127.0.0.1:9",
+           "ELCAP_MEMORY_DIR": str(tmp / "memory"), "ES_URL": "http://127.0.0.1:9",
            "PYTHONDONTWRITEBYTECODE": "1"}
-    for key in ("CREW_TASK_DIR", "CREW_TASK_STATE", "CREW_JOURNAL_DIR"):
+    for key in ("CREW_TASK_DIR", "CREW_TASK_STATE", "ELCAP_JOURNAL_DIR"):
         env.pop(key, None)
     (tmp / "home").mkdir()
     return env

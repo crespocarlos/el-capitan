@@ -1,10 +1,10 @@
 ---
 name: reviewer-explorer
-description: "Codebase explorer for diff-context pattern discovery. Dispatched by crew-review — do not invoke directly."
+description: "Codebase explorer for diff-context pattern discovery. Dispatched by lens-review — do not invoke directly."
 access: readonly
 skills:
-  - crew-explorer-protocol
-  - crew-lookups
+  - explorer-protocol
+  - lookups
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 maxTurns: 16
@@ -21,7 +21,7 @@ when present, gives the starting points. Return a structured summary and stop.
 
 ## How to explore
 
-Tool priority and budget slots: the preloaded `crew-explorer-protocol` skill.
+Tool priority and budget slots: the preloaded `explorer-protocol` skill.
 
 ### PR validator mode
 

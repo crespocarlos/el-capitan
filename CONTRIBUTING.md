@@ -37,7 +37,7 @@ files.
 
 ## Tests
 
-Follow the [testing policy](skills/crew-testing/SKILL.md): test what can regress,
+Follow the [testing policy](skills/testing/SKILL.md): test what can regress,
 extend an existing test file or case table before adding one, parametrise cases that differ only by
 literals, and never pin prose. A guard change adds an allow and a deny case to
 `evals/tools/hook_cases.py`.

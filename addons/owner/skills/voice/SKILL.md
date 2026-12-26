@@ -93,4 +93,4 @@ message unless told otherwise.
 - Connect technical work to the operator, system behavior, customer, or team decision it affects.
 - Write "I simplified X because Y", not "I drove transformational excellence." Let scope, outcome,
   and learning establish impact, without promotional tone.
-- Evidence handling (shipped vs planned, what to omit) lives in the `crew-idp` skill.
+- Evidence handling (shipped vs planned, what to omit) lives in the `idp` skill.

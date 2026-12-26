@@ -22,7 +22,7 @@ PROMPT_GLOBS = (*PROMPT_SOURCES, ".claude/CLAUDE.md", "AGENTS.md", "src/AGENTS.m
 PASSAGE_WORDS = 12
 TEMPLATES = f"{SKILLS}/plan-style/references/"
 # File pairs that share passages by design, each with its reason.
-DISPATCH_SKILL = f"{SKILLS}/crew-dispatch/SKILL.md"
+DISPATCH_SKILL = f"{SKILLS}/dispatch-agents/SKILL.md"
 DELIVER_NOW = "src/core/review/prompts/deliver-now.md"
 SHARED_BY_DESIGN = {
     frozenset({TEMPLATES + "plan-template.md", TEMPLATES + "bug-plan-template.md"}): "the templates share sections",
@@ -39,11 +39,11 @@ OPT_IN_HEADING = re.compile(r"(?i)^#+ (?=.*(?:kibana|elastic)).*\(opt-in")
 # Every add-on: its prompts target one stack or one person by design, and a default install loads none of them.
 VENDOR_SCOPED = (f"{ADDONS}/",)
 PLACEHOLDER = re.compile(r"\$\{?([A-Z][A-Z0-9_]+)")
-ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "CREW_TASK_DIR", "CREW_WORKER_TASK", "CREW_MEMORY_DIR", "CREW_JOURNAL_DIR"}
+ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "CREW_TASK_DIR", "CREW_WORKER_TASK", "ELCAP_MEMORY_DIR", "ELCAP_JOURNAL_DIR"}
 MEMORY_WRITE = re.compile(r"\bcrew_mem_journal\b|\bcrew_mem_inbox\((?:root, )?action=\"import\"")
 # Where a journal write or a draft import may be instructed: the resolver and memory commands the
 # user invokes.
-MEMORY_WRITERS = (f"{SKILLS}/crew-resolve/", f"{SKILLS}/crew-log/", f"{SKILLS}/crew-memory/", "src/AGENTS.md")
+MEMORY_WRITERS = (f"{SKILLS}/resolve-pr/", f"{SKILLS}/journal-entry/", f"{SKILLS}/repo-memory/", "src/AGENTS.md")
 REVIEWER_CONTRACT = f"{AGENTS}/references/reviewer-contract.md"
 # (contract, owned phrase, the files that may state it): any other prompt file links the owner instead.
 OWNED_PHRASES = (
@@ -51,7 +51,7 @@ OWNED_PHRASES = (
     ("zero findings", re.compile(r"(?i)\bis\s+a\s+valid\s+outcome\b|\bzero\s+findings\b"), (REVIEWER_CONTRACT,)),
     ("the failure scenario", re.compile(r"(?i)\binputs\s+→\s+wrong\s+outcome\b"), (REVIEWER_CONTRACT,)),
     ("the confidence scale", re.compile(r"(?i)\bconfidence\b[^.]{0,60}\b1-5\s+scale\b"), (REVIEWER_CONTRACT,)),
-    ("the memory import", re.compile(r"(?i)\bnever\s+the\s+whole\s+inbox\b"), (f"{SKILLS}/crew-memory/references/contract.md",)),
+    ("the memory import", re.compile(r"(?i)\bnever\s+the\s+whole\s+inbox\b"), (f"{SKILLS}/repo-memory/references/contract.md",)),
 )
 PROMPT_AUTHORING_LOAD = "load the `prompt-authoring` skill before writing or editing a prompt file"
 # An instruction to load the skill; it passes only when its full phrase is `PROMPT_AUTHORING_LOAD`.

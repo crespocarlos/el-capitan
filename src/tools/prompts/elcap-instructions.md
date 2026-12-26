@@ -1,0 +1,1 @@
+el-capitan's read tools. At the start of a task call mem_recall (what earlier sessions learned about this repository). For a pull request call pr_read; for a review's findings and outcomes review_outcomes and review_rounds; for a repository's rules guidance and repo_facts. None of them changes anything.

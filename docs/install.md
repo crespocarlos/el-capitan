@@ -58,7 +58,7 @@ owner add-on's `skills/voice/SKILL.md` installs instead of the neutral core `voi
 name is installed once.
 
 **The owner add-on** (`addons/owner`) holds the maintainer's role (`addons/owner/rules/owner.mdc`), his writing
-voice, the Kibana conventions skill, and the `crew-evals`, `crew-e2e` and `crew-idp` skills.
+voice, the Kibana conventions skill, and the `evals`, `e2e` and `idp` skills.
 
 **Keep personal edits in a local add-on.** Rather than editing `rules/personal.mdc` or a core skill,
 which a `git pull` can conflict with, put your own files in `addons/<your-name>/`: a rule such as
@@ -126,7 +126,7 @@ bash ~/el-capitan/install.sh
 
 Most installed files are links into your clone, so the pull updates them. Re-running install links
 new commands and skill files, removes retired ones, and re-copies the hooks. A running session keeps
-the `crew_*` tools it started with: reconnect (`/mcp` in Claude Code) or start a new session.
+the `elcap` MCP tools it started with: reconnect (`/mcp` in Claude Code) or start a new session.
 
 `crew doctor` checks an install on one screen.
 

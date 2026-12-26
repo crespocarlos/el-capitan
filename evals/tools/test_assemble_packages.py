@@ -237,14 +237,14 @@ def test_a_ts_diff_carries_each_lens_the_skills_its_rules_name(tmp: Path, monkey
 
 
 def test_a_lens_rule_picks_a_skill_by_its_own_paths_and_by_an_absent_lens() -> None:
-    """impact carries crew-testing only when the diff touches a test; core carries prompt-authoring for a prompt file
+    """impact carries testing only when the diff touches a test; core carries prompt-authoring for a prompt file
     only while the prompts lens is not in the run (prompts preloads it)."""
     from core.repo.guidance import run_skills
     from core.review.assemble_build import SkillRun, package_skills
 
     table, here = run_skills(), (Path("/x/webapp"),)
-    assert "crew-testing" in package_skills("impact", table, SkillRun(["src/a.py", "evals/tools/test_a.py"], ["core", "impact"], here))
-    assert "crew-testing" not in package_skills("impact", table, SkillRun(["src/a.py"], ["core", "impact"], here))
+    assert "testing" in package_skills("impact", table, SkillRun(["src/a.py", "evals/tools/test_a.py"], ["core", "impact"], here))
+    assert "testing" not in package_skills("impact", table, SkillRun(["src/a.py"], ["core", "impact"], here))
     prompt = ["agents/reviewer-core.md"]
     assert "prompt-authoring" in package_skills("core", table, SkillRun(prompt, ["core"], here))
     assert "prompt-authoring" not in package_skills("core", table, SkillRun(prompt, ["core", "prompts"], here))

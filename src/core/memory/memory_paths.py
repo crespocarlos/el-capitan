@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
-import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
 
+from lib import env
 from lib.git import GitError, remote_url, remotes, repo_name_from_url, toplevel
 from lib.runtime import RuntimePaths
 
@@ -27,12 +27,12 @@ class MemoryStoreError(Exception):
 
 def memory_root(paths: RuntimePaths | None = None) -> Path:
     runtime = paths or RuntimePaths.default()
-    return Path(os.environ.get("CREW_MEMORY_DIR", runtime.memory))
+    return Path(env.read("MEMORY_DIR") or runtime.memory)
 
 
 def journal_root(paths: RuntimePaths | None = None) -> Path:
     runtime = paths or RuntimePaths.default()
-    return Path(os.environ.get("CREW_JOURNAL_DIR", runtime.journal))
+    return Path(env.read("JOURNAL_DIR") or runtime.journal)
 
 
 def database_path(paths: RuntimePaths | None = None) -> Path:

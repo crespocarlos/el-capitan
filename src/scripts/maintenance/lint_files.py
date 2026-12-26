@@ -77,8 +77,8 @@ RULES: dict[str, tuple[str, str]] = {
     "agent-preload-not-core": ("references", "a core agent preloads only core skills, so a default install renders it"),
     # lint_capabilities: docs/capabilities.md and the wiring it shows
     "capabilities-current": ("references", "docs/capabilities.md equals what crew-lint.py --write-capabilities prints"),
-    "agent-no-crew-tool": ("references", "an agent granted the crew server reaches a crew_* tool through its text or a preload"),
-    "orphan-tool": ("references", "every crew_* verb is named by a prompt"),
+    "agent-no-crew-tool": ("references", "an agent granted the elcap server reaches one of its tools through its text or a preload"),
+    "orphan-tool": ("references", "every verb's tool is named by a prompt"),
     "orphan-skill": ("references", "every skill is preloaded, routed or named by a prompt"),
     "shell-read-has-tool": ("references", "no gh pr view|diff, gh issue view or branch read a crew read verb answers"),
     # lint_writing: transitions, edits, hooks, local state
@@ -111,7 +111,6 @@ RULES: dict[str, tuple[str, str]] = {
     # lint_writing: what prompts, docs and tool sources say
     "removed-command-form": ("writing", "no prompt, doc, hook or tool names a removed command form"),
     "tools-not-scripts": ("writing", "a prompt calls the crew tools, never an ~/.agent/bin or crew-*.py script"),
-    "unknown-tool": ("writing", "a prompt names only `crew_*` tools the verb table defines"),
     "harness-path": ("writing", "no prompt names an absolute or harness path (~/.cursor, ~/.claude, ~/.agent)"),
     "foreign-reference": ("writing", "a prompt links only its own references/; another skill is invoked by name"),
     "crew-file-read": ("writing", "no prompt tells an agent to read crew state by path; a tool returns it"),
