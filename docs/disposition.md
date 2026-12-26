@@ -24,6 +24,7 @@ when it enforces a costly invariant, packages state, or provides an independentl
 | `skills/commit/SKILL.md` | specialized skill | Commit scope and message; the `commit-format` guard enforces the format. |
 | `skills/open-pr/SKILL.md` | specialized skill | PR target, description and labels; the `pr-draft` and `pr-repo` guards enforce draft and target. |
 | `skills/handoff/SKILL.md` | specialized skill | Explicit session handoff. |
+| `skills/onboard-repo/SKILL.md` | specialized skill | Drafts the AGENTS.md settings a repository gives el-capitan, written on approval. |
 | `skills/journal-entry/SKILL.md` | package | Audit logging for owner-run records. |
 | `skills/engineering/SKILL.md` | specialized skill | General engineering constraints. |
 | `skills/prompt-authoring/SKILL.md` | specialized skill | Prompt authoring and evaluation. |
