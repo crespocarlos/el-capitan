@@ -21,7 +21,6 @@ from pathlib import Path
 from crew.core.replies import describe, diagnostic, expected, problem
 from crew.core.review.review_provenance import Saver, provenance_path, saved_persona, store_reply
 from crew.core.review.review_transcript import block_turn, first_prompt, model_of, needle_of, reply_and_origin, reply_of, saved_nonce, transcript_of
-from crew.core.review.review_usage import SESSION
 from crew.core.usage import measure
 from crew.lib.cli import MARKER
 from crew.lib.files import atomic_write
@@ -29,6 +28,7 @@ from crew.lib.markdown import fill
 from crew.lib.runtime import RuntimePaths
 
 ALREADY = "already saved"
+SESSION = "session-transcript"  # in a review directory: the path of the main session's transcript, saved here for the usage measure
 SEEN_KEEP = 500
 LOCK_WAIT = 10.0  # seconds: a stuck hook never stalls later stops longer than this; past it they run unlocked
 GRACE = 600.0  # seconds after the newest dispatch before no subagent_stop since then means capture is not running
