@@ -95,13 +95,39 @@ files each one reads, and `crew-doctor.py` checks an install against them.
 An agent may start its own separate worker or worktree for a change; nothing here depends on it.
 [Architecture](docs/architecture.md) has the full diagram.
 
+### What a review looks like
+
+Two findings from a review of this project's own change to its resolve workflow, copied from the saved
+report. I picked them because they are short: the review emitted 7 findings from 11 candidates, and
+each finding is a score, a title, an anchor and a fix.
+
+```
+3. [nit · 4] — checks-<pr>.json is never deleted
+   Anchor: src/crew/core/review/review_plan.py:88
+   Evidence: src/crew/core/review/review_close.py:201
+   One file per PR builds up under the repository's reviews directory forever, and a deferred plan
+   keeps its failing checks marked planned at that head. The cost is small (a few bytes per PR), but
+   the plan's lifecycle has nothing that owns this file.
+   Fix: Unlink checks_file wherever plan_file is unlinked, or when the status read returns `closed`.
+
+4. [nit · 3] — The close's open list calls awaiting-reviewer threads 'unanswered'
+   Anchor: agents/crew-pr-resolver.md:49
+   Evidence: src/crew/core/review/review_close.py:195
+   After a close, every thread the resolver routed to Awaiting Reviewer is reported as 'unanswered'.
+   The owner is told they owe replies that the status read and the resolver both say they do not.
+   Fix: Have unanswered() skip threads the owner spoke last on (waiting_ids), or label them
+   'awaiting reviewer'.
+```
+
 ## Limits
 
 - **One maintainer.** One person builds the project and reviews it, mostly with the tool itself.
 - **Self-reported outcomes.** The agent records what happened to each review finding, and the
   probe-backed share is close to 0%.
 - **Harness coverage.** Claude Code, Cursor and Codex are the verified harnesses; the Cursor CLI is
-  partial. [The harness table](docs/hooks.md#harness-adapters) says what each one runs.
+  partial. [The harness table](docs/hooks.md#harness-adapters) says what each one runs. A fourth
+  harness's hooks need a `<id>.json` manifest and a `<id>.py` adapter (`normalize` and `encode`) in
+  `src/crew/harness/targets/`; its skill and agent links are separate work in `install.sh`.
 - **No comparison with a plain agent yet.** No run compares this pipeline with the same agent
   without it.
 
