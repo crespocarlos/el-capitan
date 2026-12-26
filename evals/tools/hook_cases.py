@@ -413,7 +413,9 @@ PAYLOADS = [
 # skills a deny must name (and every other gated skill it must not). `{cwd}` is the session's checkout; `{kibana}` a
 # checkout named kibana. The home has every gated skill installed.
 SKILL_GATE = [
-    ("a post is denied until the skill loads, at most twice, then passes", [
+    ("a post is denied until the skill loads, at most four times, then passes", [
+        ("pre_shell", "gh pr comment 1 --body 'fixed'", "skill-gate", {"voice"}),
+        ("pre_shell", "gh pr comment 1 --body 'fixed'", "skill-gate", {"voice"}),
         ("pre_shell", "gh pr comment 1 --body 'fixed'", "skill-gate", {"voice"}),
         ("pre_shell", "gh pr comment 1 --body 'fixed'", "skill-gate", {"voice"}),
         ("pre_shell", "gh pr comment 1 --body 'fixed'", None, set()),
@@ -447,7 +449,9 @@ REVIEWER = {"agent_type": "reviewer-explorer"}
 # Edits and tool calls: the harnesses that map `pre_tool`. A step's `agent_type` is `general-purpose` unless it names
 # one, and `review` is the mode of the review that dispatched it.
 SKILL_GATE_TOOLS = [
-    ("a TypeScript edit asks for engineering and typescript twice, then passes", [
+    ("a TypeScript edit asks for engineering and typescript four times, then passes", [
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, None, set()),
@@ -478,6 +482,15 @@ SKILL_GATE_TOOLS = [
     ]),
     ("a prompt file asks for prompt-authoring", [
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/skills/x/SKILL.md"}}, "skill-gate", {"engineering", "prompt-authoring"}),
+    ]),
+    ("an AGENTS.md outside the prompt folders is a prompt file", [
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/AGENTS.md"}}, "skill-gate", {"engineering", "prompt-authoring"}),
+    ]),
+    ("a README or docs page asks for voice", [
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/README.md"}}, "skill-gate", {"engineering", "voice"}),
+    ]),
+    ("a kibana.jsonc edit in a kibana checkout asks for kibana", [
+        ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{kibana}/kibana.jsonc"}, "cwd": "kibana"}, "skill-gate", {"engineering", "kibana"}),
     ]),
     ("the close posts replies", [
         ("pre_tool", {"tool": "mcp__elcap-ops__review_close", "fields": {"repo": "o/r", "pr": 1}}, "skill-gate", {"voice"}),
