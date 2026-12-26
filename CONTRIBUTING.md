@@ -7,7 +7,7 @@ guide for anyone editing it, person or agent; this page is the short version.
 
 1. Clone the repository and run `bash install.sh` (`--dry-run` first if you want to see each step).
    Your links then point into this clone, so a change is live in your own sessions at once.
-2. Install [`uv`](https://docs.astral.sh/uv/): the test runner, Ruff, codespell, Vale, zizmor and
+2. Install [`uv`](https://docs.astral.sh/uv/): the test runner, Ruff, codespell, zizmor and
    actionlint all run through `uvx` at the versions pinned in the repository, so nothing else is
    installed globally.
 
@@ -27,7 +27,6 @@ uv run crew-lint.py --budget                                 # repository rules 
 bash evals/ruff.sh check . && bash evals/ruff.sh format --check .   # Python lint and layout
 uv run basedpyright                                          # types, against .basedpyright/baseline.json
 uvx codespell==2.4.1 <paths in validate.yml>                 # spelling
-uvx --from vale==3.12.0.0 vale <paths in validate.yml>       # prose rules for prompts and docs
 uvx zizmor==1.33.1 --offline .github/workflows               # workflow security
 uvx --from actionlint-py==1.7.12.25 actionlint               # workflow syntax
 ```

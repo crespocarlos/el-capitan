@@ -1,6 +1,6 @@
 """The repo-specific writing standard for prompt files: rules, agents, skills, references, guides.
 
-Vale (`.vale.ini`) owns the generic prose rules. Here, with frontmatter and fenced code masked: history
+`lint_prose` owns the generic prose rules. Here, with frontmatter and fenced code masked: history
 narration, a 12-word passage shared by two files, a contract phrase outside its owner, the one glossary,
 Elastic-only identifiers outside an opt-in section, an undefined `$PLACEHOLDER`, and a journal write or
 draft import instructed anywhere but the resolver and memory commands.

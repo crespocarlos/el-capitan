@@ -40,18 +40,17 @@ the code, or the reasoning that produced it.
 
 ## Writing standard in this repository
 
-`crew-lint` and Vale check each point by name; `src/scripts/maintenance/lint_files.py` lists
-crew-lint's rules, and `.vale/styles/Crew/` holds Vale's.
+`crew-lint` checks each point by name; `src/scripts/maintenance/lint_files.py` lists its rules.
 
 - State the rule that holds now. No incident narration, no measurements quoted as instructions
   (`no-incident-narration`).
 - No capitals as emphasis and no `mandatory`, `no exceptions` or `protocol violation`
-  (`Crew.NoShouting`); no emoji (`Crew.NoEmoji`).
+  (`no-shouting`); no emoji (`no-emoji`).
 - Each rule is stated once. A passage two files need lives in one file and the other links it
   (`duplicate-passages`); a prompt file stays under 11,500 bytes (`prompt-budget`). A file that is
   appended to several dispatches (`reviewer-contract.md`, `critic-contract.md`) is how shared
   instructions reach personas without a copy in each.
-- Use the glossary in `src/AGENTS.md` and its label table (`Crew.Glossary`,
+- Use the glossary in `src/AGENTS.md` and its label table (`off-glossary`,
   `glossary-terms`).
 - Vendor-specific tool ids and examples live only in an add-on (`addons/<name>/`), whose prompts
   target one stack or one person by design, or under an `(opt-in)` heading (`vendor-tools-scoped`).

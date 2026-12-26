@@ -14,9 +14,8 @@ bash evals/test.sh --changed -n auto   # while iterating: only the suites the ch
 
 `--changed` is a fast inner loop, not verification: a change is verified by the full run above.
 
-codespell and Vale, run with the exact commands of the
-`validate.yml` steps that name them, check prompt spelling and generic prose rules (`.vale/styles/Crew`:
-emphasis capitals, emoji, off-glossary terms); crew-lint's `style` rules the repo-specific standard, and
+codespell, run with the exact command of the `validate.yml` step that names it, checks prompt spelling;
+crew-lint's `style` rules are the writing standard (emphasis capitals, emoji and off-glossary terms among them), and
 `crew-lint.py --list-rules` prints every rule. Ruff (`ruff.toml`) owns generic Python style. `ruff.toml`'s `per-file-ignores` is a baseline of existing violations, as
 `.basedpyright/baseline.json` is for types: delete an entry when its file is clean, never add one for
 new code. Behavioral changes also need the area's suite: `uv run python evals/memory/run.py`
@@ -185,8 +184,8 @@ rest, because a model that receives a cut list assumes it was complete.
 
 ## Glossary
 
-One term per concept across every rule, agent, skill and reference (Vale's `Crew.Glossary` fails the
-off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one glossary). Load the `prompt-authoring` skill before writing or editing a prompt file.
+One term per concept across every rule, agent, skill and reference (crew-lint `off-glossary` fails the
+synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prompt-authoring` skill before writing or editing a prompt file.
 
 | Term | Meaning |
 | --- | --- |
