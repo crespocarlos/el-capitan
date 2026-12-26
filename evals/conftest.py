@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 # What a harness, the crew server or the harness settings set and `src` or `hooks/` read.
-HARNESS_PREFIXES = ("CREW_", "EL_CAPITAN_", "CURSOR_")
+HARNESS_PREFIXES = ("CREW_", "ELCAP_", "EL_CAPITAN_", "CURSOR_")
 HARNESS_VARIABLES = (
     "CLAUDE_CONFIG_DIR",
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY",

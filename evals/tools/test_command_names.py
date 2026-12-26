@@ -66,7 +66,7 @@ def output_cases(tmp: Path) -> None:
     """JSON on stdout for each `json_smoke`; a bound marked when it cuts."""
     diff = tmp / "sample.diff"
     diff.write_text(SAMPLE_DIFF, encoding="utf-8")
-    memory = {"CREW_MEMORY_DIR": str(tmp / "memory"), "CREW_TASK_DIR": None}
+    memory = {"ELCAP_MEMORY_DIR": str(tmp / "memory"), "CREW_TASK_DIR": None}
     by_name = {entry["name"]: entry for entry in commands()}
     initialized = command(by_name["crew-mem.py"], "init", env=memory)
     check("crew-mem.py init prepares a scratch store", initialized.returncode == 0, initialized.stderr[-300:])

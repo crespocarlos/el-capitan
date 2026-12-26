@@ -23,7 +23,7 @@ def environment(tmp: Path) -> dict:
     launcher = bin_dir / "crew-mem.py"
     launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{TOOLS / "crew_mem.py"}" "$@"\n', encoding="utf-8")
     launcher.chmod(0o755)
-    return {**os.environ, "HOME": str(tmp), "CREW_MEMORY_DIR": str(tmp / "memory"), "CREW_JOURNAL_DIR": str(tmp / "journal")}
+    return {**os.environ, "HOME": str(tmp), "ELCAP_MEMORY_DIR": str(tmp / "memory"), "ELCAP_JOURNAL_DIR": str(tmp / "journal")}
 
 
 def run_hook(env: dict, cwd: Path, source: str = "startup") -> str:

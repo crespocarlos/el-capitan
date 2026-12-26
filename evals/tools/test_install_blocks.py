@@ -258,7 +258,7 @@ def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
             (home / ".claude-work" / "skills").mkdir(parents=True)
             (home / ".claude" / "skills" / "my-notes").mkdir(parents=True)
             (home / ".claude" / "skills" / "my-notes" / "SKILL.md").write_text("---\nname: my-notes\n---\n", encoding="utf-8")
-            env ={**{k: v for k, v in os.environ.items() if not k.startswith("CREW_")}, "HOME": str(home),
+            env ={**{k: v for k, v in os.environ.items() if not k.startswith(("CREW_", "ELCAP_"))}, "HOME": str(home),
                    "CLAUDE_CONFIG_DIR": str(home / ".claude-work")}
             done = subprocess.run(["bash", str(INSTALL)], capture_output=True, text=True, env=env)
             assert done.returncode == 0, done.stderr[-400:]
@@ -289,7 +289,7 @@ def copy_install(installed: Path, home: Path) -> None:
 
 def doctor(home: Path) -> tuple[int, list[tuple[str, str]]]:
     """The exit code and the (area, text) of each FAIL line; tools and gh are left out (they depend on the machine)."""
-    done = cli(DOCTOR, "--offline", env={"HOME": str(home), "CREW_MEMORY_DIR": None})
+    done = cli(DOCTOR, "--offline", env={"HOME": str(home), "ELCAP_MEMORY_DIR": None})
     fails = [tuple(line.split(None, 2)[1:]) for line in done.stdout.splitlines() if line.split()[:1] == ["FAIL"]]
     return done.returncode, [(area, text) for area, text in fails if area not in ("tools", "gh")]
 
@@ -453,7 +453,7 @@ def tools_lines(home: Path, directory: str) -> dict[str, str]:
 
 def home_env(home: Path) -> dict[str, str]:
     """The environment for an install into `home`: no crew or config-dir variable from the caller."""
-    drop = ("CREW_", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_JOB_DIR")
+    drop = ("CREW_", "ELCAP_", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_JOB_DIR")
     return {**{k: v for k, v in os.environ.items() if not k.startswith(drop)}, "HOME": str(home)}
 
 
@@ -525,17 +525,17 @@ def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tm
 
     (tmp / ".claude").mkdir()
     (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew", "mcp__crew-ops__crew_review_close"]}}))
-    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"CREW_REVISION": ""}}}}))
+    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"ELCAP_REVISION": ""}}}}))
     found = " | ".join(line.text for line in check_crew_servers(tmp, {}))
-    check("both are named", "mcp__crew-ops__crew_review_close" in found and "empty CREW_REVISION" in found, found)
+    check("both are named", "mcp__crew-ops__crew_review_close" in found and "empty ELCAP_REVISION" in found, found)
     (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew-ops__crew_review_finish"]}}))
-    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"CREW_REVISION": "abc"}}}}))
+    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"crew": {"command": "c", "env": {"ELCAP_REVISION": "abc"}}}}))
     check("a named ops tool and a recorded revision pass", check_crew_servers(tmp, {}) == [], check_crew_servers(tmp, {}))
 
 
 def test_doctor_on_a_machine_without_an_install_says_so_in_one_line(tmp: Path) -> None:
     """No install manifest means nothing was installed: one line naming the fix and exit 1, never a list of FAILs."""
-    done = cli(DOCTOR, "--offline", env={"HOME": str(tmp), "CREW_MEMORY_DIR": None})
+    done = cli(DOCTOR, "--offline", env={"HOME": str(tmp), "ELCAP_MEMORY_DIR": None})
     check("exit 1", done.returncode == 1, done.returncode)
     said = done.stdout.count("\n") == 1 and "not installed" in done.stdout and "install.sh" in done.stdout
     check("one line saying not installed, with the fix", said, done.stdout)
@@ -595,8 +595,8 @@ CODEX_FORMS = {
     '[mcp_servers.crew-ops]\ncommand = "old"\nargs = ["crew-ops"]\n\n[mcp_servers.crew-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL,
     "commented-header": '[mcp_servers.crew] # el-capitan [managed]\ncommand = "old"\nargs = ["crew"]\n',
     "duplicate-env": '[mcp_servers.crew.env]\nCREW_REVISION = "a"\n\n[mcp_servers.crew-ops.env]\nCREW_REVISION = "a"\n\n' + APPROVAL
-    + '\n[mcp_servers."crew"]\ncommand = "old"\nargs = ["crew"]\nenv = { CREW_REVISION = "b" }\n\n'
-    '[mcp_servers."crew-ops"]\ncommand = "old"\nargs = ["crew-ops"]\nenv = { CREW_REVISION = "b" }\n',
+    + '\n[mcp_servers."crew"]\ncommand = "old"\nargs = ["crew"]\nenv = { ELCAP_REVISION = "b" }\n\n'
+    '[mcp_servers."crew-ops"]\ncommand = "old"\nargs = ["crew-ops"]\nenv = { ELCAP_REVISION = "b" }\n',
 }
 
 
@@ -612,7 +612,7 @@ def test_codex_config_is_rewritten_in_codex_form(tmp: Path, form: str) -> None:
 
     config, docs = tmp / "config.toml", '[mcp_servers.docs] # see [docs]\ncommand = "d"\n'
     config.write_text(f'model = "m"\n\n{CODEX_FORMS[form]}\n{docs}')
-    servers = {name: {"command": "/py", "args": [name], "env": {"CREW_REVISION": "r"}} for name in ("crew", "crew-ops")}
+    servers = {name: {"command": "/py", "args": [name], "env": {"ELCAP_REVISION": "r"}} for name in ("crew", "crew-ops")}
     assert set_servers(config, servers) and not set_servers(config, servers)
     text = config.read_text()
     assert text.startswith('model = "m"\n\n[mcp_servers.crew]\n') and "[mcp_servers.crew-ops.env]\n" in text and '[mcp_servers."' not in text

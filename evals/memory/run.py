@@ -14,11 +14,11 @@ ROOT = Path(__file__).resolve().parent
 
 def command(memory_dir, *arguments, journal_dir=None, input=None):
     env = {
-        **os.environ, 'CREW_MEMORY_DIR': str(memory_dir),
+        **os.environ, 'ELCAP_MEMORY_DIR': str(memory_dir),
         'PYTHONDONTWRITEBYTECODE': '1',
     }
     if journal_dir:
-        env['CREW_JOURNAL_DIR'] = str(journal_dir)
+        env['ELCAP_JOURNAL_DIR'] = str(journal_dir)
     result = subprocess.run([sys.executable, '-m', 'tools.crew_mem', *arguments], text=True,
         capture_output=True, env=env, input=input)
     return result
@@ -95,7 +95,7 @@ approval gate.
         )
         manual_observation = subprocess.run(
             [sys.executable, '-m', 'tools.crew_tool', 'mem-write', '--type', 'observation', '--scope', 'global', '--title', 'immutable observation', '--body', 'Manual raw evidence.\n', '--no-draft', '--field', 'id'],
-            text=True, capture_output=True, env={**os.environ, 'CREW_MEMORY_DIR': str(store)},
+            text=True, capture_output=True, env={**os.environ, 'ELCAP_MEMORY_DIR': str(store)},
         )
         supersede_observation = command(store, 'supersede', manual_observation.stdout.strip(), manual_observation.stdout.strip())
         traversal_add = command(

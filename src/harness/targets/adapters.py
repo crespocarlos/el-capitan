@@ -43,7 +43,7 @@ CREW_SERVERS = ("crew", "crew-ops")  # el-capitan's own servers, which no role n
 SKILLS = ".agent/skills"
 REFERENCES = ".agent/references"
 ACCESS = ("readonly", "probe")  # an agent's frontmatter `access:`, which `lint_prompts` checks
-REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the installed revision
+REVISION_ENV = "ELCAP_REVISION"  # in each crew server's registration: the installed revision
 # crew-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
 # (harness may not import tools; `test_install_blocks` holds the two equal).
 OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_mem_retire", "crew_pr_thread", "crew_review_close")

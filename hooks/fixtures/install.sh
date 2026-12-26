@@ -8,7 +8,7 @@ trap 'rm -rf "$scratch"' EXIT
 fresh_dir() { mkdir "$scratch/$1" && printf '%s' "$scratch/$1"; }
 home=$(fresh_dir home)
 # A config dir from the caller's environment would be installed into: only the rows below name one.
-unset CREW_MEMORY_DIR CREW_JOURNAL_DIR CREW_TASK_DIR CLAUDE_CONFIG_DIR CLAUDE_CODE_DISABLE_AUTO_MEMORY
+unset ELCAP_MEMORY_DIR ELCAP_JOURNAL_DIR ELCAP_MEMORY_DIR ELCAP_JOURNAL_DIR CREW_TASK_DIR CLAUDE_CONFIG_DIR CLAUDE_CODE_DISABLE_AUTO_MEMORY
 # Every throwaway HOME builds its venv offline, from this uv cache and interpreter (one sync warms them).
 UV_CACHE_DIR=$(uv cache dir) UV_PYTHON_INSTALL_DIR=$(uv python dir)
 export UV_CACHE_DIR UV_PYTHON_INSTALL_DIR
