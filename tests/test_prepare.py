@@ -568,12 +568,12 @@ def package_outcomes(package: str) -> list[str]:
 
 
 def test_a_skill_whose_path_pattern_does_not_compile_is_skipped_with_one_line(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from core.repo.guidance import declared_path_skills
+    from core.repo.guidance import declared_skills
 
     for name, pattern in (("good", "\\.py$"), ("bad", "(\\.py")):
         (tmp / "skills" / name).mkdir(parents=True)
         (tmp / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\nskill_paths: '{pattern}'\n---\n", encoding="utf-8")
-    assert list(declared_path_skills(tmp)) == ["good"]
+    assert [name for name, (pattern, _) in declared_skills(tmp).items() if pattern is not None] == ["good"]
     err = capsys.readouterr().err.splitlines()
     assert len(err) == 1 and str(tmp / "skills" / "bad" / "SKILL.md") in err[0] and "(\\.py" in err[0], err
 

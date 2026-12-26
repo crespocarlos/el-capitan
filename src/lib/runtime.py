@@ -36,11 +36,6 @@ class RuntimePaths:
             base, agent, agent / "reviews", agent / "memory", agent / "journal", agent / "state", agent / "references", agent / "config.json", agent / "archive"
         )
 
-    @classmethod
-    def from_agent(cls, agent: Path) -> RuntimePaths:
-        """Build locations from an already selected agent directory."""
-        return cls.default(agent.expanduser().parent)
-
     @property
     def install_manifest(self) -> Path:
         return self.agent / "install-manifest.json"
@@ -64,6 +59,3 @@ class RuntimePaths:
     @property
     def hooks_seen(self) -> Path:
         return self.state / "hooks-seen.json"
-
-
-DEFAULT_PATHS = RuntimePaths.default()

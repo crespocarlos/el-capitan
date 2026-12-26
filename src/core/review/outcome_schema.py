@@ -45,25 +45,3 @@ def quality_verdict(metrics: list[Metric]) -> Verdict:
     if not metrics or any(item.status != "measured" for item in metrics):
         return "missing"
     return "pass" if all(item.value is not None and item.value >= PASS_THRESHOLD for item in metrics) else "warn"
-
-
-def report_record(metric_values: list[Metric], verdict: Verdict | None = None) -> dict:
-    """Serialize a report with identifiers, denominators, status and aggregation outcome."""
-    measured_verdict = quality_verdict(metric_values)
-    if verdict is not None and measured_verdict == "missing":
-        raise ValueError("a report with missing or insufficient samples cannot carry a quality verdict")
-    return {
-        "schema_version": 1,
-        "metrics": [
-            {
-                "name": item.name,
-                "numerator": item.numerator,
-                "denominator": item.denominator,
-                "definition": item.definition,
-                "status": item.status,
-                "value": item.value,
-            }
-            for item in metric_values
-        ],
-        "verdict": verdict if verdict is not None else measured_verdict,
-    }

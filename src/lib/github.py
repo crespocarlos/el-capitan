@@ -1,14 +1,13 @@
 """GitHub helpers: the one `gh` runner, the remote questions that ask gh first and git second, and the gh read argv.
 
 Remote questions (default branch, tip, fetch, behind count) try `gh` first, because it carries the authentication,
-and fall back to git through `lib.git`; when both fail the error names both. `read_argv` and `add_read_parser` build
+and fall back to git through `lib.git`; when both fail the error names both. `read_argv` builds
 one gh read (`view`, `repo`, `issue`, `diff`) for the `pr-read` verb; `pr_list_argv` builds its
 bounded related-PR history read.
 """
 
 from __future__ import annotations
 
-import argparse
 import re
 import subprocess
 from pathlib import Path
@@ -40,11 +39,6 @@ def gh_hint(stderr: str) -> str:
     if "Could not resolve to" in stderr or "HTTP 404" in stderr:
         return "check the OWNER/REPO and the number, and that `gh auth status` shows an account with access"
     return "check `gh auth status` and the repo"
-
-
-def pr_url(repo: str, number: int | str) -> str:
-    """The web URL of PR `number` of `repo` (OWNER/REPO)."""
-    return f"https://github.com/{repo}/pull/{number}"
 
 
 # Remote questions: a remote's default branch, its tip, a fetch, and how far behind HEAD is. Each tries
@@ -227,19 +221,3 @@ def read_argv(command: str, repo: str | None, pr: int | None, number: int = 0, f
 def pr_list_argv(repo: str, limit: int, fields: list[str]) -> list[str]:
     """A bounded PR-history read scoped to an explicit repository."""
     return ["pr", "list", "--repo", repo, "--state", "all", "--limit", str(limit), "--json", ",".join(fields)]
-
-
-def add_read_parser(commands: argparse._SubParsersAction, name: str) -> argparse.ArgumentParser:
-    """One read verb: `--repo` when the checkout is not the target, plus the fields it prints."""
-    action = commands.add_parser(name)
-    action.add_argument("--repo", help="OWNER/REPO; default the checkout's own repository")
-    if name == "issue":
-        action.add_argument("--number", required=True, type=int)
-    else:
-        action.add_argument("--pr", type=int, help="PR number; default the current branch's")
-    if name == "diff":
-        action.add_argument("--name-only", action="store_true", help="changed paths, one per line")
-        return action
-    action.add_argument("--json", action="store_true", help="the fetched record as JSON, not one bare line per field")
-    action.add_argument("--field", type=field_list, default=field_list(DEFAULT_FIELDS[name]), help="comma-separated names; one bare line each, in this order")
-    return action

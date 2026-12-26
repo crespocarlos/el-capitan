@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from core.review.outcome_schema import metric, quality_verdict, report_record
+from core.review.outcome_schema import metric, quality_verdict
 from core.review.review_metrics import review_metrics
 from core.session_metrics import session_metrics
 from lib.cli import ToolError, ok, text
@@ -19,13 +19,11 @@ def test_missing_input_does_not_become_a_zero() -> None:
     assert result.value is None
 
 
-def test_quality_verdict_rejects_a_verdict_for_insufficient_data() -> None:
+def test_quality_verdict_is_missing_for_insufficient_data() -> None:
     result = metric("friction_rate", 1, 1, "friction events divided by runs")
 
     assert result.status == "not measurable" and result.value is None
-    assert quality_verdict([result]) == "missing" and report_record([result])["verdict"] == "missing"
-    with pytest.raises(ValueError, match="cannot carry a quality verdict"):
-        report_record([result], verdict="pass")
+    assert quality_verdict([result]) == "missing"
 
 
 def journal(path: Path, *rows: tuple[str, str, str, str, str]) -> None:

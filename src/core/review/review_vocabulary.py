@@ -145,7 +145,6 @@ class VerifyResult(StrEnum):
 
 POSTED_LABELS = (Label.BLOCKING, Label.ATTENTION, Label.NIT)  # the labels a confirmed finding takes, in comment order
 CODE_MODES = {Mode.SELF, Mode.CHANGES, Mode.PR}
-METRIC_MODES = {Mode.SELF, Mode.CHANGES, Mode.SPEC}  # the modes whose review records its METRICs on its task; never pr or idea
 # The orchestrator's per-lens questions, passed to `review_dispatch` (which refuses a count outside the range) and
 # rendered under this heading.
 QUESTIONS_HEADING = "## Questions for this lens"
