@@ -318,6 +318,11 @@ def lint_hook_registration(root: Path) -> Findings:
         for rule in rules
         if not rule.get("timeout")
     ]
+    findings += [
+        (rel(root, contract), 1, "unregistered-hook", f"rule {rule.get('name')} names module {rule['python']}, which is not under src/")
+        for rule in rules
+        if rule.get("python") and not (root / "src" / (rule["python"].replace(".", "/") + ".py")).is_file()
+    ]
     named = {rule.get("run") for rule in rules}
     for hook in sorted([*(root / HOOKS).glob("*.sh"), *(root / HOOKS / "guard").glob("*.sh")]):
         if str(hook.relative_to(root / HOOKS)) not in named:

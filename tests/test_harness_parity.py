@@ -204,7 +204,10 @@ def dispatched(event: dict | None, env: dict, cwd: Path) -> tuple[dict, list[str
     script is a real `bash` run in `env` and, when the event names no directory, in `cwd`."""
     errors: list[str] = []
     hooks = Path(env["HOME"]) / ".agent" / "hooks"
-    return (elcap_hook.dispatch(event, hooks, errors, rule_runner(env, cwd)) if event is not None else {}), errors
+    if event is None:
+        return {}, errors
+    # A module rule runs in this process: it reads the row's environment and, with no directory in the event, the row's cwd.
+    return elcap_hook.dispatch({**event, "cwd": event["cwd"] or str(cwd)}, hooks, errors, rule_runner(env, cwd), env), errors
 
 
 def encoded(harness: str, native: str, answer: tuple[dict, list[str]]) -> subprocess.CompletedProcess:
@@ -604,7 +607,7 @@ def test_the_rules_read_the_harness_only_to_log_it() -> None:
 def test_every_hook_is_in_the_contract() -> None:
     """Every rule script is a contract rule, and every contract rule's script exists."""
     rules = adapters.contract(HOOKS)["rules"]
-    named = {rule["run"] for rule in rules}
+    named = {rule["run"] for rule in rules if "run" in rule}
     present = {str(path.relative_to(HOOKS)) for path in HOOKS.rglob("*.sh") if "fixtures" not in path.parts and "lib" not in path.parts}
     assert named == present, (sorted(named - present), sorted(present - named))
 
@@ -764,7 +767,7 @@ def unreadable(job: tuple[Path, str, str], env: dict, places: dict[str, str]) ->
 def test_every_rule_survives_bad_input(world: tuple) -> None:
     env, places, _ = world
     probe = json.dumps({"event": "pre_shell", "harness": "cursor", "input": {"command": "git reset --hard", "file_path": "/outside/file"}})
-    scripts = [HOOKS / rule["run"] for rule in adapters.contract(HOOKS)["rules"]]
+    scripts = [HOOKS / rule["run"] for rule in adapters.contract(HOOKS)["rules"] if "run" in rule]
     inputs = (("malformed JSON", "{not json"), ("empty input", ""), ("no jq", probe), ("no shfmt", probe))
     failed = in_parallel(lambda job: unreadable(job, env, {k: str(v) for k, v in places.items()}), [(s, label, i) for s in scripts for label, i in inputs])
     assert not failed, "\n".join(failed)

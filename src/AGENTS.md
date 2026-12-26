@@ -25,7 +25,8 @@ permitted`: run them with full permissions and check exit codes directly, not th
 
 ## Hooks
 
-Hook scripts under `hooks/` are shell, exempt from the module ceiling, and obey one contract, pinned by
+Hook scripts under `hooks/` are shell, exempt from the module ceiling (a rule that names a `python` module in
+`contract.json` runs in `elcap hook`'s process, under `harness/runtime/guard/`, and keeps the ceiling), and obey one contract, pinned by
 `tests/test_harness_parity.py`. A rule reads the normalised event `elcap hook` gives it and
 answers in no harness's format: a deny is `{"deny": MESSAGE}`, no objection is exit `0` with no output,
 an unreadable input is one stderr line and exit `0`; the adapter in `src/harness/` encodes it.
@@ -43,7 +44,7 @@ A refusal stays only when it protects data, a secret or an irreversible action.
 
 | Where | Stops |
 |---|---|
-| `guard/shell.sh` | `destructive-git`, `credentials`, `too-complex`, `owner-only`, `launchers`, `source-edit` |
+| `guard/shell.sh`, `harness/runtime/guard/` | `destructive-git`, `credentials`, `too-complex`, `source-edit`; in Python: `owner-only`, `launchers` |
 
 ## Interpreter and dependencies
 
