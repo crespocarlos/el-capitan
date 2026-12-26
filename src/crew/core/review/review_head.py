@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from crew.lib.cli import ToolError, checkout_root
 from crew.lib.git import GitError, remote_urls, slug_from_url
-from crew.lib.github import gh
+from crew.lib.github import gh, gh_message
 
 BATCH = 100
 MAX_FILE_BYTES = 256 * 1024
@@ -51,7 +51,7 @@ def ask(repo: str, sha: str, paths: list[str]) -> dict:
         argv += ["-f", f"e{index}={sha}:{path}"]
     result = gh(*argv, cwd=None, timeout=FETCH_TIMEOUT)
     if result.returncode:
-        raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
+        raise RuntimeError(gh_message(result))
     try:
         payload = json.loads(result.stdout)
     except ValueError as error:
@@ -114,7 +114,7 @@ def changed_paths(repo: str, pr: int) -> list[str]:
     if result.returncode and "too_large" in result.stderr:
         result = gh("api", "--paginate", f"repos/{repo}/pulls/{pr}/files?per_page=100", "--jq", ".[].filename", cwd=None, timeout=FETCH_TIMEOUT)
     if result.returncode:
-        raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
+        raise RuntimeError(gh_message(result))
     return [line for line in result.stdout.splitlines() if line.strip()]
 
 
@@ -136,7 +136,7 @@ def pr_head(repo: str, pr: int) -> dict:
     fields = "headRefOid,headRepository,headRepositoryOwner,author,title,body,baseRefOid,closingIssuesReferences"
     result = gh("pr", "view", str(pr), "--repo", repo, "--json", fields, cwd=None)
     if result.returncode:
-        raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
+        raise RuntimeError(gh_message(result))
     try:
         record = json.loads(result.stdout)
     except ValueError as error:
@@ -175,7 +175,7 @@ def gh_user() -> str:
     """The authenticated `gh` user's login; RuntimeError with gh's message when the read fails."""
     result = gh("api", "user", "--jq", ".login", cwd=None)
     if result.returncode or not result.stdout.strip():
-        raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
+        raise RuntimeError(gh_message(result))
     return result.stdout.strip()
 
 

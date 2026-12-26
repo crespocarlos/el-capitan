@@ -26,6 +26,11 @@ def gh(*arguments: str, cwd: Path | None, timeout: float = NETWORK_TIMEOUT) -> s
     return subprocess.run(["gh", *arguments], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), timeout=timeout, cwd=cwd)
 
 
+def gh_message(result: subprocess.CompletedProcess[str]) -> str:
+    """gh's own error text, or its exit code when it printed none."""
+    return result.stderr.strip() or f"gh exit {result.returncode}"
+
+
 def gh_hint(stderr: str) -> str:
     """What to do about a failed gh call, from its own message."""
     if "no pull requests found" in stderr:
@@ -54,7 +59,7 @@ def gh_answer(arguments: list[str]) -> tuple[str, str]:
     except (OSError, subprocess.SubprocessError) as error:
         return "", f"gh unavailable: {error}"
     if result.returncode:
-        return "", (result.stderr.strip() or result.stdout.strip() or f"gh exit {result.returncode}")
+        return "", (result.stderr.strip() or result.stdout.strip() or gh_message(result))
     return result.stdout.strip(), ""
 
 

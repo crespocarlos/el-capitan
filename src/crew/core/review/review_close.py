@@ -30,7 +30,7 @@ from crew.core.review.review_records import append_run, ledger_target
 from crew.core.review.review_vocabulary import PUSHED, CloseMode
 from crew.lib.cli import ToolError
 from crew.lib.git import GitError, current_branch, head_sha, is_ancestor, remote_url, slug_from_url, staged_paths
-from crew.lib.github import gh, gh_hint
+from crew.lib.github import gh, gh_hint, gh_message
 
 RERUN = {False: "close the review again", True: "resolve the PR's comments again"}  # by threads_only
 
@@ -57,7 +57,7 @@ def ownership(tree: Path, repo: str, pr: int) -> list[str]:
     user = gh("api", "user", "--jq", ".login", cwd=None)
     for result in (view, user):
         if result.returncode:
-            raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", "pr", gh_hint(result.stderr))
+            raise ToolError("gh", gh_message(result), "pr", gh_hint(result.stderr))
     try:
         record = json.loads(view.stdout)
     except ValueError as error:

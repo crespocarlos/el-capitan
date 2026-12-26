@@ -20,7 +20,7 @@ from typing import Literal
 
 from crew.lib.cli import ToolError, checkout_root
 from crew.lib.files import utc_stamp
-from crew.lib.github import ALIASES, DEFAULT_FIELDS, field_list, flag, gh, gh_hint, pr_list_argv, read_argv
+from crew.lib.github import ALIASES, DEFAULT_FIELDS, field_list, flag, gh, gh_hint, gh_message, pr_list_argv, read_argv
 
 THREADS_PATH = ("data", "repository", "pullRequest", "reviewThreads")
 MAX_PAGES = 20
@@ -104,7 +104,7 @@ def pr_read(
         raise ToolError("usage", f"{kind} without repo or pr reads a checkout", "arguments", "pass root (the checkout)", 2)
     result = gh(*read_argv(kind, repo, pr or None, number, names), cwd=checkout_root(root) if local else None)
     if result.returncode:
-        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", f"pr {kind}", gh_hint(result.stderr), result.returncode)
+        raise ToolError("gh", gh_message(result), f"pr {kind}", gh_hint(result.stderr), result.returncode)
     if kind == "diff":
         return PrRecord(kind, {}, narrowed(result.stdout, paths or []))
     try:
@@ -144,7 +144,7 @@ def related_prs(repo: str, paths: list[str]) -> dict:
     selected = requested[:RELATED_PATH_LIMIT]
     result = gh(*pr_list_argv(repo, RELATED_SCAN_LIMIT, RELATED_FIELDS), cwd=None)
     if result.returncode:
-        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", "pr related", gh_hint(result.stderr), result.returncode)
+        raise ToolError("gh", gh_message(result), "pr related", gh_hint(result.stderr), result.returncode)
     try:
         records = json.loads(result.stdout)
     except ValueError as error:
@@ -234,7 +234,7 @@ def one_page(command: list[str], cursor: str | None) -> dict:
     """One page of review threads; every way it can fail raises ReadError with gh's own text."""
     result = gh(*command, *flag("-f", f"cursor={cursor}" if cursor else None), cwd=None)
     if result.returncode:
-        raise ReadError(result.stderr.strip() or f"gh exit {result.returncode}")
+        raise ReadError(gh_message(result))
     try:
         payload = json.loads(result.stdout)
     except ValueError as error:
@@ -307,7 +307,7 @@ def pr_checks(repo: str, pr: int, logs: bool = True) -> dict:
     if result.returncode and "no checks reported" in result.stderr:
         return {"checks": [], "failing": 0}
     if result.returncode not in CHECKS_READ:
-        raise ToolError("gh", result.stderr.strip() or f"gh exit {result.returncode}", "pr checks", gh_hint(result.stderr), result.returncode)
+        raise ToolError("gh", gh_message(result), "pr checks", gh_hint(result.stderr), result.returncode)
     try:
         checks = json.loads(result.stdout)
     except ValueError as error:
