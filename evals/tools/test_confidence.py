@@ -21,7 +21,7 @@ from core.review.review_records import decisions
 from core.review.review_report import Persist, Persisted, persist_review
 
 ROOT = Path(__file__).resolve().parents[2]
-AGENT_TOOL = ROOT / "src" / "tools" / "crew_tool.py"
+AGENT_TOOL = ROOT / "src" / "tools" / "elcap_tool.py"
 
 
 def base(**overrides: object) -> dict:

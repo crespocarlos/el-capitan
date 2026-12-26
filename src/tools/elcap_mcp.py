@@ -1,7 +1,7 @@
-"""The agent tools over MCP: `crew-mcp.py crew` serves the read verbs, `crew-mcp.py elcap-ops` the mutating ones.
+"""The agent tools over MCP: `elcap-mcp.py elcap` serves the read verbs, `elcap-mcp.py elcap-ops` the mutating ones.
 
-Each tool is a `crew-tool.py` verb (schema from its signature, description from its docstring). A call runs the verb
-in a fresh `crew-tool.py --call` child on the installed code, so the server never serves old modules: the arguments
+Each tool is an `elcap-tool.py` verb (schema from its signature, description from its docstring). A call runs the verb
+in a fresh `elcap-tool.py --call` child on the installed code, so the server never serves old modules: the arguments
 go as JSON on stdin and one envelope comes back on stdout; the child refuses a schema older than the verb's signature.
 A refusal is an MCP error.
 """
@@ -24,12 +24,12 @@ from mcp.types import ToolAnnotations
 from lib.cli import text
 from lib.files import installed_venv, stale_install
 from lib.markdown import fill
-from tools.crew_tool import CALL, OPS, READ, VERBS, Access, function, parameters, signature
+from tools.elcap_tool import CALL, OPS, READ, VERBS, Access, function, parameters, signature
 
 SERVERS = {"elcap": READ, "elcap-ops": OPS}
 POSTS = frozenset({"pr-thread", "review-close"})  # the verbs that write to GitHub as the owner
 CALL_TIMEOUT = 3600  # seconds: above the slowest verb, a verify run of the repository's CI
-RESTART = "restart the crew servers"
+RESTART = "restart the elcap servers"
 
 
 def code_version() -> str:
@@ -51,7 +51,7 @@ def tool(verb: str) -> typing.Callable[..., str]:
     def call(**arguments: object) -> str:
         request = json.dumps({"verb": verb, "arguments": arguments, "signature": advertised}, default=str)
         try:  # its own process group, so a timeout stops the verb's children too
-            child = subprocess.Popen([sys.executable, "-m", "tools.crew_tool", CALL], stdin=PIPE, stdout=PIPE, stderr=PIPE, text=True, start_new_session=True)
+            child = subprocess.Popen([sys.executable, "-m", "tools.elcap_tool", CALL], stdin=PIPE, stdout=PIPE, stderr=PIPE, text=True, start_new_session=True)
         except FileNotFoundError as error:
             raise McpError(f"error unavailable [{verb}]: the interpreter is gone ({RESTART})") from error
         try:
@@ -94,7 +94,7 @@ def hints(verb: str) -> ToolAnnotations:
 
 def instructions(name: str) -> str:
     """What a client reads before it lists the server's tools (Codex shows nothing else): which tool to call when."""
-    module = "tools.crew_mcp"  # not `__name__`: the server also runs as a script, where that is `__main__`
+    module = "tools.elcap_mcp"  # not `__name__`: the server also runs as a script, where that is `__main__`
     return fill(module, "elcap-instructions.md") if name == "elcap" else fill(module, "elcap-ops-instructions.md")
 
 
@@ -109,7 +109,7 @@ def server(name: str) -> MCPServer:
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
     if len(arguments) != 1 or arguments[0] not in SERVERS:
-        usage = f"usage: crew-mcp.py {'|'.join(SERVERS)}: serve the read or the mutating agent tools over stdio"
+        usage = f"usage: elcap-mcp.py {'|'.join(SERVERS)}: serve the read or the mutating agent tools over stdio"
         print(usage, file=sys.stdout if arguments == ["--help"] else sys.stderr)
         return 0 if arguments == ["--help"] else 2
     server(arguments[0]).run("stdio")

@@ -1,4 +1,4 @@
-"""Run a `crew-*.py` entry point in this process, the way its shell invocation would, without a new interpreter.
+"""Run an `elcap-*.py` entry point in this process, the way its shell invocation would, without a new interpreter.
 
 `run(path, *args, env=..., cwd=...)` imports the entry module at `path` (under `src/`), sets `sys.argv`, the
 environment overrides (`None` unsets) and the cwd for the call, captures stdout and stderr, and turns
@@ -35,7 +35,7 @@ def load(path: Path) -> ModuleType:
 
 
 def launcher(name: str) -> Path:
-    """The dev environment's launcher of an installed command (`crew-task.py`): what ~/.agent/bin links to."""
+    """The dev environment's launcher of an installed command (`elcap-task.py`): what ~/.agent/bin links to."""
     return Path(sys.executable).with_name(name)
 
 

@@ -28,7 +28,7 @@ Every read is of the PR head at the SHA the prompt names; the local checkout hol
 
 - The run already holds the changed files under `head/files/`, and any unchanged one a reader fetched
   under `head/context/`, of the review directory; each `<lens>.in.md` there is a lens's package.
-- Any other file: fetch it with crew's head-read tool (`review-head-read`: the review directory, up to
+- Any other file: fetch it with elcap's head-read tool (`review-head-read`: the review directory, up to
   10 paths, and the finding they settle). It writes the file under `head/context/` and says where.
 - Code search and the default branch only tell you which path to fetch: cite a head read, never a
   search result. Look up product and API facts in the docs servers, as `lookups` says.
@@ -69,10 +69,10 @@ and `fix` says which. Add `tradeoffs` when the fix costs something (behavior, pe
 ## What you return
 
 For people: one line per finding with its result and the line that decided it. Then end with one
-fenced `crew-reply` block, nothing after it, one result per finding number. The fields each result
+fenced `elcap-reply` block, nothing after it, one result per finding number. The fields each result
 needs:
 
-```crew-reply
+```elcap-reply
 {"results": [
   {"finding": 1, "result": "confirmed", "reason": "<what the read showed>", "evidence": "<path:line@sha7>",
    "label": "<blocking|attention|nit>", "fix": "<the change>", "suggestion": "<optional>",

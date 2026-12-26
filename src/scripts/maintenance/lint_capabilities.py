@@ -1,8 +1,8 @@
 """`docs/capabilities.md` (`--write-capabilities`) and the wiring rules over it.
 
 An agent reaches its preloaded skills and the `elcap` MCP tools its text or a preload names; a skill is loaded by a
-preload, a declared path or a prompt naming it in backticks. Rules: a stale map, an agent with no crew tool, an orphan
-verb or skill, and a `gh` read a crew verb answers (`crew-lint: allow-shell-read` on the line or the one above). The
+preload, a declared path or a prompt naming it in backticks. Rules: a stale map, an agent with no elcap tool, an orphan
+verb or skill, and a `gh` read an elcap verb answers (`elcap-lint: allow-shell-read` on the line or the one above). The
 map is core's, what a default install loads; an add-on skill is loaded by its description, so it is never an orphan,
 and an add-on's text that names a core skill or tool counts like any prompt's.
 """
@@ -24,23 +24,23 @@ from scripts.maintenance.lint_references import SKILL_NAMED, TOOLS_KEY
 from scripts.maintenance.lint_writing import PROMPTS, tool_mentions, verb_tools
 
 MAP = "docs/capabilities.md"
-WRITER = "crew-lint.py --write-capabilities"
-VERBS = "src/tools/crew_tool.py"
+WRITER = "elcap-lint.py --write-capabilities"
+VERBS = "src/tools/elcap_tool.py"
 TEMPLATE_PROMPTS = "src/**/prompts/*.md"  # the packaged prompt text a tool hands an agent also names tools
 # A `gh` read that `pr_read` (view, diff, issue) or `repo_facts` answers; git fact reads are `git-fact-in-prompt`.
 SHELL_READ = re.compile(r"\bgh\s+(?:pr\s+(?:view|diff)\b|issue\s+view\b|api\s+[\"']?[^\s\"']*/branches/)")
-ALLOW_SHELL_READ = "crew-lint: allow-shell-read"
+ALLOW_SHELL_READ = "elcap-lint: allow-shell-read"
 Findings = list[tuple[str, int, str, str]]
 
 
 @dataclass
 class Capabilities:
-    """The map: per agent its preloads and reachable tools, per skill its tools and loaders, and every crew tool."""
+    """The map: per agent its preloads and reachable tools, per skill its tools and loaders, and every elcap tool."""
 
     tools: set[str] = field(default_factory=set)
     agents: dict[str, tuple[list[str], list[str]]] = field(default_factory=dict)
     skills: dict[str, tuple[list[str], list[str]]] = field(default_factory=dict)
-    granted: set[str] = field(default_factory=set)  # agents whose tools reach the crew server (placeholder or inherited)
+    granted: set[str] = field(default_factory=set)  # agents whose tools reach the elcap server (placeholder or inherited)
 
 
 def named_tools(text: str, known: set[str]) -> set[str]:
@@ -101,8 +101,8 @@ def capability_map(root: Path) -> str:
         render_joined(
             [
                 Section("# Capabilities", intro),
-                Section("## Agents", f"| Agent | Preloads | Crew tools |\n| --- | --- | --- |\n{agents}"),
-                Section("## Skills", f"| Skill | Crew tools | Loaded by |\n| --- | --- | --- |\n{skills}"),
+                Section("## Agents", f"| Agent | Preloads | Elcap tools |\n| --- | --- | --- |\n{agents}"),
+                Section("## Skills", f"| Skill | Elcap tools | Loaded by |\n| --- | --- | --- |\n{skills}"),
             ],
             "\n\n",
         )
@@ -119,8 +119,8 @@ def write_capabilities(root: Path) -> None:
 
 
 def lint_capabilities(root: Path) -> Findings:
-    """The map is current, every crew-granted agent reaches a crew tool, every crew verb and skill is reached, and no
-    skill or agent prompt runs a `gh` read a crew verb answers."""
+    """The map is current, every elcap-granted agent reaches an elcap tool, every elcap verb and skill is reached, and no
+    skill or agent prompt runs a `gh` read an elcap verb answers."""
     if not (root / VERBS).is_file():
         return []
     found = capabilities(root)
@@ -133,7 +133,7 @@ def lint_capabilities(root: Path) -> Findings:
         if readonly:
             continue
         if not found.agents[name][1]:
-            findings.append((f"{AGENTS}/{name}.md", 1, "agent-no-crew-tool", "name the crew_* reads it uses, or preload a skill that does"))
+            findings.append((f"{AGENTS}/{name}.md", 1, "agent-no-elcap-tool", "name the elcap_* reads it uses, or preload a skill that does"))
     texts = prompt_texts(root)
     # Skills are independently callable; internal verbs may be composed by code without prompt
     # references. The disposition table and catalog are the ownership checks for this surface.

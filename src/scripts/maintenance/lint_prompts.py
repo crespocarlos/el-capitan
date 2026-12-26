@@ -54,7 +54,7 @@ PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
 # The agents outside the read-only class: (readonly: true expected; native tools, None when it inherits). The
 # probe and the builder write, so `readonly` would block them; the orchestrators are skills, not agents. Every
 # other agent is (True, READONLY_AGENT_TOOLS).
-AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {"reviewer-probe": (False, PROBE_AGENT_TOOLS), "crew-builder": (False, None)}
+AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {"reviewer-probe": (False, PROBE_AGENT_TOOLS), "elcap-builder": (False, None)}
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)
 # Every `reviewer-*` agent (the review lenses) declares its tool-call budget once
 # (`tool_budget:`), says it in its text, and gets two turns past it, so the reply never competes with a tool call for
@@ -239,8 +239,10 @@ def lint_skill_setup(root: Path) -> Findings:
         if fields.get("disable-model-invocation"):
             findings.append((name, 1, "skill-invocable", "drop disable-model-invocation: the workflow is invoked with the Skill tool"))
         description = str(fields.get("description") or "")
-        if "'crew " in description:
-            findings.append((name, 1, "skill-prefix-trigger", "trigger on what the user asks for (\"Use when the user asks to ...\"), not a 'crew ...' prefix"))
+        if "'elcap " in description:
+            findings.append(
+                (name, 1, "skill-prefix-trigger", "trigger on what the user asks for (\"Use when the user asks to ...\"), not an 'elcap ...' prefix")
+            )
         if isinstance(pattern := fields.get(PATH_KEY), str):
             try:
                 re.compile(pattern)
@@ -306,8 +308,8 @@ def lint_agent_readonly(root: Path) -> Findings:
     return findings
 
 
-def lint_readonly_agent_crew_tools(root: Path) -> Findings:
-    """Read-only agents cannot name a catalogued crew tool, including through their references or preloaded skills."""
+def lint_readonly_agent_elcap_tools(root: Path) -> Findings:
+    """Read-only agents cannot name a catalogued elcap tool, including through their references or preloaded skills."""
     verbs = verb_tools(root)
     if not verbs:
         return []
@@ -326,7 +328,7 @@ def lint_readonly_agent_crew_tools(root: Path) -> Findings:
                 key = (rel(root, candidate), line_no(content, match.start()), match.group(1))
                 found.setdefault(key, []).append(path.stem)
     return [
-        (file, line, "readonly-agent-crew-tool", f"read-only agent{'s' if len(set(agents)) > 1 else ''} {', '.join(sorted(set(agents)))} cannot call {tool}")
+        (file, line, "readonly-agent-elcap-tool", f"read-only agent{'s' if len(set(agents)) > 1 else ''} {', '.join(sorted(set(agents)))} cannot call {tool}")
         for (file, line, tool), agents in found.items()
     ]
 

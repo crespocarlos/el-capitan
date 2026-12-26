@@ -45,7 +45,7 @@ A run catches a case when one finding in the reply both:
   hand-seeded design case, whose defect names a better approach, sets `"match_code": true` in
   `case.json`: a design reply names its mechanism in backticks, so for that case code counts too.
 
-When a reply holds a ` ```crew-reply ` fence, its block is the only source of findings, and a malformed
+When a reply holds a ` ```elcap-reply ` fence (runs recorded earlier carry the legacy `crew-reply` marker, which `score.py` reads the same way), its block is the only source of findings, and a malformed
 or invalid block is a miss. A reply recorded before the block (no such fence) is read as legacy items:
 a reviewer's `N. [label · conf] **`file:line`** — title` and a critic's `**<reference>** — summary`,
 each running to the next item or `**Critical**`-style section line; the last one ends at the blank
@@ -56,7 +56,7 @@ block's clause plus its prose `Approach:` paragraph (bold allowed) when that ver
 `reject`; an `endorse` paragraph never counts.
 
 **The plain arm** (`plain/<case>/run-<n>.md`, from `live.py --plain`) is a reference, not a persona: every
-case, answered with no persona and no `crew-reply` block (a block in its reply is never parsed). It is read
+case, answered with no persona and no `elcap-reply` block (a block in its reply is never parsed). It is read
 by `file:line` items, and only it: each numbered or bulleted line (bold or not) or heading at the start of a
 line and outside fenced code, running to the next one and anchored at the first `path:line` in it. Its first
 line is also its reference, so a spec case can be located by a ref; its text before the first item stands in
@@ -96,7 +96,7 @@ read only by that clause: a run judged `caught` is forgiven, the case fails when
 `missed` are still a majority, and while runs with no verdict (or one stored for a reply that has
 changed since) could make the majority it prints `unaudited <persona>: <case> run(s) <n>` (`unaudited`
 in `--json`, apart from `bar`). A run with no reply, a tainted run, a failure record or a reply without a
-valid `crew-reply` block is a confirmed miss
+valid `elcap-reply` block is a confirmed miss
 (`unjudgeable` in the tally), never sent to the judge nor forgiven; runs are named by their recorded
 numbers (`run_numbers`). Exit 1 outranks exit 4, so an unaudited miss is never a silent pass. The
 tally, the means and `cases` stay as the scorer computed them. A pre-block recording is scored from its
@@ -153,7 +153,7 @@ A run with `unaudited` misses and no `--audit` ends with `score: <n> unaudited m
 <persona>/<case>/run-<n>…` on stderr, to an isolated `claude -p` (`live.ISOLATION` with no tools,
 `--claude` to pick the executable). Block validity is decided in code, so only a reply with a valid
 block reaches the judge. Its input (`judge_input`) states the scorer's catch rules (findings come only
-from the `crew-reply` block; a finding is at the defect's place within `WINDOW` lines of a listed
+from the `elcap-reply` block; a finding is at the defect's place within `WINDOW` lines of a listed
 location or, for a spec case, by naming one of its refs; the judgement of the whole change counts only
 for a design case, and an `Approach: endorse` paragraph never), the case's locations and refs, that the
 block is valid and how many findings it holds, then the case's `defect` and the run's reply inside

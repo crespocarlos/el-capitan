@@ -1,7 +1,7 @@
 """The read verbs as typed functions: repository facts and guidance.
 
 Each takes typed parameters with defaults, returns a dataclass and raises `ToolError` with an enumerated code;
-`crew-tool.py` builds its command line from these signatures, and an MCP server can register them unchanged.
+`elcap-tool.py` builds its command line from these signatures, and an MCP server can register them unchanged.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def repo_facts(root: str, field: str = "", remote: str = "", network: bool = Fal
     try:
         return RepoFacts(**Facts(checkout_root(root), remote, network, files).record((field,) if field else DEFAULT))
     except NothingToReview as error:
-        raise ToolError("nothing_to_review", str(error), "diff", "review an open PR (crew review PR #N) or a spec (crew review spec)") from error
+        raise ToolError("nothing_to_review", str(error), "diff", "review an open PR (elcap review PR #N) or a spec (elcap review spec)") from error
     except GitError as error:
         raise ToolError("not_a_repo", str(error), "repo", "run inside a git checkout, or pass --root", 2) from error
 

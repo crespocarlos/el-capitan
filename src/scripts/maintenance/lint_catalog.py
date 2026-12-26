@@ -1,6 +1,6 @@
 """The command catalog and basename naming: entry fields, resolution, launchers, and the installed surface.
 
-Every `tools` entry is a command `~/.agent/bin` links (`crew-` prefix; its module is `crew_<snake_case>.py` in the directory
+Every `tools` entry is a command `~/.agent/bin` links (`elcap-` prefix; its module is `elcap_<snake_case>.py` in the directory
 its audience fixes, with a pyproject launcher). Everything else in the tree is a snake_case module or a data file,
 found on disk, never listed. A tree-wide check catches an entry point or a hyphenated file the catalog does not list.
 """
@@ -16,7 +16,7 @@ from scripts.maintenance.lint_files import rel
 
 MANIFEST = "src/tools.json"
 # A hyphen cannot appear in a Python import, so a command basename and a module name never collide.
-COMMAND_NAME = re.compile(r"^crew-[a-z0-9-]+\.py$")
+COMMAND_NAME = re.compile(r"^elcap-[a-z0-9-]+\.py$")
 MODULE_NAME = re.compile(r"^[a-z0-9_]+\.py$")
 # A command's directory fixes its audience; install links every entry.
 AUDIENCES = {"tools": "agent", "scripts": "owner", "harness": "hook"}
@@ -99,7 +99,7 @@ def lint_entry(root: Path, entry: dict, scripts: dict) -> Findings:
     if "reason" in entry and (not isinstance(entry.get("reason"), str) or not entry["reason"].strip()):
         findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: reason explains why the disposition exists"))
     if not COMMAND_NAME.match(name):
-        findings.append((MANIFEST, 1, "command-name", f"{name}: a command matches ^crew-[a-z0-9-]+\\.py$"))
+        findings.append((MANIFEST, 1, "command-name", f"{name}: a command matches ^elcap-[a-z0-9-]+\\.py$"))
     if entry["dir"].split("/")[0] not in AUDIENCES:
         findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: dir is one of {', '.join(AUDIENCES)}, which fixes its audience"))
     path = catalog_path(root, entry)
@@ -117,12 +117,12 @@ def tree_naming(root: Path, cataloged: set[Path]) -> Findings:
     for path in tool_tree_files(root):
         if path in cataloged or path.suffix not in {".py", ".sh"}:
             continue
-        entry_point = path.name.startswith("crew_") and rel(root, path.parent).removeprefix("src/") in AUDIENCES
+        entry_point = path.name.startswith("elcap_") and rel(root, path.parent).removeprefix("src/") in AUDIENCES
         if COMMAND_NAME.match(path.name) or entry_point:
             findings.append((rel(root, path), 1, "uncataloged-tool", f"{path.name} is a command but absent from tools.json"))
         elif not MODULE_NAME.match(path.name):
             findings.append(
-                (rel(root, path), 1, "tool-name", f"{path.name} is neither a crew- command nor a snake_case module; rename it like review_status.py")
+                (rel(root, path), 1, "tool-name", f"{path.name} is neither an elcap- command nor a snake_case module; rename it like review_status.py")
             )
     return findings
 

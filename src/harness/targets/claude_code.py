@@ -96,7 +96,7 @@ def encode(native: str, result: dict) -> tuple[str, str, int]:
 
 
 def hooks(checkout: Path, harness: str = ID) -> dict:
-    """The Claude-shaped `hooks` object: one entry per native event and matcher, each running `crew-hook.py`."""
+    """The Claude-shaped `hooks` object: one entry per native event and matcher, each running `elcap-hook.py`."""
     found: dict[str, list] = {}
     for entry in adapters.registrations(harness, adapters.hooks_dir(checkout)):
         hook = {"type": "command", "timeout": entry["timeout"], "command": entry["command"]}
@@ -109,7 +109,7 @@ def render(checkout: Path, home: Path, addons: Sequence[Path] = ()) -> dict[str,
     (`merge`), the user-scope MCP servers (`servers`, in ~/.claude.json), the rules the imports name, the agents and the
     skills, core's and the enabled `addons`'."""
     fragment = {"permissions": adapters.manifest(ID)["permissions"], "hooks": hooks(checkout)}
-    found = {SETTINGS: ("merge", json.dumps(fragment, indent=2) + "\n"), USER_CONFIG: ("servers", adapters.crew_servers(home, ID))}
+    found = {SETTINGS: ("merge", json.dumps(fragment, indent=2) + "\n"), USER_CONFIG: ("servers", adapters.elcap_servers(home, ID))}
     found.update({f"{CONFIG}/el-capitan/{rule.stem}.md": ("link", str(rule)) for rule in adapters.rules(checkout, addons)})
     found.update(adapters.agent_entries(checkout, home, AGENTS, addons=addons))
     found.update(adapters.skill_links(checkout, home, f"{CONFIG}/skills", addons))
@@ -202,7 +202,7 @@ def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, n
         pairs = installs(directory)
         plugins = {plugin_id.split("@")[0] for plugin_id, _ in pairs}
         found |= set().union(*(plugin_provides(plugin_id, install, plugins, names) for plugin_id, install in pairs))
-    return found - set(adapters.CREW_SERVERS)
+    return found - set(adapters.ELCAP_SERVERS)
 
 
 def code_lines(text: str) -> set[int]:

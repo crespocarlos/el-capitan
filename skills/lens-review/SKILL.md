@@ -3,7 +3,7 @@ name: lens-review
 description: "Use when the user asks to review their local changes or branch, a pull request (number or URL), a spec, or an idea or proposal: a multi-lens review. Not for fixing or closing out an earlier review's findings."
 ---
 
-# Crew reviewer
+# Elcap reviewer
 
 Run inline in the main session, which dispatches the personas as the `dispatch-agents` skill says.
 Produce one consolidated response, no narration.

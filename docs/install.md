@@ -48,9 +48,9 @@ bash ~/el-capitan/install.sh --addon owner
 
 Install renders the add-on's rules, skills and agents beside the core ones, so every harness loads
 them, and records the name under `addons` in `~/.agent/install-manifest.json`. A later plain
-`install.sh`, the session-start refresh, `crew doctor` and `--uninstall` read that record and treat
+`install.sh`, the session-start refresh, `elcap doctor` and `--uninstall` read that record and treat
 the add-on's files like core ones. An add-on rule with `alwaysApply: true` is imported into
-`~/.claude/CLAUDE.md` like a core rule. A skill routes by its description, so an add-on's `crew`
+`~/.claude/CLAUDE.md` like a core rule. A skill routes by its description, so an add-on's `elcap`
 command needs no row in the routing table.
 
 **Same name replaces core.** An add-on file with the same name as a core one replaces it: the
@@ -68,11 +68,11 @@ add it; list it in `.git/info/exclude` to keep `git status` clean, or keep it in
 
 To drop an add-on, delete its name from `addons` in `~/.agent/install-manifest.json` and re-run
 `install.sh`, which removes its entries. If an enabled add-on's folder is missing from the clone,
-install, the session-start refresh and `crew doctor` warn, naming the folder, and install keeps the
+install, the session-start refresh and `elcap doctor` warn, naming the folder, and install keeps the
 entries until the folder is back or its name leaves `addons`.
 
 **Upgrading from before add-ons.** The install manifest of an earlier install records the owner
-add-on's skills as plain entries. `crew doctor` and the session-start refresh warn once, naming the
+add-on's skills as plain entries. `elcap doctor` and the session-start refresh warn once, naming the
 add-on and `./install.sh --addon <name>`, and remove nothing. A plain `install.sh` prints the same
 warning, then removes each of those entries with a line naming the add-on: run
 `./install.sh --addon owner` instead only if you use it. If you edited `rules/personal.mdc` in a
@@ -87,7 +87,7 @@ Codex runs a hook only after you review and trust it. After the install, start t
 without the guards. The Codex desktop app does not show this review, so use the CLI.
 
 Observed in codex-cli 0.172.0 on 2026-11-30: `/hooks` listed el-capitan's hooks, and once they were
-reviewed, the session-start hook ran, the shell guard denied a `crew-doctor.py --mcp` call, and a review's subagent stops
+reviewed, the session-start hook ran, the shell guard denied a `elcap-doctor.py --mcp` call, and a review's subagent stops
 fired.
 
 ## What install changes
@@ -99,10 +99,10 @@ fired.
 | `~/.agent/hooks/` | A copy of the hook rules and `contract.json`, so a `git pull` does not change the guards until you re-run install. |
 | `~/.claude/CLAUDE.md`, `~/.claude/agents/`, `~/.claude/skills/` | A managed block and links. |
 | `~/.claude/settings.json` | Hook registrations and permission rules, merged after a backup. Install keeps each file's oldest and newest two backups and prints what it removes. |
-| Other Claude config dirs (`$CLAUDE_CONFIG_DIR`, `--claude-config-dir`) | The same settings merge. Your own links and files there are kept and named, never replaced. The dirs are recorded, so a later install, uninstall and `crew doctor` cover them. |
+| Other Claude config dirs (`$CLAUDE_CONFIG_DIR`, `--claude-config-dir`) | The same settings merge. Your own links and files there are kept and named, never replaced. The dirs are recorded, so a later install, uninstall and `elcap doctor` cover them. |
 | Each config dir's `settings.json` | `autoMemoryEnabled: false` once that dir's auto-memory is imported ([Memory](memory.md#claude-code-auto-memory)). A value you set is kept. |
 | `~/.cursor/agents/`, `~/.cursor/skills/`, `~/.cursor/hooks.json` | Links, read-only agents rendered with your MCP servers, and hook entries merged beside yours. |
-| `~/.codex/AGENTS.md`, `~/.codex/hooks.json`, `~/.codex/config.toml`, `~/.codex/agents/`, `~/.codex/rules/`, `~/.agents/skills/` | A managed block, hooks, the crew MCP servers (only their own tables), agents, prefix rules and skill links. |
+| `~/.codex/AGENTS.md`, `~/.codex/hooks.json`, `~/.codex/config.toml`, `~/.codex/agents/`, `~/.codex/rules/`, `~/.agents/skills/` | A managed block, hooks, the el-capitan MCP servers (only their own tables), agents, prefix rules and skill links. |
 | `~/.agent/install-manifest.json` | What install added to your settings files, so uninstall removes exactly that, and the add-ons enabled (`addons`). |
 | `~/.agent/memory/`, `~/.agent/journal/` | Your data. Created once, never overwritten. |
 
@@ -113,7 +113,7 @@ The hooks can block commands. [Hooks](hooks.md) describes each rule and its off 
 
 | Key | Sets | Written by |
 |---|---|---|
-| `mcp` | Which MCP servers serve docs and code search (`{"docs": [...], "code_search": [...]}`); install adds them to the read-only agents' allowlists | `crew-doctor.py --mcp docs=a,b code_search=c` |
+| `mcp` | Which MCP servers serve docs and code search (`{"docs": [...], "code_search": [...]}`); install adds them to the read-only agents' allowlists | `elcap-doctor.py --mcp docs=a,b code_search=c` |
 A repository's own settings (CI checks, MCP servers) are lines in its root `AGENTS.md`:
 see [the settings table](../src/AGENTS.md#settings-a-repository-declares-in-its-agentsmd).
 
@@ -128,7 +128,7 @@ Most installed files are links into your clone, so the pull updates them. Re-run
 new commands and skill files, removes retired ones, and re-copies the hooks. A running session keeps
 the `elcap` MCP tools it started with: reconnect (`/mcp` in Claude Code) or start a new session.
 
-`crew doctor` checks an install on one screen.
+`elcap doctor` checks an install on one screen.
 
 ## Uninstall
 
@@ -147,7 +147,7 @@ stay; delete them yourself if you want them gone.
 On the old machine, export your memory:
 
 ```bash
-~/.agent/bin/crew-mem.py export ~/el-capitan-memory.tar.gz
+~/.agent/bin/elcap-mem.py export ~/el-capitan-memory.tar.gz
 ```
 
 On the new one, install, then import:
@@ -155,7 +155,7 @@ On the new one, install, then import:
 ```bash
 git clone https://github.com/crespocarlos/el-capitan.git ~/el-capitan
 bash ~/el-capitan/install.sh
-~/.agent/bin/crew-mem.py import ~/el-capitan-memory.tar.gz
+~/.agent/bin/elcap-mem.py import ~/el-capitan-memory.tar.gz
 ```
 
 The import never overwrites a unit already there. Two things the export does not carry: your local

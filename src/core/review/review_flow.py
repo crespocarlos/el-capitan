@@ -1,5 +1,5 @@
 """The review's sequence in code: `review-dispatch` writes the layer map from `layers.out.md`, then writes, checks and
-returns each persona's prompt; `review-finish` keeps each valid `crew-reply` block's findings (no block: `.unanswered`,
+returns each persona's prompt; `review-finish` keeps each valid `elcap-reply` block's findings (no block: `.unanswered`,
 named in the report; none at all: refused), keeps each anchor a file line (`check_anchors`), probes once what a read
 could not settle (self, changes, the owner's own PR branch; never a nit or a concern: confirmed raises, refuted drops, else `[needs more info]`),
 mends a refused record and keeps it (as `[needs more info]` when only its label is refused) or lists it, cuts past the
@@ -457,7 +457,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", ver
         found, reasons = candidates(review_dir, personas, config.repo if mode in (Mode.SELF, Mode.CHANGES) else "")
         unanswered = list(reasons)
         if personas and len(unanswered) == len(personas):
-            raise ToolError("review", f"no persona answered with a valid crew-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
+            raise ToolError("review", f"no persona answered with a valid elcap-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
         check_anchors(review_dir, found, read_hunks(review_dir), config.repo, pr=mode == Mode.PR)
         unsettled = [f for f in found if f["confidence"] < ACTED_CONFIDENCE and f["label"] not in UNPROBED]
         run = read_run(review_dir) if mode == Mode.PR else {}

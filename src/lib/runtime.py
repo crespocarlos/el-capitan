@@ -8,7 +8,7 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class RuntimePaths:
-    """The filesystem locations a crew process may use.
+    """The filesystem locations an el-capitan process may use.
 
     The installed layout is deliberately constructed in one boundary object. Core
     code receives this object instead of deriving locations from the process home.

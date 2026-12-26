@@ -3,7 +3,7 @@
 
 The `mem-inbox` verb is the read side. `repo_key` is the memory
 scope a checkout resolves to; a key that changes orphans every unit stored under the old one, and
-`crew-tool.py repo-facts --field repo_name` must give the same name, because recall scopes by it.
+`elcap-tool.py repo-facts --field repo_name` must give the same name, because recall scopes by it.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import pytest
 from lib.runtime import RuntimePaths
 
 ROOT = Path(__file__).resolve().parents[2]
-MEM = ROOT / "src" / "tools" / "crew_mem.py"
+MEM = ROOT / "src" / "tools" / "elcap_mem.py"
 # (case, origin URL or None, the key repo_key must return for a checkout named "checkout")
 KEYS = (
     ("https remote", "https://github.com/acme/gadgets.git", "gadgets"),
@@ -48,7 +48,7 @@ def store(root: Path) -> Path:
 
 def inbox(root: Path, *arguments: str) -> dict:
     """`mem-inbox` through the agent CLI: the envelope."""
-    command = [sys.executable, str(MEM.with_name("crew_tool.py")), "mem-inbox", "--json", "--root", str(MEM.parent), *arguments]
+    command = [sys.executable, str(MEM.with_name("elcap_tool.py")), "mem-inbox", "--json", "--root", str(MEM.parent), *arguments]
     done = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "ELCAP_MEMORY_DIR": str(root)})
     return json.loads(done.stdout)
 
@@ -95,7 +95,7 @@ def test_add_cite_and_journal_round_trip(tmp: Path) -> None:
 
     check("init prepares the store", mem("init").returncode == 0)
     added = cli(
-        MEM.with_name("crew_tool.py"),
+        MEM.with_name("elcap_tool.py"),
         "mem-write",
         "--type",
         "procedure",
@@ -187,7 +187,7 @@ def test_cite_resolves_a_repo_scoped_unit_in_root_not_the_process_cwd(tmp: Path)
     for name in ("widgets", "other"):
         subprocess.run(["git", "init", "-q", str(tmp / name)], check=True)
         subprocess.run(["git", "-C", str(tmp / name), "remote", "add", "origin", f"https://github.com/acme/{name}.git"], check=True)
-    tool = MEM.with_name("crew_tool.py")
+    tool = MEM.with_name("elcap_tool.py")
     cli(MEM, "init", env=env, cwd=tmp)
     added = cli(
         tool,
@@ -351,7 +351,7 @@ def test_consolidate_archives_across_scopes_and_reports_each_failure(scoped_stor
     "draft,named,absent",
     (
         (DRAFT.format(id="x", title="X").replace("type: procedure", "type: procedur"), ('type="procedure"', 'action="discard"'), ()),
-        (None, ("by hand",), ("crew_mem_",)),  # a directory: discard takes regular files only
+        (None, ("by hand",), ("elcap_mem_",)),  # a directory: discard takes regular files only
     ),
     ids=("close type", "not a file"),
 )
@@ -470,7 +470,7 @@ def test_import_claude(tmp: Path) -> None:
     mem("init")
     (tmp / "memory" / "repos" / "gadgets").mkdir(parents=True)  # a repository with a memory directory is a scope
     stored = cli(
-        MEM.with_name("crew_tool.py"),
+        MEM.with_name("elcap_tool.py"),
         "mem-write",
         "--type",
         "project",

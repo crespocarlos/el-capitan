@@ -1,4 +1,4 @@
-"""`crew-lint.py --dead-code`: catalog commands nothing references, so the next uncalled command is visible.
+"""`elcap-lint.py --dead-code`: catalog commands nothing references, so the next uncalled command is visible.
 
 Callers are prompts, hooks, `install.sh`, other tools and the CI workflows. `TOOLS.md`, `README.md`,
 `tools.json` and the tool tree's `.md` docs describe commands, so they are not callers, and neither is a

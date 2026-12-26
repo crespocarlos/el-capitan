@@ -1,6 +1,7 @@
-"""Hook registrations of earlier installs (a script under ~/.claude/hooks; every one now runs `crew-hook.py`), dropped
+"""Hook registrations of earlier installs (a script under ~/.claude/hooks; every one now runs `elcap-hook.py`), dropped
 by install: a registration left for a deleted script denies every command a guard inspected. The match is the managed
-path and a name this repository shipped, so a user's own `~/myhooks/session-start.sh` is not matched.
+path and a name this repository shipped, so a user's own `~/myhooks/session-start.sh` is not matched. The launcher's
+own earlier name (`crew-hook.py` in ~/.agent/bin, which the install removes) is retired the same way.
 """
 
 import re
@@ -13,6 +14,7 @@ guard/task-files.sh guard/worker-tree.sh guard/zsh-equals.sh guard/shell.sh chec
 record-pr.sh notify-idle.sh memory-context.sh cursor-memory-context.sh agents-refresh.sh spec-status-reconcile.sh
 memory-capture-prompt.sh capture-reply.sh mode-anchor.sh cursor-usage.sh usage.sh builder-resume.sh"""
 RETIRED_SCRIPTS = tuple(NAMES.split())
+OLD_LAUNCHER = "/.agent/bin/crew-hook.py"  # the launcher's name before the rename: its registrations are replaced
 
 # `<hooks dir>/<name>`, quoted or not: `$HOME/.claude/hooks/x.sh`, `"$HOME/.claude/hooks/x.sh"`, a resolved absolute
 # `/Users/me/.claude/hooks/x.sh` and a project's `${CLAUDE_PROJECT_DIR}/.claude/hooks/x.sh` all match.
@@ -26,5 +28,7 @@ def retired(command: object) -> bool:
     for token in text.split():
         token = token.strip("\"';")
         if token.endswith(RETIRED_SCRIPTS) and MANAGED_PATH.search(token):
+            return True
+        if token.endswith(OLD_LAUNCHER):
             return True
     return False

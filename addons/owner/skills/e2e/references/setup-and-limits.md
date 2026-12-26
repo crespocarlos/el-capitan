@@ -1,4 +1,4 @@
-# crew e2e setup (one-time machine setup)
+# elcap e2e setup (one-time machine setup)
 
 Offer a step only when `doctor` reports the matching check failing (step 4 matches a `notes` entry,
 since `doctor` never fails on those), and run them one at a time, each after explicit confirmation.
@@ -50,13 +50,13 @@ change to the dev-stack script. Re-run `doctor` at the end and report the result
 
 # Recovery playbook
 
-- **Stuck deploy** (`waiting-deploy` not advancing, per Step 4's stale check): `crew e2e stop`, then
-  `crew e2e teardown` for that worktree if `worktrees` still shows `kibanaRunning: true`, then retry
+- **Stuck deploy** (`waiting-deploy` not advancing, per Step 4's stale check): `elcap e2e stop`, then
+  `elcap e2e teardown` for that worktree if `worktrees` still shows `kibanaRunning: true`, then retry
   `start`. Do not retry `start` on top of a stack that never came down — that produces the next silent
   `waiting-deploy`.
 - **Stale stack from an interrupted run**: the broader form of Step 4's leftover-stack check —
   `kibanaRunning: true` for that worktree with no run in progress for the key at all, not only after an
-  explicit `stop`. `crew e2e teardown` before starting a new one.
+  explicit `stop`. `elcap e2e teardown` before starting a new one.
 - **Config clash** (`config_duplicate_keys`, or a `basePath`/public-URL mismatch hit manually): fix the
   duplicate or conflicting key in `config.local.json`; never edit `config.json`.
 - **Port clash** (`ports_free`): identify what is listening (`lsof -i :5601`, `:9200`) before killing
@@ -66,16 +66,16 @@ change to the dev-stack script. Re-run `doctor` at the end and report the result
 
 - Nightshift resolves only PRs it already tracks: review-requested PRs, test-plan subjects, or PRs with
   an earlier nightshift review. A PR you authored fails with `PR not found`; start it once from the
-  nightshift UI (`/pr/<key>/e2e`) and the key is known from then on. Not a bug in crew.
+  nightshift UI (`/pr/<key>/e2e`) and the key is known from then on. Not a bug in elcap.
 - Runs use designated Kibana worktrees only: `kibana.worktrees` in nightshift's `config.local.json`.
-  Setting one up (a checkout plus the config entry) is `crew e2e setup`'s job; this skill never
+  Setting one up (a checkout plus the config entry) is `elcap e2e setup`'s job; this skill never
   creates the checkout or edits `config.json`.
 - Some blockers appear only inside a run, so `doctor` cannot predict them: a dev stack with no LLM
   connector (`No connector available`), or a missing vault entry in nightshift's setup. Report them as
   environment limits with the exact error string; the fix belongs to the stack or nightshift, not to
-  the PR or to crew.
+  the PR or to elcap.
 - Per-run dev-stack setup is nightshift's own job: its runner calls `nightshift-setup.mjs` after each
-  deploy, and the e2e agent re-runs it after a stack reset. Crew must not, or the two race.
+  deploy, and the e2e agent re-runs it after a stack reset. Elcap must not, or the two race.
 - Teardown never restores the worktree's prior branch/HEAD/stash automatically: nightshift exposes no
   verified prior-ref field this tool can act on safely.
 - `port_in_use` and the `ports_free` doctor note are a point-in-time TCP probe, not a lock: a port can

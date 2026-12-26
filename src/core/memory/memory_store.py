@@ -47,7 +47,7 @@ def stored(call: Callable[[], int | None], step: str, stdin: str = "") -> Ran:
 
 def ensure_store() -> None:
     if not database_path().exists():
-        raise MemoryStoreError("memory store missing; run crew-mem.py init")
+        raise MemoryStoreError("memory store missing; run elcap-mem.py init")
 
 
 def connection() -> sqlite3.Connection:

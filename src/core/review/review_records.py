@@ -1,6 +1,6 @@
 """Review records: deferred and dropped findings beside the report, the outcome journal, and the runs ledger.
 
-Dedupe keys on title and anchor, not the rendered label, so a raised score never appends twice. `crew review address`
+Dedupe keys on title and anchor, not the rendered label, so a raised score never appends twice. `elcap review address`
 appends one outcome per decision to `<review>/outcomes.jsonl` or `<task>/review/outcomes.jsonl`; `outcomes` reads
 both. The ledger, `~/.agent/state/runs.jsonl`, gets a stamped JSON line when a review or a PR resolve starts, ends or
 completes a step; lines of one run share an `id`, and a later one updates the earlier ones.

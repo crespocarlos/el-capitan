@@ -1,4 +1,4 @@
-"""The MCP role map (`harness.runtime.mcp_roles`): discovery through each adapter, `crew-doctor.py --mcp`, and the servers
+"""The MCP role map (`harness.runtime.mcp_roles`): discovery through each adapter, `elcap-doctor.py --mcp`, and the servers
 a repository's prompts name. Its own file: the role map is a module of its own."""
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 
 from core.review.assemble_inputs import RunConfig, common
 from harness.runtime import mcp_roles
-from scripts import crew_doctor
+from scripts import elcap_doctor
 
 # Every harness config a server can be registered in, el-capitan's own beside each to show they are left out; the
 # `bare` plugin has no readable manifest, so it serves the role names its prefix matches.
@@ -65,15 +65,15 @@ def test_the_role_map_command_writes_registered_names_and_a_connector_only_when_
     monkeypatch.chdir(home)
     config = home / ".agent" / "config.json"
     config.write_text(json.dumps({"gc": {"archive_days": 30}, "mcp": {"docs": ["user-docs"]}}), encoding="utf-8")
-    assert crew_doctor.main(["--mcp", "code_search=codex-search,nowhere"]) == 2
+    assert elcap_doctor.main(["--mcp", "code_search=codex-search,nowhere"]) == 2
     assert f"nowhere: {mcp_roles.UNLISTED}; registered: {', '.join(REGISTERED)}" in capsys.readouterr().err
     assert json.loads(config.read_text())["mcp"] == {"docs": ["user-docs"]}
-    assert crew_doctor.main(["--mcp", "code_search=codex-search,plugin_srch_srch"]) == 0
+    assert elcap_doctor.main(["--mcp", "code_search=codex-search,plugin_srch_srch"]) == 0
     assert json.loads(config.read_text()) == {"gc": {"archive_days": 30}, "mcp": {"docs": ["user-docs"], "code_search": ["codex-search", "plugin_srch_srch"]}}
-    assert crew_doctor.main(["--mcp", "search=codex-search"]) == 2
+    assert elcap_doctor.main(["--mcp", "search=codex-search"]) == 2
     monkeypatch.chdir(home / "repo")
     capsys.readouterr()
-    assert crew_doctor.main(["--mcp", "docs=repo-shared,claude_ai_Docs", "--allow-unregistered"]) == 0
+    assert elcap_doctor.main(["--mcp", "docs=repo-shared,claude_ai_Docs", "--allow-unregistered"]) == 0
     assert "accepted with --allow-unregistered: claude_ai_Docs" in capsys.readouterr().out
     assert json.loads(config.read_text())["mcp"]["docs"] == ["repo-shared", "claude_ai_Docs"]
 

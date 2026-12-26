@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`crew-assemble-packages.py`: the packages every persona reads, and the prior-round machinery behind them.
+"""`elcap-assemble-packages.py`: the packages every persona reads, and the prior-round machinery behind them.
 
 Every persona receives the same shared head and the whole diff as a byte-identical prefix, then its
 own material; the prompt tier does not re-send what the diff already quotes; an earlier round's
@@ -19,7 +19,7 @@ from cli_runner import run as cli
 
 from lib.markdown import fill
 
-TOOL = Path(__file__).resolve().parents[2] / "src" / "tools" / "crew_tool.py"
+TOOL = Path(__file__).resolve().parents[2] / "src" / "tools" / "elcap_tool.py"
 
 
 ASKED = ["Does any other prompt still state the old rule?", "Which agent loads prompt.md and when?"]
@@ -31,7 +31,7 @@ LENSES = ("acceptance", "attack", "core", "impact", "prompts")
 
 
 def dispatch(run: Path, *flags: str, lenses: tuple[str, ...] = LENSES) -> subprocess.CompletedProcess:
-    """`crew-tool.py review-dispatch --review-dir <run> --questions <questions>`, `ASKED` for each of `lenses`: the
+    """`elcap-tool.py review-dispatch --review-dir <run> --questions <questions>`, `ASKED` for each of `lenses`: the
     packages, then the size, skip and slice lines."""
     return cli(TOOL, "review-dispatch", "--review-dir", str(run), "--questions", json.dumps(dict.fromkeys(lenses, ASKED)), *flags)
 

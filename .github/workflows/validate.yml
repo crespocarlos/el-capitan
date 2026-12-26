@@ -29,7 +29,7 @@ jobs:
           enable-cache: false
 
       - name: Repo conventions (routing, catalog, references, prompt budget)
-        run: uv run --frozen --managed-python crew-lint.py --budget
+        run: uv run --frozen --managed-python elcap-lint.py --budget
 
       - name: Ruff lint and format (version pinned in ruff.toml)
         run: bash evals/ruff.sh check . && bash evals/ruff.sh format --check .

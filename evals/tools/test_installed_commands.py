@@ -32,16 +32,16 @@ GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
 # `{tmp}` and `{root}` are filled in per run. A command that needs live infrastructure (a nightshift
 # server, Elasticsearch) gets a subcommand `--help` or the documented "unavailable" exit instead.
 READS = {
-    "crew-tool.py": (["repo-facts", "--json", "--root", "{repo}"], {0}),
-    "crew-lint.py": (["--json", "--root", "{root}"], {0, 1}),
-    "crew-doctor.py": (["--offline"], {1}),  # the throwaway HOME has no install: problems, exit 1
-    "crew-review-findings.py": (["capture", "--help"], {0}),
-    "crew-nightshift-e2e.py": (["worktrees", "--help"], {0}),
-    "crew-evals-compare.py": (["runs", "--help"], {0}),
-    "crew-evals-inspect.py": (["latest"], {2}),
-    "crew-mem.py": (["list", "--json", "--limit", "1"], {0}),
-    "crew-hook.py": (["--help"], {0}),
-    "crew-mcp.py": (["--help"], {0}),  # serving needs a client on stdin: test_agent_tools.py
+    "elcap-tool.py": (["repo-facts", "--json", "--root", "{repo}"], {0}),
+    "elcap-lint.py": (["--json", "--root", "{root}"], {0, 1}),
+    "elcap-doctor.py": (["--offline"], {1}),  # the throwaway HOME has no install: problems, exit 1
+    "elcap-review-findings.py": (["capture", "--help"], {0}),
+    "elcap-nightshift-e2e.py": (["worktrees", "--help"], {0}),
+    "elcap-evals-compare.py": (["runs", "--help"], {0}),
+    "elcap-evals-inspect.py": (["latest"], {2}),
+    "elcap-mem.py": (["list", "--json", "--limit", "1"], {0}),
+    "elcap-hook.py": (["--help"], {0}),
+    "elcap-mcp.py": (["--help"], {0}),  # serving needs a client on stdin: test_agent_tools.py
 }
 
 SAMPLE_DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n one\n+two\n"
@@ -100,7 +100,7 @@ def environment(tmp: Path) -> dict:
     env = {**os.environ, **GIT_ID, "HOME": str(tmp / "home"),
            "ELCAP_MEMORY_DIR": str(tmp / "memory"), "ES_URL": "http://127.0.0.1:9",
            "PYTHONDONTWRITEBYTECODE": "1"}
-    for key in ("CREW_TASK_DIR", "CREW_TASK_STATE", "ELCAP_JOURNAL_DIR"):
+    for key in ("ELCAP_TASK_DIR", "ELCAP_TASK_STATE", "ELCAP_JOURNAL_DIR"):
         env.pop(key, None)
     (tmp / "home").mkdir()
     return env
@@ -114,8 +114,8 @@ def run_all(tmp: Path) -> list[str]:
                  sorted(set(READS) - {e["name"] for e in entries})]
     places, env = workspace(tmp), environment(tmp)
     link_commands(entries, tmp / "bin")
-    mem = invoke(tmp / "bin" / "crew-mem.py", ["init"], places["repo"], env)
-    failures.append(verdict("crew-mem.py", "init", mem, {0}))
+    mem = invoke(tmp / "bin" / "elcap-mem.py", ["init"], places["repo"], env)
+    failures.append(verdict("elcap-mem.py", "init", mem, {0}))
     jobs = []
     for entry in entries:
         args, accepted = READS.get(entry["name"], ([], {0}))

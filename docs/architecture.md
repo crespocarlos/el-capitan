@@ -1,6 +1,6 @@
 # Architecture
 
-How el-capitan is put together: the workflows, the crew, where files live, and how to extend it.
+How el-capitan is put together: the workflows, the agents and skills, where files live, and how to extend it.
 Terms are defined in the [glossary](glossary.md).
 
 el-capitan is for people who already use a coding agent daily and want focused tools around it.
@@ -21,7 +21,7 @@ flowchart TB
         review --> ship["commit, push, or open PR"]
     end
 
-    subgraph respond["respond: crew resolve PR"]
+    subgraph respond["respond: elcap resolve PR"]
         direction LR
         resolver["pr-resolver plan"] --> apply["apply selected fixes + check"]
         apply -->|"respond.close.unreviewed"| rreview["review changes"]
@@ -64,7 +64,7 @@ run verification
 
 Plain output names only a dependency or decision that the checked facts actually establish.
 
-## The crew
+## Agents and skills
 
 Every agent and skill is a Markdown file you can read and edit.
 
@@ -73,7 +73,7 @@ Every agent and skill is a Markdown file you can read and edit.
   `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the
   repository before it is shown, and each gets a recorded outcome. The personas: core (every code
   review), attack, impact, acceptance, prompts.
-- **crew-pr-resolver** (a read-only worker) challenges each review thread, and each failing CI check
+- **elcap-pr-resolver** (a read-only worker) challenges each review thread, and each failing CI check
   from an excerpt of its job log, against the code and proposes Apply, Adapt, Decide, Reject, Defer,
   Already Addressed or Ask. The main session applies only what you approve.
 - **plan-style** is an independently callable skill: plan and bug-plan templates, design options and
@@ -89,7 +89,7 @@ el-capitan/
 ├── VERSION, CHANGELOG.md    # Owned by release-please
 ├── rules/                   # Always-loaded rules (.mdc)
 ├── agents/                  # Workers and personas; references/
-├── skills/                  # Skills: crew-<name>/SKILL.md, plan-style/, prompt-authoring/
+├── skills/                  # Skills: <name>/SKILL.md, plan-style/, prompt-authoring/
 ├── hooks/                   # Hook rules and contract.json (docs/hooks.md)
 ├── .claude/                 # Claude Code context and this checkout's settings (no hooks)
 ├── src/                # The tools; tools.json is the catalog, TOOLS.md its contracts
@@ -113,7 +113,7 @@ Review runs write their own directory under `~/.agent`; nothing is deleted autom
 ## Context budget
 
 The always-loaded set (`personal.mdc`, `agent-output.mdc`, `AGENTS.md`, `.claude/CLAUDE.md`) stays small; the engineering practices are skills, loaded when
-used. `uv run crew-lint.py --budget` prints each file's estimated
+used. `uv run elcap-lint.py --budget` prints each file's estimated
 tokens and fails when the total passes `MAX_ALWAYS_RULE_TOKENS` (`lint_prompts.py`) or a prompt
 file passes 90% of its ceiling.
 
@@ -137,7 +137,7 @@ produced it.
 - **Hook trust.** Codex runs a hook only after you trust it in the Codex CLI's `/hooks`
   ([Install](install.md#codex-trust-the-hooks-once)).
 - **Write boundary.** Cursor's `Write` refuses paths outside the workspace, `/tmp` included.
-- **Scheduling.** Crew has no scheduler. A periodic PR follow-up is the harness's own scheduler
+- **Scheduling.** el-capitan has no scheduler. A periodic PR follow-up is the harness's own scheduler
   running "follow up on PR N" (`/loop` in Claude Code), which `resolve-pr` answers from one status
   read, dispatching a resolver only when a thread or a new failing check waits on the owner.
 - **Shell aliases.** An `ls` aliased to `eza` prints a link as `path -> target`; use `command ls`

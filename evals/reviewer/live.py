@@ -7,7 +7,7 @@ confined to a scratch root holding only the case) running the persona defined fr
 and Glob. A run that touched a path outside the root is recorded as tainted. Replies land in
 `recorded/<label>/<persona>/<case>/run-<n>.md`, then `score.py` prints each persona's mean and per-run rates.
 `--plain` records the reference arm instead: the same cases and isolation with no persona, no package rules and no
-`crew-reply` contract, only `PLAIN_PROMPT` and the change, under `recorded/<label>/plain/<case>/run-<n>.md`.
+`elcap-reply` contract, only `PLAIN_PROMPT` and the change, under `recorded/<label>/plain/<case>/run-<n>.md`.
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ ISOLATION = ("--restricted", "--strict-mcp-config", "--disable-slash-commands", 
 NO_LOOKUPS = "No code index or docs server in this eval; use Read, Grep and Glob on the case files.\n"
 MODE = """# Mode
 
-Self review of a code diff. Reply as the contract above says: your review in prose, closed by its `crew-reply`
+Self review of a code diff. Reply as the contract above says: your review in prose, closed by its `elcap-reply`
 block. Do not write files.
 """
 PATH_KEYS = ("file_path", "path", "notebook_path")

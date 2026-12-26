@@ -1,7 +1,7 @@
 # Reading the report
 
-Step 4 detail for `crew e2e`. Render the report from the JSON only; never retell it from memory.
-`E2E_DIR` is `/tmp/crew-e2e-<key>`.
+Step 4 detail for `elcap e2e`. Render the report from the JSON only; never retell it from memory.
+`E2E_DIR` is `/tmp/elcap-e2e-<key>`.
 
 Once `state` is `done`, `report` returns the verdict, summary, `prIntent`, `approach`, `setup`,
 `checks` (each with `status`, `via`, `category`, `details`, `evidence`, `screenshots`, and a computed
@@ -50,7 +50,7 @@ never paste credentials or tokens that appear in evidence (Step 0's secret hygie
 `blocked` is not a result for the PR. State the blocking cause from the summary or findings in one
 line (an environment limit such as a missing connector, for example), say the PR's behavior is
 unverified, and list passed checks only as "environment checks that passed" — never as evidence for
-the PR. Then give the next step: which prerequisite to fix, or `crew e2e setup` when `doctor` notes
+the PR. Then give the next step: which prerequisite to fix, or `elcap e2e setup` when `doctor` notes
 point at it. Do not offer a rerun until the cause is addressed, and name the `doctor` notes as suspects.
 
 ## Persist the report

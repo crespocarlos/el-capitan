@@ -36,7 +36,7 @@ body:
     id: doctor
     attributes:
       label: Doctor output
-      description: Run `~/.agent/bin/crew-doctor.py` and paste what it prints.
+      description: Run `~/.agent/bin/elcap-doctor.py` and paste what it prints.
       render: text
   - type: textarea
     id: steps

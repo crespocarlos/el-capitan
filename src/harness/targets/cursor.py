@@ -32,7 +32,7 @@ def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, n
     """The MCP servers ~/.cursor/mcp.json and the repository's own `.cursor/mcp.json` register, el-capitan's own aside
     (the CLI reads the same files)."""
     found = set().union(*(adapters.names_in(adapters.read_object(base / MCP), "mcpServers") for base in (home, repo) if base))
-    return found - set(adapters.CREW_SERVERS)
+    return found - set(adapters.ELCAP_SERVERS)
 
 
 def tool_of(native: str, payload: dict) -> str:
@@ -182,7 +182,7 @@ def render(checkout: Path, home: Path, addons: Sequence[Path] = ()) -> dict[str,
     ~/.cursor/mcp.json, and the skills (core's and the enabled `addons`'): one link per file into the neutral home
     (`adapters.SKILLS`), inside a real folder per skill; the app reads all of them, the CLI the hooks, the MCP servers
     and the skills."""
-    found = {HOOKS: ("hooks", json.dumps(hooks(checkout))), MCP: ("servers", adapters.crew_servers(home, ID))}
+    found = {HOOKS: ("hooks", json.dumps(hooks(checkout))), MCP: ("servers", adapters.elcap_servers(home, ID))}
     found.update(adapters.agent_entries(checkout, home, AGENTS, preloads=False, addons=addons))
     for skill in adapters.skills(checkout, addons):
         files = [skill / "SKILL.md", *(sorted(path for path in (skill / "references").glob("*") if path.is_file()))]

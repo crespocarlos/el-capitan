@@ -46,7 +46,7 @@ def main() -> int:
     parser.add_argument("--bin", type=Path, default=Path(sys.executable).parent)
     parser.add_argument("--runs", type=int, default=11)
     args = parser.parse_args()
-    tool = args.bin / "crew-tool.py"
+    tool = args.bin / "elcap-tool.py"
     ms, size = field_ms(tool, args.runs), list_bytes(tool)
     print(f"repo-facts --field branch  {ms:6.1f} ms (budget {FIELD_MS:.0f})\ntask-list, 30 tasks        {size:6d} bytes (budget {LIST_BYTES})")
     return 1 if ms > FIELD_MS or size > LIST_BYTES else 0

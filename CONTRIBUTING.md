@@ -23,7 +23,7 @@ bash evals/test.sh -n auto                                   # every test, with 
 bash hooks/fixtures/install.sh                               # install, upgrade and uninstall in a throwaway HOME
 uv run python evals/memory/run.py                            # memory evaluation
 # lint job (Linux)
-uv run crew-lint.py --budget                                 # repository rules and the prompt budget
+uv run elcap-lint.py --budget                                # repository rules and the prompt budget
 bash evals/ruff.sh check . && bash evals/ruff.sh format --check .   # Python lint and layout
 uv run basedpyright                                          # types, against .basedpyright/baseline.json
 uvx codespell==2.4.1 <paths in validate.yml>                 # spelling
@@ -31,7 +31,7 @@ uvx zizmor==1.33.1 --offline .github/workflows               # workflow security
 uvx --from actionlint-py==1.7.12.25 actionlint               # workflow syntax
 ```
 
-`crew-lint.py --list-rules` prints every repository rule, and `release-files` checks the release
+`elcap-lint.py --list-rules` prints every repository rule, and `release-files` checks the release
 files.
 
 ## Tests
@@ -47,7 +47,7 @@ literals, and never pin prose. A guard change adds an allow and a deny case to
   writing or editing a prompt file (`skills/prompt-authoring/SKILL.md`).
 - A new command goes in `src/tools.json` with its launcher (`src/TOOLS.md`, "Adding or retiring a command").
 - A renamed or removed command, flag or verb is removed outright, with every caller and doc moved in
-  the same change; `crew-lint`'s `removed-command-form` rule fails on the old form.
+  the same change; `elcap-lint`'s `removed-command-form` rule fails on the old form.
 - A hook rule is a line in `hooks/contract.json` (its canonical event, fail mode and timeout); each
   harness's adapter registers it, and a harness's payload or field name lives only in `src/harness/`.
 

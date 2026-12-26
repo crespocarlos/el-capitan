@@ -5,7 +5,7 @@ description: "Use when the user asks to handle, answer or resolve the open revie
 
 # Resolve PR comments
 
-Two parts, one initial approval gate: a background `crew-pr-resolver` analysis returns the plan, then
+Two parts, one initial approval gate: a background `elcap-pr-resolver` analysis returns the plan, then
 this session acts. The approved commit, push, replies and resolves are one `review_close` call;
 it holds edits past the light tier's size, or on a `full_review` path, for a review of the staged diff,
 and a finding from that review is the only later reason to ask the owner again.
@@ -24,7 +24,7 @@ the outcome, the owner's action, and the `waiting` and `failing` counts. `confli
 `baseRefName`, `changes_requested` points to the reviewer's review summary, `wait` names the pending
 checks, and `nothing` names any failing check already planned at this head (asked to plan again, dispatch
 anyway). On `work`, or on someone else's PR, call `resolve_prepare(root=<the worktree>, repo, pr)` and launch
-`crew-pr-resolver` as a background subagent, as the `dispatch-agents` skill says, with its returned
+`elcap-pr-resolver` as a background subagent, as the `dispatch-agents` skill says, with its returned
 prompt. A `resolve_prepare` error (`StepFailed`, naming the step) is terminal: report the step and
 message, and launch no resolver. Wait for its completion notice.
 
@@ -57,7 +57,7 @@ chosen owes no reply and is removed.
 ## Step 3: Act on the answer
 
 Only after the user responds, or with a kept plan: follow [acting on threads](references/acting-on-threads.md) for the
-edit, verify, commit, push, reply, resolve and journal mechanics, acting on the plan's `crew-reply`
+edit, verify, commit, push, reply, resolve and journal mechanics, acting on the plan's `elcap-reply`
 block. Pass its `snapshot` to the close, which re-reads the unresolved threads and refuses a changed
 snapshot before it edits or posts. The close pushes the commit before any reply or resolution; with no edits it posts replies
 only. Every reply follows the `voice` skill. An `Ask` or `Decide` thread gets the

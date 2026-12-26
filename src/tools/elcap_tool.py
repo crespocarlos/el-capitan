@@ -1,4 +1,4 @@
-"""The agent tools, one verb each: `crew-tool.py <verb> [--json] [--field NAME]`.
+"""The agent tools, one verb each: `elcap-tool.py <verb> [--json] [--field NAME]`.
 
 Each verb is a typed core function (`VERBS`) whose signature builds its options, named as over MCP (no default:
 required; `bool` a switch, `list` several values, `dict` one JSON object, `Literal` its choices; `Args:` is the help).
@@ -26,7 +26,7 @@ from lib.cli import HARNESS_ID, Parser, ToolError, failed, ok, text
 
 
 class Access(StrEnum):
-    """The MCP split (`crew-mcp.py`): `crew` serves the reads and `elcap-ops` the other two; a read-only agent is granted neither.
+    """The MCP split (`elcap-mcp.py`): `elcap` serves the reads and `elcap-ops` the other two; a read-only agent is granted neither.
     A routine move is in the Claude Code allowlist; a gated one (`harness.adapters.OWNER_ONLY`) asks the owner each call.
     """
 
@@ -116,8 +116,8 @@ def make_parser(only: str = "") -> Parser:
     common = Parser(add_help=False)
     common.add_argument("--json", action="store_true", help="the envelope as compact JSON")
     common.add_argument("--field", default="", help="print this one data field bare, for a shell assignment")
-    parser = Parser(prog="crew-tool.py", description=f"The agent tools, one verb each, in one envelope. VERB is one of: {', '.join(VERBS)}.")
-    verbs = parser.add_subparsers(dest="verb", required=True, parser_class=Parser, metavar="VERB", help="`crew-tool.py VERB --help` describes it")
+    parser = Parser(prog="elcap-tool.py", description=f"The agent tools, one verb each, in one envelope. VERB is one of: {', '.join(VERBS)}.")
+    verbs = parser.add_subparsers(dest="verb", required=True, parser_class=Parser, metavar="VERB", help="`elcap-tool.py VERB --help` describes it")
     for name in [only] if only else VERBS:
         verb = function(name)
         summary = (verb.__doc__ or "").strip().splitlines()[0]
@@ -158,7 +158,7 @@ def call(request: dict) -> dict:
     name = request["verb"]
     verb = function(name)
     if request.get("signature") != signature(verb):
-        return failed(ToolError("stale", f"{name}'s arguments changed since this MCP server started", "version", "restart the crew servers"), [])
+        return failed(ToolError("stale", f"{name}'s arguments changed since this MCP server started", "version", "restart the elcap servers"), [])
     try:
         return ok(verb(**typed(verb, request["arguments"])), [])
     except ToolError as error:
@@ -167,7 +167,7 @@ def call(request: dict) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
-    harness = env.read("HARNESS")  # the crew server's registration names the harness a dispatch runs in
+    harness = env.read("HARNESS")  # the elcap server's registration names the harness a dispatch runs in
     DISPATCHER.set(harness if HARNESS_ID.fullmatch(harness) else "")
     if arguments == [CALL]:  # fd 1 carries only the envelope: whatever the verb or its children print goes to stderr
         with os.fdopen(os.dup(1), "w", encoding="utf-8") as envelope:

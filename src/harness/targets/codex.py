@@ -98,7 +98,7 @@ def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, n
         tables = tomllib.loads((home / CONFIG).read_text(encoding="utf-8")).get("mcp_servers")
     except (OSError, ValueError):
         return set()
-    return (set(tables) if isinstance(tables, dict) else set()) - set(adapters.CREW_SERVERS)
+    return (set(tables) if isinstance(tables, dict) else set()) - set(adapters.ELCAP_SERVERS)
 
 
 def el_capitan_keys(server: object) -> dict | None:
@@ -214,7 +214,7 @@ def render(checkout: Path, home: Path, addons: Sequence[Path] = ()) -> dict[str,
     sandbox = adapters.manifest(ID)["sandbox"]
     hooks = json.dumps({"hooks": claude_code.hooks(checkout, ID)}, indent=2) + "\n"
     found = {".codex/rules/el-capitan.rules": ("file", prefix_rules()), ".codex/hooks.json": ("file", hooks)}
-    found[CONFIG] = ("servers", adapters.crew_servers(home, ID))
+    found[CONFIG] = ("servers", adapters.elcap_servers(home, ID))
     for agent in adapters.agents(checkout, addons):
         kind = adapters.access(agent)
         if kind in sandbox:

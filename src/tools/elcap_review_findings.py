@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Store persona replies (the hook's `capture`).
 
-A review's setup, dispatch, finish, comments and outcomes are agent verbs (`crew-tool.py review-*`). Entry point
+A review's setup, dispatch, finish, comments and outcomes are agent verbs (`elcap-tool.py review-*`). Entry point
 only: logic in the `review_*` modules. Contract (fields, fingerprints, evidence gates): `src/TOOLS.md`.
 """
 

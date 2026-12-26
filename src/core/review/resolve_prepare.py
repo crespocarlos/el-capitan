@@ -1,4 +1,4 @@
-"""`crew-tool.py resolve-prepare`: collect immutable resolver evidence."""
+"""`elcap-tool.py resolve-prepare`: collect immutable resolver evidence."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ class ResolvePrepared:
 def package_text(
     view: dict, threads: dict, checks: dict, guide: object, memory: object, head: dict | None, stale: bool, fetched_at: str, repo: str, pr: int, worktree: Path
 ) -> str:
-    """The one evidence package the resolver consumes instead of crew tools."""
+    """The one evidence package the resolver consumes instead of el-capitan tools."""
     failing = [check for check in checks.get("checks") or [] if check.get("bucket") == "fail"]
     author = str((view.get("author") or {}).get("login") or "")
     parts = [
@@ -52,7 +52,7 @@ def package_text(
 
 
 def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
-    """Prepare one evidence package for `crew-pr-resolver`: the PR, its review threads, its failing CI checks with
+    """Prepare one evidence package for `elcap-pr-resolver`: the PR, its review threads, its failing CI checks with
     their log excerpts (a checks read that fails is noted, not fatal), guidance and memory. The threads waiting on the
     PR's author are listed apart, and the failing checks handed over are kept (`keep_checks`) for the status read.
 
@@ -82,7 +82,7 @@ def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
         facts = repo_facts(str(tree), field="head")
         stale = not (facts.head and view.get("headRefOid") and facts.head == view["headRefOid"])
         step = "head"
-        scratch = Path(tempfile.mkdtemp(prefix="crew-resolver-"))
+        scratch = Path(tempfile.mkdtemp(prefix="elcap-resolver-"))
         package = scratch / PACKAGE
         head = pr_read("head", repo=repo, pr=pr, out=str(package.parent / "head")).record if stale else None
         step = "package"

@@ -3,10 +3,10 @@
 add-ons: `test_harness_addons.py`.
 
 Hook cases: each shell row of `hook_cases.py` is sent as each adapter's `pre_shell` fixture
-(`evals/fixtures/harness/<id>/`), each file row as its `pre_write` fixture, through crew-hook's normalize, dispatch and
+(`evals/fixtures/harness/<id>/`), each file row as its `pre_write` fixture, through elcap-hook's normalize, dispatch and
 encode in this process, each rule script a real `bash` run in the row's environment and cwd. The rules read no harness
 but in their log line, so the adapters whose events agree on everything else share one run, each encoding its answer;
-the launcher itself (stdin, internal errors) runs as `crew-hook.py <id> <event>` in the tests below the cases. A
+the launcher itself (stdin, internal errors) runs as `elcap-hook.py <id> <event>` in the tests below the cases. A
 deny names its off switches and the row's rule; a demoted rule (`DEMOTED`) denies only where the adapter's manifest
 declares no deny rule that holds (the cursor fallback), so its row expects an allow elsewhere. An allow fails on any
 output beyond the harness's empty answer. `gitleaks` is a stub on PATH that finds the AKIA key. The claude-code rows
@@ -32,7 +32,7 @@ import pytest
 from harness_fixtures import fill, fixture_for
 from hook_cases import ALLOW, DENY, ENV, MESSAGES, MISSING, PAYLOADS, READS, SAYS, SECRET
 
-from harness.runtime import crew_hook
+from harness.runtime import elcap_hook
 from harness.targets import adapters, cursor
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -170,7 +170,7 @@ def decode(code: int, out: str, err: str, loose: bool = False) -> tuple[str, str
 
 def hook(harness: str, native: str, payload: dict, env: dict, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-m", "harness.runtime.crew_hook", harness, native],
+        [sys.executable, "-m", "harness.runtime.elcap_hook", harness, native],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
@@ -180,8 +180,8 @@ def hook(harness: str, native: str, payload: dict, env: dict, cwd: Path) -> subp
     )
 
 
-def rule_runner(env: dict, cwd: Path) -> crew_hook.Runner:
-    """crew-hook's rule runner for one row in process: each rule script runs in the row's environment and, when the
+def rule_runner(env: dict, cwd: Path) -> elcap_hook.Runner:
+    """elcap-hook's rule runner for one row in process: each rule script runs in the row's environment and, when the
     event names no directory, in the row's cwd, as under the launcher started there."""
 
     def run(*args: object, **kwargs: object) -> subprocess.CompletedProcess:
@@ -193,29 +193,29 @@ def rule_runner(env: dict, cwd: Path) -> crew_hook.Runner:
 
 def harness_free(event: dict | None, cwd: Path) -> str:
     """The event as the rules read it: everything but the harness and its native event name, which they only log, and
-    with no cwd the directory crew-hook runs in."""
+    with no cwd the directory elcap-hook runs in."""
     if event is None:
         return "null"
     return json.dumps({**{key: value for key, value in event.items() if key not in ("harness", "native")}, "cwd": event["cwd"] or str(cwd)}, sort_keys=True)
 
 
 def dispatched(event: dict | None, env: dict, cwd: Path) -> tuple[dict, list[str]]:
-    """crew-hook's dispatch of the contract's rules for a normalised event, in process, and its stderr lines; each rule
+    """elcap-hook's dispatch of the contract's rules for a normalised event, in process, and its stderr lines; each rule
     script is a real `bash` run in `env` and, when the event names no directory, in `cwd`."""
     errors: list[str] = []
     hooks = Path(env["HOME"]) / ".agent" / "hooks"
-    return (crew_hook.dispatch(event, hooks, errors, rule_runner(env, cwd)) if event is not None else {}), errors
+    return (elcap_hook.dispatch(event, hooks, errors, rule_runner(env, cwd)) if event is not None else {}), errors
 
 
 def encoded(harness: str, native: str, answer: tuple[dict, list[str]]) -> subprocess.CompletedProcess:
-    """What crew-hook's launcher writes for the dispatched answer, in the harness's shape (`crew_hook.answer`)."""
+    """What elcap-hook's launcher writes for the dispatched answer, in the harness's shape (`elcap_hook.answer`)."""
     result, errors = answer
-    stdout, stderr, code = crew_hook.answer(harness, native, result, errors)
+    stdout, stderr, code = elcap_hook.answer(harness, native, result, errors)
     return subprocess.CompletedProcess([harness, native], code, stdout, stderr)
 
 
 def run_row(row: dict, env: dict, call: Callable[..., subprocess.CompletedProcess] = hook) -> str:
-    """`deny <rule>`, `allow`, or `error: ...` for one row through crew-hook; a deny names its off switches."""
+    """`deny <rule>`, `allow`, or `error: ...` for one row through elcap-hook; a deny names its off switches."""
     done = call(row["harness"], row["native"], row["payload"], env, row["cwd"])
     if row.get("warns") and len(done.stderr.strip().splitlines()) != row["warns"]:
         return f"error: expected {row['warns']} warn line(s) on stderr, got {done.stderr[:300]!r}"
@@ -276,7 +276,7 @@ def read_rows(places: dict[str, Path]) -> list[dict]:
         tool = filled.pop("tool_name")
         agent_id = f"read{index}" if review else ""
         if review:
-            prompt = f"crew-review-out: {expand(review[0], places)} attack {'0' * 32}\nReview this."
+            prompt = f"elcap-review-out: {expand(review[0], places)} attack {'0' * 32}\nReview this."
             line = {"role": "user", "content": prompt} if review[1:] == ["role"] else {"type": "user", "message": {"role": "user", "content": prompt}}
             transcript = session.parent / "s" / "subagents" / f"agent-{agent_id}.jsonl"
             transcript.parent.mkdir(parents=True, exist_ok=True)
@@ -437,7 +437,7 @@ def world() -> Iterator[tuple[dict, dict[str, Path], list[dict]]]:
         "GIT_CEILING_DIRECTORIES": str(home.parent),
         "PATH": f"{home / 'gitleaks-bin'}{os.pathsep}{os.environ.get('PATH', '')}",
     }
-    for key in [k for k in env if k.startswith(("CREW_", "ELCAP_", "EL_CAPITAN_", "CURSOR_"))]:
+    for key in [k for k in env if k.startswith(("ELCAP_", "EL_CAPITAN_", "CURSOR_"))]:
         env.pop(key)
     try:
         places: dict[str, Path] = {**fixture(home), "home": home, "tmp": tmp, "tasks": home / ".agent" / "tasks"}
@@ -686,21 +686,21 @@ def test_an_unreadable_payload_is_denied_where_a_closed_rule_judges(world: tuple
     harness = "claude-code"
     for event, verdict in (("pre_shell", "deny"), ("subagent_stop", "allow")):
         native, _ = fixture_for(harness, event)
-        command = [sys.executable, "-m", "harness.runtime.crew_hook", harness, native]
+        command = [sys.executable, "-m", "harness.runtime.elcap_hook", harness, native]
         done = subprocess.run(command, input="{not json", capture_output=True, text=True, env=env)
         assert decode(done.returncode, done.stdout.strip(), done.stderr.strip(), loose=True)[0] == verdict, (event, done)
 
 
 def test_each_hook_call_stamps_the_heartbeat_and_a_failed_stamp_changes_nothing(world: tuple) -> None:
-    """crew-hook stamps each canonical event a call serves in the heartbeat, before its rules; a heartbeat it cannot
+    """elcap-hook stamps each canonical event a call serves in the heartbeat, before its rules; a heartbeat it cannot
     write leaves the answer and stderr as they were."""
     env, places, _ = world
     harness = "codex"
     native, payload = fixture_for(harness, "session_start")
-    beat = places["home"] / crew_hook.HEARTBEAT
+    beat = places["home"] / elcap_hook.HEARTBEAT
     beat.unlink(missing_ok=True)
     done = hook(harness, native, payload, env, places["home"])
-    assert "session_start" in crew_hook.hooks_seen(places["home"]).get(harness, {}), (beat.read_text() if beat.exists() else "no heartbeat", done)
+    assert "session_start" in elcap_hook.hooks_seen(places["home"]).get(harness, {}), (beat.read_text() if beat.exists() else "no heartbeat", done)
     beat.unlink()
     beat.mkdir()
     try:
@@ -717,9 +717,9 @@ def test_cursors_claude_format_copy_stamps_cursor(tmp: Path, monkeypatch: pytest
     home.mkdir()
     payload = {"hook_event_name": "SubagentStop", "cursor_version": "2.1.0", "agent_id": "s1", "agent_type": "reviewer-attack"}
     done = hook("claude-code", "SubagentStop", payload, {**os.environ, "HOME": str(home)}, tmp)
-    assert done.returncode == 0 and set(crew_hook.hooks_seen(home)) == {"cursor"}, (done, crew_hook.hooks_seen(home))
+    assert done.returncode == 0 and set(elcap_hook.hooks_seen(home)) == {"cursor"}, (done, elcap_hook.hooks_seen(home))
     monkeypatch.setenv("HOME", str(home))
-    assert crew_hook.capture_stalled(since, "cursor") == ""
+    assert elcap_hook.capture_stalled(since, "cursor") == ""
 
 
 @pytest.mark.parametrize(
@@ -729,7 +729,7 @@ def test_cursors_claude_format_copy_stamps_cursor(tmp: Path, monkeypatch: pytest
         ("a closed rule that crashes", "exit 3", "closed", 5, 1, "deny"),
         ("a closed rule that times out", "sleep 3", "closed", 0.3, 1, "deny"),
         ("an open rule that crashes", "exit 3", "open", 5, 1, "allow"),
-        ("rules of another version than crew-hook", "exit 0", "closed", 5, 99, "deny"),
+        ("rules of another version than elcap-hook", "exit 0", "closed", 5, 99, "deny"),
     ],
 )
 def test_a_closed_rule_that_cannot_judge_denies(label: str, script: str | None, fail: str, timeout: float, version: int, verdict: str, tmp: Path) -> None:
@@ -744,7 +744,7 @@ def test_a_closed_rule_that_cannot_judge_denies(label: str, script: str | None, 
     native, payload = fixture_for("cursor", "pre_shell")
     done = hook("cursor", native, fill(payload, {"command": "ls", "cwd": str(tmp)}), {**os.environ, "HOME": str(home)}, tmp)
     said = decode(done.returncode, done.stdout.strip(), done.stderr.strip(), loose=True)
-    assert said[0] == verdict and (verdict == "allow" or "crew doctor" in said[1] or "re-run install.sh" in said[1]), (label, done)
+    assert said[0] == verdict and (verdict == "allow" or "elcap doctor" in said[1] or "re-run install.sh" in said[1]), (label, done)
 
 
 def unreadable(job: tuple[Path, str, str], env: dict, places: dict[str, str]) -> str:

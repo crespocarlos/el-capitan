@@ -1,6 +1,6 @@
 """Where a review writes its artifacts, and what it read, identified by content.
 
-`~/.agent/reviews/<repo>` (a home every harness's sandbox reads; `crew gc` prunes it), checked by trying the write.
+`~/.agent/reviews/<repo>` (a home every harness's sandbox reads; `elcap gc` prunes it), checked by trying the write.
 Each changed file is
 hashed as a git blob id in Python, so two rounds at the same `HEAD` still differ by content; a missing
 file records `None`, which equals only `None`.
@@ -65,7 +65,7 @@ def claim(path: Path, mode: str, repo: str | None, target: str = "") -> None:
         "repo": repo or None,
         "target": target or None,
         "created": datetime.now().isoformat(timespec="seconds"),
-        "tool": "crew-review-findings.py review-dir",
+        "tool": "elcap-review-findings.py review-dir",
     }
     (path / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 

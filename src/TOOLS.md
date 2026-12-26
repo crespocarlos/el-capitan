@@ -7,9 +7,9 @@ package edges, the agent envelope, the review close, the record formats and lens
 
 ## Naming
 
-- **A command is kebab-case with the `crew-` prefix**: `^crew-[a-z0-9-]+\.py$`, for example `crew-mem.py`.
-  It is what `~/.agent/bin` links, whether or not a `crew` verb fronts it. Its module is `crew_<snake_case>.py`,
-  the stem after `crew-` with `-` as `_` (`crew-mem.py` → `crew_mem.py`).
+- **A command is kebab-case with the `elcap-` prefix**: `^elcap-[a-z0-9-]+\.py$`, for example `elcap-mem.py`.
+  It is what `~/.agent/bin` links, whether or not an `elcap` verb fronts it. Its module is `elcap_<snake_case>.py`,
+  the stem after `elcap-` with `-` as `_` (`elcap-mem.py` → `elcap_mem.py`).
 - **A module is snake_case**: `^[a-z0-9_]+\.py$`. Python cannot import a hyphenated name, so a module and a
   command never collide. A module the user never types is never installed (`review_flow.py`).
 - **A command's directory fixes its audience** (`lint_catalog.AUDIENCES`): `tools/` agent, `scripts/` owner,
@@ -18,42 +18,42 @@ package edges, the agent envelope, the review close, the record formats and lens
   the catalog entry and the launcher, with no alias. `prune_retired_tool_links` in `install.sh` removes a
   `~/.agent/bin` link whose target is in this tree but whose basename is no longer cataloged.
 
-`crew-lint` checks all of it: `command-name`, `tool-name` (every tree file is a module or a command),
-`uncataloged-tool` (an entry point or `crew-` file missing from the catalog), `invalid-tool-catalog` and
+`elcap-lint` checks all of it: `command-name`, `tool-name` (every tree file is a module or a command),
+`uncataloged-tool` (an entry point or `elcap-` file missing from the catalog), `invalid-tool-catalog` and
 `cataloged-tool-unavailable` (the module and its launcher exist).
 
 ## Catalog fields
 
 | Field | Meaning | Read by |
 |---|---|---|
-| `name` | the basename `~/.agent/bin` links | install.sh, crew-lint, crew-doctor, the tests |
-| `dir` | the directory under `src/` holding `crew_<snake_case>.py`; its audience | install.sh, crew-lint |
-| `disposition` | why the command exists: one of `DISPOSITIONS` in `lint_catalog.py` (`enforce`, `package`, `specialized skill`, `retained agent`, `merged`, `deleted`) | crew-lint |
-| `reason` | one sentence on that disposition | crew-lint |
-| `agent_shell` | the owning skill of a command that skill's prompts may run in a shell (the guard's open launchers) | the hook adapter (`agent-shell.txt`), crew-lint `tools-not-scripts` |
+| `name` | the basename `~/.agent/bin` links | install.sh, elcap-lint, elcap-doctor, the tests |
+| `dir` | the directory under `src/` holding `elcap_<snake_case>.py`; its audience | install.sh, elcap-lint |
+| `disposition` | why the command exists: one of `DISPOSITIONS` in `lint_catalog.py` (`enforce`, `package`, `specialized skill`, `retained agent`, `merged`, `deleted`) | elcap-lint |
+| `reason` | one sentence on that disposition | elcap-lint |
+| `agent_shell` | the owning skill of a command that skill's prompts may run in a shell (the guard's open launchers) | the hook adapter (`agent-shell.txt`), elcap-lint `tools-not-scripts` |
 | `json_smoke` | an invocation that must print valid JSON and nothing else (`@tmpdir` is a scratch directory) | `test_command_names.py` |
 
 `mcp_servers` maps an MCP server to the tool names prompts use on it, and `native_tools` lists the harness tool ids
-an agent's `tools:` line may name: crew-lint reports `mcp-tool-unknown` and `tool-id-unknown` against them, so a
+an agent's `tools:` line may name: elcap-lint reports `mcp-tool-unknown` and `tool-id-unknown` against them, so a
 new id is added here in the same change.
 
 ## Adding or retiring a command
 
-1. Add or remove `src/<dir>/crew_<snake_case>.py`, its `tools.json` entry and its `[project.scripts]` launcher
+1. Add or remove `src/<dir>/elcap_<snake_case>.py`, its `tools.json` entry and its `[project.scripts]` launcher
    in one change.
 2. Keep `--help` within 40 lines: purpose, one line per flag, one example when the invocation is not obvious.
 3. Add `json_smoke` when it prints JSON; `agent_shell` names the owning skill when a skill's prompts run it in a
    shell.
 4. Specialized skills are independently callable; do not add a stage-command route.
 5. A feature that fits an existing command is a subcommand or a flag, never a new command (`src/AGENTS.md`).
-6. Run `uv run crew-lint.py` and `bash evals/test.sh evals/tools/test_command_names.py`.
+6. Run `uv run elcap-lint.py` and `bash evals/test.sh evals/tools/test_command_names.py`.
 
 ## Package edges
 
 A module's role is its top-level directory under `src/`. An import crosses roles only along an edge this block
-declares (crew-lint `package-direction`): the entry points reach the domain through `core`, the
+declares (elcap-lint `package-direction`): the entry points reach the domain through `core`, the
 owner's scripts read the harness adapters (`core` only the names `lint_imports.CORE_HARNESS_NAMES` lists), and `lib`
-imports nothing from crew.
+imports nothing from elcap.
 
 ```package-edges
 core -> harness lib
@@ -65,10 +65,10 @@ lib ->
 
 ## The envelope
 
-`crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/repo/api.py`'s `repo_facts` and `guidance`, `review_prepare`, `resolve_prepare`,
+`elcap-tool.py` is the one agent surface. Each verb is a typed core function (`core/repo/api.py`'s `repo_facts` and `guidance`, `review_prepare`, `resolve_prepare`,
 `review_flow`, `review_report`, `review_outcomes`, `review_pr_reads`, `memory_search`, `memory_add`) that returns a dataclass or raises
-`lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `crew-mcp.py`
-registers the same functions on the MCP SDK: `crew` serves the reads, `elcap-ops` the routine and gated moves (each
+`lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `elcap-mcp.py`
+registers the same functions on the MCP SDK: `elcap` serves the reads, `elcap-ops` the routine and gated moves (each
 `VERBS` entry names its `Access` class). Each server reports the revision install recorded and refuses a call once a later install recorded
 another. A read-only agent is granted no `elcap` MCP tool; it reads an evidence package from `review-prepare` or
 `resolve-prepare`.
@@ -88,7 +88,7 @@ another. A read-only agent is granted no `elcap` MCP tool; it reads an evidence 
 - **No verb reads git from the process's cwd**, because an MCP server starts wherever the session did. Git and gh
   run in the call's `root`, else the review directory's recorded checkout
   (`assemble.json` `repo`); a verb with none refuses, naming the argument to pass. Every `lib.git` helper
-  takes `root: Path`; `run_unrooted` alone runs outside a checkout. crew-lint `no-cwd-git` flags a cwd read under
+  takes `root: Path`; `run_unrooted` alone runs outside a checkout. elcap-lint `no-cwd-git` flags a cwd read under
   `core/` and `tools/` but an argparse option's `default=`.
 - **GitHub mutations stay literal `gh`** in prompts (`gh pr create`, `gh pr comment`, `gh issue create`), because
   the deny rules and the shell guard decide on the command text. Two verbs mutate GitHub, both gated:
@@ -136,7 +136,7 @@ point to.
 
 ### Findings
 
-`crew-review-findings.py` and `review-finish` hold every finding that reaches a gate to these fields:
+`elcap-review-findings.py` and `review-finish` hold every finding that reaches a gate to these fields:
 
 - `file`/`line`: the actionable comment anchor, normally a changed line; `evidence` can cite a different `path:line`
   where the cause was verified. The diff gate checks the anchor, while evidence and its excerpt retain the verified source.
@@ -157,7 +157,7 @@ point to.
   a self or changes review only when every non-blank line is a whole line of the cited evidence file within 3 lines
   of the cited line at that sha (`git show <sha>:<path>`; kept unchecked when git cannot run).
 
-A reply's `crew-reply` block is refused only for its own shape; a finding these rules refuse (an empty `evidence` or
+A reply's `elcap-reply` block is refused only for its own shape; a finding these rules refuse (an empty `evidence` or
 `validation` included) stays in it. `review-finish` sets a finding `dropped` only on a probe's refutation (reason
 `refuted by the probe`), on the verifier's (reason `verifier: …`; `review_verify` owns the result schema it
 refuses a reply by, and a PR review persists only after its reply), past the caps (reason `past the review's cap`), or when these rules still refuse its record

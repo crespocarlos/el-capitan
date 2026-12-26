@@ -33,7 +33,7 @@ BUILDER_OMITTED = "\n_Tasks and Hints omitted: implementation steps are acceptan
 def check_persona_coverage(review_dir: Path, personas: list[str]) -> None:
     """A review where no persona actually ran proves nothing about the change."""
     if all(persona_outcome(review_dir / f"{persona}.out.md") != "ok" for persona in canonical_personas(personas, split_commas=False)):
-        raise ValueError("no dispatched persona answered with a valid crew-reply block; there is no review to persist")
+        raise ValueError("no dispatched persona answered with a valid elcap-reply block; there is no review to persist")
 
 
 def package_violations(review_dir: Path, personas: list[str], hunks_path: Path | None) -> tuple[list[str], dict]:

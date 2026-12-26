@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Deterministic checks for crew-evals-compare helpers; no Elasticsearch required."""
+"""Deterministic checks for elcap-evals-compare helpers; no Elasticsearch required."""
 import sys
 from pathlib import Path
 
-from scripts import crew_evals_compare as MODULE
+from scripts import elcap_evals_compare as MODULE
 
 
 def main():

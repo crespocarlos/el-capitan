@@ -110,12 +110,12 @@
                 }
             }
         ],
-        "./src/scripts/crew_doctor.py": [
+        "./src/scripts/elcap_doctor.py": [
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
-                    "startColumn": 80,
-                    "endColumn": 90,
+                    "startColumn": 81,
+                    "endColumn": 91,
                     "lineCount": 1
                 }
             }

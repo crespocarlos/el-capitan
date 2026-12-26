@@ -5,7 +5,7 @@ set -e
 #        install.sh --uninstall [--dry-run]                     remove what install created; ~/.agent data stays
 # --addon NAME (repeatable) enables the add-on `addons/NAME/`: its rules, skills and agents install beside core's, and one
 # with a core file's name replaces it. It is recorded in ~/.agent/install-manifest.json (`addons`), so a later install,
-# the session-start refresh, crew doctor and --uninstall cover it too.
+# the session-start refresh, elcap doctor and --uninstall cover it too.
 # --dry-run writes nothing in HOME and needs no network. With ~/.agent/venv, it runs the install's own steps with their
 # writes off and lists each write, merge, backup and deletion by path (`[dry-run] <verb> <path>`); before the first
 # install (no venv), it builds none and prints one line per step instead. Every Claude config dir gets the settings merge,
@@ -106,7 +106,7 @@ if [ -z "$source_file" ] || [ ! -f "$source_file" ] \
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$source_file")" && pwd)"
-AGENT_HOME="${ELCAP_AGENT_HOME:-${CREW_AGENT_HOME:-$HOME/.agent}}"
+AGENT_HOME="${ELCAP_AGENT_HOME:-$HOME/.agent}"
 for addon in ${ADDONS[@]+"${ADDONS[@]}"}; do
   if [ ! -d "$SCRIPT_DIR/addons/$addon" ]; then
     echo "error: no add-on $addon in $SCRIPT_DIR/addons. Nothing was installed." >&2
@@ -296,18 +296,18 @@ run mkdir -p "$HOME/.claude" "$HOME/.codex" "$AGENT_HOME"
 py_step "upsert the memory and rule-import blocks in ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md" \
   "$PY" -m harness.install.install_blocks upsert "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"
 
-# Claude Code's settings: the claude-code adapter's fragment (hooks running crew-hook.py, and permissions) merged into
+# Claude Code's settings: the claude-code adapter's fragment (hooks running elcap-hook.py, and permissions) merged into
 # each config dir's settings.json rather than linked. What the merge adds (absent before) is recorded in the install
 # manifest, per config dir; uninstall removes only that.
-# Crew memory is the one memory store: Claude Code's auto-memory goes off in a dir (`autoMemoryEnabled:
+# el-capitan memory is the one memory store: Claude Code's auto-memory goes off in a dir (`autoMemoryEnabled:
 # false`) only once none of its entries is left to import, so nothing it remembered is lost.
 SETTINGS_SRC="$AGENT_HOME/state/claude-settings.json"
-CREW_MEM=("$VENV/bin/crew-mem.py")
+ELCAP_MEM=("$VENV/bin/elcap-mem.py")
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "  [dry-run] write $SETTINGS_SRC"
   SCRATCH=$(mktemp -d)
   SETTINGS_SRC="$SCRATCH/claude-settings.json"
-  CREW_MEM=("$PY" -m tools.crew_mem)
+  ELCAP_MEM=("$PY" -m tools.elcap_mem)
 else
   mkdir -p "$AGENT_HOME/state"
 fi
@@ -320,7 +320,7 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
   fi
   memory_flag=()
   check_status=0
-  left=$("${CREW_MEM[@]}" import-claude --check --config-dir "$config_dir" 2>&1) || check_status=$?
+  left=$("${ELCAP_MEM[@]}" import-claude --check --config-dir "$config_dir" 2>&1) || check_status=$?
   pending=$(grep -c '^not imported:' <<< "$left" || true)
   review=$(grep -c '^review ' <<< "$left" || true)
   if [ "$check_status" -eq 0 ]; then
@@ -328,11 +328,11 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
   elif [ "$check_status" -eq 1 ]; then
     if [ "$pending" -gt 0 ]; then
       echo "  auto-memory left on in $config_dir: Claude memory entries to import: $pending."
-      echo "    Run ~/.agent/bin/crew-mem.py import-claude --config-dir $config_dir, import the drafts, then re-run install.sh."
+      echo "    Run ~/.agent/bin/elcap-mem.py import-claude --config-dir $config_dir, import the drafts, then re-run install.sh."
     fi
     if [ "$review" -gt 0 ]; then
       echo "  auto-memory left on in $config_dir: Claude memory entries for your review: $review."
-      echo "    ~/.agent/bin/crew-mem.py import-claude --check --config-dir $config_dir lists them: decide, then delete or move each file."
+      echo "    ~/.agent/bin/elcap-mem.py import-claude --check --config-dir $config_dir lists them: decide, then delete or move each file."
     fi
   else
     echo "  auto-memory left on in $config_dir: could not check its Claude memory entries: ${left%%$'\n'*}" >&2
@@ -348,7 +348,7 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
   if { [ "$(cd "$config_dir" 2>/dev/null && pwd -P || echo "$config_dir")" != "$(cd "$HOME/.claude" 2>/dev/null && pwd -P || echo "$HOME/.claude")" ] \
       || [ -f "$config_dir/.claude.json" ] || [ "${CLAUDE_CONFIG_DIR:-}" = "$config_dir" ]; } \
     && ! "$PY" -m harness.install.harness_install servers "$config_dir/.claude.json" "$HOME" "${DRY_FLAG[@]}"; then
-    echo "  ERROR: the crew MCP servers were not registered in $config_dir/.claude.json" >&2
+    echo "  ERROR: the el-capitan MCP servers were not registered in $config_dir/.claude.json" >&2
     FAILED=1
   fi
 done
@@ -366,15 +366,15 @@ fi
 
 # `agents` and `skills` of every other config dir: a directory link into ~/.claude when the dir has none (an earlier
 # install's link into ~/.cursor is replaced). When it is a real directory (another tool syncs into it), one link per
-# crew entry inside it (one the install manifest records as rendered into ~/.claude, never the user's own entries
-# there), leaving its other entries alone. A crew entry's link into an earlier
-# layout (~/.cursor/{skills,agents}/<name>, this checkout) is repointed; anything else of a crew entry's name (a link
+# el-capitan entry inside it (one the install manifest records as rendered into ~/.claude, never the user's own entries
+# there), leaving its other entries alone. An el-capitan entry's link into an earlier
+# layout (~/.cursor/{skills,agents}/<name>, this checkout) is repointed; anything else of an entry's name (a link
 # elsewhere, a file) is the user's, kept with a line. Uninstall removes only the links named after their ~/.claude entry.
 link_config_entries() {
   local target="$1/$2" source="$HOME/.claude/$2" manifest="$HOME/.agent/install-manifest.json" name link
   if [ -L "$target" ] && [ "$(readlink "$target")" = "$HOME/.cursor/$2" ]; then delete "$target"; fi
   if [ -L "$target" ]; then
-    [ "$(readlink "$target")" = "$source" ] || echo "  kept $target: your link to $(readlink "$target"); crew $2 are not linked there"
+    [ "$(readlink "$target")" = "$source" ] || echo "  kept $target: your link to $(readlink "$target"); el-capitan $2 are not linked there"
     return 0
   fi
   if [ ! -e "$target" ]; then
@@ -382,7 +382,7 @@ link_config_entries() {
     return 0
   fi
   if [ ! -d "$target" ]; then
-    echo "  kept $target: not a directory; crew $2 are not linked there"
+    echo "  kept $target: not a directory; el-capitan $2 are not linked there"
     return 0
   fi
   shopt -s nullglob
@@ -394,7 +394,7 @@ link_config_entries() {
       "$HOME/.cursor/skills/$name" | "$HOME/.cursor/agents/$name" | "$SCRIPT_DIR"/*) delete "$link" ;;
     esac
     if [ -e "$link" ] || [ -L "$link" ]; then
-      echo "  kept $link: yours; the crew entry $name is not linked there"
+      echo "  kept $link: yours; the el-capitan entry $name is not linked there"
       continue
     fi
     run ln -s "$source/$name" "$link"
@@ -427,9 +427,9 @@ prune_retired_tool_links ~/.agent/bin
 prune_broken_symlinks ~/.agent/bin
 if [ ! -d "$HOME/.agent/memory/.git" ]; then
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "  [dry-run] create the memory store $HOME/.agent/memory (crew-mem.py init)"
+    echo "  [dry-run] create the memory store $HOME/.agent/memory (elcap-mem.py init)"
   else
-    ELCAP_MEMORY_DIR="$HOME/.agent/memory" "$VENV/bin/crew-mem.py" init
+    ELCAP_MEMORY_DIR="$HOME/.agent/memory" "$VENV/bin/elcap-mem.py" init
   fi
 fi
 

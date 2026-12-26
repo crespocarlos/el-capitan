@@ -1,4 +1,4 @@
-"""Claude Code auto-memory into crew memory: `import-claude` drafts, `--check` counts, `--archive` moves.
+"""Claude Code auto-memory into el-capitan memory: `import-claude` drafts, `--check` counts, `--archive` moves.
 
 Each `<config dir>/projects/<folder>/memory/*.md` is untrusted: only its body and Claude `type` are read.
 An entry is imported when a stored unit holds its `source_identity` and `source_sha256`; a symlink, a
@@ -45,7 +45,7 @@ class Entry:
 
 def default_config_dirs() -> list[Path]:
     """The existing Claude config dirs (`install_blocks.config_dirs`: the default, those recorded, `$CLAUDE_CONFIG_DIR`)."""
-    from harness.install.install_blocks import config_dirs  # deferred: `crew-mem context` at session start never needs it
+    from harness.install.install_blocks import config_dirs  # deferred: `elcap-mem context` at session start never needs it
 
     return [directory for directory in config_dirs(Path.home()) if directory.is_dir()]
 
@@ -333,5 +333,5 @@ def import_claude(args: argparse.Namespace) -> int:
         else:
             print(f"skipped {entry.path}: already {entry.verdict}")
     if drafted and not args.dry_run:
-        print("next: review the drafts, then crew-mem.py import-inbox <the approved names>")
+        print("next: review the drafts, then elcap-mem.py import-inbox <the approved names>")
     return 0

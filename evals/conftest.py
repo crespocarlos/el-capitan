@@ -1,7 +1,7 @@
 """Shared pytest fixtures: `tmp` is the test's own temporary directory (pytest's `tmp_path`).
 
 The harness variables the code reads are dropped from the environment, so the suite gives one result from a shell, CI
-or a crew server, and an install a test runs into a throwaway HOME never writes into the real config dir; a test that
+or an elcap server, and an install a test runs into a throwaway HOME never writes into the real config dir; a test that
 needs one sets it.
 """
 from __future__ import annotations
@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-# What a harness, the crew server or the harness settings set and `src` or `hooks/` read.
-HARNESS_PREFIXES = ("CREW_", "ELCAP_", "EL_CAPITAN_", "CURSOR_")
+# What a harness, the elcap server or the harness settings set and `src` or `hooks/` read.
+HARNESS_PREFIXES = ("ELCAP_", "EL_CAPITAN_", "CURSOR_")
 HARNESS_VARIABLES = (
     "CLAUDE_CONFIG_DIR",
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY",

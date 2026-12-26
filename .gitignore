@@ -4,7 +4,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 
-# A checkout-local .agent/ is runtime state a crew command wrote; the repository holds none.
+# A checkout-local .agent/ is runtime state an elcap command wrote; the repository holds none.
 .agent/
 verify-logs/
 

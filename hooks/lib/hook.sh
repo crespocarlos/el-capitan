@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The one rule contract, shared by every hook rule under `hooks/` (each listed in `contract.json`).
 #
-# A rule reads one normalised event on stdin, which `crew-hook.py` built from the harness's payload (`event`,
+# A rule reads one normalised event on stdin, which `elcap-hook.py` built from the harness's payload (`event`,
 # `harness`, `deny_rules`, `cwd`, `session`, `tool`, `input`, ...), and answers on stdout in no harness's format; the
 # harness's adapter encodes the answer. One mechanism per run, never both:
 #   deny          one JSON object `{"deny": MESSAGE}` (hook_deny), exit 0.

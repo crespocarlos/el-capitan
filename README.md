@@ -81,7 +81,7 @@ Install is opinionated, so read this before running it:
 | Last live check | verified | verified | verified, hooks trusted |
 
 The Cursor CLI is partial and unverified. [The harness table](docs/hooks.md#harness-adapters) lists the
-files each one reads, and `crew-doctor.py` checks an install against them.
+files each one reads, and `elcap-doctor.py` checks an install against them.
 
 ## How it works
 
@@ -111,7 +111,7 @@ each finding is a score, a title, an anchor and a fix.
    Fix: Unlink checks_file wherever plan_file is unlinked, or when the status read returns `closed`.
 
 4. [nit · 3] — The close's open list calls awaiting-reviewer threads 'unanswered'
-   Anchor: agents/crew-pr-resolver.md:49
+   Anchor: agents/elcap-pr-resolver.md:49
    Evidence: src/core/review/review_close.py:195
    After a close, every thread the resolver routed to Awaiting Reviewer is reported as 'unanswered'.
    The owner is told they owe replies that the status read and the resolver both say they do not.
@@ -147,7 +147,7 @@ directory; `install.sh --addon <name>` enables one ([Add-ons](docs/install.md#ad
 Ask the agent in plain words: each skill's description tells the harness when to load it, and
 `docs/capabilities.md` lists every skill. One command runs in your terminal instead:
 `~/.agent/bin/elcap doctor` checks the install. `elcap` fronts the other commands too (`elcap mem`, `elcap lint`,
-`elcap tool`); the older `crew-*.py` names stay as aliases for two releases.
+`elcap tool`).
 
 ## Documentation
 

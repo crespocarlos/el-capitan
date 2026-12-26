@@ -3,7 +3,7 @@
 
 This file is the argparse entry point only: the logic lives in the sibling `memory_*.py` modules
 (store, units, context, search, journal, maintenance). Writing a unit and ranked recall are the agent
-verbs `crew-tool.py mem-write` and `mem-recall`; `context --mode session` stays here for the session hook.
+verbs `elcap-tool.py mem-write` and `mem-recall`; `context --mode session` stays here for the session hook.
 """
 
 import argparse

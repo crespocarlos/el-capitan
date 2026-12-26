@@ -8,7 +8,7 @@ read or search the local checkout an open PR review recorded, nor search a code 
 only to find which path to fetch at the head, and like any persona never reads the checkout: the ledger's `start` line of a `review` run in mode `pr`
 names it as `checkout`, and the run is open until its `end` line or a later run's `start` on that tree, for
 `OPEN_HOURS` at most. A persona whose own dispatch marker names a review directory (the event's `review_dir`, which
-crew-hook reads from the persona's transcript) whose `run.json` mode is one of `FREE_MODES` (self, changes, spec,
+elcap-hook reads from the persona's transcript) whose `run.json` mode is one of `FREE_MODES` (self, changes, spec,
 idea) reads freely; an unknown dispatch, or any other mode, is judged as a PR review's. The target is the tool's
 `file_path` or `path`, else a Glob pattern's directory part, else the event's cwd; the review directory (its package
 and `head/`) never lies inside a checkout, so it stays readable.

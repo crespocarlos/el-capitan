@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hermetic checks for `crew-tool.py pr-read` (fields, absence, failure) and `crew-pr-actions.py` (threads, the
+"""Hermetic checks for `elcap-tool.py pr-read` (fields, absence, failure) and `elcap-pr-actions.py` (threads, the
 mutation guard).
 
 Every case runs the real CLI (in this process) with a stub `gh` first on PATH, so the tool's own
@@ -22,7 +22,7 @@ import pytest
 from cli_runner import run as cli
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOL = ROOT / "src" / "tools" / "crew_tool.py"
+TOOL = ROOT / "src" / "tools" / "elcap_tool.py"
 
 VIEW = {"number": 42, "title": "Wrap the reads", "headRefName": "refactor/gh-reads",
         "files": [{"path": "b.py"}, {"path": "a.py"}]}
@@ -118,8 +118,8 @@ class Sandbox:
         return run(arguments, self.bindir, self.path)
 
     def read(self, *arguments):
-        """`crew-tool.py pr-read ... --json` against the stub gh."""
-        return cli(TOOL.with_name("crew_tool.py"), "pr-read", "--kind", *arguments, "--json",
+        """`elcap-tool.py pr-read ... --json` against the stub gh."""
+        return cli(TOOL.with_name("elcap_tool.py"), "pr-read", "--kind", *arguments, "--json",
                    env={"PATH": f"{self.bindir}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(self.path)})
 
     def calls(self):

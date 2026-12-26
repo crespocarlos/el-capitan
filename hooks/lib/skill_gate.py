@@ -18,7 +18,7 @@ one is written.
 
 The code-search lookup (`LOOKUP`) follows the same asks, skips and state, with a call to a code-search server in place
 of a loaded skill: the explorer agent types' first shell command or text search waits for one. The servers are the
-event's `code_search`, which crew-hook resolves for the repository (its AGENTS.md `mcp:` line, else the home role map);
+event's `code_search`, which elcap-hook resolves for the repository (its AGENTS.md `mcp:` line, else the home role map);
 `post_tool` records any call, failed or not, to one of them, so an unreachable server or an unindexed repository costs
 one attempt. A reviewer persona owes none in a PR review, whose read rule refuses code search, nor when its review's
 mode is unknown.

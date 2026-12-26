@@ -1,4 +1,4 @@
-"""The crew MCP servers: the stale-code warning (`tools.crew_mcp.stale_warning`) on the served answer, and the
+"""The elcap MCP servers: the stale-code warning (`tools.elcap_mcp.stale_warning`) on the served answer, and the
 served catalog a client reads before a call."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import pytest
 
 from harness.install import harness_install
 from harness.targets import adapters
-from tools import crew_mcp
+from tools import elcap_mcp
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 
@@ -27,11 +27,11 @@ def test_each_server_tells_a_client_which_of_its_tools_to_call_and_names_only_to
     a tool renamed or moved to the other server must not leave a stale name here."""
     import re
 
-    for name in crew_mcp.SERVERS:
-        text = crew_mcp.instructions(name)
-        served = {verb.replace("-", "_") for verb in crew_mcp.SERVERS[name]}
+    for name in elcap_mcp.SERVERS:
+        text = elcap_mcp.instructions(name)
+        served = {verb.replace("-", "_") for verb in elcap_mcp.SERVERS[name]}
         assert text.strip(), name
-        assert set(re.findall(r"crew_[a-z_]+", text)) <= served, (name, set(re.findall(r"crew_[a-z_]+", text)) - served)
+        assert set(re.findall(r"elcap_[a-z_]+", text)) <= served, (name, set(re.findall(r"elcap_[a-z_]+", text)) - served)
 
 
 @pytest.fixture
@@ -54,16 +54,16 @@ def record(root: Path | str | None, revision: str) -> None:
 @pytest.mark.parametrize("case", ["match", "moved head", "no manifest or missing path"])
 def test_stale_warning(case: str, checkout: Path) -> None:
     if case == "no manifest or missing path":
-        assert crew_mcp.stale_warning() == ""
+        assert elcap_mcp.stale_warning() == ""
         record(None, "abc")
-        assert crew_mcp.stale_warning() == ""
+        assert elcap_mcp.stale_warning() == ""
         record(checkout / "gone", "abc")
-        assert crew_mcp.stale_warning() == ""
+        assert elcap_mcp.stale_warning() == ""
         return
     record(checkout, git(checkout, "rev-parse", "HEAD"))
     if case == "moved head":
         git(checkout, "commit", "-q", "--allow-empty", "-m", "two")
-    assert crew_mcp.stale_warning() == (f"stale: run bash {checkout}/install.sh" if case == "moved head" else "")
+    assert elcap_mcp.stale_warning() == (f"stale: run bash {checkout}/install.sh" if case == "moved head" else "")
 
 
 def test_served_answer_carries_the_warning(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -77,8 +77,8 @@ def test_served_answer_carries_the_warning(checkout: Path, monkeypatch: pytest.M
             return json.dumps({"ok": True, "data": {"answer": "fine"}}), ""
 
     stub = SimpleNamespace(Popen=lambda *args, **kwargs: Child(), TimeoutExpired=subprocess.TimeoutExpired)
-    monkeypatch.setattr(crew_mcp, "subprocess", stub)
-    answer = crew_mcp.tool("repo-facts")()
+    monkeypatch.setattr(elcap_mcp, "subprocess", stub)
+    answer = elcap_mcp.tool("repo-facts")()
     assert answer.startswith("answer: fine") and answer.endswith(f"stale: run bash {checkout}/install.sh")
 
 
@@ -99,7 +99,7 @@ def test_the_served_catalog_tells_a_client_what_each_tool_does_before_it_calls()
     """The `tools/list` a client reads: would catch an argument its description never explains, a synonym for an
     argument other verbs name one way, a tool on the read server that claims it may write, or an owner-gated tool
     (the harness asks the owner) that a client could take for harmless."""
-    listed = {name: asyncio.run(crew_mcp.server(name).list_tools()) for name in crew_mcp.SERVERS}
+    listed = {name: asyncio.run(elcap_mcp.server(name).list_tools()) for name in elcap_mcp.SERVERS}
     problems = []
     for name, tools in listed.items():
         for entry in tools:

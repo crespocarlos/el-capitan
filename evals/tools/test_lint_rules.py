@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""crew-lint's rules, each made to fire on a seeded violation.
+"""elcap-lint's rules, each made to fire on a seeded violation.
 
-That the real tree reports nothing is CI's own `crew-lint.py --budget` step. One temp copy of `src` carries every seeded Python and
+That the real tree reports nothing is CI's own `elcap-lint.py --budget` step. One temp copy of `src` carries every seeded Python and
 removed-form violation at once, each in its own file, and must report each rule at its path; small
 fixture roots hold one agent or rule shape each. Lint runs in this process. Generic Python style is Ruff's.
 """
@@ -18,13 +18,13 @@ from pathlib import Path
 import pytest
 from cli_runner import run as cli
 
-from scripts import crew_lint as LINT
+from scripts import elcap_lint as LINT
 from scripts.maintenance import lint_prompts as LINT_PROMPTS
 from scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, READONLY_AGENT_TOOLS
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "src"
-LINT_PATH = TOOLS / "scripts" / "crew_lint.py"
+LINT_PATH = TOOLS / "scripts" / "elcap_lint.py"
 
 # (case, rule, file under src, text appended to it: a new file starts empty)
 SEEDED = (
@@ -34,24 +34,24 @@ SEEDED = (
     ("getcwd-by-name", "no-cwd-git", "core/task/task_seeded_getcwd.py", "from os import getcwd\n\nHERE = getcwd()\n"),
     ("second-atomic-write", "single-owner", "core/task/task_seeded_atomic.py", "def atomic_write() -> None:\n    pass\n"),
     ("systemexit-message", "no-systemexit-str", "core/task/task_seeded_exit.py", "raise SystemExit(f'bad: {1}')\n"),
-    ("core-imports-tools", "package-direction", "core/task/task_seeded_import.py", "from tools import crew_task\n"),
+    ("core-imports-tools", "package-direction", "core/task/task_seeded_import.py", "from tools import elcap_task\n"),
     (
         "core-imports-an-unlisted-harness-name",
         "package-direction",
         "core/review/review_seeded_harness.py",
-        "from harness.runtime.crew_hook import hooks_registered\n",
+        "from harness.runtime.elcap_hook import hooks_registered\n",
     ),
-    ("core-imports-a-harness-module", "package-direction", "core/review/review_seeded_module.py", "import harness.runtime.crew_hook\n"),
-    ("core-imports-a-harness-name-relatively", "package-direction", "core/seeded_relative.py", "from ..harness.crew_hook import hooks_registered\n"),
+    ("core-imports-a-harness-module", "package-direction", "core/review/review_seeded_module.py", "import harness.runtime.elcap_hook\n"),
+    ("core-imports-a-harness-name-relatively", "package-direction", "core/seeded_relative.py", "from ..harness.elcap_hook import hooks_registered\n"),
     ("second-read-json", "single-owner", "core/review/review_seeded_json.py", "def read_json_object() -> None:\n    pass\n"),
     ("slug-regex", "single-owner", "core/task/task_seeded_slug.py", "import re\n\nSLUG = re.compile(r'[:/]([^/:]+)/([^/]+?)(?:\\.git)?$')\n"),
     ("fence-regex", "single-owner", "core/review/review_seeded_fence.py", "import re\n\nFENCE = re.compile(r'^```json\\n')\n"),
-    ("removed-verify-form", "removed-command-form", "core/task/task_seeded_verify.py", "USAGE = 'crew-progress.py verify --repo .'\n"),
-    ("removed-mark-flag", "removed-command-form", "TOOLS.md", '\nRun `crew-ls.py --mark-done "$TASK_DIR"`.\n'),
-    ("removed-wrapped-form", "removed-command-form", "TOOLS.md", "\napplied by `crew-ls.py --reconcile\n--apply`.\n"),
-    ("removed-flag-form", "removed-command-form", "TOOLS.md", "\nRun `crew-ls.py --apply out.json`.\n"),
-    ("removed-form-in-eval-doc", "removed-command-form", "../evals/README.md", "run `crew-ls.py --mark-done x`\n"),
-    ("removed-form-in-workflow", "removed-command-form", "../.github/workflows/seeded.yml", "run: crew-next.py --stages\n"),
+    ("removed-verify-form", "removed-command-form", "core/task/task_seeded_verify.py", "USAGE = 'elcap-progress.py verify --repo .'\n"),
+    ("removed-mark-flag", "removed-command-form", "TOOLS.md", '\nRun `elcap-ls.py --mark-done "$TASK_DIR"`.\n'),
+    ("removed-wrapped-form", "removed-command-form", "TOOLS.md", "\napplied by `elcap-ls.py --reconcile\n--apply`.\n"),
+    ("removed-flag-form", "removed-command-form", "TOOLS.md", "\nRun `elcap-ls.py --apply out.json`.\n"),
+    ("removed-form-in-eval-doc", "removed-command-form", "../evals/README.md", "run `elcap-ls.py --mark-done x`\n"),
+    ("removed-form-in-workflow", "removed-command-form", "../.github/workflows/seeded.yml", "run: elcap-next.py --stages\n"),
     ("narrated-comment", "no-incident-narration", "core/task/task_seeded_story.py", "X = 1  # this used to crash\n"),
     ("measured-docstring", "no-incident-narration", "core/review/review_seeded_story.py", '"""A reader: measured over 9 runs, 3 of 9 failed."""\n'),
     ("prose-literal", "prose-in-code", "core/review/review_seeded_prose.py", f"INTRO = '{'Read the diff first. ' * 11}'\n"),
@@ -89,12 +89,12 @@ SEEDED = (
         "core/review/review_seeded_import.py",
         "from lib.markdown import RULE\n\n\ndef joined(a: str, b: str) -> str:\n    return a + RULE + b\n",
     ),
-    ("sibling-run", "no-sibling-subprocess", "core/task/task_seeded_sibling.py", "import subprocess\n\nsubprocess.run(['python3', 'crew-ls.py'])\n"),
+    ("sibling-run", "no-sibling-subprocess", "core/task/task_seeded_sibling.py", "import subprocess\n\nsubprocess.run(['python3', 'elcap-ls.py'])\n"),
     (
         "sibling-path",
         "no-sibling-subprocess",
         "core/review/review_seeded_sibling.py",
-        "import subprocess\nfrom pathlib import Path\n\nTOOL = Path(__file__).with_name('crew-pr-actions.py')\nsubprocess.run([TOOL, 'pr'])\n",
+        "import subprocess\nfrom pathlib import Path\n\nTOOL = Path(__file__).with_name('elcap-pr-actions.py')\nsubprocess.run([TOOL, 'pr'])\n",
     ),
 )
 # (case, rule, file under src, text appended to it): seeded beside SEEDED, and the rule must stay quiet there.
@@ -117,7 +117,7 @@ SEEDED_CLEAN = (
         "core-imports-a-listed-harness-name",
         "package-direction",
         "core/review/review_seeded_seam.py",
-        "def later() -> str:\n    from harness.runtime.crew_hook import capture_stalled\n\n    return capture_stalled(0.0)\n",
+        "def later() -> str:\n    from harness.runtime.elcap_hook import capture_stalled\n\n    return capture_stalled(0.0)\n",
     ),
     ("a-module-at-the-cap", "module-size", "core/task/task_seeded_cap.py", "X = 1\n" * 600),
 )
@@ -140,11 +140,11 @@ def classed(name: str, tools: str | None, readonly: bool) -> tuple[str, str]:
 
 
 SKILL = "skills/{}/SKILL.md"
-VERB_FILE = "src/tools/crew_tool.py"
+VERB_FILE = "src/tools/elcap_tool.py"
 
 
 def verbs(*names: str) -> str:
-    """A `VERBS` table of `crew_tool.py` holding `names`."""
+    """A `VERBS` table of `elcap_tool.py` holding `names`."""
     return "VERBS = {\n" + "".join(f'    "{name}": ("core.x:y", 1),\n' for name in names) + "}\n"
 
 
@@ -277,7 +277,7 @@ def test_fixture(case: str, files: dict[str, str], expected: dict[str, int], tmp
     assert {rule: counts[rule] for rule in FIXTURE_RULES} == {rule: expected.get(rule, 0) for rule in FIXTURE_RULES}, dict(counts)
 
 
-def test_readonly_agent_crew_tool_rule_follows_preloaded_skills_and_exempts_builder(tmp: Path) -> None:
+def test_readonly_agent_elcap_tool_rule_follows_preloaded_skills_and_exempts_builder(tmp: Path) -> None:
     root = write(
         tmp,
         {
@@ -288,14 +288,14 @@ def test_readonly_agent_crew_tool_rule_follows_preloaded_skills_and_exempts_buil
             "skills/lookup/references/detail.md": "Call `mem_recall`. See [the loop](loop.md).\n",
             "skills/lookup/references/loop.md": "See [the detail](detail.md).\n",
             **dict([agent("lens-a", READONLY + "skills:\n  - lookup\n")]),
-            **dict([agent("crew-builder", "", "Call `mem_recall`.\n")]),
+            **dict([agent("elcap-builder", "", "Call `mem_recall`.\n")]),
             **dict([agent("lens-b", READONLY, "Call `mem_recall`.\n")]),
-            **dict([agent("lens-c", READONLY, "A `crew_helper_word` is no catalogued tool.\n")]),
+            **dict([agent("lens-c", READONLY, "A `elcap_helper_word` is no catalogued tool.\n")]),
         },
     )
-    findings = LINT_PROMPTS.lint_readonly_agent_crew_tools(root)
+    findings = LINT_PROMPTS.lint_readonly_agent_elcap_tools(root)
     assert sorted((path, rule) for path, _line, rule, _message in findings) == sorted(
-        [("skills/lookup/references/detail.md", "readonly-agent-crew-tool"), ("agents/lens-b.md", "readonly-agent-crew-tool")]
+        [("skills/lookup/references/detail.md", "readonly-agent-elcap-tool"), ("agents/lens-b.md", "readonly-agent-elcap-tool")]
     )
 
 
@@ -321,15 +321,15 @@ def test_findings_are_located(tmp: Path) -> None:
     )
 
 
-PRUNE_COMMANDS = ("crew-called.py", "crew-tested.py", "crew-orphan.py")
+PRUNE_COMMANDS = ("elcap-called.py", "elcap-tested.py", "elcap-orphan.py")
 PRUNE_ROOT = {
     "src/tools.json": json.dumps({**CATALOG, "tools": [{"name": name, "dir": "scripts"} for name in PRUNE_COMMANDS]}),
     **{f"src/task/{name}": f'#!/usr/bin/env python3\n"""{name} does a thing."""\n' for name in PRUNE_COMMANDS},
-    "src/task/helper_module.py": '"""Wraps crew-orphan.py."""\n# crew-orphan.py is described here\nCOMMAND = "crew-called.py"\n',
+    "src/task/helper_module.py": '"""Wraps elcap-orphan.py."""\n# elcap-orphan.py is described here\nCOMMAND = "elcap-called.py"\n',
     "install.sh": "#!/usr/bin/env bash\nln -sf a b\n",
-    "src/TOOLS.md": "`crew-called.py`, `crew-tested.py`, and `crew-orphan.py` are all documented.\n",
-    "README.md": "Run `crew-orphan.py`.\n",
-    "evals/tools/test_something.py": '"""A test."""\nTOOL = "crew-tested.py"\n',
+    "src/TOOLS.md": "`elcap-called.py`, `elcap-tested.py`, and `elcap-orphan.py` are all documented.\n",
+    "README.md": "Run `elcap-orphan.py`.\n",
+    "evals/tools/test_something.py": '"""A test."""\nTOOL = "elcap-tested.py"\n',
 }
 
 
@@ -337,16 +337,16 @@ def test_dead_code(tmp: Path) -> None:
     """A mention in a docstring or comment is not a call; a string in code is."""
     result = cli(LINT_PATH, "--root", str(write(tmp, PRUNE_ROOT)), "--dead-code", "--json")
     verdicts = {row["name"]: row["verdict"] for row in json.loads(result.stdout or "[]")}
-    assert (verdicts, result.returncode) == ({"crew-called.py": "called", "crew-tested.py": "test-only", "crew-orphan.py": "uncalled"}, 1), result.stderr
+    assert (verdicts, result.returncode) == ({"elcap-called.py": "called", "elcap-tested.py": "test-only", "elcap-orphan.py": "uncalled"}, 1), result.stderr
 
 
 # (case, CI set, files, the budget rules lint_budget reports)
 HEADROOM = (
-    ("only the file above 90% fails, not one at it", True, {SKILL.format("crew-x"): "x" * 10_351, SKILL.format("crew-y"): "x" * 10_350}, ["prompt-headroom"]),
+    ("only the file above 90% fails, not one at it", True, {SKILL.format("elcap-x"): "x" * 10_351, SKILL.format("elcap-y"): "x" * 10_350}, ["prompt-headroom"]),
     (
         "outside CI headroom only warns, a file above its ceiling still fails",
         False,
-        {SKILL.format("crew-x"): "x" * 10_351, "agents/references/r.md": "x" * 11_501},
+        {SKILL.format("elcap-x"): "x" * 10_351, "agents/references/r.md": "x" * 11_501},
         ["prompt-budget"],
     ),
     ("the always-on rules above 10,000 bytes", True, {"rules/r.mdc": '---\ndescription: "r"\nalwaysApply: true\n---\n'.ljust(10_001, "x")}, ["budget"]),
@@ -377,7 +377,7 @@ def git_repo(root: Path, *arguments: str) -> None:
 
 def test_the_budget_report_prints_the_delta_since_the_merge_base(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A change that reached origin/main after the branch left it is not this branch's growth."""
-    root = write(tmp / "repo", {SKILL.format("crew-x"): "x" * 10, "AGENTS.md": "a\n"})
+    root = write(tmp / "repo", {SKILL.format("elcap-x"): "x" * 10, "AGENTS.md": "a\n"})
     git_repo(root, "init", "-q", "-b", "work")
     git_repo(root, "add", "-A")
     git_repo(root, "commit", "-qm", "base")
@@ -387,7 +387,7 @@ def test_the_budget_report_prints_the_delta_since_the_merge_base(tmp: Path, caps
     git_repo(root, "commit", "-qam", "landed on main later")
     git_repo(root, "update-ref", "refs/remotes/origin/main", "HEAD")
     git_repo(root, "checkout", "-q", "work")
-    (root / SKILL.format("crew-x")).write_text("x" * 25)
+    (root / SKILL.format("elcap-x")).write_text("x" * 25)
     LINT.delta_report(root)
     err = capsys.readouterr().err
     check("only this branch's file counts, from the merge base", fork[:7] in err and "+15" in err and "AGENTS.md" not in err, err)

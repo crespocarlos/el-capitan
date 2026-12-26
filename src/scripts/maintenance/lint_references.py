@@ -13,7 +13,7 @@ from lib.markdown import frontmatter
 from scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, core_name, line_no, rel, sources
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
-MEMORY_COMMANDS = ("crew-mem.py",)
+MEMORY_COMMANDS = ("elcap-mem.py",)
 REPO_PATH = re.compile(r"`((?:\.agent|\.claude|agents|skills|hooks|rules|evals)/[^`\s]*)`")
 INSTALLED = re.compile(r"~/.agent/bin/([\w.-]+)")
 RULE_FILE = re.compile(r"([\w-]+\.mdc)")
@@ -64,14 +64,14 @@ def lint_swallowed_calls(name: str, lines: list[str]) -> Findings:
 
     State and gate commands must surface failure; audit logging is the one legitimate exception
     because it cannot change a pipeline decision. A hook that must never block a session opts out
-    with a `crew-lint: allow-swallow` comment on its own line.
+    with an `elcap-lint: allow-swallow` comment on its own line.
     """
     findings: Findings = []
     for line, value in enumerate(lines, 1):
         if any(command in value for command in MEMORY_COMMANDS) and ("2>/dev/null" in value or "|| true" in value):
             findings.append((name, line, "swallowed-call", "memory command failure is hidden"))
         if "~/.agent/bin/" in value and ("2>/dev/null" in value or re.search(r"\|\|\s*true", value)):
-            exempt = "crew-lint: allow-swallow" in value
+            exempt = "elcap-lint: allow-swallow" in value
             if not exempt and not re.search(r"\|\|\s*(echo|printf|exit)", value):
                 findings.append((name, line, "swallowed-call", "agent command failure is hidden"))
     return findings
@@ -86,7 +86,7 @@ def lint_document_refs(path: Path, text: str, name: str, rules: set[str], agents
             findings.append((name, line_no(text, match.start()), "missing-rule-file", f"{candidate} is not a rule file"))
     for match in AGENT_REF.finditer(text):
         agent = match.group(1)
-        if agent.startswith("crew-") and agent not in agents:
+        if agent.startswith("elcap-") and agent not in agents:
             findings.append((name, line_no(text, match.start()), "missing-agent", f"{agent} is not in {AGENTS}"))
     findings.extend(lint_swallowed_calls(name, text.splitlines()))
     if path.suffix == ".md" and (core_name(name).startswith(f"{AGENTS}/") or path.name == "SKILL.md"):
@@ -110,7 +110,7 @@ def lint_documents(root: Path, all_files: list[Path], installed_names: set[str],
         text = path.read_text(encoding="utf-8", errors="replace")
         name = rel(root, path)
         for match in re.finditer(r"tasks/(?:\$REPO|<repo>)", text):
-            findings.append((name, line_no(text, match.start()), "stale-task-path", "use crew_task_context instead"))
+            findings.append((name, line_no(text, match.start()), "stale-task-path", "use elcap_task_context instead"))
         findings.extend(lint_document_refs(path, text, name, rules, agents))
         findings.extend(lint_git_facts(name, text))
     return findings
@@ -119,7 +119,7 @@ def lint_documents(root: Path, all_files: list[Path], installed_names: set[str],
 def lint_git_facts(name: str, text: str) -> Findings:
     """Flag a prompt that runs git to learn the repo root, branch, remote, or worktree list.
 
-    Those questions have one answer, `crew-tool.py repo-facts`; a shell snippet fails silently:
+    Those questions have one answer, `elcap-tool.py repo-facts`; a shell snippet fails silently:
     `$(git rev-parse ...)` on a broken checkout yields an empty string that
     the next step treats as a real value. Diff and log reads are not flagged — they read commit
     output, not a repo fact — and neither are approved mutations. Hook scripts are exempt: they are

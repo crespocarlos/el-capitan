@@ -33,7 +33,7 @@ When the code index is unreachable, the index slots go to repository search, and
 
 ## Returning
 
-Return the summary the explorer file defines, closed by one `crew-reply` block (the last thing in the
+Return the summary the explorer file defines, closed by one `elcap-reply` block (the last thing in the
 reply): `{"sections": {"<section heading>": ["<item, path:line first>", ...]}}`, one key per
 section that has items (`{}` when nothing was found). A reply without a valid block is pending. Omit
 an empty section rather than padding it; keep excerpts to the lines that show the pattern; never

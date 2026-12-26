@@ -1,10 +1,10 @@
-"""PR, related PR history, repository, issue, review-thread, CI-check and PR-head facts: `crew-tool.py pr-read` (the
+"""PR, related PR history, repository, issue, review-thread, CI-check and PR-head facts: `elcap-tool.py pr-read` (the
 `elcap` MCP server's `pr_read`), so a read-only agent reads GitHub without a shell.
 
 `pr_read` returns the fields asked for; `threads` is a flat object (`pageInfo`, `threads`, three counts) over every
 page; `checks` lists the PR's checks, each failed one with an excerpt of its job log; `status` says in one call
 whether the PR needs its owner (`next`), with no job log; `head` writes the changed files at the head (`review_head`).
-The gh argv of one read is `lib.github.read_argv`, which `crew-ls` also runs. A field gh did not return is absent; a failed call raises with gh's stderr.
+The gh argv of one read is `lib.github.read_argv`. A field gh did not return is absent; a failed call raises with gh's stderr.
 """
 
 from __future__ import annotations
@@ -95,7 +95,7 @@ def pr_read(
     if kind == "status":
         return PrRecord(kind, pr_status(repo, pr))
     if kind == "head":
-        return PrRecord(kind, head_files(repo, pr, Path(out) if out else Path(tempfile.mkdtemp(prefix="crew-pr-head-"))))
+        return PrRecord(kind, head_files(repo, pr, Path(out) if out else Path(tempfile.mkdtemp(prefix="elcap-pr-head-"))))
     if kind == "related":
         return PrRecord(kind, related_prs(repo, paths or []))
     names = field_list(fields or DEFAULT_FIELDS.get(kind, ""))

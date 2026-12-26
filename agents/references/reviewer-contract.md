@@ -8,7 +8,7 @@ in your lens.
 
 ## Labels
 
-Exactly one label per finding, from this closed set. In the `crew-reply` JSON `label` field use the bare value (`"blocking"`).
+Exactly one label per finding, from this closed set. In the `elcap-reply` JSON `label` field use the bare value (`"blocking"`).
 
 | Label | Use it for |
 | --- | --- |
@@ -58,10 +58,10 @@ The `clause` says in a sentence what decided it. `review-finish` derives the ver
 
 ## Your reply
 
-Write your review for people, then end with one fenced `crew-reply` JSON block and nothing after it.
+Write your review for people, then end with one fenced `elcap-reply` JSON block and nothing after it.
 Tools read only the block; a reply without a valid one counts as unanswered.
 
-```crew-reply
+```elcap-reply
 {"assessment": {"word": "approve", "clause": "fixes the loop the spec measured; one guard is left to add"},
  "findings": [{"label": "attention", "title": "one line", "kind": "correctness", "confidence": 4,
    "file": "path/to/file", "line": 42, "evidence": "path/to/file:42", "verified": true,

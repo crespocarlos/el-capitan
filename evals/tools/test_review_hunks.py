@@ -3,7 +3,7 @@
 
 The parser owns the ids every layer map and coverage gate refers to, so these tests pin the
 exact shapes: one id per textual hunk in diff order, plus one synthetic id for a file with no
-textual change. That is what keeps a crew review and any other consumer citing the same `h1`.
+textual change. That is what keeps an el-capitan review and any other consumer citing the same `h1`.
 """
 from __future__ import annotations
 

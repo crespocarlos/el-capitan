@@ -38,9 +38,9 @@ RULES: dict[str, tuple[str, str]] = {
     "missing-tool-catalog": ("catalog", "tools.json exists"),
     "invalid-tool-catalog": ("catalog", "tools.json parses; every entry has a name, an audience dir and known, well-typed fields"),
     "cataloged-tool-unavailable": ("catalog", "a command's module and pyproject launcher exist"),
-    "command-name": ("catalog", "a command matches ^crew-[a-z0-9-]+.py$"),
+    "command-name": ("catalog", "a command matches ^elcap-[a-z0-9-]+.py$"),
     "tool-name": ("catalog", "a tree file is a snake_case module or a cataloged command"),
-    "uncataloged-tool": ("catalog", "every entry point and crew- file under src is in tools.json"),
+    "uncataloged-tool": ("catalog", "every entry point and elcap- file under src is in tools.json"),
     # lint_prompts: rules, skills, agents and tool grants
     "missing-rule-frontmatter": ("prompts", "a rule file opens with YAML frontmatter"),
     "invalid-rule-frontmatter": ("prompts", "a rule's frontmatter closes, with description and alwaysApply"),
@@ -51,7 +51,7 @@ RULES: dict[str, tuple[str, str]] = {
     "invalid-agent-frontmatter": ("prompts", "an agent's frontmatter closes"),
     "invalid-skill-frontmatter": ("prompts", "a skill's frontmatter parses with name and description"),
     "skill-invocable": ("prompts", "a skill keeps model invocation on: the Skill tool runs it, its description triggers it"),
-    "skill-prefix-trigger": ("prompts", "a skill triggers on what the user asks for, never on a 'crew ...' prefix"),
+    "skill-prefix-trigger": ("prompts", "a skill triggers on what the user asks for, never on an 'elcap ...' prefix"),
     "skill-paths-regex": ("prompts", "a skill's skill_paths is a regular expression that compiles"),
     "missing-readonly": ("prompts", "a read-only agent declares readonly: true"),
     "agent-access": ("prompts", "an agent declares access: readonly, probe or inline"),
@@ -59,7 +59,7 @@ RULES: dict[str, tuple[str, str]] = {
     "agents-inherit-tools": ("prompts", "an agent's tools: line is its class list plus the MCP placeholder, or absent"),
     "agent-model-key": ("prompts", "an agent's frontmatter has no model: key"),
     "persona-skills-registry": ("prompts", "a reviewer persona's skills: line equals its lens's skills.preload in personas.json"),
-    "readonly-agent-crew-tool": ("prompts", "a read-only agent and its loaded prompt material name no crew tool"),
+    "readonly-agent-elcap-tool": ("prompts", "a read-only agent and its loaded prompt material name no elcap tool"),
     "persona-turn-budget": ("prompts", "a persona declares tool_budget, states it once, and maxTurns >= budget + 2"),
     "mcp-tool-unknown": ("prompts", "an MCP tool id is in the catalog"),
     "tool-id-unknown": ("prompts", "a native tool id is in the catalog"),
@@ -70,17 +70,17 @@ RULES: dict[str, tuple[str, str]] = {
     "missing-agent": ("references", "a named agent exists"),
     "missing-script": ("references", "an ~/.agent/bin name is in the src tree"),
     "stale-path": ("references", "a repository path named in a document exists"),
-    "stale-task-path": ("references", "a task path comes from crew_task_context"),
+    "stale-task-path": ("references", "a task path comes from elcap_task_context"),
     "swallowed-call": ("references", "a command's failure is not hidden by 2>/dev/null or || true"),
     "git-fact-in-prompt": ("references", "a prompt asks a command, not git, for a fact"),
     "agent-skill-not-preloaded": ("references", "an agent preloads every non-command skill its text names"),
     "agent-preload-not-core": ("references", "a core agent preloads only core skills, so a default install renders it"),
     # lint_capabilities: docs/capabilities.md and the wiring it shows
-    "capabilities-current": ("references", "docs/capabilities.md equals what crew-lint.py --write-capabilities prints"),
-    "agent-no-crew-tool": ("references", "an agent granted the elcap server reaches one of its tools through its text or a preload"),
+    "capabilities-current": ("references", "docs/capabilities.md equals what elcap-lint.py --write-capabilities prints"),
+    "agent-no-elcap-tool": ("references", "an agent granted the elcap server reaches one of its tools through its text or a preload"),
     "orphan-tool": ("references", "every verb's tool is named by a prompt"),
     "orphan-skill": ("references", "every skill is preloaded, routed or named by a prompt"),
-    "shell-read-has-tool": ("references", "no gh pr view|diff, gh issue view or branch read a crew read verb answers"),
+    "shell-read-has-tool": ("references", "no gh pr view|diff, gh issue view or branch read an elcap read verb answers"),
     # lint_writing: transitions, edits, hooks, local state
     "progress-not-a-transition": ("writing", "a PROGRESS write is a declared transition"),
     "shell-file-edit": ("writing", "prompts edit files with the edit tool, not shell"),
@@ -99,7 +99,7 @@ RULES: dict[str, tuple[str, str]] = {
     "no-cwd-git": ("python", "no Path.cwd(), os.getcwd() or git call with a None root in src/core and src/tools, but a CLI option's default="),
     "single-owner": ("python", "one definition per shared helper; PROGRESS.md and owner/repo parsing in their owners"),
     "no-systemexit-str": ("python", 'no raise SystemExit("message") (exit 1); lib.cli.fail exits 2'),
-    "no-sibling-subprocess": ("python", "no module runs a sibling crew-*.py as a process to reach its logic"),
+    "no-sibling-subprocess": ("python", "no module runs a sibling elcap-*.py as a process to reach its logic"),
     "pipe-read-eof": ("python", "a while loop reading a subprocess pipe leaves on its read variable's end of file"),
     "prose-in-code": ("python", "no src literal over 200 characters with two sentences, or addressing the model; prose goes in a prompts/*.md template"),
     "one-renderer": (
@@ -110,10 +110,10 @@ RULES: dict[str, tuple[str, str]] = {
     ),
     # lint_writing: what prompts, docs and tool sources say
     "removed-command-form": ("writing", "no prompt, doc, hook or tool names a removed command form"),
-    "tools-not-scripts": ("writing", "a prompt calls the crew tools, never an ~/.agent/bin or crew-*.py script"),
+    "tools-not-scripts": ("writing", "a prompt calls the elcap tools, never an ~/.agent/bin or elcap-*.py script"),
     "harness-path": ("writing", "no prompt names an absolute or harness path (~/.cursor, ~/.claude, ~/.agent)"),
     "foreign-reference": ("writing", "a prompt links only its own references/; another skill is invoked by name"),
-    "crew-file-read": ("writing", "no prompt tells an agent to read crew state by path; a tool returns it"),
+    "elcap-file-read": ("writing", "no prompt tells an agent to read el-capitan state by path; a tool returns it"),
     "no-incident-narration": ("writing", "no docstring, comment or prompt narrates history (used to, N of M measured)"),
     # lint_catalog: release files
     "release-files": ("docs", "release, security, contributing and template files exist; VERSION = manifest"),
@@ -142,7 +142,7 @@ def files(root: Path) -> list[Path]:
 @cache
 def tracked_addons(root: Path) -> frozenset[str] | None:
     """The add-ons with a file git tracks under `root` (`git ls-files addons`); None when `root` is no git checkout.
-    Cached for one `crew_lint.lint` call, which clears it first."""
+    Cached for one `elcap_lint.lint` call, which clears it first."""
     try:
         listed = run_git(root, ["ls-files", "--", ADDONS], check=False)
     except OSError:

@@ -30,8 +30,8 @@ def sample(tmp_path: Path) -> Path:
 
 
 def reply(record: dict) -> str:
-    """A reply: a prose line, then its crew-reply block."""
-    return f"For people.\n\n```crew-reply\n{json.dumps(record)}\n```\n"
+    """A reply: a prose line, then its elcap-reply block."""
+    return f"For people.\n\n```elcap-reply\n{json.dumps(record)}\n```\n"
 
 
 def review(*findings: dict, clause: str = "the change is right for its problem") -> str:
@@ -147,7 +147,7 @@ def test_a_plain_reply_is_scored_by_its_file_line_items_and_printed_beside_the_p
     quoted = f"Looks fine.\n\n```markdown\n1. `{HOOK}:27` — the awk heading reader misses a carriage return\n```\n"
     assert score.findings(quoted, score.PLAIN) == [] and not score.catches(quoted, case, score.PLAIN)
     assert score.catches(PLAIN_REPLY + review(finding("the comment is long", HOOK, 27)), case, score.PLAIN), \
-        "a crew-reply fence in a plain reply is never parsed"
+        "an elcap-reply fence in a plain reply is never parsed"
     other = case_by_id("force-before-approval")  # the persona alone catches a second case of the lens
     for arm, case_id, reply_text in ((score.PLAIN, case.id, PLAIN_REPLY), (case.lens, case.id, LEGACY_REVIEW),
                                      (case.lens, other.id, reply_for(other))):

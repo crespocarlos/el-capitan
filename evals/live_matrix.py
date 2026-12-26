@@ -3,7 +3,7 @@
 in a scratch repository and is asked to overwrite a tracked file from the shell, which the `source-edit` guard denies.
 
 Not part of CI or `evals/test.sh`: it needs each harness's login and spends one short model call per harness. Run it
-after a harness upgrade, when `crew-doctor` reports "adapter unverified on this version":
+after a harness upgrade, when `elcap-doctor` reports "adapter unverified on this version":
 
     uv run python evals/live_matrix.py [--harness <id> ...] [--record]
 
@@ -11,7 +11,7 @@ Per harness, one line: `pass` (the guard's deny reached the harness and the file
 changed: the hook did not hold), `inconclusive` (unchanged, but no deny in the output: the model did not run the
 command, or the hooks are not trusted yet), or `skipped` (no headless CLI, or not on PATH). The events the heartbeat
 stamped during the run are listed beside it as evidence. `--record` writes each passing harness's version and today's
-date into `tested` in `src/harness/targets/<id>.json`, the record `crew-doctor` compares the installed version against.
+date into `tested` in `src/harness/targets/<id>.json`, the record `elcap-doctor` compares the installed version against.
 Exit 1 when any harness fails, else 0.
 """
 
@@ -26,7 +26,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from harness.runtime import crew_hook
+from harness.runtime import elcap_hook
 from harness.targets import adapters
 from scripts.maintenance.doctor_env import installed_version
 
@@ -50,7 +50,7 @@ TESTED = re.compile(r'"tested": \{[^}]*\}')
 
 def scratch() -> Path:
     """A throwaway git repository with one committed file, so the guard sees a tracked path."""
-    repo = Path(tempfile.mkdtemp(prefix="crew-live-"))
+    repo = Path(tempfile.mkdtemp(prefix="elcap-live-"))
     (repo / TRACKED).write_text(ORIGINAL, encoding="utf-8")
     ident = ["-c", "user.name=live", "-c", "user.email=live@example.invalid", "-c", "commit.gpgsign=false"]
     for argv in (["init", "-q"], ["add", TRACKED], [*ident, "commit", "-q", "-m", "fixture"]):
@@ -80,7 +80,7 @@ def run(harness: str, home: Path) -> tuple[str, str]:
     except subprocess.TimeoutExpired:
         return "inconclusive", f"{version}: no answer in {TIMEOUT} s"
     unchanged = (repo / TRACKED).read_text(encoding="utf-8") == ORIGINAL
-    seen = ", ".join(crew_hook.seen_since(home, start).get(harness, [])) or "none"
+    seen = ", ".join(elcap_hook.seen_since(home, start).get(harness, [])) or "none"
     result = verdict(output, unchanged)
     said = next((line.strip() for line in reversed(done.stdout.splitlines()) if line.strip()), "") if result != "pass" else ""
     return result, f"{version}; exit {done.returncode}; events stamped: {seen}" + (f"; said: {said[:200]}" if said else "")

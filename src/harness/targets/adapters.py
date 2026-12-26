@@ -23,29 +23,29 @@ from lib.runtime import RuntimePaths
 
 HERE = Path(__file__).resolve().parent
 IDS = tuple(sorted(path.stem for path in HERE.glob("*.json")))
-# The version of the normalised event and the contract (`version`): crew-hook refuses a contract stamped otherwise.
+# The version of the normalised event and the contract (`version`): elcap-hook refuses a contract stamped otherwise.
 VERSION = 1
 # The one entry point every registration runs: a launcher in ~/.agent/bin, so a refactor that moves a rule file never
 # strands an installed registration.
-LAUNCHER = "crew-hook.py"
+LAUNCHER = "elcap-hook.py"
 ENTRY = f'"$HOME/.agent/bin/{LAUNCHER}"'
 # The always-on rules' bodies, one file under HOME, for a harness that reads no user-level rules file (Cursor).
 # Outside ~/.agent/hooks (install-only): the session-start refresh rewrites this file after a pull.
 ALWAYS_ON = ".agent/always-on.md"
 # A read-only agent's frontmatter `tools:` line ends with this YAML comment, so the source line is a valid list by
-# itself; rendering replaces it with one `, mcp__<server>__*` for el-capitan's read server (`crew`, never `elcap-ops`)
+# itself; rendering replaces it with one `, mcp__<server>__*` for el-capitan's read server (`elcap`, never `elcap-ops`)
 # and per server in `mcp` of ~/.agent/config.json.
 PLACEHOLDER_COMMENT = re.compile(r"[ \t]+#[ \t]*\{\{mcp_servers\}\}[ \t]*$")
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)  # the shape `lint_prompts.TOOLS_LINE` reads
-CREW_SERVERS = ("elcap", "elcap-ops")  # el-capitan's own servers, which no role names
+ELCAP_SERVERS = ("elcap", "elcap-ops")  # el-capitan's own servers, which no role names
 LEGACY_SERVERS = ("crew", "crew-ops")  # their names before the rename: install removes them so no harness runs both
 # The neutral installed home every harness links from: one link per skill, and the contracts the review tools append to
 # a dispatch (the checkout's `agents/references`).
 SKILLS = ".agent/skills"
 REFERENCES = ".agent/references"
 ACCESS = ("readonly", "probe")  # an agent's frontmatter `access:`, which `lint_prompts` checks
-REVISION_ENV = "ELCAP_REVISION"  # in each crew server's registration: the installed revision
-# elcap-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
+REVISION_ENV = "ELCAP_REVISION"  # in each el-capitan server's registration: the installed revision
+# elcap-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `elcap_tool.VERBS`
 # (harness may not import tools; `test_install_blocks` holds the two equal).
 OWNER_ONLY = ("mem_consolidate", "mem_rescope", "mem_retire", "pr_thread", "review_close")
 # `addons/<name>/`: an opt-in add-on's own `rules/`, `skills/` and `agents/`, rendered beside core once
@@ -128,7 +128,7 @@ def registrations(harness: str, hooks: Path) -> list[dict]:
     """One registration per native event (and matcher): the rules it serves, its fail mode and timeout.
 
     A registration fails closed when any of its rules does; its timeout covers the slowest canonical event it serves,
-    whose rules run one after another, plus 5 s, so crew-hook answers before the harness stops it.
+    whose rules run one after another, plus 5 s, so elcap-hook answers before the harness stops it.
     """
     spec, rules = manifest(harness), contract(hooks)["rules"]
     found: dict[str, dict] = {}
@@ -241,17 +241,17 @@ def names_in(entry: object, key: str) -> set[str]:
     return {name for name in value if isinstance(name, str)} if isinstance(value, list) else set()
 
 
-def crew_servers(home: Path, harness: str) -> str:
-    """The `servers` entry `harness`'s adapter renders: el-capitan's two MCP servers, each the `crew-mcp.py` launcher
+def elcap_servers(home: Path, harness: str) -> str:
+    """The `servers` entry `harness`'s adapter renders: el-capitan's two MCP servers, each the `elcap-mcp.py` launcher
     with the installed revision in its env, so an install of new code changes the entry and the harness restarts the
     server, and the harness id, so a dispatch records which harness's subagent_stop saves its reply."""
-    command = str(home / ".agent" / "bin" / "crew-mcp.py")
+    command = str(home / ".agent" / "bin" / "elcap-mcp.py")
     try:
         venv = json.loads((home / ".agent" / "install-manifest.json").read_text(encoding="utf-8")).get("venv") or {}
     except (OSError, ValueError, AttributeError):
         venv = {}
     env = {REVISION_ENV: str(venv.get("revision") or ""), HARNESS_ENV: harness}
-    return json.dumps({name: {"command": command, "args": [name], "env": env} for name in CREW_SERVERS})
+    return json.dumps({name: {"command": command, "args": [name], "env": env} for name in ELCAP_SERVERS})
 
 
 def placeholder_line(text: str) -> re.Match | None:

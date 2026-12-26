@@ -5,7 +5,7 @@
   command;
 - every command with a `json_smoke` prints valid JSON with nothing human before it;
 - a bound that clips a list prints a marker naming the cut.
-Catalog fields and command names are `crew-lint` rules (`invalid-tool-catalog`, `command-name`).
+Catalog fields and command names are `elcap-lint` rules (`invalid-tool-catalog`, `command-name`).
 """
 from __future__ import annotations
 
@@ -66,10 +66,10 @@ def output_cases(tmp: Path) -> None:
     """JSON on stdout for each `json_smoke`; a bound marked when it cuts."""
     diff = tmp / "sample.diff"
     diff.write_text(SAMPLE_DIFF, encoding="utf-8")
-    memory = {"ELCAP_MEMORY_DIR": str(tmp / "memory"), "CREW_TASK_DIR": None}
+    memory = {"ELCAP_MEMORY_DIR": str(tmp / "memory"), "ELCAP_TASK_DIR": None}
     by_name = {entry["name"]: entry for entry in commands()}
-    initialized = command(by_name["crew-mem.py"], "init", env=memory)
-    check("crew-mem.py init prepares a scratch store", initialized.returncode == 0, initialized.stderr[-300:])
+    initialized = command(by_name["elcap-mem.py"], "init", env=memory)
+    check("elcap-mem.py init prepares a scratch store", initialized.returncode == 0, initialized.stderr[-300:])
     for entry in commands():
         name = entry["name"]
         if "json_smoke" in entry:
@@ -80,9 +80,9 @@ def output_cases(tmp: Path) -> None:
                   f"exit {result.returncode}; stdout starts {result.stdout[:160]!r}")
     for name in ("alpha", "beta", "gamma"):
         write_unit(tmp / "memory", name)
-    listed = command(by_name["crew-mem.py"], "list", "--json", "--limit", "1", env=memory).stdout
+    listed = command(by_name["elcap-mem.py"], "list", "--json", "--limit", "1", env=memory).stdout
     payload = json.loads(listed) if is_json(listed) else None
-    check("crew-mem.py: --limit wraps a clipped list in an envelope naming the bound",
+    check("elcap-mem.py: --limit wraps a clipped list in an envelope naming the bound",
           isinstance(payload, dict) and payload.get("truncated") is True and payload.get("total") == 3 and "--limit" in payload.get("hint", ""), listed)
 
 
