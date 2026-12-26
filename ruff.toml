@@ -1,5 +1,5 @@
-# Ruff is the Python linter and formatter for every package (src, evals, hooks). The version is pinned
-# here once (`required-version`); `evals/ruff.sh` reads it, locally and in CI (uvx).
+# Ruff is the Python linter and formatter for every package (src, tests, evals, hooks). The version is pinned
+# here once (`required-version`); `scripts/dev/ruff.sh` reads it, locally and in CI (uvx).
 # Repository-specific rules (module cap, package edges, single owner) are `elcap lint`'s.
 required-version = "==0.17.4"
 target-version = "py312"
@@ -28,7 +28,8 @@ split-on-trailing-comma = false
 
 # Baseline: existing violations per file. Remove an entry when its file is clean; never add one for new code.
 [lint.per-file-ignores]
-"evals/**" = ["S101", "PLR2004"]  # a test asserts, against the literal it expects
+"tests/**" = ["S101", "PLR2004"]  # a test asserts, against the literal it expects
+"evals/**" = ["S101", "PLR2004"]
 "src/harness/install/install_blocks.py" = ["PTH100", "PTH101", "PTH105", "PTH108", "PTH110", "PTH111", "PTH115", "PTH117", "PTH118", "PTH120"]
 "src/harness/install/merge_claude_settings.py" = ["ANN001", "ANN201", "PTH110", "PTH111", "PTH123"]
 "src/harness/install/settings_record.py" = ["ANN001", "ANN201"]  # moved out of merge_claude_settings.py with its baseline
@@ -38,22 +39,22 @@ split-on-trailing-comma = false
 "evals/reviewer/build_heldout.py" = ["S105"]
 "evals/reviewer/live.py" = ["PTH111"]
 "evals/reviewer/score.py" = ["B905", "PERF401"]
-"evals/reviewer/test_review_findings.py" = ["ANN201", "PTH109"]
-"evals/reviewer/test_reviewer_eval.py" = ["ANN001"]
-"evals/tools/cli_runner.py" = ["PTH109"]
-"evals/tools/hook_cases.py" = ["S108"]
-"evals/tools/test_assemble_packages.py" = ["ANN201", "B905", "S324"]
-"evals/tools/test_capture_all_agents.py" = ["B905", "PERF401"]
-"evals/tools/test_confidence.py" = ["ANN201", "F841"]
-"evals/tools/test_git_lib.py" = ["ANN001", "ANN201"]
-"evals/tools/test_harness_parity.py" = ["ANN001", "PTH110", "PTH118", "PTH208", "S108"]
-"evals/tools/test_install_blocks.py" = ["PTH115"]
-"evals/tools/test_installed_commands.py" = ["SIM108"]
-"evals/tools/test_lint_rules.py" = ["E501"]
-"evals/tools/test_nightshift_e2e.py" = ["ANN201"]
-"evals/tools/test_pr_reads.py" = ["ANN001", "ANN201"]
-"evals/tools/test_prepare.py" = ["ANN001", "PLR0915"]
-"evals/tools/test_upgrade.py" = ["PERF401", "PTH115"]
+"tests/reviewer/test_review_findings.py" = ["ANN201", "PTH109"]
+"tests/reviewer/test_reviewer_eval.py" = ["ANN001"]
+"tests/cli_runner.py" = ["PTH109"]
+"tests/hook_cases.py" = ["S108"]
+"tests/test_assemble_packages.py" = ["ANN201", "B905", "S324"]
+"tests/test_capture_all_agents.py" = ["B905", "PERF401"]
+"tests/test_confidence.py" = ["ANN201", "F841"]
+"tests/test_git_lib.py" = ["ANN001", "ANN201"]
+"tests/test_harness_parity.py" = ["ANN001", "PTH110", "PTH118", "PTH208", "S108"]
+"tests/test_install_blocks.py" = ["PTH115"]
+"tests/test_installed_commands.py" = ["SIM108"]
+"tests/test_lint_rules.py" = ["E501"]
+"tests/test_nightshift_e2e.py" = ["ANN201"]
+"tests/test_pr_reads.py" = ["ANN001", "ANN201"]
+"tests/test_prepare.py" = ["ANN001", "PLR0915"]
+"tests/test_upgrade.py" = ["PERF401", "PTH115"]
 "src/scripts/evals/evals_diagnose.py" = ["ANN001", "B905", "RET503"]
 "src/scripts/evals/evals_query.py" = ["S310"]
 "src/scripts/evals/evals_report.py" = ["ANN001"]
@@ -95,4 +96,4 @@ split-on-trailing-comma = false
 
 [format]
 skip-magic-trailing-comma = true
-exclude = ["evals/**"]  # the tests keep their layout until the test-reduction phases rewrite them
+exclude = ["evals/**", "tests/**"]  # the tests keep their layout until the test-reduction phases rewrite them

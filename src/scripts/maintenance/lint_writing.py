@@ -42,7 +42,7 @@ REMOVED_FORMS = (
     (re.compile(r"\belcap remember\b"), "`elcap memory add`"),
     # The per-command launchers (`~/.agent/bin/elcap-mem.py`) became `elcap <command>`.
     (re.compile(r"\b(?:elcap|crew)-(?:doctor|evals-compare|evals-inspect|hook|lint|mcp|mem|nightshift-e2e|review-findings|tool)\.py\b"), "`elcap <command>`"),
-    (re.compile(r"\bhooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`evals/tools/test_hook_cases.py`"),
+    (re.compile(r"\bhooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`tests/test_hook_cases.py`"),
 )
 # Every prompt calls the elcap tools: no script command, no undefined tool, no harness path, no read of el-capitan state.
 CORE_PROMPTS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md")

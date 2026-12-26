@@ -6,7 +6,7 @@
 
 <!-- The commands you ran (CONTRIBUTING.md lists the CI checks) and anything you verified by hand. -->
 
-- [ ] `bash evals/test.sh -n auto`
+- [ ] `bash tests/test.sh -n auto`
 - [ ] `uv run elcap lint --budget`
 - [ ] Tests follow the testing policy (`skills/testing/SKILL.md`)
 - [ ] A removed or renamed command has no caller or doc left

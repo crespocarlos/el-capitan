@@ -2,7 +2,7 @@
 """The live matrix: each installed harness CLI, signed in and with el-capitan installed, runs one real headless session
 in a scratch repository and is asked to overwrite a tracked file from the shell, which the `source-edit` guard denies.
 
-Not part of CI or `evals/test.sh`: it needs each harness's login and spends one short model call per harness. Run it
+Not part of CI or `tests/test.sh`: it needs each harness's login and spends one short model call per harness. Run it
 after a harness upgrade, when `elcap doctor` reports "adapter unverified on this version":
 
     uv run python evals/live_matrix.py [--harness <id> ...] [--record]

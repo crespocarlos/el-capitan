@@ -20,7 +20,7 @@ from scripts.maintenance.lint_writing import PROMPT_SOURCES
 PROMPT_PATTERNS = (*PROMPT_SOURCES, ".agent/_*TEMPLATE.md", "AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md")
 HOOK_PATTERNS = (f"{HOOKS}/**/*.sh",)
 TOOL_PATTERNS = ("src/**/*.py", "src/**/*.sh", ".github/workflows/*.yml")
-TEST_PATTERNS = ("evals/**/*.py",)
+TEST_PATTERNS = ("tests/**/*.py", "evals/**/*.py")
 # The catalog page names every command, so it cannot be a caller; the README describes the surface
 # to a person and never asks the pipeline to run one.
 EXCLUDED = {"TOOLS.md", "README.md"}

@@ -23,7 +23,8 @@ full_review: ^hooks/ ^src/harness/ review_vocabulary\.py review_prepare\.py revi
 | `agents/`, `skills/`, `hooks/` | Canonical agent, skill and hook rule sources — edit only here |
 | `.claude/` | This repo's Claude Code settings, `CLAUDE.md` and `skills` link; no agents link (install renders them) |
 | `src/` | Every command and module; catalog in `tools.json`, prose in `TOOLS.md` |
-| `evals/` | Hermetic suites, one file per tool or family |
+| `tests/` | Hermetic pytest suites, one file per tool or family |
+| `evals/` | Evals: the memory eval, the reviewer eval cases and recorded runs, the live harness matrix |
 | `install.sh` | Links skills and references into `~/.agent/`, and each harness from there |
 
 Tool-tree layout, module naming, exit codes, output contracts, and the glossary:
@@ -48,7 +49,7 @@ scratch files (temp, `artifacts/`, `review/`) only.
 - **Implementation** — plain requests are edited and verified by the harness itself; an agent may
  use its own separate worker or worktree. El-capitan adds review, resolve, memory and the shell guard.
 - **Guards are hooks, not prose** — a rule that must hold every time lives in `hooks/`,
-  named in `hooks/contract.json` with an allow and a deny case in `evals/tools/hook_cases.py`.
+  named in `hooks/contract.json` with an allow and a deny case in `tests/hook_cases.py`.
 - **Reviewer personas** — the procedure is
   [persona authoring](skills/lens-review/references/persona-authoring.md).
 

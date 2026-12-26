@@ -19,12 +19,12 @@ a pull request:
 
 ```bash
 # tests job (macOS and Linux)
-bash evals/test.sh -n auto                                   # every test, with pytest-xdist
+bash tests/test.sh -n auto                                   # every test, with pytest-xdist
 bash hooks/fixtures/install.sh                               # install, upgrade and uninstall in a throwaway HOME
 uv run python evals/memory/run.py                            # memory evaluation
 # lint job (Linux)
 uv run elcap lint --budget                                   # repository rules and the prompt budget
-bash evals/ruff.sh check . && bash evals/ruff.sh format --check .   # Python lint and layout
+bash scripts/dev/ruff.sh check . && bash scripts/dev/ruff.sh format --check .   # Python lint and layout
 uv run basedpyright                                          # types, against .basedpyright/baseline.json
 uvx codespell==2.4.1 <paths in validate.yml>                 # spelling
 uvx zizmor==1.33.1 --offline .github/workflows               # workflow security
@@ -39,7 +39,7 @@ files.
 Follow the [testing policy](skills/testing/SKILL.md): test what can regress,
 extend an existing test file or case table before adding one, parametrise cases that differ only by
 literals, and never pin prose. A guard change adds an allow and a deny case to
-`evals/tools/hook_cases.py`.
+`tests/hook_cases.py`.
 
 ## Prompts, commands and hooks
 

@@ -32,7 +32,7 @@ jobs:
         run: uv run --frozen --managed-python elcap lint --budget
 
       - name: Ruff lint and format (version pinned in ruff.toml)
-        run: bash evals/ruff.sh check . && bash evals/ruff.sh format --check .
+        run: bash scripts/dev/ruff.sh check . && bash scripts/dev/ruff.sh format --check .
 
       - name: Types (basedpyright, pinned in uv.lock; the baseline in .basedpyright only shrinks)
         run: uv run --frozen --managed-python basedpyright
@@ -93,7 +93,7 @@ jobs:
 
       # shfmt, the hooks' parser, is the shfmt-py wheel in the venv test.sh syncs.
       - name: Tests (the dev group of pyproject.toml, pinned in uv.lock)
-        run: bash evals/test.sh -n auto
+        run: bash tests/test.sh -n auto
 
       - name: Install migration and idempotency
         run: bash hooks/fixtures/install.sh
