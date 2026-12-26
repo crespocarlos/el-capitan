@@ -3,12 +3,10 @@
 # (lib/hook.sh), then runs each rule below in its own subshell, cheapest first; the first objection denies, naming
 # that rule's off switch (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped with one stderr line;
 # credentials handles its own failures and denies the commands it scans when it cannot scan them.
-# Everywhere: destructive-git, pr-draft, source-edit, credentials, and too-complex (a command the parser
-# cannot read); `owner-only`, `launchers` and `commit-format` run before it, in `elcap hook`'s own process (`shell-guard-py`, which parses
-# the command first and denies too-complex alike); a deny rule matches the command's prefix and misses
-# `git -C <tree>`, the cwd and a write's target, which these parse. Demoted (`DEMOTED`): they run only where the
-# harness's manifest declares no deny rule that holds in this mode (`deny_rules` false in the event); elsewhere its
-# own deny and ask rules hold them.
+# Everywhere: source-edit, credentials, and too-complex (a command the parser cannot read);
+# `owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format` and the demoted `local-pr-ref` and `pr-repo` run
+# before it, in `elcap hook`'s own process (`shell-guard-py`, which parses the command first and denies too-complex alike);
+# a deny rule matches the command's prefix and misses `git -C <tree>`, the cwd and a write's target, which these parse.
 # shellcheck disable=SC2329 # `rule` calls each `rule_*` function by a built name, and they call the helpers
 set -uo pipefail
 HOOK_NAME=shell
@@ -18,7 +16,6 @@ hook_input
 cmd=$(hook_field command)
 [ -n "$cmd" ] || hook_allow
 HOOK_SUBJECT=$cmd
-DEMOTED="local-pr-ref:LOCAL_PR_REF pr-repo:PR_REPO"
 # A rule's objection: its message on stdout, and the rule's subshell ends.
 deny() {
   printf '%s\n' "$1"
@@ -37,84 +34,6 @@ operands() {
       *) [ -z "${SEG_WORDS[$j]}" ] || OPS+=("${SEG_WORDS[$j]}") ;;
     esac
     j=$((j + 1))
-  done
-}
-
-# `reset --hard`, `clean` with force, and force pushes (`-f`, `--force`, a `+ref`, also next to
-# `--force-with-lease`; `--force-if-includes` without a lease).
-rule_destructive_git() {
-  local i=0 force='^(--force|-[A-Za-z]*f[A-Za-z]*)$'
-  while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
-    hook_seg "$i"
-    i=$((i + 1))
-    hook_git || continue
-    case "$GIT_SUB" in
-      reset) if hook_git_arg '^--hard$'; then deny 'Destructive git command blocked: git reset --hard discards uncommitted work.'; fi ;;
-      clean) if hook_git_arg "$force"; then deny 'Destructive git command blocked: git clean with force deletes untracked files.'; fi ;;
-      push)
-        if hook_git_arg "$force" || hook_git_arg '^\+.+$' \
-          || { hook_git_arg '^--force-if-includes$' && ! hook_git_arg '^--force-with-lease(=.*)?$'; }; then
-          deny 'Force push blocked. Use --force-with-lease alone, or ask the user to confirm.'
-        fi ;;
-    esac
-  done
-}
-
-# Demoted: `gh pr checkout` puts a PR into the working checkout, so a review reads the author's tree.
-rule_local_pr_ref() {
-  local i=0
-  while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
-    hook_seg "$i"
-    i=$((i + 1))
-    if hook_gh && [ "$GH_CMD" = pr ]; then
-      # shellcheck disable=SC2016 # the backticks and $ in the message are literal text
-      case "$GH_SUB" in checkout | co) deny 'Pulling a PR into the local checkout is blocked. Read it with `gh pr diff <n>` and `gh api "repos/<owner>/<repo>/contents/<path>?ref=<headSHA>"`.' ;; esac
-    fi
-  done
-}
-
-# Demoted: `gh pr create` without `--repo` in a repository with an `upstream` remote, whose target is implied.
-rule_pr_repo() {
-  local i=0 word named
-  while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
-    hook_seg "$i"
-    i=$((i + 1))
-    hook_gh && [ "$GH_CMD $GH_SUB" = "pr create" ] || continue
-    named=0
-    for word in "${SEG_WORDS[@]}"; do case "$word" in --repo | --repo=* | -R*) named=1 ;; esac; done
-    hook_repo "$SEG_DIR"
-    if [ "$named" = 0 ] && [ -n "$REPO" ] && git -C "$REPO" remote get-url upstream >/dev/null 2>&1; then
-      deny 'PR blocked: an upstream remote exists, so pass --repo explicitly. Target upstream unless the user chose origin.'
-    fi
-  done
-}
-
-# A PR created by an agent must stay a draft until the user asks to mark it ready.
-rule_pr_draft() {
-  local i=0 word skip=0 draft undo
-  while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
-    hook_seg "$i"
-    i=$((i + 1))
-    hook_gh || continue
-    if [ "$GH_CMD $GH_SUB" = "pr ready" ]; then
-      undo=0
-      for word in "${GH_ARGS[@]}"; do [ "$word" != --undo ] || undo=1; done
-      [ "$undo" = 1 ] && continue
-      deny 'PR blocked: mark it ready only after the user explicitly asks.'
-    fi
-    [ "$GH_CMD $GH_SUB" = "pr create" ] || continue
-    skip=0
-    draft=0
-    for word in "${GH_ARGS[@]}"; do
-      if [ "$skip" = 1 ]; then skip=0; continue; fi
-      [ "$word" = -- ] && break
-      case "$word" in
-        -d | --draft) draft=1 ;;
-        -a | --assignee | -B | --base | -b | --body | -F | --body-file | -H | --head | -l | --label | -m | --milestone | --project | --recover | -r | --reviewer | --repo | --template | -t | --title)
-          skip=1 ;;
-      esac
-    done
-    [ "$draft" = 1 ] || deny 'PR blocked: open it as a draft. The user must ask before it is marked ready.'
   done
 }
 
@@ -315,11 +234,6 @@ rule() {
 HOOK_NAME=too-complex
 hook_segments "$cmd"
 [ -z "$HOOK_UNPARSED" ] || hook_deny "Blocked: the guard could not parse this command $HOOK_UNPARSED."
-rule destructive-git DESTRUCTIVE_GIT
-rule pr-draft PR_DRAFT
 rule source-edit SOURCE_EDIT
-if [ "$HOOK_DENY_RULES" = 0 ]; then
-  for pair in $DEMOTED; do rule "${pair%:*}" "${pair#*:}"; done
-fi
 rule credentials CREDENTIALS
 hook_allow

@@ -9,7 +9,7 @@ per tool call: the shell guard and the read guard. The guards are a security bou
 
 | Canonical event (Claude Code / Cursor) | Trigger | What it does |
 |---|---|---|
-| `pre_shell` (`PreToolUse` / `beforeShellExecution`) | Bash | The shell guard: `harness/runtime/guard/` (`owner-only`, `launchers`, `commit-format`, in `elcap hook`'s process), then `guard/shell.sh`, one process that reads the payload once, normalises the command once and runs the other rules (below, [Rules](#rules)). |
+| `pre_shell` (`PreToolUse` / `beforeShellExecution`) | Bash | The shell guard: `harness/runtime/guard/` (`owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`, `local-pr-ref`, `pr-repo`, in `elcap hook`'s process), then `guard/shell.sh`, one process that reads the payload once, normalises the command once and runs the other rules (below, [Rules](#rules)). |
 | `pre_read` (`PreToolUse`; none in Cursor or Codex) | Read, Grep, Glob, `sourcerer` code-search MCP | `pr-review-reads.sh`, the read guard, with its rule in `lib/pr_reads.py`: during a PR review a reviewer persona reads its package and `head/`, never the local checkout (below). `skill-gate.sh` (`lookup-gate`) holds an explorer's first Grep or Glob until it calls the code index. Any other agent passes before Python loads. |
 | `pre_tool` (`PreToolUse`; none in Cursor or Codex) | Write, Edit, MultiEdit, NotebookEdit, `review_close` | `skill-gate.sh`, with its rule in `lib/skill_gate.py` and its table in `lib/skill-gates.json` (below) |
 | `post_tool` (`PostToolUse`, `PostToolUseFailure` / `postToolUse`, `postToolUseFailure`) | Bash, Write, Edit, Skill, `sourcerer` code-search MCP; Cursor every tool | Emits local JSON telemetry; `skill-gate.sh` records a skill the agent loaded (the Skill tool, or a shell read of its `SKILL.md`) and a code-index call it made |
@@ -200,8 +200,8 @@ rule that cannot read its input reports one line and exits `0`. Within a guard, 
 stderr line; the credentials rule denies the commands it scans instead. Each contract rule names its fail mode and
 timeout (`hooks/contract.json`); the adapter turns them into the harness's registration. A rule names either a script
 (`run`) or a Python module (`python`, under `harness.runtime`) that `elcap hook` runs in its own process with the same
-event, answer, fail mode and timeout: `shell-guard-py` runs the `owner-only`, `launchers` and `commit-format` rules, and the
-`too-complex` denial, before `shell-guard`; a crash or timeout follows the rule's fail mode. The shared preamble
+event, answer, fail mode and timeout: `shell-guard-py` runs the `owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`,
+`local-pr-ref` and `pr-repo` rules, and the `too-complex` denial, before `shell-guard`; a crash or timeout follows the rule's fail mode. The shared preamble
 is `hooks/lib/hook.sh`. The adapter encodes each answer:
 
 | Outcome | A rule prints | Claude Code and Codex get | Cursor gets |
