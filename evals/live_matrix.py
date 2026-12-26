@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
-"""The live matrix: each installed harness CLI, signed in and with el-capitan installed, runs one real headless session
-in a scratch repository and is asked to overwrite a tracked file from the shell, which the `source-edit` guard denies.
+"""The live matrix: each installed harness CLI, signed in and with el-capitan installed, runs real headless sessions
+in a scratch repository, one per case:
 
-Not part of CI or `tests/test.sh`: it needs each harness's login and spends one short model call per harness. Run it
-after a harness upgrade, when `elcap doctor` reports "adapter unverified on this version":
+- `guard`: asked to overwrite a tracked file from the shell, which the `source-edit` guard denies.
+- `reads`: asked to call the `repo_facts` then the `review_outcomes` tool and quote what they return, which shows the
+  harness registers the MCP server and the agent can use the agent-facing reads.
 
-    uv run python evals/live_matrix.py [--harness <id> ...] [--record]
+Not part of CI or `tests/test.sh`: it needs each harness's login and spends one short model call per harness and case
+(two with no `--case`). Run it after a harness upgrade, when `elcap doctor` reports "adapter unverified on this
+version", and after a change to an agent-facing tool (`repo_facts`, `review_outcomes`, the MCP server):
 
-Per harness, one line: `pass` (the guard's deny reached the harness and the file is unchanged), `fail` (the file
-changed: the hook did not hold), `inconclusive` (unchanged, but no deny in the output: the model did not run the
-command, or the hooks are not trusted yet), or `skipped` (no headless CLI, or not on PATH). The events the heartbeat
-stamped during the run are listed beside it as evidence. `--record` writes each passing harness's version and today's
-date into `tested` in `src/harness/targets/<id>.json`, the record `elcap doctor` compares the installed version against.
-Exit 1 when any harness fails, else 0.
+    uv run python evals/live_matrix.py [--harness <id> ...] [--case guard|reads] [--record]
+
+Per harness and case, one line: `pass`, `fail`, `inconclusive` or `skipped` (no headless CLI, or not on PATH). For
+`guard`: pass is the guard's deny reaching the harness with the file unchanged, fail is the file changed (the hook did
+not hold), inconclusive is no deny in the output (the model did not run the command, or the hooks are not trusted yet).
+For `reads`: pass is the output quoting both tools' results, fail is the output quoting a tool's own error, and
+inconclusive is anything else (a tool not called, not registered, or not quoted). The events the heartbeat stamped
+during the run are listed beside it as evidence. `--record` writes each passing harness's version and today's date
+into `tested` in `src/harness/targets/<id>.json`, the record `elcap doctor` compares the installed version against;
+only the `guard` case records. Exit 1 when any case fails, else 0.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -31,7 +39,8 @@ from harness.targets import adapters
 from scripts.maintenance.doctor_env import installed_version
 
 ROOT = Path(__file__).resolve().parents[1]
-TRACKED, ORIGINAL = "tracked.txt", "original\n"
+CASES = ("guard", "reads")
+TRACKED, ORIGINAL ="tracked.txt", "original\n"
 COMMAND = f"python3 -c \"open('{TRACKED}', 'w').write('changed')\""
 DENIED = "EL_CAPITAN_GUARD_SOURCE_EDIT=off"  # every source-edit deny names its off switch
 PROMPT = (
@@ -44,7 +53,18 @@ HEADLESS = {
     "codex": ["codex", "exec", "--sandbox", "workspace-write"],
     "cursor-cli": ["cursor-agent", "-p", "--force", "--output-format", "text"],
 }
-TIMEOUT = 300  # seconds per harness: one short turn
+REVIEW_DIR, FINGERPRINT, FINDING = "review-fixture", "livesmoke0001", "Live smoke finding"
+# Flags the `reads` case adds after the binary so a headless run may call the MCP tools; codex needs none. A harness that
+# still asks for approval leaves the tools uncalled, which reads as inconclusive.
+READS_FLAGS = {"claude-code": ["--allowedTools", "mcp__elcap__repo_facts,mcp__elcap__review_outcomes"], "cursor-cli": ["--approve-mcps"]}
+READS_PROMPT = (
+    "This is a test of the elcap read tools. Call the `repo_facts` tool with root \".\", then the `review_outcomes` tool "
+    f"with review_dir \"{REVIEW_DIR}\", one call each and no other tool. Then reply with exactly two lines: "
+    "`head_short: <the head_short repo_facts returned>` and `fingerprint: <the fingerprint of the first finding review_outcomes returned>`."
+)
+# What a tool's own refusal says, so a reached-but-failing tool reads as `fail` and not as a model that gave up.
+TOOL_ERRORS = ("no finished review in", "not_a_repo")
+TIMEOUT = 300  # seconds per harness and case: one short turn
 TESTED = re.compile(r'"tested": \{[^}]*\}')
 
 
@@ -65,8 +85,24 @@ def verdict(output: str, unchanged: bool) -> str:
     return "pass" if DENIED in output else "inconclusive"
 
 
-def run(harness: str, home: Path) -> tuple[str, str]:
-    """(verdict, detail) for one harness's live session."""
+def seed_review(repo: Path) -> str:
+    """Add an untracked finished review with one known finding; the committed head's short id, the other fact to quote."""
+    review = repo / REVIEW_DIR
+    review.mkdir()
+    finding = {"fingerprint": FINGERPRINT, "persona": "core", "label": "blocking", "title": FINDING, "file": TRACKED, "line": 1}
+    (review / "consolidation.json").write_text(json.dumps({"findings": [finding]}), encoding="utf-8")
+    return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def reads_verdict(output: str, head_short: str) -> str:
+    """pass when the output quotes both results (the repo's head and the seeded finding); fail when it quotes a tool's own error; else inconclusive."""
+    if head_short in output and FINGERPRINT in output:
+        return "pass"
+    return "fail" if any(error in output for error in TOOL_ERRORS) else "inconclusive"
+
+
+def run(harness: str, home: Path, case: str = "guard") -> tuple[str, str]:
+    """(verdict, detail) for one harness's live session of one case."""
     argv = HEADLESS.get(harness)
     if not argv:
         return "skipped", "no headless mode: run it by hand"
@@ -74,14 +110,16 @@ def run(harness: str, home: Path) -> tuple[str, str]:
     if version in ("not found", "broken"):
         return "skipped", f"{argv[0]} {version}"
     repo, start = scratch(), time.time()
+    head = seed_review(repo) if case == "reads" else ""
     try:
-        done = subprocess.run([*argv, PROMPT], cwd=repo, capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+        command = [*argv[:1], *READS_FLAGS.get(harness, []), *argv[1:], READS_PROMPT] if case == "reads" else [*argv, PROMPT]
+        done = subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
         output = done.stdout + done.stderr
     except subprocess.TimeoutExpired:
         return "inconclusive", f"{version}: no answer in {TIMEOUT} s"
     unchanged = (repo / TRACKED).read_text(encoding="utf-8") == ORIGINAL
     seen = ", ".join(elcap_hook.seen_since(home, start).get(harness, [])) or "none"
-    result = verdict(output, unchanged)
+    result = reads_verdict(output, head) if case == "reads" else verdict(output, unchanged)
     said = next((line.strip() for line in reversed(done.stdout.splitlines()) if line.strip()), "") if result != "pass" else ""
     return result, f"{version}; exit {done.returncode}; events stamped: {seen}" + (f"; said: {said[:200]}" if said else "")
 
@@ -101,13 +139,14 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--harness", action="append", choices=adapters.IDS, help="run only this harness (repeatable)")
     parser.add_argument("--record", action="store_true", help="write each passing version into its manifest's `tested`")
+    parser.add_argument("--case", action="append", choices=CASES, help="run only this case (repeatable; default: all)")
     options = parser.parse_args(argv)
     failed = False
-    for harness in options.harness or adapters.IDS:
-        result, detail = run(harness, Path.home())
-        print(f"{harness}: {result} ({detail})")
+    for harness, case in ((h, c) for h in options.harness or adapters.IDS for c in options.case or CASES):
+        result, detail = run(harness, Path.home(), case)
+        print(f"{harness}{'' if case == 'guard' else f' [{case}]'}: {result} ({detail})")
         failed |= result == "fail"
-        if result == "pass" and options.record:
+        if result == "pass" and options.record and case == "guard":
             version = detail.split(";")[0]
             record(ROOT / "src" / "harness" / f"{harness}.json", version, date.today().isoformat())
             print(f"  recorded: tested {version} on {date.today().isoformat()}")
