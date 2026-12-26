@@ -58,6 +58,8 @@ RULES: dict[str, tuple[str, str]] = {
     "agents-inherit-tools": ("prompts", "an agent's tools: line is its class list plus the MCP placeholder, or absent"),
     "agent-model-key": ("prompts", "an agent's frontmatter has no model: key"),
     "persona-skills-registry": ("prompts", "a reviewer persona's skills: line equals its lens's skills.preload in personas.json"),
+    "engine-names-no-persona": ("prompts", "no engine string names a persona or worker agent: personas.json does; lint_declared.json allowlists with a reason"),
+    "agent-headings": ("prompts", "an agent file keeps the headings lint_declared.json declares for its class"),
     "readonly-agent-tool": ("prompts", "a read-only agent and its loaded prompt material name no elcap tool"),
     "persona-turn-budget": ("prompts", "a persona declares tool_budget, states it once, and maxTurns >= budget + 2"),
     "mcp-tool-unknown": ("prompts", "an MCP tool id is in the catalog"),

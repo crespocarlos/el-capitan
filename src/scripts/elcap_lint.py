@@ -20,6 +20,7 @@ from scripts.maintenance.lint_capabilities import lint_capabilities, write_capab
 from scripts.maintenance.lint_catalog import installed_tool_names, lint_release_files, lint_tool_catalog
 from scripts.maintenance.lint_dead_code import dead_code_rows, dead_code_table
 from scripts.maintenance.lint_files import files, rule_table, sources, tracked_addons
+from scripts.maintenance.lint_personas import lint_agent_headings, lint_engine_names
 from scripts.maintenance.lint_prompts import (
     DELTA_BASE,
     DELTA_ROOTS,
@@ -95,6 +96,8 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_agent_readonly(root))
     findings.extend(lint_readonly_agent_tools(root))
     findings.extend(lint_turn_budget(root))
+    findings.extend(lint_agent_headings(root))
+    findings.extend(lint_engine_names(root))
     all_files = files(root)
     installed_names = installed_tool_names(root)
     findings.extend(lint_tool_surface(root, all_files))
