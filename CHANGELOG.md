@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.7.0](https://github.com/crespocarlos/el-capitan/compare/v0.6.0...v0.7.0) (2026-12-26)
+
+
+### Added
+
+* add a skill that onboards a repository ([#260](https://github.com/crespocarlos/el-capitan/issues/260)) ([6f24a74](https://github.com/crespocarlos/el-capitan/commit/6f24a746059283113af599621ccd6a37eaf8b60e))
+
 ## [0.6.0](https://github.com/crespocarlos/el-capitan/compare/v0.5.7...v0.6.0) (2026-12-26)
 
 
