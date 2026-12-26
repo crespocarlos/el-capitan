@@ -1,0 +1,9 @@
+{
+  "name": "el-capitan",
+  "version": "0.5.6",
+  "description": "Review, resolve, plan and memory skills for the coding agent you already use. Skills only: the guards and MCP tools come from install.sh.",
+  "license": "MIT",
+  "homepage": "https://github.com/crespocarlos/el-capitan",
+  "repository": "https://github.com/crespocarlos/el-capitan",
+  "skills": "./skills/"
+}
