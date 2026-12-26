@@ -24,7 +24,6 @@ TEST_PATTERNS = ("tests/**/*.py", "evals/**/*.py")
 # The catalog page names every command, so it cannot be a caller; the README describes the surface
 # to a person and never asks the pipeline to run one.
 EXCLUDED = {"TOOLS.md", "README.md"}
-VERDICTS = ("called", "test-only", "uncalled")
 WIDTHS = {"name": 30, "verdict": 12, "other": 9}
 
 

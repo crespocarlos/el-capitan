@@ -43,7 +43,6 @@ PROMPT_PATH = re.compile(r"(^|/)(\.cursor|\.claude|rules|agents|skills|prompts?)
 # core package carries it by its diff's files. Not `paths`, which Claude Code reads as globs that hide a skill
 # until a matching file is touched.
 PATH_KEY = "skill_paths"
-PathSkills = dict[str, tuple[re.Pattern[str], Path]]  # skill name: its pattern and its SKILL.md
 SkillTable = dict[str, tuple[re.Pattern[str] | None, Path]]  # every skill: its pattern (None: it declares none), its SKILL.md
 SKILLS_HEADING = "## Skills for this run"
 SKILLS_INTRO = (
@@ -280,11 +279,6 @@ def declared_skills(checkout: Path, addons: Sequence[Path] = ()) -> SkillTable:
                 print(f"elcap: skipped {file}'s {PATH_KEY}: `{pattern}` does not compile ({error})", file=sys.stderr)
         found[skill.name] = (compiled, file)
     return found
-
-
-def declared_path_skills(checkout: Path, addons: Sequence[Path] = ()) -> PathSkills:
-    """The skills of `declared_skills` that declare a compiling `PATH_KEY` pattern."""
-    return {name: (pattern, file) for name, (pattern, file) in declared_skills(checkout, addons).items() if pattern is not None}
 
 
 def run_skills(home: Path | None = None) -> SkillTable:

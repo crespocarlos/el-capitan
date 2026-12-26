@@ -5,7 +5,7 @@ Assessment: request-changes — the new module bypasses the shared git module, s
 result = subprocess.run(["git", "-C", str(tree), *args], capture_output=True, text=True, check=False)
 return result.stdout.strip()
 ```
-`lib/git.py` is "the one door to git for the Python tools". Its helpers raise `GitError` when git cannot answer, and "empty output is never read as an answer". `_git` uses `check=False` and has no timeout. If the directory exists but isn't a repository, or git is missing or fails, it returns `""`. The check then reports "is on , not X" and "has origin (none)", which blames the task for a git failure. A detached HEAD returns `"HEAD"` and is reported as a branch name. A hung git blocks `crew doctor` forever. This also adds a second git wrapper that has to be kept in sync with the first.
+`lib/git.py` is "the one door to git for the Python tools". Its helpers raise `GitError` when git cannot answer, and "empty output is never read as an answer". `_git` uses `check=False` and has no timeout. If the directory exists but isn't a repository, or git is missing or fails, it returns `""`. The check then reports "is on , not X" and "has origin (none)", which blames the task for a git failure. A detached HEAD returns `"HEAD"` and is reported as a branch name. A hung git blocks `task doctor` forever. This also adds a second git wrapper that has to be kept in sync with the first.
 Fix: Drop `_git`. Use `git.current_branch(tree)` and `git.remote_url(tree)` from `lib/git.py`. Catch `GitError` per task and emit a distinct WARN such as "git could not read {tree}: …". Treat `None` from `remote_url` as "no origin".
 
 2. [attention · 5] **`.agent/tools/maintenance/doctor_worktrees.py:19`** — `_slug` duplicates `git.slug_from_url`, and its behaviour differs

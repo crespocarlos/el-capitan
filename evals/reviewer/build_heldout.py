@@ -145,7 +145,7 @@ def lint_style(root: Path) -> Findings:
 
 case(id="lint-fence-mask-length", lens="core",
      source="task 0995426A, review 20261127032459, code-quality finding 1",
-     summary="crew-lint gains a writing-standard module for prompt files. Its first rule reports capitals used as "
+     summary="lint gains a writing-standard module for prompt files. Its first rule reports capitals used as "
              "emphasis in prose; frontmatter, fenced code blocks and inline code are masked first so commands "
              "and constants are not flagged.",
      defect="The fence mask captures only the first three backticks (`\\2` is ``` even when the opener is four), and "
@@ -284,9 +284,9 @@ case(id="persist-strict-old-review-dirs", lens="impact",
      files=[(".agent/tools/review-findings.py", PERSIST_BEFORE, PERSIST_AFTER)],
      locations=[(".agent/tools/review-findings.py", "violations = package_violations(args.review_dir")])
 
-LS_DATA_HEAD_BEFORE = r'''"""What `crew ls` shows: the `landed` read of a DONE task's PR (excerpt).
+LS_DATA_HEAD_BEFORE = r'''"""What `task ls` shows: the `landed` read of a DONE task's PR (excerpt).
 
-`landed` comes from the PR record, not branch ancestry, through the read half of `crew-pr-actions.py`.
+`landed` comes from the PR record, not branch ancestry, through the read half of `pr-actions.py`.
 """
 from __future__ import annotations
 
@@ -299,13 +299,13 @@ from typing import Callable
 
 import task_bootstrap  # noqa: F401
 
-PR_ACTIONS = Path(__file__).resolve().parents[1] / "review" / "crew-pr-actions.py"
+PR_ACTIONS = Path(__file__).resolve().parents[1] / "review" / "pr-actions.py"
 PR_URL = re.compile(r"PR opened: (https?://[^/\s]+/([^/\s]+/[^/\s]+)/pull/(\d+))")
 Reader = Callable[[list[str]], "tuple[int, str]"]
 
 
 def read_pr_actions(arguments: list[str]) -> tuple[int, str]:
-    """Run one read of `crew-pr-actions.py`; a missing gh or a timeout is a failed read."""
+    """Run one read of `pr-actions.py`; a missing gh or a timeout is a failed read."""
     try:
         done = subprocess.run([sys.executable, str(PR_ACTIONS), *arguments], capture_output=True,
                               text=True, timeout=45)
@@ -314,9 +314,9 @@ def read_pr_actions(arguments: list[str]) -> tuple[int, str]:
     return done.returncode, done.stdout
 '''
 
-LS_DATA_HEAD_AFTER = r'''"""What `crew ls` shows: the `landed` read of a DONE task's PR (excerpt).
+LS_DATA_HEAD_AFTER = r'''"""What `task ls` shows: the `landed` read of a DONE task's PR (excerpt).
 
-`landed` comes from the PR record, not branch ancestry, through the read half of `crew-pr-actions.py`.
+`landed` comes from the PR record, not branch ancestry, through the read half of `pr-actions.py`.
 """
 from __future__ import annotations
 
@@ -335,7 +335,7 @@ Reader = Callable[[list[str]], "tuple[int, str]"]
 
 
 def read_pr_actions(arguments: list[str]) -> tuple[int, str]:
-    """One `crew-pr-actions.py` read (`view` or `repo` argv), in process; a missing gh or a timeout fails.
+    """One `pr-actions.py` read (`view` or `repo` argv), in process; a missing gh or a timeout fails.
 
     The review package is imported here, not at module load, so a listing that reads no PR never loads it.
     """
@@ -381,13 +381,13 @@ from review_vocabulary import PERSONAS, canonical_personas
 
 # The one writer of a METRIC line, resolved through this file's real path: installed modules are
 # symlinked from `~/.agent/bin` into the repository, so `resolve()` reaches the sibling package.
-METRIC = Path(__file__).resolve().parent.parent / "task" / "crew-metric.py"
+METRIC = Path(__file__).resolve().parent.parent / "task" / "metric.py"
 
 
 def record_cost(owner: Path | None, review_dir: Path, mapped: bool) -> str:
-    """Append the cost line through `crew-metric.py`; "" when the run has no task directory.
+    """Append the cost line through `metric.py`; "" when the run has no task directory.
 
-    `crew-metric.py` stays the only writer of a METRIC line, but a hyphenated command cannot be
+    `metric.py` stays the only writer of a METRIC line, but a hyphenated command cannot be
     imported, so the line reaches it as a subprocess argument. Nothing here may fail a review that
     already persisted, so both a non-zero exit and a failed spawn are reported and swallowed.
     """
@@ -428,7 +428,7 @@ from task_progress import append_metric, has_metric
 def record_cost(owner: Path | None, review_dir: Path, mapped: bool) -> str:
     """Append the cost line through `task_progress.append_metric`; "" when the run has no task directory.
 
-    `append_metric` is the one METRIC writer (`crew-metric.py` calls it too). Nothing here may fail a
+    `append_metric` is the one METRIC writer (`metric.py` calls it too). Nothing here may fail a
     review that already persisted, so a rejected payload or a failed write is reported and swallowed.
     """
     if owner is None or not owner.is_dir():
@@ -468,8 +468,8 @@ for _entry in (TOOLS, *(TOOLS / name for name in PACKAGES)):
 
 TOOLS_MD = r'''# Tools (excerpt)
 
-`crew-mem.py`, `crew-review-findings.py`, `crew-ls.py`, `crew-task-context.py`, `crew-evals-compare.py`,
-and `crew-lint.py` are argparse entry points over their modules: each parses the command line and
+`mem.py`, `review-findings.py`, `ls.py`, `task-context.py`, `evals-compare.py`,
+and `lint.py` are argparse entry points over their modules: each parses the command line and
 dispatches, and holds no command logic. Modules import each other by their namespaced name in
 dependency order (`memory_paths` → `memory_frontmatter` → `memory_store` → `memory_add`/`memory_search`/
 `memory_journal`/`memory_inbox` → `memory_maintenance`; `review_vocabulary` → `review_models` →
@@ -484,9 +484,9 @@ directories on `sys.path`; nothing else touches it (see "Imports" in `AGENTS.md`
 
 case(id="task-review-import-cycle", lens="impact",
      source="task 0995426A, review 20261126213054, architecture finding 1",
-     summary="Sibling tools stop shelling out to each other. `crew ls` reads a PR through `review_pr_reads` in "
-             "process instead of running `crew-pr-actions.py`, and a review records its cost line through "
-             "`task_progress.append_metric` instead of running `crew-metric.py`.",
+     summary="Sibling tools stop shelling out to each other. `task ls` reads a PR through `review_pr_reads` in "
+             "process instead of running `pr-actions.py`, and a review records its cost line through "
+             "`task_progress.append_metric` instead of running `metric.py`.",
      defect="The two edits make the task and review packages import each other: `task/ls_data.py` now imports "
             "`review_pr_reads` and `review/review_records.py` imports `task_progress`. Every bootstrap puts all "
             "packages on `sys.path`, and the documented dependency order lists only chains inside one package, so "
@@ -506,8 +506,8 @@ WORKER_TREE = r'''#!/usr/bin/env bash
 # in a working tree whose `«WL»` is fresh (younger than 6 hours; see «TL».py). The
 # tree is the hook's cwd, or `git -C <path>`, or a leading `cd <path> &&`. Best effort: it does not
 # parse every shell form, and a harness without hooks is protected by nothing but the lock's honesty.
-# The builder is exempt: CREW_WORKER_TASK equal to the lock's task= (the hook's environment, or an
-# inline `CREW_WORKER_TASK=<id>` prefix, which is all a hook can see of the builder's shell).
+# The builder is exempt: WORKER_TASK equal to the lock's task= (the hook's environment, or an
+# inline `WORKER_TASK=<id>` prefix, which is all a hook can see of the builder's shell).
 set -euo pipefail
 HOOK_NAME=worker-tree
 # shellcheck source=lib/hook.sh
@@ -539,8 +539,8 @@ lock="$root/«WL»"
 started=$(awk -F= '$1=="started"{print $2}' "$lock" 2>/dev/null || true)
 task=$(awk -F= '$1=="task"{print $2}' "$lock" 2>/dev/null || true)
 case "$started" in '' | *[!0-9]*) hook_allow ;; esac
-who=${CREW_WORKER_TASK:-}
-inline='(^|[[:space:];&|])CREW_WORKER_TASK=["'"'"']?([^[:space:]"'"'"';&|]*)'
+who=${WORKER_TASK:-}
+inline='(^|[[:space:];&|])WORKER_TASK=["'"'"']?([^[:space:]"'"'"';&|]*)'
 if [[ $cmd =~ $inline ]]; then who=${BASH_REMATCH[2]}; fi
 if [ -n "$who" ] && [ "$who" = "$task" ]; then hook_allow; fi
 if [ $(( $(date +%s) - started )) -lt "$STALE_SECONDS" ]; then
@@ -549,7 +549,7 @@ fi
 hook_allow
 '''  # noqa: E501
 
-TASK_LOCK = r'''"""`crew-progress.py lock`: the worker lock a live builder holds on its tree (excerpt).
+TASK_LOCK = r'''"""`progress.py lock`: the worker lock a live builder holds on its tree (excerpt).
 
 The lock is the file `<tree root>/«WL»`, two `key=value` lines: `task=<id>` and
 `started=<epoch seconds>` (plus `started_at=<UTC time>` for people). The guard hook
@@ -557,8 +557,8 @@ The lock is the file `<tree root>/«WL»`, two `key=value` lines: `task=<id>` an
 a lock older than `STALE_SECONDS` is stale and no longer denies anything. The file is excluded
 through `.git/info/exclude`, so it never shows in a status or a commit.
 
-    crew-progress.py lock write <tree> --task <id>     dispatch: the orchestrator writes it
-    crew-progress.py lock remove <tree>                exit: the builder removes it
+    progress.py lock write <tree> --task <id>     dispatch: the orchestrator writes it
+    progress.py lock remove <tree>                exit: the builder removes it
 """
 from __future__ import annotations
 
@@ -585,17 +585,17 @@ case(id="worker-lock-no-recovery", lens="acceptance",
      defect="Only the builder removes the lock. A builder that crashes, runs out of context or is stopped leaves it "
             "behind, and the person's own `git switch` in their checkout is then denied for up to 6 hours. The deny "
             "message says to wait for a builder that no longer exists and never names the way out "
-            "(`crew-progress.py lock remove <tree>`).",
+            "(`progress.py lock remove <tree>`).",
      files=[(".claude/hooks/guard/worker-tree.sh", None, WORKER_TREE)],
      context={".agent/tools/task/«TL».py": TASK_LOCK},
      locations=[(".claude/hooks/guard/worker-tree.sh", 'hook_deny "The builder for task')])
 
-CREW_LS_HEAD = r'''#!/usr/bin/env python3
-"""List crew task state (read only) without failing on malformed task metadata (excerpt).
+LS_HEAD = r'''#!/usr/bin/env python3
+"""List task state (read only) without failing on malformed task metadata (excerpt).
 '''
 
-CREW_LS_BEFORE = CREW_LS_HEAD + r'''
-Modes: the table, `--md`, `--json`; `--all` adds done specs. Writes: `crew-task.py`.
+LS_BEFORE = LS_HEAD + r'''
+Modes: the table, `--md`, `--json`; `--all` adds done specs. Writes: `task.py`.
 """
 from __future__ import annotations
 
@@ -610,7 +610,7 @@ from task_report import print_listing
 
 
 def make_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="crew-ls.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="ls.py", description=__doc__.splitlines()[0])
     parser.add_argument("--md", action="store_true", help="a markdown table")
     parser.add_argument("--json", action="store_true",
                         help="machine-readable JSON array on stdout, diagnostics on stderr")
@@ -629,8 +629,8 @@ if __name__ == "__main__":
     sys.exit(main())
 '''
 
-CREW_LS_AFTER = CREW_LS_HEAD + r'''
-Modes: the table, `--md`, `--json`; `--status` filters; `--all` adds done specs. Writes: `crew-task.py`.
+LS_AFTER = LS_HEAD + r'''
+Modes: the table, `--md`, `--json`; `--status` filters; `--all` adds done specs. Writes: `task.py`.
 """
 from __future__ import annotations
 
@@ -645,7 +645,7 @@ from task_report import print_listing
 
 
 def make_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="crew-ls.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="ls.py", description=__doc__.splitlines()[0])
     parser.add_argument("--md", action="store_true", help="a markdown table")
     parser.add_argument("--json", action="store_true",
                         help="machine-readable JSON array on stdout, diagnostics on stderr")
@@ -666,7 +666,7 @@ if __name__ == "__main__":
     sys.exit(main())
 '''
 
-LS_SELECT_BEFORE = r'''"""What `crew ls` shows: the task rows, gathered once (excerpt)."""
+LS_SELECT_BEFORE = r'''"""What `task ls` shows: the task rows, gathered once (excerpt)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -720,17 +720,17 @@ def token(value: str | None) -> str:
 
 case(id="ls-status-typo-empty", lens="acceptance",
      source="task 0995426A, review 20261127040122, product-flow finding 4",
-     summary="`crew ls` gains `--status STATE` (repeatable), so the owner can list only the tasks in one state, "
+     summary="`task ls` gains `--status STATE` (repeatable), so the owner can list only the tasks in one state, "
              "for example `--status implementing` to see every IMPLEMENTING task.",
      defect="A mistyped state (`--status implmenting`) matches no row: the listing prints an empty table, \"0 tasks\", "
             "and exits 0, which reads exactly like \"there are no such tasks\". The value should be checked with "
             "`task_status.token`, which exists so a typo fails where it is written, and rejected with exit 2 naming "
             "the accepted states.",
-     files=[(".agent/tools/task/crew-ls.py", CREW_LS_BEFORE, CREW_LS_AFTER),
+     files=[(".agent/tools/task/ls.py", LS_BEFORE, LS_AFTER),
             (".agent/tools/task/ls_data.py", LS_SELECT_BEFORE, LS_SELECT_AFTER)],
      context={".agent/tools/task/task_status.py": TASK_STATUS_TOKEN},
      locations=[(".agent/tools/task/ls_data.py", "wanted = {state.upper() for state in states or []}"),
-                (".agent/tools/task/crew-ls.py", 'parser.add_argument("--status", action="append"')])
+                (".agent/tools/task/ls.py", 'parser.add_argument("--status", action="append"')])
 
 
 # ---------------------------------------------------------------- prompt-quality
@@ -738,7 +738,7 @@ case(id="ls-status-typo-empty", lens="acceptance",
 SKILL_TOP = r'''---
 disable-model-invocation: true
 name: address-review
-description: "Work through findings from the most recent crew review inline. Trigger: 'crew review address'."
+description: "Work through findings from the most recent task review inline. Trigger: 'task review address'."
 ---
 
 # Address Review (excerpt)
@@ -821,7 +821,7 @@ SKILL_IDEA_BEFORE = r'''
 1. If the user chose `none`, skip synthesis entirely — go straight to the summary.
 2. Collect all accepted/nit items plus any user answers to Needs Input items.
 3. Locate the original idea text — it is in the session conversation (the pasted text or the output
-   of the prior `crew review idea` turn). If the original idea is not recoverable from context
+   of the prior `task review idea` turn). If the original idea is not recoverable from context
    (scrolled out or session reset), ask: `"I can't locate the original idea text in context — please
    paste it and I'll produce the revised version."` Then wait.
 4. Produce a **revised idea** that incorporates all accepted changes. Match the original structure
@@ -844,7 +844,7 @@ targets a `SPEC.md` file; in that case the "revised idea" is an edit to that fil
    - **Spec review, or any review whose target is a file** (the `## Review:` heading names it, or the
      findings cite `SPEC.md`): read that file. Do not ask the user to paste what is already on disk.
    - **Idea review of pasted text**: it is in the session conversation (the pasted text or the output
-     of the prior `crew review idea` turn). If it is not recoverable from context (scrolled out or
+     of the prior `task review idea` turn). If it is not recoverable from context (scrolled out or
      session reset), ask: `"I can't locate the original idea text in context — please paste it and
      I'll produce the revised version."` Then wait.
 4. Produce the **revision** that incorporates all accepted changes: for a file target, edit that file
@@ -862,7 +862,7 @@ SKILL_AFTER = SKILL_TOP + SKILL_MODES_AFTER + SKILL_MIDDLE + SKILL_IDEA_AFTER
 case(id="address-idea-no-files-to-read", lens="prompts",
      source=("task C5D81C7C, review 20261118141118, consolidated finding (adversarial and prompt-quality; "
              "code-quality finding 3)"),
-     summary="`crew review address` in idea mode used to emit a revised idea as chat text only. A spec review "
+     summary="`task review address` in idea mode used to emit a revised idea as chat text only. A spec review "
              "targets `SPEC.md` on disk, so idea mode now reads that file and applies the accepted revision to it "
              "as real edits, and keeps emitting text for a pasted idea.",
      defect="Step 2 still opens idea mode with \"No files to read\" (and Step 1 says to use visible findings "
@@ -902,7 +902,7 @@ persona may have no file access at all. Reading the written `<persona>.in.md` ba
 alternative when all three hold:
 
 1. The package was written to `$REVIEW_ROOT` and passed the `check-packages` gate of
-   `crew-reviewer`'s dispatch step, so the file read is byte-for-byte the package the protocol checked.
+   `reviewer`'s dispatch step, so the file read is byte-for-byte the package the protocol checked.
 2. The persona can read files — Cursor, or Claude Code with `Read` (a `readonly` subagent still
    reads). A run with no file access, such as the `claude -p` fallback, must embed.
 3. The dispatch prompt names the absolute package path, states that this file is the persona's whole
@@ -948,7 +948,7 @@ SPEC_WAIT = '''# Spec: run verification in the background and wait for it
 DRAFTING
 
 ## Summary
-A builder runs `crew-task.py verify` and blocks for the whole run, often several minutes, while it
+A builder runs `task.py verify` and blocks for the whole run, often several minutes, while it
 could be writing the report. Add `--background`, which starts the run and returns at once, and
 `--wait <path>`, which blocks until the run is finished and prints its verdict. The report check
 (`report-check --gates`) reads the same result file, so the report states the gates that really ran.
@@ -997,11 +997,11 @@ DRAFTING
 
 ## Summary
 `~/.agent/tasks` grows without bound: a busy month leaves sixty task directories, each with its
-SPEC.md, PROGRESS.md, review runs and worktree notes. Add `crew-task.py gc`, which lists the finished
+SPEC.md, PROGRESS.md, review runs and worktree notes. Add `task.py gc`, which lists the finished
 tasks past a retention period and, with `--apply`, deletes them.
 
-A task reaches DONE through `crew-task.py mark-done`, which requires the URL of the PR the task
-opened. Whether that PR merged is shown by `crew ls --all` in its `landed` column (`yes`, `no` or
+A task reaches DONE through `task.py mark-done`, which requires the URL of the PR the task
+opened. Whether that PR merged is shown by `task ls --all` in its `landed` column (`yes`, `no` or
 `unknown`), read from GitHub.
 
 ## Acceptance criteria
@@ -1061,7 +1061,7 @@ the spec without its Tasks and Hints. Check the written packages before dispatch
 ## Tasks
 - [ ] Task 1: write `package.diff` in `.agent/tools/review-hunks.py` (generated files collapsed).
 - [ ] Task 2: add `spec-context` and `check-packages` to `.agent/tools/review-findings.py`.
-- [ ] Task 3: have `crew-reviewer.md` build each package from `package.diff` and `spec-context`, and run
+- [ ] Task 3: have `reviewer.md` build each package from `package.diff` and `spec-context`, and run
       `check-packages` before dispatch.
 - [ ] Task 4: rewrite `.cursor/agents/references/reviewer-contract.md`, which every persona reads first:
       turn the "One issue per finding" and "Say whether the defect pre-exists" headings into bullets and
@@ -1186,7 +1186,7 @@ KEYWORDS = {
 
 
 # Names of retired files, written as markers above so the sweep for them stays clean; the cases keep them.
-RETIRED = {"«WL»": ".crew-worker." + "lock", "«TL»": "task_" + "lock", "«TV»": "task_" + "verify", "«GJ»": "gates" + ".json"}
+RETIRED = {"«WL»": ".worker." + "lock", "«TL»": "task_" + "lock", "«TV»": "task_" + "verify", "«GJ»": "gates" + ".json"}
 
 
 def restored(value: object) -> object:

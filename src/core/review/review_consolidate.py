@@ -77,7 +77,7 @@ def clusters(findings: list[dict]) -> list[list[int]]:
     loosely (one defect arrives as `other` and `documentation`), so only `security` keeps its own bucket, never folded
     into another."""
     spans = {i: s for i, f in enumerate(findings) if f.get("disposition") in EMITTED and (s := span(f))}
-    kind = lambda i: str(findings[i].get("kind", "")).strip().lower() == "security"  # noqa: E731
+    kind = lambda i: str(findings[i].get("kind", "")).strip().lower() == "security"  # noqa: E731 - a local one-liner closing over `findings`
     words = {i: claim_words(findings[i].get("title")) - claim_words(spans[i][0]) for i in spans}
     links: set[frozenset[int]] = set()
     for path, same in sorted({(s[0], kind(i)) for i, s in spans.items()}):

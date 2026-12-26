@@ -177,6 +177,15 @@ def test_an_entry_is_el_capitans_by_its_launcher_however_spelled(command: str, h
     assert adapters.ours(command, harness) == expected
 
 
+@pytest.mark.parametrize("name", ["skill-gate.sh", "pr-review-reads.sh", "memory-session.sh", "capture-reply.sh", "log-tool-use.sh"])
+def test_a_registration_of_a_rule_script_that_became_python_is_retired(name: str) -> None:
+    """An old install still registers each hook script a rule replaced; reinstall must drop that registration, or every
+    call runs a script that is gone."""
+    from harness.install.hooks_retirement import retired
+
+    assert retired(f'bash "$HOME/.claude/hooks/{name}"')
+
+
 def test_a_cursor_session_starts_with_the_always_on_rules(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Cursor reads no user-level rules file: install copies the always-on rules' bodies to ALWAYS_ON, and the
     sessionStart answer carries them ahead of the rules' context; no other event carries them."""

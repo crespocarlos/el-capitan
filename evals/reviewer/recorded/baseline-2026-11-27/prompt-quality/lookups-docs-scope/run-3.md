@@ -12,7 +12,7 @@ The old contract section was "opt-in: applies when the package says the artifact
 
 Fix: Name the product the docs server covers and restore the condition. For example: "When the claim concerns <vendor product> (the package or task says so), check it on the docs server and cite the URL. For any other product, this section does not apply." Say that "unverified" is for an unreachable server only, not for a product the server doesn't cover.
 
-2. [attention · 3] **`rules/crew-router.mdc:6`** — The router pointer adds the lookups rule to builders and every session, and the reviewer-specific line collides with it
+2. [attention · 3] **`rules/router.mdc:6`** — The router pointer adds the lookups rule to builders and every session, and the reviewer-specific line collides with it
 
 ```
 Lookups: follow `~/.cursor/agents/references/lookups.md` when you need code you cannot locate or a product or API fact.

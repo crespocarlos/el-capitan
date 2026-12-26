@@ -3,7 +3,7 @@ new file mode 100644
 --- /dev/null
 +++ b/.agent/tools/task/task_ship.py
 @@ -0,0 +1,34 @@
-+"""`crew-task.py ship`: stage, commit, merge the base, re-run the spec's tests, push, open a draft PR (excerpt)."""
++"""`task.py ship`: stage, commit, merge the base, re-run the spec's tests, push, open a draft PR (excerpt)."""
 +from __future__ import annotations
 +
 +from pathlib import Path

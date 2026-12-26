@@ -16,7 +16,7 @@ return sorted(path for path in found if "fixtures" not in path.parts)
 
 3. [attention · 4] **No tests** — the new module has no tests for its masking or rule
    The change adds the regex, frontmatter masking, fence masking and inline masking, and none of it is tested. This is where the bug in finding 1 sits. Tests should cover a fenced block with a longer fence, an unclosed fence, frontmatter, inline code, the `NOT VERIFIED` exemption, and line-number stability after masking.
-   Fix: add a test file next to the existing crew-lint tests, or extend the existing one, with a small table of text → expected findings.
+   Fix: add a test file next to the existing lint tests, or extend the existing one, with a small table of text → expected findings.
 
 4. [nit · 3] **`.agent/tools/maintenance/lint_style.py:16`** — unexplained `NOT(?! VERIFIED)` exemption and overly broad words
 ```python

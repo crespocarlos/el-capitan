@@ -22,7 +22,7 @@ Fix: wrap load and parse in `main` and print `deny Task spec guard: cannot evalu
 if not os.path.exists(path):
     return f"ok {path}"
 ```
-This early return runs before the duplicate-heading check and the Status comparison. A Write to a new path under the task directory can set any Status, such as `APPROVED`, or contain two `## Status` headings. Whether that is intended depends on how specs are created. If `crew-task.py` is the only legitimate creator, this is a bypass of the guard's purpose. The behavior likely carries over from the awk version.
+This early return runs before the duplicate-heading check and the Status comparison. A Write to a new path under the task directory can set any Status, such as `APPROVED`, or contain two `## Status` headings. Whether that is intended depends on how specs are created. If `task.py` is the only legitimate creator, this is a bypass of the guard's purpose. The behavior likely carries over from the awk version.
 Fix: run the duplicate-heading check before the existence test. Decide explicitly whether a new file may carry a non-initial Status.
 
 4. [nit · 3] **`.claude/hooks/lib/spec_guard.py:58`** — The one-line protocol breaks if a message contains a newline

@@ -12,15 +12,15 @@
   "rules": [
     {"name": "shell-guard-py", "event": "pre_shell", "python": "harness.runtime.guard.shell", "fail": "closed", "timeout": 60},
     {"name": "shell-credentials-py", "event": "pre_shell", "python": "harness.runtime.guard.credentials", "fail": "closed", "timeout": 60},
-    {"name": "skill-gate", "event": "pre_shell", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
-    {"name": "pr-review-reads", "event": "pre_read", "run": "pr-review-reads.sh", "fail": "open", "timeout": 10},
-    {"name": "lookup-gate", "event": "pre_read", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
-    {"name": "skill-gate-tool", "event": "pre_tool", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
-    {"name": "skill-seen", "event": "post_tool", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
-    {"name": "log-tool-use", "event": "post_tool", "run": "log-tool-use.sh", "fail": "open", "timeout": 30},
-    {"name": "capture-reply", "event": "subagent_stop", "run": "capture-reply.sh", "fail": "open", "timeout": 30},
+    {"name": "skill-gate", "event": "pre_shell", "python": "harness.runtime.rules.skill_gate", "fail": "open", "timeout": 10},
+    {"name": "pr-review-reads", "event": "pre_read", "python": "harness.runtime.rules.pr_reads", "fail": "open", "timeout": 10},
+    {"name": "lookup-gate", "event": "pre_read", "python": "harness.runtime.rules.skill_gate", "fail": "open", "timeout": 10},
+    {"name": "skill-gate-tool", "event": "pre_tool", "python": "harness.runtime.rules.skill_gate", "fail": "open", "timeout": 10},
+    {"name": "skill-seen", "event": "post_tool", "python": "harness.runtime.rules.skill_gate", "fail": "open", "timeout": 10},
+    {"name": "log-tool-use", "event": "post_tool", "python": "harness.runtime.rules.log_tool_use", "fail": "open", "timeout": 30},
+    {"name": "capture-reply", "event": "subagent_stop", "python": "harness.runtime.rules.capture_reply", "fail": "open", "timeout": 30},
     {"name": "agents-refresh", "event": "session_start", "run": "agents-refresh.sh", "fail": "open", "timeout": 30},
-    {"name": "skill-reset", "event": "session_start", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
-    {"name": "memory-session", "event": "session_start", "run": "memory-session.sh", "fail": "open", "timeout": 10}
+    {"name": "skill-reset", "event": "session_start", "python": "harness.runtime.rules.skill_gate", "fail": "open", "timeout": 10},
+    {"name": "memory-session", "event": "session_start", "python": "harness.runtime.rules.memory_session", "fail": "open", "timeout": 10}
   ]
 }

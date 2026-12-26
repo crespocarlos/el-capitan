@@ -20,9 +20,6 @@ from lib.runtime import RuntimePaths
 UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # Local time, written before the UTC stamp (with seconds by tools, without by hand); read, never written.
 LEGACY_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M")
-MINUTE = 60  # seconds in a minute
-HOUR_MINUTES = 60
-DAY_MINUTES = 24 * HOUR_MINUTES
 
 
 class Writes:
@@ -199,14 +196,6 @@ def utc_iso() -> str:
 
 def utc_date() -> str:
     return utc_now().strftime("%Y-%m-%d")
-
-
-def ago(seconds: float) -> str:
-    """A duration as `5m`, `3h` or `2d`."""
-    minutes = max(0, int(seconds // MINUTE))
-    if minutes < HOUR_MINUTES:
-        return f"{minutes}m"
-    return f"{minutes // HOUR_MINUTES}h" if minutes < DAY_MINUTES else f"{minutes // DAY_MINUTES}d"
 
 
 def parse_stamp(text: str) -> datetime | None:

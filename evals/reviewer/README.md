@@ -45,7 +45,7 @@ A run catches a case when one finding in the reply both:
   hand-seeded design case, whose defect names a better approach, sets `"match_code": true` in
   `case.json`: a design reply names its mechanism in backticks, so for that case code counts too.
 
-When a reply holds a ` ```elcap-reply ` fence (runs recorded earlier carry the legacy `crew-reply` marker, which `score.py` reads the same way), its block is the only source of findings, and a malformed
+When a reply holds a ` ```elcap-reply ` fence, its block is the only source of findings, and a malformed
 or invalid block is a miss. A reply recorded before the block (no such fence) is read as legacy items:
 a reviewer's `N. [label · conf] **`file:line`** — title` and a critic's `**<reference>** — summary`,
 each running to the next item or `**Critical**`-style section line; the last one ends at the blank

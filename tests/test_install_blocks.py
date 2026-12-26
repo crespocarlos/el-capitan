@@ -312,8 +312,8 @@ BAD_CONFIG = '{"mcp": {"docs": 1}}'
     ("fresh install", lambda home: None, None, None),
     ("broken link", lambda home: (home / ".claude/el-capitan/gone.md").symlink_to(PROJECT / "rules/gone.mdc"),
      "links", "gone.md"),
-    ("a hook rule edited after install", lambda home: (home / ".agent/hooks/skill-gate.sh").write_text("exit 0\n"),
-     "harness", "~/.agent/hooks/skill-gate.sh differs from its render"),
+    ("a hook rule edited after install", lambda home: (home / ".agent/hooks/agents-refresh.sh").write_text("exit 0\n"),
+     "harness", "~/.agent/hooks/agents-refresh.sh differs from its render"),
     ("missing hook in the second config dir",
      lambda home: edit_json(home / ".claude-work/settings.json", drop_claude_guard),
      "hooks", "Claude Code (~/.claude-work): "),
@@ -672,13 +672,9 @@ def test_render_rules(tmp: Path) -> None:
             load_config(tmp / ".agent")
 
 
-def test_installed_hook_python_runs_under_the_system_python_without_elcap(installed: Path, tmp: Path) -> None:
-    """The hooks run their Python as `python3 -I` from `~/.agent/hooks`, outside the venv: no file there imports a
-    `elcap.*` module (a moved package would break every guard)."""
-    hooks = installed / ".agent" / "hooks"
-    scripts = sorted(hooks.rglob("*.py"))
-    elcap = [str(p) for p in scripts if re.search(r"^\s*(from|import) elcap\b", p.read_text(encoding="utf-8"), re.M)]
-    check("no installed hook Python imports elcap", bool(scripts) and not elcap, elcap)
+def test_no_hook_python_is_installed_beside_the_rules(installed: Path) -> None:
+    """Every hook rule's Python runs in the venv (`elcap hook`), so `~/.agent/hooks` holds none that `python3 -I` would run."""
+    check("no Python under the installed hooks", not sorted((installed / ".agent" / "hooks").rglob("*.py")))
 
 
 def test_installed_venv_carries_the_prompt_templates(installed: Path) -> None:

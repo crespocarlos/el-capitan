@@ -1,6 +1,2 @@
 external-sources=true
 source-path=SCRIPTDIR
-
-# hooks/lib/hook.sh sets globals (HOOK_*, SEG_*, GIT_SUB, ...) that the sourcing hook scripts read, so a
-# variable "unused" in one file is used in another.
-disable=SC2034

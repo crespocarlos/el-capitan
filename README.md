@@ -25,8 +25,8 @@ It is pre-1.0: the command surface is stable, the module layout is not.
 ## Quick start
 
 You need macOS or Linux, Claude Code or Cursor, and `git`, [`gh`](https://cli.github.com) (signed
-in), `jq` and [`uv`](https://docs.astral.sh/uv/). uv provides Python 3.12+. The installer checks for
-the four tools first and writes nothing while one is missing.
+in) and [`uv`](https://docs.astral.sh/uv/). uv provides Python 3.12+. The installer checks for
+the three tools first and writes nothing while one is missing.
 
 On Codex the hooks, and so the guards, do not run until you review and trust them once with
 `/hooks` in the Codex CLI ([Install](docs/install.md#codex-trust-the-hooks-once)).

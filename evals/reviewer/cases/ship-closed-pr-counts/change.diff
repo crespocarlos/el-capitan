@@ -3,7 +3,7 @@ new file mode 100644
 --- /dev/null
 +++ b/.agent/tools/task/task_ship.py
 @@ -0,0 +1,44 @@
-+"""`crew-task.py ship`: each step records `SHIP: <step> <value>` and a re-run resumes (excerpt)."""
++"""`task.py ship`: each step records `SHIP: <step> <value>` and a re-run resumes (excerpt)."""
 +from __future__ import annotations
 +
 +from pathlib import Path

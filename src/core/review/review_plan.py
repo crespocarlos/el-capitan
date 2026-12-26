@@ -20,7 +20,6 @@ from core.review.review_workspace import claimed, manifest, read, repo_reviews
 from lib.cli import ToolError
 from lib.files import atomic_write, read_json_object
 from lib.git import GitError, head_sha, output
-from lib.runtime import RuntimePaths
 
 PLAN_VERSION = 2
 # A held close answers with either a review of the staged bytes or an explicit owner decision.
@@ -100,15 +99,6 @@ def checks_planned(repo: str, pr: int, head: str, failing: list[str]) -> bool:
     except (OSError, ValueError):
         return False
     return bool(failing) and record.get("head") == head and record.get("failing") == sorted(failing)
-
-
-def resolving(root: Path) -> KeptPlan | None:
-    """The current plan kept for the worktree `root`: a review there is the respond workflow's review of its edits."""
-    for path in sorted(RuntimePaths.default().reviews.glob("*/resolve-*.json")):
-        plan = read_plan(path)
-        if plan is not None and plan.worktree == str(root) and plan.current():
-            return plan
-    return None
 
 
 @dataclass

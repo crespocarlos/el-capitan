@@ -8,8 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from harness.runtime.rules import memory_session
+
 ROOT = Path(__file__).resolve().parents[1]
-HOOK = ROOT / "hooks" / "memory-session.sh"
 TOOLS = ROOT / "src" / "tools"
 
 
@@ -27,8 +28,8 @@ def environment(tmp: Path) -> dict:
 
 
 def run_hook(env: dict, cwd: Path, source: str = "startup") -> str:
-    event = json.dumps({"event": "session_start", "cwd": str(cwd), "source": source})
-    return subprocess.run(["bash", str(HOOK)], input=event, capture_output=True, text=True, env=env, cwd=cwd, timeout=60, check=False).stdout
+    event = {"event": "session_start", "cwd": str(cwd), "source": source}
+    return memory_session.run(event, env, ROOT / "hooks", []).get("context", "")
 
 
 def write(env: dict, cwd: Path, title: str) -> str:

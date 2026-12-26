@@ -12,7 +12,8 @@ guard-shell.sh review-address-gate.sh review-address-approval.sh session-event.s
 guard/credentials.sh guard/destructive-git.sh guard/local-pr-ref.sh guard/owner-only.sh guard/source-edit.sh
 guard/task-files.sh guard/worker-tree.sh guard/zsh-equals.sh guard/shell.sh check-task-spec-owner.sh log-tool-use.sh
 record-pr.sh notify-idle.sh memory-context.sh cursor-memory-context.sh agents-refresh.sh spec-status-reconcile.sh
-memory-capture-prompt.sh capture-reply.sh mode-anchor.sh cursor-usage.sh usage.sh builder-resume.sh"""
+memory-capture-prompt.sh capture-reply.sh mode-anchor.sh cursor-usage.sh usage.sh builder-resume.sh
+skill-gate.sh pr-review-reads.sh memory-session.sh"""
 RETIRED_SCRIPTS = tuple(NAMES.split())
 # The per-command hook launchers before `elcap hook`: their registrations are replaced.
 OLD_LAUNCHERS = ("/.agent/bin/elcap-hook.py", "/.agent/bin/crew-hook.py")

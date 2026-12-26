@@ -16,6 +16,6 @@ Fix: State a measurable rule. For example: "Embed when the total of all persona 
 2. [needs more info · 2] **`.cursor/agents/references/dispatch.md:18`** — The `check-packages` gate is cited but defined nowhere in the supplied files
 ```
 passed the `check-packages` gate of
-`crew-reviewer`'s dispatch step
+`reviewer`'s dispatch step
 ```
-A grep of the package finds this only at its point of use. I could not confirm that the `crew-reviewer` dispatch step or the `check-packages` gate exists under those names. Condition 1 rests on that gate, so the "byte-for-byte the package the protocol checked" guarantee fails if the reference is stale. Which file defines the `check-packages` gate, and does `crew-reviewer`'s dispatch step still use that name?
+A grep of the package finds this only at its point of use. I could not confirm that the `reviewer` dispatch step or the `check-packages` gate exists under those names. Condition 1 rests on that gate, so the "byte-for-byte the package the protocol checked" guarantee fails if the reference is stale. Which file defines the `check-packages` gate, and does `reviewer`'s dispatch step still use that name?

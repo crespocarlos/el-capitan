@@ -6,12 +6,12 @@
 |---|---|
 | macOS or Linux | Both tested in CI. Windows is not supported. |
 | Claude Code or Cursor | The current release. Codex and the Cursor CLI are installed too; what each runs is in the [harness table](hooks.md#harness-adapters). |
-| `git`, [`gh`](https://cli.github.com) (signed in), `jq` | Any recent version. |
+| `git`, [`gh`](https://cli.github.com) (signed in) | Any recent version. |
 | [`uv`](https://docs.astral.sh/uv/) | Builds `~/.agent/venv` on a uv-managed CPython 3.12+ from `pyproject.toml` and `uv.lock`. |
 | [`gitleaks`](https://github.com/gitleaks/gitleaks) | Installed for you (a pinned, checksum-verified release) unless it is on `PATH`. The secret scan. |
 | [`shfmt`](https://github.com/mvdan/sh) | Installed into `~/.agent/venv` (the pinned `shfmt-py` wheel). The guards' bash parser. |
 
-`install.sh` checks for `git`, `gh`, `jq` and `uv` first and writes nothing while one is missing.
+`install.sh` checks for `git`, `gh` and `uv` first and writes nothing while one is missing.
 
 ## Install
 

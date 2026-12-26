@@ -3,9 +3,9 @@
 unless `--audit --yes-spend` sends unaudited misses to a judge (README "The judge for unaudited misses").
 
 Usage: score.py <recorded run dir> [--against <baseline run dir> [--audit [--yes-spend]]] [--json]. A run dir holds
-`<persona>/<case id>/run-<n>.md` (and `run-<n>.meta.json`), as `live.py` writes them. The reply's `elcap-reply` block (a recorded run's legacy
-`crew-reply` marker too) is read, or, in a reply recorded before the block (none valid), its legacy prose items: a run catches a case when one
-finding anchors within `WINDOW` lines of a defect location (or, a critic's, names one of the case's `refs`) and its
+`<persona>/<case id>/run-<n>.md` (and `run-<n>.meta.json`), as `live.py` writes them. The reply's `elcap-reply` block is read, or, in a reply recorded
+before the block (none valid), its legacy prose items: a run catches a case when one finding anchors within
+`WINDOW` lines of a defect location (or, a critic's, names one of the case's `refs`) and its
 text, code removed, matches every keyword group. A tainted run (it read outside its case) counts as a miss. A
 `plain/<case id>/` arm (`live.py --plain`) is scored on every case from its `file:line` items, and printed as one more row.
 """
@@ -138,25 +138,20 @@ def agent_of(arm: str) -> str:
     return "core" if arm == GENERAL else arm
 
 
-def current_marker(reply: str) -> str:
-    """The reply with the legacy `crew-reply` fence marker of recorded runs read as `BLOCK_INFO`; the recorded files stay as written."""
-    return reply.replace("```crew-reply", f"```{BLOCK_INFO}")
-
-
 def record(reply: str, lens: str) -> object | None:
     """The reply's `elcap-reply` record for its lens, or None when it has no valid block (a pre-block reply is read
     by `legacy_findings`; a malformed or invalid block is a miss). The plain arm has no record kind, so none."""
     if lens == PLAIN:
         return None
     try:
-        return parse(current_marker(reply), agent_of(lens))
+        return parse(reply, agent_of(lens))
     except ReplyError:
         return None
 
 
 def pre_block(reply: str) -> bool:
     """True for a reply recorded before the `elcap-reply` block: it has no such fence at all."""
-    return not any(fence.info == BLOCK_INFO for fence in fences(current_marker(reply)))
+    return not any(fence.info == BLOCK_INFO for fence in fences(reply))
 
 
 def findings(reply: str, lens: str) -> list[Scored]:

@@ -11,7 +11,7 @@ The old contract applied this only when "the package says the artifact has conte
 
 Fix: Restore the boundary. For example: "Applies only to claims about <vendor> products, which the docs server indexes. For any other product, use the repository's own sources and don't mark the claim unverified." Name the vendor, or say how an agent can tell, and keep the opt-in trigger in the contract. Also say that a docs search with no results is different from an unreachable server.
 
-2. [attention · 3] **`rules/crew-router.mdc:5`** — Home-relative pointer may not resolve, and the new file sits at a different path
+2. [attention · 3] **`rules/router.mdc:5`** — Home-relative pointer may not resolve, and the new file sits at a different path
 ```
 Lookups: follow `~/.cursor/agents/references/lookups.md` when you need code you cannot locate or a product or API fact.
 ```

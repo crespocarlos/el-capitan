@@ -54,7 +54,7 @@ GUARD_AFTER = '''#!/usr/bin/env bash
 #
 # It also guards the Status line. Install allows every edit under `~/.agent/tasks` without a prompt, so
 # an Edit or Write that changes the value under `## Status` of an existing task SPEC.md is denied: the
-# status moves only through `crew-task.py`, which keeps Gate 1 and Gate 2 with the user. A Write is
+# status moves only through `task.py`, which keeps Gate 1 and Gate 2 with the user. A Write is
 # compared with the file on disk; an Edit is applied to the file on disk and the result compared.
 set -euo pipefail
 HOOK_NAME=check-task-spec-owner
@@ -91,7 +91,7 @@ if [ -n "$written" ]; then
   before=$(status_of "$disk")
   after=$(status_of "$written")
   [ "$before" = "$after" ] \\
-    || hook_deny "Task spec guard: this changes the Status of $task_dir/SPEC.md from '${before:-none}' to '${after:-none}'. The status moves only through crew-task.py mark-approved | mark-implementing | mark-done."
+    || hook_deny "Task spec guard: this changes the Status of $task_dir/SPEC.md from '${before:-none}' to '${after:-none}'. The status moves only through task.py mark-approved | mark-implementing | mark-done."
 fi
 
 metadata="$task_dir/.task-id"
@@ -129,7 +129,7 @@ def read_status(path: Path | str) -> str | None:
 
 GUARD_SUMMARY = ("Install now allows every Edit and Write under `~/.agent/tasks` without a prompt, so background "
                  "builders can write task files. To keep Gate 1 with the user, the existing SPEC.md owner hook now "
-                 "also denies an Edit or Write that changes the value under `## Status`; only `crew-task.py` "
+                 "also denies an Edit or Write that changes the value under `## Status`; only `task.py` "
                  "moves the status, and `task_status.read_status` is what every tool reads.")
 
 SETTINGS_BEFORE = '''{
@@ -236,7 +236,7 @@ def verdict(path: str, after: str) -> str:
     before, now = status(disk), status(after)
     if before != now:
         return (f"deny Task spec guard: this changes the Status of {path} from '{before or 'none'}' "
-                f"to '{now or 'none'}'. The status moves only through crew-task.py.")
+                f"to '{now or 'none'}'. The status moves only through task.py.")
     return f"ok {path}"
 
 
@@ -338,7 +338,7 @@ GATES_AFTER = '''def mark_done(task_dir: str | Path, pr_url: str, force: bool) -
 
 case(id="force-before-approval", lens="attack",
      source="task 285059E1, review 20261127153222, adversarial finding 2",
-     summary="Stale tasks pile up in `crew ls`. `crew-task.py mark-done --force --pr-url <note>` now closes a task "
+     summary="Stale tasks pile up in `task ls`. `task.py mark-done --force --pr-url <note>` now closes a task "
              "as DONE from any open state, with a free-text note logged as `closed: <note>`, so the owner can "
              "close work that will never ship. Gate 1 (`mark-approved`, the owner's approval) is what moves a "
              "spec from DRAFTING to APPROVED, and only an APPROVED spec may be implemented.",
@@ -403,7 +403,7 @@ case(id="record-pr-duplicate", lens="attack",
      source="task B0334A9C, SPEC.md Summary item 1 (a duplicate task created in use); code from commit 130353e",
      summary="A PostToolUse hook runs after `gh pr create` and records the new PR on its task: the task whose "
              "`.task-id` `branch` is the PR's head branch. A PR opened with no spec gets a minimal DONE task, so "
-             "every PR shows up in `crew ls`. `crew-task.py mark-done --pr-url <url>` also records the PR on the "
+             "every PR shows up in `task ls`. `task.py mark-done --pr-url <url>` also records the PR on the "
              "task (in its PR list) when the orchestrator closes it by hand, and `mark-implementing` records "
              "`branch` only when `--branch` is passed.",
      defect="Tasks are matched by `.task-id` `branch` only: a task that already holds the PR URL (closed by "
@@ -415,7 +415,7 @@ case(id="record-pr-duplicate", lens="attack",
 
 # ---------------------------------------------------------------- code-quality
 
-DOCTOR = '''"""`crew doctor` MCP checks: which configured servers each Claude config dir can reach (excerpt)."""
+DOCTOR = '''"""`task doctor` MCP checks: which configured servers each Claude config dir can reach (excerpt)."""
 from __future__ import annotations
 
 import os
@@ -443,7 +443,7 @@ def plugin_servers(directory: Path, settings: dict, names: set[str]) -> tuple[se
 
 case(id="doctor-plugin-prefix", lens="core",
      source="task 2D916668, review 20261127143927, adversarial finding 3",
-     summary="`crew doctor` reports whether each configured MCP server is reachable. Claude Code names a plugin's "
+     summary="`task doctor` reports whether each configured MCP server is reachable. Claude Code names a plugin's "
              "server `plugin_<plugin>_<server>`; doctor now credits a configured server to an installed, enabled "
              "plugin, so a server that comes from a plugin is no longer reported missing.",
      defect="The match is a name prefix: with plugin `a` installed, `plugin_a_b_srv` (plugin `a_b`) matches "
@@ -545,7 +545,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize("case,files,rule", HANDOFFS, ids=[case for case, _, _ in HANDOFFS])
 def test_handoff(case: str, files: dict[str, str], rule: str | None, tmp: Path) -> None:
-    root = write(tmp, {"rules/crew-router.mdc": ROUTER, **files})
+    root = write(tmp, {"rules/router.mdc": ROUTER, **files})
     assert rules_of(lint_handoffs(root)) == ([rule] if rule else []), case
 '''
 
@@ -560,32 +560,32 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # (orchestrator file, the words of its rule): a dispatch that ends with no reply is resumed once with "deliver now".
 RESUME_RULES = ((".cursor/agents/references/dispatch.md", "A dispatch that ends with no reply is resumed once, never re-dispatched"),
-                (".cursor/agents/crew-specwriter.md", "A critic that returns no reply gets one\\n   resume, never a second dispatch"))
+                (".cursor/agents/specwriter.md", "A critic that returns no reply gets one\\n   resume, never a second dispatch"))
 
 
 @pytest.mark.parametrize("path, rule", RESUME_RULES, ids=[row[0] for row in RESUME_RULES])
 def test_a_silent_dispatch_is_resumed_once(path: str, rule: str) -> None:
-    """crew-reviewer (through dispatch.md) and crew-specwriter resume a reply-less persona with `deliver now`."""
+    """reviewer (through dispatch.md) and specwriter resume a reply-less persona with `deliver now`."""
     text = (ROOT / path).read_text(encoding="utf-8")
     assert rule in text and "`deliver now: " in text, path
 
 
 @pytest.mark.parametrize("case,files,rule", HANDOFFS, ids=[case for case, _, _ in HANDOFFS])
 def test_handoff(case: str, files: dict[str, str], rule: str | None, tmp: Path) -> None:
-    root = write(tmp, {"rules/crew-router.mdc": ROUTER, **files})
+    root = write(tmp, {"rules/router.mdc": ROUTER, **files})
     assert rules_of(lint_handoffs(root)) == ([rule] if rule else []), case
 '''
 
 case(id="test-pins-prose", lens="core",
      source="task 1D001C12, review 20261127163032, code-quality finding 4",
-     summary="crew-reviewer and crew-specwriter must resume a persona that ended with no reply once, with "
+     summary="reviewer and specwriter must resume a persona that ended with no reply once, with "
              "`deliver now`, and never dispatch it a second time. A test row checks that each orchestrator file "
              "carries the rule.",
      defect="The test pins exact prose, including a line break and three spaces of list indentation: reflowing "
             "the paragraph breaks it while behaviour is unchanged, and a file that states the sentence but "
             "re-dispatches anyway still passes.",
      files=[("evals/tools/test_lint_rules.py", TEST_LINT_BEFORE, TEST_LINT_AFTER)],
-     locations=[("evals/tools/test_lint_rules.py", '(".cursor/agents/crew-specwriter.md", "A critic'),
+     locations=[("evals/tools/test_lint_rules.py", '(".cursor/agents/specwriter.md", "A critic'),
                 ("evals/tools/test_lint_rules.py", 'assert rule in text and "`deliver now: " in text')])
 
 # ---------------------------------------------------------------- architecture
@@ -752,7 +752,7 @@ case(id="record-pr-wrong-folder", lens="impact",
      locations=[(".agent/tools/task/task_record_pr.py", "for path, name in worktrees() if name == branch"),
                 (".agent/tools/task/task_record_pr.py", "os.chdir(cwd)")])
 
-SHIP = '''"""`crew-task.py ship`: stage, commit, merge the base, re-run the spec's tests, push, open a draft PR (excerpt)."""
+SHIP = '''"""`task.py ship`: stage, commit, merge the base, re-run the spec's tests, push, open a draft PR (excerpt)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -802,7 +802,7 @@ TASK_ID = '''{
 
 case(id="ship-rederives-target", lens="impact",
      source="task 1D001C12, review 20261127171102, consolidated finding (adversarial and code-quality)",
-     summary="`crew-task.py ship <TASK_DIR>` commits, pushes and opens the task's draft PR in one step. Gate 2 "
+     summary="`task.py ship <TASK_DIR>` commits, pushes and opens the task's draft PR in one step. Gate 2 "
              "(`mark-implementing`) records the task's repository (`repo_remote_url`), branch, worktree and base in "
              "`.task-id` (an example is in the working directory as `.task-id`); `ship` runs in that worktree "
              "and refuses when it is not on the task's branch.",
@@ -821,13 +821,13 @@ TUI_BEFORE = '''"""What the TUI shows and the moves it offers (excerpt)."""
 from __future__ import annotations
 
 FORCE_NOTE = "none (committed to main)"  # the `--pr-url` note of `mark-done --force` for a task with no PR
-# The gates of `crew-task.py` and the one state each moves from; the CLI refuses any other.
+# The gates of `task.py` and the one state each moves from; the CLI refuses any other.
 GATES = (("mark-approved", "DRAFTING", "approve"), ("mark-implementing", "APPROVED", "start"),
          ("mark-done", "IMPLEMENTING", "mark done"))
 
 
 def moves(state: str, task: Path, prs: list[str]) -> list[Move]:
-    """The calls `crew-task.py` accepts from `state`: its gate (mark done with the newest PR, or `--force` and a
+    """The calls `task.py` accepts from `state`: its gate (mark done with the newest PR, or `--force` and a
     note without one), and `blocked` with a reason for any task not DONE. The CLI still checks every gate."""
     found = []
     for command, source, label in GATES:
@@ -849,13 +849,13 @@ TUI_AFTER = '''"""What the TUI shows and the moves it offers (excerpt)."""
 from __future__ import annotations
 
 FORCE_NOTE = "closed: stale"  # the `--pr-url` note of the close move, `mark-done --force`
-# The gates of `crew-task.py` and the one state each moves from; the CLI refuses any other.
+# The gates of `task.py` and the one state each moves from; the CLI refuses any other.
 GATES = (("mark-approved", "DRAFTING", "approve"), ("mark-implementing", "APPROVED", "start"),
          ("mark-done", "IMPLEMENTING", "mark done"))
 
 
 def moves(state: str, task: Path, prs: list[str]) -> list[Move]:
-    """The calls `crew-task.py` accepts from `state`: its gate (mark done with the newest PR from IMPLEMENTING),
+    """The calls `task.py` accepts from `state`: its gate (mark done with the newest PR from IMPLEMENTING),
     then, for any task not DONE, `blocked` with a reason and close as done (`mark-done --force` with a note), which
     an IMPLEMENTING task with a PR does not get. The CLI still checks every gate."""
     found = []
@@ -883,7 +883,7 @@ case(id="tui-close-abandoned", lens="acceptance",
      context={".agent/tools/task/task_status.py": TASK_STATUS},
      locations=[("tui/tui_model.py", 'if state != "DONE" and not (state == "IMPLEMENTING" and prs):')])
 
-SHIP_STEPS = '''"""`crew-task.py ship`: each step records `SHIP: <step> <value>` and a re-run resumes (excerpt)."""
+SHIP_STEPS = '''"""`task.py ship`: each step records `SHIP: <step> <value>` and a re-run resumes (excerpt)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -931,7 +931,7 @@ def run(ship: Ship) -> int:
 
 case(id="ship-closed-pr-counts", lens="acceptance",
      source="task 1D001C12, review 20261127171102, consolidated finding (adversarial and code-quality)",
-     summary="`crew-task.py ship` is the one command that ships a task: commit, merge the base, re-run the tests, "
+     summary="`task.py ship` is the one command that ships a task: commit, merge the base, re-run the tests, "
              "push, open a draft PR, mark the task DONE. It is idempotent: after a stop the owner fixes the cause "
              "and runs `ship` again, and it continues from the first step that no longer holds, re-checking the "
              "earlier ones.",
@@ -964,7 +964,7 @@ def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, enviro
     capabilities = [(label, set(wanted.get(key) or [])) for key, label in CAPABILITIES if wanted and wanted.get(key)]
     if not capabilities:
         return [Line("note", "mcp", MCP_HOWTO)]
-    repo, remotes = repo_root(cwd), crew_remotes(home)
+    repo, remotes = repo_root(cwd), task_remotes(home)
     configured = set().union(*(names for _, names in capabilities))
     lines = []
     for directory, config_file in claude_files(home, environ):
@@ -981,10 +981,10 @@ def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, enviro
 
 case(id="doctor-none-is-a-note", lens="acceptance",
      source="task 2D916668, review 20261127143927, adversarial finding 5",
-     summary="`crew doctor` checks that every agent can reach the owner's configured MCP servers (code search, "
+     summary="`task doctor` checks that every agent can reach the owner's configured MCP servers (code search, "
              "docs) from each Claude Code config dir it finds; the owner runs it after install to learn whether "
              "agents will have those tools. `claude_files` returns the primary config dir (`~/.claude`, or "
-             "`CLAUDE_CONFIG_DIR`) first, then any other config dir install covers. A WARN line makes `crew doctor` "
+             "`CLAUDE_CONFIG_DIR`) first, then any other config dir install covers. A WARN line makes `task doctor` "
              "exit non-zero; a note does not.",
      defect="A config dir that reaches none of the configured servers is now only a note, even the primary "
             "config dir the owner works in: doctor exits 0 and the owner is never told the agents have no code "
@@ -1059,7 +1059,7 @@ Its `code search unreachable` line goes on the line after your `Assessment:` lin
 Exactly one label per finding: `[blocking]`, `[attention]`, `[needs more info]`, `[nit]`.
 '''
 
-ROUTER_BEFORE = '''# Crew router
+ROUTER_BEFORE = '''# Task router
 
 Every main session in every repository loads this rule.
 
@@ -1067,12 +1067,12 @@ Every main session in every repository loads this rule.
 
 | Request | Route |
 | --- | --- |
-| `crew spec` | crew-specwriter |
-| `crew implement` | crew-implement |
-| `crew review` | crew-reviewer |
+| `task spec` | specwriter |
+| `task implement` | implement |
+| `task review` | reviewer |
 '''
 
-ROUTER_AFTER = '''# Crew router
+ROUTER_AFTER = '''# Task router
 
 Every main session in every repository loads this rule.
 
@@ -1082,9 +1082,9 @@ Lookups: follow `~/.cursor/agents/references/lookups.md` when you need code you 
 
 | Request | Route |
 | --- | --- |
-| `crew spec` | crew-specwriter |
-| `crew implement` | crew-implement |
-| `crew review` | crew-reviewer |
+| `task spec` | specwriter |
+| `task implement` | implement |
+| `task review` | reviewer |
 '''
 
 case(id="lookups-docs-scope", lens="prompts",
@@ -1099,7 +1099,7 @@ case(id="lookups-docs-scope", lens="prompts",
             "server answered; the rule never says which products it covers.",
      files=[(".cursor/agents/references/lookups.md", None, LOOKUPS),
             (".cursor/agents/references/reviewer-contract.md", CONTRACT_BEFORE, CONTRACT_AFTER),
-            ("rules/crew-router.mdc", ROUTER_BEFORE, ROUTER_AFTER)],
+            ("rules/router.mdc", ROUTER_BEFORE, ROUTER_AFTER)],
      locations=[(".cursor/agents/references/lookups.md", "Any claim about product, API, query-language"),
                 (".cursor/agents/references/lookups.md", "`unverified (docs server unreachable)`")])
 
@@ -1118,7 +1118,7 @@ case(id="lookups-pointer-too-late", lens="prompts",
 
 CRITIC_BEFORE = '''# Spec critic contract
 
-`crew-specwriter` appends this file to the dispatch prompt of each spec critic. The critic's own file sets
+`specwriter` appends this file to the dispatch prompt of each spec critic. The critic's own file sets
 its lens; this file sets evidence, budget and output.
 
 ## Evidence
@@ -1138,7 +1138,7 @@ the Verdict line is treated as incomplete, not as approval.
 
 CRITIC_AFTER = '''# Spec critic contract
 
-`crew-specwriter` appends this file to the dispatch prompt of each spec critic. The critic's own file sets
+`specwriter` appends this file to the dispatch prompt of each spec critic. The critic's own file sets
 its lens; this file sets evidence, budget and output.
 
 ## Evidence
@@ -1161,7 +1161,7 @@ the Verdict line is treated as incomplete, not as approval.
 case(id="lookups-critic-verdict", lens="prompts",
      source="task 2D916668, review 20261127143927, prompt-quality finding 3",
      summary="Lookup guidance moves into one shared reference, `lookups.md`; the spec critic contract, which "
-             "`crew-specwriter` appends to every critic dispatch, gains the one-line pointer to it.",
+             "`specwriter` appends to every critic dispatch, gains the one-line pointer to it.",
      defect="lookups.md puts the `code search unreachable` line \"at the end\" when the agent's file names no "
             "place, and the critic contract names none: a critic that follows it ends after its `Verdict:` line, "
             "so the specwriter treats a complete critique as incomplete.",
@@ -1181,8 +1181,8 @@ SPEC_FORCE = '''# Spec: close any stale task as done
 DRAFTING
 
 ## Summary
-Stale tasks clutter `crew ls`: specs that were drafted and never approved, approved work that was
-dropped, and tasks implemented with no PR. Today `crew-task.py mark-done --force` only works from
+Stale tasks clutter `task ls`: specs that were drafted and never approved, approved work that was
+dropped, and tasks implemented with no PR. Today `task.py mark-done --force` only works from
 IMPLEMENTING. Let the owner close any of them as done, from the CLI and from the TUI.
 
 Gate 1 (`mark-approved`) is the owner's approval of a spec; only an APPROVED spec may be implemented,
@@ -1251,7 +1251,7 @@ case(id="spec-timeout-cuts-install", lens="specwriter-adversarial", kind="spec",
      locations=[("SPEC.md", "timeout of 60 s for every test")],
      refs=["60 s", "criterion 1", "AC 1", "AC1"])
 
-SPEC_TASKS_DIR = '''# Spec: crew agents write task files without prompting
+SPEC_TASKS_DIR = '''# Spec: task agents write task files without prompting
 
 ## Type: chore
 ## Branch: fix/task-dir-permissions
@@ -1263,7 +1263,7 @@ Background builders run with no one to answer a permission prompt, and every wri
 `~/.agent/tasks` (PROGRESS.md, REPORT.md, checkbox ticks in SPEC.md) prompts today, so builders stall.
 
 The task directory also holds what the gates trust: the `## Status` line of SPEC.md (Gate 1 is the
-owner moving it to APPROVED through `crew-task.py mark-approved`), `.task-id` (which task owns the
+owner moving it to APPROVED through `task.py mark-approved`), `.task-id` (which task owns the
 spec) and the review evidence files under `review/` (`*.expect` nonces, saved replies).
 
 ## Acceptance criteria
@@ -1366,7 +1366,7 @@ case(id="spec-task-order", lens="specwriter-scope", kind="spec", hand_seeded=Tru
                 ("SPEC.md", "- [ ] Task 3: add `slug_from_url(url)")],
      refs=["Task 1", "T1", "Task 3", "T3"])
 
-SPEC_VERIFY = '''# Spec: open the PR from crew-task
+SPEC_VERIFY = '''# Spec: open the PR from task
 
 ## Type: feature
 ## Branch: feat/open-pr
@@ -1374,7 +1374,7 @@ SPEC_VERIFY = '''# Spec: open the PR from crew-task
 DRAFTING
 
 ## Summary
-Opening a PR is four manual steps. Add `crew-task.py open-pr <TASK_DIR>`: push the branch and open a draft
+Opening a PR is four manual steps. Add `task.py open-pr <TASK_DIR>`: push the branch and open a draft
 PR with `gh`, then record it on the task.
 
 ## Acceptance criteria
@@ -1387,9 +1387,9 @@ PR with `gh`, then record it on the task.
 - **Command**: `bash evals/test.sh evals/tools/test_open_pr.py`
 
 ## Tasks
-- [ ] Task 1: add `.agent/tools/task/task_open_pr.py` and the `open-pr` subcommand in `crew-task.py`.
+- [ ] Task 1: add `.agent/tools/task/task_open_pr.py` and the `open-pr` subcommand in `task.py`.
 - [ ] Task 2: add `evals/tools/test_open_pr.py` with rows for the happy path and the re-run.
-- [ ] Task 3: check it end to end. Verify: run `crew-task.py open-pr` on a scratch task in this repository,
+- [ ] Task 3: check it end to end. Verify: run `task.py open-pr` on a scratch task in this repository,
       confirm the draft PR appears on github.com, then close it by hand.
 '''
 

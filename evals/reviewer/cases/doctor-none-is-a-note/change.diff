@@ -13,7 +13,7 @@ diff --git a/.agent/tools/maintenance/doctor_mcp.py b/.agent/tools/maintenance/d
      if not capabilities:
          return [Line("note", "mcp", MCP_HOWTO)]
 -    repo = repo_root(cwd)
-+    repo, remotes = repo_root(cwd), crew_remotes(home)
++    repo, remotes = repo_root(cwd), task_remotes(home)
 +    configured = set().union(*(names for _, names in capabilities))
      lines = []
      for directory, config_file in claude_files(home, environ):

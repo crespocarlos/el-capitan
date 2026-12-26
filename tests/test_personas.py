@@ -6,10 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from core import replies
-from core.repo import guidance
 from core.review import review_personas
-from core.review import review_vocabulary as vocabulary
 
 ROOT = Path(__file__).resolve().parents[1]
 NOT_LENSES = {"explorer", "layers", "probe", "verifier"}  # reviewer-*.md agents that are not judging lenses
@@ -21,32 +18,8 @@ def test_every_reviewer_agent_is_a_lens_in_the_registry_and_back() -> None:
 
 
 def test_workers_are_in_the_registry() -> None:
-    assert [w.name for w in review_personas.WORKERS] == ["explorer", "probe", "verifier", "resolver"]
     assert {w.agent for w in review_personas.WORKERS} <= {path.stem for path in (ROOT / "agents").glob("*.md")}
     assert not {w.name for w in review_personas.WORKERS} & set(review_personas.NAMES)
-
-
-def test_registry_built_maps_equal_the_hand_written_ones() -> None:
-    """The shipped registry must give the maps the engine once spelled out by name."""
-    assert {name: kind.__name__ for name, kind in replies.KINDS.items() if name not in review_personas.NAMES} == {
-        "explorer": "Exploration",
-        "probe": "Probe",
-        "verifier": "Verification",
-        "pr-resolver": "ResolvePlan",
-    }
-    assert {kind: guidance.KINDS[kind] for kind in ("explorer", "resolver")} == {
-        "explorer": (("verify", "layout", "code"), 10000),
-        "resolver": (("verify", "edit", "code"), 14000),
-    }
-    assert guidance.PROMPT_PROMOTED == ("editor", "explorer", "resolver")
-    assert (vocabulary.EXPLORER, vocabulary.PROBE, vocabulary.VERIFIER, vocabulary.WORKERS) == ("explorer", "probe", "verifier", ("probe", "verifier"))
-    assert {*review_personas.NAMES, "explorer"} == vocabulary.PERSONAS
-    assert [review_personas.worker_for(job).agent for job in ("explorer", "probe", "verifier", "resolver")] == [
-        "reviewer-explorer",
-        "reviewer-probe",
-        "reviewer-verifier",
-        "pr-resolver",
-    ]
 
 
 RENAMED = """

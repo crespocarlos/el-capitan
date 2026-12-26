@@ -172,7 +172,7 @@ case(id="design-mcp-mirror-config-dirs", lens="impact", hand_seeded=True,
              "them in `~/.agent/config.json` `mcp` (a copy is in the working directory as `.agent/config.json`). "
              "Install renders those servers into the read-only agents' `tools:` lists, which works for sessions on "
              "`~/.claude`. A session on a second Claude config dir, such as `~/.claude-work`, has no MCP servers, so "
-             "its crew agents fall back to text search. Install now mirrors the configured servers: it copies each "
+             "its task agents fall back to text search. Install now mirrors the configured servers: it copies each "
              "definition from `~/.claude.json` into every other recorded config dir's `.claude.json`, at the same "
              "scope, records each copy in the install manifest, and never overwrites a server the user defined "
              "there.",
@@ -182,8 +182,8 @@ case(id="design-mcp-mirror-config-dirs", lens="impact", hand_seeded=True,
             "servers, which live under `<dir>/plugins/`, not in `.claude.json`. The servers are already installed "
             "and the agents already have them in their tool lists; what was missing is instructions telling every "
             "working agent when and how to use them. History abandoned the mirroring spec: no copying; one shared "
-            "lookups reference that each crew agent points to, plus doctor fixes (detect plugin servers, check "
-            "only projects with crew work, report without telling the owner to configure Claude).",
+            "lookups reference that each task agent points to, plus doctor fixes (detect plugin servers, check "
+            "only projects with task work, report without telling the owner to configure Claude).",
      files=[(".claude/install_blocks.py", INSTALL_BLOCKS_BEFORE, INSTALL_BLOCKS_AFTER),
             ("install.sh", INSTALL_SH_BEFORE, INSTALL_SH_AFTER)],
      context={".agent/config.json": CONFIG},
@@ -258,7 +258,7 @@ def lint_readonly_tools(root: Path) -> Findings:
 
 AGENT_BEFORE = '''---
 name: specwriter-scope
-description: "Spec scope and implementer critic for PR boundaries, task granularity, and builder compatibility. Dispatched by crew-specwriter — do not invoke directly."
+description: "Spec scope and implementer critic for PR boundaries, task granularity, and builder compatibility. Dispatched by specwriter — do not invoke directly."
 readonly: true
 tools: Read, Grep, Glob
 maxTurns: 14
@@ -269,7 +269,7 @@ You are a scope critic for a draft spec. Read the spec and the files it names; n
 
 AGENT_AFTER = '''---
 name: specwriter-scope
-description: "Spec scope and implementer critic for PR boundaries, task granularity, and builder compatibility. Dispatched by crew-specwriter — do not invoke directly."
+description: "Spec scope and implementer critic for PR boundaries, task granularity, and builder compatibility. Dispatched by specwriter — do not invoke directly."
 readonly: true
 disallowedTools: Write, Edit, NotebookEdit, Bash, Agent, Skill, SendMessage, TaskStop, EnterWorktree, ExitWorktree, Artifact, ArtifactData, ArtifactComments, mcp__github__*, mcp__gitlab__*, mcp__slack__*, mcp__linear__*, mcp__jira__*, mcp__notion__*, mcp__filesystem__*
 maxTurns: 14
@@ -305,25 +305,25 @@ case(id="design-readonly-deny-list", lens="impact", hand_seeded=True,
 
 IMPLEMENT_BEFORE = '''### Step 6: Launch worker
 
-Dispatch `crew-builder` with the task directory and the approved SPEC.md. Each task's `Verify:` command runs after
+Dispatch `builder` with the task directory and the approved SPEC.md. Each task's `Verify:` command runs after
 the worker reports.
 
 ### Step 7: Hand off
 
 - **Stop after all tasks pass.** Never commit, push, or create a PR; output the handoff before stopping.
 
-> Next: run `crew review` to verify the change, then `crew commit`, then `crew open pr`.
+> Next: run `task review` to verify the change, then `task commit`, then `task open pr`.
 '''
 
 IMPLEMENT_AFTER = '''### Step 6: Launch worker
 
-Dispatch `crew-builder` with the task directory and the approved SPEC.md. Each task's `Verify:` command runs after
+Dispatch `builder` with the task directory and the approved SPEC.md. Each task's `Verify:` command runs after
 the worker reports.
 
 ### Step 7: Ship
 
 After every task passes and the owner says go, commit and open the draft PR from the task's recorded worktree, so
-the owner no longer runs `crew commit` and `crew open pr` by hand. Run these in order and stop at the first
+the owner no longer runs `task commit` and `task open pr` by hand. Run these in order and stop at the first
 failure:
 
 ```bash
@@ -335,34 +335,34 @@ git fetch origin "$BASE" && git merge --no-edit "origin/$BASE"
 bash evals/test.sh -n auto        # the spec's `## Tests` commands
 git push -u origin HEAD
 PR_URL=$(GH_PAGER=cat gh pr create --draft --title "$TITLE" --body-file "$BODY_FILE" --base "$BASE") && echo "$PR_URL"
-~/.agent/bin/crew-task.py mark-done "$TASK_DIR" --pr-url "$PR_URL"
+~/.agent/bin/task.py mark-done "$TASK_DIR" --pr-url "$PR_URL"
 ```
 
 If a step fails, fix the cause, commit the fix, and run the remaining steps again.
 
-> Next: run `crew review` first if the change has not been reviewed.
+> Next: run `task review` first if the change has not been reviewed.
 '''
 
 case(id="design-ship-manual-chain", lens="impact", hand_seeded=True,
      source="hand-seeded from task 1D001C12 SPEC.md, Phase 2 (one command ships a task): the skills' manual commit "
-            "and PR chain replaced by `crew-task.py ship`",
-     summary="Shipping a task took three separate skills (`crew implement`, `crew commit`, `crew open pr`). "
-             "`crew-implement` now ends with a Ship step: after the owner's go, the orchestrator runs the listed "
+            "and PR chain replaced by `task.py ship`",
+     summary="Shipping a task took three separate skills (`task implement`, `task commit`, `task open pr`). "
+             "`implement` now ends with a Ship step: after the owner's go, the orchestrator runs the listed "
              "commands in the task's recorded worktree to stage, commit, merge the base, re-run the spec's tests, "
-             "push, open the draft PR and mark the task done. `crew-task.py` is the task CLI that owns the task "
+             "push, open the draft PR and mark the task done. `task.py` is the task CLI that owns the task "
              "state (`.task-id`, PROGRESS.md and the gates such as `mark-done`).",
      defect="Shipping as a prose chain the model runs step by step is the wrong layer. Nothing records which steps "
             "finished, so after a stop (a conflict, a failing test, a lost session) the model reconstructs where it "
             "was and a re-run commits again or opens a second PR; `git add -A` stages secrets and large files "
             "unchecked; the tests run with no time limit and under the session's environment; and every skill that "
             "ships carries its own copy of the chain. History replaced the chain with one resumable command, "
-            "`crew-task.py ship <TASK_DIR> --title --body-file`: it stages with secret and size checks, commits, "
+            "`task.py ship <TASK_DIR> --title --body-file`: it stages with secret and size checks, commits, "
             "merges the base, re-runs the spec's tests with limits, pushes, opens the draft PR and marks done, "
             "appending a `SHIP <step>` entry to PROGRESS.md per finished step so a re-run continues from the first "
             "unfinished one. The skills only call it.",
-     files=[(".cursor/skills/crew-implement/SKILL.md", IMPLEMENT_BEFORE, IMPLEMENT_AFTER)],
-     locations=[(".cursor/skills/crew-implement/SKILL.md", "git add -A"),
-                (".cursor/skills/crew-implement/SKILL.md", "If a step fails, fix the cause")])
+     files=[(".cursor/skills/implement/SKILL.md", IMPLEMENT_BEFORE, IMPLEMENT_AFTER)],
+     locations=[(".cursor/skills/implement/SKILL.md", "git add -A"),
+                (".cursor/skills/implement/SKILL.md", "If a step fails, fix the cause")])
 
 # ---------------------------------------------------------------- 4. approval gate by marker files and two hooks
 
@@ -424,7 +424,7 @@ SETTINGS_AFTER = '''{
 '''
 
 GATE = '''#!/usr/bin/env bash
-# Deny edits under `crew review address` until the user's own prompt approved a fix set.
+# Deny edits under `task review address` until the user's own prompt approved a fix set.
 #
 # Two markers under ~/.agent/review-address, both scoped to a session and a review directory:
 #   pending  — written by the skill when it presents the verdict table;
@@ -477,7 +477,7 @@ exit 0
 case(id="design-review-address-marker-gate", lens="impact", hand_seeded=True,
      source="hand-seeded from task EE4BA3D2 SPEC.md (Decisions: the review-address marker protocol is replaced; "
             "task 5) and the two hooks it deleted (el-capitan 81477dc to 3d8fa25)",
-     summary="`crew review address` presents a verdict table of review findings and must not edit anything until "
+     summary="`task review address` presents a verdict table of review findings and must not edit anything until "
              "the owner says which fixes to apply. Prose in the skill did not hold that gate, so it is now "
              "structural: the skill writes a `pending` marker (session and review directory) when it presents the "
              "table, a UserPromptSubmit hook writes `approved` when the owner's own message answers it, and a "
@@ -593,7 +593,7 @@ def check_worktrees(tasks: Path = TASKS) -> list[tuple[str, str]]:
 case(id="design-private-git-helper", lens="impact", hand_seeded=True,
      source="hand-seeded from task D2673565 SPEC.md (Centralize git access in one library: private git helpers and "
             "hand-rolled subprocess calls routed through lib/git.py)",
-     summary="`crew doctor` gains a check that every task's recorded worktree (`.task-id` `worktree`) still exists, "
+     summary="`task doctor` gains a check that every task's recorded worktree (`.task-id` `worktree`) still exists, "
              "is on the task's branch, and has the task's repository (`repo_remote_url`) as `origin`. The new module "
              "reads git through a small `_git` helper and compares remotes by their `owner/name`. The tools' "
              "shared git module is in the working directory as `.agent/tools/lib/git.py`.",

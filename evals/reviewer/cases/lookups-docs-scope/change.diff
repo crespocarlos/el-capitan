@@ -52,11 +52,11 @@ diff --git a/.cursor/agents/references/reviewer-contract.md b/.cursor/agents/ref
  
  ## Labels
  
-diff --git a/rules/crew-router.mdc b/rules/crew-router.mdc
---- a/rules/crew-router.mdc
-+++ b/rules/crew-router.mdc
+diff --git a/rules/router.mdc b/rules/router.mdc
+--- a/rules/router.mdc
++++ b/rules/router.mdc
 @@ -1,6 +1,8 @@
- # Crew router
+ # Task router
  
  Every main session in every repository loads this rule.
 +

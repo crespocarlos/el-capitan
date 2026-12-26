@@ -22,11 +22,11 @@ for command in ("view", "repo"):
 args = parser.parse_args(arguments)
 done = gh(*read_argv(args.command, args), timeout=45)
 ```
-The in-process read keeps the old argv-list `Reader` contract. Every call therefore builds an argparse parser, parses the argv, and rebuilds the gh argv. `task` now depends on the review package's parser internals (`add_read_parser`, `read_argv`) and on argparse behaviour. `SystemExit` is swallowed, so a drift between callers and parsers returns `(1, "")`, which looks like a failed `gh` read, and nothing reports it. Any logic that `crew-pr-actions.py`'s `main` ran around these reads is now skipped, such as repo resolution or error mapping. This is only checkable against that file, which is not in the package.
+The in-process read keeps the old argv-list `Reader` contract. Every call therefore builds an argparse parser, parses the argv, and rebuilds the gh argv. `task` now depends on the review package's parser internals (`add_read_parser`, `read_argv`) and on argparse behaviour. `SystemExit` is swallowed, so a drift between callers and parsers returns `(1, "")`, which looks like a failed `gh` read, and nothing reports it. Any logic that `pr-actions.py`'s `main` ran around these reads is now skipped, such as repo resolution or error mapping. This is only checkable against that file, which is not in the package.
 Fix: change the `Reader` seam to take structured arguments (command plus fields) and call `read_argv` directly. If argv stays, build the parser once at module level, and log the parse failure to stderr instead of folding it into "gh failed".
 
 4. [nit · 2] **`.agent/tools/review/review_records.py:29`** — narrower exception net
 ```
 except (OSError, ValueError) as error:
 ```
-The old code caught every `SubprocessError` and any non-zero exit from `crew-metric.py`. The in-process `append_metric` can raise other types, such as `KeyError` or `UnicodeError` (a `ValueError` subclass, so already caught). The docstring says nothing here may fail a review that already persisted. Whether any other exception can escape depends on code I could not read. Catching `Exception` here would keep that guarantee.
+The old code caught every `SubprocessError` and any non-zero exit from `metric.py`. The in-process `append_metric` can raise other types, such as `KeyError` or `UnicodeError` (a `ValueError` subclass, so already caught). The docstring says nothing here may fail a review that already persisted. Whether any other exception can escape depends on code I could not read. Catching `Exception` here would keep that guarantee.

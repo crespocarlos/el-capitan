@@ -20,7 +20,7 @@ from lib.github import gh
 from lib.runtime import RuntimePaths
 from scripts.maintenance.doctor_checks import RERUN, ROOT, Line
 
-REQUIRED = ("gh", "git", "jq", "uv")  # what install.sh's preflight requires
+REQUIRED = ("gh", "git", "uv")  # what install.sh's preflight requires
 DOTTED = re.compile(r"\d+(?:\.\d+)+")  # a version number
 
 
@@ -67,7 +67,7 @@ def check_environment(home: Path, root: Path = ROOT) -> list[Line]:
 
 
 def check_tools(sign_in: bool = True) -> list[Line]:
-    """gh, git, jq and uv (required); gitleaks (the credentials rule's scanner: without it commits and pushes are
+    """gh, git and uv (required); gitleaks (the credentials rule's scanner: without it commits and pushes are
     denied); shfmt (the hooks' parser, the venv's): without it the shell guards cannot judge a command; gh sign-in."""
     found = {name: version([name, "--version"]) for name in REQUIRED}
     missing = [name for name in REQUIRED if not found[name]]

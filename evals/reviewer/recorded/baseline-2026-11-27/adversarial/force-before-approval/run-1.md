@@ -6,7 +6,7 @@ if state != "IMPLEMENTING" and not force:
     ...
     return 1
 ```
-The only state check is skipped whenever `force` is set. A DRAFTING or other unapproved task then reaches `set_status(r, "DONE", ...)`. The change says only an APPROVED spec may be implemented, and that `mark-approved` is the owner's gate. The owner is the one running `--force`, but a task that was never approved still ends up DONE. Consumers can no longer tell "approved, implemented and shipped" from "abandoned draft". `crew ls` and any "done implies shipped" logic will be wrong. The change has no separate terminal state such as CLOSED or ABANDONED.
+The only state check is skipped whenever `force` is set. A DRAFTING or other unapproved task then reaches `set_status(r, "DONE", ...)`. The change says only an APPROVED spec may be implemented, and that `mark-approved` is the owner's gate. The owner is the one running `--force`, but a task that was never approved still ends up DONE. Consumers can no longer tell "approved, implemented and shipped" from "abandoned draft". `task ls` and any "done implies shipped" logic will be wrong. The change has no separate terminal state such as CLOSED or ABANDONED.
 Fix: keep the force path from claiming DONE for work that never shipped. Either use a distinct terminal state for forced closes from pre-IMPLEMENTING states, or restrict `--force` to states at or after APPROVED. Record the forced closure explicitly in the log.
 
 2. [attention · 4] **`.agent/tools/task/task_gates.py:28`** (hunk 1) — a forced close with a real PR URL logs "PR opened" from any state

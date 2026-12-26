@@ -51,7 +51,7 @@ new file mode 100644
 +    before, now = status(disk), status(after)
 +    if before != now:
 +        return (f"deny Task spec guard: this changes the Status of {path} from '{before or 'none'}' "
-+                f"to '{now or 'none'}'. The status moves only through crew-task.py.")
++                f"to '{now or 'none'}'. The status moves only through task.py.")
 +    return f"ok {path}"
 +
 +
