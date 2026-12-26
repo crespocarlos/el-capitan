@@ -42,7 +42,7 @@ from crew.core.review.review_workspace import (
 )
 from crew.lib.cli import StepFailed, ToolError, checkout_root
 from crew.lib.git import GitError, base_ref, fork_point, head_sha, merge_base, output, run_git
-from crew.lib.github import gh
+from crew.lib.github import gh, gh_message
 from crew.lib.markdown import headings
 
 SPINE_FILES, SPINE_LINES = 30, 1500
@@ -101,7 +101,7 @@ def read_diff(mode: str, root: Path | None, args: Request) -> tuple[str, list[st
     if mode == Mode.PR:
         result = gh("pr", "diff", str(args.pr), "--repo", args.repo, cwd=None)
         if result.returncode:
-            raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
+            raise RuntimeError(gh_message(result))
         return result.stdout, []
     if root is None:
         raise ValueError("not in a git checkout; pass --root <checkout>")

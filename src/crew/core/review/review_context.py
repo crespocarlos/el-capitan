@@ -15,7 +15,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 
 from crew.core.review.review_head import BATCH, FETCH_TIMEOUT, FILES, ask, classify, fetch_head, safe_relative, summary
-from crew.lib.github import gh
+from crew.lib.github import gh, gh_message
 
 CONTEXT = "context"  # beside `files/`: the unchanged files, never a changed one
 CONTEXT_FILE = "context.json"
@@ -85,7 +85,7 @@ def search(repo: str, name: str) -> list[str]:
     """The paths GitHub's code search finds `name` in, in `repo`'s default branch; RuntimeError with gh's message."""
     result = gh("api", "-X", "GET", "search/code", "-f", f"q={name} repo:{repo}", "-f", f"per_page={SEARCH_HITS}", cwd=None, timeout=FETCH_TIMEOUT)
     if result.returncode:
-        raise RuntimeError(result.stderr.strip() or f"gh exit {result.returncode}")
+        raise RuntimeError(gh_message(result))
     try:
         return [str(item["path"]) for item in json.loads(result.stdout).get("items") or []]
     except (ValueError, KeyError, TypeError, AttributeError) as error:

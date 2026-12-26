@@ -19,7 +19,7 @@ from crew.core.review.review_render import label_with_score
 from crew.core.review.review_vocabulary import ABSENT, EVIDENCE_LOCATION, Label, Mode
 from crew.lib.cli import ToolError
 from crew.lib.files import atomic_write, read_json_object
-from crew.lib.github import gh
+from crew.lib.github import gh, gh_message
 from crew.lib.markdown import Section, fence, fences, lines_of, render_joined, render_section, render_spaced
 
 INSTALLED_QUERY = ".agent/bin/pr-review-threads.graphql"  # under HOME, read at call time
@@ -106,9 +106,7 @@ def pr_thread(
         return ThreadAction(action, command, False)
     result = gh(*command[1:], cwd=None)
     if result.returncode:
-        raise ToolError(
-            "gh", result.stderr.strip() or f"gh exit {result.returncode}", action, hint="check `gh auth status` and the thread or comment id, then retry"
-        )
+        raise ToolError("gh", gh_message(result), action, hint="check `gh auth status` and the thread or comment id, then retry")
     run = run or open_run(f"resolve {repo}#{pr}")
     append_run(run, "steps", completed=[thread_id])  # a reply completes an Ask or Decide thread, which stays open
     ledgered = next((each for each in read_runs() if each.id == run), None)
