@@ -306,39 +306,6 @@ hook_repo() {
   done
 }
 
-# The added lines of a unified diff on stdin, without the `+` and without `+++` file headers.
-hook_plus_lines() { sed -n '/^+++ /d; s/^+//p'; }
-
-# What `git add ARGS...` would stage in $1: changed lines of tracked files, then the content of
-# untracked files (skipped when $2 is `no`, which is what `git commit -a` stages, and for `-u`,
-# `--update`, `-p` and `--patch`, which never stage an untracked file).
-hook_git_added() {
-  local dir=$1 untracked=$2 word only=0 paths=()
-  shift 2
-  for word in "$@"; do
-    case "$only$word" in
-      0--) only=1 ;;
-      0--update | 0--patch | 0-[!-]*[up]* | 0-[up]*) untracked=no ;;
-      0-*) ;;
-      *) paths+=("$word") ;;
-    esac
-  done
-  hook_git_read "$dir" diff -U0 -- ${paths[@]+"${paths[@]}"} | hook_plus_lines || return
-  [ "$untracked" = yes ] || return 0
-  hook_git_read "$dir" ls-files -z -o --exclude-standard -- ${paths[@]+"${paths[@]}"} \
-    | while IFS= read -r -d '' file; do head -c 1048576 "$dir/$file"; printf '\n'; done
-}
-
-# `git -C $1 ARGS...`, its stdout on stdout; when git fails, one stderr line names the command and git's first error
-# line, and the status is git's.
-hook_git_read() {
-  local err rc=0
-  { err=$(git -C "$@" 2>&1 >&3 3>&-); } 3>&1 || rc=$?
-  # shellcheck disable=SC2016 # the backticks in the message are literal text
-  [ "$rc" = 0 ] || printf '`git -C %s` exited %s: %s\n' "$*" "$rc" "${err%%$'\n'*}" >&2
-  return "$rc"
-}
-
 # True when an argument of the loaded git segment before `--` matches the extended regex $1.
 hook_git_arg() {
   local word
