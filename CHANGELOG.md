@@ -8,6 +8,14 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.7.1](https://github.com/crespocarlos/el-capitan/compare/v0.7.0...v0.7.1) (2026-12-26)
+
+
+### Changed
+
+* run the owner-only and launchers guards in Python ([#264](https://github.com/crespocarlos/el-capitan/issues/264)) ([7659e11](https://github.com/crespocarlos/el-capitan/commit/7659e1175fddc7f52e47a911678be0e20be27e30))
+* split the test suites from the evals ([#262](https://github.com/crespocarlos/el-capitan/issues/262)) ([e1303f7](https://github.com/crespocarlos/el-capitan/commit/e1303f75c017a602e8294011df648586b5eb6a5d))
+
 ## [0.7.0](https://github.com/crespocarlos/el-capitan/compare/v0.6.0...v0.7.0) (2026-12-26)
 
 
