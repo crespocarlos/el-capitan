@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     except PermissionError as error:
         return unavailable(
             args,
-            f"memory store not writable: {error}\nhint: a sandbox likely blocks writes outside the workspace; retry this command unsandboxed (or set CREW_MEMORY_DIR to a writable path)",
+            f"memory store not writable: {error}\nhint: a sandbox likely blocks writes outside the workspace; retry this command unsandboxed (or set ELCAP_MEMORY_DIR to a writable path)",
         )
     except (OSError, sqlite3.Error) as error:
         return unavailable(args, f"memory store unavailable: {error}")

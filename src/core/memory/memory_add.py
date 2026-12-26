@@ -152,7 +152,7 @@ def mem_write(
             path = free_path(unit["scope"], type, title)
             write_new_unit(unit, path, None)
     except (MemoryStoreError, OSError, sqlite3.Error) as error:
-        raise ToolError("memory", f"memory unavailable: {error}", "store", "set CREW_MEMORY_DIR to a writable store, or run install.sh", 2) from error
+        raise ToolError("memory", f"memory unavailable: {error}", "store", "set ELCAP_MEMORY_DIR to a writable store, or run install.sh", 2) from error
     return Written(unit["id"], str(path))
 
 

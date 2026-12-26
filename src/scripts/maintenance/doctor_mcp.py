@@ -18,6 +18,7 @@ from harness.runtime.config import shown as tilde
 from harness.targets import claude_code, cursor
 from harness.targets.adapters import OWNER_ONLY, REVISION_ENV, names_in, read_object
 from harness.targets.claude_code import config_files as claude_files
+from lib import env
 from lib.files import agents_setting
 from lib.git import repo_name_from_url
 from lib.runtime import RuntimePaths
@@ -130,7 +131,7 @@ def check_crew_servers(home: Path, environ: dict[str, str]) -> list[Line]:
             lines.append(Line("WARN", "mcp", text))
         registered.append(read_object(config_file))
     servers = [config.get("mcpServers") or {} for config in registered]
-    if any(not (entry.get("env") or {}).get(REVISION_ENV) for found in servers for name, entry in found.items() if name in ("crew", "crew-ops")):
+    if any(not env.read("REVISION", environ=entry.get("env") or {}) for found in servers for name, entry in found.items() if name in ("crew", "crew-ops")):
         lines.append(Line("WARN", "mcp", f"a crew server is registered with an empty {REVISION_ENV}, so a new install does not restart it{RERUN}"))
     return lines
 

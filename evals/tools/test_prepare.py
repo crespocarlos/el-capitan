@@ -145,7 +145,7 @@ def environment(tmp: Path, files: dict | None = None, unchanged: dict | None = N
         "GH_FILES": str(tmp / "files.json"),
         "GH_UNCHANGED": str(tmp / "unchanged.json"),
         "GH_DIFF": str(diff) if diff else None,
-        "CREW_MEMORY_DIR": None,
+        "ELCAP_MEMORY_DIR": None,
         "GH_MOVE": None,
         "GH_AUTHOR": None,
         "GH_HEAD_OWNER": None,
@@ -446,7 +446,7 @@ def test_a_lens_with_no_saved_reply_reads_no_reply_yet_and_writes_no_file(tmp: P
 def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     tmp: Path, monkeypatch: pytest.MonkeyPatch, env: str, recorded: str, stamped: str, dead: bool
 ) -> None:
-    """crew-tool takes the dispatching harness from `CREW_HARNESS` (the crew server's registration) and `.expect` records
+    """crew-tool takes the dispatching harness from `ELCAP_HARNESS` (the crew server's registration) and `.expect` records
     it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran."""
     from core.replies import DISPATCHER, expected, write_expect
     from harness.runtime.crew_hook import HEARTBEAT
@@ -458,7 +458,7 @@ def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     (home / HEARTBEAT).parent.mkdir(parents=True)
     (home / HEARTBEAT).write_text(json.dumps({stamped: {"subagent_stop": utc_stamp(time.time())}}))
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("CREW_HARNESS", env)
+    monkeypatch.setenv("ELCAP_HARNESS", env)
     try:
         with pytest.raises(SystemExit):  # a crew-tool run in this environment; the invalid verb ends it after the harness is read
             crew_tool.main(["no-such-verb"])

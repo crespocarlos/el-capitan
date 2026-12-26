@@ -106,7 +106,7 @@ if [ -z "$source_file" ] || [ ! -f "$source_file" ] \
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$source_file")" && pwd)"
-AGENT_HOME="${CREW_AGENT_HOME:-$HOME/.agent}"
+AGENT_HOME="${ELCAP_AGENT_HOME:-${CREW_AGENT_HOME:-$HOME/.agent}}"
 for addon in ${ADDONS[@]+"${ADDONS[@]}"}; do
   if [ ! -d "$SCRIPT_DIR/addons/$addon" ]; then
     echo "error: no add-on $addon in $SCRIPT_DIR/addons. Nothing was installed." >&2
@@ -201,10 +201,10 @@ if [ "$UNINSTALL" -eq 1 ]; then
 fi
 
 
-# Every catalog entry as `target<TAB>name` lines: the whole of what ~/.agent/bin receives, each command's launcher in
-# the venv (pyproject.toml `[project.scripts]`).
+# Every catalog entry as `target<TAB>name` lines, then `elcap`, the one command that fronts the rest: the whole of what
+# ~/.agent/bin receives, each command's launcher in the venv (pyproject.toml `[project.scripts]`).
 catalog_commands() {
-  jq -r --arg venv "$VENV/bin" '.tools[] | "\($venv)/\(.name)\t\(.name)"' \
+  jq -r --arg venv "$VENV/bin" '(.tools[] | "\($venv)/\(.name)\t\(.name)"), "\($venv)/elcap\telcap"' \
     "$SCRIPT_DIR/src/tools.json"
 }
 
@@ -261,7 +261,7 @@ run mkdir -p "$AGENT_HOME/journal" "$AGENT_HOME/bin"
 # The directories install links into (`install_blocks.LINKS`), and the record of which it created and
 # from which checkout, in ~/.agent/install-manifest.json: `--uninstall` removes only those.
 py_step "create the install directories and record them in ~/.agent/install-manifest.json" \
-  env CREW_AGENT_HOME="$AGENT_HOME" "$PY" -m harness.install.install_blocks prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
+  env ELCAP_AGENT_HOME="$AGENT_HOME" "$PY" -m harness.install.install_blocks prepare "$HOME" "$SCRIPT_DIR" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
 # The Claude config dirs, ~/.claude first: the recorded ones and those this run names.
 CONFIG_DIRS=()
 while IFS= read -r config_dir; do
@@ -429,7 +429,7 @@ if [ ! -d "$HOME/.agent/memory/.git" ]; then
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "  [dry-run] create the memory store $HOME/.agent/memory (crew-mem.py init)"
   else
-    CREW_MEMORY_DIR="$HOME/.agent/memory" "$VENV/bin/crew-mem.py" init
+    ELCAP_MEMORY_DIR="$HOME/.agent/memory" "$VENV/bin/crew-mem.py" init
   fi
 fi
 

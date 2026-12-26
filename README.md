@@ -37,7 +37,7 @@ bash ~/el-capitan/install.sh --dry-run   # list each write, merge, backup and de
 bash ~/el-capitan/install.sh
 ```
 
-`bash install.sh --help` lists the options, and `~/.agent/bin/crew-doctor.py` checks the result.
+`bash install.sh --help` lists the options, and `~/.agent/bin/elcap doctor` checks the result.
 
 To try only the skills in Claude Code, without the guards or the MCP tools:
 
@@ -146,7 +146,8 @@ directory; `install.sh --addon <name>` enables one ([Add-ons](docs/install.md#ad
 
 Ask the agent in plain words: each skill's description tells the harness when to load it, and
 `docs/capabilities.md` lists every skill. One command runs in your terminal instead:
-`~/.agent/bin/crew-doctor.py` checks the install.
+`~/.agent/bin/elcap doctor` checks the install. `elcap` fronts the other commands too (`elcap mem`, `elcap lint`,
+`elcap tool`); the older `crew-*.py` names stay as aliases for two releases.
 
 ## Documentation
 

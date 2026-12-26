@@ -25,7 +25,7 @@ from lib.markdown import Section, render_joined
 EXIT_INVALID = 2
 V = 1  # versions the envelope and the records in `data` together
 FRACTION = re.compile(r"\d+/\d+")  # a `done/total` count, which a line names like a number
-HARNESS_ENV = "CREW_HARNESS"  # in each crew server's registration: the harness id that starts it
+HARNESS_ENV = "ELCAP_HARNESS"  # in each crew server's registration: the harness id that starts it
 HARNESS_ID = re.compile(r"[a-z][a-z-]*")  # the shape of a harness id (`harness.adapters.IDS`)
 # A dispatch's marker, `crew-review-out: <dir> <name> <nonce>`: MARKER as a whole line of a prompt, MARKER_ANYWHERE
 # inside other text (a tool's JSON output, where a quote or an escaped `\n` may touch it).
