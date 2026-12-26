@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.9.1](https://github.com/crespocarlos/el-capitan/compare/v0.9.0...v0.9.1) (2026-12-26)
+
+
+### Fixed
+
+* drop the tool approvals left behind by the old Codex servers ([#285](https://github.com/crespocarlos/el-capitan/issues/285)) ([20ca8ed](https://github.com/crespocarlos/el-capitan/commit/20ca8ed6df8e4d4308239c4c413d508d4ef01579))
+
 ## [0.9.0](https://github.com/crespocarlos/el-capitan/compare/v0.8.2...v0.9.0) (2026-12-26)
 
 
