@@ -1,0 +1,361 @@
+"""What every harness adapter shares: its manifest, the hook contract, and the harness-free sources it renders.
+
+A harness is `harness/targets/<id>.json` (its manifest: each capability with a value or a declared `fallback`) and
+`harness/targets/<id>.py` (its adapter: `render`, `normalize`, `encode`). The hook rules are harness-free: `contract.json`
+in the hooks directory names each rule's canonical event, script, fail mode and timeout, and a rule reads one
+normalised event on stdin. Only this package knows a harness's payloads, event names and config files.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import re
+import shlex
+from collections.abc import Sequence
+from pathlib import Path
+from types import ModuleType
+
+from lib.cli import HARNESS_ENV, MARKER_ANYWHERE
+from lib.files import first_user_line
+from lib.markdown import FRONTMATTER, fill, frontmatter, skill_body
+from lib.runtime import RuntimePaths
+
+HERE = Path(__file__).resolve().parent
+IDS = tuple(sorted(path.stem for path in HERE.glob("*.json")))
+# The version of the normalised event and the contract (`version`): crew-hook refuses a contract stamped otherwise.
+VERSION = 1
+# The one entry point every registration runs: a launcher in ~/.agent/bin, so a refactor that moves a rule file never
+# strands an installed registration.
+LAUNCHER = "crew-hook.py"
+ENTRY = f'"$HOME/.agent/bin/{LAUNCHER}"'
+# The always-on rules' bodies, one file under HOME, for a harness that reads no user-level rules file (Cursor).
+# Outside ~/.agent/hooks (install-only): the session-start refresh rewrites this file after a pull.
+ALWAYS_ON = ".agent/always-on.md"
+# A read-only agent's frontmatter `tools:` line ends with this YAML comment, so the source line is a valid list by
+# itself; rendering replaces it with one `, mcp__<server>__*` for el-capitan's read server (`crew`, never `crew-ops`)
+# and per server in `mcp` of ~/.agent/config.json.
+PLACEHOLDER_COMMENT = re.compile(r"[ \t]+#[ \t]*\{\{mcp_servers\}\}[ \t]*$")
+TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)  # the shape `lint_prompts.TOOLS_LINE` reads
+CREW_SERVERS = ("crew", "crew-ops")  # el-capitan's own servers, which no role names
+# The neutral installed home every harness links from: one link per skill, and the contracts the review tools append to
+# a dispatch (the checkout's `agents/references`).
+SKILLS = ".agent/skills"
+REFERENCES = ".agent/references"
+ACCESS = ("readonly", "probe")  # an agent's frontmatter `access:`, which `lint_prompts` checks
+REVISION_ENV = "CREW_REVISION"  # in each crew server's registration: the installed revision
+# crew-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `crew_tool.VERBS`
+# (harness may not import tools; `test_install_blocks` holds the two equal).
+OWNER_ONLY = ("crew_mem_consolidate", "crew_mem_rescope", "crew_mem_retire", "crew_pr_thread", "crew_review_close")
+# `addons/<name>/`: an opt-in add-on's own `rules/`, `skills/` and `agents/`, rendered beside core once
+# `install.sh --addon <name>` records it in the manifest's `addons`.
+ADDONS = "addons"
+PROTECTED_RULE = "rules/personal.mdc"  # core's precedence and hard constraints: no add-on replaces them
+
+
+def manifest(harness: str) -> dict:
+    """`<harness>.json`; ValueError when its `tested` (the one record of the last live run) is malformed. A harness is
+    verified when `tested.version` names a version, with the date in `tested.on`; `live` is only a free-text note."""
+    path = HERE / f"{harness}.json"
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    tested = spec.get("tested")
+    command = tested.get("command") if isinstance(tested, dict) else None
+    if not (isinstance(command, list) and command and all(isinstance(part, str) for part in command)):
+        raise ValueError(f"{path}: `tested` needs `command`, the argv that prints the installed version")
+    version = tested.get("version", False)  # absent is malformed; null is never tested live
+    if not (version is None or (isinstance(version, str) and isinstance(tested.get("on"), str))):
+        raise ValueError(f"{path}: `tested.version` is null or a version, with the date of that live run in `tested.on`")
+    return spec
+
+
+def adapter(harness: str) -> ModuleType:
+    return importlib.import_module(f"harness.targets.{harness.replace('-', '_')}")
+
+
+def ours(command: object, harness: str = "") -> bool:
+    """A command running el-capitan's launcher (for `harness`, when named), however its path is quoted or spelled
+    (`$HOME`, `${HOME}`, absolute)."""
+    if not isinstance(command, str):
+        return False
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = command.split()
+    return bool(words) and words[0].endswith(f"/.agent/bin/{LAUNCHER}") and (not harness or words[1:2] == [harness])
+
+
+def hook_files(harness: str, root: Path, home: Path) -> list[Path]:
+    """Each installed file that may register this harness's hooks: the adapter's `hook_files(home)` when it has one
+    (Claude Code: one per config dir), else each rendered file that runs the launcher."""
+    own = getattr(adapter(harness), "hook_files", None)
+    if own is not None:
+        return own(home)
+    return [home / path for path, (_, content) in adapter(harness).render(root, home).items() if LAUNCHER in content]
+
+
+def hooks_dir(checkout: Path | None = None) -> Path:
+    """The hook rules: the checkout's when rendering, else the copy install wrote (`~/.agent/hooks`)."""
+    return checkout / "hooks" if checkout else Path.home() / ".agent" / "hooks"
+
+
+def contract(hooks: Path) -> dict:
+    return json.loads((hooks / "contract.json").read_text(encoding="utf-8"))
+
+
+def natives(spec: dict) -> list[str]:
+    native = spec.get("native")
+    return [native] if isinstance(native, str) else list(native or [])
+
+
+def events_for(spec: dict, native: str, tool: str) -> list[str]:
+    """The canonical events one native call serves: those mapped to `native` whose matcher accepts the tool."""
+    found = []
+    for event, mapped in spec["events"].items():
+        matcher = mapped.get("matcher")
+        if native in natives(mapped) and (not matcher or re.fullmatch(matcher, tool or "")):
+            found.append(event)
+    return found
+
+
+def deny_rules(spec: dict, mode: str | None) -> bool:
+    """Whether a deny rule holds in this mode: the demoted rules run in the dispatcher where it does not."""
+    modes = spec["deny"]["modes"]
+    return bool(modes.get(mode or "", modes["*"]))
+
+
+def registrations(harness: str, hooks: Path) -> list[dict]:
+    """One registration per native event (and matcher): the rules it serves, its fail mode and timeout.
+
+    A registration fails closed when any of its rules does; its timeout covers the slowest canonical event it serves,
+    whose rules run one after another, plus 5 s, so crew-hook answers before the harness stops it.
+    """
+    spec, rules = manifest(harness), contract(hooks)["rules"]
+    found: dict[str, dict] = {}
+    for event, mapped in spec["events"].items():
+        served = [rule for rule in rules if rule["event"] == event]
+        if not served:
+            continue
+        for native in natives(mapped):
+            entry = found.setdefault(native, {"event": native, "matchers": [], "rules": [], "closed": False, "timeout": 0})
+            entry["matchers"].append(mapped.get("matcher"))
+            entry["rules"] += [rule["name"] for rule in served]
+            entry["closed"] = entry["closed"] or any(rule["fail"] == "closed" for rule in served)
+            entry["timeout"] = max(entry["timeout"], sum(rule["timeout"] for rule in served))
+    for entry in found.values():
+        matchers = entry.pop("matchers")
+        entry["matcher"] = None if None in matchers else "|".join(dict.fromkeys("|".join(matchers).split("|")))
+        entry["command"], entry["timeout"] = f"{ENTRY} {harness} {entry['event']}", entry["timeout"] + 5
+    return list(found.values())
+
+
+def enabled(home: Path, extra: Sequence[str] = ()) -> list[str]:
+    """The add-ons install enables: those the install manifest records (`addons`), then `extra`, each once."""
+    recorded = read_object(RuntimePaths.default(home).agent / "install-manifest.json").get("addons")
+    names = [name for name in recorded if isinstance(name, str)] if isinstance(recorded, list) else []
+    return list(dict.fromkeys([*names, *extra]))
+
+
+def addon_flags(argv: list[str]) -> tuple[list[str], list[str]]:
+    """The names each `--addon <name>` pair in `argv` gives, and the other arguments; a `--addon` with no name stays
+    among them, so the caller's usage check refuses it."""
+    names, rest, words = [], [], iter(argv)
+    for word in words:
+        name = next(words, "") if word == "--addon" else ""
+        if name:
+            names.append(name)
+        else:
+            rest.append(word)
+    return names, rest
+
+
+def addon_dirs(checkout: Path, names: Sequence[str], addons_root: Path | None = None) -> list[Path]:
+    """Each named add-on's directory under `addons_root`, by default the checkout's ADDONS; ValueError for one holding
+    `PROTECTED_RULE`, which would replace core's hard constraints."""
+    dirs = [(addons_root or checkout / ADDONS) / name for name in names]
+    if refused := [str(path / PROTECTED_RULE) for path in dirs if (path / PROTECTED_RULE).exists()]:
+        raise ValueError(f"an add-on may not replace {PROTECTED_RULE}: {', '.join(refused)}")
+    return dirs
+
+
+def layered(checkout: Path, addons: Sequence[Path], pattern: str) -> list[Path]:
+    """Each file matching `pattern` in the checkout and each add-on, sorted by its path inside them; an add-on's file
+    replaces a core one (or an earlier add-on's) of the same path."""
+    found = {str(path.relative_to(base)): path for base in (checkout, *addons) for path in base.glob(pattern)}
+    return [found[key] for key in sorted(found)]
+
+
+def rules(checkout: Path, addons: Sequence[Path] = ()) -> list[Path]:
+    return layered(checkout, addons, "rules/*.mdc")
+
+
+def always_on(checkout: Path, addons: Sequence[Path] = ()) -> list[str]:
+    """The rule stems every session loads (`alwaysApply: true`): `personal` first, since it holds the precedence and
+    the hard constraints, then the rest sorted."""
+    on = [path.stem for path in rules(checkout, addons) if re.search(r"^alwaysApply:[ \t]*true[ \t]*$", path.read_text(encoding="utf-8"), re.M)]
+    return sorted(on, key=lambda stem: (stem != "personal", stem))
+
+
+def questionnaire_context(harness: str) -> str:
+    """The question guidance with `harness`'s native tool and availability, delivered at session start."""
+    path = HERE / f"{harness}.json"
+    questionnaire = manifest(harness).get("questionnaire")
+    value = questionnaire.get("value") if isinstance(questionnaire, dict) else None
+    if not isinstance(value, dict):
+        raise ValueError(f"{path}: `questionnaire.value` must declare a tool and its availability")
+    tool, availability = value.get("tool"), value.get("availability")
+    if not isinstance(tool, str) or not tool or not isinstance(availability, str) or not availability:
+        raise ValueError(f"{path}: `questionnaire.value` needs non-empty `tool` and `availability`")
+    return fill(__name__, "questionnaire.md", tool=tool, availability=availability)
+
+
+def skills(checkout: Path, addons: Sequence[Path] = ()) -> list[Path]:
+    return [path.parent for path in layered(checkout, addons, "skills/*/SKILL.md")]
+
+
+def agents(checkout: Path, addons: Sequence[Path] = ()) -> list[Path]:
+    return layered(checkout, addons, "agents/*.md")
+
+
+def access(agent: Path) -> str:
+    """The agent's frontmatter `access:` class: `readonly` or `probe`."""
+    from lib.markdown import frontmatter
+
+    return str((frontmatter(agent.read_text(encoding="utf-8"))[0] or {}).get("access"))
+
+
+def read_object(path: Path) -> dict:
+    """A JSON object file, or {} when it is absent, unreadable or not an object."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def names_in(entry: object, key: str) -> set[str]:
+    """The names under `key`: the keys of an object (`mcpServers`) or the strings of a list (the approval lists)."""
+    value = entry.get(key) if isinstance(entry, dict) else None
+    if isinstance(value, dict):
+        return set(value)
+    return {name for name in value if isinstance(name, str)} if isinstance(value, list) else set()
+
+
+def crew_servers(home: Path, harness: str) -> str:
+    """The `servers` entry `harness`'s adapter renders: el-capitan's two MCP servers, each the `crew-mcp.py` launcher
+    with the installed revision in its env, so an install of new code changes the entry and the harness restarts the
+    server, and the harness id, so a dispatch records which harness's subagent_stop saves its reply."""
+    command = str(home / ".agent" / "bin" / "crew-mcp.py")
+    try:
+        venv = json.loads((home / ".agent" / "install-manifest.json").read_text(encoding="utf-8")).get("venv") or {}
+    except (OSError, ValueError, AttributeError):
+        venv = {}
+    env = {REVISION_ENV: str(venv.get("revision") or ""), HARNESS_ENV: harness}
+    return json.dumps({name: {"command": command, "args": [name], "env": env} for name in CREW_SERVERS})
+
+
+def placeholder_line(text: str) -> re.Match | None:
+    """The frontmatter `tools:` line when it ends with the placeholder comment; the placeholder in prose is not one."""
+    block = FRONTMATTER.match(text)
+    found = TOOLS_LINE.search(text, block.start(1), block.end(1)) if block and block.group(1) else None
+    return found if found and PLACEHOLDER_COMMENT.search(found.group(0)) else None
+
+
+def render_agent(text: str, servers: list[str]) -> str:
+    """The agent with its placeholder comment replaced by one `, mcp__<server>__*` per server (or removed)."""
+    found = placeholder_line(text)
+    if not found:
+        return text
+    line = PLACEHOLDER_COMMENT.sub("".join(f", mcp__{name}__*" for name in servers), found.group(0))
+    return text[: found.start()] + line + text[found.end() :]
+
+
+def with_skills(text: str, checkout: Path, addons: Sequence[Path] = ()) -> str:
+    """The agent with the body of each skill its `skills:` lists appended (an add-on's when it replaces core's), for a
+    harness that preloads none."""
+    names = (frontmatter(text)[0] or {}).get("skills") or []
+    found: dict[str, Path] = {skill.name: skill for skill in skills(checkout, addons)} if names else {}
+    bodies = [skill_body((found.get(name) or checkout / "skills" / name) / "SKILL.md") for name in names]
+    return text.rstrip() + "".join(f"\n\n{body}" for body in bodies) + "\n" if bodies else text
+
+
+def agent_entries(checkout: Path, home: Path, directory: str, preloads: bool = True, addons: Sequence[Path] = ()) -> dict[str, tuple[str, str]]:
+    """Each dispatched agent under `directory` (relative to HOME): a link, or a file rendered with the MCP servers when
+    its `tools:` line carries the placeholder and, unless the harness `preloads` skills, its skills' bodies; the
+    contracts the review tools append are linked beside it, from the neutral home (REFERENCES)."""
+    from harness.runtime import mcp_roles  # deferred: mcp_roles imports this module
+
+    servers = ["crew", *mcp_roles.mcp_server_names(home)[0]]
+    found: dict[str, tuple[str, str]] = {}
+    for agent in agents(checkout, addons):
+        text = agent.read_text(encoding="utf-8")
+        rendered = render_agent(text if preloads else with_skills(text, checkout, addons), servers)
+        found[f"{directory}/{agent.name}"] = ("file", rendered) if rendered != text else ("link", str(agent))
+    if (checkout / "agents" / "references").is_dir():
+        found[f"{directory}/references"] = ("link", str(home / REFERENCES))
+    return found
+
+
+def skill_links(checkout: Path, home: Path, directory: str, addons: Sequence[Path] = ()) -> dict[str, tuple[str, str]]:
+    """One link per skill under `directory` (relative to HOME), into the neutral home (SKILLS)."""
+    return {f"{directory}/{skill.name}": ("link", str(home / SKILLS / skill.name)) for skill in skills(checkout, addons)}
+
+
+def shared(checkout: Path, addons: Sequence[Path] = ()) -> dict[str, tuple[str, str]]:
+    """What every harness reads: the hook rules and their contract, copied into ~/.agent/hooks so they change only at
+    install, with the registrations, and the always-on rules' bodies (ALWAYS_ON); the neutral home each adapter links
+    from: the skills (SKILLS) and the review contracts (REFERENCES), links into the checkout or an enabled add-on."""
+    hooks, references = hooks_dir(checkout), checkout / "agents" / "references"
+    found = {
+        f".agent/hooks/{path.relative_to(hooks)}": ("file", path.read_text(encoding="utf-8"))
+        for path in sorted(hooks.rglob("*"))
+        if path.is_file() and "fixtures" not in path.relative_to(hooks).parts and "__pycache__" not in path.parts
+    }
+    # The shell guard's open launchers beside it: the copy needs no checkout.
+    catalog = json.loads((checkout / "src" / "tools.json").read_text(encoding="utf-8"))["tools"]
+    found[".agent/hooks/lib/agent-shell.txt"] = ("file", "".join(f"{entry['name']}\n" for entry in catalog if entry.get("agent_shell")))
+    # Each body names its file, so a prompt citing `personal.mdc "Recall memory first"` finds the section.
+    paths = {path.stem: path for path in rules(checkout, addons)}
+    texts = {stem: paths[stem].read_text(encoding="utf-8") for stem in always_on(checkout, addons)}
+    bodies = [f"<!-- {stem}.mdc -->\n" + FRONTMATTER.sub("", text, count=1).strip() for stem, text in texts.items()]
+    found[ALWAYS_ON] = ("file", "\n\n".join(bodies) + "\n")
+    if references.is_dir():
+        found[REFERENCES] = ("link", str(references))
+    found.update({f"{SKILLS}/{skill.name}": ("link", str(skill)) for skill in skills(checkout, addons)})
+    return found
+
+
+def subagents_dirs(parent: object) -> list[Path]:
+    """`subagents/` beside a conversation transcript, whether it is `<conv>/<conv>.jsonl` or `<conv>.jsonl`."""
+    if not isinstance(parent, str) or not parent.strip():
+        return []
+    path = Path(parent)
+    return list(dict.fromkeys([path.parent / "subagents", path.parent / path.stem / "subagents"]))
+
+
+def transcript_places(own: object, parents: list[object], ids: list[str], conversations: list[object], projects: Path) -> tuple[list[str], list[str]]:
+    """The named transcript candidates in order, and the `subagents/` folders a nonce scan may search: `own`, then
+    `<id>.jsonl` in each folder beside a parent transcript or under `projects/*/agent-transcripts/<conversation>`."""
+    named = [Path(own)] if isinstance(own, str) and own.strip() else []
+    folders: list[Path] = [folder for parent in parents for folder in subagents_dirs(parent)]
+    for conversation in conversations:
+        if isinstance(conversation, str) and conversation.strip() and "/" not in conversation:
+            folders.extend(projects.glob(f"*/agent-transcripts/{conversation}/subagents"))
+    folders = list(dict.fromkeys(folders))
+    named.extend(folder / f"{name}.jsonl" for folder in folders for name in ids)
+    return [str(path) for path in dict.fromkeys(named)], [str(folder) for folder in folders]
+
+
+def dispatch_review(transcripts: list[str]) -> str:
+    """The review directory a subagent's own dispatch marker names, in the raw first user line of the first readable
+    candidate transcript; "" when that line carries no marker or no candidate is readable."""
+    line = next((found for name in transcripts if (found := first_user_line(Path(name))) is not None), "")
+    marker = MARKER_ANYWHERE.search(line)
+    return marker.group(1) if marker else ""
+
+
+def count(value: object) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+
+def text(value: object) -> str:
+    return value if isinstance(value, str) else ""

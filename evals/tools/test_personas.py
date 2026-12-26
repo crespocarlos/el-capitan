@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crew.core.review import review_personas
+from core.review import review_personas
 
 ROOT = Path(__file__).resolve().parents[2]
 NOT_LENSES = {"explorer", "layers", "probe", "verifier"}  # reviewer-*.md agents that are not judging lenses

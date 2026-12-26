@@ -24,7 +24,7 @@ def command(home: Path, payload: dict, harness: str | None = None) -> list[str]:
     if not link.is_symlink():
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(HOOKS)
-    return [sys.executable, "-m", "crew.harness.runtime.crew_hook", harness or harness_of(payload), str(payload.get("hook_event_name") or "")]
+    return [sys.executable, "-m", "harness.runtime.crew_hook", harness or harness_of(payload), str(payload.get("hook_event_name") or "")]
 
 
 def run(home: Path, payload: dict, harness: str | None = None, env: dict | None = None, cwd: Path | None = None) -> subprocess.CompletedProcess:

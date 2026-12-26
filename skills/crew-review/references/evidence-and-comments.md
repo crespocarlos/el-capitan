@@ -12,7 +12,7 @@ the network access that produced it. Re-checking four recorded findings cost fiv
 three file reads, so the record could not prove itself offline.
 
 A `[blocking]` or `[attention]` finding whose `evidence` uses the `@sha` form carries `excerpt`: the two or
-three lines actually read. A finding without one keeps its label (`src/crew/TOOLS.md` → Findings).
+three lines actually read. A finding without one keeps its label (`src/TOOLS.md` → Findings).
 
 ## One base read per regression claim
 
@@ -72,5 +72,5 @@ what they paste.
 invisible to the reviewer who raised it. Every finding consolidated as `dropped` carries a `reason` and
 lands in `DROPPED.md` beside the task's deferred list, so "not now" and "no" stay distinguishable.
 
-The cut is `review-finish`'s, not the orchestrator's; `src/crew/TOOLS.md` → Findings owns its
+The cut is `review-finish`'s, not the orchestrator's; `src/TOOLS.md` → Findings owns its
 algorithm and the report's listing of each cut finding.

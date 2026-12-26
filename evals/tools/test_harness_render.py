@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from crew.harness.install import harness_install
-from crew.harness.targets import adapters, claude_code, codex, cursor
+from harness.install import harness_install
+from harness.targets import adapters, claude_code, codex, cursor
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "hooks"

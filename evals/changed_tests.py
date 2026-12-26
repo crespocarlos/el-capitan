@@ -1,7 +1,7 @@
 """Print the test files a change reaches, for `test.sh --changed`: a fast local tier, never CI's.
 
 A test file is selected when it changed, or when its text names a changed file: a Python module by its
-stem (`review_plan`) or the stem of any `src/crew` module importing it, any other file by its repo path
+stem (`review_plan`) or the stem of any `src` module importing it, any other file by its repo path
 or its skill, agent or hook folder. `__init__` stems are too common to match and are skipped. A change to
 shared test or build plumbing selects every suite. An empty change prints nothing, and test.sh then
 runs everything, so the tier never reports a pass it did not earn.
@@ -48,8 +48,8 @@ IMPORT = re.compile(r"^\s*(?:from\s+[\w.]*\b(\w+)\s+import\s+([\w, ()]+)|import\
 
 
 def importers(stems: set[str]) -> set[str]:
-    """`stems` plus every `src/crew` module that imports one of them, transitively."""
-    sources = {path.stem: path.read_text(encoding="utf-8", errors="replace") for path in (ROOT / "src/crew").rglob("*.py")}
+    """`stems` plus every `src` module that imports one of them, transitively."""
+    sources = {path.stem: path.read_text(encoding="utf-8", errors="replace") for path in (ROOT / "src").rglob("*.py")}
     named = {
         stem: {word for match in IMPORT.finditer(text) for group in match.groups() if group for word in re.findall(r"\w+", group)}
         for stem, text in sources.items()
@@ -66,7 +66,7 @@ def selected(paths: set[str]) -> list[str]:
     if any(path in EVERYTHING for path in paths):
         return tests
     wanted = set().union(*(tokens(path) for path in paths)) if paths else set()
-    wanted |= importers({Path(path).stem for path in paths if path.startswith("src/crew/") and path.endswith(".py")})
+    wanted |= importers({Path(path).stem for path in paths if path.startswith("src/") and path.endswith(".py")})
     wanted.discard("__init__")
     picked = []
     for test in tests:

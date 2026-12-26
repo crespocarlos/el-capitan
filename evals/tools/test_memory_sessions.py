@@ -5,8 +5,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from crew.core.memory.memory_inbox import REVIEW_QUEUE
-from crew.core.memory.memory_maintenance import SESSION_KEEP_DAYS, prune_sessions
+from core.memory.memory_inbox import REVIEW_QUEUE
+from core.memory.memory_maintenance import SESSION_KEEP_DAYS, prune_sessions
 
 DAY = 86400
 

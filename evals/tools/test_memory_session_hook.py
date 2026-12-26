@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOK = ROOT / "hooks" / "memory-session.sh"
-TOOLS = ROOT / "src" / "crew" / "tools"
+TOOLS = ROOT / "src" / "tools"
 
 
 def tool(env: dict, script: str, *arguments: str, cwd: Path) -> subprocess.CompletedProcess:

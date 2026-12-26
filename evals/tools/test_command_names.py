@@ -20,7 +20,7 @@ from cli_runner import run as cli
 # One test runs every command: more than the suite's 60 s per test on a loaded runner.
 pytestmark = pytest.mark.timeout(300)
 ROOT = Path(__file__).resolve().parents[2]
-TOOLS = ROOT / "src" / "crew"
+TOOLS = ROOT / "src"
 SAMPLE_DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,3 @@\n one\n-two\n+two\n+three\n"
 
 

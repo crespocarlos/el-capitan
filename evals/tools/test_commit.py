@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from crew.core.commit import Commit, Stop, stage
+from core.commit import Commit, Stop, stage
 
 
 def git(tree: Path, *args: str) -> None:

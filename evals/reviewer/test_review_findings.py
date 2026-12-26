@@ -16,21 +16,21 @@ from cli_runner import launcher
 from cli_runner import run as cli
 from harness_hook import run as hook
 
-from crew.core.replies import problem, write_expect
-from crew.core.review.review_capture import no_reply
-from crew.core.review.review_coverage import package_problems
-from crew.core.review.review_entries import ReviewedSource, entry
-from crew.core.review.review_findings import normalize_findings, read_findings
-from crew.core.review.review_flow import candidates
-from crew.core.review.review_layers import check_coverage
-from crew.core.review.review_metrics import address_window, review_metrics
-from crew.core.review.review_provenance import Saver, saved_persona, store_reply
-from crew.core.review.review_report import Persist, Persisted, assessed_verdict, persist_review
-from crew.core.review.review_vocabulary import Verdict
-from crew.core.usage import dollars, measure
-from crew.lib.markdown import fill
+from core.replies import problem, write_expect
+from core.review.review_capture import no_reply
+from core.review.review_coverage import package_problems
+from core.review.review_entries import ReviewedSource, entry
+from core.review.review_findings import normalize_findings, read_findings
+from core.review.review_flow import candidates
+from core.review.review_layers import check_coverage
+from core.review.review_metrics import address_window, review_metrics
+from core.review.review_provenance import Saver, saved_persona, store_reply
+from core.review.review_report import Persist, Persisted, assessed_verdict, persist_review
+from core.review.review_vocabulary import Verdict
+from core.usage import dollars, measure
+from lib.markdown import fill
 
-TOOL = Path(__file__).resolve().parents[2] / "src" / "crew" / "tools" / "crew_review_findings.py"
+TOOL = Path(__file__).resolve().parents[2] / "src" / "tools" / "crew_review_findings.py"
 
 
 @pytest.fixture(autouse=True)
@@ -357,13 +357,13 @@ def test_persist_pr_mode_accepts_head_absent_from_local_repo(tmp: Path) -> None:
 
 
 def test_select_returns_required_personas(tmp: Path) -> None:
-    from crew.core.review.review_vocabulary import selected
+    from core.review.review_vocabulary import selected
 
     paths = [".cursor/skills/x/SKILL.md", "rules/crew-router.mdc", "evals/a.json"]
     assert sorted(selected("changes", paths, True, False)) == ["acceptance", "core", "impact", "prompts"]
     assert sorted(selected("pr", ["x.ts"], False, False)) == ["core"]
     assert "prompts" in selected("changes", ["evals/reviewer/helpers.py"], False, False)
-    assert "prompts" in selected("self", ["src/crew/core/task/prompts/builder.md"], False, False)
+    assert "prompts" in selected("self", ["src/core/task/prompts/builder.md"], False, False)
     # Specs and ideas have no diff to derive lenses from; an empty selection would mean
     # a review could pass with no persona dispatched.
     for mode in ("spec", "idea"):
@@ -500,7 +500,7 @@ Make the parser reject an empty token instead of returning null.
 
 
 def test_spec_for_keeps_builder_sections_for_acceptance_only() -> None:
-    from crew.core.review.review_coverage import spec_for
+    from core.review.review_coverage import spec_for
 
     assert spec_for("acceptance", SPEC) == SPEC
     other = spec_for("attack", SPEC)
@@ -510,7 +510,7 @@ def test_spec_for_keeps_builder_sections_for_acceptance_only() -> None:
 
 
 def test_markdown_fences_include_list_nested_and_tilde_blocks() -> None:
-    from crew.lib.markdown import blank_fences, fence, fenced_blocks
+    from lib.markdown import blank_fences, fence, fenced_blocks
 
     body = "```bash\nx\n```"
     assert fenced_blocks(fence(body, "markdown")) == [f"{body}\n"]
@@ -523,7 +523,7 @@ def test_markdown_fences_include_list_nested_and_tilde_blocks() -> None:
 
 
 def test_markdown_a_lone_carriage_return_keeps_line_numbers() -> None:
-    from crew.lib.markdown import blank_fences, headings, sections
+    from lib.markdown import blank_fences, headings, sections
 
     text = "# T\n\n```\nA\rB\n```\n\n## Tasks\nbody\n\n## Next\nx\n"
     assert headings(text) == ["# T", "## Tasks", "## Next"]
@@ -534,7 +534,7 @@ def test_markdown_a_lone_carriage_return_keeps_line_numbers() -> None:
 
 @pytest.mark.parametrize("text", ["```\nstray opener\n## Later\n[NEEDS CLARIFICATION: which API?]\n"], ids=["unclosed"])
 def test_markdown_a_fence_run_to_the_end_hides_nothing(text: str) -> None:
-    from crew.lib.markdown import blank_fences, fence_lines, fenced_blocks, headings, lines_of, sections
+    from lib.markdown import blank_fences, fence_lines, fenced_blocks, headings, lines_of, sections
 
     marker = next(number for number, line in enumerate(lines_of(text)) if "NEEDS" in line)
     assert "[NEEDS CLARIFICATION" in blank_fences(text) and marker not in fence_lines(text)
@@ -557,7 +557,7 @@ def write_packages(tmp: Path, packages: dict[str, str]) -> Path:
 
 def check_packages(review_dir: Path, *personas: str, mode: str = "self") -> subprocess.CompletedProcess:
     """The package rules `review-dispatch` applies before any prompt goes out: exit 1 with the problems, else 0."""
-    from crew.core.review.review_coverage import package_problems
+    from core.review.review_coverage import package_problems
 
     found = package_problems(review_dir, list(personas), mode)
     return subprocess.CompletedProcess([], 1 if found else 0, "", "; ".join(found))
@@ -648,7 +648,7 @@ def test_kind_is_required_at_normalize_validated_and_normalized(tmp: Path) -> No
 
     missing = normalize_refused(write([base]))
     assert "has no kind" in missing, "an absent kind is no longer legal"
-    from crew.core.review.review_vocabulary import KINDS
+    from core.review.review_vocabulary import KINDS
 
     for value in sorted(KINDS):
         assert value in missing, f"the rejection must name {value}: {missing}"
@@ -844,7 +844,7 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
 def test_a_persona_run_at_its_turn_cap_is_counted(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A run with as many turns as its persona's `maxTurns` shows in `at_cap`; the cap comes from the agent file beside
     the shared contract `contract_path` finds, and without one the count is unknown, not zero."""
-    from crew.core.review import assemble_inputs
+    from core.review import assemble_inputs
 
     agents = tmp / "checkout" / "agents"
     (agents / "references").mkdir(parents=True)
@@ -956,7 +956,7 @@ def test_a_refused_reply_is_resumed_with_its_violations_and_every_writer_and_rea
     assert why == "invalid: Review.findings[0].file is empty; Review.findings[1].title is empty"
     line = marker(review_dir, "attack")
     resume = json.loads(capture_hook(tmp, line, "a1", bad).stdout)["reason"]
-    base = fill("crew.core.review.review_capture", "deliver-now.md", reason="")
+    base = fill("core.review.review_capture", "deliver-now.md", reason="")
     pending = review_dir / "attack.unanswered"
     assert resume.startswith(base) and "`crew-reply`" in resume
     assert f"previous reply was refused: {why}" in resume and "\n" not in resume, resume
@@ -1031,7 +1031,7 @@ def candidate(title: str, line: int, label: str = "attention", persona: str = "a
 
 def consolidate_raw(directory: Path, rows: list) -> tuple[Path, subprocess.CompletedProcess]:
     """The consolidation step of `review-finish`: raw candidates grouped into the draft `candidates.json`."""
-    from crew.core.review.review_consolidate import draft
+    from core.review.review_consolidate import draft
 
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "raw-candidates.json").write_text(json.dumps(rows))
@@ -1052,7 +1052,7 @@ def consolidate_raw(directory: Path, rows: list) -> tuple[Path, subprocess.Compl
 
 def render(review_dir: Path) -> int:
     """The render step of `review-finish`: `report.md` from `consolidation.json`."""
-    from crew.core.review.review_entries import render_report
+    from core.review.review_entries import render_report
 
     render_report(review_dir, "changes")
     return 0
@@ -1130,7 +1130,7 @@ def test_a_lens_says_what_it_read_and_hands_off_in_its_block_and_the_report_show
     under `### Handoffs`, saying whether its lens answered, gave no reply or is not in this run. Every rendered text
     is one line, so a newline in a reply cannot open a heading. A reply without the fields stays valid and adds no
     line."""
-    from crew.core.review.review_report import reply_notes
+    from core.review.review_report import reply_notes
 
     block = json.loads(NONE.split("```crew-reply\n")[1].split("\n```")[0])
     handoffs = [
@@ -1174,8 +1174,8 @@ def test_a_lens_says_what_it_read_and_hands_off_in_its_block_and_the_report_show
 
 
 def test_consolidation_links_pr_anchors_and_keeps_invalid_anchors_plain(tmp: Path) -> None:
-    from crew.core.review.review_entries import render_report
-    from crew.core.review.review_models import to_finding
+    from core.review.review_entries import render_report
+    from core.review.review_models import to_finding
 
     source =ReviewedSource("owner/repo", "0123456789abcdef0123456789abcdef01234567")
     review_dir, _ = consolidate_raw(

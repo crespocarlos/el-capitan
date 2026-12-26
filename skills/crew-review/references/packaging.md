@@ -33,7 +33,7 @@ can cite the ids `review-finish` requires, in the `path:line (h7)` form.
 (the changed prompt files), `prior_review_dir` and `mode_kind`; `review-dispatch` adds the
 `questions`, their lenses as `selected`, and a spine `size_gate`. Other keys:
 `consumers` (`[[path, start, end, label], …]`) and `guidance_keep` (`{persona: [level-2 heading
-prefix, …]}`, optional). `mode_kind: "pr"` refuses `consumers` and `prompt_files`. Exact shapes: `src/crew/TOOLS.md`, "Review directory".
+prefix, …]}`, optional). `mode_kind: "pr"` refuses `consumers` and `prompt_files`. Exact shapes: `src/TOOLS.md`, "Review directory".
 
 Two settings keep the size honest. The prompt tier elides the regions `package.diff` already quotes
 and keeps every unchanged line, so a rule that collides with surrounding text stays visible.

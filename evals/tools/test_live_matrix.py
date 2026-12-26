@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import live_matrix
-from crew.harness.targets import adapters
+from harness.targets import adapters
 
 
 @pytest.mark.parametrize(

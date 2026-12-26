@@ -1,7 +1,7 @@
 # Glossary
 
 The words the docs and the agents use. The prompts' own glossary, one term per concept, is in
-[`src/crew/AGENTS.md`](../src/crew/AGENTS.md#glossary).
+[`src/AGENTS.md`](../src/AGENTS.md#glossary).
 
 | Term | Meaning |
 |---|---|

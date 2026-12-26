@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from crew.core.review.review_consolidate import check_anchors, remap
-from crew.core.review.review_hunks import numbered
-from crew.core.review.review_parse import parse
+from core.review.review_consolidate import check_anchors, remap
+from core.review.review_hunks import numbered
+from core.review.review_parse import parse
 
 REPLAY = json.loads((Path(__file__).resolve().parent / "fixtures" / "review-anchors.json").read_text(encoding="utf-8"))
 MARKS = {".": " ", "#": "index"}  # a context row, and a line between `diff --git` and its first `@@`

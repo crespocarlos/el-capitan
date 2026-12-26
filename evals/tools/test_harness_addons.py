@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from crew.harness.install import harness_install, install_blocks
-from crew.harness.targets import adapters, cursor
+from harness.install import harness_install, install_blocks
+from harness.targets import adapters, cursor
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -48,8 +48,8 @@ def test_an_addon_renders_only_when_enabled_and_replaces_a_same_named_core_entry
 def test_an_enabled_addon_stays_through_install_refresh_and_doctor_and_goes_at_uninstall(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """`--addon demo` in a dry run lists its entries and writes nothing; installed, the manifest records it, so a later
     plain install, the refresh and doctor keep and check it like core; uninstall removes its entries."""
-    from crew.harness.install import uninstall
-    from crew.lib.files import Writes
+    from harness.install import uninstall
+    from lib.files import Writes
 
     home = addon_home(tmp)
     harness_install.apply(ROOT, home, Writes(dry=True), extra=["demo"], addons_root=ADDONS)
@@ -89,8 +89,8 @@ def test_a_manifest_recording_a_disabled_addons_entries_warns_and_only_install_r
     refresh print one warning naming the add-on and the install flag, in place of a line per entry, and remove nothing;
     install, dry or not, prints the warning first, then names the add-on on each entry it removes. For the owner
     add-on, doctor gives a WARN and no FAIL, and `diff` exits 0."""
-    from crew.lib.files import Writes
-    from crew.scripts.maintenance.doctor_checks import check_harness_files
+    from lib.files import Writes
+    from scripts.maintenance.doctor_checks import check_harness_files
 
     home = addon_home(tmp)
     harness_install.apply(ROOT, home, extra=["demo"], addons_root=ADDONS)

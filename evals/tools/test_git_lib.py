@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hermetic checks for `src/crew/lib/git.py` and `src/crew/lib/github.py`: the failures a caller must not misread.
+"""Hermetic checks for `src/lib/git.py` and `src/lib/github.py`: the failures a caller must not misread.
 
 Each helper is exercised against a throwaway repository, so a caller's real state is never touched:
 a bare `origin` and `upstream` on disk stand in for the network, and `gh` is replaced by a stub, so
@@ -20,8 +20,8 @@ from pathlib import Path
 import pytest
 
 ROOT =Path(__file__).resolve().parents[2]
-GIT_MODULE = ROOT / "src" / "crew" / "lib" / "git.py"
-GITHUB_MODULE = ROOT / "src" / "crew" / "lib" / "github.py"
+GIT_MODULE = ROOT / "src" / "lib" / "git.py"
+GITHUB_MODULE = ROOT / "src" / "lib" / "github.py"
 
 GIT_ENV = {"GIT_TERMINAL_PROMPT": "0", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e.invalid",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e.invalid"}
@@ -240,8 +240,8 @@ def test_local_reads(tmp: Path) -> None:
 def test_a_hung_git_call_fails_naming_the_command(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A git that never answers (it blocks opening a pipe nobody writes) is a `git` ToolError naming the command, and
     still the SubprocessError the gh-then-git fallbacks catch; `output` passes it through, never as "git unavailable"."""
-    from crew.lib.cli import ToolError
-    from crew.lib.git import GitError, output, run_git
+    from lib.cli import ToolError
+    from lib.git import GitError, output, run_git
 
     pipe, fake = tmp / "never", tmp / "bin" / "git"
     os.mkfifo(pipe)

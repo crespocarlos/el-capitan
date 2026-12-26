@@ -95,7 +95,7 @@ fired.
 | Path | What lands there |
 |---|---|
 | `~/.agent/skills/`, `~/.agent/references` | One link per skill, and the review contracts, into your clone. Every harness's skills link here. |
-| `~/.agent/bin/` | One link per command in `src/crew/tools.json`. |
+| `~/.agent/bin/` | One link per command in `src/tools.json`. |
 | `~/.agent/hooks/` | A copy of the hook rules and `contract.json`, so a `git pull` does not change the guards until you re-run install. |
 | `~/.claude/CLAUDE.md`, `~/.claude/agents/`, `~/.claude/skills/` | A managed block and links. |
 | `~/.claude/settings.json` | Hook registrations and permission rules, merged after a backup. Install keeps each file's oldest and newest two backups and prints what it removes. |
@@ -115,7 +115,7 @@ The hooks can block commands. [Hooks](hooks.md) describes each rule and its off 
 |---|---|---|
 | `mcp` | Which MCP servers serve docs and code search (`{"docs": [...], "code_search": [...]}`); install adds them to the read-only agents' allowlists | `crew-doctor.py --mcp docs=a,b code_search=c` |
 A repository's own settings (CI checks, MCP servers) are lines in its root `AGENTS.md`:
-see [the settings table](../src/crew/AGENTS.md#settings-a-repository-declares-in-its-agentsmd).
+see [the settings table](../src/AGENTS.md#settings-a-repository-declares-in-its-agentsmd).
 
 ## Update
 

@@ -1,6 +1,6 @@
 {
     "files": {
-        "./src/crew/core/memory/memory_add.py": [
+        "./src/core/memory/memory_add.py": [
             {
                 "code": "reportReturnType",
                 "range": {
@@ -18,7 +18,7 @@
                 }
             }
         ],
-        "./src/crew/core/memory/memory_frontmatter.py": [
+        "./src/core/memory/memory_frontmatter.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -36,7 +36,7 @@
                 }
             }
         ],
-        "./src/crew/core/memory/memory_search.py": [
+        "./src/core/memory/memory_search.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -46,7 +46,7 @@
                 }
             }
         ],
-        "./src/crew/core/memory/memory_transfer.py": [
+        "./src/core/memory/memory_transfer.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -64,7 +64,7 @@
                 }
             }
         ],
-        "./src/crew/core/review/review_head.py": [
+        "./src/core/review/review_head.py": [
             {
                 "code": "reportOptionalSubscript",
                 "range": {
@@ -74,7 +74,7 @@
                 }
             }
         ],
-        "./src/crew/core/review/review_models.py": [
+        "./src/core/review/review_models.py": [
             {
                 "code": "reportOperatorIssue",
                 "range": {
@@ -100,7 +100,7 @@
                 }
             }
         ],
-        "./src/crew/core/review/review_prepare.py": [
+        "./src/core/review/review_prepare.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -110,7 +110,7 @@
                 }
             }
         ],
-        "./src/crew/scripts/crew_doctor.py": [
+        "./src/scripts/crew_doctor.py": [
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
@@ -120,7 +120,7 @@
                 }
             }
         ],
-        "./src/crew/scripts/evals/evals_diagnose.py": [
+        "./src/scripts/evals/evals_diagnose.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -234,7 +234,7 @@
                 }
             }
         ],
-        "./src/crew/scripts/evals/evals_report.py": [
+        "./src/scripts/evals/evals_report.py": [
             {
                 "code": "reportCallIssue",
                 "range": {
@@ -260,7 +260,7 @@
                 }
             }
         ],
-        "./src/crew/scripts/maintenance/lint_imports.py": [
+        "./src/scripts/maintenance/lint_imports.py": [
             {
                 "code": "reportAttributeAccessIssue",
                 "range": {
@@ -270,7 +270,7 @@
                 }
             }
         ],
-        "./src/crew/scripts/maintenance/lint_prompts.py": [
+        "./src/scripts/maintenance/lint_prompts.py": [
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
@@ -280,7 +280,7 @@
                 }
             }
         ],
-        "./src/crew/scripts/maintenance/lint_python.py": [
+        "./src/scripts/maintenance/lint_python.py": [
             {
                 "code": "reportCallIssue",
                 "range": {
@@ -298,7 +298,7 @@
                 }
             }
         ],
-        "./src/crew/scripts/nightshift/checks.py": [
+        "./src/scripts/nightshift/checks.py": [
             {
                 "code": "reportOptionalIterable",
                 "range": {

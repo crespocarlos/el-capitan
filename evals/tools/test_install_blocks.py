@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What install.sh writes into the harness config, and `crew-doctor.py`'s check of it.
 
-The block helpers are `crew.harness.install.install_blocks`, the module install.sh runs, so a change that breaks
+The block helpers are `harness.install.install_blocks`, the module install.sh runs, so a change that breaks
 idempotency, removal or user prose fails here first. The permission rules (the claude-code manifest's) must not let an
 allow rule shadow an ask rule (the outcome would depend on evaluation order), gate commands must prompt, and the
 settings merge of the claude-code adapter's fragment retires a rule an earlier install added and the fragment dropped
@@ -25,22 +25,22 @@ import pytest
 from cli_runner import load as cli_load
 from cli_runner import run as cli
 
-from crew.harness.install import harness_install, install_blocks, uninstall
-from crew.harness.runtime import mcp_roles
-from crew.harness.targets import adapters, claude_code
-from crew.harness.targets.claude_code import import_problems
-from crew.tools.crew_tool import VERBS, Access
+from harness.install import harness_install, install_blocks, uninstall
+from harness.runtime import mcp_roles
+from harness.targets import adapters, claude_code
+from harness.targets.claude_code import import_problems
+from tools.crew_tool import VERBS, Access
 
 # The fixture installs into a fake HOME: more than the suite's 60 s per test on a loaded runner.
 pytestmark = pytest.mark.timeout(300)
 PROJECT = Path(__file__).resolve().parents[2]
 INSTALL = PROJECT / "install.sh"
 OUTWARD = ("git push", "gh pr create")  # each push and PR creation asks the owner (crew_task_ship, crew_review_close)
-MERGE = [sys.executable, "-m", "crew.harness.install.merge_claude_settings"]
+MERGE = [sys.executable, "-m", "harness.install.merge_claude_settings"]
 # The install record's unmerge of one settings file (argv: the file, the manifest, the fragment), as uninstall runs it.
-UNMERGE = ("import json, sys; from crew.harness.install import settings_record as m; d = json.load(open(sys.argv[1])); "
+UNMERGE = ("import json, sys; from harness.install import settings_record as m; d = json.load(open(sys.argv[1])); "
            "r = next(v for k, v in json.load(open(sys.argv[2])).items() if k.startswith('claude_settings')); ")
-DOCTOR = PROJECT / "src" / "crew" / "scripts" / "crew_doctor.py"
+DOCTOR = PROJECT / "src" / "scripts" / "crew_doctor.py"
 MEMORY = "<!-- el-capitan:memory -->\nMEMORY\n<!-- /el-capitan:memory -->"
 IMPORTS = "<!-- el-capitan:imports -->\n@~/.claude/el-capitan/x.md\n<!-- /el-capitan:imports -->"
 SEEDED = "# a\n\n<!-- el-capitan:memory -->\nstale\n<!-- /el-capitan:memory -->\n\n# b\n"
@@ -428,7 +428,7 @@ def test_doctor_mcp(tmp: Path, case: str, files: dict[str, str], wanted: dict, c
     in the approved repo file, minus disabled servers, in each existing config dir; a gap is a WARN naming the server
     and the place, never a FAIL and never a setup instruction."""
     cli_load(DOCTOR)
-    from crew.scripts.maintenance.doctor_mcp import check_mcp
+    from scripts.maintenance.doctor_mcp import check_mcp
     (tmp / "home" / ".claude").mkdir(parents=True)
     files = {"home/.agent/memory/repos/crew/note.md": "x\n", **files}
     for name, text in files.items():
@@ -521,7 +521,7 @@ def test_rendered_agents(tmp: Path) -> None:
 
 
 def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tmp: Path) -> None:
-    from crew.scripts.maintenance.doctor_mcp import check_crew_servers
+    from scripts.maintenance.doctor_mcp import check_crew_servers
 
     (tmp / ".claude").mkdir()
     (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__crew", "mcp__crew-ops__crew_review_close"]}}))
@@ -543,15 +543,15 @@ def test_doctor_on_a_machine_without_an_install_says_so_in_one_line(tmp: Path) -
 
 def test_doctor_fails_on_an_unreadable_catalog(tmp: Path) -> None:
     """A checkout whose tools.json is unparsable is a FAIL row naming the file, never zero commands."""
-    from crew.scripts.maintenance.doctor_checks import check_links
+    from scripts.maintenance.doctor_checks import check_links
 
     root = tmp / "checkout"
-    (root / "src" / "crew").mkdir(parents=True)
+    (root / "src").mkdir(parents=True)
     for name in (".claude", "agents", "skills"):
         (root / name).symlink_to(PROJECT / name)
-    (root / "src" / "crew" / "tools.json").write_text("{not json", encoding="utf-8")
+    (root / "src" / "tools.json").write_text("{not json", encoding="utf-8")
     fails = [line.text for line in check_links(tmp / "home", root) if line.level == "FAIL"]
-    check("the catalog failure names tools.json", any("src/crew/tools.json" in text for text in fails), fails)
+    check("the catalog failure names tools.json", any("src/tools.json" in text for text in fails), fails)
 
 
 def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -560,9 +560,9 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
     subagent_stop does not is named, and a stamp older than the install counts as never."""
     from review_fixture import register_hooks
 
-    from crew.harness.runtime.crew_hook import HEARTBEAT
-    from crew.lib.files import checkout, utc_stamp
-    from crew.scripts.maintenance.doctor_env import check_hooks_ran
+    from harness.runtime.crew_hook import HEARTBEAT
+    from lib.files import checkout, utc_stamp
+    from scripts.maintenance.doctor_env import check_hooks_ran
 
     home, root, installed = tmp / "home", checkout(), 1_800_000_000
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude-work"))  # a second config dir; ~/.claude holds no hooks
@@ -607,8 +607,8 @@ def test_codex_config_is_rewritten_in_codex_form(tmp: Path, form: str) -> None:
     holds `]` too), and is idempotent; uninstall takes el-capitan's servers with their subtables."""
     import tomllib
 
-    from crew.harness.install.harness_install import registered, set_servers
-    from crew.harness.targets.codex import el_capitan_keys
+    from harness.install.harness_install import registered, set_servers
+    from harness.targets.codex import el_capitan_keys
 
     config, docs = tmp / "config.toml", '[mcp_servers.docs] # see [docs]\ncommand = "d"\n'
     config.write_text(f'model = "m"\n\n{CODEX_FORMS[form]}\n{docs}')
@@ -629,7 +629,7 @@ def test_codex_config_is_rewritten_in_codex_form(tmp: Path, form: str) -> None:
 def test_mcp_config_that_stays_invalid_is_refused(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A Codex config broken outside el-capitan's tables, and a Cursor mcp.json that does not parse, are left byte for
     byte; the doctor names the TOML line, and install and uninstall warn naming each file and carry on."""
-    from crew.harness.install.harness_install import apply, diff, set_servers
+    from harness.install.harness_install import apply, diff, set_servers
 
     config, cursor_mcp = tmp / ".codex" / "config.toml", tmp / ".cursor" / "mcp.json"
     broken = {config: 'model = "m"\nmodel = "n"\n\n[mcp_servers.crew]\ncommand = "old"\n', cursor_mcp: '{"mcpServers": '}
@@ -652,7 +652,7 @@ def test_render_rules(tmp: Path) -> None:
     """Server names keep only the characters a tool id keeps, matched whole; only the frontmatter `tools:` line is
     templated, so the placeholder in prose is text; an `mcp` section of any other shape is a config error."""
     cli_load(DOCTOR)
-    from crew.harness.runtime.config import ConfigError, load_config
+    from harness.runtime.config import ConfigError, load_config
     for bad in ("elastic.docs", "docs\n", "docs a"):
         install_with_config(tmp, {"docs": [bad]})
         check(f"{bad!r} is rejected by install and by the config", mcp_roles.mcp_server_names(tmp)[0] == []
@@ -683,10 +683,11 @@ def test_installed_hook_python_runs_under_the_system_python_without_crew(install
 def test_installed_venv_carries_the_prompt_templates(installed: Path) -> None:
     """The venv's non-editable `crew` package holds every `prompts/*.md` template the checkout has, as package data, and
     the Jinja2 that renders them."""
-    source = PROJECT / "src" / "crew"
+    source = PROJECT / "src"
     wanted = sorted(path.relative_to(source).as_posix() for path in source.glob("**/prompts/*.md"))
-    listing = ("import crew, jinja2, pathlib; root = pathlib.Path(crew.__file__).parent; "
-               "print(*sorted(p.relative_to(root).as_posix() for p in root.glob('**/prompts/*.md')))")
+    listing = ("import core, harness, lib, scripts, tools, jinja2, pathlib; root = pathlib.Path(core.__file__).parent.parent; "
+               "print(*sorted(p.relative_to(root).as_posix() for m in (core, harness, lib, scripts, tools) "
+               "for p in pathlib.Path(m.__file__).parent.glob('**/prompts/*.md')))")
     done = subprocess.run([str(installed / ".agent" / "venv" / "bin" / "python"), "-I", "-c", listing], capture_output=True, text=True)
     check("the installed package lists the checkout's templates", bool(wanted) and done.stdout.split() == wanted, (wanted, done))
 

@@ -24,7 +24,7 @@ from pathlib import Path
 
 from score import GENERAL, HERE, PATH_ANCHOR, PERSONAS, PLAIN, AuditFileError, Case, load_cases, render, tally
 
-from crew.harness.targets.adapters import with_skills
+from harness.targets.adapters import with_skills
 
 ROOT = HERE.parents[1]
 AGENTS_DIR = ROOT / "agents"

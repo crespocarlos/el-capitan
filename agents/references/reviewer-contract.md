@@ -93,7 +93,7 @@ not. If you cannot state one, the finding is `[needs more info]` with the questi
 - Quote wording, lines and behavior verbatim; a paraphrase cannot be verified.
 - At a PR head, `evidence` is `path:line@sha7`, and a `[blocking]` or `[attention]` finding pastes the
   2-3 lines it read under `excerpt` (the tool swaps in the fetched head's lines; checks:
-  `src/crew/TOOLS.md`). A claim you could verify only against a base revision is `[needs more info]`
+  `src/TOOLS.md`). A claim you could verify only against a base revision is `[needs more info]`
   naming the base excerpt.
 - One issue per finding, even when two share a root cause.
 - `fix` is one sentence on what to change at the anchor, distinct from the scenario in `comment`. When

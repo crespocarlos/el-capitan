@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from crew.core.review.outcome_schema import metric, quality_verdict, report_record
-from crew.core.review.review_metrics import review_metrics
-from crew.core.session_metrics import session_metrics
-from crew.lib.cli import ToolError, ok, text
+from core.review.outcome_schema import metric, quality_verdict, report_record
+from core.review.review_metrics import review_metrics
+from core.session_metrics import session_metrics
+from lib.cli import ToolError, ok, text
 
 
 def test_missing_input_does_not_become_a_zero() -> None:

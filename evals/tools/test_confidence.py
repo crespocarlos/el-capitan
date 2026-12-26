@@ -16,12 +16,12 @@ import pytest
 from cli_runner import run as cli
 from review_fixture import ANSWERED
 
-from crew.core.review.review_findings import normalize_findings, read_findings
-from crew.core.review.review_records import decisions
-from crew.core.review.review_report import Persist, Persisted, persist_review
+from core.review.review_findings import normalize_findings, read_findings
+from core.review.review_records import decisions
+from core.review.review_report import Persist, Persisted, persist_review
 
 ROOT = Path(__file__).resolve().parents[2]
-AGENT_TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
+AGENT_TOOL = ROOT / "src" / "tools" / "crew_tool.py"
 
 
 def base(**overrides: object) -> dict:

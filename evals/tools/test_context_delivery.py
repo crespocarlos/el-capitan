@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from crew.core.review.review_flow import span_text
+from core.review.review_flow import span_text
 
 
 def test_an_excerpt_keeps_every_line_the_diff_does_not_show_with_its_number() -> None:

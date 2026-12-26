@@ -22,7 +22,7 @@ import pytest
 from cli_runner import run as cli
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOL = ROOT / "src" / "crew" / "tools" / "crew_tool.py"
+TOOL = ROOT / "src" / "tools" / "crew_tool.py"
 
 VIEW = {"number": 42, "title": "Wrap the reads", "headRefName": "refactor/gh-reads",
         "files": [{"path": "b.py"}, {"path": "a.py"}]}
@@ -97,7 +97,7 @@ class Sandbox:
         self.bindir.mkdir()
         asset = self.path / ".agent" / "bin" / "pr-review-threads.graphql"
         asset.parent.mkdir(parents=True)
-        asset.write_text((ROOT / "src" / "crew" / "core" / "review" /
+        asset.write_text((ROOT / "src" / "core" / "review" /
                           "pr-review-threads.graphql").read_text())
 
     def stub(self, body, code=0, stderr=""):
@@ -181,7 +181,7 @@ def test_threads_merge_every_page(box):
 def test_every_resolver_read_starts_its_own_resolve_run(box, runs_ledger):
     """Each `start_run` threads read starts a run and returns its id; a thread action passing it ends that run, not the
     PR's newest. A read without it (the address round's) starts none, and one with no unresolved thread ends its run."""
-    from crew.core.review.review_records import read_runs
+    from core.review.review_records import read_runs
 
     box.stub(envelope([]))
     check("an address round's read starts no run", "run" not in json.loads(threads(box).stdout)["data"]["record"] and not read_runs())
@@ -406,7 +406,7 @@ def failed(job, link=None):
 def test_a_failed_check_carries_its_log_excerpt(monkeypatch, link, log, expected):
     """The excerpt names the failure: a job log ends in cleanup, so it stops at the first error, stripped of colour
     and timestamps; a log that cannot be read says why instead of failing the read."""
-    from crew.core.review import review_pr_reads
+    from core.review import review_pr_reads
 
     monkeypatch.setattr(review_pr_reads, "gh", fake_gh([failed(7, link)], code=1, logs={"7": log}))
     record = review_pr_reads.pr_read("checks", repo="owner/repo", pr=4).record
@@ -415,8 +415,8 @@ def test_a_failed_check_carries_its_log_excerpt(monkeypatch, link, log, expected
 
 def test_checks_reads_pending_and_empty_prs_caps_logs_and_fails_loudly(monkeypatch):
     """Pending (exit 8) still reads; no checks is []; excerpts stop at the read's total; any other gh failure raises."""
-    from crew.core.review import review_pr_reads
-    from crew.lib.cli import ToolError
+    from core.review import review_pr_reads
+    from lib.cli import ToolError
 
     passing = {"name": "lint", "workflow": "validate", "state": "PENDING", "bucket": "pending", "link": FAILED_JOB.format(1)}
     monkeypatch.setattr(review_pr_reads, "gh", fake_gh([passing], code=8))
@@ -480,8 +480,8 @@ PENDING = {"name": "tests", "bucket": "pending", "link": FAILED_JOB.format(2)}
 def test_status_says_whether_the_pr_needs_its_owner(monkeypatch, tmp_path, view, threads, checks, kept, expected):
     """One read answers a scheduled follow-up: a thread waits only while someone else spoke last, and a failing check
     a resolver already saw at this head does not dispatch it again."""
-    from crew.core.review import review_pr_reads
-    from crew.core.review.review_plan import keep_checks
+    from core.review import review_pr_reads
+    from core.review.review_plan import keep_checks
 
     monkeypatch.setenv("HOME", str(tmp_path))
     if kept:
@@ -493,8 +493,8 @@ def test_status_says_whether_the_pr_needs_its_owner(monkeypatch, tmp_path, view,
 
 
 def test_a_failed_status_read_raises_with_ghs_message(monkeypatch):
-    from crew.core.review import review_pr_reads
-    from crew.lib.cli import ToolError
+    from core.review import review_pr_reads
+    from lib.cli import ToolError
 
     def gh(*argv, cwd=None, timeout=None) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(argv, 1, "", "HTTP 401: Bad credentials")

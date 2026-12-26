@@ -7,7 +7,7 @@ Claude Code's `SubagentStop`: each agent kind lands where its orchestrator reads
 nothing, the latest reply to a marker is the reply (the earlier one `.prev.md`), a reply that answers nothing leaves
 `.unanswered` and asks once for the reply, the subagent's transcript is found when the payload's path misses, and a
 repeated stop changes nothing. A reply answers when its closing `crew-reply`
-block validates against its agent kind's record (`crew.core.replies`): one case per kind, valid and broken.
+block validates against its agent kind's record (`core.replies`): one case per kind, valid and broken.
 """
 from __future__ import annotations
 
@@ -23,13 +23,13 @@ from cli_runner import launcher
 from harness_hook import command
 from harness_hook import run as hook
 
-from crew.core import replies
-from crew.core.replies import KINDS as REPLY_KINDS
-from crew.core.replies import ReplyError, kind_of, parse, write_expect
-from crew.core.review.review_provenance import saved_persona
+from core import replies
+from core.replies import KINDS as REPLY_KINDS
+from core.replies import ReplyError, kind_of, parse, write_expect
+from core.review.review_provenance import saved_persona
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOLS = ROOT / "src" / "crew"
+TOOLS = ROOT / "src"
 FINDINGS = TOOLS / "tools" / "crew_review_findings.py"
 
 

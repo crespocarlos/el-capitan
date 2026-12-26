@@ -103,8 +103,8 @@ each finding is a score, a title, an anchor and a fix.
 
 ```
 3. [nit · 4] — checks-<pr>.json is never deleted
-   Anchor: src/crew/core/review/review_plan.py:88
-   Evidence: src/crew/core/review/review_close.py:201
+   Anchor: src/core/review/review_plan.py:88
+   Evidence: src/core/review/review_close.py:201
    One file per PR builds up under the repository's reviews directory forever, and a deferred plan
    keeps its failing checks marked planned at that head. The cost is small (a few bytes per PR), but
    the plan's lifecycle has nothing that owns this file.
@@ -112,7 +112,7 @@ each finding is a score, a title, an anchor and a fix.
 
 4. [nit · 3] — The close's open list calls awaiting-reviewer threads 'unanswered'
    Anchor: agents/crew-pr-resolver.md:49
-   Evidence: src/crew/core/review/review_close.py:195
+   Evidence: src/core/review/review_close.py:195
    After a close, every thread the resolver routed to Awaiting Reviewer is reported as 'unanswered'.
    The owner is told they owe replies that the status read and the resolver both say they do not.
    Fix: Have unanswered() skip threads the owner spoke last on (waiting_ids), or label them
@@ -127,7 +127,7 @@ each finding is a score, a title, an anchor and a fix.
 - **Harness coverage.** Claude Code, Cursor and Codex are the verified harnesses; the Cursor CLI is
   partial. [The harness table](docs/hooks.md#harness-adapters) says what each one runs. A fourth
   harness's hooks need a `<id>.json` manifest and a `<id>.py` adapter (`normalize` and `encode`) in
-  `src/crew/harness/targets/`; its skill and agent links are separate work in `install.sh`.
+  `src/harness/targets/`; its skill and agent links are separate work in `install.sh`.
 - **No comparison with a plain agent yet.** No run compares this pipeline with the same agent
   without it.
 
