@@ -25,6 +25,7 @@ from hook_cases import ALLOW, DENY
 from harness.runtime.guard.denial import deny
 from harness.runtime.guard.parse import parse
 from harness.runtime.guard.source_edit import source_edit
+from lib.git import GitTimeout
 
 ROOT = Path(__file__).resolve().parents[1]
 OLD = ROOT / "tests" / "fixtures" / "guard_source_edit_old"
@@ -209,3 +210,17 @@ def test_the_python_rule_judges_every_command_as_the_bash_rule_did(tmp: Path) ->
     denied = [answer for _, answer, _ in answers if answer]
     assert len(cases) >= 300 and len(denied) >= 100 and len(cases) - len(denied) >= 80, (len(cases), len(denied))
     assert any("too many words" in answer["deny"] for answer in denied) and any("list argv" in answer["deny"] for answer in denied)
+
+
+def test_a_git_read_that_times_out_denies(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The bash rule's hung `git ls-files` ended in the hook's timeout, which denies; a timeout must not read as 'not tracked'."""
+    (tmp / "file.txt").write_text("one\n", encoding="utf-8")
+
+    def hang(*_args: object, **_kwargs: object) -> None:
+        raise GitTimeout("git", "git ls-files did not finish in 30 s", "git", "report it")
+
+    monkeypatch.setattr("harness.runtime.guard.source_edit.run_git", hang)
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp)}
+    command = "echo x > file.txt"
+    message = source_edit(command, parse(command, str(tmp), env), env, ROOT / "hooks")
+    assert "could not read the git index (timed out)" in message

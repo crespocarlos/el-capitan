@@ -18,7 +18,7 @@ from pathlib import Path
 from harness.runtime.guard.parse import Parsed
 from harness.runtime.guard.segments import Segment
 from harness.runtime.guard.write_targets import TooManyWords, write_targets
-from lib.git import run_git
+from lib.git import GitTimeout, run_git
 
 SPACE = "[ \t\n\r\f\v]"  # grep's [[:space:]], in the C locale
 QUOTE = "[\"']"
@@ -98,6 +98,8 @@ def guarded(path: str, directory: str, env: Mapping[str, str], remedy: str = "")
         return
     try:
         listed = run_git(Path(parent), ["--literal-pathspecs", "ls-files", "--error-unmatch", "--", located.rsplit("/", 1)[1]], check=False)
+    except GitTimeout:  # bash's hung git ended in the hook's timeout, which denies
+        raise Tracked("Blocked: the source-edit check could not read the git index (timed out), so this command was not checked.") from None
     except OSError:  # no git: bash ran the same command and read its failure as not tracked
         return
     if listed.returncode == 0:
