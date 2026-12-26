@@ -279,7 +279,7 @@ def test_fixture(case: str, files: dict[str, str], expected: dict[str, int], tmp
     assert {rule: counts[rule] for rule in FIXTURE_RULES} == {rule: expected.get(rule, 0) for rule in FIXTURE_RULES}, dict(counts)
 
 
-def test_readonly_agent_elcap_tool_rule_follows_preloaded_skills_and_exempts_builder(tmp: Path) -> None:
+def test_readonly_agent_elcap_tool_rule_follows_preloaded_skills_and_exempts_probe(tmp: Path) -> None:
     root = write(
         tmp,
         {
@@ -290,7 +290,7 @@ def test_readonly_agent_elcap_tool_rule_follows_preloaded_skills_and_exempts_bui
             "skills/lookup/references/detail.md": "Call `mem_recall`. See [the loop](loop.md).\n",
             "skills/lookup/references/loop.md": "See [the detail](detail.md).\n",
             **dict([agent("lens-a", READONLY + "skills:\n  - lookup\n")]),
-            **dict([agent("elcap-builder", "", "Call `mem_recall`.\n")]),
+            **dict([agent("reviewer-probe", "","Call `mem_recall`.\n")]),
             **dict([agent("lens-b", READONLY, "Call `mem_recall`.\n")]),
             **dict([agent("lens-c", READONLY, "A `elcap_helper_word` is no catalogued tool.\n")]),
         },

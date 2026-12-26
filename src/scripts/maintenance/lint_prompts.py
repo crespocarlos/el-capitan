@@ -52,9 +52,9 @@ READONLY_AGENT_TOOLS = ("Read", "Grep", "Glob")
 # an instruction, not a deny.
 PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
 # The agents outside the read-only class: (readonly: true expected; native tools, None when it inherits). The
-# probe and the builder write, so `readonly` would block them; the orchestrators are skills, not agents. Every
+# probe writes, so `readonly` would block it; the orchestrators are skills, not agents. Every
 # other agent is (True, READONLY_AGENT_TOOLS).
-AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {"reviewer-probe": (False, PROBE_AGENT_TOOLS), "elcap-builder": (False, None)}
+AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {"reviewer-probe": (False, PROBE_AGENT_TOOLS)}
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)
 # Every `reviewer-*` agent (the review lenses) declares its tool-call budget once
 # (`tool_budget:`), says it in its text, and gets two turns past it, so the reply never competes with a tool call for

@@ -169,25 +169,6 @@ class Verification:
 
 
 @dataclass
-class Claim:
-    claim: str
-    verify: str
-
-
-@dataclass
-class BuildReport:
-    """`elcap-builder`: the run's `status`, the task ids it `completed`, the acceptance criteria it met (each by the text
-    before ` — verify:`), the claims left to check, and one line per check it ran."""
-
-    schema_version: Literal[1]
-    status: Literal["passed", "failed"]
-    completed: list[str]
-    criteria: list[str]
-    unverified_claims: list[Claim]
-    checks: list[str]
-
-
-@dataclass
 class ThreadPlan:
     """One review thread's decision: the ids to reply with, the verdict and its score, the edit and the exact reply."""
 
@@ -226,14 +207,7 @@ class ResolvePlan:
     checks: list[CheckPlan] = field(default_factory=list)
 
 
-KINDS: dict[str, type] = {
-    **dict.fromkeys(LENSES, Review),
-    EXPLORER: Exploration,
-    PROBE: Probe,
-    VERIFIER: Verification,
-    "elcap-builder": BuildReport,
-    "pr-resolver": ResolvePlan,
-}
+KINDS: dict[str, type] = {**dict.fromkeys(LENSES, Review), EXPLORER: Exploration, PROBE: Probe, VERIFIER: Verification, "pr-resolver": ResolvePlan}
 
 
 def describe(violations: list[str], limit: int = 5) -> str:

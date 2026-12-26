@@ -3,7 +3,7 @@ event) saves its reply. The marker `elcap-review-out: <dir> <name> <nonce>` (the
 first user line, or the adapter's reading: `review_transcript`) counts only when `<name>.expect` holds its nonce. The latest
 reply is `<name>.out.md` (the earlier `.prev.md`). A final message with no valid `elcap-reply` block gives way to the last
 transcript turn with one; with none anywhere it leaves `.unanswered` and, once per nonce, a `capture-continue:` line.
-The same stop twice changes nothing. Usage goes to the task, a builder's reply to REPORT.md. Exit 0.
+The same stop twice changes nothing. Exit 0.
 """
 
 from __future__ import annotations
