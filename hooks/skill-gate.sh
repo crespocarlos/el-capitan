@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The skill gate (`skill-gate` on pre_shell and pre_tool, `skill-seen` on post_tool, `skill-reset` on session_start),
 # with its rule in `lib/skill_gate.py` and its table in `lib/skill-gates.json`: a posting `gh` call, gated tool call or
-# matching edit of a session and agent whose skill was not loaded is denied, naming the skill to load, up to twice per
+# matching edit of a session and agent whose skill was not loaded is denied, naming the skill to load, up to four times per
 # skill; then it passes as a logged skip. A compaction clears the loaded skills. A skill description only offers a
 # skill; this is what makes the owner's voice and practices apply. The code-search lookup works the same way
 # (`lookup-gate` on pre_read too): an explorer's first shell command or text search waits for a code-index call.

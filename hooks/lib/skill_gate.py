@@ -35,7 +35,7 @@ import time
 from pathlib import Path
 
 KEEP_DAYS = 3
-MAX_ASKS = 2  # denies per skill, session and agent before a call needing it passes as a logged skip
+MAX_ASKS = 4  # denies per skill, session and agent before a call needing it passes as a logged skip
 # Seconds after a counted ask in which another deny for that name is not counted; the suites set it to 0.
 _WINDOW = os.environ.get("EL_CAPITAN_SKILL_GATE_WINDOW", "")
 WINDOW = float(_WINDOW) if re.fullmatch(r"\d+(\.\d+)?", _WINDOW) else 5.0
