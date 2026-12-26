@@ -1,6 +1,6 @@
 # Outcome logging and memory candidates
 
-Step 3b. Applies to both modes whenever a finished review exists: `crew_review_outcomes(review_dir=<the run>)`
+Step 3b. Applies to both modes whenever a finished review exists: `review_outcomes(review_dir=<the run>)`
 answers the review directory, every finding's `fingerprint`, `persona`, `label` and `confidence`, and
 the outcomes recorded so far. A `review` error means there is no finished review: skip outcome
 logging and say so; never invent a fingerprint.
@@ -22,7 +22,7 @@ whose score did not move passes none of them, and `confidence` alone, the findin
 most 2; no gate enforces it.
 
 For each finding the user did not approve (a Needs Input row left unanswered counts as `deferred`):
-`crew_review_record_outcome(review_dir, decisions=[{fingerprint, persona, label,
+`review_record_outcome(review_dir, decisions=[{fingerprint, persona, label,
 outcome: "rejected"|"deferred"|"skipped", reason, memory_id}, ...])`, one call for all of them. It appends an
 immutable record each. A rejection's `reason` names the code that settles it (`path:line`), so a later review checks
 it in one read. Record `fixed` only in Step 4, after the edits land, in one call for every fix. In code
@@ -32,13 +32,13 @@ the fix applied. Other outcomes and idea mode carry no prefix.
 
 ## Before the summary
 
-Prove the record is complete: call `crew_review_outcomes(review_dir, acted=[<every fingerprint this
+Prove the record is complete: call `review_outcomes(review_dir, acted=[<every fingerprint this
 run applied, adapted, or rejected>])`. It refuses naming any acted fingerprint with no outcome, and a
 refusal fails the summary: a summary that omits a decision reads as a clean pass over a corpus
 missing the evidence. Findings left alone need no record and are not passed in `acted`. The result lists
 `candidates_due`: each rejected finding no memory draft cites yet.
 
-Draft up to three durable, evidence-backed memory candidates with `crew_mem_write(draft=true)`: the
+Draft up to three durable, evidence-backed memory candidates with `mem_write(draft=true)`: the
 `candidates_due` ones first, then any from the accepted outcomes; nothing derivable from the changed files or the
 review record. Put any `candidates_due` beyond three on the summary's `not drafted:` line. Show the titles (or
 `none`) on its `memory:` line and ask nothing: they wait for approval, per the memory contract's "Drafting".
@@ -50,5 +50,5 @@ For each rejected finding, draft a repo-scoped `feedback` candidate titled `revi
 directory, and `evidence` `["<review-dir> finding <fingerprint>: <rejection reason>"]` (with no
 review directory, the `## Review:` heading and the finding title). Keep the rejection reason to one
 clause. The body is a retrieval-ready claim and a `**Don't apply when:**` condition. These candidates
-count toward the three above. For cited memory ids, `crew_mem_cite(root, ids=[...], outcome="misled")`; a
+count toward the three above. For cited memory ids, `mem_cite(root, ids=[...], outcome="misled")`; a
 `memory` error prints `warning: memory unavailable`.

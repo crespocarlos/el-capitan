@@ -19,7 +19,7 @@ each generated file's hunks collapsed to one note line. Packages embed `package.
 
 Prepare writes `layers.json` with one layer holding every hunk, so `review-finish` rejects a hunk
 left out of the map with no map pass. In PR mode the diff comes only from the PR
-(`crew_pr_read` kind `diff`), never the local checkout.
+(`pr_read` kind `diff`), never the local checkout.
 
 ## Hunk reference
 
@@ -54,7 +54,7 @@ needed fact itself, because `excerpts` take only PR-head files and the lens read
 those files. State the one relevant line or value; if it does not fit in a sentence, drop the
 question.
 
-Every mode passes them to `crew_review_dispatch`, which refuses a lens with other than 2 to 5 and
+Every mode passes them to `review_dispatch`, which refuses a lens with other than 2 to 5 and
 renders them last, after the evidence.
 
 ## Why the tool, not the hand
@@ -76,4 +76,4 @@ idea, the guidance and the questions. A PR review adds its `excerpts` ([PR revie
 
 ## The reply marker
 
-Each prompt `crew_review_dispatch` and `crew_review_finish` return opens with its marker line: send it unchanged.
+Each prompt `review_dispatch` and `review_finish` return opens with its marker line: send it unchanged.

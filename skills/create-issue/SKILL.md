@@ -19,7 +19,7 @@ Scan the conversation for an explicit issue reference (URL or bare `#N`). If fou
 issue. Otherwise, **create** a new one. If ambiguous, confirm in one line: `"Fill out existing #N,
 or open a new issue?"`
 
-If `crew_repo_facts(root, field="origin_repo")` returns `OWNER/REPO`, use it. If a repo is mentioned in the conversation (via URL or
+If `repo_facts(root, field="origin_repo")` returns `OWNER/REPO`, use it. If a repo is mentioned in the conversation (via URL or
 `org/repo`), use that. If genuinely unresolvable, ask exactly one question: **"Which repo?
 (OWNER/REPO)"**
 
@@ -108,7 +108,7 @@ EOF
 
 Omit `--label` flags when no label applies.
 
-**Update** (fetch the existing body first with `crew_pr_read(kind="issue", number=N, repo="OWNER/REPO",
+**Update** (fetch the existing body first with `pr_read(kind="issue", number=N, repo="OWNER/REPO",
 fields="title,body")`, then merge it with session content):
 
 ```bash

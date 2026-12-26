@@ -6,14 +6,14 @@ other modes never need it. `REVIEW_ROOT` is the review directory.
 ## Read only at the PR head SHA
 
 In PR mode the orchestrator and the lenses read only `head/files/` and `head/context/`, using the Read
-tool; `crew_review_prepare` lists the changed files in `head_files` with each file's line count. Code
+tool; `review_prepare` lists the changed files in `head_files` with each file's line count. Code
 outside that set is unknown to them until they fetch it (below) or name it as a gap in a question or an
 excerpt `reason`. Never read
 or search the local checkout, another branch or a code-search index of one (the read hook denies
 `sourcerer` tool ids only), and never check the PR out (`gh pr checkout` is denied). The one local
 input is repository guidance, below.
 
-A lens or `reviewer-verifier` that needs an unchanged file fetches it with `crew_review_head_read`,
+A lens or `reviewer-verifier` that needs an unchanged file fetches it with `review_head_read`,
 which reads only the reviewed SHA and adds the file under `head/context/`. Nothing prefetches
 unchanged files, so a lens names the one it needs. Code search only finds which path to fetch, never
 as evidence; finish refuses a result citing a file the run does not hold at the head.
@@ -21,7 +21,7 @@ as evidence; finish refuses a result citing a file the run does not hold at the 
 - Prepare writes every changed file at the head SHA under `$REVIEW_ROOT/head/files/<path>`;
   `head/index.json` records the SHA and each path's status (`ok`, `absent`, `binary`, `oversized`,
   `truncated`). Every `path:line@headSHA7` label uses that SHA.
-- An unchanged file fetched with `crew_review_head_read` lands at that SHA under `head/context/<path>`,
+- An unchanged file fetched with `review_head_read` lands at that SHA under `head/context/<path>`,
   with its reason in `head/context.json`; every package's `## Unchanged files at the PR head` says how.
 - `resolve_prepare` writes the same layout beside the resolver package when the worktree is stale;
   `crew-pr-resolver` reads it there.
@@ -32,7 +32,7 @@ Build the same Tier 1–3 and prompt-tier packages ([context tiers](context-tier
 `head/files/`, labeling every excerpt `path:line@headSHA7`.
 
 **Repository guidance** is the orchestrator's one local read, and it belongs to the orchestrator
-rather than the persona: `lens-review` may call `crew_guidance` to collect repository
+rather than the persona: `lens-review` may call `guidance` to collect repository
 guidance (`AGENTS.md`, `CLAUDE.md`) and place the result in the package. Guidance describes the
 reviewer's own conventions rather than the change, so it is legitimate context. It also comes from
 the local checkout, not the PR head, and therefore is **not PR-head evidence**: when the PR itself
@@ -73,7 +73,7 @@ PR mode has no local-read fallback.
 excerpts replace them, else a persona gets three context lines and cannot ground a claim about a
 function's scope, a consumer, or an absence.
 
-Pass the spans as `crew_review_dispatch`'s `excerpts`, each `{path, start, end, reason}` with `path`
+Pass the spans as `review_dispatch`'s `excerpts`, each `{path, start, end, reason}` with `path`
 from `head_files`. Dispatch checks each span against those files and renders it, labelled
 `path:line@headSHA7`, into every package under `## PR-head excerpts`. Choose the material the
 refused extras would have supplied, scoped to the files the diff touches: surrounding lines and

@@ -61,7 +61,7 @@ def test_claude_codes_tool_matcher_reaches_reads_and_code_search_only(tmp: Path)
     matcher = next(entry["matcher"] for entry in registered("claude-code", tmp) if entry["event"] == "PreToolUse")
     for tool in ("Read", "Grep", "Glob", "mcp__plugin_sourcerer_sourcerer__sourcerer_code_search"):
         assert re.fullmatch(matcher, tool), tool
-    for tool in ("mcp__crew__crew_review_outcomes", "mcp__elastic-docs__search"):
+    for tool in ("mcp__elcap__review_outcomes", "mcp__elastic-docs__search"):
         assert not re.fullmatch(matcher, tool), tool
 
 

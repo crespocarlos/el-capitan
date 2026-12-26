@@ -26,7 +26,7 @@ from lib.cli import HARNESS_ID, Parser, ToolError, failed, ok, text
 
 
 class Access(StrEnum):
-    """The MCP split (`crew-mcp.py`): `crew` serves the reads and `crew-ops` the other two; a read-only agent is granted neither.
+    """The MCP split (`crew-mcp.py`): `crew` serves the reads and `elcap-ops` the other two; a read-only agent is granted neither.
     A routine move is in the Claude Code allowlist; a gated one (`harness.adapters.OWNER_ONLY`) asks the owner each call.
     """
 

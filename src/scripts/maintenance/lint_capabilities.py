@@ -1,6 +1,6 @@
 """`docs/capabilities.md` (`--write-capabilities`) and the wiring rules over it.
 
-An agent reaches its preloaded skills and the `crew_*` tools its text or a preload names; a skill is loaded by a
+An agent reaches its preloaded skills and the `elcap` MCP tools its text or a preload names; a skill is loaded by a
 preload, a declared path or a prompt naming it in backticks. Rules: a stale map, an agent with no crew tool, an orphan
 verb or skill, and a `gh` read a crew verb answers (`crew-lint: allow-shell-read` on the line or the one above). The
 map is core's, what a default install loads; an add-on skill is loaded by its description, so it is never an orphan,
@@ -21,13 +21,13 @@ from lib.markdown import Section, frontmatter, frontmatter_text, render_joined
 from scripts.maintenance.lint_files import AGENTS, SKILLS, core_name, glob, line_no, rel
 from scripts.maintenance.lint_prompts import AGENT_CLASSES, READONLY_AGENT_TOOLS
 from scripts.maintenance.lint_references import SKILL_NAMED, TOOLS_KEY
-from scripts.maintenance.lint_writing import PROMPTS, TOOL_NAME, VERB_ENTRY
+from scripts.maintenance.lint_writing import PROMPTS, tool_mentions, verb_tools
 
 MAP = "docs/capabilities.md"
 WRITER = "crew-lint.py --write-capabilities"
 VERBS = "src/tools/crew_tool.py"
 TEMPLATE_PROMPTS = "src/**/prompts/*.md"  # the packaged prompt text a tool hands an agent also names tools
-# A `gh` read that `crew_pr_read` (view, diff, issue) or `crew_repo_facts` answers; git fact reads are `git-fact-in-prompt`.
+# A `gh` read that `pr_read` (view, diff, issue) or `repo_facts` answers; git fact reads are `git-fact-in-prompt`.
 SHELL_READ = re.compile(r"\bgh\s+(?:pr\s+(?:view|diff)\b|issue\s+view\b|api\s+[\"']?[^\s\"']*/branches/)")
 ALLOW_SHELL_READ = "crew-lint: allow-shell-read"
 Findings = list[tuple[str, int, str, str]]
@@ -43,13 +43,8 @@ class Capabilities:
     granted: set[str] = field(default_factory=set)  # agents whose tools reach the crew server (placeholder or inherited)
 
 
-def crew_tools(root: Path) -> set[str]:
-    verbs = root / VERBS
-    return {f"crew_{verb.replace('-', '_')}" for verb in VERB_ENTRY.findall(verbs.read_text(encoding="utf-8"))} if verbs.is_file() else set()
-
-
 def named_tools(text: str, known: set[str]) -> set[str]:
-    return {name for name in TOOL_NAME.findall(text) if name in known}
+    return {match.group(1) for match in tool_mentions(text, known)}
 
 
 def prompt_texts(root: Path) -> dict[str, str]:
@@ -59,7 +54,7 @@ def prompt_texts(root: Path) -> dict[str, str]:
 
 
 def capabilities(root: Path) -> Capabilities:
-    found = Capabilities(tools=crew_tools(root))
+    found = Capabilities(tools=verb_tools(root))
     texts = prompt_texts(root)
     skill_names = sorted(path.parent.name for path in (root / SKILLS).glob("*/SKILL.md"))
     skill_tools = {
@@ -100,7 +95,7 @@ def capability_map(root: Path) -> str:
     skills = "\n".join(f"| `{name}` | {', '.join(tools) or 'none'} | {'; '.join(loaders) or 'none'} |" for name, (tools, loaders) in found.skills.items())
     intro = (
         f"<!-- generated ({WRITER}); edit the agents and skills, then regenerate -->\n\nWhat each agent and skill can reach: "
-        "the skills an agent preloads, the `crew_*` tools its text or a preloaded skill names, and who loads each skill."
+        "the skills an agent preloads, the `elcap` MCP tools its text or a preloaded skill names, and who loads each skill."
     )
     return (
         render_joined(
@@ -149,5 +144,5 @@ def lint_capabilities(root: Path) -> Findings:
         for match in SHELL_READ.finditer(text):
             number = line_no(text, match.start())
             if not any(ALLOW_SHELL_READ in line for line in lines[max(number - 2, 0) : number]):
-                findings.append((path, number, "shell-read-has-tool", f"`{match.group(0)}`: use crew_pr_read or crew_repo_facts"))
+                findings.append((path, number, "shell-read-has-tool", f"`{match.group(0)}`: use pr_read or repo_facts"))
     return findings

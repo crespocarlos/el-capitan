@@ -133,8 +133,8 @@ Rules that crew-lint enforces (crew-lint rule names in parentheses; the rest is 
 - **Git lives in `lib/git.py`, and `gh` in `lib/github.py`** (`direct-git`). No other Python module
   builds a `git` or `gh` argv, because a hand-rolled call reads empty output when git fails and then
   acts on it. Import the helper for the question (root, branch, remote, ancestry, blob, diff base) and
-  let `GitError` reach the caller. A prompt asks a tool (`crew_repo_facts`,
-  `crew_pr_read` for a PR, its diff, threads, checks, status, head files, a repository or an
+  let `GitError` reach the caller. A prompt asks a tool (`repo_facts`,
+  `pr_read` for a PR, its diff, threads, checks, status, head files, a repository or an
   issue), never git; raw git stays only where the user approved a mutation, and raw `gh` only for a
   mutation or a search, because the hooks decide on the command text the caller wrote. Local reads use
   git alone; the network reads (`default_branch`, `fetch_remote`, `remote_tip`, `behind_count`) try
@@ -209,7 +209,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   carries no harness comments and no `model:` (`agent-model-key`).
 - **An agent states its claim.** Each file under `agents/` opens with one `**Claim**:` line: what it does
   that the main agent or another lens does not, and how that is measured. An agent that has no measured
-  claim after the next `crew_review_outcomes` read is merged into a skill.
+  claim after the next `review_outcomes` read is merged into a skill.
 - **Explorer budget** — `reviewer-explorer.md` declares 12 tool calls (the protocol and lookups reads
   included) and `maxTurns: 13` (one more for the report); change both together.
 - **A dispatched agent has an allowlist; the docs and code-search servers come from the role map.** A
@@ -224,7 +224,7 @@ off-glossary synonyms it knows; crew-lint `glossary-terms` keeps this the one gl
   `crew-lint`'s `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:
   - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, explorer, critic and resolver): `Read, Grep, Glob`.
   - **`reviewer-probe`** (`PROBE_AGENT_TOOLS`): plus `Write` and `Bash`, for its throwaway artifact.
-  Cursor's `readonly: true` blocks MCP as well as native tools; a read-only agent calls no `crew_*`
+  Cursor's `readonly: true` blocks MCP as well as native tools; a read-only agent calls no `elcap` MCP tool
   tool. With Bash, "no edit outlives the run" (the probe) is an instruction, not a deny. Every
   `mcp__<server>__<tool>` id resolves against
   `mcp_servers` and every native id against `native_tools` in `tools.json` (`tool-id-unknown`), so a

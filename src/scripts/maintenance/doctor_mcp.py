@@ -121,7 +121,7 @@ def claude_capability(where: str, names: set[str], user: set[str], reach: dict[s
 
 def check_crew_servers(home: Path, environ: dict[str, str]) -> list[Line]:
     """No owner-only crew tool is allowlisted, and every crew server registration carries the installed revision."""
-    banned = {"mcp__crew-ops", "mcp__crew-ops__*", *(f"mcp__crew-ops__{tool}" for tool in OWNER_ONLY)}
+    banned = {"mcp__elcap-ops", "mcp__crew-ops", "mcp__elcap-ops__*", *(f"mcp__elcap-ops__{tool}" for tool in OWNER_ONLY)}
     lines, registered = [], [read_object(home / cursor.MCP)]
     for directory, config_file in claude_files(home, environ):
         permissions = read_object(directory / "settings.json").get("permissions")
@@ -131,8 +131,13 @@ def check_crew_servers(home: Path, environ: dict[str, str]) -> list[Line]:
             lines.append(Line("WARN", "mcp", text))
         registered.append(read_object(config_file))
     servers = [config.get("mcpServers") or {} for config in registered]
-    if any(not env.read("REVISION", environ=entry.get("env") or {}) for found in servers for name, entry in found.items() if name in ("crew", "crew-ops")):
-        lines.append(Line("WARN", "mcp", f"a crew server is registered with an empty {REVISION_ENV}, so a new install does not restart it{RERUN}"))
+    if any(
+        not env.read("REVISION", environ=entry.get("env") or {})
+        for found in servers
+        for name, entry in found.items()
+        if name in ("elcap", "elcap-ops", "crew", "crew-ops")
+    ):
+        lines.append(Line("WARN", "mcp", f"an el-capitan server is registered with an empty {REVISION_ENV}, so a new install does not restart it{RERUN}"))
     return lines
 
 

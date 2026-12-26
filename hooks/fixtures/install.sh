@@ -381,7 +381,7 @@ CLAUDE_CONFIG_DIR="$cfg" HOME="$two" bash "$root/install.sh" --claude-config-dir
 for dir in "$two/.claude" "$cfg" "$two/c1" "$c2"; do grep -q 'claude-code PreToolUse' "$dir/settings.json"; done
 # Each other config dir reads its MCP servers from its own .claude.json; ~/.claude's are in ~/.claude.json.
 for file in "$two/.claude.json" "$cfg/.claude.json" "$two/c1/.claude.json" "$c2/.claude.json"; do
-  python3 -c 'import json, sys; assert set(json.load(open(sys.argv[1]))["mcpServers"]) == {"crew", "crew-ops"}' "$file"
+  python3 -c 'import json, sys; assert set(json.load(open(sys.argv[1]))["mcpServers"]) == {"elcap", "elcap-ops"}' "$file"
 done
 test ! -e "$two/.claude/.claude.json"
 grep -q 'Bash(mine \*)' "$cfg/settings.json"

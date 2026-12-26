@@ -3,7 +3,7 @@
   "skills": {
     "voice": {
       "shell": "\\bgh\\s+(pr|issue)\\s+(create|comment|review)\\b|\\bgh\\s+(pr|issue)\\s+edit\\b.*\\s(--body|--body-file|--title|-b|-F|-t)\\b|\\bgh\\s+api\\b.*(\\b(addComment|addPullRequestReview\\w*|\\w*ReviewThreadReply|updateIssue|updatePullRequest)\\b|/(comments|reviews|replies)\\b.*\\s(-X|--method)\\s*(POST|PATCH)\\b|\\s(-f|-F|--field|--raw-field)\\s+body=)",
-      "tool": "^mcp__.+__crew_review_close$"
+      "tool": "^mcp__.+__review_close$"
     },
     "engineering": {"edit": "."},
     "typescript": {"edit": "\\.tsx?$"},

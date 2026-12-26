@@ -47,8 +47,24 @@ CORE_PROMPTS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md")
 PROMPT_SOURCES = (*CORE_PROMPTS, *(f"{ADDONS}/*/{pattern}" for pattern in CORE_PROMPTS))  # core's, then every add-on's
 PROMPTS = (*PROMPT_SOURCES, ".claude/CLAUDE.md")
 SCRIPT_COMMAND = re.compile(r"~/\.agent/bin/|\bcrew-[\w-]+\.(?:py|sh)\b")
-TOOL_NAME = re.compile(r"\bcrew_[a-z_]+\b")
 VERB_ENTRY = re.compile(r'^\s+"([a-z-]+)": \("(?:core|harness|lib|scripts|tools)\.', re.M)  # a `VERBS` row of src/tools/crew_tool.py
+
+
+def verb_tools(root: Path) -> set[str]:
+    """The MCP tool names the verb table defines: each verb with `_` for `-`."""
+    verbs = root / "src/tools/crew_tool.py"
+    return {verb.replace("-", "_") for verb in VERB_ENTRY.findall(verbs.read_text(encoding="utf-8"))} if verbs.is_file() else set()
+
+
+def tool_mentions(text: str, known: set[str]) -> list[re.Match[str]]:
+    """Where `text` names one of `known` as a tool: `name` in backticks, or `name(`. The names are ordinary words too
+    (`guidance`), so a bare word is not a mention."""
+    if not known:
+        return []
+    names = "|".join(re.escape(name) for name in sorted(known, key=len, reverse=True))
+    return list(re.finditer(rf"(?<![\w.-])`?({names})(?:`|\()", text))
+
+
 HARNESS_PATH = re.compile(r"~/\.(?:agent|cursor|claude|codex|agents)/")
 CLAUDE_IMPORT = re.compile(r"^@~/\S+$", re.M)  # `.claude/CLAUDE.md`'s imports are Claude Code configuration
 FOREIGN_REFERENCE = re.compile(r"\]\((?!\.?/?references/|https?:)[^)]*references/[^)]*\)")
@@ -245,11 +261,8 @@ def lint_local_state_tracked(root: Path) -> Findings:
 
 
 def lint_tools_not_scripts(root: Path) -> Findings:
-    """Every prompt: no script command (`tools-not-scripts`) or undefined `crew_*` tool (`unknown-tool`), no absolute
-    or harness path (`harness-path`), no link into another skill's references (`foreign-reference`), no read of crew
-    state by path (`crew-file-read`)."""
-    verbs = root / "src/tools/crew_tool.py"
-    known = {f"crew_{verb.replace('-', '_')}" for verb in VERB_ENTRY.findall(verbs.read_text(encoding="utf-8"))} if verbs.is_file() else set()
+    """Every prompt: no script command (`tools-not-scripts`), no absolute or harness path (`harness-path`), no link into
+    another skill's references (`foreign-reference`), no read of crew state by path (`crew-file-read`)."""
     catalog = root / "src/tools.json"
     entries = json.loads(catalog.read_text(encoding="utf-8"))["tools"] if catalog.is_file() else []
     shell = [(f"{SKILLS}/{entry['agent_shell']}/", entry["name"]) for entry in entries if entry.get("agent_shell")]  # the guard's open launchers
@@ -260,11 +273,10 @@ def lint_tools_not_scripts(root: Path) -> Findings:
         checked = CLAUDE_IMPORT.sub("", text) if name == ".claude/CLAUDE.md" else text
         hits = [
             *(
-                ("tools-not-scripts", hit, "call the crew tool (`crew_*`)")
+                ("tools-not-scripts", hit, "call the MCP tool")
                 for hit in SCRIPT_COMMAND.finditer(checked)
                 if not any(command in checked[hit.start() : hit.end() + 40] for command in vendor)
             ),
-            *(("unknown-tool", hit, "no crew verb has this name") for hit in TOOL_NAME.finditer(checked) if known and hit.group(0) not in known),
             *(("harness-path", hit, "name the skill or tool instead of a path") for hit in HARNESS_PATH.finditer(checked) if not vendor),
             *(("foreign-reference", hit, "link only your own references/; invoke another skill by name") for hit in FOREIGN_REFERENCE.finditer(checked)),
             *(("crew-file-read", hit, "a crew tool returns what this step needs") for hit in CREW_FILE_READ.finditer(checked)),

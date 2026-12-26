@@ -32,7 +32,7 @@ dispatched with no package, or never dispatched at all.
    all read this file, so `lens-review` Step 4's prose alone dispatches nothing. `explorer` is not a
    lens and stays manually dispatched.
 3. **Context tier** — assign the persona to a tier in [context tiers](context-tiers.md).
-4. **Measure** — `crew_review_metrics(since=<the change's date>)` reports each lens's accepted rate
+4. **Measure** — `review_metrics(since=<the change's date>)` reports each lens's accepted rate
    (fixed over fixed plus rejected) across recorded reviews. Read it before and after a new lens or a
    rewritten persona prompt, and claim an improvement only once both rates are `measured`.
 

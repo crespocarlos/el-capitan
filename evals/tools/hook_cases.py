@@ -359,7 +359,7 @@ ENV = [
 # A denial a row expects from these guards must say (first) and must not say (second) these words.
 MESSAGES = {
     "owner-only": (("Owner only", "own terminal"), ()),
-    "crew-scripts": (("use the crew_* tool",), ("manual",)),
+    "crew-scripts": (("use the elcap MCP tool",), ("manual",)),
     "pr-review-reads": (("/head/", "needs more info"), ()),
 }
 
@@ -480,7 +480,7 @@ SKILL_GATE_TOOLS = [
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/skills/x/SKILL.md"}}, "skill-gate", {"engineering", "prompt-authoring"}),
     ]),
     ("the close posts replies", [
-        ("pre_tool", {"tool": "mcp__crew-ops__crew_review_close", "fields": {"repo": "o/r", "pr": 1}}, "skill-gate", {"voice"}),
+        ("pre_tool", {"tool": "mcp__elcap-ops__review_close", "fields": {"repo": "o/r", "pr": 1}}, "skill-gate", {"voice"}),
     ]),
     ("a Skill call counts as loaded", [
         ("post_tool", {"tool": "Skill", "fields": {"skill": "engineering"}}, None, set()),

@@ -8,7 +8,7 @@ description: "Use when starting any task in a repository where el-capitan is ins
 A skill names the tools it needs and the order of its steps, so load the one for your work before you
 start it. A harness that lists skills by description shows you this one first; the rest follow from it.
 
-- **First, recall.** Call `crew_mem_recall` with the task as the query. It returns what earlier sessions
+- **First, recall.** Call `mem_recall` with the task as the query. It returns what earlier sessions
   learned about this repository. Treat it as advice: the code and the user's words win.
 - **Editing code:** `engineering`. **Tests:** `testing`. **A prompt, agent, skill or rule file:**
   `prompt-authoring`.

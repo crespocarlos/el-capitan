@@ -10,7 +10,7 @@ Produce one consolidated response, no narration.
 
 ## Critical rules
 
-- Every step is a `crew_*` tool call with named arguments. A missing tool stops this review with the
+- Every step is an `elcap` MCP tool call with named arguments. A missing tool stops this review with the
   cause named; it never falls back to a hand-run script.
 - Never add a finding no persona raised; challenge, filter, and consolidate persona output. In a PR
   review `reviewer-verifier` decides each raised finding at the PR head and fixes each kept one; you
@@ -45,7 +45,7 @@ Two modifiers combine with any mode but PR:
 ## Step 2: prepare
 
 `mode` is the base mode lowercased without `auto` or `auto-loop` (`PR` → `pr`). Set the run up in one call:
-`crew_review_prepare(mode, root, base, pr, repo, paths, query, contract, compat, spec,
+`review_prepare(mode, root, base, pr, repo, paths, query, contract, compat, spec,
 idea, full)`, passing only what applies. `root` (always) is the reviewed checkout, in PR mode, the session's own checkout of the PR's repository
 ([PR review mode](references/pr-mode.md) says when its guidance and the probe apply); `base` the parent branch of a
 stacked branch; `pr` and `repo` (`owner/repo`) a PR; `spec` the spec's path; `idea` the idea text (the supplied idea or the current topic); `paths` the related files;
@@ -93,11 +93,11 @@ read only `head/files/` and `head/context/` and choose the `excerpts` ([PR revie
 Each result's `next` names the following call with its arguments; your part is the judgement inside
 each step.
 
-1. `crew_review_dispatch(review_dir, questions, size_gate, excerpts)`: `questions` is `{lens: [2 to 5
+1. `review_dispatch(review_dir, questions, size_gate, excerpts)`: `questions` is `{lens: [2 to 5
    questions]}`, `size_gate` the spine line only when `spine` is true. It assembles and checks the
    packages and returns `prompts`, one per agent, and `steps`, one per lens: send each prompt
    verbatim to its agent, all in parallel, per `dispatch-agents`. A refusal names the lens, count or package rule; fix it and dispatch again.
-2. Wait for each agent's completion notice, then call `crew_review_finish(review_dir)` once; never
+2. Wait for each agent's completion notice, then call `review_finish(review_dir)` once; never
    poll, sleep or list the review directory (finish names any lens still unanswered). Fixing a finding from one
    lens's notice before the rest reply invalidates their in-flight reads of the pre-fix diff; wait for every
    notice first. It reads each saved reply's block,

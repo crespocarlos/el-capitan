@@ -14,7 +14,7 @@ write immediately. Do not prompt for specific fields.
 
 ## Step 2: Write
 
-Write with `crew_mem_journal(title, body, tags, repo)`. The body is prose only: no heading,
+Write with `mem_journal(title, body, tags, repo)`. The body is prose only: no heading,
 `**Tags:**`, `**Repo:**`, or `---` lines; the title, tags and scope are arguments. Each call stores one
 immutable observation in the unified memory store and answers its id. Write in **prose paragraphs**,
 not bullets or section headers: each paragraph is one coherent idea and evidence for later
@@ -26,8 +26,8 @@ Omit it for global entries.
 ## Step 3: Memory candidates
 
 Keep the observation IDs as evidence. Draft zero to three durable typed candidates with
-`crew_mem_write(draft=true)`, citing those IDs; a no-op is valid. Show candidates with the entry, then
-import the approved ones: `crew_mem_inbox(root, action="import", files=[...])`. A `memory` error: print
+`mem_write(draft=true)`, citing those IDs; a no-op is valid. Show candidates with the entry, then
+import the approved ones: `mem_inbox(root, action="import", files=[...])`. A `memory` error: print
 `warning: memory unavailable`.
 
 Then, if the entry contains a **durable rule** worth remembering in every future session, surface it:

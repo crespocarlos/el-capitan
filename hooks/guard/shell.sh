@@ -409,13 +409,13 @@ rule_crew_scripts() {
     while [ "$j" -lt "${#SEG_WORDS[@]}" ]; do
       word=${SEG_WORDS[$j]}
       j=$((j + 1))
-      case "$word" in -m) case "${SEG_WORDS[$j]:-}" in core.*crew_* | harness.*crew_* | lib.*crew_* | scripts.*crew_* | tools.*crew_*) deny "Blocked: -m ${SEG_WORDS[$j]} is el-capitan's code; use the crew_* tool of the MCP servers." ;; esac ;; esac
+      case "$word" in -m) case "${SEG_WORDS[$j]:-}" in core.*crew_* | harness.*crew_* | lib.*crew_* | scripts.*crew_* | tools.*crew_*) deny "Blocked: -m ${SEG_WORDS[$j]} is el-capitan's code; use the elcap MCP tool." ;; esac ;; esac
       case "${word##*/}" in python* | bash | sh | zsh | env | exec | nohup | timeout | uv | run | xargs | -* | *=* | [0-9]*) continue ;; esac
       break
     done
     case "$word" in /* | '~'/* | '$'*) path=$word ;; */*) path=$SEG_DIR/${word#./} ;; *) path=$(command -v -- "$word" 2>/dev/null || true) ;; esac
     case "$path" in */.agent/bin/crew-*) ;; *) continue ;; esac
-    grep -qxF -- "${word##*/}" <<<"$open" || deny "Blocked: ${word##*/} is an el-capitan script; use the crew_* tool of the MCP servers."
+    grep -qxF -- "${word##*/}" <<<"$open" || deny "Blocked: ${word##*/} is an el-capitan script; use the elcap MCP tool."
   done
 }
 

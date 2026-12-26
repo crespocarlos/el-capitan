@@ -1,1 +1,0 @@
-el-capitan's read tools. At the start of a task call crew_mem_recall (what earlier sessions learned about this repository). For a pull request call crew_pr_read; for a review's findings and outcomes crew_review_outcomes and crew_review_rounds; for a repository's rules crew_guidance and crew_repo_facts. None of them changes anything.

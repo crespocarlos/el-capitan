@@ -41,12 +41,12 @@ def inbox_remedy(source: Path, error: OSError | ValueError) -> str:
     """How to clear an unparseable draft: re-draft it under the closest valid type when one is close, then discard it."""
     if isinstance(error, OSError):  # discard removes regular files only
         return f"remove {source} by hand"
-    discard = f'crew_mem_inbox(action="discard", files=["{source.name}"])'
+    discard = f'mem_inbox(action="discard", files=["{source.name}"])'
     message = str(error)
     unknown = message.removeprefix(UNKNOWN_TYPE) if message.startswith(UNKNOWN_TYPE) else ""
     close = difflib.get_close_matches(unknown, sorted(TYPES), n=1, cutoff=0.6) if unknown else []
     if close:
-        return f're-draft it with crew_mem_write(draft=true, type="{close[0]}") carrying its scope, title, body and evidence, then discard it: {discard}'
+        return f're-draft it with mem_write(draft=true, type="{close[0]}") carrying its scope, title, body and evidence, then discard it: {discard}'
     return f"discard it: {discard}"
 
 

@@ -830,8 +830,8 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
 
     lines += [
         called("Read", "2999-01-01T00:00:02.5Z", "d1", file_path="skills/address-review/SKILL.md"),
-        called("mcp__crew__crew_review_outcomes", "2999-01-01T00:00:02.6Z", "d2", review_dir="/reviews/another-review"),
-        called("mcp__crew__crew_review_outcomes", "2999-01-01T00:00:03Z", "a1", review_dir=str(folder)),
+        called("mcp__elcap__review_outcomes", "2999-01-01T00:00:02.6Z", "d2", review_dir="/reviews/another-review"),
+        called("mcp__elcap__review_outcomes", "2999-01-01T00:00:03Z", "a1", review_dir=str(folder)),
         said("all", "2999-01-01T00:00:04Z", "human"),
         turn("applied the edits", "a3", "2999-01-01T00:00:05Z"),
     ]
@@ -875,7 +875,7 @@ def test_the_address_window_ends_at_the_owners_answer_to_this_reviews_table() ->
         return item("assistant", {"type": "tool_use", "id": "t", "name": name, "input": arguments})
 
     def outcomes(path: str) -> dict:
-        return use("crew_review_outcomes", review_dir=path)
+        return use("review_outcomes", review_dir=path)
 
     def typed_prompt() -> dict:
         return item("user", {"type": "text", "text": "x"}, origin={"kind": "human"})

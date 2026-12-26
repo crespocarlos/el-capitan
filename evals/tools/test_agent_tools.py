@@ -92,8 +92,8 @@ def test_the_hook_path_loads_no_mcp_stack() -> None:
 
 
 @pytest.mark.parametrize(("name", "call", "arguments", "expected"), [
-    ("crew", "crew_repo_facts", {"field": "root", "root": str(ROOT)}, "root: "),
-    ("crew-ops", "crew_review_finish", {"review_dir": "/nonexistent"}, None),
+    ("elcap", "repo_facts", {"field": "root", "root": str(ROOT)}, "root: "),
+    ("elcap-ops", "review_finish", {"review_dir": "/nonexistent"}, None),
 ])
 def test_each_mcp_server_conforms(name: str, call: str, arguments: dict, expected: str | None) -> None:
     """Over stdio (initialize, list, call): the server names itself with its code version, lists exactly its verbs
@@ -112,7 +112,7 @@ def test_each_mcp_server_conforms(name: str, call: str, arguments: dict, expecte
 
     info, tools, result = anyio.run(session)
     assert info.name == name and info.version == crew_mcp.code_version()
-    assert sorted(tool.name for tool in tools) == sorted(f"crew_{verb.replace('-', '_')}" for verb in crew_mcp.SERVERS[name])
+    assert sorted(tool.name for tool in tools) == sorted(verb.replace("-", "_") for verb in crew_mcp.SERVERS[name])
     assert all(tool.description and tool.input_schema["type"] == "object" for tool in tools)
     text = result.content[0].text
     assert (not result.is_error and text.startswith(expected)) if expected else (result.is_error and "error " in text), text
@@ -167,13 +167,13 @@ def test_a_changed_signature_says_to_restart_and_a_changed_body_does_not(monkeyp
     from tools import crew_mcp
     from tools.crew_tool import signature
 
-    fresh = crew_mcp.server("crew")
+    fresh = crew_mcp.server("elcap")
     monkeypatch.setattr(crew_mcp, "signature", lambda verb: "changed")
-    stale = crew_mcp.server("crew")
+    stale = crew_mcp.server("elcap")
 
     async def session(server: object) -> object:
         async with Client(server) as client:
-            return await client.call_tool("crew_repo_facts", {"field": "root", "root": str(ROOT)})
+            return await client.call_tool("repo_facts", {"field": "root", "root": str(ROOT)})
 
     assert not anyio.run(session, fresh).is_error
     result = anyio.run(session, stale)

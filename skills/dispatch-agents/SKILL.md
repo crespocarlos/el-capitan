@@ -15,8 +15,8 @@ and nothing else. A generic agent told to read the persona file gets every sessi
 never dispatch that way. When the agent type is not registered in this session, stop: tell the user
 the agents are not installed for this config dir and to re-run `install.sh`.
 
-**Send each prompt the tools return verbatim** to its agent (`crew_review_dispatch`,
-`crew_review_finish` for the probe): line one is the marker the hook saves the
+**Send each prompt the tools return verbatim** to its agent (`review_dispatch`,
+`review_finish` for the probe): line one is the marker the hook saves the
 reply by.
 
 **PR mode:** the package is the only repository evidence a persona may use. Every code excerpt must
@@ -28,14 +28,14 @@ orchestrator collects, and `reviewer-verifier`'s reads of further files at the h
 
 **The hook saves the reply; you never do.** The hook saves the agent's last `crew-reply` block with its
 harness, agent id and model, read from the transcript when the final message has none; a resume's
-reply supersedes the earlier one. The tools say which dispatches are answered: `crew_review_finish`
+reply supersedes the earlier one. The tools say which dispatches are answered: `review_finish`
 for a review. Never write, copy or edit a saved reply
 yourself.
 
 **A persona dispatch that ends with no reply is resumed once, never re-dispatched.**
 One stopped by its turn limit still holds what it read; a relaunch starts cold. The subagent-stop
 hook resumes it once with `deliver now: write your findings from what you
-have read, and name what you did not check`. Still pending: if `crew_review_finish` says capture is
+have read, and name what you did not check`. Still pending: if `review_finish` says capture is
 not running, stop the run as that error says. Otherwise resume it yourself once with that line and
 the tool's reason; a harness that cannot resume
 re-dispatches once, the same prompt with those two lines after it. Still unanswered, finish names the lens.

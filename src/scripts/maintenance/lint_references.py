@@ -128,7 +128,7 @@ def lint_git_facts(name: str, text: str) -> Findings:
     """
     if name.startswith(GIT_FACT_EXEMPT_PREFIX):
         return []
-    return [(name, line_no(text, match.start()), "git-fact-in-prompt", "ask crew_repo_facts instead of running git") for match in GIT_FACT.finditer(text)]
+    return [(name, line_no(text, match.start()), "git-fact-in-prompt", "ask repo_facts instead of running git") for match in GIT_FACT.finditer(text)]
 
 
 USER_INVOKED = ("Use when the user asks", "Use only when the user explicitly asks")  # a workflow skill's description opens so

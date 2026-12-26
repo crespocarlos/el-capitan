@@ -67,7 +67,7 @@ def session_share(review_dir: Path) -> dict | None:
 
 def address_window(found: list[dict], review_dir: Path, done: datetime) -> tuple[int, int] | None:
     """Line range of the address step of a finished review, up to the owner's answer to its verdict table. The review is
-    the one whose directory the first `crew_review_outcomes` call after the report names; the step begins at the address
+    the one whose directory the first `review_outcomes` call after the report names; the step begins at the address
     skill's start before that call, else at the call, and runs from the typed prompt before it to the next typed prompt.
     The edits, checks and commit that follow the answer are the owner's work, not the address step's. None until both exist."""
 
@@ -78,7 +78,7 @@ def address_window(found: list[dict], review_dir: Path, done: datetime) -> tuple
         )
 
     after = next((index for index, item in enumerate(found) if datetime.fromisoformat(item.get("timestamp") or "1970-01-01T00:00:00+00:00") > done), len(found))
-    begun = next((index for index in range(after, len(found)) if called(found[index], "crew_review_outcomes", review_dir.name)), None)
+    begun = next((index for index in range(after, len(found)) if called(found[index], "review_outcomes", review_dir.name)), None)
     if begun is None:
         return None
     anchor = next((index for index in range(begun, after - 1, -1) if called(found[index], "Skill", "address-review")), begun)

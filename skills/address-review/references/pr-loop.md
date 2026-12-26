@@ -5,10 +5,10 @@ Someone else's PR gets none of this: its review writes `comments.md` and posts n
 
 ## Whose PR
 
-`PR_TREE` is the checkout of the PR's head branch (`headRefName` from `crew_pr_read(kind="view", repo,
-pr)`): `root` when it is checked out there, else a worktree of it that the session or harness creates. The PR is the owner's when `crew_review_rounds(root=PR_TREE, repo, pr)` returns `owner: true`,
+`PR_TREE` is the checkout of the PR's head branch (`headRefName` from `pr_read(kind="view", repo,
+pr)`): `root` when it is checked out there, else a worktree of it that the session or harness creates. The PR is the owner's when `review_rounds(root=PR_TREE, repo, pr)` returns `owner: true`,
 the close's own check; a colleague's PR in the same org repository is not. A self review is a round
-when `crew_pr_read(kind="view", root, fields="number")` names `root`'s PR and that call on `root`
+when `pr_read(kind="view", root, fields="number")` names `root`'s PR and that call on `root`
 returns `owner: true` and lists this review.
 
 ## Rounds
@@ -32,18 +32,18 @@ The close is the loop's one external write, and the owner's message asking for i
 from a round, and ask nothing more once given. The one exception is the reset question in step 1,
 because the close must not post a decision the owner never made.
 
-1. **Outcomes.** `crew_review_rounds(root=PR_TREE, repo, pr)` lists the reviews the close reports:
+1. **Outcomes.** `review_rounds(root=PR_TREE, repo, pr)` lists the reviews the close reports:
    the newest PR review of this PR and the self-review rounds run in `PR_TREE` after it. For
-   each, `crew_review_outcomes(review_dir=<it>, acted=<fingerprints applied, adapted or rejected>)`
+   each, `review_outcomes(review_dir=<it>, acted=<fingerprints applied, adapted or rejected>)`
    refuses while one has no outcome: record it (Step 3b) and call again, since the summary comment
    reads the outcomes and their reasons. After a session reset nothing says what was acted on: call
-   `crew_review_outcomes(review_dir=<it>)` for each listed review, ask the owner about every finding
+   `review_outcomes(review_dir=<it>)` for each listed review, ask the owner about every finding
    with no outcome, and record the answers before the close.
 2. **Commit message.** One line in the repository's conventional format.
-3. **Replies.** Read unresolved threads with `crew_pr_read(kind="threads", repo, pr)`. A thread a fix
+3. **Replies.** Read unresolved threads with `pr_read(kind="threads", repo, pr)`. A thread a fix
    answers gets a reply per the `voice` skill, `Fixed in {commit}: <what changed and why>`, with
    `resolve: false` when answered only in part. Other threads get no reply; the close lists them as open.
-4. **Run** `crew_review_close(root=PR_TREE, repo, pr, title, replies={<thread_id>: {comment_id, body,
+4. **Run** `review_close(root=PR_TREE, repo, pr, title, replies={<thread_id>: {comment_id, body,
    resolve}}, paths)`, `paths` being the files the rounds changed; if unknown, omit it and list the staged files in the go message. Its refusals, order, bodies and re-run are `src/TOOLS.md` → "The
    close". After an error, fix the cause (in a round, when it is the fixes) and run the same close
    again, with the same replies.

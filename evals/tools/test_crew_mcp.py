@@ -29,7 +29,7 @@ def test_each_server_tells_a_client_which_of_its_tools_to_call_and_names_only_to
 
     for name in crew_mcp.SERVERS:
         text = crew_mcp.instructions(name)
-        served = {"crew_" + verb.replace("-", "_") for verb in crew_mcp.SERVERS[name]}
+        served = {verb.replace("-", "_") for verb in crew_mcp.SERVERS[name]}
         assert text.strip(), name
         assert set(re.findall(r"crew_[a-z_]+", text)) <= served, (name, set(re.findall(r"crew_[a-z_]+", text)) - served)
 
@@ -107,7 +107,7 @@ def test_the_served_catalog_tells_a_client_what_each_tool_does_before_it_calls()
             problems += [f"{entry.name}: `{arg}` is not under Args:" for arg in entry.input_schema["properties"] if f"{arg}:" not in explained]
             problems += [f"{entry.name}: `{arg}` has another name elsewhere" for arg in entry.input_schema["properties"] if arg in SYNONYMS]
             hints = entry.annotations
-            if hints is None or hints.read_only_hint != (name == "crew") or (name == "crew" and hints.destructive_hint):
+            if hints is None or hints.read_only_hint != (name == "elcap") or (name == "elcap" and hints.destructive_hint):
                 problems.append(f"{entry.name}: annotations {hints} disagree with the {name} server")
             if entry.name in adapters.OWNER_ONLY and not (hints and hints.destructive_hint):
                 problems.append(f"{entry.name}: owner-gated but not marked destructive")

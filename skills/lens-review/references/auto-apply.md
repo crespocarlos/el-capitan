@@ -29,7 +29,7 @@ action?
 
 **Loop extension (`--auto --loop` only):** after the summary above, instead of stopping:
 
-- Call `crew_repo_facts(root, field="diff_stat")` again for the updated branch diff.
+- Call `repo_facts(root, field="diff_stat")` again for the updated branch diff.
 - Check convergence: does a fresh review of the updated branch diff produce ≤2 findings, all `[nit]`
   or `[needs more info]`?
   - **Yes (converged):** stop. Output: `Loop complete: converged after N iteration(s).` Then output
