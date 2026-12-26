@@ -82,7 +82,7 @@ class Strict(MCPServer):
         verb = name.replace("_", "-")
         if verb in VERBS and (unknown := sorted(set(arguments) - set(takes := parameters(function(verb))))):
             raise McpError(f"error usage [{verb}]: unknown argument {', '.join(unknown)} (it takes {', '.join(takes) or 'none'})")
-        return await super().call_tool(name, arguments, context)  # pyright: ignore[reportArgumentType, reportUnknownVariableType]
+        return await super().call_tool(name, arguments, context)  # pyright: ignore[reportArgumentType]
 
 
 def hints(verb: str) -> ToolAnnotations:

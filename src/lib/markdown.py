@@ -251,7 +251,7 @@ def environment(package: str) -> Environment:
     return Environment(
         loader=PackageLoader(package, "prompts"),
         undefined=StrictUndefined,
-        autoescape=False,  # noqa: S701
+        autoescape=False,  # noqa: S701 - Markdown, not HTML (see above)
         keep_trailing_newline=False,
         trim_blocks=True,
         lstrip_blocks=True,

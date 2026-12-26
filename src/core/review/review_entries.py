@@ -147,9 +147,9 @@ def unemitted(findings: list[Finding]) -> str:
     `### Not emitted` (every other finding neither emitted nor merged, with its reason), each omitted when empty: a
     finding is listed once."""
     left = [f for f in findings if not f.is_emitted() and f.disposition != "merged"]
-    lens = lambda f: ", ".join(f.persona) or "unattributed"  # noqa: E731
+    lens = lambda f: ", ".join(f.persona) or "unattributed"  # noqa: E731 - a local one-liner used by the lines below
     over = "".join(f"- {lens(f)}: {label_with_score(f)} {f.title} — `{anchor_text(f)}` [{f.fingerprint}]\n" for f in left if f.text("reason") == OVER_CAP)
-    disproved = lambda f: f" (`{f.text('evidence')}`)" if f.text("result") == "dropped" and f.text("evidence") else ""  # noqa: E731
+    disproved = lambda f: f" (`{f.text('evidence')}`)" if f.text("result") == "dropped" and f.text("evidence") else ""  # noqa: E731 - a local one-liner used by the lines below
     rest = "".join(
         f"- {lens(f)}: {label_with_score(f)} {f.title} — {f.text('reason') or f.disposition}{disproved(f)} [{f.fingerprint}]\n"
         for f in left

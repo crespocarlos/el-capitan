@@ -28,7 +28,7 @@ from lib.files import atomic_write, first_user_line
 from lib.markdown import fences
 
 Score = Literal[1, 2, 3, 4, 5]
-LensName = Literal[LENSES]  # type: ignore[valid-type]  # the judging personas, a closed set read from personas.json
+LensName = Literal[LENSES]  # the judging personas, a closed set read from personas.json
 BLOCK_INFO = "elcap-reply"
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 HOOK_LINE = re.compile(r"(capture-(?:reply|continue)):")
@@ -257,7 +257,7 @@ def record(kind: type, value: object, where: str, found: list[str]) -> object:
                 found.append(f"{where}.{name} is missing")
             continue
         built[name] = gather(hints[name], value[name], f"{where}.{name}", found)
-        if required and hints[name] is str and isinstance(built[name], str) and not built[name].strip():  # type: ignore[union-attr]
+        if required and hints[name] is str and isinstance(built[name], str) and not built[name].strip():
             found.append(f"{where}.{name} is empty")
     return kind(**built) if len(found) == start else None
 
@@ -303,8 +303,8 @@ def gather(kind: object, value: object, where: str, found: list[str]) -> object:
     if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
         found.append(f"{where} must be an integer")
         return None
-    if kind in (str, bool) and not isinstance(value, kind):  # type: ignore[arg-type]
-        found.append(f"{where} must be a {kind.__name__}")  # type: ignore[union-attr]
+    if kind in (str, bool) and not isinstance(value, kind):
+        found.append(f"{where} must be a {kind.__name__}")
         return None
     return value
 
