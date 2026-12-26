@@ -471,7 +471,7 @@ bare=$(fresh_dir bare)
 bash_bin=$(command -v bash)
 script=$(cat "$root/install.sh")
 mkdir -p "$bare/cwd" "$bare/nogh"
-for tool in python3 git jq dirname basename cat mkdir; do ln -s "$(command -v "$tool")" "$bare/nogh/$tool"; done
+for tool in python3 git dirname basename cat mkdir; do ln -s "$(command -v "$tool")" "$bare/nogh/$tool"; done
 # macOS's system python3 writes its bytecode cache under ~/Library/Caches on any run; that is the
 # interpreter, not the installer.
 snapshot() { (cd "$1" && find . ! -path './Library*' | sort); }

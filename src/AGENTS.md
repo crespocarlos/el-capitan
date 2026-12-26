@@ -25,15 +25,16 @@ permitted`: run them with full permissions and check exit codes directly, not th
 
 ## Hooks
 
-Hook scripts under `hooks/` are shell, exempt from the module ceiling (a rule that names a `python` module in
-`contract.json` runs in `elcap hook`'s process, under `harness/runtime/guard/`, and keeps the ceiling), and obey one contract, pinned by
-`tests/test_harness_parity.py`. A rule reads the normalised event `elcap hook` gives it and
-answers in no harness's format: a deny is `{"deny": MESSAGE}`, no objection is exit `0` with no output,
-an unreadable input is one stderr line and exit `0`; the adapter in `src/harness/` encodes it.
+A hook rule is a `python` module named in `hooks/contract.json`: it runs in `elcap hook`'s process
+(`harness/runtime/guard/` for the shell guard, `harness/runtime/rules/` for the rest), keeps the module ceiling, and
+needs no `jq`. The one script left, `hooks/agents-refresh.sh`, is exempt from the ceiling. All obey one contract, pinned by
+`tests/test_harness_parity.py`: a rule reads the normalised event `elcap hook` gives it and
+answers in no harness's format: a deny is `{"deny": MESSAGE}`, no objection is `{}`,
+an unreadable input is one stderr line; the adapter in `src/harness/` encodes it.
 
 - **One guard per event, a function per rule.** A new shell rule is a function in
-  `harness/runtime/guard/`, listed in `RULES` of `shell.py` (off switch and failure handling included); a file
-  rule is its own script listed in `hooks/contract.json`. A rule a harness's deny rules hold goes in `DEMOTED` of
+  `harness/runtime/guard/`, listed in `RULES` of `shell.py` (off switch and failure handling included); any other
+  rule is its own module with `run(event, env, hooks, errors)`, listed in `hooks/contract.json`. A rule a harness's deny rules hold goes in `DEMOTED` of
   `shell.py`, as `local-pr-ref` and `pr-repo` do.
 - **Register a new hook in both configs;** `elcap lint` fails an unregistered one, which guards nothing.
 - **Pin both directions in `tests/hook_cases.py`,** the verdict contract: a new rule adds its allow
@@ -137,7 +138,7 @@ Rules that `elcap lint` enforces (its rule names in parentheses; the rest is Ruf
 - **The `.agent` root lives in `lib/runtime.py`** (`agent-root-literal`). `RuntimePaths.default(home)` is
   `ELCAP_AGENT_HOME` when set, else `<home>/.agent`; a module takes `.state`, `.bin`, `.venv`,
   `.install_manifest` and the rest from it and never joins `".agent"` itself. A docstring or message that names
-  `~/.agent` is text. The shell hooks and the rendered hook commands still spell `$HOME/.agent`.
+  `~/.agent` is text. `agents-refresh.sh` and the rendered hook commands still spell `$HOME/.agent`.
 - **Git lives in `lib/git.py`, and `gh` in `lib/github.py`** (`direct-git`). No other Python module
   builds a `git` or `gh` argv, because a hand-rolled call reads empty output when git fails and then
   acts on it. Import the helper for the question (root, branch, remote, ancestry, blob, diff base) and

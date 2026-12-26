@@ -2,24 +2,19 @@
   "schema_version": 1,
   "engine_names_allowlist": [
     {
-      "path": "hooks/lib/pr_reads.py",
+      "path": "src/harness/runtime/rules/pr_reads.py",
       "name": "reviewer-probe",
-      "reason": "the hook runs under python3 -I and cannot import the registry: the probe works in its own worktree and is exempt"
+      "reason": "a hook rule on the hot path of every read, kept free of the registry: the probe works in its own worktree and is exempt"
     },
     {
-      "path": "hooks/lib/pr_reads.py",
+      "path": "src/harness/runtime/rules/pr_reads.py",
       "name": "reviewer-verifier",
-      "reason": "the hook runs under python3 -I and cannot import the registry: the verifier may code-search to find a path to fetch"
+      "reason": "a hook rule on the hot path of every read, kept free of the registry: the verifier may code-search to find a path to fetch"
     },
     {
-      "path": "hooks/lib/skill_gate.py",
+      "path": "src/harness/runtime/rules/skill_gate.py",
       "name": "reviewer-explorer",
-      "reason": "the hook runs under python3 -I and cannot import the registry; the lookup gate binds the explorer agent type"
-    },
-    {
-      "path": "hooks/skill-gate.sh",
-      "name": "reviewer-explorer",
-      "reason": "a prefilter that must pass in shell before Python loads, so it cannot read the registry; kept in step with LOOKUP_AGENTS"
+      "reason": "a hook rule on the hot path of every call, kept free of the registry; the lookup gate binds the explorer agent type"
     }
   ],
   "agent_headings": {

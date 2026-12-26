@@ -10,8 +10,8 @@ the launcher itself (stdin, internal errors) runs as `elcap hook <id> <event>` i
 deny names its off switches and the row's rule; a demoted rule (`DEMOTED`) denies only where the adapter's manifest
 declares no deny rule that holds (the cursor fallback), so its row expects an allow elsewhere. An allow fails on any
 output beyond the harness's empty answer. `gitleaks` is a stub on PATH that finds the AKIA key. The claude-code rows
-also run under `/bin/bash` (bash 3.2 on macOS). Every rule script survives unreadable input and a missing
-`jq` with exit 0 and at most one stderr line, and every hook file is in `contract.json`.
+also run under `/bin/bash` (bash 3.2 on macOS). Every rule script survives unreadable input
+bad input with exit 0 and at most one stderr line, and every hook file is in `contract.json`.
 """
 
 from __future__ import annotations
@@ -33,12 +33,12 @@ from harness_fixtures import fill, fixture_for
 from hook_cases import ALLOW, DENY, ENV, MESSAGES, MISSING, PAYLOADS, READS, SAYS, SECRET
 
 from harness.runtime import elcap_hook
+from harness.runtime.rules import skill_gate
 from harness.targets import adapters, cursor
 from lib.runtime import RuntimePaths
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / "hooks"
-FILE_HOOKS = [HOOKS / "pr-review-reads.sh", HOOKS / "skill-gate.sh"]
 # The rules a harness with a deny capability holds with its own deny and ask rules (docs/hooks.md).
 DEMOTED = {"local-pr-ref", "pr-repo"}
 DENIER = re.compile(r"EL_CAPITAN_GUARD_([A-Z_]+)=off for this guard")
@@ -453,7 +453,7 @@ def world() -> Iterator[tuple[dict, dict[str, Path], list[dict]]]:
         for missing in {row.get("missing", ()) for row in rows if row.get("missing")}:
             path_without(home, *missing)
         bashes(home)
-        places["no-jq"], places["no-shfmt"] = Path(path_without(home, "jq")), Path(path_without(home, "shfmt"))
+        places["no-shfmt"] = Path(path_without(home, "shfmt"))
         yield env, places, rows
     finally:
         shutil.rmtree(home, ignore_errors=True)
@@ -563,13 +563,13 @@ def test_skill_gate_counts_one_ask_per_batch(tmp: Path) -> None:
     """Parallel calls a few milliseconds apart spend one ask: all are denied, none passes as a skip before the agent
     has read a deny."""
     write = {"event": "pre_tool", "session": "s", "tool": "Write", "cwd": str(tmp), "input": {"file_path": str(tmp / "a.py")}}
-    (tmp / "skills" / "engineering").mkdir(parents=True)
-    (tmp / "skills" / "engineering" / "SKILL.md").write_text("---\nname: engineering\n---\n", encoding="utf-8")
-    env = {key: value for key, value in os.environ.items() if key != "EL_CAPITAN_SKILL_GATE_WINDOW"}
-    command = [sys.executable, "-I", str(HOOKS / "lib" / "skill_gate.py"), str(HOOKS / "lib" / "skill-gates.json"), str(tmp / "skills"), str(tmp / "state")]
-    said = [subprocess.run(command, input=json.dumps(write), capture_output=True, text=True, env=env, check=True).stdout for _ in range(3)]
-    assert all(line.startswith("deny ") for line in said), said
-    (state,) = (tmp / "state").glob("*.txt")
+    home = tmp / "home"
+    (home / ".agent" / "skills" / "engineering").mkdir(parents=True)
+    (home / ".agent" / "skills" / "engineering" / "SKILL.md").write_text("---\nname: engineering\n---\n", encoding="utf-8")
+    env = {"HOME": str(home)}
+    said = [skill_gate.run(write, env, HOOKS, []).get("deny", "") for _ in range(3)]
+    assert all(line.startswith("Load the `engineering` skill") for line in said), said
+    (state,) = (home / ".agent" / "state" / "skill-gate").glob("*.txt")
     assert state.read_text(encoding="utf-8").count("asked engineering") == 1
 
 
@@ -590,17 +590,17 @@ def test_no_hook_reaches_the_network() -> None:
 
 
 def test_the_rules_read_the_harness_only_to_log_it() -> None:
-    """What lets `jobs_for` share one rule run across adapters: a rule script reads the harness (`HOOK_HARNESS`, the
-    event's `.harness`) or the native event name only to parse or log it, so a branch on either fails here. A
-    per-harness verdict rides on `deny_rules`, which the grouping key keeps."""
+    """What lets `jobs_for` share one rule run across adapters: a rule module reads the event's harness or native event
+    name only to log it (a denial, a log line, a record), so a branch on either fails here. A per-harness verdict rides
+    on `deny_rules`, which the grouping key keeps."""
+    rules = ROOT / "src" / "harness" / "runtime" / "rules"
     reads = [
-        (path.relative_to(HOOKS), line)
-        for path in sorted(HOOKS.rglob("*.sh"))
-        if "fixtures" not in path.parts
+        (path.name, line)
+        for path in sorted(rules.glob("*.py"))
         for line in path.read_text(encoding="utf-8").splitlines()
-        if re.search(r"HOOK_HARNESS|HOOK_NATIVE|(?<!\w)\.(?:harness|native)\b", line)
+        if re.search(r"""["'](?:harness|native)["']""", line)
     ]
-    branching = [f"{path}: {line.strip()}" for path, line in reads if not re.search(r"\bprintf\b|\bread -r\b|\bjq -er\b", line)]
+    branching = [f"{path}: {line.strip()}" for path, line in reads if not re.search(r"deny\(|handle\.write|harness = |\"event\":", line)]
     assert reads and not branching, "\n".join(branching)
 
 
@@ -751,14 +751,12 @@ def test_a_closed_rule_that_cannot_judge_denies(label: str, script: str | None, 
 
 
 def unreadable(job: tuple[Path, str, str], env: dict, places: dict[str, str]) -> str:
-    """A rule that cannot read its event or lacks `jq` reports one line and gets out of the way."""
+    """A rule script that cannot read its event reports one line and gets out of the way."""
     script, label, stdin = job
-    blocking = script in FILE_HOOKS
-    run_env = {**env, "PATH": places[label.replace(" ", "-")]} if label in ("no jq", "no shfmt") else env
+    run_env = {**env, "PATH": places["no-shfmt"]} if label == "no shfmt" else env
     done = subprocess.run(["bash", str(script)], input=stdin, capture_output=True, text=True, env=run_env, cwd=places["nogit"], timeout=120)
     lines = len(done.stderr.strip().splitlines())
-    expected = 0 if label == "empty input" else 1  # no input is an empty event: nothing to judge, nothing to say
-    ok = done.returncode == 0 and (lines == expected and done.stdout.strip() == "" if blocking else lines <= 1)
+    ok = done.returncode == 0 and lines <= 1
     if label == "no shfmt":  # a rule that needs shfmt says so in one line; one that does not judges as usual
         ok = done.returncode == 0 and lines <= 1 and "not found" not in done.stderr
     return "" if ok else f"{script.name} {label}: exit {done.returncode} stdout={done.stdout[:200]!r} stderr={done.stderr[:300]!r}"
@@ -768,6 +766,6 @@ def test_every_rule_survives_bad_input(world: tuple) -> None:
     env, places, _ = world
     probe = json.dumps({"event": "pre_shell", "harness": "cursor", "input": {"command": "git reset --hard", "file_path": "/outside/file"}})
     scripts = [HOOKS / rule["run"] for rule in adapters.contract(HOOKS)["rules"] if "run" in rule]
-    inputs = (("malformed JSON", "{not json"), ("empty input", ""), ("no jq", probe), ("no shfmt", probe))
+    inputs = (("malformed JSON", "{not json"), ("empty input", ""), ("no shfmt", probe))
     failed = in_parallel(lambda job: unreadable(job, env, {k: str(v) for k, v in places.items()}), [(s, label, i) for s in scripts for label, i in inputs])
     assert not failed, "\n".join(failed)

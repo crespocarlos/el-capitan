@@ -1,7 +1,4 @@
-#!/usr/bin/env python3
-"""The rule of `pr-review-reads.sh`: one normalised Read, Grep, Glob or code-search MCP event on stdin.
-
-Usage: python3 -I pr_reads.py <runs ledger>. Prints `deny <message>` or nothing.
+"""The `pr-review-reads` rule (`contract.json`, `pre_read`): one Read, Grep, Glob or code-search MCP call.
 
 A reviewer persona (`agent_type` `reviewer-*`, the probe aside, which works in its own worktree at the PR head) may not
 read or search the local checkout an open PR review recorded, nor search a code index; the verifier may search an index,
@@ -17,17 +14,21 @@ and `head/`) never lies inside a checkout, so it stays readable.
 from __future__ import annotations
 
 import json
-import sys
 import time
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 
+from harness.runtime.guard.denial import deny
+from lib.runtime import RuntimePaths
+
+RULE = "pr-review-reads"
 OPEN_HOURS = 6  # an open run older than this is taken for a review that died without its end line
 EXEMPT = {"reviewer-probe"}
 LOCATOR = {"reviewer-verifier"}  # may code-search to find which path to fetch at the head, never to read the checkout
 GLOB = set("*?[{")
-# The non-PR modes of `review_vocabulary.Mode` (read by `review_flow.run_mode`), the source of truth this hook cannot
-# import: a mode outside this set, a renamed one included, is judged as a PR review's.
+# The non-PR modes of `review_vocabulary.Mode` (read by `review_flow.run_mode`), the source of truth: harness code does
+# not import core, so a mode outside this set, a renamed one included, is judged as a PR review's.
 FREE_MODES = {"self", "changes", "spec", "idea"}
 
 
@@ -61,14 +62,15 @@ def checkouts(ledger: str, now: float) -> dict[str, str]:
 def stamp(text: str) -> float:
     """Epoch seconds of a ledger `at` stamp (`YYYY-MM-DDTHH:MM:SSZ`), 0 when unreadable."""
     try:
-        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).timestamp()
     except ValueError:
         return 0.0
 
 
 def target(event: dict) -> Path:
     """The resolved path the call reads or searches."""
-    found = event.get("input") if isinstance(event.get("input"), dict) else {}
+    given = event.get("input")
+    found = given if isinstance(given, dict) else {}
     cwd = Path(str(event.get("cwd") or Path.cwd()))
     path = str(found.get("file_path") or found.get("path") or "")
     pattern = str(found.get("pattern") or "")
@@ -106,7 +108,7 @@ def code_search(event: dict, open_reviews: dict[str, str]) -> str:
     if not own:
         return ""
     return (
-        f"deny a PR review reads only its package and {own}/head/, never a code-search index of another ref: "
+        f"a PR review reads only its package and {own}/head/, never a code-search index of another ref: "
         "name the missing path@headSHA as a gap ([needs more info])"
     )
 
@@ -124,22 +126,18 @@ def verdict(event: dict, ledger: str) -> str:
     for review, tree in open_reviews.items():
         if inside(path, tree) and not inside(path, review):
             return (
-                f"deny a PR review reads only its package and {review}/head/, never the local checkout {tree}: "
+                f"a PR review reads only its package and {review}/head/, never the local checkout {tree}: "
                 "name the missing path@headSHA as a gap ([needs more info])"
             )
     return ""
 
 
-def main() -> int:
-    try:
-        event = json.loads(sys.stdin.read() or "{}")
-    except ValueError:
-        return 1
-    said = verdict(event if isinstance(event, dict) else {}, sys.argv[1])
-    if said:
-        print(said)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+def run(event: dict, env: Mapping[str, str], hooks: Path, errors: list[str]) -> dict:
+    """The event's denial, else {}: any agent but a reviewer persona, or no ledger, passes."""
+    if not str(event.get("agent_type") or "").startswith("reviewer-"):
+        return {}
+    ledger = RuntimePaths.default(Path(env.get("HOME") or Path.home())).state / "runs.jsonl"
+    if not ledger.is_file():
+        return {}
+    said = verdict(event, str(ledger))
+    return deny(RULE, said, str(event["agent_type"]), str(event.get("harness") or ""), env) if said else {}

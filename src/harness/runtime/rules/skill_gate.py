@@ -1,10 +1,8 @@
-#!/usr/bin/env python3
-"""The rule of `skill-gate.sh`: one normalised event on stdin.
-
-Usage: python3 -I skill_gate.py <skill-gates.json> <skills dir> <state dir>. Prints `deny <message>` or nothing.
+"""The skill-gate rules (`contract.json`: `skill-gate`, `skill-gate-tool`, `lookup-gate`, `skill-seen`, `skill-reset`), one
+module serving the event each rule is declared for. The table is `hooks/lib/skill-gates.json`.
 
 A skill's description cannot make a model load it: the harness only offers it. So the calls that need one are gated.
-`pre_shell` and `pre_tool` judge a shell command, an edit or a tool call against `skill-gates.json`; a matching call
+`pre_shell` and `pre_tool` judge a shell command, an edit or a tool call against the table; a matching call
 of a session and agent whose skill was not loaded is denied, naming the skills to load, up to `MAX_ASKS` times per
 skill. A call needing only skills asked for that often passes, so a harness without a skill tool cannot loop, and the
 skip is one line of the guard log (`SKIP_RULE`). A deny within `WINDOW` seconds of the last counted ask is not counted,
@@ -30,25 +28,35 @@ import hashlib
 import json
 import os
 import re
-import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
+from harness.runtime.guard.denial import deny
+from lib.runtime import RuntimePaths
+
+RULE = "skill-gate"  # one off switch for every event it serves: EL_CAPITAN_GUARD_SKILL_GATE=off
 KEEP_DAYS = 3
 MAX_ASKS = 4  # denies per skill, session and agent before a call needing it passes as a logged skip
-# Seconds after a counted ask in which another deny for that name is not counted; the suites set it to 0.
-_WINDOW = os.environ.get("EL_CAPITAN_SKILL_GATE_WINDOW", "")
-WINDOW = float(_WINDOW) if re.fullmatch(r"\d+(\.\d+)?", _WINDOW) else 5.0
+DEFAULT_WINDOW = 5.0  # seconds after a counted ask in which another deny for that name is not counted; the suites set it to 0
 SKIP_RULE = "skill-gate-skipped"
 EDIT_FIELDS = ("file_path", "path", "notebook_path")
-# The lookup: the agent types it binds (the prefilter in skill-gate.sh names them too: keep the two in step), the
-# tools it holds back (`Shell` is the shell), and the servers that count (those claude-code.json's post_tool matcher
-# reports).
+# The lookup: the agent types it binds, the tools it holds back (`Shell` is the shell), and the servers that count
+# (those claude-code.json's post_tool matcher reports).
 LOOKUP = "code-search"
 LOOKUP_AGENTS = re.compile(r"^(Explore|reviewer-explorer)$")
 LOOKUP_TOOLS = re.compile(r"^(Shell|Grep|Glob)$")
 LOOKUP_SERVER = re.compile("sourcerer")
+LOOKUP_ONE_CALL = "One call is enough to continue, even if it fails or the repository is not indexed."
+LOOKUP_NONE = (
+    "If none of these tools is available to you, write `code search unreachable: used text search` in your output and repeat this call until it passes."
+)
 LOOKUP_ASK = "An explorer starts in the code index, not the shell or a text search: look for the code there first"
+
+
+def window(env: Mapping[str, str]) -> float:
+    text = env.get("EL_CAPITAN_SKILL_GATE_WINDOW", "")
+    return float(text) if re.fullmatch(r"\d+(\.\d+)?", text) else DEFAULT_WINDOW
 
 
 def state_file(state: Path, event: dict) -> Path | None:
@@ -86,10 +94,9 @@ def append_state(path: Path, lines: list[str]) -> None:
         prune(old, cutoff)
 
 
-def log_skip(event: dict, names: list[str]) -> None:
+def log_skip(event: dict, names: list[str], log: Path) -> None:
     """One guard-log line for a call that passed without its skills: time, rule, harness and the skill names."""
     try:
-        log = Path.home() / ".agent" / "state" / "guard.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         with log.open("a", encoding="utf-8") as handle:
@@ -184,47 +191,47 @@ def message(skills: Path, names: list[str], servers: list[str]) -> str:
         parts.append(f"Load the {', '.join(f'`{name}`' for name in loads)} skill{'s' * (len(loads) > 1)} first (the Skill tool, or {shells}).")
     if LOOKUP in names:
         tools = " or ".join(f"`mcp__{server}__*`" for server in servers)
-        parts.append(
-            f"{LOOKUP_ASK} (`{LOOKUP}`: {tools}; load a deferred tool with ToolSearch). One call is enough to continue, even if "
-            "it fails or the repository is not indexed. If none of these tools is available to you, write `code search "
-            "unreachable: used text search` in your output and repeat this call until it passes."
-        )
+        parts.append(f"{LOOKUP_ASK} (`{LOOKUP}`: {tools}; load a deferred tool with ToolSearch). {LOOKUP_ONE_CALL} {LOOKUP_NONE}")
     return f"{' '.join(parts)} Then redo this call following it."
 
 
-def main(argv: list[str]) -> int:
-    gates = json.loads(Path(argv[1]).read_text(encoding="utf-8"))["skills"]
-    skills, state = Path(argv[2]), Path(argv[3])
-    event = json.loads(sys.stdin.read() or "{}")
+def verdict(event: dict, gates: dict, skills: Path, state: Path, log: Path, env: Mapping[str, str]) -> str:
+    """The deny's message, else "": records what the call loaded or was asked for in the session's state file."""
     path = state_file(state, event)
     if path is None:
-        return 0
+        return ""
     loaded, asked = read_state(path)
     servers = lookup_servers(event)
     if event.get("event") == "session_start":
         if event.get("source") == "compact" and path.exists():
             path.write_text("", encoding="utf-8")  # the summary dropped the skills' text: their asks start over too
-        return 0
+        return ""
     if event.get("event") == "post_tool":
         tool = str(event.get("tool") or "")
         made = {LOOKUP} if any(tool.startswith(f"mcp__{server}__") for server in servers) else set()
         if found := (seen(event, gates) | made) - loaded:
             append_state(path, [f"loaded {name}" for name in sorted(found)])
-        return 0
+        return ""
     installed = {name for name in gates if (skills / name / "SKILL.md").is_file()}
     missing = [name for name in [*wanted(event, gates, installed), *owed(event, servers)] if name not in loaded]
     ask = [name for name in missing if len(asked.get(name, [])) < MAX_ASKS]
     if not ask:
         if missing:
-            log_skip(event, missing)
-        return 0
+            log_skip(event, missing, log)
+        return ""
     now = time.time()
-    counted = [name for name in ask if now - max(asked.get(name, [0.0])) >= WINDOW]
+    counted = [name for name in ask if now - max(asked.get(name, [0.0])) >= window(env)]
     if counted:
         append_state(path, [f"asked {name} {now:.3f}" for name in counted])
-    print(f"deny {message(skills, ask, servers)}")
-    return 0
+    return message(skills, ask, servers)
 
 
-if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+def run(event: dict, env: Mapping[str, str], hooks: Path, errors: list[str]) -> dict:
+    """The event's denial, else {}. With no `~/.agent/skills` directory nothing is gated."""
+    paths = RuntimePaths.default(Path(env.get("HOME") or Path.home()))
+    skills = paths.agent / "skills"
+    if not skills.is_dir():
+        return {}
+    gates = json.loads((hooks / "lib" / "skill-gates.json").read_text(encoding="utf-8"))["skills"]
+    said = verdict(event, gates, skills, paths.state / "skill-gate", paths.state / "guard.log", env)
+    return deny(RULE, said, "", str(event.get("harness") or ""), env) if said else {}

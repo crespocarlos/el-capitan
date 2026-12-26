@@ -27,7 +27,7 @@ Installs el-capitan from this checkout into Claude Code, Codex and Cursor, or up
   --uninstall           remove what install created; ~/.agent data stays
   -h, --help            print this text
 
-Needs git, gh (signed in), jq and uv. After it finishes, open a git repository in your agent and say
+Needs git, gh (signed in) and uv. After it finishes, open a git repository in your agent and say
 "review my branch". `docs/install.md` covers what is written where.
 USAGE
 }
@@ -71,11 +71,11 @@ if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then EXTRA_CONFIG_DIRS+=("$CLAUDE_CONFIG_DIR
 # tool would turn a finished install into a blocked shell. uv provides the interpreter (CPython 3.12+).
 preflight() {
   local dep missing=""
-  for dep in git gh jq uv; do
+  for dep in git gh uv; do
     command -v "$dep" >/dev/null 2>&1 || missing="$missing $dep"
   done
   if [ -n "$missing" ]; then
-    echo "error: el-capitan needs git, gh, jq and uv; missing:$missing. Nothing was installed." >&2
+    echo "error: el-capitan needs git, gh and uv; missing:$missing. Nothing was installed." >&2
     exit 1
   fi
 }
@@ -376,8 +376,15 @@ link_config_entries() {
       continue
     fi
     run ln -s "$source/$name" "$link"
-  done < <([ ! -f "$manifest" ] || jq -r --arg dir ".claude/$2/" \
-    '.rendered[]? | select(startswith($dir)) | ltrimstr($dir) | select(contains("/") | not)' "$manifest")
+  done < <([ ! -f "$manifest" ] || "$PY" -I -c '
+import json, sys
+try:
+    rendered = json.load(open(sys.argv[1])).get("rendered") or []
+except (OSError, ValueError, AttributeError):
+    rendered = []
+for entry in rendered:
+    if isinstance(entry, str) and entry.startswith(sys.argv[2]) and "/" not in entry[len(sys.argv[2]):]:
+        print(entry[len(sys.argv[2]):])' "$manifest" ".claude/$2/")
   # A link left dangling by an entry the checkout no longer has; a dry run, whose ~/.claude links are not rewritten
   # yet, lists only those.
   for link in "$target"/*; do

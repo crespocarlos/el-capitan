@@ -31,6 +31,7 @@ from core.review.review_flow import candidates, cap, head_excerpts, settle
 from core.review.review_records import read_runs
 from core.review.review_report import coverage, reviewer_lines
 from core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
+from harness.runtime.rules import pr_reads
 from lib.cli import ToolError, text
 from lib.files import utc_now, utc_stamp
 from lib.runtime import RuntimePaths
@@ -852,14 +853,8 @@ def test_a_pr_review_finds_its_checkout_and_prefetches_no_unchanged_file(tmp: Pa
         started,
     )
     read = {"agent_type": "reviewer-attack", "cwd": str(tmp), "input": {"file_path": str(tree / "AGENTS.md")}}
-    guard = subprocess.run(
-        [sys.executable, "-I", str(ROOT / "hooks" / "lib" / "pr_reads.py"), str(runs_ledger)],
-        input=json.dumps(read),
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert guard.stdout.startswith("deny ") and str(tree.resolve()) in guard.stdout, "the read guard denies the checkout prepare recorded"
+    guard = pr_reads.verdict(read, str(runs_ledger))
+    assert str(tree.resolve()) in guard, "the read guard denies the checkout prepare recorded"
     assert str(tree.resolve() / "AGENTS.md") in json.loads((review / "agent-context.json").read_text())["files"]
     assert prepared["recommended"] == ["core", "impact"] and run["recommended"]["impact"].startswith("spans packages")
     assert not (review / "head" / "context").exists() and not any("unchanged" in line for line in prepared["head_files"]), prepared["head_files"]
