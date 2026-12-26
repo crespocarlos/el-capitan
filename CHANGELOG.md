@@ -8,6 +8,18 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.5.0](https://github.com/crespocarlos/el-capitan/compare/v0.4.0...v0.5.0) (2026-12-26)
+
+
+### Added
+
+* **memory:** prune session telemetry older than 30 days at install ([#229](https://github.com/crespocarlos/el-capitan/issues/229)) ([f2d0217](https://github.com/crespocarlos/el-capitan/commit/f2d021741adfb159e0c5d10ed85260d88da87ff2))
+
+
+### Changed
+
+* **github:** one gh_message for a failed gh call's error text ([#230](https://github.com/crespocarlos/el-capitan/issues/230)) ([9485d07](https://github.com/crespocarlos/el-capitan/commit/9485d072f746dcf5f4b930b846c475f56c72249a))
+
 ## [0.4.0](https://github.com/crespocarlos/el-capitan/compare/v0.3.0...v0.4.0) (2026-12-25)
 
 
