@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.8.0](https://github.com/crespocarlos/el-capitan/compare/v0.7.5...v0.8.0) (2026-12-26)
+
+
+### Added
+
+* bound the drift across light follow-up reviews ([#275](https://github.com/crespocarlos/el-capitan/issues/275)) ([9d9c0f8](https://github.com/crespocarlos/el-capitan/commit/9d9c0f87c5915908fca625d7c310f13f564a515c))
+
 ## [0.7.5](https://github.com/crespocarlos/el-capitan/compare/v0.7.4...v0.7.5) (2026-12-26)
 
 
