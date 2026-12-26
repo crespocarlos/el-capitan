@@ -58,7 +58,9 @@ jobs:
   tests:
     name: Tests (${{ matrix.os }}, ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # The job timeout counts the wait for a runner, and a macOS runner can take 15 minutes or more to arrive; the test
+    # step has its own limit below, so a hung run still stops.
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 45 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -93,6 +95,7 @@ jobs:
 
       # shfmt, the hooks' parser, is the shfmt-py wheel in the venv test.sh syncs.
       - name: Tests (the dev group of pyproject.toml, pinned in uv.lock)
+        timeout-minutes: 15
         run: bash tests/test.sh -n auto
 
       - name: Install migration and idempotency
