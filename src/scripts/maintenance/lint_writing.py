@@ -307,7 +307,7 @@ def lint_harness_knowledge(root: Path) -> Findings:
 def lint_hook_registration(root: Path) -> Findings:
     """Every hook script is a rule in `hooks/contract.json`, or no harness runs it; every rule sets a `timeout`.
 
-    `guard/` is walked too, while `lib/` holds sourced files, which the contract never names.
+    `lib/` holds sourced files, which the contract never names.
     """
     contract = root / HOOKS / "contract.json"
     if not contract.exists():
@@ -324,7 +324,7 @@ def lint_hook_registration(root: Path) -> Findings:
         if rule.get("python") and not (root / "src" / (rule["python"].replace(".", "/") + ".py")).is_file()
     ]
     named = {rule.get("run") for rule in rules}
-    for hook in sorted([*(root / HOOKS).glob("*.sh"), *(root / HOOKS / "guard").glob("*.sh")]):
+    for hook in sorted((root / HOOKS).glob("*.sh")):
         if str(hook.relative_to(root / HOOKS)) not in named:
             findings.append((rel(root, hook), 1, "unregistered-hook", f"hook is not a rule in {HOOKS}/contract.json"))
     return findings

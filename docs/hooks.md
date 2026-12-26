@@ -9,7 +9,7 @@ per tool call: the shell guard and the read guard. The guards are a security bou
 
 | Canonical event (Claude Code / Cursor) | Trigger | What it does |
 |---|---|---|
-| `pre_shell` (`PreToolUse` / `beforeShellExecution`) | Bash | The shell guard: `harness/runtime/guard/` (`owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`, `source-edit`, `local-pr-ref`, `pr-repo`, in `elcap hook`'s process), then `guard/shell.sh`, one process that reads the payload once, normalises the command once and runs the other rules, then `credentials` (`harness/runtime/guard/credentials.py`, in `elcap hook`'s process, last so an earlier rule's message wins) (below, [Rules](#rules)). |
+| `pre_shell` (`PreToolUse` / `beforeShellExecution`) | Bash | The shell guard: `harness/runtime/guard/` (`owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`, `source-edit`, `local-pr-ref`, `pr-repo`), then `credentials` (`harness/runtime/guard/credentials.py`, last so an earlier rule's message wins). Every shell rule runs in Python, in `elcap hook`'s own process (below, [Rules](#rules)). |
 | `pre_read` (`PreToolUse`; none in Cursor or Codex) | Read, Grep, Glob, `sourcerer` code-search MCP | `pr-review-reads.sh`, the read guard, with its rule in `lib/pr_reads.py`: during a PR review a reviewer persona reads its package and `head/`, never the local checkout (below). `skill-gate.sh` (`lookup-gate`) holds an explorer's first Grep or Glob until it calls the code index. Any other agent passes before Python loads. |
 | `pre_tool` (`PreToolUse`; none in Cursor or Codex) | Write, Edit, MultiEdit, NotebookEdit, `review_close` | `skill-gate.sh`, with its rule in `lib/skill_gate.py` and its table in `lib/skill-gates.json` (below) |
 | `post_tool` (`PostToolUse`, `PostToolUseFailure` / `postToolUse`, `postToolUseFailure`) | Bash, Write, Edit, Skill, `sourcerer` code-search MCP; Cursor every tool | Emits local JSON telemetry; `skill-gate.sh` records a skill the agent loaded (the Skill tool, or a shell read of its `SKILL.md`) and a code-index call it made |
@@ -28,7 +28,7 @@ skip logs the skill names instead.
 | `owner-only` | shell | everywhere | `elcap doctor --m*` (the MCP role map) from any agent shell |
 | `launchers` | shell | everywhere | an agent running `~/.agent/bin/elcap <owner command>`, by any spelling of HOME, behind an interpreter, a wrapper or `sh -c`: it calls the `elcap_*` MCP tools instead; fails closed. Commands flagged `agent_shell` in `tools.json` (the owner add-on's Kibana skills' `evals-*` and `nightshift-e2e`) stay open; hooks never pass through an agent's shell |
 | `credentials` | shell | everywhere | a secret (gitleaks) in what `git commit` records, or in the commits on no remote that a push publishes: each refspec's local side, the current branch for a bare `git push` and `gh pr create`, every branch and tag for `--all`, `--branches`, `--tags`, `--mirror`, the matching refspec `:`, a glob refspec, and a bare push whose config pushes more (`push.default=matching`, `remote.<name>.push`); `--delete` and `:dst` publish nothing; a refspec naming no local commit, or a failed git read, denies with its cause; without gitleaks ("run install.sh", and `elcap doctor` fails), or when gitleaks fails, only those commands are denied; a commit whose git index cannot be read is not scanned (one stderr line) |
-| `too-complex` | shell | everywhere | a command the parser rejects, or one with more than 64 characters that can nest (`\|`, `&`, `(`, `{`, a backtick), beyond which jq cannot read the tree; quoted text and quoted heredoc bodies count for nothing, so length alone never denies, and no count of `sh -c` or `eval` payloads does |
+| `too-complex` | shell | everywhere | a command the parser rejects, or one with more than 64 characters that can nest (`\|`, `&`, `(`, `{`, a backtick), beyond which the parser's tree is too large to read; quoted text and quoted heredoc bodies count for nothing, so length alone never denies, and no count of `sh -c` or `eval` payloads does |
 | `destructive-git` | shell | everywhere | `reset --hard`, `clean` with force, force pushes (`-f`, `--force`, `+ref`, `--force-if-includes` without a lease) |
 | `pr-draft` | shell | everywhere | `gh pr create` without `--draft` or `-d`; `gh pr ready` unless `--undo` returns it to draft (the user must ask before marking ready) |
 | `commit-format` | shell | everywhere | in a repository whose last 20 non-merge subjects are at least 14 Conventional Commits, a `git commit` whose subject (from `-m`, a `$(cat <<EOF …)` heredoc, or `-F`) is not `type(scope): summary`, is over 72 characters, or ends in a period; reused, merge, revert and fixup messages, and a repository with any other history, pass |
@@ -201,7 +201,7 @@ stderr line; the credentials rule denies the commands it scans instead. Each con
 timeout (`hooks/contract.json`); the adapter turns them into the harness's registration. A rule names either a script
 (`run`) or a Python module (`python`, under `harness.runtime`) that `elcap hook` runs in its own process with the same
 event, answer, fail mode and timeout: `shell-guard-py` runs the `owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format`,
-`source-edit`, `local-pr-ref` and `pr-repo` rules, and the `too-complex` denial, before `shell-guard`; a crash or timeout follows the rule's fail mode. The shared preamble
+`source-edit`, `local-pr-ref` and `pr-repo` rules, and the `too-complex` denial, and `shell-credentials-py` runs `credentials` after it; a crash or timeout follows the rule's fail mode. The shared preamble of the script rules
 is `hooks/lib/hook.sh`. The adapter encodes each answer:
 
 | Outcome | A rule prints | Claude Code and Codex get | Cursor gets |
@@ -216,7 +216,7 @@ A Claude allow is never a `permissionDecision: "allow"` payload, which would ski
 ## How a guard reads a command
 
 The shell guards read a command the way the shell runs it, through one normaliser in
-`hooks/lib/hook.sh`: quotes are removed with their content kept, `sh|bash|zsh -c` payloads,
+`harness/runtime/guard/`: quotes are removed with their content kept, `sh|bash|zsh -c` payloads,
 `eval` and `$(...)` are read as commands of their own, the command is split on `;`, `&&`, `||` and
 `|`, each segment is judged in its own tree (`cd`, `git -C`), and git's global options (`--no-pager`,
 `-c k=v`, `-C`) are skipped. `git` behind a runner (`timeout`, `xargs`, `find -exec`, `nice -n 5`,
@@ -226,9 +226,9 @@ shell with no `-c`, which is read as its script; what any other pipe feeds a she
 command is judged by the segments the normaliser extracts, however many nested payloads it holds.
 
 The normaliser is [`shfmt`](https://github.com/mvdan/sh) (v3.14.1, from the `shfmt-py` wheel in
-`~/.agent/venv`): the command is parsed into a real bash syntax tree (`shfmt --to-json`, read by
-`lib/segments.jq`), which reads `$(...)` inside double quotes and in unquoted heredoc bodies
-correctly. A command it cannot parse, or one with more nesting characters than jq can read the tree of
+`~/.agent/venv`): the command is parsed into a real bash syntax tree (`shfmt --to-json`, read in
+Python), which reads `$(...)` inside double quotes and in unquoted heredoc bodies
+correctly. A command it cannot parse, or one with more nesting characters than the tree can be read at
 (64), is denied as `too-complex`. `elcap doctor` fails when shfmt is missing.
 
 ## Turning a guard off

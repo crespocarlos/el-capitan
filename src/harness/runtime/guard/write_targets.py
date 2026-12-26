@@ -1,7 +1,7 @@
 """The path literals a Python snippet writes to, for the shell guard's source-edit rule; the snippet is parsed, never run.
 
-`write_targets(snippet)` is the former `hooks/lib/py_write_targets.py` as a function: its lines, or None where that script
-exited 3 (or crashed) and TooManyWords where it exited 4. A target is the literal path of `open(<p>, <mode
+`write_targets(snippet)` gives the target lines, None where the snippet cannot be read (or the reader crashed) and
+TooManyWords where it holds too many words. A target is the literal path of `open(<p>, <mode
 with w, a, x or +>)` (also `io.open`, `codecs.open` and `Path(<p>).open`), `Path(<p>).write_text`/`write_bytes`, the
 destination of `shutil.copy*`/`shutil.move` and of `os.replace`/`os.rename`. `<p>` is a string literal, a
 `Path(<literal>)`, or a name bound once, by plain assignment, to one of those. A write this cannot resolve (a path or

@@ -11,7 +11,6 @@
   },
   "rules": [
     {"name": "shell-guard-py", "event": "pre_shell", "python": "harness.runtime.guard.shell", "fail": "closed", "timeout": 60},
-    {"name": "shell-guard", "event": "pre_shell", "run": "guard/shell.sh", "fail": "closed", "timeout": 60},
     {"name": "shell-credentials-py", "event": "pre_shell", "python": "harness.runtime.guard.credentials", "fail": "closed", "timeout": 60},
     {"name": "skill-gate", "event": "pre_shell", "run": "skill-gate.sh", "fail": "open", "timeout": 10},
     {"name": "pr-review-reads", "event": "pre_read", "run": "pr-review-reads.sh", "fail": "open", "timeout": 10},

@@ -1,8 +1,8 @@
-"""The `shell-guard-py` rule (`contract.json`): the shell guard's rules that run in `elcap hook`'s own process, before
-`guard/shell.sh`. It parses the command (`parse`), denies one the parser cannot read (`too-complex`), then runs
-`owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format` and `source-edit`, then the demoted `local-pr-ref` and `pr-repo` where the event's
+"""The `shell-guard-py` rule (`contract.json`): the shell guard's rules, which all run in `elcap hook`'s own process.
+It parses the command (`parse`), denies one the parser cannot read (`too-complex`), then runs `owner-only`, `launchers`,
+`destructive-git`, `pr-draft`, `commit-format` and `source-edit`, then the demoted `local-pr-ref` and `pr-repo` where the event's
 `deny_rules` is false, each unless its off switch is set (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped
-with one stderr line, except `launchers`, which fails closed."""
+with one stderr line, except `launchers`, which fails closed. `credentials` runs after it (`shell-credentials-py`)."""
 
 from __future__ import annotations
 

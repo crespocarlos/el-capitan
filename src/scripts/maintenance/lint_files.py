@@ -31,7 +31,6 @@ PATTERNS = (
     ".claude/settings.json",
     f"{HOOKS}/contract.json",
     f"{HOOKS}/*.sh",
-    f"{HOOKS}/guard/*.sh",
 )
 RULES: dict[str, tuple[str, str]] = {
     # lint_catalog: the command catalog and basenames

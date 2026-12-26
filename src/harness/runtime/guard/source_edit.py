@@ -1,5 +1,4 @@
-"""The `source-edit` rule of the shell guard: a shell command that rewrites a file its checkout tracks (`rule_source_edit`
-of the former `guard/shell.sh`, kept verdict for verdict).
+"""The `source-edit` rule of the shell guard: a shell command that rewrites a file its checkout tracks.
 
 A `>`/`>>` redirect, `tee`, `sed -i` or `perl -i` onto a tracked file, or a `python -c`, `node -e`, `perl -e` snippet or
 heredoc that writes one. A Python snippet is parsed, never run (`write_targets`), so only a write's target counts; Node,

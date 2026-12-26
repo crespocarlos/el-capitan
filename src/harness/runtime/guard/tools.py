@@ -1,5 +1,4 @@
-"""The git and gh commands inside a segment, the way the shell guard's rules read them (`hook_git`, `hook_gh`, `hook_path`,
-`hook_repo` in `hooks/lib/hook.sh`, which `commit-format` and `credentials` still use until they move too)."""
+"""The git and gh commands inside a segment, the way the shell guard's rules read them."""
 
 from __future__ import annotations
 
