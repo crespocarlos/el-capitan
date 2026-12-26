@@ -131,7 +131,7 @@ def header_path(line: str) -> tuple[str, ...] | None:
 
 def without_servers(text: str, names: set[str], whole: bool) -> tuple[list[str], int | None, dict[str, dict]]:
     """The lines of `text` without el-capitan's server tables (each `[mcp_servers.<name>]` and its `.env`, quoted or
-    bare, up to the next line opening `[`; with `whole`, every subtable too), the index where the first one was, and the
+    bare, up to the next line opening `[`; with `whole`, or for a pre-rename server, every subtable too), the index where the first one was, and the
     owner's keys in each removed `[mcp_servers.<name>]` (none with `whole`, or when that table does not parse alone)."""
     import tomllib
 
@@ -140,7 +140,8 @@ def without_servers(text: str, names: set[str], whole: bool) -> tuple[list[str],
         if HEADER_START.match(line):  # a line that opens `[` but is no header we read ends what is dropped
             path = list(header_path(line) or [])
             sub = path[2:3] if path[:1] == ["mcp_servers"] and path[1:2] and path[1] in names else None
-            dropping = sub is not None and (whole or sub in ([], ["env"]))
+            legacy = len(path) > 1 and path[1] in adapters.LEGACY_SERVERS  # a pre-rename server has no owner keys to keep
+            dropping = sub is not None and (whole or legacy or sub in ([], ["env"]))
             at = len(kept) if dropping and at is None else at
             table = tables.setdefault(path[1], []) if sub == [] and not whole else None
         if not dropping:
