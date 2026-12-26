@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.8.1](https://github.com/crespocarlos/el-capitan/compare/v0.8.0...v0.8.1) (2026-12-26)
+
+
+### Changed
+
+* remove the bash shell guard ([#279](https://github.com/crespocarlos/el-capitan/issues/279)) ([19e0487](https://github.com/crespocarlos/el-capitan/commit/19e0487c6f1e1f58fcffd9fdbd1ce7e5e38fe324))
+
 ## [0.8.0](https://github.com/crespocarlos/el-capitan/compare/v0.7.5...v0.8.0) (2026-12-26)
 
 
