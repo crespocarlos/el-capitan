@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.5.5](https://github.com/crespocarlos/el-capitan/compare/v0.5.4...v0.5.5) (2026-12-26)
+
+
+### Changed
+
+* finish the rename (skills, elcap command, MCP names) ([#250](https://github.com/crespocarlos/el-capitan/issues/250)) ([b95fcf7](https://github.com/crespocarlos/el-capitan/commit/b95fcf76687706676b4e0de193a2f138d9addbeb))
+
 ## [0.5.4](https://github.com/crespocarlos/el-capitan/compare/v0.5.3...v0.5.4) (2026-12-26)
 
 
