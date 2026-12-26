@@ -44,7 +44,7 @@ because the close must not post a decision the owner never made.
    answers gets a reply per the `voice` skill, `Fixed in {commit}: <what changed and why>`, with
    `resolve: false` when answered only in part. Other threads get no reply; the close lists them as open.
 4. **Run** `crew_review_close(root=PR_TREE, repo, pr, title, replies={<thread_id>: {comment_id, body,
-   resolve}}, attribution, paths)`, `paths` being the files the rounds changed; if unknown, omit it and list the staged files in the go message. Its refusals, order, bodies and re-run are `src/crew/TOOLS.md` → "The
+   resolve}}, paths)`, `paths` being the files the rounds changed; if unknown, omit it and list the staged files in the go message. Its refusals, order, bodies and re-run are `src/crew/TOOLS.md` → "The
    close". After an error, fix the cause (in a round, when it is the fixes) and run the same close
    again, with the same replies.
 5. **Report** the commit, threads replied to, resolved and skipped, the comment URL,

@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field
 from functools import partial
 from pathlib import Path
 
+from crew.core.commit import Commit, Stop, commit, push, stage
 from crew.core.review.review_close_records import (
     COMMIT_MARK,
     DONE,
@@ -22,7 +23,6 @@ from crew.core.review.review_close_records import (
     summary_comment,
     write_close,
 )
-from crew.core.review.review_commit import ATTRIBUTION, Commit, Stop, commit, push, stage
 from crew.core.review.review_plan import Held, checks_file, plan_file, read_plan, settled_plan
 from crew.core.review.review_pr_plan import pr_thread
 from crew.core.review.review_pr_reads import MAX_PAGES, current_ids, pr_read, thread_pages, waiting_ids
@@ -232,7 +232,6 @@ def review_close(
     title: str,
     review_dir: Path | None = None,
     replies: dict[str, dict] | None = None,
-    attribution: str = "",
     threads_only: bool = False,
     snapshot: list[str] | None = None,
     paths: list[str] | None = None,
@@ -248,7 +247,6 @@ def review_close(
         title: the commit message, in the repository's configured format
         review_dir: the crew PR review the summary reports (default: the newest PR review of repo#pr among the review directories)
         replies: thread id → {comment_id, body, resolve (default true)}; `{commit}` in a body becomes the fix commit
-        attribution: the commit's trailer line
         threads_only: crew resolve PR's close: no findings' summary; the replies, run and paths are kept as its plan, and
             a call with neither replies nor paths resumes the kept plan (TOOLS.md "Respond's review")
         snapshot: the plan's unresolved current thread ids; the action validates them before it starts its run
@@ -267,7 +265,7 @@ def review_close(
     tree, key = root.resolve(), ledger_target(None, repo, pr)
     try:
         owned_head(tree, repo, pr)
-        git = Commit(tree=tree, branch=current_branch(tree), remote="origin", title=title.strip(), attribution=attribution.strip() or ATTRIBUTION, rerun=rerun)
+        git = Commit(tree=tree, branch=current_branch(tree), remote="origin", title=title.strip(), rerun=rerun)
     except GitError as error:
         raise ToolError(
             "usage", f"{tree} is not a checkout: {error}; nothing was posted", "pr", hint="pass root as a checkout of the PR's repository", exit=2

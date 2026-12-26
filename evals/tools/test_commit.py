@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from crew.core.review.review_commit import Commit, Stop, stage
+from crew.core.commit import Commit, Stop, stage
 
 
 def git(tree: Path, *args: str) -> None:
@@ -25,11 +25,11 @@ def tree(tmp: Path) -> Path:
 
 def test_stage_refuses_a_staged_secret_file(tree: Path) -> None:
     (tree / "a.txt").write_text("two\n", encoding="utf-8")
-    assert stage(Commit(tree, "main", "origin", "fix: a", "")) == ""
+    assert stage(Commit(tree, "main", "origin", "fix: a")) == ""
     (tree / "deploy.pem").write_text("x\n", encoding="utf-8")
     git(tree, "add", "-f", "deploy.pem")
     with pytest.raises(Stop, match="deploy.pem"):
-        stage(Commit(tree, "main", "origin", "fix: a", ""))
+        stage(Commit(tree, "main", "origin", "fix: a"))
 
 
 def test_stage_reads_a_carriage_return_path_beside_a_mode_change(tree: Path) -> None:
@@ -38,5 +38,5 @@ def test_stage_reads_a_carriage_return_path_beside_a_mode_change(tree: Path) -> 
     (tree / "x\rsecret.pem").write_text("x\n", encoding="utf-8")
     git(tree, "add", "-f", "a.txt", "x\rsecret.pem")
     with pytest.raises(Stop) as stop:
-        stage(Commit(tree, "main", "origin", "fix: a", ""))
+        stage(Commit(tree, "main", "origin", "fix: a"))
     assert "x\rsecret.pem (looks like a secret)" in str(stop.value)
