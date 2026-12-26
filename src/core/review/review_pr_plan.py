@@ -21,8 +21,9 @@ from lib.cli import ToolError
 from lib.files import atomic_write, read_json_object
 from lib.github import gh, gh_message
 from lib.markdown import Section, fence, fences, lines_of, render_joined, render_section, render_spaced
+from lib.runtime import RuntimePaths
 
-INSTALLED_QUERY = ".agent/bin/pr-review-threads.graphql"  # under HOME, read at call time
+QUERY_FILE = "pr-review-threads.graphql"  # looked up in the runtime root's bin at call time
 RESOLVE_QUERY = "mutation($threadId: ID!) { resolveReviewThread(input: {threadId: $threadId}) { thread { isResolved } } }"
 COMMENTED_LABELS = frozenset({Label.BLOCKING, Label.ATTENTION, Label.NEEDS_MORE_INFO, Label.NIT})  # every emitted label, nits too
 COMMENTS_HEADING = "# Review comments"
@@ -43,7 +44,7 @@ def default_query() -> Path:
     preferred when present, because a plan printed for an operator to run
     by hand should name the stable path they will find.
     """
-    installed = Path.home() / INSTALLED_QUERY
+    installed = RuntimePaths.default().bin / QUERY_FILE
     if installed.is_file():
         return installed
     return Path(__file__).resolve().with_name("pr-review-threads.graphql")

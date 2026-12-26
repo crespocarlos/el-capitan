@@ -20,12 +20,10 @@ from pathlib import Path
 from harness.runtime import mcp_roles
 from harness.targets import adapters
 from lib.files import atomic_write, checkout, parse_stamp, read_json_object, utc_now, utc_stamp
+from lib.runtime import RuntimePaths
 
 Runner = Callable[..., subprocess.CompletedProcess]
 
-RECORD = Path.home() / ".agent" / "state" / "hook-record"
-# Under HOME: per harness and canonical event, the UTC time `elcap hook` last ran for it (`utc_stamp`).
-HEARTBEAT = ".agent/state/hooks-seen.json"
 FRESH = 60.0  # seconds: a stamp this young is not rewritten, so most hook calls skip the write
 USAGE = "usage: elcap hook <harness> <event> < payload | elcap hook --record <dir>|off"
 
@@ -44,7 +42,7 @@ def redacted(value: object) -> object:
 def record(harness: str, native: str, payload: dict) -> None:
     """While recording is on, the payload's structure for this event and tool, once; a failure never reaches dispatch."""
     try:
-        target = Path(RECORD.read_text(encoding="utf-8").strip())
+        target = Path(RuntimePaths.default().hook_record.read_text(encoding="utf-8").strip())
         tool = str(payload.get("tool_name") or "")
         path = target / harness / (f"{native}-{tool}.json" if tool else f"{native}.json")
         if not path.exists():
@@ -174,11 +172,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     match args:
         case ["--record", "off"]:
-            RECORD.unlink(missing_ok=True)
+            RuntimePaths.default().hook_record.unlink(missing_ok=True)
             return 0
         case ["--record", target]:
-            RECORD.parent.mkdir(parents=True, exist_ok=True)
-            RECORD.write_text(f"{Path(target).resolve()}\n", encoding="utf-8")
+            record_file = RuntimePaths.default().hook_record
+            record_file.parent.mkdir(parents=True, exist_ok=True)
+            record_file.write_text(f"{Path(target).resolve()}\n", encoding="utf-8")
             return 0
         case [harness, native] if harness in adapters.IDS:
             adapter, errors = adapters.adapter(harness), []
@@ -212,9 +211,10 @@ def answer(harness: str, native: str, result: dict, errors: list[str]) -> tuple[
 
 
 def hooks_seen(home: Path) -> dict:
-    """The heartbeat, else {} when it is missing or unreadable."""
+    """The heartbeat, per harness and canonical event the UTC time `elcap hook` last ran for it (`utc_stamp`), else {}
+    when it is missing or unreadable."""
     try:
-        return read_json_object(home / HEARTBEAT)
+        return read_json_object(RuntimePaths.default(home).hooks_seen)
     except ValueError:
         return {}
 
@@ -233,7 +233,7 @@ def heartbeat(home: Path, harness: str, events: list[str]) -> None:
         if all((when := stamped_at(stamped.get(event))) is not None and now.timestamp() - when < FRESH for event in events):
             return
         seen[harness] = {**stamped, **dict.fromkeys(events, utc_stamp(now))}
-        atomic_write(home / HEARTBEAT, json.dumps(seen, indent=2, sort_keys=True) + "\n")
+        atomic_write(RuntimePaths.default(home).hooks_seen, json.dumps(seen, indent=2, sort_keys=True) + "\n")
     except Exception:  # a heartbeat is evidence, never a reason to deny or skip a rule
         return
 

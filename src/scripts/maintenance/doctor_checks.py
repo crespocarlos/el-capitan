@@ -17,6 +17,7 @@ from harness.install import harness_install, install_blocks
 from harness.runtime.config import shown as tilde
 from harness.targets import adapters, claude_code
 from lib.files import checkout
+from lib.runtime import RuntimePaths
 from scripts.maintenance.lint_catalog import installed_tool_names
 
 ROOT = checkout()
@@ -56,8 +57,9 @@ def check_links(home: Path, root: Path = ROOT) -> list[Line]:
         names = installed_tool_names(root, strict=True)
     except ValueError as error:
         return [Line("FAIL", "links", str(error)), *check_config_links(home, root)]
-    commands = {name: home / ".agent" / "venv" / "bin" / name for name in sorted(names)}
-    bin_dir = home / ".agent" / "bin"
+    paths = RuntimePaths.default(home)
+    commands = {name: paths.venv / "bin" / name for name in sorted(names)}
+    bin_dir = paths.bin
     retired = sorted(link.name for pattern in ("elcap-*.py", "crew-*.py") for link in bin_dir.glob(pattern)) if bin_dir.is_dir() else []
     unlinked = [name for name in commands if not (bin_dir / name).is_symlink()]
     layout = install_blocks.LINKS

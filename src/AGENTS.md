@@ -130,6 +130,10 @@ Rules that `elcap lint` enforces (its rule names in parentheses; the rest is Ruf
   (`package-direction`).
 - `atomic_write`, `gh`, `read_json_object`, `slug_from_url` and the UTC stamp are each defined once
   (`single-owner`).
+- **The `.agent` root lives in `lib/runtime.py`** (`agent-root-literal`). `RuntimePaths.default(home)` is
+  `ELCAP_AGENT_HOME` when set, else `<home>/.agent`; a module takes `.state`, `.bin`, `.venv`,
+  `.install_manifest` and the rest from it and never joins `".agent"` itself. A docstring or message that names
+  `~/.agent` is text. The shell hooks and the rendered hook commands still spell `$HOME/.agent`.
 - **Git lives in `lib/git.py`, and `gh` in `lib/github.py`** (`direct-git`). No other Python module
   builds a `git` or `gh` argv, because a hand-rolled call reads empty output when git fails and then
   acts on it. Import the helper for the question (root, branch, remote, ancestry, blob, diff base) and

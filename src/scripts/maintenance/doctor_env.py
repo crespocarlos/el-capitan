@@ -17,6 +17,7 @@ from harness.targets import adapters
 from lib.files import read_json_object
 from lib.git import GitError, run_git, run_unrooted
 from lib.github import gh
+from lib.runtime import RuntimePaths
 from scripts.maintenance.doctor_checks import RERUN, ROOT, Line
 
 REQUIRED = ("gh", "git", "jq", "uv")  # what install.sh's preflight requires
@@ -43,7 +44,7 @@ def version(argv: list[str]) -> str | None:
 def check_environment(home: Path, root: Path = ROOT) -> list[Line]:
     """The interpreter the tools run on; uv.lock against pyproject.toml, ~/.agent/venv against the lock (synced as install
     does), and the revision the venv was built from (the install manifest) against the checkout's HEAD."""
-    env = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(home / ".agent" / "venv")}
+    env = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(RuntimePaths.default(home).venv)}
     checks = (
         (["lock", "--check"], "uv.lock is stale against pyproject.toml (uv lock)"),
         (["sync", "--frozen", "--no-dev", "--managed-python", "--no-editable", "--check"], f"~/.agent/venv differs from uv.lock{RERUN}"),
@@ -54,7 +55,7 @@ def check_environment(home: Path, root: Path = ROOT) -> list[Line]:
         if shutil.which("uv") is None or subprocess.run(["uv", *argv, "--offline", "--quiet", "--project", str(root)], env=env, capture_output=True).returncode
     ]
     try:
-        installed = str((read_json_object(home / ".agent" / "install-manifest.json").get("venv") or {}).get("revision") or "")
+        installed = str((read_json_object(RuntimePaths.default(home).install_manifest).get("venv") or {}).get("revision") or "")
     except ValueError:
         installed = ""
     head = run_git(root, ["rev-parse", "HEAD"], check=False).stdout.strip()
@@ -73,9 +74,9 @@ def check_tools(sign_in: bool = True) -> list[Line]:
     listed = ", ".join(f"{name} {found[name] or 'MISSING'}" for name in REQUIRED)
     fix = f"; install {', '.join(missing)} (install.sh's preflight lists what it needs)" if missing else ""
     lines = [Line("FAIL" if missing else "ok", "tools", listed + fix)]
-    shfmt = version([shutil.which("shfmt") or str(Path.home() / ".agent" / "venv" / "bin" / "shfmt"), "--version"])
+    shfmt = version([shutil.which("shfmt") or str(RuntimePaths.default().venv / "bin" / "shfmt"), "--version"])
     lines.append(Line("ok", "tools", f"shfmt {shfmt}") if shfmt else Line("FAIL", "tools", f"shfmt absent: the shell guards cannot parse commands{RERUN}"))
-    gitleaks = version([shutil.which("gitleaks") or str(Path.home() / ".agent" / "bin" / "gitleaks"), "version"])
+    gitleaks = version([shutil.which("gitleaks") or str(RuntimePaths.default().bin / "gitleaks"), "version"])
     absent = f"gitleaks absent: the shell guard denies every commit and push{RERUN}"
     lines.append(Line("ok", "tools", f"gitleaks {gitleaks}") if gitleaks else Line("FAIL", "tools", absent))
     if found["gh"] and sign_in:
@@ -127,8 +128,8 @@ def check_harnesses() -> list[Line]:
 
 
 def check_hooks_ran(home: Path, root: Path = ROOT) -> list[Line]:
-    """Per registered harness: whether any hook, and whether `subagent_stop`, ran since install (`elcap_hook.HEARTBEAT`)."""
-    manifest = home / ".agent" / "install-manifest.json"
+    """Per registered harness: whether any hook, and whether `subagent_stop`, ran since install (`RuntimePaths.hooks_seen`)."""
+    manifest = RuntimePaths.default(home).install_manifest
     seen = elcap_hook.seen_since(home, manifest.stat().st_mtime if manifest.is_file() else 0.0)
     lines = []
     for harness, path in elcap_hook.hooks_registered(root, home).items():
@@ -139,7 +140,8 @@ def check_hooks_ran(home: Path, root: Path = ROOT) -> list[Line]:
         if ran:
             lines.append(Line("ok", "hooks", f"{harness}: hooks ran since install ({', '.join(sorted(ran))})"))
         else:
-            lines.append(Line("WARN", "hooks", f"{harness}: hooks registered in {shown(path, home)} never ran since install (~/{elcap_hook.HEARTBEAT}){why}"))
+            beat = shown(RuntimePaths.default(home).hooks_seen, home)
+            lines.append(Line("WARN", "hooks", f"{harness}: hooks registered in {shown(path, home)} never ran since install ({beat}){why}"))
         status = elcap_hook.capture_status(harness)
         if "subagent_stop" in ran:
             lines.append(Line("ok", "hooks", f"{status}; ran since install"))
