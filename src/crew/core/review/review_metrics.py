@@ -17,8 +17,9 @@ from statistics import median
 
 from crew.core.review import review_records as records
 from crew.core.review.outcome_schema import metric
-from crew.core.review.review_usage import ADDRESS, ORCHESTRATOR, SESSION, addressing, dollars, orchestration
+from crew.core.review.review_usage import ADDRESS, ORCHESTRATOR, SESSION, addressing, orchestration
 from crew.core.review.review_vocabulary import PROBE, Outcome
+from crew.core.usage import dollars
 from crew.lib.cli import ToolError
 from crew.lib.markdown import frontmatter_text
 from crew.lib.runtime import RuntimePaths
