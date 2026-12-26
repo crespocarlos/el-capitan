@@ -20,6 +20,7 @@ from core.review.outcome_schema import metric
 from core.review.review_capture import SESSION
 from core.review.review_transcript import entries
 from core.review.review_vocabulary import PROBE, Outcome
+from core.review.review_workspace import ran_light
 from core.usage import dollars, measure
 from lib.cli import ToolError
 from lib.files import atomic_write
@@ -118,6 +119,15 @@ class Metrics:
     usd_per_review: float | None = None  # the median over reviews with a measured orchestrator: lenses plus it, no probe
     costs: list[Row] = field(default_factory=list)
     tools: list[Row] = field(default_factory=list)
+    light_reviews: int = 0  # finished reviews that ran the light tier, of `finished_reviews`
+    finished_reviews: int = 0
+
+
+def tier_counts(top: Path, repo: str, since: str) -> tuple[int, int]:
+    """`(light, finished)`: the finished reviews (a `REVIEW.md` written since `since`) whose `assemble.json` recorded a light tier."""
+    runs = [path.parent for path in sorted(top.glob("*/*/REVIEW.md")) if (not repo or repo.casefold() in path.relative_to(top).parts[0].casefold())]
+    runs = [run for run in runs if date.fromtimestamp((run / "REVIEW.md").stat().st_mtime).isoformat() >= since]
+    return sum(ran_light(run) for run in runs), len(runs)
 
 
 def decisions(top: Path, repo: str) -> dict[tuple[Path, str], dict]:
@@ -226,4 +236,5 @@ def review_metrics(repo: str = "", since: str = "") -> Metrics:
         [rates(lens, counts) for lens, counts in sorted(personas.items())],
         [rates(label, counts) for label, counts in sorted(labels.items())],
         *usage(RuntimePaths.default().reviews, repo, since),
+        *tier_counts(RuntimePaths.default().reviews, repo, since),
     )

@@ -1049,6 +1049,30 @@ def test_light_tier_measures_a_follow_up_round_since_the_last_finished_review(
     assert said in found["summary"] if said else "light:" not in found["summary"], found["summary"]
 
 
+@pytest.mark.parametrize("rounds", [[(5, 10), (5, 10), (1, 10)], [(1, 150), (1, 150), (1, 1)]], ids=["files", "lines"])
+def test_light_rounds_are_bounded_by_their_drift_from_the_last_full_review(tmp: Path, rounds: list[tuple[int, int]]) -> None:
+    """Rounds that are each within the light limits stop being light once they add up to over twice the limits since
+    the last review that did not run light: exactly at the bound is light, one over is not, and the not-light review
+    becomes the new measuring point. Would catch drift measured from the last light round, so it never accumulates."""
+    repo, env = light_checkout(tmp)
+    edit(repo, {f"src/base{number}.py": 40 for number in range(6)})
+    first = prepared(repo, env)
+    assert first["recommended"] == BASE and not first["config"].get("light"), first["summary"]
+    finish_round(first["review_dir"])
+    seen = []
+    for index, (count, size) in enumerate(rounds):
+        edit(repo, {f"src/r{index}_{number}.py": size for number in range(count)})
+        found = prepared(repo, env)
+        seen.append(found)
+        finish_round(found["review_dir"])
+    assert [bool(found["config"].get("light")) for found in seen] == [True, True, False], [found["summary"] for found in seen]
+    assert f"since last full review {Path(first['review_dir']).name}" in seen[2]["summary"], seen[2]["summary"]
+    assert seen[2]["recommended"] == BASE
+    edit(repo, {"src/after.py": 1})
+    after = prepared(repo, env)
+    assert f"light: 1 file, 1 changed line since review {Path(seen[2]['review_dir']).name}" in after["summary"], after["summary"]
+
+
 def test_light_tier_yields_to_a_path_rule(tmp: Path) -> None:
     repo, env = light_checkout(tmp)
     edit(repo, {"skills/x/SKILL.md": 1})

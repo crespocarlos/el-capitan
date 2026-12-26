@@ -175,6 +175,7 @@ ENTRIES = re.compile(r";\s+")
 # same checkout, is within these limits dispatches `LIGHT_LENS` alone.
 LIGHT_FILES, LIGHT_LINES = 5, 150
 LIGHT_MODES = {Mode.SELF, Mode.CHANGES}
+DRIFT_FACTOR = 2  # light rounds may add up to this many times the limits since the last full review, then a round is not light
 LIGHT_LENS = registry.LIGHT
 FULL_REVIEW = "full_review"  # the AGENTS.md setting: space-separated regexes; a changed path matching one makes the review full
 
@@ -248,16 +249,17 @@ def full_reason(full: bool, problem: str, patterns: list[re.Pattern[str]], paths
     return ("--full" if full else "") or problem or (f"{FULL_REVIEW} {hit}" if hit else "") or ("AGENTS.md changed" if "AGENTS.md" in paths else "")
 
 
-def light_tier(mode: str, lenses: dict[str, str], size: tuple[int, int], full: str, since: str = "") -> tuple[str, str]:
+def light_tier(mode: str, lenses: dict[str, str], size: tuple[int, int], full: str, since: str = "", drift: str = "") -> tuple[str, str]:
     """`(light reason, why not light)` for the lenses `selected` returned: the measured change (`size` its files and
     changed lines; `since` the finished run a follow-up round is measured from, "" for the branch's whole change) is
-    light, or a `LIGHT_MODES` review within the limits is not, for `full` (`full_reason`) or another selected lens;
-    both "" for any other review."""
+    light, or a `LIGHT_MODES` review within the limits is not, for `full` (`full_reason`), `drift` (the change
+    since the last full review, over `DRIFT_FACTOR` times the limits) or another selected lens; both "" for any
+    other review."""
     files, lines = size
     if mode not in LIGHT_MODES or files > LIGHT_FILES or lines > LIGHT_LINES:
         return "", ""
     extra = sorted(set(lenses) - registry.CODE_BASE)
-    why = full or (f"{extra[0]} selected ({lenses[extra[0]]})" if extra else "")
+    why = full or drift or (f"{extra[0]} selected ({lenses[extra[0]]})" if extra else "")
     counted = f"{files} file{'s' * (files != 1)}, {lines} changed line{'s' * (lines != 1)}"
     return ("", why) if why else (f"light: {counted}" + (f" since review {since}" if since else ""), "")
 
