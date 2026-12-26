@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.9.0](https://github.com/crespocarlos/el-capitan/compare/v0.8.2...v0.9.0) (2026-12-26)
+
+
+### Added
+
+* **lint:** engine names no persona, agent files keep declared headings ([#282](https://github.com/crespocarlos/el-capitan/issues/282)) ([5f1bfd5](https://github.com/crespocarlos/el-capitan/commit/5f1bfd5cc8fdab7e78b2d605017c83eae7e6f6bf))
+
 ## [0.8.2](https://github.com/crespocarlos/el-capitan/compare/v0.8.1...v0.8.2) (2026-12-26)
 
 
