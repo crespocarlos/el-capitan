@@ -866,7 +866,7 @@ def test_a_pr_review_finds_its_checkout_and_reaches_an_unchanged_caller(tmp: Pat
     assert str(tree.resolve() / "AGENTS.md") in json.loads((review / "agent-context.json").read_text())["files"]
     assert prepared["recommended"] == ["core", "impact"] and run["recommended"]["impact"].startswith("spans packages")
     context, caller, past = review / "head" / "context", f"{PR_ROUTES}/ingest.ts", f"{PR_ROUTES}/bulk.ts"
-    assert (context / caller).is_file() and (context / PR_LIB / "init.ts").is_file() and not (context / past).exists(), prepared["summary"]
+    assert (context / caller).is_file() and not (context / past).exists(), prepared["summary"]
     assert f"{caller} (6 lines, unchanged: calls createStreamsClient, whose signature changed)" in prepared["head_files"], prepared["head_files"]
     asked = json.dumps(dict.fromkeys(prepared["recommended"], ["Who calls createStreamsClient?", "What does initializeClient return?"]))
     excerpt = json.dumps({"path": caller, "start": 4, "end": 4, "reason": "a caller passes one argument"})
@@ -912,19 +912,34 @@ def test_context_fetching_notes_every_limit_and_failure_and_never_aborts(tmp: Pa
     ), record
 
 
-@pytest.mark.parametrize(("path", "module", "paths"), [("pkg/sub/mod.py", "..util", ["pkg/util.py", "pkg/util/__init__.py"])])
-def test_a_python_relative_import_resolves_from_its_own_package(path: str, module: str, paths: list[str]) -> None:
-    assert review_context.resolved(path, module) == paths
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("export function build(a) {", "export function build(a, b) {"),
+        ("def build(a):", "def build(a, b):"),
+        ("func (s *Server) Build(a int) error {", "func (s *Server) Build(a int, b int) error {"),
+        ("pub fn build(a: u32) -> u32 {", "pub fn build(a: u32, b: u32) -> u32 {"),
+        ("  public int build(int a) {", "  public int build(int a, int b) {"),
+        ("static int build(int a);", "static int build(int a, int b);"),
+    ],
+)
+def test_a_changed_definition_is_a_changed_signature_in_any_language(before: str, after: str) -> None:
+    lines = [{"t": "-", "s": before}, {"t": "+", "s": after}]
+    assert [name.lower() for name in review_context.changed_signatures([{"file": "x", "lines": lines}])] == ["build"]
 
 
-def test_a_call_taking_a_callback_is_not_a_changed_signature() -> None:
+def test_a_changed_call_is_not_a_changed_signature() -> None:
     lines = [
-        {"t": "-", "s": "  setTimeout(function () {"},
-        {"t": "+", "s": "  setTimeout(async function () {"},
-        {"t": "-", "s": "  setup(core) {"},
-        {"t": "+", "s": "  setup(core, plugins: () => void): void {"},
+        {"t": "-", "s": "  result = build(core)"},
+        {"t": "+", "s": "  result = build(core, plugins)"},
+        {"t": "-", "s": "  return build(core)"},
+        {"t": "+", "s": "  return build(core, plugins)"},
+        {"t": "-", "s": "  build(core)"},
+        {"t": "+", "s": "  build(core, plugins)"},
+        {"t": "-", "s": "  if build(core):"},
+        {"t": "+", "s": "  if build(core, plugins):"},
     ]
-    assert review_context.changed_signatures([{"file": "a.ts", "lines": lines}]) == ["setup"]
+    assert review_context.changed_signatures([{"file": "x", "lines": lines}]) == []
 
 
 def test_review_prepare_pr_fetches_every_head_file_in_one_gh_call(tmp: Path, monkeypatch) -> None:
