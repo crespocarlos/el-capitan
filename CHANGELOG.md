@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.7.5](https://github.com/crespocarlos/el-capitan/compare/v0.7.4...v0.7.5) (2026-12-26)
+
+
+### Changed
+
+* run the source-edit guard in Python ([#273](https://github.com/crespocarlos/el-capitan/issues/273)) ([244cb02](https://github.com/crespocarlos/el-capitan/commit/244cb0283b5a0b1c49f4fece3706071ede646fa9))
+
 ## [0.7.4](https://github.com/crespocarlos/el-capitan/compare/v0.7.3...v0.7.4) (2026-12-26)
 
 
