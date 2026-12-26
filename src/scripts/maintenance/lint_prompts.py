@@ -54,13 +54,13 @@ PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
 # The agents outside the read-only class: (readonly: true expected; native tools, None when it inherits). The
 # probe writes, so `readonly` would block it; the orchestrators are skills, not agents. Every
 # other agent is (True, READONLY_AGENT_TOOLS).
-AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {"reviewer-probe": (False, PROBE_AGENT_TOOLS)}
+AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {registry.worker_for("probe").agent: (False, PROBE_AGENT_TOOLS)}
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)
 # Every `reviewer-*` agent (the review lenses) declares its tool-call budget once
 # (`tool_budget:`), says it in its text, and gets two turns past it, so the reply never competes with a tool call for
 # the last turn. The exempt ones are not personas: explorers, the layer pre-pass and the probe set their own budgets.
 BUDGETED_PREFIXES = ("reviewer-",)
-BUDGET_EXEMPT = ("reviewer-explorer", "reviewer-probe")
+BUDGET_EXEMPT = (registry.worker_for("explorer").agent, registry.worker_for("probe").agent)
 REPLY_TURNS = 2
 STATED_BUDGET = re.compile(r"stop calling tools at (\d+)\b", re.IGNORECASE)
 MANIFEST = "src/tools.json"

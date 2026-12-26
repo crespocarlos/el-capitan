@@ -19,6 +19,7 @@ import pytest
 from cli_runner import run as cli
 
 from scripts import elcap_lint as LINT
+from scripts.maintenance import lint_personas as LINT_PERSONAS
 from scripts.maintenance import lint_prompts as LINT_PROMPTS
 from scripts.maintenance.lint_prompts import MCP_PLACEHOLDER, READONLY_AGENT_TOOLS
 
@@ -167,8 +168,8 @@ FIXTURES = (
         "a persona's preloads drift from its lens's registry entry",
         {
             **dict(
-                agent(f"reviewer-{lens}", f"{READONLY}maxTurns: 12\ntool_budget: 10\nskills:\n{skills}", "Stop calling tools at 10 and write the review.\n")
-                for lens, skills in (("attack", "  - lookups\n"), ("impact", "  - lookups\n  - engineering\n"))
+                agent(f"reviewer-{lens}", f"{READONLY}maxTurns: 12\ntool_budget: 10\nskills:\n{skills}", f"Stop calling tools at 10 and write the review.\n\n## {head}\n")
+                for lens, skills, head in (("attack", "  - lookups\n", "Focus areas"), ("impact", "  - lookups\n  - engineering\n", "Attacks"))
             ),
             **{SKILL.format(name): f'---\nname: {name}\ndescription: "X."\n---\n' for name in ("lookups", "engineering")},
         },
@@ -211,6 +212,14 @@ FIXTURES = (
         {"agent-preload-not-core": 1, "addon-protected-rule": 1},
     ),
     (
+        "an engine string naming an agent is flagged; a docstring, a bare job key and a longer name are not",
+        {
+            "src/core/x.py": 'AGENT = "reviewer-probe"\nJOB = "probe"\nOTHER = "reviewer-probe-2"\n\n\ndef f() -> None:\n    """Sends to reviewer-core."""\n',
+            "hooks/gate.sh": "case $x in *'\"reviewer-explorer\"'*) ;; esac  # reviewer-core\n",
+        },
+        {"engine-names-no-persona": 2},
+    ),
+    (
         "a pipe read loop with no exit, and a readline loop",
         {
             "tests/test_loop.py": "import os\nwhile True:\n    chunk = os.read(child.stdout.fileno(), 9)\n    drawn += chunk\n"
@@ -223,6 +232,7 @@ FIXTURE_RULES = {
     "agent-preload-not-core",
     "addon-protected-rule",
     "agent-model-key",
+    "engine-names-no-persona",
     "persona-skills-registry",
     "agents-inherit-tools",
     "duplicate-passages",
@@ -280,6 +290,11 @@ def test_fixture(case: str, files: dict[str, str], expected: dict[str, int], tmp
     (root / "rules").mkdir(exist_ok=True)
     counts = collections.Counter(rule for _, _, rule, _ in LINT.lint(root, False))
     assert {rule: counts[rule] for rule in FIXTURE_RULES} == {rule: expected.get(rule, 0) for rule in FIXTURE_RULES}, dict(counts)
+
+
+def test_a_lens_agent_keeps_its_declared_heading_and_a_fenced_one_does_not_count(tmp: Path) -> None:
+    root = write(tmp, dict([agent("reviewer-core", READONLY, "```\n## Attacks\n```\n"), agent("reviewer-impact", READONLY, "## Attacks\n")]))
+    assert [finding[0] for finding in LINT_PERSONAS.lint_agent_headings(root) if finding[2] == "agent-headings"] == ["agents/reviewer-core.md"]
 
 
 def test_readonly_agent_elcap_tool_rule_follows_preloaded_skills_and_exempts_probe(tmp: Path) -> None:

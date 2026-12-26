@@ -129,6 +129,9 @@ Rules that `elcap lint` enforces (its rule names in parentheses; the rest is Ruf
   imports the `---` separator (`RULE`).
 - An import crosses packages only along an edge the `package-edges` block in TOOLS.md declares
   (`package-direction`).
+- The engine (`src/` Python, `hooks/`) names no agent: `personas.json` does (`engine-names-no-persona`; an
+  allowlist entry with its reason in `lint_declared.json` is the one escape, which also declares each agent
+  class's required headings, `agent-headings`).
 - `atomic_write`, `gh`, `read_json_object`, `slug_from_url` and the UTC stamp are each defined once
   (`single-owner`).
 - **The `.agent` root lives in `lib/runtime.py`** (`agent-root-literal`). `RuntimePaths.default(home)` is
