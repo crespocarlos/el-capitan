@@ -8,9 +8,10 @@
 # `git -C <tree>`, the cwd and a write's target, which these parse. Demoted (`DEMOTED`): they run only where the
 # harness's manifest declares no deny rule that holds in this mode (`deny_rules` false in the event); elsewhere its
 # own deny and ask rules hold them.
+# shellcheck disable=SC2329 # `rule` calls each `rule_*` function by a built name, and they call the helpers
 set -uo pipefail
 HOOK_NAME=shell
-# shellcheck source=lib/hook.sh
+# shellcheck source=../lib/hook.sh
 . "$(dirname "$0")/../lib/hook.sh"
 hook_input
 cmd=$(hook_field command)
@@ -85,6 +86,7 @@ rule_local_pr_ref() {
     hook_seg "$i"
     i=$((i + 1))
     if hook_gh && [ "$GH_CMD" = pr ]; then
+      # shellcheck disable=SC2016 # the backticks and $ in the message are literal text
       case "$GH_SUB" in checkout | co) deny 'Pulling a PR into the local checkout is blocked. Read it with `gh pr diff <n>` and `gh api "repos/<owner>/<repo>/contents/<path>?ref=<headSHA>"`.' ;; esac
     fi
   done
@@ -189,6 +191,7 @@ rule_commit_format() {
         -*[Cc]*) source=reuse; break ;;
       esac
     done
+    # shellcheck disable=SC2016 # `$(` in a pattern below is the literal text of a command substitution
     case "$source" in
       m) case "$message" in '$('*'<<'*) subject=$(heredoc_subject) ;; *) subject=${message%%$'\n'*} ;; esac ;;
       F)
@@ -231,7 +234,7 @@ guarded() {
 rule_source_edit() {
   local i=0 j word snippet pattern candidates candidate parsed remedy q="[\"']" write py_write
   write="write_(text|bytes)[[:space:]]*\(|open[[:space:]]*\(.*$q([wax+]+b?|r\+b?)$q|os\.(replace|rename)[[:space:]]*\(|shutil\.(copy|move)"
-  write+="|(writeFile|appendFile|copyFile|rename)(Sync)?[[:space:]]*\(|createWriteStream|open[^;]*$q[[:space:]]*\+?>"
+  write+="|(writeFile|appendFile|copyFile|rename)(Sync)?[[:space:]]*\(|createWriteStream|open[^;]*${q}[[:space:]]*\+?>"
   py_write="subprocess|os\.(open|write|system|popen)[[:space:]]*\(|fileinput|(exec|eval|getattr|__import__)[[:space:]]*\("
   while [ "$i" -lt "${#HOOK_REDIRS[@]}" ]; do
     hook_redir "$i"
