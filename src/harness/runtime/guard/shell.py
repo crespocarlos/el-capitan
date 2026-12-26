@@ -1,6 +1,6 @@
 """The `shell-guard-py` rule (`contract.json`): the shell guard's rules that run in `elcap hook`'s own process, before
 `guard/shell.sh`. It parses the command (`parse`), denies one the parser cannot read (`too-complex`), then runs
-`owner-only`, `launchers`, `destructive-git`, `pr-draft` and `commit-format`, then the demoted `local-pr-ref` and `pr-repo` where the event's
+`owner-only`, `launchers`, `destructive-git`, `pr-draft`, `commit-format` and `source-edit`, then the demoted `local-pr-ref` and `pr-repo` where the event's
 `deny_rules` is false, each unless its off switch is set (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped
 with one stderr line, except `launchers`, which fails closed."""
 
@@ -14,6 +14,7 @@ from harness.runtime.guard.denial import deny, switch
 from harness.runtime.guard.git_rules import destructive_git, local_pr_ref, pr_draft, pr_repo
 from harness.runtime.guard.parse import Parsed, parse
 from harness.runtime.guard.rules import launchers, owner_only
+from harness.runtime.guard.source_edit import source_edit
 
 # A rule gets the command, its parse, the hook's environment, the rules' directory and the directory the hook runs in.
 Rule = Callable[[str, Parsed, Mapping[str, str], Path, str], str]
@@ -23,6 +24,7 @@ RULES: list[tuple[str, Rule]] = [
     ("destructive-git", lambda command, parsed, env, hooks, cwd: destructive_git(parsed, env)),
     ("pr-draft", lambda command, parsed, env, hooks, cwd: pr_draft(parsed)),
     ("commit-format", lambda command, parsed, env, hooks, cwd: commit_format(command, parsed, env)),
+    ("source-edit", lambda command, parsed, env, hooks, cwd: source_edit(command, parsed, env, hooks)),
 ]
 # Run only where the harness's manifest declares no deny rule that holds in the mode: the event's `deny_rules` is false.
 DEMOTED: list[tuple[str, Rule]] = [
