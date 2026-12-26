@@ -19,7 +19,7 @@ config and style guide win over this file.
 ## Elasticsearch queries (opt-in: ES|QL and Query DSL)
 
 Applies to an ES|QL or Query DSL query in any file of any repository. A query is a product claim, so
-the `crew-lookups` skill's "Product and API facts" decides what to look up and how to mark a lookup
+the `lookups` skill's "Product and API facts" decides what to look up and how to mark a lookup
 that cannot be made. Among the docs servers that skill allows you, prefer `elastic-docs`. When no
 allowed server covers Elasticsearch, treat it as unreachable. Syntax and availability differ by
 version, and a wrong query often returns plausible rows rather than an error.

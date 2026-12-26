@@ -43,7 +43,7 @@ checked; no stage trailer or stage-command table is required.
 
 | Layer | File | Job |
 |---|---|---|
-| Specialized skills | `skills/crew-review`, `skills/crew-resolve` | Independently callable review and resolve flows |
+| Specialized skills | `skills/lens-review`, `skills/resolve-pr` | Independently callable review and resolve flows |
 | Session start | `agents-refresh.sh` (`session_start` hook) | Re-renders an agent file that went stale |
 | Workers and personas | `agents/*.md` | The PR resolver, the reviewer personas |
 | Runtime | `hooks/`, `src/` | Guards, telemetry, and the tools the prompts call |
@@ -68,7 +68,7 @@ Plain output names only a dependency or decision that the checked facts actually
 
 Every agent and skill is a Markdown file you can read and edit.
 
-- **crew-review** (a skill) reviews a branch, a PR, a spec, staged changes or an idea. It dispatches
+- **lens-review** (a skill) reviews a branch, a PR, a spec, staged changes or an idea. It dispatches
   personas in parallel and merges their findings into one list labelled `[blocking]`, `[attention]`,
   `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the
   repository before it is shown, and each gets a recorded outcome. The personas: core (every code
@@ -104,7 +104,7 @@ el-capitan/
 ├── bin/                     # One link per catalog command
 ├── install-manifest.json    # What install added to your settings files
 ├── memory/                  # Typed units, the search index, .inbox/, session telemetry
-├── journal/                 # `crew-log` skill entries
+├── journal/                 # `journal-entry` skill entries
 └── config.json              # Optional settings (docs/install.md)
 ```
 
@@ -138,7 +138,7 @@ produced it.
   ([Install](install.md#codex-trust-the-hooks-once)).
 - **Write boundary.** Cursor's `Write` refuses paths outside the workspace, `/tmp` included.
 - **Scheduling.** Crew has no scheduler. A periodic PR follow-up is the harness's own scheduler
-  running "follow up on PR N" (`/loop` in Claude Code), which `crew-resolve` answers from one status
+  running "follow up on PR N" (`/loop` in Claude Code), which `resolve-pr` answers from one status
   read, dispatching a resolver only when a thread or a new failing check waits on the owner.
 - **Shell aliases.** An `ls` aliased to `eza` prints a link as `path -> target`; use `command ls`
   when output becomes a filename.

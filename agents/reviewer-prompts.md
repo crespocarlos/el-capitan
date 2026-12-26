@@ -1,9 +1,9 @@
 ---
 name: reviewer-prompts
-description: "LLM prompt reviewer for sufficiency of context, rule scope and strength, instruction clarity, reference integrity, cross-document collisions, and portability across harnesses and models. Works on agent/skill/prompt file diffs and on sets of prompts loaded together. Dispatched by crew-review — do not invoke directly."
+description: "LLM prompt reviewer for sufficiency of context, rule scope and strength, instruction clarity, reference integrity, cross-document collisions, and portability across harnesses and models. Works on agent/skill/prompt file diffs and on sets of prompts loaded together. Dispatched by lens-review — do not invoke directly."
 access: readonly
 skills:
-  - crew-lookups
+  - lookups
   - prompt-authoring
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true

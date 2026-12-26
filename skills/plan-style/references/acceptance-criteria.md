@@ -1,7 +1,7 @@
 # Acceptance criteria and decisions
 
 How a plan words a criterion and a decision. An issue filed from a plan words the same two things in
-the `crew-create-issue` skill's own forms; invoke that skill by name, and keep its meaning the same.
+the `create-issue` skill's own forms; invoke that skill by name, and keep its meaning the same.
 
 ## Criteria
 

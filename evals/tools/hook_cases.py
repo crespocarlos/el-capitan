@@ -451,7 +451,7 @@ SKILL_GATE_TOOLS = [
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, None, set()),
-        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/evals/test_app.py", "content": "x"}}, "skill-gate", {"crew-testing"}),
+        ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/evals/test_app.py", "content": "x"}}, "skill-gate", {"testing"}),
     ]),
     ("a compaction clears the loaded skills and their asks", [
         ("pre_tool", {"tool": "Write", "fields": {"file_path": "{cwd}/a.py", "content": "x"}}, "skill-gate", {"engineering"}),

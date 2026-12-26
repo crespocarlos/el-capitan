@@ -73,7 +73,7 @@ Tools read only the block; a reply without a valid one counts as unanswered.
 
 `findings` is `[]` when you found nothing: valid, never padded. `read_beyond` lists every file you read
 outside the package (`[]` for none), so the reader can tell what the review saw; `code_search_note`
-holds the note `crew-lookups` asks for, else `""`; `handoffs` is `[]` unless "One owner per lane"
+holds the note `lookups` asks for, else `""`; `handoffs` is `[]` unless "One owner per lane"
 below calls for one. `kind` is one of `security`,
 `correctness`, `reliability`, `documentation`, `testing`, `other`. `verified` says you read `evidence`
 yourself; `validation` what that read showed. `comment` is the message a reviewer would type to the author, ready to paste: two sentences at most, plain and direct, saying the failure scenario, a nit's cost, or a `[needs more info]` question with its stakes. It does not restate the diff or the code the finding quotes.

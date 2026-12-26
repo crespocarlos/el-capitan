@@ -1,9 +1,9 @@
 ---
 name: reviewer-impact
-description: "Principal-level reviewer for effects outside the change: consumers, formats, ownership, compatibility. Works on code diffs, plans, proposals, and session discussions. Dispatched by crew-review — do not invoke directly."
+description: "Principal-level reviewer for effects outside the change: consumers, formats, ownership, compatibility. Works on code diffs, plans, proposals, and session discussions. Dispatched by lens-review — do not invoke directly."
 access: readonly
 skills:
-  - crew-lookups
+  - lookups
   - engineering
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true

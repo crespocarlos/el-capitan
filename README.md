@@ -138,7 +138,7 @@ directory; `install.sh --addon <name>` enables one ([Add-ons](docs/install.md#ad
 
 | Add-on | What it adds | Where it applies |
 |---|---|---|
-| `addons/owner` (`--addon owner`) | The maintainer's role, writing voice (replacing the neutral `voice` skill), Kibana conventions, and the `crew-evals`, `crew-e2e` and `crew-idp` skills | The maintainer's machines; evals and e2e need a Kibana repository |
+| `addons/owner` (`--addon owner`) | The maintainer's role, writing voice (replacing the neutral `voice` skill), Kibana conventions, and the `evals`, `e2e` and `idp` skills | The maintainer's machines; evals and e2e need a Kibana repository |
 | Your own `addons/<name>` | Your preferences, voice or skills, kept out of the core files a `git pull` updates | Any install |
 | [Sourcerer](docs/architecture.md#optional-sourcerer) | Ranked code search for the explorer personas | Repositories you index |
 

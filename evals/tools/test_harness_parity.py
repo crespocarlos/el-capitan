@@ -481,7 +481,7 @@ def test_hook_cases(part: int, world: tuple, monkeypatch: pytest.MonkeyPatch) ->
     assert not failed, "\n".join(failed)
 
 
-GATED = {"voice", "engineering", "typescript", "kibana", "prompt-authoring", "crew-testing"}
+GATED = {"voice", "engineering", "typescript", "kibana", "prompt-authoring", "testing"}
 LOOKUPS = {"code-search"}
 
 

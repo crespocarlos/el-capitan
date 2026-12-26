@@ -163,9 +163,9 @@ FIXTURES = (
         {
             **dict(
                 agent(f"reviewer-{lens}", f"{READONLY}maxTurns: 12\ntool_budget: 10\nskills:\n{skills}", "Stop calling tools at 10 and write the review.\n")
-                for lens, skills in (("attack", "  - crew-lookups\n"), ("impact", "  - crew-lookups\n  - engineering\n"))
+                for lens, skills in (("attack", "  - lookups\n"), ("impact", "  - lookups\n  - engineering\n"))
             ),
-            **{SKILL.format(name): f'---\nname: {name}\ndescription: "X."\n---\n' for name in ("crew-lookups", "engineering")},
+            **{SKILL.format(name): f'---\nname: {name}\ndescription: "X."\n---\n' for name in ("lookups", "engineering")},
         },
         {"persona-skills-registry": 1},
     ),

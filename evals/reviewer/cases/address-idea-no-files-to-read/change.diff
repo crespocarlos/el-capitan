@@ -1,6 +1,6 @@
-diff --git a/.cursor/skills/crew-address-review/SKILL.md b/.cursor/skills/crew-address-review/SKILL.md
---- a/.cursor/skills/crew-address-review/SKILL.md
-+++ b/.cursor/skills/crew-address-review/SKILL.md
+diff --git a/.cursor/skills/address-review/SKILL.md b/.cursor/skills/address-review/SKILL.md
+--- a/.cursor/skills/address-review/SKILL.md
++++ b/.cursor/skills/address-review/SKILL.md
 @@ -12,9 +12,10 @@
  
  - **Code mode** (self-review, changes review, PR review): silent file-check → verdict table → apply

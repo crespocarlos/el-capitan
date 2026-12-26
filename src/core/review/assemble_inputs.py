@@ -268,7 +268,7 @@ def mode_text(body: str) -> str:
 
 def common(review_dir: Path, config: RunConfig) -> str:
     """The header every persona receives alike: the contract, the repo's MCP servers, the mode, a code review's hunk
-    index without its title, memory and the prior outcomes; `crew-lookups` reaches a persona as its preload."""
+    index without its title, memory and the prior outcomes; `lookups` reaches a persona as its preload."""
     index = review_dir / "hunks.index.md"
     hunk_index = index.read_text(encoding="utf-8") if index.is_file() else ""
     body = sections(hunk_index, 1)[0].body if hunk_index else ""

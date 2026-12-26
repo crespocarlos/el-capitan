@@ -1,9 +1,9 @@
 ---
 name: reviewer-verifier
-description: "Verifier worker: settles each finding of a PR review against the code at the PR head, including files outside the diff, and gives every kept finding a fix. Dispatched only by crew-review's finish step, never invoked directly."
+description: "Verifier worker: settles each finding of a PR review against the code at the PR head, including files outside the diff, and gives every kept finding a fix. Dispatched only by lens-review's finish step, never invoked directly."
 access: readonly
 skills:
-  - crew-lookups
+  - lookups
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
 tool_budget: 24
@@ -31,7 +31,7 @@ Every read is of the PR head at the SHA the prompt names; the local checkout hol
 - Any other file: fetch it with crew's head-read tool (`review-head-read`: the review directory, up to
   10 paths, and the finding they settle). It writes the file under `head/context/` and says where.
 - Code search and the default branch only tell you which path to fetch: cite a head read, never a
-  search result. Look up product and API facts in the docs servers, as `crew-lookups` says.
+  search result. Look up product and API facts in the docs servers, as `lookups` says.
 
 ## Deciding each finding
 
