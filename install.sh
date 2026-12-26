@@ -106,7 +106,7 @@ if [ -z "$source_file" ] || [ ! -f "$source_file" ] \
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$source_file")" && pwd)"
-AGENT_HOME="${ELCAP_AGENT_HOME:-${ELCAP_AGENT_HOME:-$HOME/.agent}}"
+AGENT_HOME="${ELCAP_AGENT_HOME:-${CREW_AGENT_HOME:-$HOME/.agent}}"
 for addon in ${ADDONS[@]+"${ADDONS[@]}"}; do
   if [ ! -d "$SCRIPT_DIR/addons/$addon" ]; then
     echo "error: no add-on $addon in $SCRIPT_DIR/addons. Nothing was installed." >&2
