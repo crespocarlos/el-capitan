@@ -482,7 +482,7 @@ def test_rendered_agents(tmp: Path) -> None:
               done.returncode == 0 and sorted(lines) == templated
               and lines["reviewer-attack.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and lines["reviewer-probe.md"] == f"tools: Read, Grep, Glob, Write, Bash{servers_part}"
-              and lines["elcap-pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
+              and lines["pr-resolver.md"] == f"tools: Read, Grep, Glob{servers_part}"
               and all(f"{directory}/{name}" in recorded for name in templated), (done.stderr[-400:], lines))
     check("install warns once that no local config registers the role map's servers",
           done.stdout.count("WARNING: MCP roles") == 1,
@@ -502,7 +502,7 @@ def test_rendered_agents(tmp: Path) -> None:
     lines = tools_lines(home, AGENT_DIRS[0])
     check("a re-install with no mcp section renders the read server alone",
           done.returncode == 0 and lines["reviewer-attack.md"] == "tools: Read, Grep, Glob, mcp__elcap__*"
-          and lines["elcap-pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__elcap__*" and sorted(lines) == templated
+          and lines["pr-resolver.md"] == "tools: Read, Grep, Glob, mcp__elcap__*" and sorted(lines) == templated
           and "WARNING: MCP roles" not in done.stdout, lines)
     servers = json.loads((home / ".claude.json").read_text())["mcpServers"]
     check("install registers both servers; no rendered agent is granted elcap-ops",

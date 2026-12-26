@@ -3,7 +3,7 @@
 # (lib/hook.sh), then runs each rule below in its own subshell, cheapest first; the first objection denies, naming
 # that rule's off switch (`EL_CAPITAN_GUARD_<RULE>=off`). A rule that crashes is skipped with one stderr line;
 # credentials handles its own failures and denies the commands it scans when it cannot scan them.
-# Everywhere: owner-only, elcap-scripts, destructive-git, pr-draft, commit-format, source-edit, credentials, and too-complex (a
+# Everywhere: owner-only, launchers, destructive-git, pr-draft, commit-format, source-edit, credentials, and too-complex (a
 # command the parser cannot read); a deny rule matches the command's prefix and misses
 # `git -C <tree>`, the cwd and a write's target, which these parse. Demoted (`DEMOTED`): they run only where the
 # harness's manifest declares no deny rule that holds in this mode (`deny_rules` false in the event); elsewhere its
@@ -398,7 +398,7 @@ rule_credentials() {
 # ~/.agent/bin (any spelling of HOME, relative to the segment's directory, or found on PATH) or `-m elcap_` is denied;
 # an agent calls the MCP tools instead. The launchers marked `agent_shell` in tools.json stay open (install's list
 # beside this lib, else the checkout's catalog).
-rule_elcap_scripts() {
+rule_launchers() {
   case "$cmd" in *elcap-* | *elcap_*) ;; *) return 0 ;; esac
   local i=0 j word path open
   open=$(cat "$HOOK_LIB/agent-shell.txt" 2>/dev/null || jq -er '.tools[] | select(.agent_shell) | .name' "$HOOK_LIB/../../src/tools.json")
@@ -420,7 +420,7 @@ rule_elcap_scripts() {
 }
 
 # Run rule $1 in its own subshell unless its off switch is set ($2: the switch's suffix); deny on its objection.
-# A rule that fails is skipped with one stderr line, except credentials and elcap-scripts, which fail closed.
+# A rule that fails is skipped with one stderr line, except credentials and launchers, which fail closed.
 # A rule's own stderr is discarded; a line it means to show goes to fd 3. The substitution stands alone, not in an
 # `||` list: bash 5.2 ignores `set -e` inside a substitution there, so errexit would hold on one platform only.
 rule() {
@@ -431,7 +431,7 @@ rule() {
   HOOK_NAME=$1
   [ -z "$out" ] || hook_deny "$out"
   [ "$rc" = 0 ] || [ "$1" != credentials ] || hook_deny "Blocked: the secret scan failed (exit $rc), so this commit or push was not checked."
-  [ "$rc" = 0 ] || [ "$1" != elcap-scripts ] || hook_deny "Blocked: the elcap-scripts check failed (exit $rc), so this command was not checked."
+  [ "$rc" = 0 ] || [ "$1" != launchers ] || hook_deny "Blocked: the launchers check failed (exit $rc), so this command was not checked."
   [ "$rc" = 0 ] || printf '%s: rule %s failed (exit %s); skipped\n' shell "$1" "$rc" >&2
 }
 
@@ -439,7 +439,7 @@ HOOK_NAME=too-complex
 hook_segments "$cmd"
 [ -z "$HOOK_UNPARSED" ] || hook_deny "Blocked: the guard could not parse this command $HOOK_UNPARSED."
 rule owner-only OWNER_ONLY
-rule elcap-scripts ELCAP_SCRIPTS
+rule launchers LAUNCHERS
 rule destructive-git DESTRUCTIVE_GIT
 rule pr-draft PR_DRAFT
 rule commit-format COMMIT_FORMAT

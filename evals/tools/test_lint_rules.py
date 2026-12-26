@@ -293,9 +293,9 @@ def test_readonly_agent_elcap_tool_rule_follows_preloaded_skills_and_exempts_bui
             **dict([agent("lens-c", READONLY, "A `elcap_helper_word` is no catalogued tool.\n")]),
         },
     )
-    findings = LINT_PROMPTS.lint_readonly_agent_elcap_tools(root)
+    findings = LINT_PROMPTS.lint_readonly_agent_tools(root)
     assert sorted((path, rule) for path, _line, rule, _message in findings) == sorted(
-        [("skills/lookup/references/detail.md", "readonly-agent-elcap-tool"), ("agents/lens-b.md", "readonly-agent-elcap-tool")]
+        [("skills/lookup/references/detail.md", "readonly-agent-tool"), ("agents/lens-b.md", "readonly-agent-tool")]
     )
 
 

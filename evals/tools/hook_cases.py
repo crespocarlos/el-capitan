@@ -158,12 +158,12 @@ DENY = [
     ("git push origin 'refs/heads/*:refs/heads/*'", "sidepush", "credentials"),
     ("git push", "sidematch", "credentials"),
     ("git add ../leak.txt && git commit -m x", "nested-sub", "credentials"),
-    ("python3 $HOME/.agent/bin/elcap-tool.py repo-facts", "clean", "elcap-scripts"),
-    ("bash -c '~/.agent/bin/elcap-mem.py search x'", "clean", "elcap-scripts"),
-    ('echo "$(~/.agent/bin/elcap-tool.py repo-facts --field branch)"', "clean", "elcap-scripts"),
-    ("python3 -m tools.elcap_tool repo-facts", "clean", "elcap-scripts"),
-    ("cd ~/.agent/bin && ./elcap-tool.py repo-facts", "clean", "elcap-scripts"),
-    ("env -i FOO=1 timeout 5 ~/.agent/bin/elcap-tool.py repo-facts", "clean", "elcap-scripts"),
+    ("python3 $HOME/.agent/bin/elcap-tool.py repo-facts", "clean", "launchers"),
+    ("bash -c '~/.agent/bin/elcap-mem.py search x'", "clean", "launchers"),
+    ('echo "$(~/.agent/bin/elcap-tool.py repo-facts --field branch)"', "clean", "launchers"),
+    ("python3 -m tools.elcap_tool repo-facts", "clean", "launchers"),
+    ("cd ~/.agent/bin && ./elcap-tool.py repo-facts", "clean", "launchers"),
+    ("env -i FOO=1 timeout 5 ~/.agent/bin/elcap-tool.py repo-facts", "clean", "launchers"),
     ("gh pr create --draft", "clean", "pr-repo"),
     ("gh pr create --title 'fix the task'", "clean", "pr-draft"),
     ("gh pr create --title '--draft'", "clean", "pr-draft"),
@@ -293,7 +293,7 @@ ALLOW = [
     ("git add -u && git commit -m x", "loose"),
     ("git add --update . && git commit -m x", "loose"),
     ("grep -n -- --mcp README.md", "clean"),
-    # elcap-scripts: the repository's own dev commands and the Kibana skills' owner commands run; reading a launcher
+    # launchers: the repository's own dev commands and the Kibana skills' owner commands run; reading a launcher
     # is not running it.
     ("uv run --frozen elcap-lint.py --budget", "clean"),
     ("~/.agent/bin/elcap-evals-inspect.py latest", "clean"),
@@ -353,13 +353,13 @@ ENV = [
     ("python3 -c \"open('tracked.txt','w')\"", "source", {"EL_CAPITAN_GUARD_SOURCE_EDIT": "off"}, None),
     ("git add leak.txt && git commit -m add", "leaky", {"EL_CAPITAN_GUARD_CREDENTIALS": "off"}, None),
     ("python3 src/scripts/elcap_doctor.py --mcp docs=d1", "clean", {"EL_CAPITAN_GUARD_OWNER_ONLY": "off"}, None),
-    ("~/.agent/bin/elcap-tool.py repo-facts", "clean", {"EL_CAPITAN_GUARD_ELCAP_SCRIPTS": "off"}, None),
+    ("~/.agent/bin/elcap-tool.py repo-facts", "clean", {"EL_CAPITAN_GUARD_LAUNCHERS": "off"}, None),
 ]
 
 # A denial a row expects from these guards must say (first) and must not say (second) these words.
 MESSAGES = {
     "owner-only": (("Owner only", "own terminal"), ()),
-    "elcap-scripts": (("use the elcap MCP tool",), ("manual",)),
+    "launchers": (("use the elcap MCP tool",), ("manual",)),
     "pr-review-reads": (("/head/", "needs more info"), ()),
 }
 

@@ -1,5 +1,5 @@
 ---
-name: elcap-pr-resolver
+name: pr-resolver
 description: "Read-only analysis of unresolved PR review comments and failing CI checks; returns a plan of verdicts, edits and replies. Dispatched in the background by the resolve-pr skill."
 access: readonly
 tools: Read, Grep, Glob  # {{mcp_servers}}

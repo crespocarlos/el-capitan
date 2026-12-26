@@ -111,7 +111,7 @@ each finding is a score, a title, an anchor and a fix.
    Fix: Unlink checks_file wherever plan_file is unlinked, or when the status read returns `closed`.
 
 4. [nit · 3] — The close's open list calls awaiting-reviewer threads 'unanswered'
-   Anchor: agents/elcap-pr-resolver.md:49
+   Anchor: agents/pr-resolver.md:49
    Evidence: src/core/review/review_close.py:195
    After a close, every thread the resolver routed to Awaiting Reviewer is reported as 'unanswered'.
    The owner is told they owe replies that the status read and the resolver both say they do not.

@@ -133,7 +133,7 @@ def lint_capabilities(root: Path) -> Findings:
         if readonly:
             continue
         if not found.agents[name][1]:
-            findings.append((f"{AGENTS}/{name}.md", 1, "agent-no-elcap-tool", "name the elcap_* reads it uses, or preload a skill that does"))
+            findings.append((f"{AGENTS}/{name}.md", 1, "agent-no-tool", "name the elcap_* reads it uses, or preload a skill that does"))
     texts = prompt_texts(root)
     # Skills are independently callable; internal verbs may be composed by code without prompt
     # references. The disposition table and catalog are the ownership checks for this surface.

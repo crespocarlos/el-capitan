@@ -68,7 +68,7 @@ def tool_mentions(text: str, known: set[str]) -> list[re.Match[str]]:
 HARNESS_PATH = re.compile(r"~/\.(?:agent|cursor|claude|codex|agents)/")
 CLAUDE_IMPORT = re.compile(r"^@~/\S+$", re.M)  # `.claude/CLAUDE.md`'s imports are Claude Code configuration
 FOREIGN_REFERENCE = re.compile(r"\]\((?!\.?/?references/|https?:)[^)]*references/[^)]*\)")
-ELCAP_FILE_READ = re.compile(
+FILE_READ = re.compile(
     r"(?i)\bread\b[^.\n`]{0,30}`?(?:\$TASK_DIR/(?:SPEC|PROGRESS|REPORT|REVIEW|HANDOFF)\b|\$REVIEW_ROOT|\$SPEC_RUN|[\w./-]*\.out\.md|assemble\.json|~/\.agent)"
 )
 # Phrases that narrate what code or a run once did, rather than state what holds now. A present
@@ -262,7 +262,7 @@ def lint_local_state_tracked(root: Path) -> Findings:
 
 def lint_tools_not_scripts(root: Path) -> Findings:
     """Every prompt: no script command (`tools-not-scripts`), no absolute or harness path (`harness-path`), no link into
-    another skill's references (`foreign-reference`), no read of el-capitan state by path (`elcap-file-read`)."""
+    another skill's references (`foreign-reference`), no read of el-capitan state by path (`file-read`)."""
     catalog = root / "src/tools.json"
     entries = json.loads(catalog.read_text(encoding="utf-8"))["tools"] if catalog.is_file() else []
     shell = [(f"{SKILLS}/{entry['agent_shell']}/", entry["name"]) for entry in entries if entry.get("agent_shell")]  # the guard's open launchers
@@ -279,7 +279,7 @@ def lint_tools_not_scripts(root: Path) -> Findings:
             ),
             *(("harness-path", hit, "name the skill or tool instead of a path") for hit in HARNESS_PATH.finditer(checked) if not vendor),
             *(("foreign-reference", hit, "link only your own references/; invoke another skill by name") for hit in FOREIGN_REFERENCE.finditer(checked)),
-            *(("elcap-file-read", hit, "an elcap tool returns what this step needs") for hit in ELCAP_FILE_READ.finditer(checked)),
+            *(("file-read", hit, "an elcap tool returns what this step needs") for hit in FILE_READ.finditer(checked)),
         ]
         found += [(name, line_no(checked, hit.start()), rule, f"`{hit.group(0)}`: {why}") for rule, hit, why in hits]
     return found

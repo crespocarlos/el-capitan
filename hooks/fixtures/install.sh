@@ -410,7 +410,7 @@ PY
 grep -q 'el-capitan:imports' "$two/.claude/CLAUDE.md" && test ! -e "$cfg/CLAUDE.md" && test ! -e "$c2/CLAUDE.md"
 test "$(readlink "$two/c1/agents")" = "$two/.claude/agents" && test "$(readlink "$two/c1/skills")" = "$two/.claude/skills"
 test -f "$cfg/agents/myagent.md" && test "$(readlink "$cfg/agents/elcap-builder.md")" = "$cfg/dotfiles/my-builder.md"
-test "$(readlink "$cfg/agents/elcap-pr-resolver.md")" = "$two/.claude/agents/elcap-pr-resolver.md"
+test "$(readlink "$cfg/agents/pr-resolver.md")" = "$two/.claude/agents/pr-resolver.md"
 test "$(readlink "$cfg/skills")" = "$cfg/dotfiles/skills" && test ! -e "$cfg/dotfiles/skills/repo-memory"
 test "$(readlink "$c2/skills/repo-memory")" = "$c2/mine" && test -f "$c2/skills/synced/SKILL.md"
 test "$(readlink "$c2/skills/commit")" = "$two/.claude/skills/commit" && test "$(readlink "$c2/agents")" = "$two/.claude/agents"

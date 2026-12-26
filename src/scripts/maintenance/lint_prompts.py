@@ -308,7 +308,7 @@ def lint_agent_readonly(root: Path) -> Findings:
     return findings
 
 
-def lint_readonly_agent_elcap_tools(root: Path) -> Findings:
+def lint_readonly_agent_tools(root: Path) -> Findings:
     """Read-only agents cannot name a catalogued elcap tool, including through their references or preloaded skills."""
     verbs = verb_tools(root)
     if not verbs:
@@ -328,7 +328,7 @@ def lint_readonly_agent_elcap_tools(root: Path) -> Findings:
                 key = (rel(root, candidate), line_no(content, match.start()), match.group(1))
                 found.setdefault(key, []).append(path.stem)
     return [
-        (file, line, "readonly-agent-elcap-tool", f"read-only agent{'s' if len(set(agents)) > 1 else ''} {', '.join(sorted(set(agents)))} cannot call {tool}")
+        (file, line, "readonly-agent-tool", f"read-only agent{'s' if len(set(agents)) > 1 else ''} {', '.join(sorted(set(agents)))} cannot call {tool}")
         for (file, line, tool), agents in found.items()
     ]
 

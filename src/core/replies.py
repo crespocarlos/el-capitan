@@ -215,7 +215,7 @@ class CheckPlan:
 
 @dataclass
 class ResolvePlan:
-    """`elcap-pr-resolver`: one row per unresolved thread, outdated ones included and those awaiting their reviewer
+    """`pr-resolver`: one row per unresolved thread, outdated ones included and those awaiting their reviewer
     left out, and one per failing check."""
 
     repo: str
@@ -232,7 +232,7 @@ KINDS: dict[str, type] = {
     PROBE: Probe,
     VERIFIER: Verification,
     "elcap-builder": BuildReport,
-    "elcap-pr-resolver": ResolvePlan,
+    "pr-resolver": ResolvePlan,
 }
 
 

@@ -52,7 +52,7 @@ def package_text(
 
 
 def resolve_prepare(root: str, repo: str, pr: int) -> ResolvePrepared:
-    """Prepare one evidence package for `elcap-pr-resolver`: the PR, its review threads, its failing CI checks with
+    """Prepare one evidence package for `pr-resolver`: the PR, its review threads, its failing CI checks with
     their log excerpts (a checks read that fails is noted, not fatal), guidance and memory. The threads waiting on the
     PR's author are listed apart, and the failing checks handed over are kept (`keep_checks`) for the status read.
 

@@ -73,7 +73,7 @@ Every agent and skill is a Markdown file you can read and edit.
   `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the
   repository before it is shown, and each gets a recorded outcome. The personas: core (every code
   review), attack, impact, acceptance, prompts.
-- **elcap-pr-resolver** (a read-only worker) challenges each review thread, and each failing CI check
+- **pr-resolver** (a read-only worker) challenges each review thread, and each failing CI check
   from an excerpt of its job log, against the code and proposes Apply, Adapt, Decide, Reject, Defer,
   Already Addressed or Ask. The main session applies only what you approve.
 - **plan-style** is an independently callable skill: plan and bug-plan templates, design options and

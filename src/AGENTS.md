@@ -43,7 +43,7 @@ A refusal stays only when it protects data, a secret or an irreversible action.
 
 | Where | Stops |
 |---|---|
-| `guard/shell.sh` | `destructive-git`, `credentials`, `too-complex`, `owner-only`, `elcap-scripts`, `source-edit` |
+| `guard/shell.sh` | `destructive-git`, `credentials`, `too-complex`, `owner-only`, `launchers`, `source-edit` |
 
 ## Interpreter and dependencies
 
@@ -191,7 +191,7 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
 | --- | --- |
 | persona | A dispatched reviewer or explorer: one lens over one artifact, read-only (`reviewer-*`) |
 | orchestrator | A skill that coordinates several independent personas or steps in the main session |
-| worker | A dispatched agent that produces a bounded work product: `elcap-pr-resolver` (read-only) |
+| worker | A dispatched agent that produces a bounded work product: `pr-resolver` (read-only) |
 | gate | A user approval for an action that is hard to reverse or costly to get wrong |
 | verification | The checks a stage runs (tests, lint, a criterion's `verify:` command); never called a gate |
 | label | A finding's severity, from the one table in `agents/references/reviewer-contract.md` (code, spec and idea modes) |
@@ -233,7 +233,7 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
   under `agents/` that omits it, except the classes `AGENT_CLASSES` in `lint_prompts.py` exempts.
   One agent writes: `reviewer-probe`, one
   throwaway artifact, run and deleted; the orchestrators are skills, where `readonly` never applies.
-  `elcap-pr-resolver` is a read-only analysis subagent: the main session creates its worktree before
+  `pr-resolver` is a read-only analysis subagent: the main session creates its worktree before
   dispatch and applies the plan it returns as its final message. Add a class there when an agent
   must write, so the reason is reviewable.
 - **Backgrounding is a call-site field.** Set `run_in_background: true` on the dispatch that needs it;

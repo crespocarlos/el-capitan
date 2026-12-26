@@ -59,7 +59,7 @@ RULES: dict[str, tuple[str, str]] = {
     "agents-inherit-tools": ("prompts", "an agent's tools: line is its class list plus the MCP placeholder, or absent"),
     "agent-model-key": ("prompts", "an agent's frontmatter has no model: key"),
     "persona-skills-registry": ("prompts", "a reviewer persona's skills: line equals its lens's skills.preload in personas.json"),
-    "readonly-agent-elcap-tool": ("prompts", "a read-only agent and its loaded prompt material name no elcap tool"),
+    "readonly-agent-tool": ("prompts", "a read-only agent and its loaded prompt material name no elcap tool"),
     "persona-turn-budget": ("prompts", "a persona declares tool_budget, states it once, and maxTurns >= budget + 2"),
     "mcp-tool-unknown": ("prompts", "an MCP tool id is in the catalog"),
     "tool-id-unknown": ("prompts", "a native tool id is in the catalog"),
@@ -77,7 +77,7 @@ RULES: dict[str, tuple[str, str]] = {
     "agent-preload-not-core": ("references", "a core agent preloads only core skills, so a default install renders it"),
     # lint_capabilities: docs/capabilities.md and the wiring it shows
     "capabilities-current": ("references", "docs/capabilities.md equals what elcap-lint.py --write-capabilities prints"),
-    "agent-no-elcap-tool": ("references", "an agent granted the elcap server reaches one of its tools through its text or a preload"),
+    "agent-no-tool": ("references", "an agent granted the elcap server reaches one of its tools through its text or a preload"),
     "orphan-tool": ("references", "every verb's tool is named by a prompt"),
     "orphan-skill": ("references", "every skill is preloaded, routed or named by a prompt"),
     "shell-read-has-tool": ("references", "no gh pr view|diff, gh issue view or branch read an elcap read verb answers"),
@@ -113,7 +113,7 @@ RULES: dict[str, tuple[str, str]] = {
     "tools-not-scripts": ("writing", "a prompt calls the elcap tools, never an ~/.agent/bin or elcap-*.py script"),
     "harness-path": ("writing", "no prompt names an absolute or harness path (~/.cursor, ~/.claude, ~/.agent)"),
     "foreign-reference": ("writing", "a prompt links only its own references/; another skill is invoked by name"),
-    "elcap-file-read": ("writing", "no prompt tells an agent to read el-capitan state by path; a tool returns it"),
+    "file-read": ("writing", "no prompt tells an agent to read el-capitan state by path; a tool returns it"),
     "no-incident-narration": ("writing", "no docstring, comment or prompt narrates history (used to, N of M measured)"),
     # lint_catalog: release files
     "release-files": ("docs", "release, security, contributing and template files exist; VERSION = manifest"),

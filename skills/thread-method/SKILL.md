@@ -1,11 +1,11 @@
 ---
 name: thread-method
-description: "Use only inside elcap-pr-resolver, which preloads it: how it judges one PR review thread (the four challenge questions, the refutation pass, when a thread names a probe, and the report's outdated rows, summary line and journal draft)."
+description: "Use only inside pr-resolver, which preloads it: how it judges one PR review thread (the four challenge questions, the refutation pass, when a thread names a probe, and the report's outdated rows, summary line and journal draft)."
 ---
 
 # Judging a review thread
 
-`elcap-pr-resolver` applies this to every thread that reaches its Step 3: the challenge and the refutation in Step 4,
+`pr-resolver` applies this to every thread that reaches its Step 3: the challenge and the refutation in Step 4,
 the probe whenever a thread is unsettled, the report in Step 6.
 
 ## Challenge each thread

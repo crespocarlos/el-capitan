@@ -1,6 +1,6 @@
 ---
 name: dispatch-agents
-description: "Use when a review, resolve or probe workflow dispatches its subagents (reviewer personas, explorers, the probe, elcap-pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
+description: "Use when a review, resolve or probe workflow dispatches its subagents (reviewer personas, explorers, the probe, pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
 ---
 
 # Dispatching personas
@@ -40,7 +40,7 @@ not running, stop the run as that error says. Otherwise resume it yourself once 
 the tool's reason; a harness that cannot resume
 re-dispatches once, the same prompt with those two lines after it. Still unanswered, finish names the lens.
 
-**Workers run in the background.** `elcap-pr-resolver` is launched asynchronously (Cursor's synchronous
+**Workers run in the background.** `pr-resolver` is launched asynchronously (Cursor's synchronous
 turn limit, about 30 seconds, ends a healthy run), with no `model` in its frontmatter, so it inherits
 the session's. Without native dispatch, stop and say so. A run that ends without its durable result
 (a resolver reply without its plan table) is retried once, asynchronously; a run that produced one is
