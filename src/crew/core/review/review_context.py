@@ -1,165 +1,39 @@
-"""A PR's files at its head SHA: the changed ones (`head_step`, `head_listing`) and the unchanged ones its hunks reference.
-
-`fetch_context` picks the callers of each function whose signature changed (a definition line in any language that a
-hunk both removes and adds in another form; one code search each), fetches them in `review_head.ask`'s GraphQL batch,
-and writes them under `head/context/` up to the caps;
-`head/context.json` records each file and why, each skipped at a cap, and each failed search or fetch, never aborting.
+"""A PR's files at its head SHA: the changed ones, fetched at prepare (`head_step`, `head_listing`), and any unchanged one
+a lens or the verifier asks for with `crew_review_head_read` (`review_verify`), kept under `head/context/` and recorded
+in `head/context.json`. Nothing guesses which unchanged files matter: the reader that needs one names it.
 """
 
 from __future__ import annotations
 
-import json
-import re
-import subprocess
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
-from crew.core.review.review_head import BATCH, FETCH_TIMEOUT, FILES, ask, classify, fetch_head, safe_relative, summary
-from crew.lib.github import gh, gh_message
+from crew.core.review.review_head import FILES, fetch_head, summary
 
-CONTEXT = "context"  # beside `files/`: the unchanged files, never a changed one
+CONTEXT = "context"  # beside `files/`: the unchanged files a reader asked for, never a changed one
 CONTEXT_FILE = "context.json"
-CONTEXT_BYTES = 192 * 1024
-SEARCHES = 8  # code searches per prepare: GitHub allows ten a minute
-SEARCH_HITS = 20
-CALLERS = 5  # files kept per changed signature
-NAME = r"[A-Za-z_$][\w$]{3,}"
-# A definition line in any language is words, then `name(`: `def name(`, `func name(`, `pub fn name(`, `public int name(`,
-# `export function name(`. A call has nothing before its name or an `=` or keyword (`name(`, `x = name(`, `return name(`),
-# and a control statement starts with its keyword.
-NOT_DEFINITION = r"(?!(?:if|else|elif|for|foreach|while|until|switch|case|when|match|catch|except|return|yield|await|throw|raise|new|print|assert|with)\b)"
-SIGNATURE = re.compile(rf"^\s*(?:{NOT_DEFINITION}(?:[\w$@.<>\[\]*&?]+|\([^()]*\))\s+)+({NAME})\s*(?:<[^>()]*>\s*)?\(")  # `(s *T)`: a Go receiver
 
 
-def changed_signatures(hunks: list[dict]) -> list[str]:
-    """The functions whose definition line a hunk both removes and adds in another form: a changed signature."""
-    removed: dict[str, set[str]] = {}
-    added: dict[str, set[str]] = {}
-    for hunk in hunks:
-        for row in hunk.get("lines") or []:
-            found = SIGNATURE.match(row["s"]) if row["t"] in "+-" else None
-            name = next((group for group in found.groups() if group), "") if found else ""
-            if name and not name.startswith("_"):
-                (added if row["t"] == "+" else removed).setdefault(name, set()).add(row["s"].strip())
-    return [name for name in removed if name in added and removed[name] != added[name]]
-
-
-def search(repo: str, name: str) -> list[str]:
-    """The paths GitHub's code search finds `name` in, in `repo`'s default branch; RuntimeError with gh's message."""
-    result = gh("api", "-X", "GET", "search/code", "-f", f"q={name} repo:{repo}", "-f", f"per_page={SEARCH_HITS}", cwd=None, timeout=FETCH_TIMEOUT)
-    if result.returncode:
-        raise RuntimeError(gh_message(result))
-    try:
-        return [str(item["path"]) for item in json.loads(result.stdout).get("items") or []]
-    except (ValueError, KeyError, TypeError, AttributeError) as error:
-        raise RuntimeError(f"code search returned no paths ({error})") from error
-
-
-def mentions(name: str, text: str) -> bool:
-    return bool(re.search(rf"(?<![\w$]){re.escape(name)}(?![\w$])", text))
-
-
-def candidates(repo: str, hunks: list[dict], changed: list[str], notes: list[str]) -> dict[str, tuple[str, str]]:
-    """`{path: (why, name)}`: the unchanged files a code search finds for each changed signature, up to `SEARCHES` names."""
-    wanted: dict[str, tuple[str, str]] = {}
-    names = changed_signatures(hunks)
-    for name in names[:SEARCHES]:
-        try:
-            found = search(repo, name)
-        except (RuntimeError, subprocess.TimeoutExpired) as error:
-            notes.append(f"code search for {name} failed: {error}")
-            continue
-        if len(found) >= SEARCH_HITS:
-            notes.append(f"code search for {name} kept its first {SEARCH_HITS} hits: other files may use it")
-        for hit in found:
-            if hit not in changed:
-                wanted.setdefault(hit, (f"calls {name}, whose signature changed", name))
-    notes += [f"not searched past {SEARCHES} names: {skipped}" for skipped in names[SEARCHES:]]
-    return wanted
-
-
-def fetch_context(repo: str, head_repo: str, sha: str, hunks: list[dict], changed: list[str], head: Path) -> dict:
-    """Write the unchanged files the hunks reference under `head/context/` up to `CONTEXT_BYTES`, and return the record
-    (also `head/context.json`)."""
-    notes: list[str] = []
-    wanted = candidates(repo, hunks, changed, notes)
-    record: dict = {"head": sha, "files": {}, "skipped": {}, "notes": notes}
-    paths = [path for path in wanted if not path.startswith("/") and ".." not in PurePosixPath(path).parts]
-    spent, kept = 0, dict.fromkeys(wanted.values(), 0)
-    past: dict[str, list[str]] = {}  # per changed signature, its callers past `CALLERS`
-    gone: dict[str, list[str]] = {}  # per changed signature, its searched callers the head does not hold
-    for start in range(0, len(paths), BATCH):
-        chunk = paths[start : start + BATCH]
-        try:
-            answer = ask(head_repo, sha, chunk)
-        except (RuntimeError, subprocess.TimeoutExpired) as error:
-            notes.append(f"{len(chunk)} unchanged files not fetched: {error}")
-            continue
-        for index, path in enumerate(chunk):
-            blob, (why, name) = answer.get(f"f{index}"), wanted[path]
-            text = str(blob["text"]) if isinstance(blob, dict) and classify(blob) == "ok" else ""
-            if not text:
-                gone.setdefault(name, []).append(f"{path} ({classify(blob)})")
-            if not text or not mentions(name, text):
-                continue
-            if kept[wanted[path]] >= CALLERS:
-                past.setdefault(name, []).append(path)
-                continue
-            size = len(text.encode())
-            if spent + size > CONTEXT_BYTES:
-                record["skipped"][path] = why
-                continue
-            target = head / CONTEXT / safe_relative(path)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
-            spent, kept[wanted[path]] = spent + size, kept[wanted[path]] + 1
-            record["files"][path] = {"why": why, "bytes": size}
-    notes += [f"callers of {name} past the first {CALLERS} not fetched: {', '.join(callers)}" for name, callers in past.items()]
-    notes += [f"callers of {name} code search found but not fetched at the head: {', '.join(callers)}" for name, callers in gone.items()]
-    (head / CONTEXT_FILE).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return record
-
-
-def head_step(head: Path, repo: str, found: dict, hunks: list[dict], paths: list[str]) -> list[str]:
-    """PR mode: the changed files at the head under `head/files/`, then the unchanged ones the hunks reference under
-    `head/context/`; the summary part of each."""
-    fetched = fetch_head(found["head_repo"], found["sha"], paths, head)
-    return ["head: " + summary(fetched), context_summary(fetch_context(repo, found["head_repo"], found["sha"], hunks, paths, head))]
+def head_step(head: Path, found: dict, paths: list[str]) -> list[str]:
+    """PR mode: the changed files at the head under `head/files/`; the summary part."""
+    return ["head: " + summary(fetch_head(found["head_repo"], found["sha"], paths, head))]
 
 
 def head_listing(chosen: Path) -> list[str]:
-    """PR mode: each head file as `<path> (<n> lines)`, then each unchanged one prepare fetched with why, what excerpts
-    may span."""
-    files, record = chosen / "head" / FILES, chosen / "head" / CONTEXT_FILE
-    listed = [f"{path.relative_to(files).as_posix()} ({len(path.read_bytes().splitlines())} lines)" for path in sorted(files.rglob("*")) if path.is_file()]
-    fetched = json.loads(record.read_text(encoding="utf-8"))["files"] if record.is_file() else {}
-    for path, entry in fetched.items():
-        lines = len((chosen / "head" / CONTEXT / path).read_bytes().splitlines())
-        listed.append(f"{path} ({lines} lines, unchanged: {entry['why']})")
-    return listed
-
-
-def context_summary(record: dict) -> str:
-    """`context: <n> unchanged files`, then ` (<k> skipped at the <cap>-byte cap)` when any was, then `; <note>` per note."""
-    skipped = f" ({len(record['skipped'])} skipped at the {CONTEXT_BYTES}-byte cap)" if record["skipped"] else ""
-    return f"context: {len(record['files'])} unchanged files{skipped}" + "".join(f"; {note}" for note in record["notes"])
+    """PR mode: each changed head file as `<path> (<n> lines)`, what excerpts may span."""
+    files = chosen / "head" / FILES
+    return [f"{path.relative_to(files).as_posix()} ({len(path.read_bytes().splitlines())} lines)" for path in sorted(files.rglob("*")) if path.is_file()]
 
 
 def context_lines(review_dir: Path) -> str:
-    """What every PR package says of the unchanged files: each fetched one and why, each skipped at the cap, each
-    failed search; "" outside PR mode."""
-    path = review_dir / "head" / CONTEXT_FILE
-    if not path.is_file():
+    """What every PR package says of the unchanged files: none are prefetched, and how to fetch one; "" outside PR mode."""
+    if not (review_dir / "head").is_dir():
         return ""
-    record = json.loads(path.read_text(encoding="utf-8"))
-    where = review_dir / "head" / CONTEXT
-    lines = [f"- `{name}` ({entry['why']}): `{where / name}`" for name, entry in record["files"].items()]
-    lines += [f"- skipped at the {CONTEXT_BYTES}-byte cap: `{name}` ({why})" for name, why in record["skipped"].items()]
-    lines += [f"- {note}" for note in record["notes"]]
-    return "\n".join(lines or ["- none: the hunks reference no unchanged file prepare could find"]) + "\n"
+    call = f'crew_review_head_read(review_dir="{review_dir}", paths=[...], reason=...)'
+    return f"- None are prefetched. To read one, call `{call}`: it writes the file under `head/context/`.\n"
 
 
 def head_file(review_dir: Path, path: str) -> Path | None:
-    """`path` as prepare fetched it at the PR head: a changed file, else an unchanged one under `head/context/`."""
+    """`path` as held at the PR head: a changed file, else an unchanged one a reader fetched under `head/context/`."""
     for root in (review_dir / "head" / FILES, review_dir / "head" / CONTEXT):
         target = root / path
         if target.resolve().is_relative_to(root.resolve()) and target.is_file():

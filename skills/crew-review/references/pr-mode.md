@@ -5,25 +5,24 @@ other modes never need it. `REVIEW_ROOT` is the review directory.
 
 ## Read only at the PR head SHA
 
-In PR mode the orchestrator and the lenses read only `head/files/` and `head/context/`, which
-`crew_review_prepare` lists in `head_files` with each file's line count, using the Read tool. Code
-outside that set is unknown to them: name it as a gap in a question or an excerpt `reason`. Never read
+In PR mode the orchestrator and the lenses read only `head/files/` and `head/context/`, using the Read
+tool; `crew_review_prepare` lists the changed files in `head_files` with each file's line count. Code
+outside that set is unknown to them until they fetch it (below) or name it as a gap in a question or an
+excerpt `reason`. Never read
 or search the local checkout, another branch or a code-search index of one (the read hook denies
 `sourcerer` tool ids only), and never check the PR out (`gh pr checkout` is denied). The one local
 input is repository guidance, below.
 
-`reviewer-verifier`, which finish dispatches after the lenses, reads further: it fetches any file a
-finding depends on with `crew_review_head_read`, which reads only the reviewed SHA and adds the file
-under `head/context/`. It may use code search to find which path to fetch, never as evidence; finish
-refuses a result citing a file the run does not hold at the head.
+A lens or `reviewer-verifier` that needs an unchanged file fetches it with `crew_review_head_read`,
+which reads only the reviewed SHA and adds the file under `head/context/`. Nothing prefetches
+unchanged files, so a lens names the one it needs. Code search only finds which path to fetch, never
+as evidence; finish refuses a result citing a file the run does not hold at the head.
 
 - Prepare writes every changed file at the head SHA under `$REVIEW_ROOT/head/files/<path>`;
   `head/index.json` records the SHA and each path's status (`ok`, `absent`, `binary`, `oversized`,
   `truncated`). Every `path:line@headSHA7` label uses that SHA.
-- It also writes, at that SHA under `head/context/<path>`, the unchanged files the hunks reference:
-  definers of an imported symbol the changed lines use, and a capped sample of a changed
-  signature's callers from the default branch's code search. `head/context.json` and every package's
-  `## Unchanged files at the PR head` name each file and why, each limit hit, each failed fetch.
+- An unchanged file fetched with `crew_review_head_read` lands at that SHA under `head/context/<path>`,
+  with its reason in `head/context.json`; every package's `## Unchanged files at the PR head` says how.
 - `resolve_prepare` writes the same layout beside the resolver package when the worktree is stale;
   `crew-pr-resolver` reads it there.
 

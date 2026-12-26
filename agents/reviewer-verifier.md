@@ -26,8 +26,8 @@ verdict first: a question that could block, then attention findings, then nits.
 
 Every read is of the PR head at the SHA the prompt names; the local checkout holds another tree.
 
-- The run already holds the changed files under `head/files/` and some unchanged ones under
-  `head/context/` of the review directory; each `<lens>.in.md` there is a lens's package.
+- The run already holds the changed files under `head/files/`, and any unchanged one a reader fetched
+  under `head/context/`, of the review directory; each `<lens>.in.md` there is a lens's package.
 - Any other file: fetch it with crew's head-read tool (`review-head-read`: the review directory, up to
   10 paths, and the finding they settle). It writes the file under `head/context/` and says where.
 - Code search and the default branch only tell you which path to fetch: cite a head read, never a
