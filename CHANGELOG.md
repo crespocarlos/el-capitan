@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.5.7](https://github.com/crespocarlos/el-capitan/compare/v0.5.6...v0.5.7) (2026-12-26)
+
+
+### Changed
+
+* remove the crew name from commands, modules and env ([#255](https://github.com/crespocarlos/el-capitan/issues/255)) ([af1b145](https://github.com/crespocarlos/el-capitan/commit/af1b14532f2159364f95a1d8dcf3dea111e071d9))
+
 ## [0.5.6](https://github.com/crespocarlos/el-capitan/compare/v0.5.5...v0.5.6) (2026-12-26)
 
 
