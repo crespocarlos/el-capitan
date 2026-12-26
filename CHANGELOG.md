@@ -8,6 +8,18 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.6.0](https://github.com/crespocarlos/el-capitan/compare/v0.5.7...v0.6.0) (2026-12-26)
+
+
+### Added
+
+* add Codex and Cursor plugin manifests ([#257](https://github.com/crespocarlos/el-capitan/issues/257)) ([37c52be](https://github.com/crespocarlos/el-capitan/commit/37c52be91c3f2d691031e2813fe225e4c7cffd4a))
+
+
+### Changed
+
+* remove the deleted builder's leftovers from the engine ([#259](https://github.com/crespocarlos/el-capitan/issues/259)) ([067c16b](https://github.com/crespocarlos/el-capitan/commit/067c16b086b4314f0e1a6dd6aa50bc955a8d032c))
+
 ## [0.5.7](https://github.com/crespocarlos/el-capitan/compare/v0.5.6...v0.5.7) (2026-12-26)
 
 
