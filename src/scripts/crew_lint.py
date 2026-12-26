@@ -34,6 +34,7 @@ from scripts.maintenance.lint_prompts import (
     lint_turn_budget,
     prompt_byte_delta,
 )
+from scripts.maintenance.lint_prose import lint_prose
 from scripts.maintenance.lint_python import lint_python
 from scripts.maintenance.lint_references import lint_agent_skills, lint_documents, lint_repo_paths
 from scripts.maintenance.lint_style import lint_style
@@ -111,6 +112,7 @@ def lint(root: Path, budget: bool) -> list[Finding]:
     findings.extend(lint_removed_forms(root))
     findings.extend(lint_tools_not_scripts(root))
     findings.extend(lint_tool_prose(root))
+    findings.extend(lint_prose(root))
     findings.extend(lint_style(root))
     findings.extend(lint_capabilities(root))
     findings.extend(lint_release_files(root))

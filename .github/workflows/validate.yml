@@ -40,9 +40,6 @@ jobs:
       - name: Spelling in prompts and docs (codespell, pinned)
         run: git ls-files -z ':(glob)src/**/prompts/*.md' | xargs -0 uvx codespell==2.4.1 rules agents skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md .github src/AGENTS.md src/TOOLS.md
 
-      - name: Prompt and doc prose (Vale, pinned; styles in .vale/styles)
-        run: git ls-files -z ':(glob)src/**/prompts/*.md' | xargs -0 uvx --from vale==3.12.0.0 vale rules agents skills .claude/CLAUDE.md AGENTS.md README.md docs CONTRIBUTING.md SECURITY.md src/AGENTS.md
-
       - name: Workflow security (zizmor, pinned, offline audits)
         run: uvx zizmor==1.33.1 --offline .github/workflows
 

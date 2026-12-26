@@ -1,9 +1,0 @@
-extends: substitution
-message: "'%[2]s' is off-glossary; the glossary term in src/AGENTS.md is '%[1]s'."
-level: error
-ignorecase: true
-swap:
-  sub-agents?: subagent
-  quality gates?: verification (a gate is a user approval)
-  (?:lens|reviewer|critic|helper|child) agents?: persona
-  persona subagents?: persona

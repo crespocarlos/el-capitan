@@ -117,7 +117,11 @@ RULES: dict[str, tuple[str, str]] = {
     "no-incident-narration": ("writing", "no docstring, comment or prompt narrates history (used to, N of M measured)"),
     # lint_catalog: release files
     "release-files": ("docs", "release, security, contributing and template files exist; VERSION = manifest"),
-    # lint_style: the repo-specific writing standard for prompt files (Vale, .vale.ini, owns the generic prose rules)
+    # lint_prose: the generic prose rules for prompts and docs
+    "no-shouting": ("style", "no capitalised emphasis (MUST, NEVER, ALWAYS...) or `mandatory`, `no exceptions` in prompts and docs"),
+    "no-emoji": ("style", "no emoji in prompts and docs"),
+    "off-glossary": ("style", "one term per concept: persona, subagent and verification, not their synonyms"),
+    # lint_style: the repo-specific writing standard for prompt files
     "duplicate-passages": ("style", "no 12-word passage shared by two prompt files outside the allow-list"),
     "single-contract-owner": ("style", "an owned contract phrase only in its owner file; the prompt-authoring load in one wording"),
     "glossary-terms": ("style", "one glossary in src/AGENTS.md defining the core terms"),
