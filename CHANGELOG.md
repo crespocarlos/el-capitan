@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.8.2](https://github.com/crespocarlos/el-capitan/compare/v0.8.1...v0.8.2) (2026-12-26)
+
+
+### Changed
+
+* name the review workers in the personas registry ([#280](https://github.com/crespocarlos/el-capitan/issues/280)) ([c805954](https://github.com/crespocarlos/el-capitan/commit/c805954aed0faf20680682a6d9a97ed5d1cd478f))
+
 ## [0.8.1](https://github.com/crespocarlos/el-capitan/compare/v0.8.0...v0.8.1) (2026-12-26)
 
 
