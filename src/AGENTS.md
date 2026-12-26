@@ -44,7 +44,7 @@ A refusal stays only when it protects data, a secret or an irreversible action.
 
 | Where | Stops |
 |---|---|
-| `guard/shell.sh`, `harness/runtime/guard/` | `destructive-git`, `credentials`, `too-complex`, `source-edit`; in Python: `owner-only`, `launchers` |
+| `guard/shell.sh`, `harness/runtime/guard/` | `destructive-git`, `credentials`, `too-complex`, `source-edit`; in Python: `owner-only`, `launchers`, `commit-format` |
 
 ## Interpreter and dependencies
 
