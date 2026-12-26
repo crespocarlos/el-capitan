@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.7.2](https://github.com/crespocarlos/el-capitan/compare/v0.7.1...v0.7.2) (2026-12-26)
+
+
+### Fixed
+
+* find shfmt beside the interpreter when PATH and HOME have none ([#267](https://github.com/crespocarlos/el-capitan/issues/267)) ([d221c42](https://github.com/crespocarlos/el-capitan/commit/d221c42a9c35f2dbc87cbf937835791b955f1371))
+
 ## [0.7.1](https://github.com/crespocarlos/el-capitan/compare/v0.7.0...v0.7.1) (2026-12-26)
 
 
