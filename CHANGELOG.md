@@ -8,6 +8,13 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.5.4](https://github.com/crespocarlos/el-capitan/compare/v0.5.3...v0.5.4) (2026-12-26)
+
+
+### Changed
+
+* flatten src/crew into src ([#245](https://github.com/crespocarlos/el-capitan/issues/245)) ([dbcea24](https://github.com/crespocarlos/el-capitan/commit/dbcea2459058dfe1458c6de585446cd1eb26d028))
+
 ## [0.5.3](https://github.com/crespocarlos/el-capitan/compare/v0.5.2...v0.5.3) (2026-12-26)
 
 
