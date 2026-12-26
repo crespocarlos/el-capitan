@@ -8,6 +8,14 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.7.4](https://github.com/crespocarlos/el-capitan/compare/v0.7.3...v0.7.4) (2026-12-26)
+
+
+### Changed
+
+* run the credentials guard in Python ([#272](https://github.com/crespocarlos/el-capitan/issues/272)) ([e3964b5](https://github.com/crespocarlos/el-capitan/commit/e3964b516f535345915368cb1c2da3fb8ccc80bc))
+* run the git and gh guards in Python ([#270](https://github.com/crespocarlos/el-capitan/issues/270)) ([66924be](https://github.com/crespocarlos/el-capitan/commit/66924be2a61e8e3a7d307c4b9a53b437bf094395))
+
 ## [0.7.3](https://github.com/crespocarlos/el-capitan/compare/v0.7.2...v0.7.3) (2026-12-26)
 
 
