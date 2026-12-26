@@ -299,6 +299,21 @@ def round_delta(chosen: Path, root: Path, parsed: dict, target: str) -> tuple[di
     return {"files": files, "hunks": [hunk for hunk in parsed["hunks"] if hunk["file"] in moved]}, prior.name
 
 
+def drift_reason(chosen: Path, root: Path, parsed: dict, target: str) -> str:
+    """Why a light follow-up round is not light, else "": the branch's change `parsed` since the newest finished review
+    of `target` that did not run light (the whole change when none did) exceeds `DRIFT_FACTOR` times the light
+    limits, so rounds of small deltas cannot add up to a change no full review read."""
+    prior = finished_prior(chosen, target, REVIEW_FILE, full_only=True)
+    moved = {entry["path"] for entry in parsed["files"]}
+    if prior is not None:
+        moved = set(changed_since(root, prior, sorted(moved)))
+    files = len(moved)
+    lines = sum(h["additions"] + h["deletions"] for h in parsed["hunks"] if h["file"] in moved)
+    if files <= tier.LIGHT_FILES * tier.DRIFT_FACTOR and lines <= tier.LIGHT_LINES * tier.DRIFT_FACTOR:
+        return ""
+    return f"{files} files, {lines} changed lines since " + (f"last full review {prior.name}" if prior else "the fork point")
+
+
 def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, notes: list[str], chosen: Path, target: str) -> tuple[dict[str, str], str, str]:
     """The lenses the change requires, each with why (`checkout`'s `architecture` setting, else HOME's), and the light
     tier's two reasons, measured on the branch's change, or, when that is over the limits and a finished review of the
@@ -307,7 +322,7 @@ def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, no
     root = Path(checkout) if checkout else None
     lines, invalid = architecture_lines(root, Path.home())
     lenses = selected(args.mode, paths, args.contract, args.compat, changed_text(parsed), lines)
-    unmeasured, since = "", ""
+    unmeasured, since, drift = "", "", ""
     if root is not None and args.mode == Mode.CHANGES:
         try:
             parsed = check_diff(self_diff(root, args.base)[0], "the branch's change")
@@ -318,6 +333,7 @@ def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, no
     over = files > tier.LIGHT_FILES or size > tier.LIGHT_LINES
     measurable = not unmeasured and args.mode in tier.LIGHT_MODES
     if over and measurable and root is not None and (delta := round_delta(chosen, root, parsed, target)) is not None:
+        drift = drift_reason(chosen, root, parsed, target)
         parsed, since = delta
         delta_paths = [entry["path"] for entry in parsed["files"]]
         lenses = selected(args.mode, delta_paths, args.contract, args.compat, changed_text(parsed), lines)
@@ -329,7 +345,7 @@ def select_step(args: Request, paths: list[str], parsed: dict, checkout: str, no
         lenses = {**lenses, **{name: full for name in registry.FULL if name not in lenses}}
     elif args.mode in CODE_MODES and root is None:
         notes.append(tier.UNREAD_FULL_REVIEW)
-    light, why = ("", unmeasured) if unmeasured else tier.light_tier(args.mode, lenses, diff_size(parsed), full, since)
+    light, why = ("", unmeasured) if unmeasured else tier.light_tier(args.mode, lenses, diff_size(parsed), full, since, drift)
     notes += [note for note in (invalid, problem) if note and note not in full]  # once: the `full:` reason may state it
     label = f"full: {full}" if full else f"not light: {why}" if why else ""
     return ({str(tier.LIGHT_LENS): light} if light else lenses), light, label

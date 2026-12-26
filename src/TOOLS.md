@@ -203,7 +203,10 @@ review whose measured change holds at most 5 files and 150 changed lines. The me
 point against the working tree, even when `changes` reviews a staged slice); when that is over the limits and an
 earlier review of the same checkout finished (its `REVIEW.md` and manifest exist), it is the files whose content
 differs from what that review read, with their hunks (`review_prepare.round_delta`), and the summary says
-`since review <run>`. A first review of a large branch is not light. The tier yields to a full review and to any other
+`since review <run>`. A first review of a large branch is not light. A round is also not light when the change since the
+newest finished review that did not run light (`assemble.json` has no `light`), or since the fork point when none did,
+exceeds `DRIFT_FACTOR` (2) times the limits, so light rounds cannot add up unread; `review_metrics` reports
+`light_reviews` of `finished_reviews`. The tier yields to a full review and to any other
 recommended lens. Every code review runs `core`. A full review adds the lenses whose `select` has `full`
 (`attack`), which dispatch then requires, at any size and in every code mode
 (`review_vocabulary.full_reason`): `full=true`, a changed path of the branch, or a rename's old path, matching a

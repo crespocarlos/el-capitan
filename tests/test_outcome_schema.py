@@ -64,6 +64,20 @@ def test_review_metrics_count_each_finding_once_and_mark_a_small_sample(tmp: Pat
         review_metrics(since="last week")
 
 
+def test_review_metrics_count_the_finished_reviews_that_ran_light(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Would catch the light share counting an unfinished review or reading the wrong `assemble.json` field."""
+    monkeypatch.setenv("HOME", str(tmp))
+    runs = [("app", "1", "light: 1 file", True), ("app", "2", "", True), ("app", "3", "light: 1 file", False), ("other", "4", "light: 1 file", True)]
+    for repo, run, light, finished in runs:
+        folder = tmp / ".agent" / "reviews" / repo / run
+        folder.mkdir(parents=True)
+        (folder / "assemble.json").write_text(json.dumps({"light": light}), encoding="utf-8")
+        if finished:
+            (folder / "REVIEW.md").write_text("Verdict: PASS\n", encoding="utf-8")
+    found = review_metrics(repo="app")
+    assert (found.light_reviews, found.finished_reviews) == (1, 2)
+
+
 def transcript(path: Path, *calls: tuple[str, dict]) -> None:
     """A transcript of one assistant message per tool call, in Claude Code's line shape."""
     path.parent.mkdir(parents=True, exist_ok=True)

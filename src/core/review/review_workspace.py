@@ -173,15 +173,25 @@ def prior_review_dir(review_dir: Path) -> Path | None:
     return None
 
 
-def finished_prior(review_dir: Path, target: str, report: str) -> Path | None:
+def ran_light(run: Path) -> bool:
+    """Whether the run's `assemble.json` records a light tier."""
+    try:
+        return bool(json.loads((run / "assemble.json").read_text(encoding="utf-8")).get("light"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def finished_prior(review_dir: Path, target: str, report: str, full_only: bool = False) -> Path | None:
     """The newest earlier run of the same `target` whose `report` file exists (a finished review) and that recorded a
-    manifest, or None: the round a follow-up review is measured from."""
+    manifest, or None: the round a follow-up review is measured from. With `full_only`, one that did not run light:
+    the review the drift of light rounds is measured from."""
     parent = review_dir.parent
     if not target or not parent.is_dir():
         return None
     names = sorted((entry for entry in parent.iterdir() if entry.is_dir() and entry.name.isdigit() and entry.name < review_dir.name), reverse=True)
     for candidate in names:
-        if (candidate / report).is_file() and (candidate / MANIFEST_FILE).is_file() and read_run(candidate).get("target") == target:
+        finished = (candidate / report).is_file() and (candidate / MANIFEST_FILE).is_file() and read_run(candidate).get("target") == target
+        if finished and not (full_only and ran_light(candidate)):
             return candidate
     return None
 
