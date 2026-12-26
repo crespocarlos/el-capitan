@@ -16,6 +16,7 @@ from pathlib import Path
 
 from harness.runtime import mcp_roles
 from harness.runtime.config import ConfigError, load_config
+from lib.runtime import RuntimePaths
 from scripts.maintenance.doctor_checks import ROOT, Line, check_auto_memory, check_blocks, check_harness_files, check_hooks, check_links
 from scripts.maintenance.doctor_env import check_architecture, check_environment, check_harnesses, check_hooks_ran, check_tools
 from scripts.maintenance.doctor_mcp import check_elcap_servers, check_role_servers, repo_root
@@ -43,14 +44,14 @@ def main(argv: list[str] | None = None) -> int:
     home = Path.home()
     if args.mcp:
         return set_roles(home, args.mcp, args.allow_unregistered)
-    if not (home / ".agent" / "install-manifest.json").is_file():
+    if not RuntimePaths.default(home).install_manifest.is_file():
         # Nothing to check: a list of failed checks would read as a broken install, not a missing one.
         print(f"elcap doctor: el-capitan is not installed for {home}. Run `bash install.sh` from the checkout (`bash install.sh --help` lists the options).")
         return 1
     lines = []
     mcp: dict | None
     try:
-        mcp = load_config(home / ".agent")["mcp"]
+        mcp = load_config(RuntimePaths.default(home).agent)["mcp"]
     except ConfigError as error:
         mcp = None
         lines.append(Line("FAIL", "config", f"{error}; fix the file"))

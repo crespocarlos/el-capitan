@@ -1,6 +1,7 @@
 """What a module under `src/` may import and call: the rules `lint_python` runs per module.
 
 `package-direction` (the edges in TOOLS.md `package-edges`), `direct-git` (git argv only in `lib/git.py`),
+`agent-root-literal` (the `.agent` root joined only in `lib/runtime.py`),
 `no-cwd-git` (no tool reads git from the process cwd), `no-sibling-subprocess` (logic is imported, not run as a
 process) and `no-systemexit-str` (exit messages through `lib.cli.fail`).
 """
@@ -15,6 +16,8 @@ from lib.markdown import fenced_blocks
 from scripts.maintenance.lint_files import rel
 
 GIT_LIBRARY = Path("lib") / "git.py"
+RUNTIME_LIBRARY = Path("lib") / "runtime.py"
+AGENT_ROOT = ".agent"
 PACKAGES = ("core", "harness", "lib", "scripts", "tools")  # the top-level modules of `src/`
 SIBLING_COMMAND = re.compile(r"^(elcap-[a-z0-9-]+\.py|\w+\.elcap_\w+)$")
 # A process is the point here, not a way to reach logic: the run must outlive its caller, or show as typed.
@@ -128,6 +131,22 @@ def check_direct_git(name: str, relative: Path, tree: ast.AST) -> list[Finding]:
     if relative == GIT_LIBRARY:
         return []
     return [(name, node.lineno, "direct-git", "build the argv in lib/git.py instead") for node in ast.walk(tree) if is_git_argv(node)]
+
+
+def check_agent_root(name: str, relative: Path, tree: ast.AST) -> list[Finding]:
+    """No module outside `lib/runtime.py` joins the `.agent` root onto a path; `RuntimePaths` owns where it is
+    (`ELCAP_AGENT_HOME`). A docstring or a message that names `~/.agent` is text, not a join."""
+    if relative == RUNTIME_LIBRARY:
+        return []
+    return [
+        (name, node.lineno, "agent-root-literal", "take the location from RuntimePaths (lib/runtime.py) instead of joining `.agent`")
+        for node in ast.walk(tree)
+        if isinstance(node, ast.BinOp)
+        and isinstance(node.op, ast.Div)
+        and isinstance(node.right, ast.Constant)
+        and isinstance(node.right.value, str)
+        and (node.right.value == AGENT_ROOT or node.right.value.startswith(AGENT_ROOT + "/"))
+    ]
 
 
 def cwd_spellings(tree: ast.AST) -> set[str]:

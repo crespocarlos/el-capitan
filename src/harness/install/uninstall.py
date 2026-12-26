@@ -16,8 +16,9 @@ import sys
 from pathlib import Path
 
 from harness.install import harness_install, install_blocks, merge_claude_settings, settings_record
-from harness.install.install_blocks import MANIFEST, commands_in, inside, layout_links, target_of, write_json
+from harness.install.install_blocks import commands_in, inside, layout_links, target_of, write_json
 from harness.targets import claude_code, cursor
+from lib.runtime import RuntimePaths
 
 SHOWN = 5
 # A dangling link into an el-capitan layout, from an install whose checkout was moved or deleted: the earlier layout's
@@ -195,7 +196,7 @@ def remove_rendered(checkout: Path, home: Path, manifest: dict, roots: set[str],
 def uninstall(home: Path, checkout: Path, dry_run: bool) -> int:
     manifest = install_blocks.load_manifest(home)
     # This checkout and every one install recorded: a link into any of them is the install's.
-    venv = home / ".agent" / "venv"
+    venv = RuntimePaths.default(home).venv
     roots = {os.path.realpath(checkout), str(checkout), os.path.realpath(venv), *(manifest or {}).get("checkouts", [])}
     links, others = owned_links(home, roots)
     in_config = set(config_links(home))
@@ -248,14 +249,14 @@ def report_leftovers(home: Path, roots: set[str], others: dict[str, int], dry_ru
     if dry_run:
         return 0
     left = len(owned_links(home, roots)[0]) + sum(others.values()) + len(strays)
-    venv = home / ".agent" / "venv"
+    venv = RuntimePaths.default(home).venv
     if left:
         print(f"  {left} link(s) left; not fully uninstalled")
         if venv.is_dir():
             print("  kept ~/.agent/venv: the links left above still run its commands")
         return 1
     shutil.rmtree(venv, ignore_errors=True)
-    (home / MANIFEST).unlink(missing_ok=True)
+    install_blocks.manifest_path(home).unlink(missing_ok=True)
     return 0
 
 

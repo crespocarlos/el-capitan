@@ -34,6 +34,7 @@ from hook_cases import ALLOW, DENY, ENV, MESSAGES, MISSING, PAYLOADS, READS, SAY
 
 from harness.runtime import elcap_hook
 from harness.targets import adapters, cursor
+from lib.runtime import RuntimePaths
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = ROOT / "hooks"
@@ -700,7 +701,7 @@ def test_each_hook_call_stamps_the_heartbeat_and_a_failed_stamp_changes_nothing(
     env, places, _ = world
     harness = "codex"
     native, payload = fixture_for(harness, "session_start")
-    beat = places["home"] / elcap_hook.HEARTBEAT
+    beat = RuntimePaths.default(places["home"]).hooks_seen
     beat.unlink(missing_ok=True)
     done = hook(harness, native, payload, env, places["home"])
     assert "session_start" in elcap_hook.hooks_seen(places["home"]).get(harness, {}), (beat.read_text() if beat.exists() else "no heartbeat", done)

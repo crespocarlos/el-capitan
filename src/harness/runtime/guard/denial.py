@@ -7,6 +7,8 @@ import time
 from collections.abc import Mapping
 from pathlib import Path
 
+from lib.runtime import RuntimePaths
+
 POLY = 0x04C11DB7
 MASK = 0xFFFFFFFF
 
@@ -50,7 +52,7 @@ def deny(rule: str, message: str, command: str, harness: str, env: Mapping[str, 
     if off(rule, env):
         return {}
     try:
-        log = Path(env.get("HOME", "")) / ".agent" / "state" / "guard.log"
+        log = RuntimePaths.default(Path(env.get("HOME", ""))).state / "guard.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         with log.open("a", encoding="utf-8") as handle:

@@ -48,10 +48,7 @@ LINKS = (
 
 def manifest_path(home: Path) -> Path:
     """The install manifest under the configured runtime root."""
-    return RuntimePaths.default(home).agent / "install-manifest.json"
-
-
-MANIFEST = Path(chr(46) + "agent") / "install-manifest.json"
+    return RuntimePaths.default(home).install_manifest
 
 
 KEEP_BACKUPS = 3  # the `<file>.bak.<epoch>` install keeps per file: the oldest (the original) and the newest two

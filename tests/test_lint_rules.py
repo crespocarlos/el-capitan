@@ -29,6 +29,7 @@ LINT_PATH = TOOLS / "scripts" / "elcap_lint.py"
 # (case, rule, file under src, text appended to it: a new file starts empty)
 SEEDED = (
     ("git-argv", "direct-git", "core/task/task_seeded_git.py", 'ARGV = ["git", "status"]\n'),
+    ("agent-root-join", "agent-root-literal", "core/task/task_seeded_root.py", 'from pathlib import Path\n\nLOG = Path.home() / ".agent" / "state" / "x.log"\n'),
     ("long-module", "module-size", "core/task/task_seeded_long.py", "X = 1\n" * 601),
     ("cwd-read", "no-cwd-git", "core/task/task_seeded_cwd.py", "from pathlib import Path\n\nHERE = Path.cwd()\n"),
     ("getcwd-by-name", "no-cwd-git", "core/task/task_seeded_getcwd.py", "from os import getcwd\n\nHERE = getcwd()\n"),
@@ -121,6 +122,8 @@ SEEDED_CLEAN = (
         "core/review/review_seeded_seam.py",
         "def later() -> str:\n    from harness.runtime.elcap_hook import capture_stalled\n\n    return capture_stalled(0.0)\n",
     ),
+    ("the-runtime-library-itself", "agent-root-literal", "lib/runtime.py", '\n\ndef seeded(base: Path) -> Path:\n    return base / ".agent"\n'),
+    ("agent-root-named-in-a-docstring", "agent-root-literal", "core/task/task_seeded_doc.py", '"""Writes ~/.agent/state."""\n\nNOTE = "~/.agent/bin"\n'),
     ("a-module-at-the-cap", "module-size", "core/task/task_seeded_cap.py", "X = 1\n" * 600),
 )
 CATALOG = {

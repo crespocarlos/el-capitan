@@ -561,8 +561,8 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
     subagent_stop does not is named, and a stamp older than the install counts as never."""
     from review_fixture import register_hooks
 
-    from harness.runtime.elcap_hook import HEARTBEAT
     from lib.files import checkout, utc_stamp
+    from lib.runtime import RuntimePaths
     from scripts.maintenance.doctor_env import check_hooks_ran
 
     home, root, installed = tmp / "home", checkout(), 1_800_000_000
@@ -574,7 +574,7 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
     after, before = utc_stamp(installed + 300), utc_stamp(installed - 300)  # 300 s either side of the install
 
     def doctor(stamps: dict) -> tuple[dict, dict, list]:
-        (home / HEARTBEAT).write_text(json.dumps(stamps))
+        RuntimePaths.default(home).hooks_seen.write_text(json.dumps(stamps))
         lines = check_hooks_ran(home, root)
         named = [(*line.text.split(": ", 1), line) for line in lines]
         ran = {harness: line.level for harness, text, line in named if not text.startswith("subagent_stop")}

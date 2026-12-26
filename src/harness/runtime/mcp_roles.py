@@ -15,6 +15,7 @@ from typing import TypeGuard
 
 from harness.targets import adapters
 from lib.files import agents_setting, atomic_write
+from lib.runtime import RuntimePaths
 
 ROLES = {"docs": "docs server", "code_search": "code search"}  # each role and its label in doctor lines
 SERVER_NAME = re.compile(r"[A-Za-z0-9_-]+")  # the characters a tool id (`mcp__<server>__*`) keeps
@@ -33,7 +34,7 @@ def role_map(home: Path) -> tuple[dict[str, list[str]], str | None]:
     """The home role map: each role with its server names, empty when unset; with a reason when ~/.agent/config.json
     is unreadable or its `mcp` invalid (then every role is empty)."""
     empty: dict[str, list[str]] = {role: [] for role in ROLES}
-    path = home / ".agent" / "config.json"
+    path = RuntimePaths.default(home).config
     if not path.exists():
         return empty, None
     try:
@@ -122,7 +123,7 @@ def set_roles(home: Path, words: list[str], environ: dict[str, str], repo: Path 
     missing = sorted(wanted - set(found))
     if missing and not allow_unregistered:
         raise ValueError(f"{', '.join(missing)}: {UNLISTED}; registered: {', '.join(found) or 'none'}; a connector needs --allow-unregistered")
-    path = home / ".agent" / "config.json"
+    path = RuntimePaths.default(home).config
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if not isinstance(data, dict):
         raise ValueError(f"{path} is not a JSON object")

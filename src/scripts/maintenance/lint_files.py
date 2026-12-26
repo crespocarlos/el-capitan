@@ -96,6 +96,7 @@ RULES: dict[str, tuple[str, str]] = {
     "module-size": ("python", "no module over 600 lines, entry points included, in src"),
     "package-direction": ("python", "an import crosses packages only along an edge TOOLS.md declares"),
     "direct-git": ("python", "no git argv outside lib/git.py"),
+    "agent-root-literal": ("python", "no path joined onto `.agent` outside lib/runtime.py: RuntimePaths owns the root (ELCAP_AGENT_HOME)"),
     "no-cwd-git": ("python", "no Path.cwd(), os.getcwd() or git call with a None root in src/core and src/tools, but a CLI option's default="),
     "single-owner": ("python", "one definition per shared helper; PROGRESS.md and owner/repo parsing in their owners"),
     "no-systemexit-str": ("python", 'no raise SystemExit("message") (exit 1); lib.cli.fail exits 2'),

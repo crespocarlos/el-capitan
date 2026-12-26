@@ -449,14 +449,14 @@ def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     """`elcap tool` takes the dispatching harness from `ELCAP_HARNESS` (the elcap server's registration) and `.expect` records
     it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran."""
     from core.replies import DISPATCHER, expected, write_expect
-    from harness.runtime.elcap_hook import HEARTBEAT
     from lib.files import utc_stamp
+    from lib.runtime import RuntimePaths
     from tools import elcap_tool
 
     home, review = tmp / "home", tmp / "review"
     review.mkdir()
-    (home / HEARTBEAT).parent.mkdir(parents=True)
-    (home / HEARTBEAT).write_text(json.dumps({stamped: {"subagent_stop": utc_stamp(time.time())}}))
+    RuntimePaths.default(home).hooks_seen.parent.mkdir(parents=True)
+    RuntimePaths.default(home).hooks_seen.write_text(json.dumps({stamped: {"subagent_stop": utc_stamp(time.time())}}))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("ELCAP_HARNESS", env)
     try:

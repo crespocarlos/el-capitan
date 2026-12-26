@@ -97,7 +97,7 @@ def hook_files(harness: str, root: Path, home: Path) -> list[Path]:
 
 def hooks_dir(checkout: Path | None = None) -> Path:
     """The hook rules: the checkout's when rendering, else the copy install wrote (`~/.agent/hooks`)."""
-    return checkout / "hooks" if checkout else Path.home() / ".agent" / "hooks"
+    return checkout / "hooks" if checkout else RuntimePaths.default().hooks
 
 
 PYTHON_RULES = "harness.runtime."  # a rule's `python` module lives here: `contract.json` never names other code
@@ -163,7 +163,7 @@ def registrations(harness: str, hooks: Path) -> list[dict]:
 
 def enabled(home: Path, extra: Sequence[str] = ()) -> list[str]:
     """The add-ons install enables: those the install manifest records (`addons`), then `extra`, each once."""
-    recorded = read_object(RuntimePaths.default(home).agent / "install-manifest.json").get("addons")
+    recorded = read_object(RuntimePaths.default(home).install_manifest).get("addons")
     names = [name for name in recorded if isinstance(name, str)] if isinstance(recorded, list) else []
     return list(dict.fromkeys([*names, *extra]))
 
@@ -257,9 +257,10 @@ def elcap_servers(home: Path, harness: str) -> str:
     """The `servers` entry `harness`'s adapter renders: el-capitan's two MCP servers, each `elcap mcp <server>`
     with the installed revision in its env, so an install of new code changes the entry and the harness restarts the
     server, and the harness id, so a dispatch records which harness's subagent_stop saves its reply."""
-    command = str(home / ".agent" / "bin" / "elcap")
+    paths = RuntimePaths.default(home)
+    command = str(paths.bin / "elcap")
     try:
-        venv = json.loads((home / ".agent" / "install-manifest.json").read_text(encoding="utf-8")).get("venv") or {}
+        venv = json.loads(paths.install_manifest.read_text(encoding="utf-8")).get("venv") or {}
     except (OSError, ValueError, AttributeError):
         venv = {}
     env = {REVISION_ENV: str(venv.get("revision") or ""), HARNESS_ENV: harness}

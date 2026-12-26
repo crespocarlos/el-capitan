@@ -128,7 +128,7 @@ def checkout() -> Path:
 def installed_venv() -> dict:
     """The `venv` record of ~/.agent/install-manifest.json (its checkout and revision); {} without one."""
     try:
-        return read_json_object(RuntimePaths.default().agent / "install-manifest.json").get("venv") or {}
+        return read_json_object(RuntimePaths.default().install_manifest).get("venv") or {}
     except ValueError:
         return {}
 

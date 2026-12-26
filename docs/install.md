@@ -119,6 +119,14 @@ The hooks can block commands. [Hooks](hooks.md) describes each rule and its off 
 | Key | Sets | Written by |
 |---|---|---|
 | `mcp` | Which MCP servers serve docs and code search (`{"docs": [...], "code_search": [...]}`); install adds them to the read-only agents' allowlists | `elcap doctor --mcp docs=a,b code_search=c` |
+### Move the `~/.agent` root
+
+`ELCAP_AGENT_HOME` names the directory that holds everything above under `~/.agent`. Unset or empty, it is
+`~/.agent`, so nothing changes unless you set it. When set, the `elcap` tools, `elcap doctor` and install put
+the venv, `bin/`, the manifest, `config.json`, state, reviews, memory and journal there. The hooks and the
+commands install renders into your harness files still call `$HOME/.agent/bin/elcap`, so set it for the
+tools and tests you run by hand, not as a way to relocate a working install.
+
 A repository's own settings (CI checks, MCP servers) are lines in its root `AGENTS.md`:
 see [the settings table](../src/AGENTS.md#settings-a-repository-declares-in-its-agentsmd).
 

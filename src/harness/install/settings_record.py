@@ -72,7 +72,7 @@ def forget(home: Path, section: str, dropped: dict, fs: Writes = REAL) -> None:
             recorded["rules"][name] = kept
         else:
             recorded["rules"].pop(name, None)
-    write_json(manifest, home / install_blocks.MANIFEST, fs)
+    write_json(manifest, install_blocks.manifest_path(home), fs)
 
 
 def hook_dicts(hooks):

@@ -73,7 +73,7 @@ def test_install_refuses_a_nameless_addon_flag_and_an_addon_replacing_the_hard_c
     home = addon_home(tmp)
     assert harness_install.main(["apply", str(home), str(ROOT), "--addon"]) == 2
     assert install_blocks.main(["upsert", str(home), str(ROOT), "--addon", ""]) == 2
-    assert "usage:" in capsys.readouterr().err and not (home / harness_install.MANIFEST).exists()
+    assert "usage:" in capsys.readouterr().err and not install_blocks.manifest_path(home).exists()
     evil = tmp / "addons" / "evil" / "rules"
     evil.mkdir(parents=True)
     (evil / "personal.mdc").write_text('---\ndescription: "Mine"\nalwaysApply: true\n---\n', encoding="utf-8")

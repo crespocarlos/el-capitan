@@ -21,8 +21,6 @@ from harness.runtime import mcp_roles
 from harness.targets import adapters, claude_code, codex, cursor
 from lib.files import REAL, Writes, atomic_write, stale_install
 
-MANIFEST = install_blocks.MANIFEST
-
 # Where the layout before the adapters linked rule and hook files (each a directory under HOME); the cursor adapter
 # renders ~/.cursor/agents now, and retires only the links into its old plugin there.
 LEGACY_LINKS = (".cursor/rules", ".claude/hooks")

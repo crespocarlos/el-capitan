@@ -16,6 +16,7 @@ from pathlib import Path
 
 from harness.runtime.guard.nesting import LIMIT, fits
 from harness.runtime.guard.segments import Segment, normalise
+from lib.runtime import RuntimePaths
 
 SHFMT_TIMEOUT = 30
 
@@ -31,7 +32,7 @@ def shfmt_path(env: Mapping[str, str]) -> str | None:
     """The shfmt on PATH, else the one beside the running interpreter (the venv that holds the `shfmt-py` wheel), else the installed
     venv's; None when none runs."""
     beside = Path(sys.executable).parent / "shfmt"
-    installed = Path(env.get("HOME", "")) / ".agent" / "venv" / "bin" / "shfmt"
+    installed = RuntimePaths.default(Path(env.get("HOME", ""))).venv / "bin" / "shfmt"
     runs = (str(path) for path in (beside, installed) if path.is_file() and os.access(path, os.X_OK))
     return shutil.which("shfmt", path=env.get("PATH")) or next(runs, None)
 

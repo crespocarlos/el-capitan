@@ -13,7 +13,16 @@ import re
 from pathlib import Path
 
 from scripts.maintenance.lint_files import rel
-from scripts.maintenance.lint_imports import Finding, Parsed, check_cli, check_direct_git, check_no_cwd_git, check_package_direction, check_sibling_subprocess
+from scripts.maintenance.lint_imports import (
+    Finding,
+    Parsed,
+    check_agent_root,
+    check_cli,
+    check_direct_git,
+    check_no_cwd_git,
+    check_package_direction,
+    check_sibling_subprocess,
+)
 
 MAX_MODULE_LINES = 600
 SINGLE_OWNER_FUNCTIONS = ("atomic_write", "gh", "read_json_object", "slug_from_url", "utc_stamp", "parse_stamp", "fenced_blocks", "frontmatter")
@@ -247,6 +256,7 @@ def lint_python(root: Path) -> list[Finding]:
         found.extend(check_module_size(name, source))
         found.extend(check_direct_git(name, relative, tree))
         found.extend(check_no_cwd_git(name, relative, tree))
+        found.extend(check_agent_root(name, relative, tree))
         found.extend(check_sibling_subprocess(name, relative, tree))
         found.extend(check_owned_text(name, relative, tree))
         found.extend(check_prose_in_code(name, tree))
