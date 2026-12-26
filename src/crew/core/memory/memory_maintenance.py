@@ -11,24 +11,38 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from crew.core.memory.memory_add import archive_reason
-from crew.core.memory.memory_inbox import inbox_report
+from crew.core.memory.memory_inbox import REVIEW_QUEUE, inbox_report
 from crew.core.memory.memory_paths import MemoryStoreError, memory_root, normalized, repo_key, tokens
 from crew.core.memory.memory_search import is_stale
 from crew.core.memory.memory_store import DUPLICATE_OVERLAP, ensure_store, initialize_database, refresh, run_git, store_errors
 from crew.lib.cli import checkout_root
 from crew.lib.files import atomic_write
 
+SESSION_KEEP_DAYS = 30  # telemetry older than this is deleted at install; nothing reads it past a month
 PROMOTE_USES = 5  # the uses, none misleading, at which consolidation proposes promoting a unit
 
 
+def prune_sessions(root: Path, now: float | None = None) -> int:
+    """Delete session telemetry untouched for `SESSION_KEEP_DAYS`; the review queue stays. Returns how many went."""
+    cutoff = (time.time() if now is None else now) - SESSION_KEEP_DAYS * 86400
+    removed = 0
+    for path in (root / ".sessions").glob("*.jsonl"):
+        if path.name != REVIEW_QUEUE and path.is_file() and not path.is_symlink() and path.stat().st_mtime < cutoff:
+            path.unlink()
+            removed += 1
+    return removed
+
+
 def init_store() -> int:
-    """Create every store directory, the ignore file, and the index."""
+    """Create every store directory, the ignore file, and the index; prune old session telemetry."""
     root = memory_root()
     root.mkdir(parents=True, exist_ok=True)
+    prune_sessions(root)
     for directory in (root / "global", root / "repos", root / "observations", root / ".inbox"):
         directory.mkdir(exist_ok=True)
     ignore = root / ".gitignore"
