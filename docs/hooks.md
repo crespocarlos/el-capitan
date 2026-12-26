@@ -3,8 +3,8 @@
 Every harness registration runs one command, `elcap hook <harness> <event>`: the harness's adapter
 (`src/harness/`) normalises the payload, the rules `hooks/contract.json` names for each canonical event
 run from `~/.agent/hooks` (install's copy), and the adapter encodes the answer ([Harness adapters](#harness-adapters)). Each rule is
-one small file under `hooks/`; read any of them before you install. Two of them are guards, one process each
-per tool call: the shell guard and the read guard. The guards are a security boundary:
+one small file under `hooks/`, or a Python module under `src/harness/runtime/guard/` that `elcap hook` runs in its own process;
+read any of them before you install. Two of them are guards: the shell guard (Python) and the read guard (a script). The guards are a security boundary:
 [SECURITY.md](../SECURITY.md) says what they protect and how to report a bypass.
 
 | Canonical event (Claude Code / Cursor) | Trigger | What it does |

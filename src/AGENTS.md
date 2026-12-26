@@ -218,8 +218,8 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
 - **An agent states its claim.** Each file under `agents/` opens with one `**Claim**:` line: what it does
   that the main agent or another lens does not, and how that is measured. An agent that has no measured
   claim after the next `review_outcomes` read is merged into a skill.
-- **Explorer budget** — `reviewer-explorer.md` declares 12 tool calls (the protocol and lookups reads
-  included) and `maxTurns: 13` (one more for the report); change both together.
+- **Explorer budget** — `reviewer-explorer.md` declares 13 tool calls (the protocol and lookups reads
+  included) and `maxTurns: 16`; change both together.
 - **A dispatched agent has an allowlist; the docs and code-search servers come from the role map.** A
   deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later, so
   each dispatched agent's `tools:` line names exactly its class's native tools and ends with the YAML
@@ -230,7 +230,7 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
   and removed by uninstall; the SessionStart hook `agents-refresh.sh` rewrites a copy gone stale, and
   `elcap doctor` fails one still stale. The classes are `AGENT_CLASSES` in `lint_prompts.py`, and
   `elcap lint`'s `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:
-  - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, explorer, critic and resolver): `Read, Grep, Glob`.
+  - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, explorer, verifier and resolver): `Read, Grep, Glob`.
   - **`reviewer-probe`** (`PROBE_AGENT_TOOLS`): plus `Write` and `Bash`, for its throwaway artifact.
   Cursor's `readonly: true` blocks MCP as well as native tools; a read-only agent calls no `elcap` MCP tool
   tool. With Bash, "no edit outlives the run" (the probe) is an instruction, not a deny. Every
