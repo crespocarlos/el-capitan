@@ -446,7 +446,7 @@ def test_a_lens_with_no_saved_reply_reads_no_reply_yet_and_writes_no_file(tmp: P
 def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     tmp: Path, monkeypatch: pytest.MonkeyPatch, env: str, recorded: str, stamped: str, dead: bool
 ) -> None:
-    """elcap-tool takes the dispatching harness from `ELCAP_HARNESS` (the elcap server's registration) and `.expect` records
+    """`elcap tool` takes the dispatching harness from `ELCAP_HARNESS` (the elcap server's registration) and `.expect` records
     it: a stale dispatch is dead capture when that harness ran no subagent_stop since, whatever another harness ran."""
     from core.replies import DISPATCHER, expected, write_expect
     from harness.runtime.elcap_hook import HEARTBEAT
@@ -460,7 +460,7 @@ def test_a_stale_dispatch_checks_its_own_harness_subagent_stop(
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("ELCAP_HARNESS", env)
     try:
-        with pytest.raises(SystemExit):  # a elcap-tool run in this environment; the invalid verb ends it after the harness is read
+        with pytest.raises(SystemExit):  # an `elcap tool` run in this environment; the invalid verb ends it after the harness is read
             elcap_tool.main(["no-such-verb"])
         write_expect(review, "attack")
     finally:

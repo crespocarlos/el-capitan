@@ -31,7 +31,7 @@ LENSES = ("acceptance", "attack", "core", "impact", "prompts")
 
 
 def dispatch(run: Path, *flags: str, lenses: tuple[str, ...] = LENSES) -> subprocess.CompletedProcess:
-    """`elcap-tool.py review-dispatch --review-dir <run> --questions <questions>`, `ASKED` for each of `lenses`: the
+    """`elcap tool review-dispatch --review-dir <run> --questions <questions>`, `ASKED` for each of `lenses`: the
     packages, then the size, skip and slice lines."""
     return cli(TOOL, "review-dispatch", "--review-dir", str(run), "--questions", json.dumps(dict.fromkeys(lenses, ASKED)), *flags)
 

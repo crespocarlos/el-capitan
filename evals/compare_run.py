@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic checks for elcap-evals-compare helpers; no Elasticsearch required."""
+"""Deterministic checks for `elcap evals-compare` helpers; no Elasticsearch required."""
 import sys
 from pathlib import Path
 

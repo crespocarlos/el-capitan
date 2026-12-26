@@ -1,4 +1,4 @@
-"""`elcap-tool.py review-prepare`: a review's setup in one call, for every mode.
+"""`elcap tool review-prepare`: a review's setup in one call, for every mode.
 
 In order: the review directory; in self, changes and PR mode the diff (`diff.patch`, `paths.txt`, the hunk
 artifacts, PR head files under `head/`); `agent-context.json`, `mem.md` and `outcomes.md`; `select`; and `assemble.json` (code modes).

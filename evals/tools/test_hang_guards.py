@@ -2,7 +2,7 @@
 """A test cannot hang unnoticed: `evals/test.sh` loads pytest-timeout, which fails a test that runs past its limit.
 
 The sleeping test is written into this test's own temporary directory, so only this test ever runs it. A loop that
-waits on a closed pipe is elcap-lint's `pipe-read-eof`.
+waits on a closed pipe is `elcap lint`'s `pipe-read-eof`.
 """
 from __future__ import annotations
 

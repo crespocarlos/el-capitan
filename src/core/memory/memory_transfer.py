@@ -136,7 +136,7 @@ def archive_units(file: Path) -> dict[str, tuple[str, str]]:
     except MemoryStoreError as error:
         raise MemoryStoreError(f"{file}: {error}; nothing imported") from error
     except (OSError, tarfile.TarError, UnicodeDecodeError) as error:
-        raise MemoryStoreError(f"{file}: not an elcap-mem.py export: {error}; nothing imported") from error
+        raise MemoryStoreError(f"{file}: not an `elcap mem` export: {error}; nothing imported") from error
     return units
 
 

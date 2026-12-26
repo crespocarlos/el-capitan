@@ -24,7 +24,7 @@ from scripts.maintenance.lint_references import SKILL_NAMED, TOOLS_KEY
 from scripts.maintenance.lint_writing import PROMPTS, tool_mentions, verb_tools
 
 MAP = "docs/capabilities.md"
-WRITER = "elcap-lint.py --write-capabilities"
+WRITER = "elcap lint --write-capabilities"
 VERBS = "src/tools/elcap_tool.py"
 TEMPLATE_PROMPTS = "src/**/prompts/*.md"  # the packaged prompt text a tool hands an agent also names tools
 # A `gh` read that `pr_read` (view, diff, issue) or `repo_facts` answers; git fact reads are `git-fact-in-prompt`.

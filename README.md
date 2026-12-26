@@ -81,7 +81,7 @@ Install is opinionated, so read this before running it:
 | Last live check | verified | verified | verified, hooks trusted |
 
 The Cursor CLI is partial and unverified. [The harness table](docs/hooks.md#harness-adapters) lists the
-files each one reads, and `elcap-doctor.py` checks an install against them.
+files each one reads, and `elcap doctor` checks an install against them.
 
 ## How it works
 

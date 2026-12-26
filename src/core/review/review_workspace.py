@@ -65,7 +65,7 @@ def claim(path: Path, mode: str, repo: str | None, target: str = "") -> None:
         "repo": repo or None,
         "target": target or None,
         "created": datetime.now().isoformat(timespec="seconds"),
-        "tool": "elcap-review-findings.py review-dir",
+        "tool": "elcap review-findings review-dir",
     }
     (path / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 

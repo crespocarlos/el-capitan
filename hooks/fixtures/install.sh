@@ -179,20 +179,33 @@ ln -s "$root/skills/elcap-gone/SKILL.md" "$home/.cursor/skills/elcap-gone/SKILL.
 ln -s "$root/skills/elcap-gone/references/policy.md" "$home/.cursor/skills/elcap-gone/references/policy.md"
 HOME="$home" bash "$root/install.sh" >/dev/null
 test ! -e "$home/.cursor/skills/elcap-gone"
-# The earlier launcher name: its link in ~/.agent/bin goes (no longer a cataloged command), and a settings registration
-# of `crew-hook.py` is replaced by the current one.
+# The earlier per-command launchers (`crew-*.py`, `elcap-*.py`): their links in ~/.agent/bin go, and a settings
+# registration of `crew-hook.py` or `elcap-hook.py`, and an MCP registration of `elcap-mcp.py`, are replaced by
+# `elcap hook` and `elcap mcp <server>`.
 ln -s "$home/.agent/venv/bin/crew-mem.py" "$home/.agent/bin/crew-mem.py"
+ln -s "$home/.agent/venv/bin/elcap-mem.py" "$home/.agent/bin/elcap-mem.py"
 python3 - "$home" <<'PY'
-import json, sys
+import json, os, sys
 path = f"{sys.argv[1]}/.claude/settings.json"
 data = json.load(open(path))
-data["hooks"].setdefault("SessionStart", []).append({"hooks": [{"type": "command", "command": "\"$HOME/.agent/bin/crew-hook.py\" claude-code SessionStart"}]})
+for old in ("crew-hook.py", "elcap-hook.py"):
+    data["hooks"].setdefault("SessionStart", []).append({"hooks": [{"type": "command", "command": f"\"$HOME/.agent/bin/{old}\" claude-code SessionStart"}]})
+json.dump(data, open(path, "w"), indent=2)
+path = f"{sys.argv[1]}/.claude.json"
+data = json.load(open(path)) if os.path.exists(path) else {}
+data.setdefault("mcpServers", {})["elcap"] = {"command": f"{sys.argv[1]}/.agent/bin/elcap-mcp.py", "args": ["elcap"]}
 json.dump(data, open(path, "w"), indent=2)
 PY
 HOME="$home" bash "$root/install.sh" >/dev/null
-test ! -L "$home/.agent/bin/crew-mem.py"
-if grep -q 'crew-hook.py' "$home/.claude/settings.json"; then exit 1; fi
-grep -q 'elcap-hook.py' "$home/.claude/settings.json"
+test ! -L "$home/.agent/bin/crew-mem.py" && test ! -L "$home/.agent/bin/elcap-mem.py"
+if grep -qE '(crew|elcap)-hook.py' "$home/.claude/settings.json"; then exit 1; fi
+grep -qE 'bin/elcap[\\]?" hook claude-code' "$home/.claude/settings.json"
+python3 - "$home" <<'PY'
+import json, sys
+server = json.load(open(f"{sys.argv[1]}/.claude.json"))["mcpServers"]["elcap"]
+assert server["command"].endswith("/.agent/bin/elcap") and server["args"] == ["mcp", "elcap"], server
+PY
+test "$(ls "$home/.agent/bin" | grep -c '\.py$')" -eq 0
 # References moved out of a live skill: the stale links go at any depth and in names with spaces, with the
 # folders they alone filled; the user's file beside one and the user's own empty folder stay.
 refs="$home/.cursor/skills/plan-style/references"
@@ -241,8 +254,8 @@ python3 - "$home/merge.json" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))
 commands = [h["command"] for entries in data["hooks"].values() for e in entries for h in e.get("hooks", [])]
-assert any("elcap-hook.py\" claude-code PreToolUse" in c for c in commands), "the PreToolUse entry point is not registered"
-assert any("elcap-hook.py\" claude-code SessionStart" in c for c in commands), "the SessionStart entry point is not registered"
+assert any("elcap\" hook claude-code PreToolUse" in c for c in commands), "the PreToolUse entry point is not registered"
+assert any("elcap\" hook claude-code SessionStart" in c for c in commands), "the SessionStart entry point is not registered"
 PY
 printf '{bad' > "$home/broken.json"
 if "$home/.agent/venv/bin/python" -m harness.install.merge_claude_settings "$home/fragment.json" "$home/broken.json" >/dev/null 2>&1; then exit 1; fi
@@ -267,7 +280,7 @@ ln -s "$round/unmounted/hook.sh" "$round/.cursor/agents/dangling.md"
 python3 - "$round" <<'PY'
 import json, sys
 home = sys.argv[1]
-reconcile = {"type": "command", "command": "\"$HOME/.agent/bin/elcap-hook.py\" claude-code SessionStart"}
+reconcile = {"type": "command", "command": "\"$HOME/.agent/bin/elcap\" hook claude-code SessionStart"}
 for path, data in ((f"{home}/.claude/settings.json", {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "bash mine.sh"}]}],
                                                                  "SessionStart": [{"hooks": [reconcile]}]},
                                                        "permissions": {"allow": ["Bash(my-own *)", "Bash(git *)", "Bash(ls:*)"]}}),
@@ -294,8 +307,8 @@ claude, cursor = json.load(open(f"{home}/.claude/settings.json"))["hooks"], json
 def has(entries, command, matcher=None):
     return any(command in hook.get("command", "") and (matcher is None or entry.get("matcher") == matcher)
                for entry in entries for hook in entry.get("hooks", [entry]))
-assert has(claude["PostToolUse"], "elcap-hook.py\" claude-code PostToolUse", "Bash|Write|Edit|Skill|mcp__.*sourcerer.*") and has(claude["SubagentStop"], "elcap-hook.py\" claude-code SubagentStop")
-assert has(cursor["subagentStop"], "elcap-hook.py\" cursor subagentStop") and has(cursor["stop"], "bash mine.sh")
+assert has(claude["PostToolUse"], "elcap\" hook claude-code PostToolUse", "Bash|Write|Edit|Skill|mcp__.*sourcerer.*") and has(claude["SubagentStop"], "elcap\" hook claude-code SubagentStop")
+assert has(cursor["subagentStop"], "elcap\" hook cursor subagentStop") and has(cursor["stop"], "bash mine.sh")
 PY
 installed=$(tree_state "$round")
 HOME="$round" bash "$root/install.sh" --uninstall --dry-run >/dev/null
@@ -422,7 +435,7 @@ rm -r "$two/c1"
 rm "$c2/settings.json"
 HOME="$two" bash "$root/install.sh" > "$two.out"
 grep -q "dropped $two/c1" "$two.out" && test ! -e "$two/c1"
-grep -q 'elcap-hook.py' "$c2/settings.json" && grep -q 'elcap-hook.py' "$cfg/settings.json"
+grep -qE 'elcap[\\]?" hook' "$c2/settings.json" && grep -qE 'elcap[\\]?" hook' "$cfg/settings.json"
 if HOME="$two" bash "$root/install.sh" --uninstall --claude-config-dir "$c2" >/dev/null 2>&1; then exit 1; fi
 rm -f "$two"/.claude/*.bak.*   # the second run's backups stay by design and keep the dirs
 HOME="$two" bash "$root/install.sh" --uninstall >/dev/null
@@ -444,7 +457,7 @@ mkdir -p "$mem/.claude/projects/$folder/memory" "$mem/.claude/projects/-gone/mem
 printf -- '---\ntype: feedback\n---\nA lesson.\n' > "$mem/.claude/projects/$folder/memory/feedback_lesson.md"
 printf -- '---\ntype: feedback\n---\nAnother lesson.\n' > "$mem/.claude/projects/-gone/memory/feedback_gone.md"
 HOME="$mem" bash "$root/install.sh" > "$mem/out"
-grep -q "Run ~/.agent/bin/elcap-mem.py import-claude --config-dir $mem/.claude," "$mem/out"
+grep -q "Run ~/.agent/bin/elcap mem import-claude --config-dir $mem/.claude," "$mem/out"
 grep -q "for your review: 1" "$mem/out"
 test "$(auto_memory "$mem/.claude/settings.json")" = None
 rm -r "$mem/.claude/projects"
@@ -497,8 +510,8 @@ git -C "$bare/src" -c user.name=fixture -c user.email=fixture@example.invalid -c
 (cd "$bare/cwd" && HOME="$bare/h6" EL_CAPITAN_REPO_URL="file://$bare/src" "$bash_bin" -c "$script" > "$bare/out")
 test -f "$bare/h6/el-capitan/install.sh"
 # The launchers run on the venv's uv-managed CPython 3.12+, which holds its own copy of the clone's package.
-case "$(readlink "$bare/h6/.agent/bin/elcap-mem.py")" in "$bare/h6/.agent/venv/bin/"*) ;; *) exit 1 ;; esac
-"$bare/h6/.agent/bin/elcap-mem.py" --help >/dev/null
+case "$(readlink "$bare/h6/.agent/bin/elcap")" in "$bare/h6/.agent/venv/bin/"*) ;; *) exit 1 ;; esac
+"$bare/h6/.agent/bin/elcap" mem --help >/dev/null
 "$bare/h6/.agent/venv/bin/python" -c 'import sys, core; assert sys.version_info >= (3, 12) and "/h6/.agent/venv/" in core.__file__'
 grep -q '^Done. Installed' "$bare/out"
 test -z "$(ls -A "$bare/cwd")"
@@ -528,7 +541,7 @@ HOME="$bare/h8" bash "$bare/b/install.sh" >/dev/null
 rm "$bare/h8/.agent/install-manifest.json"
 if HOME="$bare/h8" bash "$root/install.sh" --uninstall > "$bare/out" 2>&1; then exit 1; fi
 grep -qF "installed from $(cd "$bare/b" && pwd -P); run $(cd "$bare/b" && pwd -P)/install.sh --uninstall" "$bare/out"
-test -L "$bare/h8/.agent/bin/elcap-mem.py" && grep -q 'elcap-hook.py' "$bare/h8/.cursor/hooks.json"
+test -L "$bare/h8/.agent/bin/elcap" && grep -qE 'elcap[\\]?" hook' "$bare/h8/.cursor/hooks.json"
 
 # The summary prints only after every step: a failing step ends the run without it.
 if [ "$(id -u)" = 0 ]; then

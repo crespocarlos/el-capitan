@@ -19,7 +19,7 @@ unless the user opts in (Step 3) — say that in the start message instead of wa
 ## Step 0: preflight (always first)
 
 ```bash
-~/.agent/bin/elcap-nightshift-e2e.py doctor
+~/.agent/bin/elcap nightshift-e2e doctor
 ```
 
 Exit 0 means every blocking check passed. Exit 1 means stop and print the failing check's `fix`
@@ -73,7 +73,7 @@ UI link to start it there first, `<nightshift base URL>/pr/<key>/e2e`, rather th
 ## Step 2: pick the worktree
 
 ```bash
-~/.agent/bin/elcap-nightshift-e2e.py worktrees
+~/.agent/bin/elcap nightshift-e2e worktrees
 ```
 
 Each entry has an `id`, `label`, `branch`, `kibanaPort`, `kibanaRunning`, `path`, `dirty` (uncommitted
@@ -126,7 +126,7 @@ and require an answer per number.
 Show the PR, the worktree and whether it deploys, and start only after the user's yes.
 
 ```bash
-~/.agent/bin/elcap-nightshift-e2e.py start <key> --worktree <id> [--deploy] [--instructions "<focus>"]
+~/.agent/bin/elcap nightshift-e2e start <key> --worktree <id> [--deploy] [--instructions "<focus>"]
 ```
 
 Report the run page by copying the `run` field exactly (never retype or rebuild the URL), and stop. Do
@@ -141,8 +141,8 @@ in about 30 minutes. The poll never stops the stack or the run.
 ## Step 4: read the result (`elcap e2e status`)
 
 ```bash
-~/.agent/bin/elcap-nightshift-e2e.py status <key> [--worktree-path <path from Step 2>]
-~/.agent/bin/elcap-nightshift-e2e.py report <key>
+~/.agent/bin/elcap nightshift-e2e status <key> [--worktree-path <path from Step 2>]
+~/.agent/bin/elcap nightshift-e2e report <key>
 ```
 
 `status` gives `state` (`waiting-deploy`, `running`, `done`, `failed`), whether the tested head is now

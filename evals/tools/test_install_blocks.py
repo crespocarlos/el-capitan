@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What install.sh writes into the harness config, and `elcap-doctor.py`'s check of it.
+"""What install.sh writes into the harness config, and `elcap doctor`'s check of it.
 
 The block helpers are `harness.install.install_blocks`, the module install.sh runs, so a change that breaks
 idempotency, removal or user prose fails here first. The permission rules (the claude-code manifest's) must not let an
@@ -506,7 +506,7 @@ def test_rendered_agents(tmp: Path) -> None:
           and "WARNING: MCP roles" not in done.stdout, lines)
     servers = json.loads((home / ".claude.json").read_text())["mcpServers"]
     check("install registers both servers; no rendered agent is granted elcap-ops",
-          sorted(servers) == ["elcap", "elcap-ops"] and servers["elcap-ops"]["args"] == ["elcap-ops"]
+          sorted(servers) == ["elcap", "elcap-ops"] and servers["elcap-ops"]["args"] == ["mcp", "elcap-ops"]
           and not any("elcap-ops" in line for line in lines.values()), (servers, lines))
     # `CLAUDE_CONFIG_DIR=~/.claude` reads the servers inside that dir, not beside it
     inside = home / ".claude" / ".claude.json"
@@ -529,7 +529,8 @@ def test_doctor_warns_on_an_allowlisted_owner_only_tool_and_an_empty_revision(tm
     found = " | ".join(line.text for line in check_elcap_servers(tmp, {}))
     check("both are named", "mcp__elcap-ops__review_close" in found and "empty ELCAP_REVISION" in found, found)
     (tmp / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["mcp__elcap-ops__review_finish"]}}))
-    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"elcap": {"command": "c", "env": {"ELCAP_REVISION": "abc"}}}}))
+    registration = {"command": str(tmp / ".agent" / "bin" / "elcap"), "args": ["mcp", "elcap"], "env": {"ELCAP_REVISION": "abc"}}
+    (tmp / ".claude.json").write_text(json.dumps({"mcpServers": {"elcap": registration}}))
     check("a named ops tool and a recorded revision pass", check_elcap_servers(tmp, {}) == [], check_elcap_servers(tmp, {}))
 
 

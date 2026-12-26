@@ -37,8 +37,8 @@ RULES: dict[str, tuple[str, str]] = {
     # lint_catalog: the command catalog and basenames
     "missing-tool-catalog": ("catalog", "tools.json exists"),
     "invalid-tool-catalog": ("catalog", "tools.json parses; every entry has a name, an audience dir and known, well-typed fields"),
-    "cataloged-tool-unavailable": ("catalog", "a command's module and pyproject launcher exist"),
-    "command-name": ("catalog", "a command matches ^elcap-[a-z0-9-]+.py$"),
+    "cataloged-tool-unavailable": ("catalog", "a command's module and its COMMANDS row exist, and pyproject has only the elcap launcher"),
+    "command-name": ("catalog", "a command is lowercase words joined by hyphens"),
     "tool-name": ("catalog", "a tree file is a snake_case module or a cataloged command"),
     "uncataloged-tool": ("catalog", "every entry point and elcap- file under src is in tools.json"),
     # lint_prompts: rules, skills, agents and tool grants
@@ -76,7 +76,7 @@ RULES: dict[str, tuple[str, str]] = {
     "agent-skill-not-preloaded": ("references", "an agent preloads every non-command skill its text names"),
     "agent-preload-not-core": ("references", "a core agent preloads only core skills, so a default install renders it"),
     # lint_capabilities: docs/capabilities.md and the wiring it shows
-    "capabilities-current": ("references", "docs/capabilities.md equals what elcap-lint.py --write-capabilities prints"),
+    "capabilities-current": ("references", "docs/capabilities.md equals what elcap lint --write-capabilities prints"),
     "agent-no-tool": ("references", "an agent granted the elcap server reaches one of its tools through its text or a preload"),
     "orphan-tool": ("references", "every verb's tool is named by a prompt"),
     "orphan-skill": ("references", "every skill is preloaded, routed or named by a prompt"),
@@ -110,7 +110,7 @@ RULES: dict[str, tuple[str, str]] = {
     ),
     # lint_writing: what prompts, docs and tool sources say
     "removed-command-form": ("writing", "no prompt, doc, hook or tool names a removed command form"),
-    "tools-not-scripts": ("writing", "a prompt calls the elcap tools, never an ~/.agent/bin or elcap-*.py script"),
+    "tools-not-scripts": ("writing", "a prompt calls the elcap tools, never an ~/.agent/bin command or script"),
     "harness-path": ("writing", "no prompt names an absolute or harness path (~/.cursor, ~/.claude, ~/.agent)"),
     "foreign-reference": ("writing", "a prompt links only its own references/; another skill is invoked by name"),
     "file-read": ("writing", "no prompt tells an agent to read el-capitan state by path; a tool returns it"),

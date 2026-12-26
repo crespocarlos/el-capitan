@@ -31,15 +31,17 @@ REMOVED_FORMS = (
     (re.compile(r"elcap-ls(?:\.py)?" + _ARGS + r"--(?:mark-approved|mark-implementing|mark-done|apply)\b"), "elcap-task.py"),
     (re.compile(r"elcap-ls(?:\.py)?" + _ARGS + r"--tsv\b"), "`elcap-ls.py --json`"),
     (re.compile(r"elcap-assemble-packages(?:\.py)?" + _ARGS + r"--config\b"), "`<review-dir>/assemble.json`"),
-    (re.compile(r"elcap-mem(?:\.py)?\s+context\b" + _ARGS + r"--(?:budget-tokens|min-score)\b"), None),
-    (re.compile(r"elcap-mem(?:\.py)?\s+(?:reindex|ingest|archive|stats|doctor)\b|\belcap memory doctor\b"), None),
+    (re.compile(r"elcap[ -]mem(?:\.py)?\s+context\b" + _ARGS + r"--(?:budget-tokens|min-score)\b"), None),
+    (re.compile(r"elcap[ -]mem(?:\.py)?\s+(?:reindex|ingest|archive|stats|doctor)\b|\belcap memory doctor\b"), None),
     (re.compile(r"elcap-next(?:\.py)?\b|elcap-review-stats(?:\.py)?\b|\belcap review-stats\b"), None),
     (re.compile(r"\belcap[ -](?:test|cleanup|diagnose|debug|recall|quick|explain)\b|\belcap inbox\b"), None),
     (re.compile(r"\btester-explorer\b|\bsession-event\.sh\b"), None),
-    (re.compile(r"elcap-review-findings(?:\.py)?\s+validate-map\b|`validate-map`"), "`elcap-review-findings.py coverage`"),
+    (re.compile(r"elcap[ -]review-findings(?:\.py)?\s+validate-map\b|`validate-map`"), "`elcap review-findings coverage`"),
     (re.compile(r"evals/prompts/|evals/reviewer/(?:run|replay|mutate)\.py|evals/reviewer/fixtures\.json"), None),
-    (re.compile(r"elcap-prune(?:\.py)?\b|\bprune_callers(?:\.py)?\b|\belcap prune\b"), "`elcap-lint.py --dead-code`"),
+    (re.compile(r"elcap-prune(?:\.py)?\b|\bprune_callers(?:\.py)?\b|\belcap prune\b"), "`elcap lint --dead-code`"),
     (re.compile(r"\belcap remember\b"), "`elcap memory add`"),
+    # The per-command launchers (`~/.agent/bin/elcap-mem.py`) became `elcap <command>`.
+    (re.compile(r"\b(?:elcap|crew)-(?:doctor|evals-compare|evals-inspect|hook|lint|mcp|mem|nightshift-e2e|review-findings|tool)\.py\b"), "`elcap <command>`"),
     (re.compile(r"\bhooks/fixtures/run\.sh\b|\btest_hooks_contract\.py\b"), "`evals/tools/test_hook_cases.py`"),
 )
 # Every prompt calls the elcap tools: no script command, no undefined tool, no harness path, no read of el-capitan state.
@@ -275,7 +277,7 @@ def lint_tools_not_scripts(root: Path) -> Findings:
             *(
                 ("tools-not-scripts", hit, "call the MCP tool")
                 for hit in SCRIPT_COMMAND.finditer(checked)
-                if not any(command in checked[hit.start() : hit.end() + 40] for command in vendor)
+                if not any(f"elcap {command}" in checked[hit.start() : hit.end() + 40] for command in vendor)
             ),
             *(("harness-path", hit, "name the skill or tool instead of a path") for hit in HARNESS_PATH.finditer(checked) if not vendor),
             *(("foreign-reference", hit, "link only your own references/; invoke another skill by name") for hit in FOREIGN_REFERENCE.finditer(checked)),

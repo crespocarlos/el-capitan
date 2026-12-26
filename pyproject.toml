@@ -15,16 +15,6 @@ dependencies = [
 
 [project.scripts]
 elcap = "scripts.elcap:main"
-"elcap-lint.py" = "scripts.elcap_lint:main"
-"elcap-doctor.py" = "scripts.elcap_doctor:main"
-"elcap-review-findings.py" = "tools.elcap_review_findings:main"
-"elcap-nightshift-e2e.py" = "scripts.elcap_nightshift_e2e:main"
-"elcap-evals-compare.py" = "scripts.elcap_evals_compare:main"
-"elcap-evals-inspect.py" = "scripts.elcap_evals_inspect:main"
-"elcap-mem.py" = "tools.elcap_mem:main"
-"elcap-hook.py" = "harness.runtime.elcap_hook:main"
-"elcap-tool.py" = "tools.elcap_tool:main"
-"elcap-mcp.py" = "tools.elcap_mcp:main"
 
 [dependency-groups]
 dev = ["pytest==8.4.2", "pytest-xdist==3.8.0", "pytest-timeout==2.4.0", "basedpyright==1.40.2"]

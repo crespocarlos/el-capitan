@@ -1,6 +1,6 @@
 # Other commands
 
-The `elcap e2e` verbs besides `start` and `status`, each mapped to its `elcap-nightshift-e2e.py`
+The `elcap e2e` verbs besides `start` and `status`, each mapped to its `elcap nightshift-e2e`
 subcommand. Input: `E2E_DIR` (`/tmp/elcap-e2e-<key>`).
 
 - `elcap e2e ask "<text>"` → `followup <key> "<text>"`. Continues an existing session; needs a finished

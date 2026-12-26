@@ -1,7 +1,7 @@
 """The read verbs as typed functions: repository facts and guidance.
 
 Each takes typed parameters with defaults, returns a dataclass and raises `ToolError` with an enumerated code;
-`elcap-tool.py` builds its command line from these signatures, and an MCP server can register them unchanged.
+`elcap tool` builds its command line from these signatures, and an MCP server can register them unchanged.
 """
 
 from __future__ import annotations

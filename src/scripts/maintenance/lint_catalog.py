@@ -1,12 +1,14 @@
 """The command catalog and basename naming: entry fields, resolution, launchers, and the installed surface.
 
-Every `tools` entry is a command `~/.agent/bin` links (`elcap-` prefix; its module is `elcap_<snake_case>.py` in the directory
-its audience fixes, with a pyproject launcher). Everything else in the tree is a snake_case module or a data file,
-found on disk, never listed. A tree-wide check catches an entry point or a hyphenated file the catalog does not list.
+Every `tools` entry is an `elcap <command>` (`name` is the command; its module is `elcap_<snake_case>.py` in the directory
+its audience fixes, listed in `COMMANDS` of `scripts/elcap.py`). `~/.agent/bin` links only `elcap`, the one pyproject launcher.
+Everything else in the tree is a snake_case module or a data file, found on disk, never listed. A tree-wide check catches an
+entry point or a hyphenated file the catalog does not list.
 """
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import tomllib
@@ -15,8 +17,10 @@ from pathlib import Path
 from scripts.maintenance.lint_files import rel
 
 MANIFEST = "src/tools.json"
-# A hyphen cannot appear in a Python import, so a command basename and a module name never collide.
-COMMAND_NAME = re.compile(r"^elcap-[a-z0-9-]+\.py$")
+LAUNCHER = "elcap"
+COMMAND_NAME = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+# A retired per-command launcher file name (a command with a `.py` suffix); a hyphen cannot appear in a Python import.
+LAUNCHER_FILE = re.compile(r"^(?:elcap|crew)-[a-z0-9-]+\.py$")
 MODULE_NAME = re.compile(r"^[a-z0-9_]+\.py$")
 # A command's directory fixes its audience; install links every entry.
 AUDIENCES = {"tools": "agent", "scripts": "owner", "harness": "hook"}
@@ -61,31 +65,44 @@ def read_catalog(root: Path) -> list[dict]:
 
 
 def installed_tool_names(root: Path, *, strict: bool = False) -> set[str]:
-    """Basenames the installer links into `~/.agent/bin`: every catalog entry. Unreadable is empty unless `strict`."""
+    """Basenames the installer links into `~/.agent/bin`: only `elcap`. Unreadable is empty unless `strict`."""
     try:
-        entries = read_catalog(root)
+        read_catalog(root)
     except ValueError:
         if strict:
             raise
-        entries = []
-    return {entry["name"] for entry in entries if isinstance(entry.get("name"), str)}
+        return set()
+    return {LAUNCHER}
 
 
 def catalog_path(root: Path, entry: dict) -> Path:
-    """The file a catalog entry names under its `dir`; a Python command's module is snake_case."""
-    name = str(entry.get("name"))
-    if name.endswith(".py"):
-        name = name.replace("-", "_")
-    return root / "src" / str(entry.get("dir", ".")) / name
+    """The module a catalog entry's command runs under its `dir`: `elcap_<snake_case>.py`."""
+    return root / "src" / str(entry.get("dir", ".")) / f"elcap_{str(entry.get('name')).replace('-', '_')}.py"
 
 
-def launcher_target(entry: dict) -> str:
-    """The `[project.scripts]` value that makes a Python command's launcher."""
-    return f"{str(entry['dir']).replace('/', '.')}.{catalog_path(Path(), entry).stem}:main"
+def command_module(entry: dict) -> str:
+    """The dotted module `COMMANDS` maps the entry's command to."""
+    return f"{str(entry['dir']).replace('/', '.')}.{catalog_path(Path(), entry).stem}"
 
 
-def lint_entry(root: Path, entry: dict, scripts: dict) -> Findings:
-    """One entry: known fields, a command basename, an audience directory, its module and its launcher."""
+def dispatch_table(root: Path) -> dict[str, str]:
+    """`COMMANDS` of `scripts/elcap.py`, read without importing; empty when missing or not a literal dict."""
+    try:
+        tree = ast.parse((root / "src" / "scripts" / "elcap.py").read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "COMMANDS" for t in node.targets):
+            try:
+                table = ast.literal_eval(node.value)
+            except ValueError:
+                return {}
+            return {k: v for k, v in table.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(table, dict) else {}
+    return {}
+
+
+def lint_entry(root: Path, entry: dict, commands: dict[str, str]) -> Findings:
+    """One entry: known fields, a command name, an audience directory, its module and its `COMMANDS` row."""
     name = entry.get("name")
     if not isinstance(name, str) or not isinstance(entry.get("dir"), str):
         return [(MANIFEST, 1, "invalid-tool-catalog", "every catalog entry needs a string name and dir")]
@@ -99,15 +116,21 @@ def lint_entry(root: Path, entry: dict, scripts: dict) -> Findings:
     if "reason" in entry and (not isinstance(entry.get("reason"), str) or not entry["reason"].strip()):
         findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: reason explains why the disposition exists"))
     if not COMMAND_NAME.match(name):
-        findings.append((MANIFEST, 1, "command-name", f"{name}: a command matches ^elcap-[a-z0-9-]+\\.py$"))
+        findings.append((MANIFEST, 1, "command-name", f"{name}: a command is lowercase words joined by hyphens, run as `elcap {name}`"))
     if entry["dir"].split("/")[0] not in AUDIENCES:
         findings.append((MANIFEST, 1, "invalid-tool-catalog", f"{name}: dir is one of {', '.join(AUDIENCES)}, which fixes its audience"))
     path = catalog_path(root, entry)
-    if not (name.endswith(".py") and path.is_file()):
-        findings.append((MANIFEST, 1, "cataloged-tool-unavailable", f"{name} is not a Python command at {rel(root, path)}"))
-    elif scripts.get(name) != launcher_target(entry):
-        needed = f'"{name}" = "{launcher_target(entry)}"'
-        findings.append((MANIFEST, 1, "cataloged-tool-unavailable", f"{name}: tools.json catalogs it, so pyproject.toml [project.scripts] needs {needed}"))
+    if not path.is_file():
+        findings.append((MANIFEST, 1, "cataloged-tool-unavailable", f"{name} has no module at {rel(root, path)}"))
+    elif commands.get(name) != command_module(entry):
+        findings.append(
+            (
+                MANIFEST,
+                1,
+                "cataloged-tool-unavailable",
+                f'{name}: tools.json catalogs it, so COMMANDS in src/scripts/elcap.py needs "{name}": "{command_module(entry)}"',
+            )
+        )
     return findings
 
 
@@ -118,11 +141,11 @@ def tree_naming(root: Path, cataloged: set[Path]) -> Findings:
         if path in cataloged or path.suffix not in {".py", ".sh"}:
             continue
         entry_point = path.name.startswith("elcap_") and rel(root, path.parent).removeprefix("src/") in AUDIENCES
-        if COMMAND_NAME.match(path.name) or entry_point:
+        if LAUNCHER_FILE.match(path.name) or entry_point:
             findings.append((rel(root, path), 1, "uncataloged-tool", f"{path.name} is a command but absent from tools.json"))
         elif not MODULE_NAME.match(path.name):
             findings.append(
-                (rel(root, path), 1, "tool-name", f"{path.name} is neither an elcap- command nor a snake_case module; rename it like review_status.py")
+                (rel(root, path), 1, "tool-name", f"{path.name} is neither a cataloged command module nor a snake_case module; rename it like review_status.py")
             )
     return findings
 
@@ -142,8 +165,18 @@ def lint_tool_catalog(root: Path) -> Findings:
         findings.append((MANIFEST, 1, "invalid-tool-catalog", "command names must be unique"))
     pyproject = root / "pyproject.toml"
     scripts = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["scripts"] if pyproject.is_file() else {}
+    if pyproject.is_file() and scripts != {LAUNCHER: "scripts.elcap:main"}:
+        findings.append(
+            (
+                "pyproject.toml",
+                1,
+                "cataloged-tool-unavailable",
+                f'[project.scripts] is only {LAUNCHER} = "scripts.elcap:main"; commands run as `elcap <command>`',
+            )
+        )
+    commands = dispatch_table(root)
     for entry in entries:
-        findings.extend(lint_entry(root, entry, scripts))
+        findings.extend(lint_entry(root, entry, commands))
     findings.extend(tree_naming(root, {catalog_path(root, entry) for entry in entries}))
     return findings
 

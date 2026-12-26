@@ -1,4 +1,4 @@
-"""PR, related PR history, repository, issue, review-thread, CI-check and PR-head facts: `elcap-tool.py pr-read` (the
+"""PR, related PR history, repository, issue, review-thread, CI-check and PR-head facts: `elcap tool pr-read` (the
 `elcap` MCP server's `pr_read`), so a read-only agent reads GitHub without a shell.
 
 `pr_read` returns the fields asked for; `threads` is a flat object (`pageInfo`, `threads`, three counts) over every

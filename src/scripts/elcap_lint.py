@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate cross-file el-capitan conventions.
 
-Usage: elcap-lint.py [--root DIR] [--budget] [--json] [--list-rules | --write-capabilities | --dead-code]
+Usage: elcap lint [--root DIR] [--budget] [--json] [--list-rules | --write-capabilities | --dead-code]
 
 Each family lives in its own `lint_*` module and every rule is registered in `lint_files.RULES`
 (`--list-rules` prints it). This file only parses arguments and maps findings to an exit code.

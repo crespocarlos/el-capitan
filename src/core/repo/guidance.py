@@ -104,7 +104,7 @@ def collect(root: Path, paths: list[Path]) -> dict:
 
 
 def memory_context(mode: str, query: str, paths: list[str], repo: str | None = None, root: Path | None = None) -> tuple[str | None, str]:
-    """`(text, "")` from the ranked recall `elcap-mem.py context` prints, or `(None, reason)` when it fails.
+    """`(text, "")` from the ranked recall `elcap mem context` prints, or `(None, reason)` when it fails.
 
     The scope is `repo` (`owner/repo` or a bare name), else the checkout at `root`; with neither, no recall."""
     from core.memory.memory_paths import MemoryStoreError, canonical_scope
@@ -265,7 +265,7 @@ def render(kind: str, files: dict[str, str], paths: list[str] | None = None, sai
 
 def declared_skills(checkout: Path, addons: Sequence[Path] = ()) -> SkillTable:
     """Every skill among the checkout's and `addons`' skills (the set install renders), by name, with its `PATH_KEY`
-    pattern (None when it declares none); a pattern that does not compile is None, with one stderr line (elcap-lint's
+    pattern (None when it declares none); a pattern that does not compile is None, with one stderr line (`elcap lint`'s
     `skill-paths-regex` fails it)."""
     from harness.targets.adapters import skills
 

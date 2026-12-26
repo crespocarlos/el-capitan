@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hermetic checks for `elcap-tool.py pr-read` (fields, absence, failure) and `elcap-pr-actions.py` (threads, the
+"""Hermetic checks for `elcap tool pr-read` (fields, absence, failure) and `elcap-pr-actions.py` (threads, the
 mutation guard).
 
 Every case runs the real CLI (in this process) with a stub `gh` first on PATH, so the tool's own
@@ -118,7 +118,7 @@ class Sandbox:
         return run(arguments, self.bindir, self.path)
 
     def read(self, *arguments):
-        """`elcap-tool.py pr-read ... --json` against the stub gh."""
+        """`elcap tool pr-read ... --json` against the stub gh."""
         return cli(TOOL.with_name("elcap_tool.py"), "pr-read", "--kind", *arguments, "--json",
                    env={"PATH": f"{self.bindir}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(self.path)})
 

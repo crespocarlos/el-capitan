@@ -120,7 +120,7 @@ SCRATCH=""  # a dry run's temporary directory, outside HOME
 trap 'status=$?; [ -z "$SCRATCH" ] || rm -rf "$SCRATCH"; if [ "$COMPLETED" -eq 0 ] && [ "$status" -ne 0 ]; then echo "Install INCOMPLETE (exit $status) — fix the error above and re-run install.sh." >&2; fi' EXIT
 
 # el-capitan's environment: ~/.agent/venv, built from pyproject.toml and uv.lock on a uv-managed CPython 3.12+.
-# Every Python step below runs on it; ~/.agent/bin links the catalog's commands to its launchers. The package is
+# Every Python step below runs on it; ~/.agent/bin links its `elcap` launcher. The package is
 # installed as a copy (not editable), so switching or deleting this checkout never breaks the tools.
 VENV="$AGENT_HOME/venv"
 PY="$VENV/bin/python"
@@ -201,49 +201,27 @@ if [ "$UNINSTALL" -eq 1 ]; then
 fi
 
 
-# Every catalog entry as `target<TAB>name` lines, then `elcap`, the one command that fronts the rest: the whole of what
-# ~/.agent/bin receives, each command's launcher in the venv (pyproject.toml `[project.scripts]`).
-catalog_commands() {
-  jq -r --arg venv "$VENV/bin" '(.tools[] | "\($venv)/\(.name)\t\(.name)"), "\($venv)/elcap\telcap"' \
-    "$SCRIPT_DIR/src/tools.json"
-}
-
-# Link only what the catalog lists. A module is imported and a data file is read, so neither belongs on
-# the command surface.
+# `elcap`, the one command that fronts the rest, is all ~/.agent/bin receives: its launcher in the venv
+# (pyproject.toml `[project.scripts]`).
 link_catalog_commands() {
-  local dest="$1" listing target name
-  if [[ ! -f "$SCRIPT_DIR/src/tools.json" ]]; then
-    echo "error: missing tool catalog $SCRIPT_DIR/src/tools.json" >&2
-    return 1
-  fi
-  listing=$(catalog_commands) || return 1
-  if [[ -z "$listing" ]]; then
-    echo "error: the tool catalog declares no commands" >&2
-    return 1
-  fi
+  local dest="$1"
   run mkdir -p "$dest"
-  while IFS=$'\t' read -r target name; do
-    run ln -sf "$target" "$dest/$name"
-  done <<< "$listing"
+  run ln -sf "$VENV/bin/elcap" "$dest/elcap"
 }
 
-# Remove links this installer created into the tool tree or the venv whose basename is no longer a
-# cataloged command: their targets still exist, so `prune_broken_symlinks` leaves them behind. Only
-# those links are touched, so a user's own file in the same directory is safe.
+# Remove links this installer created into the tool tree or the venv whose basename is not `elcap`: their
+# targets still exist, so `prune_broken_symlinks` leaves them behind (every earlier `elcap-*.py` and `crew-*.py`
+# launcher). Only those links are touched, so a user's own file in the same directory is safe.
 prune_retired_tool_links() {
-  local dir="$1" commands link target name
+  local dir="$1" link target name
   [[ -d "$dir" ]] || return 0
-  [[ -f "$SCRIPT_DIR/src/tools.json" ]] || return 0
-  commands=$(catalog_commands | cut -f2) || return 1
   shopt -s nullglob
   for link in "$dir"/*; do
     [[ -L "$link" ]] || continue
     target=$(readlink "$link")
     [[ "$target" == "$SCRIPT_DIR/src/"* || "$target" == "$VENV/bin/"* ]] || continue
     name=$(basename "$link")
-    if grep -qxF "$name" <<< "$commands"; then
-      continue
-    fi
+    [[ "$name" == "elcap" ]] && continue
     [ "$DRY_RUN" -eq 1 ] || echo "  Removing retired link: $name"
     delete "$link"
   done
@@ -296,13 +274,13 @@ run mkdir -p "$HOME/.claude" "$HOME/.codex" "$AGENT_HOME"
 py_step "upsert the memory and rule-import blocks in ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md" \
   "$PY" -m harness.install.install_blocks upsert "$HOME" "$SCRIPT_DIR" ${ADDON_FLAGS[@]+"${ADDON_FLAGS[@]}"} "${DRY_FLAG[@]}"
 
-# Claude Code's settings: the claude-code adapter's fragment (hooks running elcap-hook.py, and permissions) merged into
+# Claude Code's settings: the claude-code adapter's fragment (hooks running `elcap hook`, and permissions) merged into
 # each config dir's settings.json rather than linked. What the merge adds (absent before) is recorded in the install
 # manifest, per config dir; uninstall removes only that.
 # el-capitan memory is the one memory store: Claude Code's auto-memory goes off in a dir (`autoMemoryEnabled:
 # false`) only once none of its entries is left to import, so nothing it remembered is lost.
 SETTINGS_SRC="$AGENT_HOME/state/claude-settings.json"
-ELCAP_MEM=("$VENV/bin/elcap-mem.py")
+ELCAP_MEM=("$VENV/bin/elcap" mem)
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "  [dry-run] write $SETTINGS_SRC"
   SCRATCH=$(mktemp -d)
@@ -328,11 +306,11 @@ for config_dir in "${CONFIG_DIRS[@]}"; do
   elif [ "$check_status" -eq 1 ]; then
     if [ "$pending" -gt 0 ]; then
       echo "  auto-memory left on in $config_dir: Claude memory entries to import: $pending."
-      echo "    Run ~/.agent/bin/elcap-mem.py import-claude --config-dir $config_dir, import the drafts, then re-run install.sh."
+      echo "    Run ~/.agent/bin/elcap mem import-claude --config-dir $config_dir, import the drafts, then re-run install.sh."
     fi
     if [ "$review" -gt 0 ]; then
       echo "  auto-memory left on in $config_dir: Claude memory entries for your review: $review."
-      echo "    ~/.agent/bin/elcap-mem.py import-claude --check --config-dir $config_dir lists them: decide, then delete or move each file."
+      echo "    ~/.agent/bin/elcap mem import-claude --check --config-dir $config_dir lists them: decide, then delete or move each file."
     fi
   else
     echo "  auto-memory left on in $config_dir: could not check its Claude memory entries: ${left%%$'\n'*}" >&2
@@ -427,9 +405,9 @@ prune_retired_tool_links ~/.agent/bin
 prune_broken_symlinks ~/.agent/bin
 if [ ! -d "$HOME/.agent/memory/.git" ]; then
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "  [dry-run] create the memory store $HOME/.agent/memory (elcap-mem.py init)"
+    echo "  [dry-run] create the memory store $HOME/.agent/memory (elcap mem init)"
   else
-    ELCAP_MEMORY_DIR="$HOME/.agent/memory" "$VENV/bin/elcap-mem.py" init
+    ELCAP_MEMORY_DIR="$HOME/.agent/memory" "$VENV/bin/elcap" mem init
   fi
 fi
 

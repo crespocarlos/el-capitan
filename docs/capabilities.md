@@ -1,6 +1,6 @@
 # Capabilities
 
-<!-- generated (elcap-lint.py --write-capabilities); edit the agents and skills, then regenerate -->
+<!-- generated (elcap lint --write-capabilities); edit the agents and skills, then regenerate -->
 
 What each agent and skill can reach: the skills an agent preloads, the `elcap` MCP tools its text or a preloaded skill names, and who loads each skill.
 

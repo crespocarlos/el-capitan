@@ -13,7 +13,7 @@ from lib.markdown import frontmatter
 from scripts.maintenance.lint_files import AGENTS, HOOKS, SKILLS, core_name, line_no, rel, sources
 
 # The memory CLI: a swallowed memory failure is a defect, so its call sites are checked by name.
-MEMORY_COMMANDS = ("elcap-mem.py",)
+MEMORY_COMMANDS = ("elcap mem",)
 REPO_PATH = re.compile(r"`((?:\.agent|\.claude|agents|skills|hooks|rules|evals)/[^`\s]*)`")
 INSTALLED = re.compile(r"~/.agent/bin/([\w.-]+)")
 RULE_FILE = re.compile(r"([\w-]+\.mdc)")
@@ -119,7 +119,7 @@ def lint_documents(root: Path, all_files: list[Path], installed_names: set[str],
 def lint_git_facts(name: str, text: str) -> Findings:
     """Flag a prompt that runs git to learn the repo root, branch, remote, or worktree list.
 
-    Those questions have one answer, `elcap-tool.py repo-facts`; a shell snippet fails silently:
+    Those questions have one answer, `elcap tool repo-facts`; a shell snippet fails silently:
     `$(git rev-parse ...)` on a broken checkout yields an empty string that
     the next step treats as a real value. Diff and log reads are not flagged — they read commit
     output, not a repo fact — and neither are approved mutations. Hook scripts are exempt: they are

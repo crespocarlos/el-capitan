@@ -37,9 +37,9 @@ scratch files (temp, `artifacts/`, `review/`) only.
 
 - **Prompt files** — load the `prompt-authoring` skill before writing or editing a prompt file.
   Frontmatter, tool ids, the size ceiling and `references/`: `src/AGENTS.md` → Authoring agent
-  and skill files, enforced by `elcap-lint`.
+  and skill files, enforced by `elcap lint`.
 - **Prompt growth** — a change that adds rule or prompt text names what it replaces, or justifies the
-  net growth in its PR body; `elcap-lint --budget` prints the byte delta since the merge base with
+  net growth in its PR body; `elcap lint --budget` prints the byte delta since the merge base with
   `origin/main`, and fails a file above 90% of its ceiling.
 - **Templates** — edit `skills/plan-style/references/`, the only copies; a change affects every
   future plan. Before review, give a subagent only a small plan built from the changed template and
@@ -52,5 +52,5 @@ scratch files (temp, `artifacts/`, `review/`) only.
 - **Reviewer personas** — the procedure is
   [persona authoring](skills/lens-review/references/persona-authoring.md).
 
-The pipeline improves itself through its own `elcap` commands. Persistent memory (`elcap-mem.py`):
+The pipeline improves itself through its own `elcap` commands. Persistent memory (`elcap mem`):
 `src/AGENTS.md`.

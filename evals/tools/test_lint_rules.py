@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""elcap-lint's rules, each made to fire on a seeded violation.
+"""`elcap lint`'s rules, each made to fire on a seeded violation.
 
-That the real tree reports nothing is CI's own `elcap-lint.py --budget` step. One temp copy of `src` carries every seeded Python and
+That the real tree reports nothing is CI's own `elcap lint --budget` step. One temp copy of `src` carries every seeded Python and
 removed-form violation at once, each in its own file, and must report each rule at its path; small
 fixture roots hold one agent or rule shape each. Lint runs in this process. Generic Python style is Ruff's.
 """
@@ -51,6 +51,8 @@ SEEDED = (
     ("removed-wrapped-form", "removed-command-form", "TOOLS.md", "\napplied by `elcap-ls.py --reconcile\n--apply`.\n"),
     ("removed-flag-form", "removed-command-form", "TOOLS.md", "\nRun `elcap-ls.py --apply out.json`.\n"),
     ("removed-form-in-eval-doc", "removed-command-form", "../evals/README.md", "run `elcap-ls.py --mark-done x`\n"),
+    ("removed-launcher-form", "removed-command-form", "TOOLS.md", "\nRun `~/.agent/bin/elcap-mem.py list`.\n"),
+    ("removed-crew-launcher-form", "removed-command-form", "TOOLS.md", "\nRun `crew-hook.py claude-code PreToolUse`.\n"),
     ("removed-form-in-workflow", "removed-command-form", "../.github/workflows/seeded.yml", "run: elcap-next.py --stages\n"),
     ("narrated-comment", "no-incident-narration", "core/task/task_seeded_story.py", "X = 1  # this used to crash\n"),
     ("measured-docstring", "no-incident-narration", "core/review/review_seeded_story.py", '"""A reader: measured over 9 runs, 3 of 9 failed."""\n'),
@@ -321,15 +323,15 @@ def test_findings_are_located(tmp: Path) -> None:
     )
 
 
-PRUNE_COMMANDS = ("elcap-called.py", "elcap-tested.py", "elcap-orphan.py")
+PRUNE_COMMANDS = ("called", "tested", "orphan")
 PRUNE_ROOT = {
     "src/tools.json": json.dumps({**CATALOG, "tools": [{"name": name, "dir": "scripts"} for name in PRUNE_COMMANDS]}),
-    **{f"src/task/{name}": f'#!/usr/bin/env python3\n"""{name} does a thing."""\n' for name in PRUNE_COMMANDS},
-    "src/task/helper_module.py": '"""Wraps elcap-orphan.py."""\n# elcap-orphan.py is described here\nCOMMAND = "elcap-called.py"\n',
+    **{f"src/task/elcap_{name}.py": f'#!/usr/bin/env python3\n"""elcap {name} does a thing."""\n' for name in PRUNE_COMMANDS},
+    "src/task/helper_module.py": '"""Wraps elcap orphan."""\n# elcap orphan is described here\nCOMMAND = "elcap called"\n',
     "install.sh": "#!/usr/bin/env bash\nln -sf a b\n",
-    "src/TOOLS.md": "`elcap-called.py`, `elcap-tested.py`, and `elcap-orphan.py` are all documented.\n",
-    "README.md": "Run `elcap-orphan.py`.\n",
-    "evals/tools/test_something.py": '"""A test."""\nTOOL = "elcap-tested.py"\n',
+    "src/TOOLS.md": "`elcap called`, `elcap tested`, and `elcap orphan` are all documented.\n",
+    "README.md": "Run `elcap orphan`.\n",
+    "evals/tools/test_something.py": '"""A test."""\nTOOL = "elcap tested"\n',
 }
 
 
@@ -337,7 +339,7 @@ def test_dead_code(tmp: Path) -> None:
     """A mention in a docstring or comment is not a call; a string in code is."""
     result = cli(LINT_PATH, "--root", str(write(tmp, PRUNE_ROOT)), "--dead-code", "--json")
     verdicts = {row["name"]: row["verdict"] for row in json.loads(result.stdout or "[]")}
-    assert (verdicts, result.returncode) == ({"elcap-called.py": "called", "elcap-tested.py": "test-only", "elcap-orphan.py": "uncalled"}, 1), result.stderr
+    assert (verdicts, result.returncode) == ({"called": "called", "tested": "test-only", "orphan": "uncalled"}, 1), result.stderr
 
 
 # (case, CI set, files, the budget rules lint_budget reports)

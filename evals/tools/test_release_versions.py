@@ -1,6 +1,6 @@
 """The version files release-please bumps agree, so a release PR cannot leave `uv.lock` stale.
 
-0.2.1 shipped with `uv.lock` still at 0.2.0: `elcap-doctor` reported the lock stale and every PR's tests went red.
+0.2.1 shipped with `uv.lock` still at 0.2.0: `elcap doctor` reported the lock stale and every PR's tests went red.
 release-please cannot select a lock entry by name, so its config points at the entry's index in `uv.lock`; this test
 fails when a new dependency shifts that index.
 """

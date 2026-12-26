@@ -5,8 +5,9 @@ The previous tree (`origin/main`, or `UPGRADE_FROM_REF`) is exported with `git a
 temporary directory (no worktree is registered, so the main checkout's `.git` is untouched) and
 installed into a fake HOME; then this tree's `install.sh` runs into the same HOME. Afterwards:
 
-- every `elcap-*` command, `~/.agent/bin/...`, `~/.cursor/skills/...`, `~/.cursor/agents/...` and `~/.claude/agents/...`
-  path named in a prompt (rules, agents, skills, `.claude/CLAUDE.md`) resolves under the fake HOME, and
+- no prompt names a retired `elcap-*.py` launcher, `~/.agent/bin/elcap` exists, and every `~/.agent/bin/...`,
+  `~/.cursor/skills/...`, `~/.cursor/agents/...` and `~/.claude/agents/...` path named in a prompt (rules, agents, skills,
+  `.claude/CLAUDE.md`) resolves under the fake HOME, and
   every repo skill is installed in the neutral home and for Claude Code and Cursor, every agent file for both;
 - no registration of the previous layout is left: no hook under ~/.claude/hooks in settings.json or ~/.cursor/hooks.json,
   no link in ~/.cursor/rules, and no link under the harness folders into the previous tree;
@@ -42,7 +43,7 @@ PROMPT_GLOBS = ("rules/*.mdc", "agents/**/*.md", "skills/**/*.md", ".claude/CLAU
 HOME_PATH = re.compile(r"~/\.(?:agent/bin|agent/skills|agent/references|cursor/skills|cursor/agents|claude/agents)/[A-Za-z0-9._/-]+")
 # Where an install writes links, outside the data under ~/.agent: none may point into the previous tree after an upgrade.
 LINKED = (".claude", ".cursor", ".codex", ".agents", ".agent/skills", ".agent/references", ".agent/bin")
-BARE_COMMAND = re.compile(r"\belcap-[a-z0-9-]+\.(?:py|sh)\b")
+BARE_COMMAND = re.compile(r"\b(?:elcap|crew)-[a-z0-9-]+\.(?:py|sh)\b")
 GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
 REAL_SURFACE = (".claude/settings.json", ".claude/CLAUDE.md", ".cursor/hooks.json",
@@ -99,8 +100,9 @@ def reference_failures(home: Path) -> list[str]:
         if not (home / ref[2:]).exists():
             failures.append(f"prompt names {ref}, which does not resolve after the upgrade")
     for name in sorted(set(BARE_COMMAND.findall(text))):
-        if not (home / ".agent" / "bin" / name).exists():
-            failures.append(f"prompt names command {name}, missing from ~/.agent/bin")
+        failures.append(f"prompt names the retired launcher {name}; the one command is `elcap <command>`")
+    if not (home / ".agent" / "bin" / "elcap").exists():
+        failures.append("~/.agent/bin/elcap is missing after the upgrade")
     for skill in sorted((ROOT / "skills").glob("*/SKILL.md")):
         for place in (adapters.SKILLS, ".claude/skills", ".cursor/skills"):
             if not (home / place / skill.parent.name / "SKILL.md").exists():
@@ -123,13 +125,11 @@ def commands(data: object) -> list[str]:
 
 
 def legacy_failures(home: Path) -> list[str]:
-    """What the previous layout registered is gone: hooks run through elcap-hook.py only, no rule links in ~/.cursor."""
+    """What the previous layout registered is gone: hooks run through `elcap hook` only, no rule links in ~/.cursor."""
     failures = [f"{name} still registers a script under ~/.claude/hooks" for name in (".claude/settings.json", ".cursor/hooks.json")
                 if (home / name).is_file() and any("/.claude/hooks/" in c for c in commands(json.loads((home / name).read_text(encoding="utf-8"))))]
     rules, bin_dir = home / ".cursor" / "rules", home / ".agent" / "bin"
-    catalog = json.loads((ROOT / "src" / "tools.json").read_text(encoding="utf-8"))["tools"]
-    cataloged = {entry["name"] for entry in catalog} | {"elcap"}  # `elcap` fronts the catalog's commands
-    stale = [f"~/.agent/bin/{link.name} is a retired launcher" for link in sorted(bin_dir.iterdir()) if link.is_symlink() and link.name not in cataloged]
+    stale = [f"~/.agent/bin/{link.name} is a retired launcher" for link in sorted(bin_dir.iterdir()) if link.is_symlink() and link.name != "elcap"]
     return failures + stale + [f"{link} is left from the previous layout" for link in (sorted(rules.iterdir()) if rules.is_dir() else []) if link.is_symlink()]
 
 

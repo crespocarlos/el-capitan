@@ -7,7 +7,7 @@ it is required (`code` and `plan`: the reason in a code or a spec/idea review; `
 `--full`, a `full_review` path or an AGENTS.md change); and the flags `consumers` (its package carries the changed
 contracts' consumers), `uncapped_attention`, `light` (the light tier's one lens), `sliced`, `whole_spec`,
 `prompt_files` (its package carries prompt files whole); and `skills`: `preload`, the skills its agent file preloads
-(elcap-lint holds the two equal), and `when`, the rules by which its package carries a skill for this run (`SkillRule`)."""
+(`elcap lint` holds the two equal), and `when`, the rules by which its package carries a skill for this run (`SkillRule`)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Send a harness's hook payload through `elcap-hook.py`, as the harness does, in a throwaway HOME.
+"""Send a harness's hook payload through `elcap hook`, as the harness does, in a throwaway HOME.
 
 The harness is read from the payload's event name (PascalCase: claude-code, camelCase: cursor) unless given. The HOME
 gets `~/.agent/hooks` linked to this checkout's rules, as install links it.

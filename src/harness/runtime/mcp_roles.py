@@ -1,6 +1,6 @@
 """The MCP role map: which registered servers every el-capitan agent and skill uses for docs and for code search.
 
-The home map is `mcp` of ~/.agent/config.json, written by `elcap-doctor.py --mcp` with servers the adapters discover
+The home map is `mcp` of ~/.agent/config.json, written by `elcap doctor --mcp` with servers the adapters discover
 (`registered_servers`), or with `--allow-unregistered` any name (a claude.ai connector); install allowlists each. A
 repository narrows the servers its prompts name with `mcp: docs=a,b code_search=c` in its AGENTS.md: the line sets
 every role (one left out has none), and a server outside the home map is dropped, as no agent is allowlisted for it.

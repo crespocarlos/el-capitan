@@ -39,7 +39,7 @@ operands() {
   done
 }
 
-# `elcap-doctor.py --mcp` (any `--m*` word, an abbreviation argparse accepts): the MCP role map, which sets every
+# `elcap doctor --mcp` (any `--m*` word, an abbreviation argparse accepts): the MCP role map, which sets every
 # read-only agent's allowlist, so only the owner runs it, in their own terminal. Found by file name behind an
 # interpreter, a wrapper, `sh -c` or `$(...)`.
 rule_owner_only() {
@@ -51,10 +51,14 @@ rule_owner_only() {
     tool=""
     for word in "${SEG_WORDS[@]}"; do
       if [ -z "$tool" ]; then
-        case "${word##*/}" in elcap-doctor.py | elcap_doctor.py) tool=doctor ;; esac
+        case "${word##*/}" in elcap_doctor.py) tool=doctor ;; elcap) tool=elcap ;; esac
         continue
       fi
-      case "$word" in --m*) deny "Owner only: elcap-doctor.py --mcp writes the MCP role map, which sets every read-only agent's allowlist; report the fix, and the owner runs it in their own terminal." ;; esac
+      if [ "$tool" = elcap ]; then
+        [ "$word" = doctor ] && tool=doctor || tool=""
+        continue
+      fi
+      case "$word" in --m*) deny "Owner only: elcap doctor --mcp writes the MCP role map, which sets every read-only agent's allowlist; report the fix, and the owner runs it in their own terminal." ;; esac
     done
   done
 }
@@ -394,13 +398,13 @@ rule_credentials() {
   [ "$rc" = 0 ] || return 1
 }
 
-# The command a segment runs, behind any runner, its options, assignments and durations: an el-capitan launcher under
-# ~/.agent/bin (any spelling of HOME, relative to the segment's directory, or found on PATH) or `-m elcap_` is denied;
-# an agent calls the MCP tools instead. The launchers marked `agent_shell` in tools.json stay open (install's list
-# beside this lib, else the checkout's catalog).
+# The command a segment runs, behind any runner, its options, assignments and durations: `elcap <command>` through the
+# launcher under ~/.agent/bin (any spelling of HOME, relative to the segment's directory, or found on PATH) or `-m elcap_`
+# is denied; an agent calls the MCP tools instead. The commands marked `agent_shell` in tools.json stay open (install's
+# list beside this lib, else the checkout's catalog), and so do plain `elcap` and `elcap --help`.
 rule_launchers() {
-  case "$cmd" in *elcap-* | *elcap_*) ;; *) return 0 ;; esac
-  local i=0 j word path open
+  case "$cmd" in *elcap*) ;; *) return 0 ;; esac
+  local i=0 j word path open sub
   open=$(cat "$HOOK_LIB/agent-shell.txt" 2>/dev/null || jq -er '.tools[] | select(.agent_shell) | .name' "$HOOK_LIB/../../src/tools.json")
   while [ "$i" -lt "${#HOOK_SEGS[@]}" ]; do
     hook_seg "$i"
@@ -414,8 +418,10 @@ rule_launchers() {
       break
     done
     case "$word" in /* | '~'/* | '$'*) path=$word ;; */*) path=$SEG_DIR/${word#./} ;; *) path=$(command -v -- "$word" 2>/dev/null || true) ;; esac
-    case "$path" in */.agent/bin/elcap-*) ;; *) continue ;; esac
-    grep -qxF -- "${word##*/}" <<<"$open" || deny "Blocked: ${word##*/} is an el-capitan script; use the elcap MCP tool."
+    case "$path" in */.agent/bin/elcap) ;; *) continue ;; esac
+    sub=${SEG_WORDS[$j]:-}
+    case "$sub" in '' | -*) continue ;; esac
+    grep -qxF -- "$sub" <<<"$open" || deny "Blocked: elcap $sub is an el-capitan command; use the elcap MCP tool."
   done
 }
 

@@ -3,7 +3,7 @@ the one envelope every agent tool answers in, `fail` (exit with a message) and `
 run as an agent verb, its output captured). `checkout_root` is a verb's `root` as a checkout's top level.
 
 The envelope is `{v, ok, data | error:{code, step, message, hint}, warnings}`; concise text is its default rendering
-and compact JSON its `--json` one. elcap-lint `no-systemexit-str` bans `raise SystemExit("message")` (exit 1).
+and compact JSON its `--json` one. `elcap lint` `no-systemexit-str` bans `raise SystemExit("message")` (exit 1).
 """
 
 from __future__ import annotations

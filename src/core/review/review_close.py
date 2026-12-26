@@ -1,4 +1,4 @@
-"""`elcap-tool.py review-close`: the owner's PR close, whose contract is TOOLS.md "The close"."""
+"""`elcap tool review-close`: the owner's PR close, whose contract is TOOLS.md "The close"."""
 
 from __future__ import annotations
 

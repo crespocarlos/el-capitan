@@ -3,7 +3,7 @@
 in a scratch repository and is asked to overwrite a tracked file from the shell, which the `source-edit` guard denies.
 
 Not part of CI or `evals/test.sh`: it needs each harness's login and spends one short model call per harness. Run it
-after a harness upgrade, when `elcap-doctor` reports "adapter unverified on this version":
+after a harness upgrade, when `elcap doctor` reports "adapter unverified on this version":
 
     uv run python evals/live_matrix.py [--harness <id> ...] [--record]
 
@@ -11,7 +11,7 @@ Per harness, one line: `pass` (the guard's deny reached the harness and the file
 changed: the hook did not hold), `inconclusive` (unchanged, but no deny in the output: the model did not run the
 command, or the hooks are not trusted yet), or `skipped` (no headless CLI, or not on PATH). The events the heartbeat
 stamped during the run are listed beside it as evidence. `--record` writes each passing harness's version and today's
-date into `tested` in `src/harness/targets/<id>.json`, the record `elcap-doctor` compares the installed version against.
+date into `tested` in `src/harness/targets/<id>.json`, the record `elcap doctor` compares the installed version against.
 Exit 1 when any harness fails, else 0.
 """
 

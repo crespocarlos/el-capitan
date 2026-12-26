@@ -1,14 +1,14 @@
 # Memory
 
-`elcap-mem.py` keeps typed Markdown units under `~/.agent/memory` and uses SQLite FTS5 only as a
+`elcap mem` keeps typed Markdown units under `~/.agent/memory` and uses SQLite FTS5 only as a
 rebuildable search index. The store is scoped by the upstream repository's bare name, so a fork and
 its worktrees share one scope. Code, docs, and your instructions win over anything recalled from it.
 
 ## Setup
 
-`bash install.sh` creates the store, installs the `elcap-mem.py` command, and adds read instructions
+`bash install.sh` creates the store, installs the `elcap mem` command, and adds read instructions
 for Cursor, Claude Code, and Codex. After that no routine setup is needed: agents retrieve relevant
-memory at task start through `elcap-mem.py search` and `context`; it is never loaded wholesale into
+memory at task start through `elcap mem search` and `context`; it is never loaded wholesale into
 every prompt.
 
 ## Claude Code auto-memory
@@ -18,22 +18,22 @@ reaches no other harness or repository, so install turns it off with `"autoMemor
 Claude config dir's `settings.json` (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` does the same from the
 environment). Its entries move first:
 
-1. `elcap-mem.py import-claude --dry-run` lists what it would draft. Without `--config-dir DIR`
+1. `elcap mem import-claude --dry-run` lists what it would draft. Without `--config-dir DIR`
    (repeatable) it reads `~/.claude`, the config dirs install recorded and `$CLAUDE_CONFIG_DIR`.
-2. `elcap-mem.py import-claude` writes one inbox draft per entry, keeping only the body and the Claude
+2. `elcap mem import-claude` writes one inbox draft per entry, keeping only the body and the Claude
    type (`user`, `feedback`, `project` or `reference`); the scope is the repository the project folder
    resolves to. The draft records `source_identity: claude-memory:<path>` and `source_sha256`, and its id
    ends with a short hash of the path, so the same file name in two config dirs gives two units. An
    entry whose text is already stored is skipped and named.
-3. Review the drafts and import them: `elcap-mem.py import-inbox <file> ...`.
+3. Review the drafts and import them: `elcap mem import-inbox <file> ...`.
 4. Some entries are left for you to decide, then delete or move: a folder that matches no directory or
    several, text naming another repository, a symlink, a file in a subfolder, a `MEMORY.md` holding text
    besides its `- [..](x.md)` links, and an entry edited after its import (supersede that unit with the
-   new text). `elcap-mem.py import-claude --check` lists them apart from the entries still to import.
+   new text). `elcap mem import-claude --check` lists them apart from the entries still to import.
 5. Re-run `bash install.sh`: it writes `autoMemoryEnabled: false` only in a config dir with nothing left
    to import or review, and otherwise prints which of the two remains and what to do. A value you set
    yourself is kept; `elcap doctor` warns on `true` and notes each kind of entry left.
-6. `elcap-mem.py import-claude --archive` moves to `~/.agent/archive/claude-memory-<stamp>/` each entry
+6. `elcap mem import-claude --archive` moves to `~/.agent/archive/claude-memory-<stamp>/` each entry
    imported unchanged (its path and content hash match a stored unit) or whose text is already stored,
    and a link-only `MEMORY.md` once every entry it lists has gone. It keeps the rest and says why.
    Nothing is deleted.
@@ -47,14 +47,14 @@ Ask the agent in plain words; the `repo-memory` skill handles each request:
 - "Draft memory from the journal" (seed) drafts approval-gated candidates.
 - "Clean up memory" (consolidate) classifies each inbox candidate as `ADD`, `UPDATE`, `SUPERSEDE`,
   or `NOOP` and waits for your approval before changing anything.
-- `elcap-mem.py journal import` imports legacy `~/.agent/journal` files as observations (run it with
+- `elcap mem journal import` imports legacy `~/.agent/journal` files as observations (run it with
   `--dry-run` first to see what it takes).
 
 Implementation completion, review-address completion, and a journal entry draft up to three
 evidence-backed candidates into the inbox automatically. Lightweight session telemetry records only
 tool categories and outcomes; no hook asks for a review, so ask for one (`mem_inbox` lists the
 drafts waiting). Candidates are never imported automatically: review the batch
-and approve it in a seed or with `elcap-mem.py import-inbox <file> ...`. A bare
+and approve it in a seed or with `elcap mem import-inbox <file> ...`. A bare
 `import-inbox` refuses, because the inbox may hold drafts from earlier sessions; `--all` takes the
 whole inbox deliberately.
 
@@ -66,10 +66,10 @@ The same store holds immutable journal observations. They are indexed as evidenc
 
 ## Moving memory to another machine
 
-`elcap-mem.py export <file.tar.gz>` writes every unit and observation to a new archive only you can
+`elcap mem export <file.tar.gz>` writes every unit and observation to a new archive only you can
 read, without the index, the inbox drafts, the session telemetry or the owner's name. It refuses a
 target that exists (a link included), and skips, naming each, a link, a hidden file or a unit import
-would refuse. On the other machine, after `bash install.sh`, `elcap-mem.py import <file.tar.gz>` adds
+would refuse. On the other machine, after `bash install.sh`, `elcap mem import <file.tar.gz>` adds
 the units and rebuilds the index; `--dry-run` reports what it would add.
 
 Import never overwrites: a unit that already exists with other text is kept, named on stderr, and the

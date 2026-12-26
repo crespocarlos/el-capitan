@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`elcap-review-findings.py` normalize and `persist_review`: their evidence gates, coverage, outcomes, probes, review dirs.
+"""`elcap review-findings` normalize and `persist_review`: their evidence gates, coverage, outcomes, probes, review dirs.
 
 Every subcommand runs in this process through `evals/tools/cli_runner.py`; the reply-capture hook runs under bash.
 """
@@ -73,7 +73,7 @@ def consolidate_to(source: Path, output: Path, hunks: Path | None = None) -> Non
 
 
 def verb(*args: str) -> subprocess.CompletedProcess:
-    """One `elcap-tool.py` verb: `review-finish`, `review-record-outcome`."""
+    """One `elcap tool` verb: `review-finish`, `review-record-outcome`."""
     return cli(TOOL.with_name("elcap_tool.py"), *args)
 
 
@@ -722,13 +722,13 @@ RESUMED = answer(clause="re-emitted in full after the resume")
 
 
 def capture_hook(tmp: Path, prompt: str, agent: str, reply: str, handback: bool = True) -> subprocess.CompletedProcess:
-    """Run Claude Code's SubagentStop through elcap-hook.py on a fixture transcript: the dispatch prompt, then one assistant turn that hands back
+    """Run Claude Code's SubagentStop through `elcap hook` on a fixture transcript: the dispatch prompt, then one assistant turn that hands back
     `reply` after the text `Handed back.` (the payload's `last_assistant_message`), or, without `handback`, says
     `reply` as its final text, which `last_assistant_message` then carries, as Claude Code documents."""
     home = tmp / "home"
-    if not (home / ".agent" / "bin" / "elcap-review-findings.py").exists():
+    if not (home / ".agent" / "bin" / "elcap").exists():
         (home / ".agent" / "bin").mkdir(parents=True, exist_ok=True)
-        (home / ".agent" / "bin" / "elcap-review-findings.py").symlink_to(launcher("elcap-review-findings.py"))
+        (home / ".agent" / "bin" / "elcap").symlink_to(launcher("elcap"))
     content = [{"type": "text", "text": "Reviewing." if handback else reply}]
     if handback:
         content.append({"type": "tool_use", "name": "SubagentHandback", "input": {"message": reply}})

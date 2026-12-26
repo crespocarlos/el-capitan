@@ -20,8 +20,8 @@ def tool(env: dict, script: str, *arguments: str, cwd: Path) -> subprocess.Compl
 def environment(tmp: Path) -> dict:
     bin_dir = tmp / ".agent" / "bin"
     bin_dir.mkdir(parents=True)
-    launcher = bin_dir / "elcap-mem.py"
-    launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{TOOLS / "elcap_mem.py"}" "$@"\n', encoding="utf-8")
+    launcher = bin_dir / "elcap"  # the hook runs `elcap mem ...`: drop the command word, run the mem entry point
+    launcher.write_text(f'#!/bin/sh\nshift\nexec "{sys.executable}" "{TOOLS / "elcap_mem.py"}" "$@"\n', encoding="utf-8")
     launcher.chmod(0o755)
     return {**os.environ, "HOME": str(tmp), "ELCAP_MEMORY_DIR": str(tmp / "memory"), "ELCAP_JOURNAL_DIR": str(tmp / "journal")}
 

@@ -35,7 +35,7 @@ def set_roles(home: Path, words: list[str], allow_unregistered: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="elcap-doctor.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="elcap doctor", description=__doc__.splitlines()[0])
     parser.add_argument("--offline", action="store_true", help="skip `gh auth status`, the one network call")
     parser.add_argument("--mcp", nargs="+", metavar="ROLE=SERVERS", help="write the MCP role map (docs=a,b code_search=c) and exit")
     parser.add_argument("--allow-unregistered", action="store_true", help="with --mcp: accept a name no local config registers")

@@ -1,4 +1,4 @@
-"""`elcap-tool.py` and the elcap MCP servers: verb errors answer in the one envelope, no read verb writes, and the servers
+"""`elcap tool` and the elcap MCP servers: verb errors answer in the one envelope, no read verb writes, and the servers
 list, call, time out and refuse a stale signature."""
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ def test_a_verb_reads_the_root_it_is_given_not_the_cwd(tmp: Path) -> None:
 
 
 def test_the_hook_path_loads_no_mcp_stack() -> None:
-    """The hook entry point and the commands hooks run (elcap-review-findings.py, elcap-tool.py) import no
+    """The hook entry point and the commands hooks run (`elcap review-findings`, `elcap tool`) import no
     `pydantic`, `mcp`, `githubkit`, `jinja2`, `markdown_it` or `frontmatter`: those load on the MCP, template or parse
     path only, so a hook's start-up never pays for them."""
     modules = ("harness.runtime.elcap_hook", "tools.elcap_review_findings", "tools.elcap_tool")

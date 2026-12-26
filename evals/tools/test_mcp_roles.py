@@ -1,4 +1,4 @@
-"""The MCP role map (`harness.runtime.mcp_roles`): discovery through each adapter, `elcap-doctor.py --mcp`, and the servers
+"""The MCP role map (`harness.runtime.mcp_roles`): discovery through each adapter, `elcap doctor --mcp`, and the servers
 a repository's prompts name. Its own file: the role map is a module of its own."""
 from __future__ import annotations
 

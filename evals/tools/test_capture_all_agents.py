@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every el-capitan agent's reply and usage is captured, in Cursor, in Claude Code and in Codex (its rollout file).
 
-Each payload goes through `elcap-hook.py`, as the harness sends it: `capture-reply.sh` reads Cursor's normalised
+Each payload goes through `elcap hook`, as the harness sends it: `capture-reply.sh` reads Cursor's normalised
 `subagentStop` (a transcript of `role` lines, `subagent_id`, `subagent_type`, the counts but no tokens) as it reads
 Claude Code's `SubagentStop`: each agent kind lands where its orchestrator reads it, a marker with no `.expect` saves
 nothing, the latest reply to a marker is the reply (the earlier one `.prev.md`), a reply that answers nothing leaves
@@ -50,7 +50,7 @@ def world(tmp: Path) -> tuple[Path, Path]:
     """A HOME with the elcap tools on its bin path and one IMPLEMENTING task with a gates file."""
     home = tmp / "home"
     (home / ".agent" / "bin").mkdir(parents=True)
-    (home / ".agent" / "bin" / "elcap-review-findings.py").symlink_to(launcher("elcap-review-findings.py"))
+    (home / ".agent" / "bin" / "elcap").symlink_to(launcher("elcap"))
     task = home / ".agent" / "tasks" / "T"
     task.mkdir(parents=True)
     (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# T\n", encoding="utf-8")

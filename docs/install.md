@@ -87,7 +87,7 @@ Codex runs a hook only after you review and trust it. After the install, start t
 without the guards. The Codex desktop app does not show this review, so use the CLI.
 
 Observed in codex-cli 0.172.0 on 2026-11-30: `/hooks` listed el-capitan's hooks, and once they were
-reviewed, the session-start hook ran, the shell guard denied a `elcap-doctor.py --mcp` call, and a review's subagent stops
+reviewed, the session-start hook ran, the shell guard denied an `elcap doctor --mcp` call, and a review's subagent stops
 fired.
 
 ## What install changes
@@ -95,7 +95,7 @@ fired.
 | Path | What lands there |
 |---|---|
 | `~/.agent/skills/`, `~/.agent/references` | One link per skill, and the review contracts, into your clone. Every harness's skills link here. |
-| `~/.agent/bin/` | One link per command in `src/tools.json`. |
+| `~/.agent/bin/` | One `elcap` link fronts every command. |
 | `~/.agent/hooks/` | A copy of the hook rules and `contract.json`, so a `git pull` does not change the guards until you re-run install. |
 | `~/.claude/CLAUDE.md`, `~/.claude/agents/`, `~/.claude/skills/` | A managed block and links. |
 | `~/.claude/settings.json` | Hook registrations and permission rules, merged after a backup. Install keeps each file's oldest and newest two backups and prints what it removes. |
@@ -113,7 +113,7 @@ The hooks can block commands. [Hooks](hooks.md) describes each rule and its off 
 
 | Key | Sets | Written by |
 |---|---|---|
-| `mcp` | Which MCP servers serve docs and code search (`{"docs": [...], "code_search": [...]}`); install adds them to the read-only agents' allowlists | `elcap-doctor.py --mcp docs=a,b code_search=c` |
+| `mcp` | Which MCP servers serve docs and code search (`{"docs": [...], "code_search": [...]}`); install adds them to the read-only agents' allowlists | `elcap doctor --mcp docs=a,b code_search=c` |
 A repository's own settings (CI checks, MCP servers) are lines in its root `AGENTS.md`:
 see [the settings table](../src/AGENTS.md#settings-a-repository-declares-in-its-agentsmd).
 
@@ -147,7 +147,7 @@ stay; delete them yourself if you want them gone.
 On the old machine, export your memory:
 
 ```bash
-~/.agent/bin/elcap-mem.py export ~/el-capitan-memory.tar.gz
+~/.agent/bin/elcap mem export ~/el-capitan-memory.tar.gz
 ```
 
 On the new one, install, then import:
@@ -155,7 +155,7 @@ On the new one, install, then import:
 ```bash
 git clone https://github.com/crespocarlos/el-capitan.git ~/el-capitan
 bash ~/el-capitan/install.sh
-~/.agent/bin/elcap-mem.py import ~/el-capitan-memory.tar.gz
+~/.agent/bin/elcap mem import ~/el-capitan-memory.tar.gz
 ```
 
 The import never overwrites a unit already there. Two things the export does not carry: your local

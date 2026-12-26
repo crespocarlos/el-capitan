@@ -37,7 +37,7 @@ def store_error_checks(temporary):
     missing = command(temporary / 'no-store', 'search', 'anything')
     return (hasattr(memory_paths, 'MemoryStoreError')
             and getattr(memory_paths, 'MemoryError', builtins.MemoryError) is builtins.MemoryError
-            and missing.returncode == 2 and 'Traceback' not in missing.stderr and 'run elcap-mem.py init' in missing.stderr)
+            and missing.returncode == 2 and 'Traceback' not in missing.stderr and 'run elcap mem init' in missing.stderr)
 
 def main():
     queries = json.loads((ROOT / 'queries.json').read_text())

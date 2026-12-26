@@ -96,7 +96,7 @@ def encode(native: str, result: dict) -> tuple[str, str, int]:
 
 
 def hooks(checkout: Path, harness: str = ID) -> dict:
-    """The Claude-shaped `hooks` object: one entry per native event and matcher, each running `elcap-hook.py`."""
+    """The Claude-shaped `hooks` object: one entry per native event and matcher, each running `elcap hook`."""
     found: dict[str, list] = {}
     for entry in adapters.registrations(harness, adapters.hooks_dir(checkout)):
         hook = {"type": "command", "timeout": entry["timeout"], "command": entry["command"]}

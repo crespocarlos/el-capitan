@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Every cataloged command runs the way an installed one does: through a symlink, from elsewhere.
+"""Every cataloged command runs the way an installed one does: `elcap <command>` through a symlink, from elsewhere.
 
-`install.sh` links each command of `src/tools.json` into `~/.agent/bin`, and
-callers run the link from whatever repository they are in. Each command therefore runs here through
+`install.sh` links the one `elcap` launcher into `~/.agent/bin`, and
+callers run the link from whatever repository they are in. Each command of `src/tools.json` therefore runs here through
 a symlink in a temporary bin directory, from a cwd outside this repository, with a throwaway HOME,
 with a read-only invocation from `READS` (`--help` is checked by `test_command_names.py`). A command
 passes when the exit code is one its table entry expects and stderr carries no traceback (an import that only works from
-the source tree fails here). Source-only scripts are sourced by bash instead of executed.
+the source tree fails here).
 
 The interpreter is the `python3` first on PATH, the one each command's shebang resolves to.
 """
@@ -32,16 +32,16 @@ GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
 # `{tmp}` and `{root}` are filled in per run. A command that needs live infrastructure (a nightshift
 # server, Elasticsearch) gets a subcommand `--help` or the documented "unavailable" exit instead.
 READS = {
-    "elcap-tool.py": (["repo-facts", "--json", "--root", "{repo}"], {0}),
-    "elcap-lint.py": (["--json", "--root", "{root}"], {0, 1}),
-    "elcap-doctor.py": (["--offline"], {1}),  # the throwaway HOME has no install: problems, exit 1
-    "elcap-review-findings.py": (["capture", "--help"], {0}),
-    "elcap-nightshift-e2e.py": (["worktrees", "--help"], {0}),
-    "elcap-evals-compare.py": (["runs", "--help"], {0}),
-    "elcap-evals-inspect.py": (["latest"], {2}),
-    "elcap-mem.py": (["list", "--json", "--limit", "1"], {0}),
-    "elcap-hook.py": (["--help"], {0}),
-    "elcap-mcp.py": (["--help"], {0}),  # serving needs a client on stdin: test_agent_tools.py
+    "tool": (["repo-facts", "--json", "--root", "{repo}"], {0}),
+    "lint": (["--json", "--root", "{root}"], {0, 1}),
+    "doctor": (["--offline"], {1}),  # the throwaway HOME has no install: problems, exit 1
+    "review-findings": (["capture", "--help"], {0}),
+    "nightshift-e2e": (["worktrees", "--help"], {0}),
+    "evals-compare": (["runs", "--help"], {0}),
+    "evals-inspect": (["latest"], {2}),
+    "mem": (["list", "--json", "--limit", "1"], {0}),
+    "hook": (["--help"], {0}),
+    "mcp": (["--help"], {0}),  # serving needs a client on stdin: test_agent_tools.py
 }
 
 SAMPLE_DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n one\n+two\n"
@@ -77,15 +77,13 @@ def workspace(tmp: Path) -> dict[str, str]:
             "diff": str(tmp / "sample.diff"), "tmp": str(tmp), "root": str(ROOT)}
 
 
-def link_commands(entries: list[dict], bin_dir: Path) -> None:
+def link_launcher(bin_dir: Path) -> None:
     bin_dir.mkdir()
-    for entry in entries:
-        python = entry["name"].endswith(".py")
-        (bin_dir / entry["name"]).symlink_to(launcher(entry["name"]) if python else TOOLS / entry["dir"] / entry["name"])
+    (bin_dir / "elcap").symlink_to(launcher("elcap"))
 
 
-def invoke(link: Path, args: list[str], cwd: str, env: dict) -> subprocess.CompletedProcess:
-    return subprocess.run([str(link), *args], cwd=cwd, env=env, capture_output=True, text=True,
+def invoke(link: Path, command: str, args: list[str], cwd: str, env: dict) -> subprocess.CompletedProcess:
+    return subprocess.run([str(link), command, *args], cwd=cwd, env=env, capture_output=True, text=True,
                           stdin=subprocess.DEVNULL, timeout=120)
 
 
@@ -113,16 +111,16 @@ def run_all(tmp: Path) -> list[str]:
     failures += [f"{name}: in READS but not a cataloged command" for name in
                  sorted(set(READS) - {e["name"] for e in entries})]
     places, env = workspace(tmp), environment(tmp)
-    link_commands(entries, tmp / "bin")
-    mem = invoke(tmp / "bin" / "elcap-mem.py", ["init"], places["repo"], env)
-    failures.append(verdict("elcap-mem.py", "init", mem, {0}))
+    link_launcher(tmp / "bin")
+    mem = invoke(tmp / "bin" / "elcap", "mem", ["init"], places["repo"], env)
+    failures.append(verdict("mem", "init", mem, {0}))
     jobs = []
     for entry in entries:
         args, accepted = READS.get(entry["name"], ([], {0}))
         jobs.append((entry["name"], args, [arg.format(**places) for arg in args], accepted))
     def read(job: tuple) -> str:
         name, args, filled, accepted = job
-        done = invoke(tmp / "bin" / name, filled, places["repo"], env)
+        done = invoke(tmp / "bin" / "elcap", name, filled, places["repo"], env)
         return verdict(name, " ".join(["read", *args]), done, accepted)
 
     with ThreadPoolExecutor(max_workers=8) as pool:

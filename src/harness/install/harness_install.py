@@ -302,7 +302,7 @@ def retire_cursor_hooks(home: Path, manifest: dict, fs: Writes = REAL) -> list[s
             else:
                 fs.write(hooks.resolve(), json.dumps(data, indent=2) + "\n")
             verb = "would remove" if fs.dry else "removed"
-            lines.append(f"  {verb} the earlier layout's registrations from ~/.cursor/hooks.json (elcap-hook.py's entries replace them)")
+            lines.append(f"  {verb} the earlier layout's registrations from ~/.cursor/hooks.json (`elcap hook`'s entries replace them)")
     return lines
 
 
@@ -374,7 +374,7 @@ def apply(checkout: Path, home: Path, fs: Writes = REAL, extra: Sequence[str] = 
     lines.append(f"  {'would install' if fs.dry else 'installed'} {len(written)} rendered entries for {', '.join(adapters.IDS)}")
     if missing := mcp_roles.unregistered(home, dict(os.environ)):
         listed = "; ".join(missing)
-        lines.append(f"  WARNING: MCP roles name servers no local config registers ({listed}): a claude.ai connector, or a typo; elcap-doctor.py lists them")
+        lines.append(f"  WARNING: MCP roles name servers no local config registers ({listed}): a claude.ai connector, or a typo; `elcap doctor` lists them")
     return lines
 
 

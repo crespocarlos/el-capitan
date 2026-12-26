@@ -1,4 +1,4 @@
-"""The agent tools, one verb each: `elcap-tool.py <verb> [--json] [--field NAME]`.
+"""The agent tools, one verb each: `elcap tool <verb> [--json] [--field NAME]`.
 
 Each verb is a typed core function (`VERBS`) whose signature builds its options, named as over MCP (no default:
 required; `bool` a switch, `list` several values, `dict` one JSON object, `Literal` its choices; `Args:` is the help).
@@ -26,7 +26,7 @@ from lib.cli import HARNESS_ID, Parser, ToolError, failed, ok, text
 
 
 class Access(StrEnum):
-    """The MCP split (`elcap-mcp.py`): `elcap` serves the reads and `elcap-ops` the other two; a read-only agent is granted neither.
+    """The MCP split (`elcap mcp`): `elcap` serves the reads and `elcap-ops` the other two; a read-only agent is granted neither.
     A routine move is in the Claude Code allowlist; a gated one (`harness.adapters.OWNER_ONLY`) asks the owner each call.
     """
 
@@ -116,8 +116,8 @@ def make_parser(only: str = "") -> Parser:
     common = Parser(add_help=False)
     common.add_argument("--json", action="store_true", help="the envelope as compact JSON")
     common.add_argument("--field", default="", help="print this one data field bare, for a shell assignment")
-    parser = Parser(prog="elcap-tool.py", description=f"The agent tools, one verb each, in one envelope. VERB is one of: {', '.join(VERBS)}.")
-    verbs = parser.add_subparsers(dest="verb", required=True, parser_class=Parser, metavar="VERB", help="`elcap-tool.py VERB --help` describes it")
+    parser = Parser(prog="elcap tool", description=f"The agent tools, one verb each, in one envelope. VERB is one of: {', '.join(VERBS)}.")
+    verbs = parser.add_subparsers(dest="verb", required=True, parser_class=Parser, metavar="VERB", help="`elcap tool VERB --help` describes it")
     for name in [only] if only else VERBS:
         verb = function(name)
         summary = (verb.__doc__ or "").strip().splitlines()[0]

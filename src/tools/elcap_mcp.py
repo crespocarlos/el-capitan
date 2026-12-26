@@ -1,7 +1,7 @@
-"""The agent tools over MCP: `elcap-mcp.py elcap` serves the read verbs, `elcap-mcp.py elcap-ops` the mutating ones.
+"""The agent tools over MCP: `elcap mcp elcap` serves the read verbs, `elcap mcp elcap-ops` the mutating ones.
 
-Each tool is an `elcap-tool.py` verb (schema from its signature, description from its docstring). A call runs the verb
-in a fresh `elcap-tool.py --call` child on the installed code, so the server never serves old modules: the arguments
+Each tool is an `elcap tool` verb (schema from its signature, description from its docstring). A call runs the verb
+in a fresh `python -m tools.elcap_tool --call` child on the installed code, so the server never serves old modules: the arguments
 go as JSON on stdin and one envelope comes back on stdout; the child refuses a schema older than the verb's signature.
 A refusal is an MCP error.
 """
@@ -109,7 +109,7 @@ def server(name: str) -> MCPServer:
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
     if len(arguments) != 1 or arguments[0] not in SERVERS:
-        usage = f"usage: elcap-mcp.py {'|'.join(SERVERS)}: serve the read or the mutating agent tools over stdio"
+        usage = f"usage: elcap mcp {'|'.join(SERVERS)}: serve the read or the mutating agent tools over stdio"
         print(usage, file=sys.stdout if arguments == ["--help"] else sys.stderr)
         return 0 if arguments == ["--help"] else 2
     server(arguments[0]).run("stdio")

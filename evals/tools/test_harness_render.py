@@ -41,7 +41,7 @@ def registered(harness: str, home: Path) -> list[dict]:
 @pytest.mark.parametrize("harness", adapters.IDS)
 def test_each_rule_is_registered_once_with_its_fail_mode_and_timeout(harness: str, tmp: Path) -> None:
     """Each contract rule's canonical event is served by one registration per native event its manifest maps, which
-    runs `elcap-hook.py <harness> <event>`, fails closed in Cursor exactly when a rule it serves does, and allows the
+    runs `elcap hook <harness> <event>`, fails closed in Cursor exactly when a rule it serves does, and allows the
     rule's timeout; no other registration exists."""
     spec, rules = adapters.manifest(harness), adapters.contract(HOOKS)["rules"]
     found = registered(harness, tmp)
@@ -164,9 +164,10 @@ def test_an_unusable_cursor_hooks_file_is_left_with_a_warning(text: str, tmp: Pa
 @pytest.mark.parametrize(
     ("command", "harness", "expected"),
     [
-        ('"$HOME/.agent/bin/elcap-hook.py" cursor stop', "", True),
-        ("'/Users/my home/.agent/bin/elcap-hook.py' codex Stop", "codex", True),
-        ('"$HOME/.agent/bin/elcap-hook.py" cursor stop', "codex", False),
+        ('"$HOME/.agent/bin/elcap" hook cursor stop', "", True),
+        ("'/Users/my home/.agent/bin/elcap' hook codex Stop", "codex", True),
+        ('"$HOME/.agent/bin/elcap" hook cursor stop', "codex", False),
+        ('"$HOME/.agent/bin/elcap" mem search x', "", False),
         ("bash ~/myhooks/elcap-hook.py.sh", "", False),
     ],
 )

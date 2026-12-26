@@ -23,12 +23,13 @@ from lib.runtime import RuntimePaths
 
 HERE = Path(__file__).resolve().parent
 IDS = tuple(sorted(path.stem for path in HERE.glob("*.json")))
-# The version of the normalised event and the contract (`version`): elcap-hook refuses a contract stamped otherwise.
+# The version of the normalised event and the contract (`version`): `elcap hook` refuses a contract stamped otherwise.
 VERSION = 1
 # The one entry point every registration runs: a launcher in ~/.agent/bin, so a refactor that moves a rule file never
 # strands an installed registration.
-LAUNCHER = "elcap-hook.py"
-ENTRY = f'"$HOME/.agent/bin/{LAUNCHER}"'
+LAUNCHER = "elcap"
+ENTRY = f'"$HOME/.agent/bin/{LAUNCHER}" hook'
+HOOK_REGISTRATION = re.compile(rf"/\.agent/bin/{LAUNCHER}\\?['\"]? hook ")  # in a rendered file, however its quotes are escaped
 # The always-on rules' bodies, one file under HOME, for a harness that reads no user-level rules file (Cursor).
 # Outside ~/.agent/hooks (install-only): the session-start refresh rewrites this file after a pull.
 ALWAYS_ON = ".agent/always-on.md"
@@ -82,7 +83,7 @@ def ours(command: object, harness: str = "") -> bool:
         words = shlex.split(command)
     except ValueError:
         words = command.split()
-    return bool(words) and words[0].endswith(f"/.agent/bin/{LAUNCHER}") and (not harness or words[1:2] == [harness])
+    return bool(words) and words[0].endswith(f"/.agent/bin/{LAUNCHER}") and words[1:2] == ["hook"] and (not harness or words[2:3] == [harness])
 
 
 def hook_files(harness: str, root: Path, home: Path) -> list[Path]:
@@ -91,7 +92,7 @@ def hook_files(harness: str, root: Path, home: Path) -> list[Path]:
     own = getattr(adapter(harness), "hook_files", None)
     if own is not None:
         return own(home)
-    return [home / path for path, (_, content) in adapter(harness).render(root, home).items() if LAUNCHER in content]
+    return [home / path for path, (_, content) in adapter(harness).render(root, home).items() if HOOK_REGISTRATION.search(content)]
 
 
 def hooks_dir(checkout: Path | None = None) -> Path:
@@ -128,7 +129,7 @@ def registrations(harness: str, hooks: Path) -> list[dict]:
     """One registration per native event (and matcher): the rules it serves, its fail mode and timeout.
 
     A registration fails closed when any of its rules does; its timeout covers the slowest canonical event it serves,
-    whose rules run one after another, plus 5 s, so elcap-hook answers before the harness stops it.
+    whose rules run one after another, plus 5 s, so `elcap hook` answers before the harness stops it.
     """
     spec, rules = manifest(harness), contract(hooks)["rules"]
     found: dict[str, dict] = {}
@@ -242,16 +243,16 @@ def names_in(entry: object, key: str) -> set[str]:
 
 
 def elcap_servers(home: Path, harness: str) -> str:
-    """The `servers` entry `harness`'s adapter renders: el-capitan's two MCP servers, each the `elcap-mcp.py` launcher
+    """The `servers` entry `harness`'s adapter renders: el-capitan's two MCP servers, each `elcap mcp <server>`
     with the installed revision in its env, so an install of new code changes the entry and the harness restarts the
     server, and the harness id, so a dispatch records which harness's subagent_stop saves its reply."""
-    command = str(home / ".agent" / "bin" / "elcap-mcp.py")
+    command = str(home / ".agent" / "bin" / "elcap")
     try:
         venv = json.loads((home / ".agent" / "install-manifest.json").read_text(encoding="utf-8")).get("venv") or {}
     except (OSError, ValueError, AttributeError):
         venv = {}
     env = {REVISION_ENV: str(venv.get("revision") or ""), HARNESS_ENV: harness}
-    return json.dumps({name: {"command": command, "args": [name], "env": env} for name in ELCAP_SERVERS})
+    return json.dumps({name: {"command": command, "args": ["mcp", name], "env": env} for name in ELCAP_SERVERS})
 
 
 def placeholder_line(text: str) -> re.Match | None:

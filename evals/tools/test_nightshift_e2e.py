@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hermetic checks for elcap-nightshift-e2e.py against a stub nightshift server.
+"""Hermetic checks for `elcap nightshift-e2e` against a stub nightshift server.
 
 The tool's contract is entirely HTTP-shaped, so a local `http.server` pins it without touching a
 real nightshift install: the request bodies it sends, the endpoints it must never call, and how

@@ -1,4 +1,4 @@
-"""`elcap-tool.py resolve-prepare`: collect immutable resolver evidence."""
+"""`elcap tool resolve-prepare`: collect immutable resolver evidence."""
 
 from __future__ import annotations
 

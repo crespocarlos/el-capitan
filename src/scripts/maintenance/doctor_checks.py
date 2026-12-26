@@ -1,4 +1,4 @@
-"""The checks `elcap-doctor.py` runs against an install: links, hooks, blocks, auto-memory, tools, state.
+"""The checks `elcap doctor` runs against an install: links, hooks, blocks, auto-memory, tools, state.
 
 Each check returns `Line`s; a `FAIL` line is a problem the command's exit code counts, `ok`, `note` and
 `WARN` are not. The checkout is the one this file resolves into, so a doctor run through `~/.agent/bin`
@@ -50,13 +50,15 @@ def links_under(directory: Path, depth: int) -> list[Path]:
 
 
 def check_links(home: Path, root: Path = ROOT) -> list[Line]:
-    """Every catalog command is linked into ~/.agent/bin to its venv launcher, no managed link broken; an unreadable catalog fails."""
+    """The `elcap` launcher is linked into ~/.agent/bin to its venv launcher and no retired `elcap-*.py` or `crew-*.py` link remains,
+    no managed link broken; an unreadable catalog fails."""
     try:
         names = installed_tool_names(root, strict=True)
     except ValueError as error:
         return [Line("FAIL", "links", str(error)), *check_config_links(home, root)]
     commands = {name: home / ".agent" / "venv" / "bin" / name for name in sorted(names)}
     bin_dir = home / ".agent" / "bin"
+    retired = sorted(link.name for pattern in ("elcap-*.py", "crew-*.py") for link in bin_dir.glob(pattern)) if bin_dir.is_dir() else []
     unlinked = [name for name in commands if not (bin_dir / name).is_symlink()]
     layout = install_blocks.LINKS
     broken = sorted({link for directory, depth in layout for link in links_under(home / directory, depth) if not link.exists()})
@@ -73,6 +75,8 @@ def check_links(home: Path, root: Path = ROOT) -> list[Line]:
             + (f"; missing: {capped(unlinked)}{RERUN}" if unlinked else ""),
         )
     ]
+    if retired:
+        lines.append(Line("FAIL", "links", f"retired launchers remain in ~/.agent/bin: {capped(retired)}{RERUN}"))
     if broken:
         shown = capped([f"{tilde(link, home)} -> {os.readlink(link)}" for link in broken])
         lines.append(Line("FAIL", "links", f"{len(broken)} broken: {shown}{RERUN}"))
@@ -188,7 +192,7 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
                 Line(
                     "note",
                     "memory",
-                    f"{name}: Claude auto-memory entries to import: {len(pending)}; run ~/.agent/bin/elcap-mem.py import-claude --config-dir {directory}, import the drafts, then re-run install.sh",
+                    f"{name}: Claude auto-memory entries to import: {len(pending)}; run ~/.agent/bin/elcap mem import-claude --config-dir {directory}, import the drafts, then re-run install.sh",
                 )
             )
         if review:
@@ -196,7 +200,7 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
                 Line(
                     "note",
                     "memory",
-                    f"{name}: Claude auto-memory entries for your review: {len(review)} (elcap-mem.py import-claude --check --config-dir {directory} lists them); decide, then delete or move each file",
+                    f"{name}: Claude auto-memory entries for your review: {len(review)} (elcap mem import-claude --check --config-dir {directory} lists them); decide, then delete or move each file",
                 )
             )
         if value is True:

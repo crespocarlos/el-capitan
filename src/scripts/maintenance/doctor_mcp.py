@@ -1,4 +1,4 @@
-"""`elcap-doctor.py`'s MCP checks: the role map against the discovered servers (`mcp_roles`), and each role per harness.
+"""`elcap doctor`'s MCP checks: the role map against the discovered servers (`mcp_roles`), and each role per harness.
 
 A role naming a server no local config registers is a WARN (maybe a claude.ai connector) `check_mcp` skips; a server
 with no role, or one the repo's `mcp:` line names outside the map, a note; a missing capability a WARN naming server
@@ -25,7 +25,7 @@ from lib.runtime import RuntimePaths
 from scripts.maintenance.doctor_checks import RERUN, Line, capped
 
 CAPABILITIES = tuple(mcp_roles.ROLES.items())
-SET_ROLES = "owner: run elcap-doctor.py --mcp docs=<server>,... code_search=<server>,..."
+SET_ROLES = "owner: run elcap doctor --mcp docs=<server>,... code_search=<server>,..."
 MCP_HOWTO = f"no MCP server has a role, so none is checked or allowlisted; {SET_ROLES}"
 MCP_INVALID = "the mcp section of ~/.agent/config.json is not valid (see the config line), so no MCP server is checked"
 UNCHECKED = "servers from claude.ai connectors are not checked"
@@ -138,7 +138,18 @@ def check_elcap_servers(home: Path, environ: dict[str, str]) -> list[Line]:
         if name in ("elcap", "elcap-ops", "crew", "crew-ops")
     ):
         lines.append(Line("WARN", "mcp", f"an el-capitan server is registered with an empty {REVISION_ENV}, so a new install does not restart it{RERUN}"))
+    stale = sorted({name for found in servers for name, entry in found.items() if name in ("elcap", "elcap-ops") and not serves_through_elcap(name, entry)})
+    if stale:
+        lines.append(Line("WARN", "mcp", f"{', '.join(stale)} not registered as `elcap mcp <server>` (a retired launcher or other arguments){RERUN}"))
     return lines
+
+
+def serves_through_elcap(name: str, entry: object) -> bool:
+    """A registration runs the `elcap` launcher with the arguments `mcp <name>`."""
+    if not isinstance(entry, dict):
+        return False
+    command = entry.get("command")
+    return isinstance(command, str) and Path(command).name == "elcap" and entry.get("args") == ["mcp", name]
 
 
 def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, environ: dict[str, str]) -> list[Line]:

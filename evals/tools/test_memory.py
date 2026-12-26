@@ -3,7 +3,7 @@
 
 The `mem-inbox` verb is the read side. `repo_key` is the memory
 scope a checkout resolves to; a key that changes orphans every unit stored under the old one, and
-`elcap-tool.py repo-facts --field repo_name` must give the same name, because recall scopes by it.
+`elcap tool repo-facts --field repo_name` must give the same name, because recall scopes by it.
 """
 
 from __future__ import annotations
