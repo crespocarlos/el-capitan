@@ -66,7 +66,7 @@ lib ->
 ## The envelope
 
 `crew-tool.py` is the one agent surface. Each verb is a typed core function (`core/repo/api.py`'s `repo_facts` and `guidance`, `review_prepare`, `resolve_prepare`,
-`review_flow`, `review_report`, `review_pr_reads`, `memory_search`, `memory_add`) that returns a dataclass or raises
+`review_flow`, `review_report`, `review_outcomes`, `review_pr_reads`, `memory_search`, `memory_add`) that returns a dataclass or raises
 `lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `crew-mcp.py`
 registers the same functions on the MCP SDK: `crew` serves the reads, `crew-ops` the routine and gated moves (each
 `VERBS` entry names its `Access` class). Each server reports the revision install recorded and refuses a call once a later install recorded
