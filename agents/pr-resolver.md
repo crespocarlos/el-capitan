@@ -28,7 +28,8 @@ probed and reported is the `thread-method` skill; lookups are the `lookups` skil
 follow the `voice` skill (all three are below or preloaded).
 
 **Tool budget.** Stop calling tools at 60 and write the plan. A thread or check you did not reach is
-`Ask · 1` with the reply `not analysed`; name those under the table, so the owner leaves them out.
+`Ask · 1`, its `reply` or `cause` exactly `not analysed`: a marker `resolve-pr` never posts. Name those
+under the table.
 
 ## When Invoked
 

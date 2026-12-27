@@ -23,9 +23,8 @@ other count. Each names a concrete input, path or claim and asks what happens, i
 Name the input or state under which the change misbehaves. Never ask what a linter, formatter or type
 check already enforces.
 
-In a PR review, a question that depends on a file not in prepare's `head_files` states the needed fact
-itself, because `excerpts` take only those files. State the one relevant line or value; if it does not fit
-in a sentence, drop the question.
+In a PR review, `excerpts` take only the files in prepare's `head_files`. A question that depends on another
+file names its path, which the lens fetches with `review_head_read`.
 
 ## Spine files
 
