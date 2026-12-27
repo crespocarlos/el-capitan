@@ -8,6 +8,18 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.10.0](https://github.com/crespocarlos/el-capitan/compare/v0.9.1...v0.10.0) (2026-12-27)
+
+
+### Added
+
+* ask for less and say what needs doing in install and doctor ([#290](https://github.com/crespocarlos/el-capitan/issues/290)) ([5fdfbed](https://github.com/crespocarlos/el-capitan/commit/5fdfbed2df495d1fc8c59457ce7548993f94bd43))
+
+
+### Changed
+
+* tighten the review and resolve prompts ([#289](https://github.com/crespocarlos/el-capitan/issues/289)) ([ed531ce](https://github.com/crespocarlos/el-capitan/commit/ed531ce6461af49f62040fd565358d1b61fd4560))
+
 ## [0.9.1](https://github.com/crespocarlos/el-capitan/compare/v0.9.0...v0.9.1) (2026-12-26)
 
 
