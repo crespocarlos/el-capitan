@@ -21,9 +21,9 @@ from scripts.maintenance.lint_files import ADDON, AGENTS, SKILLS, TEMPLATES, bas
 from scripts.maintenance.lint_writing import tool_mentions, verb_tools
 
 # The always-on total plus 300 tokens of headroom; raise it only with a new measurement.
-MAX_ALWAYS_RULE_TOKENS = 3254
+MAX_ALWAYS_RULE_TOKENS = 1786
 # The always-on rules el-capitan installs (`rules/`, without the repository's own AGENTS.md and CLAUDE.md), in bytes.
-MAX_ALWAYS_RULE_BYTES = 10_000
+MAX_ALWAYS_RULE_BYTES = 4_400
 # An agent or skill file is read whole, so its ceiling is bytes rather than a token estimate: prose
 # above it belongs in a references file. 11,500 keeps every file 500 bytes clear of the 12 KB mark.
 MAX_PROMPT_FILE_BYTES = 11_500

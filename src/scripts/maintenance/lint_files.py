@@ -43,7 +43,7 @@ RULES: dict[str, tuple[str, str]] = {
     # lint_prompts: rules, skills, agents and tool grants
     "missing-rule-frontmatter": ("prompts", "a rule file opens with YAML frontmatter"),
     "invalid-rule-frontmatter": ("prompts", "a rule's frontmatter closes, with description and alwaysApply"),
-    "addon-protected-rule": ("prompts", "no add-on ships rules/personal.mdc, which would replace core's hard constraints"),
+    "addon-protected-rule": ("prompts", "no add-on ships rules/core.mdc, which would replace core's hard constraints"),
     "inactive-rule-extension": ("prompts", "a rule file uses the .mdc extension"),
     "project-rule-import": ("prompts", "a project CLAUDE.md imports no always-on rule: alwaysApply owns the set, install's global block imports it"),
     "missing-agent-frontmatter": ("prompts", "an agent file opens with YAML frontmatter"),

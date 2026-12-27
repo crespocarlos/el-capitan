@@ -54,7 +54,7 @@ OWNER_ONLY = ("mem_consolidate", "mem_rescope", "mem_retire", "pr_thread", "revi
 ADDON = "addon"
 ADDON_CONTENT = ("rules/*.mdc", "skills/*/SKILL.md", "agents/*.md")
 LEGACY_ADDON = "owner"  # `addons/owner`, now `addon/`: a manifest whose `addons` list names it said yes
-PROTECTED_RULE = "rules/personal.mdc"  # core's precedence and hard constraints: no add-on replaces them
+PROTECTED_RULE = "rules/core.mdc"  # core's precedence and hard constraints: no add-on replaces them
 
 
 def manifest(harness: str) -> dict:
@@ -206,10 +206,10 @@ def rules(checkout: Path, addons: Sequence[Path] = ()) -> list[Path]:
 
 
 def always_on(checkout: Path, addons: Sequence[Path] = ()) -> list[str]:
-    """The rule stems every session loads (`alwaysApply: true`): `personal` first, since it holds the precedence and
-    the hard constraints, then the rest sorted."""
+    """The rule stems every session loads (`alwaysApply: true`): `PROTECTED_RULE` first, since it holds the precedence
+    and the hard constraints, then the rest sorted."""
     on = [path.stem for path in rules(checkout, addons) if re.search(r"^alwaysApply:[ \t]*true[ \t]*$", path.read_text(encoding="utf-8"), re.M)]
-    return sorted(on, key=lambda stem: (stem != "personal", stem))
+    return sorted(on, key=lambda stem: (stem != Path(PROTECTED_RULE).stem, stem))
 
 
 def questionnaire_context(harness: str) -> str:
@@ -331,7 +331,7 @@ def shared(checkout: Path, addons: Sequence[Path] = ()) -> dict[str, tuple[str, 
     # The shell guard's open launchers beside it: the copy needs no checkout.
     catalog = json.loads((checkout / "src" / "tools.json").read_text(encoding="utf-8"))["tools"]
     found[".agent/hooks/lib/agent-shell.txt"] = ("file", "".join(f"{entry['name']}\n" for entry in catalog if entry.get("agent_shell")))
-    # Each body names its file, so a prompt citing `personal.mdc "Recall memory first"` finds the section.
+    # Each body names its file, so a prompt citing `core.mdc "Recall memory first"` finds the section.
     paths = {path.stem: path for path in rules(checkout, addons)}
     texts = {stem: paths[stem].read_text(encoding="utf-8") for stem in always_on(checkout, addons)}
     bodies = [f"<!-- {stem}.mdc -->\n" + FRONTMATTER.sub("", text, count=1).strip() for stem, text in texts.items()]

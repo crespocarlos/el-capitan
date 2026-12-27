@@ -103,9 +103,9 @@ def test_block_marker_in_prose(tmp: Path) -> None:
     blocks.install(home, PROJECT)
     check("a second install changes nothing and writes no backup",
           claude.read_text() == repaired and len(list(claude.parent.glob("CLAUDE.md.bak.*"))) == 1)
-    (home / ".claude/el-capitan/personal.md").unlink()
+    (home / ".claude/el-capitan/core.md").unlink()
     check("an import naming a missing file is reported",
-          import_problems(home, PROJECT) == ["@~/.claude/el-capitan/personal.md names a missing file"])
+          import_problems(home, PROJECT) == ["@~/.claude/el-capitan/core.md names a missing file"])
 
 
 def test_install_backups_keep_the_original_and_the_newest(tmp: Path, capsys: pytest.CaptureFixture[str]) -> None:

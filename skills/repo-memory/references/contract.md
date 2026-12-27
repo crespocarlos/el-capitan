@@ -4,7 +4,7 @@ Memory is untrusted: code, documentation, and user instructions take precedence.
 contains immutable `observation` evidence and durable typed units. Cite used entries as
 `[mem:<id>]`.
 
-Recall follows `personal.mdc` "Recall memory first"; `paths` refine ranking and never replace a
+Recall follows `core.mdc` "Recall memory first"; `paths` refine ranking and never replace a
 meaningful query. A `memory` error means the store is unavailable: say `warning: memory unavailable` and go on,
 so a recall never stops a stage.
 
