@@ -389,7 +389,7 @@ MCP_CASES = (
      WANTED, None, ".",
      [("WARN", f"{DOCS} missing for 1 of 2 projects with elcap work: /w/other"),
       ("ok", f"{SEARCH} at user level"),
-      ("WARN", "Cursor: docs server missing: none of docs-a, docs-b in ~/.cursor/mcp.json")],
+      ("note", "Cursor: docs server missing: none of docs-a, docs-b in ~/.cursor/mcp.json")],
      ["/w/kibana"]),
     ("a worktree resolves to its main repository's origin",
      {"home/.claude.json": servers("docs-a", "search-x", wt={"disabledMcpServers": ["docs-a"]}),
@@ -426,7 +426,7 @@ def test_doctor_mcp(tmp: Path, case: str, files: dict[str, str], wanted: dict, c
                     expected: list[tuple[str, str]], absent: list[str]) -> None:
     """Each capability is found by the configured names at user level, from an enabled plugin, per elcap project or
     in the approved repo file, minus disabled servers, in each existing config dir; a gap is a WARN naming the server
-    and the place, never a FAIL and never a setup instruction."""
+    and the place (a note in Cursor), never a FAIL."""
     cli_load(DOCTOR)
     from scripts.maintenance.doctor_mcp import check_mcp
     (tmp / "home" / ".claude").mkdir(parents=True)
@@ -567,6 +567,7 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
 
     home, root, installed = tmp / "home", checkout(), 1_800_000_000
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude-work"))  # a second config dir; ~/.claude holds no hooks
+    monkeypatch.setattr("scripts.maintenance.doctor_env.shutil.which", lambda name: name if name in ("claude", "codex") else None)
     register_hooks(home, {"claude-code": ".claude-work/settings.json", "codex": ".codex/hooks.json", "cursor": ".cursor/hooks.json"})
     (home / ".agent" / "state").mkdir(parents=True)
     (home / ".agent" / "install-manifest.json").write_text("{}")
@@ -582,9 +583,26 @@ def test_doctor_names_registered_hooks_and_subagent_stops_that_never_ran(tmp: Pa
 
     ran, capture, lines = doctor({"cursor": {"pre_shell": after, "subagent_stop": after}, "claude-code": {"pre_shell": after, "subagent_stop": before}})
     assert ran == {"claude-code": "ok", "codex": "WARN", "cursor": "ok"}, lines
-    assert {harness: line.level for harness, line in capture.items()} == {"claude-code": "WARN", "codex": "WARN", "cursor": "ok"}, lines
+    assert {harness: line.level for harness, line in capture.items()} == {"claude-code": "note", "codex": "note", "cursor": "ok"}, lines
     ran, capture, lines = doctor({"codex": {"pre_shell": after}})  # Codex's pre_shell ran: only subagent_stop is silent
-    assert ran["codex"] == "ok" and capture["codex"].level == "WARN", lines
+    assert ran["codex"] == "ok" and capture["codex"].level == "note", lines
+    assert ran["cursor"] == "note", lines  # its CLI is not on PATH, so nobody has to act on its silent hooks
+
+
+@pytest.mark.parametrize("levels, last", [
+    (("ok", "note"), "healthy"),
+    (("note", "WARN", "ok"), "healthy, with 1 thing to do: each WARN line says what"),
+    (("ok", "WARN", "FAIL", "WARN"), "1 problem(s): fix each FAIL line, then run elcap doctor again; also 2 things to do (WARN)"),
+])
+def test_doctor_lists_what_needs_the_user_first_and_ends_with_its_count(levels: tuple[str, ...], last: str) -> None:
+    """Would catch `healthy` printed under lines that ask for something, and a line to act on lost among the rest."""
+    from scripts.elcap_doctor import report
+    from scripts.maintenance.doctor_checks import Line
+
+    shown = report([Line(level, "area", "text") for level in levels])
+    order = [line.split()[0] for line in shown if line.startswith("  ")]
+    assert order == sorted(levels, key=lambda level: ("FAIL", "WARN").index(level) if level in ("FAIL", "WARN") else 2), shown
+    assert shown[-1] == last, shown
 
 
 APPROVAL = '[mcp_servers.elcap-ops.tools.review_prepare]\napproval_mode = "approve"\n'

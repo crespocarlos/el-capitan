@@ -136,7 +136,8 @@ def test_an_enabled_addon_whose_directory_is_missing_warns_and_keeps_its_entries
     manifest["venv"] = {"checkout": str(ROOT)}
     harness_install.save(home, manifest)
     shutil.rmtree(addons / "demo")
-    said = f"add-on demo is enabled but {addons / 'demo'} is missing"
+    (said,) = harness_install.missing_addons(ROOT, home, addons_root=addons)
+    assert said.startswith(f"add-on demo is enabled but {addons / 'demo'} is missing: restore the folder"), said
     problems, warnings = harness_install.diff(ROOT, home, addons_root=addons)
     assert warnings == [said] and not [line for line in problems if "no adapter renders it" in line], (problems, warnings)
     assert harness_install.refresh(home, addons_root=addons)[1] == [said]

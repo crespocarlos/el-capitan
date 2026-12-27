@@ -1,7 +1,7 @@
 """The checks `elcap doctor` runs against an install: links, hooks, blocks, auto-memory, tools, state.
 
-Each check returns `Line`s; a `FAIL` line is a problem the command's exit code counts, `ok`, `note` and
-`WARN` are not. The checkout is the one this file resolves into, so a doctor run through `~/.agent/bin`
+Each check returns `Line`s; a `FAIL` line is a problem the command's exit code counts. A `WARN` is not one, but
+needs the user to act, so its text names the action; `ok` and `note` are information. The checkout is the one this file resolves into, so a doctor run through `~/.agent/bin`
 checks the install against the tree it links to. The block text is `harness.install.install_blocks`'s.
 """
 
@@ -108,7 +108,7 @@ def config_dir_links(directory: Path, source_dir: Path, root: Path) -> tuple[lis
 def check_config_links(home: Path, root: Path = ROOT) -> list[Line]:
     """Each other config dir links `agents` and `skills`, or each el-capitan entry inside a real one, to the default dir.
 
-    An entry the user owns there (a link elsewhere, or a file of the same name) is kept by install: a WARN.
+    An entry the user owns there (a link elsewhere, or a file of the same name) is kept by install: a note.
     """
     lines, default = [], home / claude_code.CONFIG
     for directory in install_blocks.config_dirs(home)[1:]:
@@ -118,7 +118,7 @@ def check_config_links(home: Path, root: Path = ROOT) -> list[Line]:
             lines.append(Line("FAIL", "links", text))
         if kept:
             text = f"{tilde(directory, home)}: yours, so el-capitan entries are not linked there: {capped(kept)}"
-            lines.append(Line("WARN", "links", text))
+            lines.append(Line("note", "links", text))
     return lines
 
 
@@ -176,12 +176,14 @@ def check_harness_files(home: Path, root: Path = ROOT) -> list[Line]:
 def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
     """Claude Code auto-memory is off in each recorded config dir and the environment; entries left are named.
 
-    el-capitan memory is the one store. A user's own `true` is kept by install, so it is a WARN, never a FAIL;
-    project-level settings are not checked.
+    el-capitan memory is the one store. A user's own `true` is kept by install, so it is a WARN, never a FAIL, as is
+    each step left before install turns it off; project-level settings are not checked.
     """
     lines, switch = [], os.environ.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY")
     if switch == "0":
-        lines.append(Line("WARN", "memory", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=0 forces Claude Code auto-memory on; el-capitan memory is the only store"))
+        lines.append(
+            Line("WARN", "memory", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=0 forces Claude Code auto-memory on; el-capitan memory is the only store, so unset it")
+        )
     for directory in install_blocks.config_dirs(home):
         name, (pending, review) = tilde(directory, home), remaining([directory])
         left = pending or review
@@ -192,7 +194,7 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
         if pending:
             lines.append(
                 Line(
-                    "note",
+                    "WARN",
                     "memory",
                     f"{name}: Claude auto-memory entries to import: {len(pending)}; run ~/.agent/bin/elcap mem import-claude --config-dir {directory}, import the drafts, then re-run install.sh",
                 )
@@ -200,7 +202,7 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
         if review:
             lines.append(
                 Line(
-                    "note",
+                    "WARN",
                     "memory",
                     f"{name}: Claude auto-memory entries for your review: {len(review)} (elcap mem import-claude --check --config-dir {directory} lists them); decide, then delete or move each file",
                 )
@@ -214,7 +216,7 @@ def check_auto_memory(home: Path, root: Path = ROOT) -> list[Line]:
                 )
             )
         elif value is None and switch != "1" and not left:
-            lines.append(Line("note", "memory", f"{name}: auto-memory is on (autoMemoryEnabled unset){RERUN}"))
+            lines.append(Line("WARN", "memory", f"{name}: auto-memory is on (autoMemoryEnabled unset){RERUN}"))
     if not lines:
         text = "Claude Code auto-memory off in every config dir (project settings not checked)"
         lines.append(Line("ok", "memory", text))

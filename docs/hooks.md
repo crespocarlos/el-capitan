@@ -152,7 +152,7 @@ and `progress`: the tool that mirrors a workflow skill's steps in the harness's 
 until a recorded probe verifies it), and an adapter, `<id>.py`, with `render()`, `normalize()` and `encode()`. `install.sh` writes what every `render()`
 returns (`harness/install/harness_install.py apply`), and `elcap doctor` compares the installed files with it. The Live column below comes
 from the manifest's `tested` (the harness version of the last live run, and its date): verified when it records a
-version, and `elcap doctor` warns when the installed version differs; `live` is only a free-text note.
+version, and `elcap doctor` notes when the installed version differs; `live` is only a free-text note.
 `uv run python evals/live_matrix.py --record` is that live run for each harness with a headless CLI: in a scratch
 repository it asks the agent to overwrite a tracked file from the shell, passes only when the `source-edit` deny reaches
 the harness and the file is unchanged, and records the passing version in `tested`. A second case, `reads`, checks that the
