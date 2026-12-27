@@ -25,6 +25,9 @@ bash ~/el-capitan/install.sh
 deletion by path. Before the first install it prints one line per step instead; run it again after
 that install for the per-path list.
 
+The `elcap` command is `~/.agent/bin/elcap`, and install edits no shell startup file. When that
+directory isn't on your `PATH`, install ends by printing the line to add for your shell.
+
 To let the installer clone for you (into `${EL_CAPITAN_HOME:-~/el-capitan}`, reusing a checkout
 already there):
 
