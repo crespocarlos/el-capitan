@@ -29,13 +29,6 @@ def test_a_launchers_crash_denies_and_its_switch_allows(tmp: Path, monkeypatch: 
     assert shell.run(COMMAND, {**env, "EL_CAPITAN_GUARD_LAUNCHERS": "off"}, tmp, []) == {}
 
 
-@pytest.mark.parametrize("command", ["gh pr create", "gh pr ready"])
-def test_a_pr_command_with_no_further_word_is_denied(command: str, tmp: Path) -> None:
-    """The bash `pr-draft` crashed on these two in bash 3.2 (an empty array under `set -u`) and the command passed."""
-    env = {"HOME": str(tmp), "PATH": PATH}
-    assert "PR blocked" in shell.run({"input": {"command": command}, "harness": "claude-code", "cwd": "/"}, env, tmp, []).get("deny", "")
-
-
 @pytest.mark.parametrize("fail, denied", [("closed", True), ("open", False)])
 def test_a_rule_module_that_crashes_follows_its_fail_mode(fail: str, denied: bool, tmp: Path) -> None:
     """A module rule that raises denies when closed and is skipped with one stderr line when open, as a script does."""

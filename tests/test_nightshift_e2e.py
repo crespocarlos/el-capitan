@@ -89,7 +89,7 @@ class Stub:
 
 def run(stub: Stub | None, *args: str, checkout: str = "") -> subprocess.CompletedProcess:
     """The CLI in this process; the stub server answers on its own thread."""
-    helper = checkout or os.environ.get("_STUB_DIR", "/nonexistent-checkout")
+    helper = checkout or "/nonexistent-checkout"
     url = stub.url if stub else "http://127.0.0.1:9"
     return cli(TOOL, *args, env={"NIGHTSHIFT_URL": url, "NIGHTSHIFT_PR_HELPER_DIR": helper})
 

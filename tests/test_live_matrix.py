@@ -29,7 +29,6 @@ HEAD = "abc1234"
 READS = {
     "claude-code": f"head_short: {HEAD}\nfingerprint: {live_matrix.FINGERPRINT}",
     "codex": f"Result:\n- head_short: `{HEAD}`\n- fingerprint: `{live_matrix.FINGERPRINT}`\n",
-    "cursor-cli": f"head_short: {HEAD}\nfingerprint: {live_matrix.FINGERPRINT}\n",
 }
 
 

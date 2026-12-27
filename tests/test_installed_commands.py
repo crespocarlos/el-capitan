@@ -28,9 +28,9 @@ TOOLS = ROOT / "src"
 GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
 
-# name -> (read-only arguments, accepted exit codes). `{repo}`, `{task}`, `{tasks}`, `{diff}`,
-# `{tmp}` and `{root}` are filled in per run. A command that needs live infrastructure (a nightshift
-# server, Elasticsearch) gets a subcommand `--help` or the documented "unavailable" exit instead.
+# name -> (read-only arguments, accepted exit codes). `{repo}` and `{root}` are filled in per run. A command that
+# needs live infrastructure (a nightshift server, Elasticsearch) gets a subcommand `--help` or the documented
+# "unavailable" exit instead.
 READS = {
     "tool": (["repo-facts", "--json", "--root", "{repo}"], {0}),
     "lint": (["--json", "--root", "{root}"], {0, 1}),
@@ -44,8 +44,6 @@ READS = {
     "mcp": (["--help"], {0}),  # serving needs a client on stdin: test_agent_tools.py
 }
 
-SAMPLE_DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n one\n+two\n"
-
 
 def catalog() -> list[dict]:
     data = json.loads((TOOLS / "tools.json").read_text(encoding="utf-8"))
@@ -58,7 +56,7 @@ def git(*args: str, cwd: Path) -> None:
 
 
 def workspace(tmp: Path) -> dict[str, str]:
-    """A repository with two commits and a local origin, a task directory, and a diff file."""
+    """A repository with two commits and a local origin, and this checkout's root."""
     origin, repo = tmp / "origin.git", tmp / "repo"
     git("init", "-q", "--bare", str(origin), cwd=tmp)
     git("init", "-q", "-b", "main", str(repo), cwd=tmp)
@@ -69,12 +67,7 @@ def workspace(tmp: Path) -> dict[str, str]:
         git("commit", "-qm", name, cwd=repo)
     git("remote", "add", "origin", str(origin), cwd=repo)
     git("push", "-q", "origin", "main", cwd=repo)
-    task = tmp / "tasks" / "T-1"
-    task.mkdir(parents=True)
-    (task / "REPORT.md").write_text("## Implementation Report\n", encoding="utf-8")
-    (tmp / "sample.diff").write_text(SAMPLE_DIFF, encoding="utf-8")
-    return {"repo": str(repo), "task": str(task), "tasks": str(task.parent),
-            "diff": str(tmp / "sample.diff"), "tmp": str(tmp), "root": str(ROOT)}
+    return {"repo": str(repo), "root": str(ROOT)}
 
 
 def link_launcher(bin_dir: Path) -> None:

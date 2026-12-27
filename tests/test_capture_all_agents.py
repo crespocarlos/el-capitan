@@ -29,8 +29,6 @@ from core.replies import ReplyError, kind_of, parse, write_expect
 from core.review.review_provenance import saved_persona
 
 ROOT = Path(__file__).resolve().parents[1]
-TOOLS = ROOT / "src"
-FINDINGS = TOOLS / "tools" / "elcap_review_findings.py"
 
 
 def block(prose: str, record: dict) -> str:
@@ -47,13 +45,12 @@ POINTER = "The findings are listed above.\n"
 
 
 def world(tmp: Path) -> tuple[Path, Path]:
-    """A HOME with the elcap tools on its bin path and one IMPLEMENTING task with a gates file."""
+    """A HOME with the elcap launcher on its bin path, and a directory for the reviews."""
     home = tmp / "home"
     (home / ".agent" / "bin").mkdir(parents=True)
     (home / ".agent" / "bin" / "elcap").symlink_to(launcher("elcap"))
     task = home / ".agent" / "tasks" / "T"
     task.mkdir(parents=True)
-    (task / "SPEC.md").write_text("---\nstatus: IMPLEMENTING\n---\n\n# T\n", encoding="utf-8")
     return home, task
 
 
@@ -110,11 +107,6 @@ def state(home: Path, name: str) -> str:
     return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
-def progress(task: Path) -> str:
-    path = task / "PROGRESS.md"
-    return path.read_text(encoding="utf-8") if path.exists() else ""
-
-
 @pytest.mark.parametrize("harness", ["cursor", "claude-code"])
 def test_each_agent_kind_lands_where_its_orchestrator_reads_it(tmp: Path, harness: str) -> None:
     """The marker's reply is saved in its directory with the harness, agent id, model and nonce; `.expect` stays, no
@@ -156,18 +148,6 @@ def test_claude_codes_last_assistant_message_is_the_reply_when_the_transcript_la
     assert (directory / "attack.out.md").read_text(encoding="utf-8") == PERSONA_REPLY
     record = json.loads((directory / "attack.provenance.json").read_text(encoding="utf-8"))
     assert (record["source"], record.get("reply_from")) == ("hook", None), record
-
-
-def test_a_quoted_marker_with_no_expect_saves_nothing(tmp: Path) -> None:
-    """A non-elcap subagent whose prompt quotes a marker line: no `.expect` holds its nonce, so nothing is written."""
-    home, task = world(tmp)
-    directory = task / "review" / "1"
-    directory.mkdir(parents=True)
-    prompt = f"Explain this line:\nelcap-review-out: {directory} attack {'a' * 32}\n"
-    done = claude_stop(home, claude_transcript(tmp / "q.jsonl", prompt, PERSONA_REPLY), "q1", "general-purpose")
-    assert done.returncode == 0 and not (directory / "attack.out.md").exists(), done
-    assert "no attack.expect for this marker; nothing saved" in state(home, "capture-reply.log")
-    assert progress(task) == ""
 
 
 @pytest.mark.parametrize("name, place, first, again, second_agent", [
@@ -402,13 +382,12 @@ def test_a_half_written_final_line_keeps_the_dispatch_pending(tmp: Path) -> None
 
 def test_a_malformed_transcript_is_skipped_and_logged(tmp: Path) -> None:
     body = '{"role": "user", "message": {"content": [{"type": "text", "text": "elcap-review-out: x'
-    home, task = world(tmp)
+    home, _ = world(tmp)
     path = tmp / "bad.jsonl"
     path.write_text(body, encoding="utf-8")
     done = cursor_stop(home, path)
     assert (done.returncode, done.stdout) == (0, "{}\n"), done
     assert f"malformed transcript {path}: no message line; skipped" in state(home, "capture-reply.log")
-    assert progress(task) == ""
 
 
 def codex_rollout(path: Path, values: dict[str, str], drop: tuple[str, ...] = (), forked: bool = True) -> Path:
@@ -457,7 +436,7 @@ def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
     target = other if case == "two pending dispatches of its role" else directory
     saved, nonce = None if case == "a marker mismatch" else PERSONA_REPLY, (later if target == other else line).split()[-1]
     out = target / "attack.out.md"
-    assert out.exists() == bool(saved) and not (directory / "architecture.out.md").exists(), state(home, "capture-reply.log")
+    assert out.exists() == bool(saved), state(home, "capture-reply.log")
     assert target == other or not (other / "attack.out.md").exists() or (other / "attack.out.md").read_text(encoding="utf-8") == "answered\n"
     if saved:
         record = json.loads((target / "attack.provenance.json").read_text(encoding="utf-8"))

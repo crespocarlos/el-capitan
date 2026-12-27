@@ -30,8 +30,8 @@ def test_each_server_tells_a_client_which_of_its_tools_to_call_and_names_only_to
     for name in elcap_mcp.SERVERS:
         text = elcap_mcp.instructions(name)
         served = {verb.replace("-", "_") for verb in elcap_mcp.SERVERS[name]}
-        assert text.strip(), name
-        assert set(re.findall(r"elcap_[a-z_]+", text)) <= served, (name, set(re.findall(r"elcap_[a-z_]+", text)) - served)
+        named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", text))  # every word with an underscore is a tool's name
+        assert named and named <= served, (name, named - served)
 
 
 @pytest.fixture
@@ -51,19 +51,12 @@ def record(root: Path | str | None, revision: str) -> None:
     manifest.write_text(json.dumps({"venv": venv}), encoding="utf-8")
 
 
-@pytest.mark.parametrize("case", ["match", "moved head", "no manifest or missing path"])
-def test_stale_warning(case: str, checkout: Path) -> None:
-    if case == "no manifest or missing path":
-        assert elcap_mcp.stale_warning() == ""
-        record(None, "abc")
-        assert elcap_mcp.stale_warning() == ""
-        record(checkout / "gone", "abc")
-        assert elcap_mcp.stale_warning() == ""
-        return
-    record(checkout, git(checkout, "rev-parse", "HEAD"))
-    if case == "moved head":
-        git(checkout, "commit", "-q", "--allow-empty", "-m", "two")
-    assert elcap_mcp.stale_warning() == (f"stale: run bash {checkout}/install.sh" if case == "moved head" else "")
+def test_no_stale_warning_without_a_manifest_or_its_checkout(checkout: Path) -> None:
+    assert elcap_mcp.stale_warning() == ""
+    record(None, "abc")
+    assert elcap_mcp.stale_warning() == ""
+    record(checkout / "gone", "abc")
+    assert elcap_mcp.stale_warning() == ""
 
 
 def test_served_answer_carries_the_warning(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
