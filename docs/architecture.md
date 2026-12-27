@@ -47,6 +47,7 @@ checked; no stage trailer or stage-command table is required.
 | Session start | `agents-refresh.sh` (`session_start` hook) | Re-renders an agent file that went stale |
 | Workers and personas | `agents/*.md` | The PR resolver, the reviewer personas |
 | Runtime | `hooks/`, `src/` | Guards, telemetry, and the tools the prompts call |
+| Watch | `src/harness/sessions/`, `src/scripts/watch/` | One reader per harness's session logs, and the [`elcap watch`](watch.md) list and screen that join them by branch |
 
 A plain code change is edited and verified directly. Review and resolve remain independently callable
 specialized skills; small changes can use a light review, while `full_review:` paths receive the
@@ -106,10 +107,12 @@ el-capitan/
 ├── install-manifest.json    # What install added to your settings files
 ├── memory/                  # Typed units, the search index, .inbox/, session telemetry
 ├── journal/                 # `journal-entry` skill entries
+├── state/questions/         # Questions open now, for `elcap watch` (docs/watch.md)
 └── config.json              # Optional settings (docs/install.md)
 ```
 
-Review runs write their own directory under `~/.agent`; nothing is deleted automatically.
+Review runs write their own directory under `~/.agent`. Nothing is deleted automatically but a saved question, once it is
+closed.
 
 ## Context budget
 
