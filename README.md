@@ -170,10 +170,5 @@ Ask the agent in plain words: each skill's description tells the harness when to
 - [Capabilities](docs/capabilities.md): what each agent and skill can reach, generated from their text
 - [Dependencies](docs/dependencies.md): every pinned dependency and why it is there
 
-**For maintainers**
-
-- [Surface disposition](docs/disposition.md): the inventory of agent-facing sources and why each stays
-- [Demo script](docs/demo-script.md): a draft for a short recording, not published
-
 [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) ·
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE).
