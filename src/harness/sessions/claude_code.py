@@ -18,7 +18,9 @@ PATTERNS = ("projects/*/*.jsonl", "projects/*/*/subagents/agent-*.jsonl")
 WANTED = (b'"type":"assistant"', b'"type": "assistant"', b'"ai-title"', b'"agent-name"', b'"type":"user"', b'"type": "user"')
 CHANGING = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 TIMEOUT = 10  # seconds for Claude Code to list its sessions
-WORDS = {"busy": "working", "idle": "turn ended", "done": "turn ended", "failed": "turn failed"}  # its states as the other harnesses' are named
+ASKED = "asked you"
+# Its states as the other harnesses' are named.
+WORDS = {"busy": "working", "idle": "turn ended", "done": "turn ended", "failed": "turn failed", "blocked": ASKED}
 
 
 @dataclass
@@ -116,10 +118,11 @@ def running(home: Path) -> tuple[list[Running], list[str]]:
 
 
 def entry(account: Path, row: dict) -> Running:
-    """`blocked` always means the session needs its user (code.claude.com/docs/en/agent-view); `waiting` is an open dialog.
-    A background session has a `state`, one in a terminal only a `status`."""
+    """`waiting` is an open dialog, which holds a turn up. `blocked` alone is a turn that ended with a question, or on a
+    usage limit: nothing runs, and it stays so for weeks. A background session has a `state`, one in a terminal only a
+    `status`."""
     state, status = str(row.get("state") or ""), str(row.get("status") or "")
-    needs = str(row.get("waitingFor") or "an answer") if status == "waiting" else "an answer" if state == "blocked" else ""
+    needs = str(row.get("waitingFor") or "an answer") if status == "waiting" else ""
     return Running(
         account,
         str(row["sessionId"]),

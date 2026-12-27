@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 
+from harness.sessions.claude_code import ASKED
 from scripts.watch.snapshot import DAYS, MOVED_ON, Cost, Need, Row, Snapshot, ago, title
 
 HEADS: tuple[str, ...] = ("TASK", "SESSIONS", "STATE", "PR", "REVIEW", "WRITTEN", "READ", "COST", "LAST")
@@ -11,7 +12,7 @@ NAME = 0  # the one column that is cut to fit
 NARROWEST = 16
 SHORT = {"claude-code": "claude", "codex": "codex", "cursor": "cursor"}
 # The first one any of the sessions is in names the task.
-STATES = ("needs you", "working", "quiet", "turn failed", "turn ended", "stopped", "not available", "closed", MOVED_ON)
+STATES = ("needs you", "working", "quiet", "turn failed", ASKED, "turn ended", "stopped", "not available", "closed", MOVED_ON)
 SHOWN = 20
 CENT, THOUSAND, MILLION = 0.01, 1_000, 1_000_000
 

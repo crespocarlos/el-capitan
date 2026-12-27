@@ -137,8 +137,8 @@ class Watch:
         running, notes = claude_code.running(self.home)
         states = {entry.session: entry for entry in running}
         silent = bool(notes)
-        needs, older = self.needs(states, now, since)
-        notes += self.notes(older)
+        needs = self.needs(states, now, since)
+        notes += self.notes(running)
         waiting = {need.session for need in needs}
         rows = [self.row(key, states, waiting, silent, now) for key in self.joined.tasks]
         rows.sort(key=lambda row: row.last, reverse=True)
@@ -170,26 +170,23 @@ class Watch:
             self.cleared[text] = plain(safe(text))
         return self.cleared[text]
 
-    def needs(self, states: dict[str, claude_code.Running], now: float, since: float) -> tuple[list[Need], Counter[Path]]:
-        """(what waits for the user, longest first; per account, how many sessions wait without a log in the look back)."""
+    def needs(self, states: dict[str, claude_code.Running], now: float, since: float) -> list[Need]:
+        """What holds a turn up until the user answers, longest wait first."""
         saved = still_open(self.paths.questions, now)
         found = [Need(q.harness, q.session, self.where(q.session, q.cwd), plain(q.text), q.asked) for q in saved]
         asked = {question.session for question in saved}
         logs = {log.session: log for log in self.logs.values() if not log.agent}
-        older: Counter[Path] = Counter()
         for entry in states.values():
-            if not entry.needs or entry.session in asked:
-                continue
-            if log := logs.get(entry.session):
-                found.append(Need(claude_code.NAME, entry.session, self.where(entry.session, entry.cwd), f"waits for {plain(entry.needs)}", log.changed))
-            else:
-                older[entry.account] += 1
+            if entry.needs and entry.session not in asked:
+                log = logs.get(entry.session)
+                where, text = self.where(entry.session, entry.cwd), f"waits for {plain(entry.needs)}"
+                found.append(Need(claude_code.NAME, entry.session, where, text, log.changed if log else now))
         found += [
             Need(log.harness, log.session, self.where(log.session, log.cwd), f"asks: {self.masked(log.asks)}", log.asked or log.changed)
             for log in logs.values()
             if log.asks
         ]
-        return sorted((need for need in found if need.since >= since), key=lambda need: need.since), older
+        return sorted((need for need in found if need.since >= since), key=lambda need: need.since)
 
     def row(self, key: Key, states: dict[str, claude_code.Running], waiting: set[str], silent: bool, now: float) -> Row:
         task = self.joined.tasks[key]
@@ -217,7 +214,7 @@ class Watch:
             self.reviews.get(key, []),
         )
 
-    def notes(self, older: Counter[Path]) -> list[str]:
+    def notes(self, running: list[claude_code.Running]) -> list[str]:
         """What this look could not see, so a short list never reads as nothing to do."""
         notes = []
         present = {log.harness for log in self.logs.values()}
@@ -232,10 +229,10 @@ class Watch:
             if unknown:
                 versions = ", ".join(sorted({log.version or "unknown" for log in unknown}))
                 notes.append(f"{title(harness)}: format not recognised in {len(unknown)} session logs (version {versions}); their tokens are missing")
-        for account, number in older.items():
-            notes.append(
-                f"Claude Code: {number} more wait for you, without a log of the last {DAYS} days: {claude_code.program_for(account, self.home)} agents"
-            )
+        apart = Counter(entry.account for entry in running if entry.state == claude_code.ASKED and entry.session not in self.joined.current)
+        for account, number in apart.items():
+            command = f"{claude_code.program_for(account, self.home)} agents"
+            notes.append(f"Claude Code: {number} sessions in no task ended their last turn with a question or on a limit: {command}")
         for slug, answer in self.pulls.failed():
             age = f"shown as of {ago(self.clock() - answer.read)} ago" if answer.read else "not available"
             notes.append(f"Pull requests of {slug}: {age}: {plain(answer.error)}")

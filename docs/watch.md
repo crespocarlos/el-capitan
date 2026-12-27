@@ -3,7 +3,7 @@
 `~/.agent/bin/elcap watch` shows the work of Claude Code, Codex and Cursor on one screen. Each of them lists only its own
 sessions, and Claude Code lists each config folder apart. Here they are joined by branch.
 
-- **Needs you:** every question and approval that waits, longest wait first.
+- **Needs you:** every approval and question that holds an agent up in the middle of its turn, longest wait first.
 - **Tasks:** one row per branch, with its sessions, their state, its pull request, the findings of its last review that
   nobody decided on, its tokens and what they cost.
 
@@ -48,16 +48,17 @@ whose format is not recognised is named with the harness's version, and never co
 
 | State | Meaning | What to do |
 |---|---|---|
-| `needs you` | A question or an approval waits | Answer it. `Enter` says where |
+| `needs you` | An approval or a question holds the turn up | Answer it. `Enter` says where |
 | `working` | A turn is running | Nothing |
 | `quiet` | A Codex or Cursor turn is open, but its log has gained nothing for 10 minutes | Look at it: a long command, a crash, or an approval that Cursor, or Codex without its hook, does not report |
+| `asked you` | A Claude Code turn ended with a question, or on a usage limit. Nothing runs, and Claude Code keeps saying so for weeks | Go on with it, or leave it |
 | `turn ended` | The agent finished and waits for your next message | Nothing, or go on |
 | `turn failed`, `stopped` | The turn ended with an error, or was interrupted | Look at it |
 | `moved on` | The session works on another branch now | Nothing here |
 | `closed` | Claude Code does not list the session as running | `Enter` gives the command that opens it again |
 | `not available` | The harness could not be asked, or its log does not say | See the notes |
 
-With several sessions, a task shows the first of these that one of them is in, and `moved on` last.
+With several sessions, a task shows the one that matters most: `needs you` first, `moved on` last.
 
 ## How tokens are counted
 

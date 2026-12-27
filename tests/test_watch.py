@@ -363,7 +363,8 @@ def test_claude_codes_own_list_is_read_in_the_words_of_every_harness(home: Path,
     monkeypatch.setattr(claude_code.shutil, "which", lambda name: str(program))
     (home / ".claude" / "projects").mkdir(parents=True)
     found, notes = claude_code.running(home)
-    assert [(entry.state, bool(entry.needs)) for entry in found] == [("working", False), ("turn ended", False), ("blocked", True)]
+    assert [entry.state for entry in found] == ["working", "turn ended", "asked you"]
+    assert not any(entry.needs for entry in found), "a turn that ended holds nothing up"
     assert "1 sessions in an unknown format" in notes[0]
 
 
