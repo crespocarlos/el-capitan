@@ -8,6 +8,21 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.11.0](https://github.com/crespocarlos/el-capitan/compare/v0.10.0...v0.11.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* install.sh no longer takes --addon. An install made with --addon owner counts as a yes; files in another addons/<name>/ move to addon/.
+
+### Added
+
+* ask about add-ons at install and keep them in one folder ([#292](https://github.com/crespocarlos/el-capitan/issues/292)) ([927c481](https://github.com/crespocarlos/el-capitan/commit/927c4816e8dd91080005837576fb5e41ef0811d4))
+* message my phone when an agent waits for an answer ([#295](https://github.com/crespocarlos/el-capitan/issues/295)) ([399dcad](https://github.com/crespocarlos/el-capitan/commit/399dcad6edbd0f2918a2463665d90bb90f22db3b))
+* ship one core rule and make the reply style an add-on ([#296](https://github.com/crespocarlos/el-capitan/issues/296)) ([0866a2e](https://github.com/crespocarlos/el-capitan/commit/0866a2eb541cc63b55cffe255d0df913eded753d))
+* show every harness's work by branch with elcap watch ([#297](https://github.com/crespocarlos/el-capitan/issues/297)) ([f5a5013](https://github.com/crespocarlos/el-capitan/commit/f5a501319e008cc7c197a858f9a26d4fbd369ff3))
+* show only ongoing work in elcap watch, by whose move it is ([#298](https://github.com/crespocarlos/el-capitan/issues/298)) ([a7eaec7](https://github.com/crespocarlos/el-capitan/commit/a7eaec75686a8d43cc65bdfef3c304a0d9bea8f7))
+
 ## [0.10.0](https://github.com/crespocarlos/el-capitan/compare/v0.9.1...v0.10.0) (2026-12-27)
 
 

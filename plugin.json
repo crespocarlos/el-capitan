@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "el-capitan",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Review, resolve, plan and memory skills for the coding agent you already use. Skills only: the guards and MCP tools come from install.sh.",
   "license": "MIT",
   "homepage": "https://github.com/crespocarlos/el-capitan",
