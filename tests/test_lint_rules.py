@@ -208,9 +208,9 @@ FIXTURES = (
         "a core agent preloading an add-on's skill, which an add-on agent may; an add-on replacing core's personal.mdc",
         {
             **dict([agent("lens-a", READONLY + "skills:\n  - extra\n")]),
-            "addons/x/" + SKILL.format("extra"): '---\nname: extra\ndescription: "X."\n---\n',
-            "addons/x/" + agent("lens-b", READONLY + "skills:\n  - extra\n")[0]: agent("lens-b", READONLY + "skills:\n  - extra\n")[1],
-            "addons/x/rules/personal.mdc": '---\ndescription: "Mine"\nalwaysApply: true\n---\n',
+            "addon/" + SKILL.format("extra"): '---\nname: extra\ndescription: "X."\n---\n',
+            "addon/" + agent("lens-b", READONLY + "skills:\n  - extra\n")[0]: agent("lens-b", READONLY + "skills:\n  - extra\n")[1],
+            "addon/rules/personal.mdc": '---\ndescription: "Mine"\nalwaysApply: true\n---\n',
         },
         {"agent-preload-not-core": 1, "addon-protected-rule": 1},
     ),
@@ -323,14 +323,16 @@ def test_readonly_agent_elcap_tool_rule_follows_preloaded_skills_and_exempts_pro
 
 
 def test_an_untracked_addon_in_a_git_checkout_is_out_of_scope_until_tracked(tmp: Path) -> None:
-    """A local add-on git does not track changes no finding (and so no tracked output); once added, lint covers it."""
-    root = write(tmp, {"src/tools.json": json.dumps(CATALOG), "addons/local/" + SKILL.format("mine"): "This used to crash.\n"})
+    """A local add-on skill git does not track, beside a tracked one, changes no finding (and so no tracked output); once
+    added, lint covers it."""
+    mine = "addon/" + SKILL.format("mine")
+    root = write(tmp, {"src/tools.json": json.dumps(CATALOG), mine: "This used to crash.\n", "addon/" + SKILL.format("shared"): "Shared.\n"})
     (root / "rules").mkdir(exist_ok=True)
     git_repo(root, "init", "-q")
-    git_repo(root, "add", "src")
-    assert not [item for item in LINT.lint(root, False) if item[0].startswith("addons/")]
-    git_repo(root, "add", "addons")  # the next lint() call reads the tracked add-ons afresh
-    assert [item[2] for item in LINT.lint(root, False) if item[0].startswith("addons/local/")].count("no-incident-narration") == 1
+    git_repo(root, "add", "src", "addon/" + SKILL.format("shared"))
+    assert not [item for item in LINT.lint(root, False) if item[0] == mine]
+    git_repo(root, "add", "addon")  # the next lint() call reads the tracked add-ons afresh
+    assert [item[2] for item in LINT.lint(root, False) if item[0] == mine].count("no-incident-narration") == 1
 
 
 def test_findings_are_located(tmp: Path) -> None:

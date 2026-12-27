@@ -49,9 +49,11 @@ REVISION_ENV = "ELCAP_REVISION"  # in each el-capitan server's registration: the
 # elcap-ops tools no harness allowlists, so each call waits for the owner: the `Access.GATED` verbs of `elcap_tool.VERBS`
 # (harness may not import tools; `test_install_blocks` holds the two equal).
 OWNER_ONLY = ("mem_consolidate", "mem_rescope", "mem_retire", "pr_thread", "review_close")
-# `addons/<name>/`: an opt-in add-on's own `rules/`, `skills/` and `agents/`, rendered beside core once
-# `install.sh --addon <name>` records it in the manifest's `addons`.
-ADDONS = "addons"
+# `addon/`: the opt-in add-ons, `rules/`, `skills/` and `agents/` rendered beside core once the user says yes to
+# install.sh's question, which the manifest records as `addon`.
+ADDON = "addon"
+ADDON_CONTENT = ("rules/*.mdc", "skills/*/SKILL.md", "agents/*.md")
+LEGACY_ADDON = "owner"  # `addons/owner`, now `addon/`: a manifest whose `addons` list names it said yes
 PROTECTED_RULE = "rules/personal.mdc"  # core's precedence and hard constraints: no add-on replaces them
 
 
@@ -161,33 +163,35 @@ def registrations(harness: str, hooks: Path) -> list[dict]:
     return list(found.values())
 
 
-def enabled(home: Path, extra: Sequence[str] = ()) -> list[str]:
-    """The add-ons install enables: those the install manifest records (`addons`), then `extra`, each once."""
-    recorded = read_object(RuntimePaths.default(home).install_manifest).get("addons")
-    names = [name for name in recorded if isinstance(name, str)] if isinstance(recorded, list) else []
-    return list(dict.fromkeys([*names, *extra]))
+def enabled(home: Path, answer: bool | None = None) -> bool:
+    """Whether the add-ons install: `answer`, else what the install manifest records (`addon`, or the `addons` list of
+    an earlier install)."""
+    if answer is not None:
+        return answer
+    recorded = read_object(RuntimePaths.default(home).install_manifest)
+    legacy = recorded.get("addons")
+    return bool(recorded.get("addon", isinstance(legacy, list) and LEGACY_ADDON in legacy))
 
 
-def addon_flags(argv: list[str]) -> tuple[list[str], list[str]]:
-    """The names each `--addon <name>` pair in `argv` gives, and the other arguments; a `--addon` with no name stays
-    among them, so the caller's usage check refuses it."""
-    names, rest, words = [], [], iter(argv)
-    for word in words:
-        name = next(words, "") if word == "--addon" else ""
-        if name:
-            names.append(name)
-        else:
-            rest.append(word)
-    return names, rest
+def addon_answer(argv: list[str]) -> tuple[bool | None, list[str]]:
+    """The user's answer in `argv` (`--addon` yes, `--no-addon` no, None when install asked nobody), and the rest."""
+    given = [word == "--addon" for word in argv if word in ("--addon", "--no-addon")]
+    return given[-1] if given else None, [word for word in argv if word not in ("--addon", "--no-addon")]
 
 
-def addon_dirs(checkout: Path, names: Sequence[str], addons_root: Path | None = None) -> list[Path]:
-    """Each named add-on's directory under `addons_root`, by default the checkout's ADDONS; ValueError for one holding
-    `PROTECTED_RULE`, which would replace core's hard constraints."""
-    dirs = [(addons_root or checkout / ADDONS) / name for name in names]
-    if refused := [str(path / PROTECTED_RULE) for path in dirs if (path / PROTECTED_RULE).exists()]:
-        raise ValueError(f"an add-on may not replace {PROTECTED_RULE}: {', '.join(refused)}")
-    return dirs
+def addon_items(addon: Path) -> list[str]:
+    """What `addon` would install, by name (`voice`, `owner`): none when it is missing or empty."""
+    found = [path for pattern in ADDON_CONTENT for path in sorted(addon.glob(pattern))]
+    return [path.parent.name if path.name == "SKILL.md" else path.stem for path in found]
+
+
+def addon_dirs(checkout: Path, on: bool, addon: Path | None = None) -> list[Path]:
+    """The add-on directory when `on`, by default the checkout's ADDON; ValueError when it holds `PROTECTED_RULE`, which
+    would replace core's hard constraints."""
+    path = addon or checkout / ADDON
+    if on and (path / PROTECTED_RULE).exists():
+        raise ValueError(f"an add-on may not replace {PROTECTED_RULE}: {path / PROTECTED_RULE}")
+    return [path] if on else []
 
 
 def layered(checkout: Path, addons: Sequence[Path], pattern: str) -> list[Path]:

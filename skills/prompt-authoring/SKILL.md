@@ -52,7 +52,7 @@ the code, or the reasoning that produced it.
   instructions reach personas without a copy in each.
 - Use the glossary in `src/AGENTS.md` and its label table (`off-glossary`,
   `glossary-terms`).
-- Vendor-specific tool ids and examples live only in an add-on (`addons/<name>/`), whose prompts
+- Vendor-specific tool ids and examples live only in the add-ons (`addon/`), whose prompts
   target one stack or one person by design, or under an `(opt-in)` heading (`vendor-tools-scoped`).
 - Define every shell placeholder before its first use: assign it, or name it in backticks in an
   inputs line, as `TASK_DIR`, `$TASK_DIR` or `${TASK_DIR}` (`undefined-placeholder`).

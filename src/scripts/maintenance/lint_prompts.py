@@ -17,7 +17,7 @@ from core.repo.guidance import PATH_KEY
 from core.review import review_personas as registry
 from harness.targets.adapters import ACCESS, PROTECTED_RULE, always_on
 from lib.markdown import after_frontmatter, frontmatter, frontmatter_text
-from scripts.maintenance.lint_files import ADDONS, AGENTS, SKILLS, TEMPLATES, bases, core_name, is_template, line_no, rel, sources
+from scripts.maintenance.lint_files import ADDON, AGENTS, SKILLS, TEMPLATES, bases, core_name, in_scope, is_template, line_no, rel, sources
 from scripts.maintenance.lint_writing import tool_mentions, verb_tools
 
 # The always-on total plus 300 tokens of headroom; raise it only with a new measurement.
@@ -39,7 +39,7 @@ PROMPT_ROOTS = (AGENTS, SKILLS)
 # overrides it); information only, never a finding.
 DELTA_BASE = "origin/main"
 # What `prompt_byte_delta` measures: agent and skill Markdown, the templates, the rules, and the always-loaded files.
-DELTA_ROOTS = (*PROMPT_ROOTS, "src", "rules", ADDONS, *ALWAYS_LOADED_PROJECT_FILES)
+DELTA_ROOTS = (*PROMPT_ROOTS, "src", "rules", ADDON, *ALWAYS_LOADED_PROJECT_FILES)
 # A dispatched agent's `tools:` line is an allowlist: its class's native tools, then the placeholder install
 # fills with one `mcp__<server>__*` per server in `mcp` of ~/.agent/config.json (harness.targets.adapters.render_agent).
 # A deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later; an
@@ -101,7 +101,7 @@ def prompt_files(root: Path) -> list[Path]:
     templates."""
     found: list[Path] = [path for path in root.glob(TEMPLATES) if path.is_file()]
     for base in bases(root):
-        found.extend(path for pattern in PROMPT_ROOTS for path in (base / pattern).rglob("*.md") if path.is_file())
+        found.extend(path for pattern in PROMPT_ROOTS for path in (base / pattern).rglob("*.md") if path.is_file() and in_scope(root, path))
     return sorted(found)
 
 
@@ -206,7 +206,7 @@ def lint_rule_setup(root: Path) -> Findings:
         if not path.is_file():
             continue
         name = rel(root, path)
-        if name.startswith(f"{ADDONS}/") and core_name(name) == PROTECTED_RULE:
+        if name.startswith(f"{ADDON}/") and core_name(name) == PROTECTED_RULE:
             findings.append((name, 1, "addon-protected-rule", f"rename it: an add-on may not replace {PROTECTED_RULE}"))
         if path.suffix == ".md":
             findings.append((name, 1, "inactive-rule-extension", "Cursor rules must use .mdc"))

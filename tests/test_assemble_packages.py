@@ -226,7 +226,7 @@ def test_a_ts_diff_carries_each_lens_the_skills_its_rules_name(tmp: Path, monkey
     repositories (`skill-gates.json`); each is tagged by name, its headings nested under the section's."""
     monkeypatch.setenv("HOME", str(tmp / "home"))
     (tmp / "home" / ".agent").mkdir(parents=True)
-    (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addons": ["owner"]}))
+    (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addon": True}))
     run, _ = custom_run(tmp, CODE_FILES, CODE_LAYERS, {"repo": str(tmp / repo)})
     for persona in LENSES[:4]:
         section = read(run, persona).partition("\n## Skills for this run\n")[2]

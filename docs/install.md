@@ -35,53 +35,35 @@ already there):
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/crespocarlos/el-capitan/main/install.sh)"
 ```
 
-Options: `--sandbox` turns on Claude Code's sandbox for Bash, `--claude-config-dir DIR`
-(repeatable) adds a Claude config directory besides `~/.claude`, and `--addon NAME` (repeatable)
-enables an [add-on](#add-ons).
+Options: `--sandbox` turns on Claude Code's sandbox for Bash, and `--claude-config-dir DIR`
+(repeatable) adds a Claude config directory besides `~/.claude`.
 
 ### Add-ons
 
-An add-on is a directory `addons/<name>/` in the clone with the core layout: `rules/*.mdc`,
-`skills/<skill>/SKILL.md` (with its `references/`) and `agents/*.md`. A default install loads none
-of them. Enable one with:
+`addon/` in the clone holds optional rules, skills and agents in the core layout: `rules/*.mdc`,
+`skills/<skill>/SKILL.md` (with its `references/`) and `agents/*.md`. When it holds any, `install.sh`
+lists them and asks whether to install them. The first time, Enter means no. After that, Enter keeps
+your last answer, and answering no removes them.
 
-```bash
-bash ~/el-capitan/install.sh --addon owner
-```
+Install records the answer as `addon` in `~/.agent/install-manifest.json`. A run with no terminal, such
+as one an agent starts, can't ask, so it uses the recorded answer. The session-start refresh,
+`elcap doctor` and `--uninstall` read it too and treat the add-ons like core files. An add-on rule with
+`alwaysApply: true` is imported into `~/.claude/CLAUDE.md` like a core rule.
 
-Install renders the add-on's rules, skills and agents beside the core ones, so every harness loads
-them, and records the name under `addons` in `~/.agent/install-manifest.json`. A later plain
-`install.sh`, the session-start refresh, `elcap doctor` and `--uninstall` read that record and treat
-the add-on's files like core ones. An add-on rule with `alwaysApply: true` is imported into
-`~/.claude/CLAUDE.md` like a core rule. A skill routes by its description, so an add-on's `elcap`
-command needs no row in the routing table.
+**Same name replaces core.** An add-on file with the same name as a core one replaces it: with the
+add-ons on, `addon/skills/voice/SKILL.md` installs instead of the neutral core `voice` skill.
 
-**Same name replaces core.** An add-on file with the same name as a core one replaces it: the
-owner add-on's `skills/voice/SKILL.md` installs instead of the neutral core `voice` skill, and each
-name is installed once.
+**What is there now** is mine: my role (`addon/rules/owner.mdc`), my writing voice, the Kibana
+conventions skill, and the `evals`, `e2e` and `idp` skills. To use your own, replace those files in a
+fork: a rule such as `addon/rules/me.mdc` (with `alwaysApply: true`) for your preferences, or your own
+`addon/skills/voice/SKILL.md`. That keeps your edits out of `rules/personal.mdc` and the core skills.
 
-**The owner add-on** (`addons/owner`) holds the maintainer's role (`addons/owner/rules/owner.mdc`), his writing
-voice, the Kibana conventions skill, and the `evals`, `e2e` and `idp` skills.
+If the add-ons are on and the folder is empty, install, the session-start refresh and `elcap doctor`
+warn, and install keeps the installed entries until the files are back or `addon` is `false`.
 
-**Keep personal edits in a local add-on.** Rather than editing `rules/personal.mdc` or a core skill,
-which a `git pull` can conflict with, put your own files in `addons/<your-name>/`: a rule such as
-`addons/<your-name>/rules/me.mdc` (with `alwaysApply: true`) for your preferences, or
-`addons/<your-name>/skills/voice/SKILL.md` to replace the neutral voice. Then run `install.sh --addon <your-name>`. Git does not track the folder unless you
-add it; list it in `.git/info/exclude` to keep `git status` clean, or keep it in a fork.
-
-To drop an add-on, delete its name from `addons` in `~/.agent/install-manifest.json` and re-run
-`install.sh`, which removes its entries. If an enabled add-on's folder is missing from the clone,
-install, the session-start refresh and `elcap doctor` warn, naming the folder, and install keeps the
-entries until the folder is back or its name leaves `addons`.
-
-**Upgrading from before add-ons.** The install manifest of an earlier install records the owner
-add-on's skills as plain entries. `elcap doctor` and the session-start refresh warn once, naming the
-add-on and `./install.sh --addon <name>`, and remove nothing. A plain `install.sh` prints the same
-warning, then removes each of those entries with a line naming the add-on: run
-`./install.sh --addon owner` instead only if you use it. If you edited `rules/personal.mdc` in a
-fork, move your lines into `addons/<you>/rules/me.mdc` with `alwaysApply: true`, take upstream's
-file (`git checkout --theirs rules/personal.mdc` while merging), and run
-`./install.sh --addon <you>`.
+**Upgrading from `--addon <name>`.** The flag is gone. If you installed with `--addon owner`, that counts
+as a yes. If you kept your own `addons/<name>/`, move its files into `addon/`, run `install.sh` and answer
+yes; until then install removes its entries, and your files stay where they are.
 
 ### Codex: trust the hooks once
 
@@ -111,7 +93,7 @@ manifest does. I have not tested either in the real Codex or Cursor app; `instal
 | Each config dir's `settings.json` | `autoMemoryEnabled: false` once that dir's auto-memory is imported ([Memory](memory.md#claude-code-auto-memory)). A value you set is kept. |
 | `~/.cursor/agents/`, `~/.cursor/skills/`, `~/.cursor/hooks.json` | Links, read-only agents rendered with your MCP servers, and hook entries merged beside yours. |
 | `~/.codex/AGENTS.md`, `~/.codex/hooks.json`, `~/.codex/config.toml`, `~/.codex/agents/`, `~/.codex/rules/`, `~/.agents/skills/` | A managed block, hooks, the el-capitan MCP servers (only their own tables), agents, prefix rules and skill links. |
-| `~/.agent/install-manifest.json` | What install added to your settings files, so uninstall removes exactly that, and the add-ons enabled (`addons`). |
+| `~/.agent/install-manifest.json` | What install added to your settings files, so uninstall removes exactly that, and whether the add-ons are on (`addon`). |
 | `~/.agent/memory/`, `~/.agent/journal/` | Your data. Created once, never overwritten. |
 
 The hooks can block commands. [Hooks](hooks.md) describes each rule and its off switch
@@ -176,8 +158,8 @@ bash ~/el-capitan/install.sh
 ```
 
 The import never overwrites a unit already there. Two things the export does not carry: your local
-[add-ons](#add-ons) under `addons/` (push them to a fork, or copy the folder, then install with
-`--addon <name>`), and your own agents and skills, the regular files under `~/.cursor/agents` and
+[add-ons](#add-ons) in `addon/` (push them to a fork, or copy the folder, then answer yes when
+install asks), and your own agents and skills, the regular files under `~/.cursor/agents` and
 `~/.cursor/skills`:
 
 ```bash

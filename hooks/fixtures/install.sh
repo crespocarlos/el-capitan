@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # install.sh migration and idempotency, against a throwaway HOME with a legacy layout.
 set -euo pipefail
+exec </dev/null   # no terminal, so install asks nothing; the add-on rows below give it one
 root=$(cd "$(dirname "$0")/../.." && pwd)
 # One scratch directory holds every throwaway HOME and config dir, so one trap removes them all.
 scratch=$(mktemp -d)
@@ -217,6 +218,38 @@ HOME="$home" bash "$root/install.sh" >/dev/null
 test ! -L "$refs/x.md" && test ! -e "$refs/old notes" && test -f "$refs/mine.md" && test -d "$refs/drafts"
 test -L "$refs/plan-template.md"
 rm -r "$refs/mine.md" "$refs/drafts"
+
+# The add-ons in addon/: with no terminal and no recorded answer they stay out; in a terminal install asks, Enter keeps
+# the last answer (no at first), a typo asks again, and a no takes them out.
+answer() {  # $1 the lines typed, $2 the default the question shows; prints what install printed
+  HOME="$home" python3 - "$root/install.sh" "$1" "$2" <<'PY'
+import os, pty, sys
+script, typed, default = sys.argv[1:]
+child, terminal = pty.fork()
+if child == 0:
+    os.execvp("bash", ["bash", script])
+os.write(terminal, typed.encode())
+shown = b""
+while True:
+    try:
+        chunk = os.read(terminal, 4096)
+    except OSError:  # Linux reports the closed terminal as an error
+        break
+    if not chunk:
+        break
+    shown += chunk
+assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 0, shown.decode()
+assert f"Install them too? [{default}]" in shown.decode(), shown.decode()
+PY
+}
+e2e="$home/.claude/skills/e2e"
+test ! -L "$e2e"
+answer $'\n' y/N && test ! -L "$e2e"
+answer $'maybe\ny\n' y/N && test -L "$e2e" && grep -q 'el-capitan/owner.md' "$home/.claude/CLAUDE.md"
+answer $'\n' Y/n && test -L "$e2e"
+HOME="$home" bash "$root/install.sh" >/dev/null && test -L "$e2e"   # nobody to ask: the yes stands
+answer $'n\n' Y/n && test ! -L "$e2e"
+if grep -q 'el-capitan/owner.md' "$home/.claude/CLAUDE.md"; then exit 1; fi
 
 # Merge scripts: idempotent, preserve foreign hooks, and fail loudly on bad input.
 counts() {

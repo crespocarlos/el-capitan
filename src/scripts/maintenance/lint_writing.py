@@ -15,7 +15,7 @@ import tokenize
 from pathlib import Path
 
 from lib.git import run_git
-from scripts.maintenance.lint_files import ADDONS, AGENTS, HOOKS, SKILLS, core_name, glob, line_no, rel
+from scripts.maintenance.lint_files import ADDON, AGENTS, HOOKS, SKILLS, core_name, glob, line_no, rel
 
 Finding = tuple[str, int, str, str]
 # Forms removed from the command surface, each with its replacement (None: removed outright).
@@ -46,7 +46,7 @@ REMOVED_FORMS = (
 )
 # Every prompt calls the elcap tools: no script command, no undefined tool, no harness path, no read of el-capitan state.
 CORE_PROMPTS = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/*.md")
-PROMPT_SOURCES = (*CORE_PROMPTS, *(f"{ADDONS}/*/{pattern}" for pattern in CORE_PROMPTS))  # core's, then every add-on's
+PROMPT_SOURCES = (*CORE_PROMPTS, *(f"{ADDON}/{pattern}" for pattern in CORE_PROMPTS))  # core's, then the add-ons'
 PROMPTS = (*PROMPT_SOURCES, ".claude/CLAUDE.md")
 SCRIPT_COMMAND = re.compile(r"~/\.agent/bin/|\belcap-[\w-]+\.(?:py|sh)\b")
 VERB_ENTRY = re.compile(r'^\s+"([a-z-]+)": \("(?:core|harness|lib|scripts|tools)\.', re.M)  # a `VERBS` row of src/tools/elcap_tool.py

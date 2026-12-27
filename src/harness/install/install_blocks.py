@@ -123,10 +123,10 @@ def instruction_files(home: Path) -> list[Path]:
     return [home / target for target in TARGETS]
 
 
-def expected(source: Path, home: Path, extra: Sequence[str] = ()) -> dict[Path, dict[str, str]]:
-    """Per instruction file (absolute), the block bodies a current install holds, with the add-ons the manifest enables
-    and `extra` (`adapters.enabled`)."""
-    imports = global_rule_imports(source, adapters.addon_dirs(source, adapters.enabled(home, extra)))
+def expected(source: Path, home: Path, answer: bool | None = None) -> dict[Path, dict[str, str]]:
+    """Per instruction file (absolute), the block bodies a current install holds, with the add-ons when `answer`, or
+    else the manifest, enables them (`adapters.enabled`)."""
+    imports = global_rule_imports(source, adapters.addon_dirs(source, adapters.enabled(home, answer)))
     return {path: {"memory": MEMORY, **({"imports": imports} if imports and path.name == "CLAUDE.md" else {})} for path in instruction_files(home)}
 
 
@@ -195,9 +195,9 @@ def write_json(data: object, path: Path, fs: Writes = REAL) -> None:
     write_atomically(Path(path), json.dumps(data, indent=2) + "\n", fs)
 
 
-def install(home: Path, source: Path, fs: Writes = REAL, extra: Sequence[str] = ()) -> None:
+def install(home: Path, source: Path, fs: Writes = REAL, answer: bool | None = None) -> None:
     """Write each block; a file an older install broke (`repaired`) is backed up first, with one line."""
-    for path, blocks in expected(source, home, extra).items():
+    for path, blocks in expected(source, home, answer).items():
         original = path.read_text() if path.exists() else ""
         text = repaired(original)
         if text != original:
@@ -377,10 +377,14 @@ def commands_in(data: object) -> list[str]:
 def main(argv: list[str]) -> int:
     # at any position, and never a config dir; `config-dirs` only reads
     fs, argv = Writes(dry="--dry-run" in argv), [argument for argument in argv if argument != "--dry-run"]
-    addons, argv = adapters.addon_flags(argv)  # `--addon <name>`, repeatable: what `upsert` enables beside the manifest's
+    answer, argv = adapters.addon_answer(argv)  # `upsert` only
     try:
         if argv[:1] == ["upsert"] and len(argv[1:]) == OPERANDS:
-            install(Path(argv[1]), Path(argv[2]), fs, addons)
+            install(Path(argv[1]), Path(argv[2]), fs, answer)
+            return 0
+        if argv[:1] == ["addon"] and len(argv[1:]) == OPERANDS:  # what install.sh's question needs
+            print("yes" if adapters.enabled(Path(argv[1])) else "no")
+            print(", ".join(adapters.addon_items(Path(argv[2]) / adapters.ADDON)))
             return 0
         if argv[:1] == ["prepare"] and len(argv[1:]) >= OPERANDS:
             prepare(Path(argv[1]), Path(argv[2]), argv[3:], fs)
@@ -391,7 +395,9 @@ def main(argv: list[str]) -> int:
     except (OSError, ValueError, ManifestError) as error:  # ValueError: an add-on `adapters.addon_dirs` refuses
         print(f"install_blocks: {error}", file=sys.stderr)
         return 2
-    usage = "upsert|prepare <home> <checkout> [config dir ...] [--addon <name> ...] [--dry-run] | config-dirs <home> [config dir ...]"
+    usage = (
+        "upsert|prepare <home> <checkout> [config dir ...] [--addon | --no-addon] [--dry-run] | addon <home> <checkout> | config-dirs <home> [config dir ...]"
+    )
     print(f"usage: python -m harness.install.install_blocks {usage}", file=sys.stderr)
     return 2
 
