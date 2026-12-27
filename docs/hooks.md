@@ -89,7 +89,7 @@ hold unattended:
 
 - `deny`: `gh pr checkout`;
 - no rule pre-approves `git push` or `gh pr create`, so every push and every PR creation asks;
-- `zsh-equals` is gone: `personal.mdc`'s edit-tool rule says to quote a `===` separator.
+- `zsh-equals` is gone: `core.mdc`'s edit-tool rule says to quote a `===` separator.
 
 The allowlist is narrow: git reads plus `add`, `commit`, `fetch` and `switch -c` (a push's force forms are the shell guard's),
 `gh pr view|diff`, `gh api -X GET`; no blanket `git`, `gh`, `sed`, `cp`, `mv`, `curl` or

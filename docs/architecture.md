@@ -113,7 +113,7 @@ Review runs write their own directory under `~/.agent`; nothing is deleted autom
 
 ## Context budget
 
-The always-loaded set (`personal.mdc`, `agent-output.mdc`, `AGENTS.md`, `.claude/CLAUDE.md`) stays small; the engineering practices are skills, loaded when
+The always-loaded set (`core.mdc`, `AGENTS.md`, `.claude/CLAUDE.md`, and the add-on rules when they are on) stays small; the engineering practices are skills, loaded when
 used. `uv run elcap lint --budget` prints each file's estimated
 tokens and fails when the total passes `MAX_ALWAYS_RULE_TOKENS` (`lint_prompts.py`) or a prompt
 file passes 90% of its ceiling.
@@ -146,7 +146,7 @@ produced it.
 
 ## Configuration
 
-`rules/personal.mdc` is loaded in every session: the precedence, the hard constraints and the working
+`rules/core.mdc` is loaded in every session: the precedence, the hard constraints and the working
 style. Put your own engineering preferences and the context that should always be in scope in a
 [add-on](install.md#add-ons) rule of your own (`addon/rules/me.mdc`) instead of editing it, so a
 `git pull` never conflicts there.

@@ -25,7 +25,7 @@ What each agent and skill can reach: the skills an agent preloads, the `elcap` M
 | `commit` | none | none |
 | `create-issue` | pr_read, repo_facts | named: skills/plan-style/references/acceptance-criteria.md |
 | `dispatch-agents` | review_dispatch, review_finish | named: skills/lens-review/SKILL.md; named: skills/resolve-pr/SKILL.md |
-| `engineering` | none | named: .claude/CLAUDE.md; named: rules/personal.mdc; named: src/harness/install/prompts/memory-block.md; preload: reviewer-core; preload: reviewer-impact |
+| `engineering` | none | named: .claude/CLAUDE.md; named: rules/core.mdc; named: src/harness/install/prompts/memory-block.md; preload: reviewer-core; preload: reviewer-impact |
 | `handoff` | repo_facts | none |
 | `journal-entry` | mem_inbox, mem_journal, mem_write | named: skills/repo-memory/SKILL.md |
 | `lens-review` | guidance, resolve_prepare, review_comments, review_dispatch, review_finish, review_head_read, review_metrics, review_outcomes, review_prepare, review_record_outcome | named: skills/resolve-pr/references/acting-on-threads.md |
@@ -42,4 +42,4 @@ What each agent and skill can reach: the skills an agent preloads, the `elcap` M
 | `typescript` | none | by path `\.tsx?$`: core package; named: addon/skills/kibana/SKILL.md; named: skills/engineering/SKILL.md |
 | `using-el-capitan` | mem_recall | none |
 | `verification` | none | named: skills/lens-review/references/auto-apply.md |
-| `voice` | none | named: addon/skills/idp/SKILL.md; named: agents/pr-resolver.md; named: rules/personal.mdc; named: skills/address-review/references/pr-loop.md; named: skills/create-issue/SKILL.md; named: skills/lens-review/references/evidence-and-comments.md; named: skills/open-pr/SKILL.md; named: skills/resolve-pr/SKILL.md; preload: pr-resolver |
+| `voice` | none | named: addon/skills/idp/SKILL.md; named: agents/pr-resolver.md; named: rules/core.mdc; named: skills/address-review/references/pr-loop.md; named: skills/create-issue/SKILL.md; named: skills/lens-review/references/evidence-and-comments.md; named: skills/open-pr/SKILL.md; named: skills/resolve-pr/SKILL.md; preload: pr-resolver |

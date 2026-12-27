@@ -1,9 +1,9 @@
 ---
-description: "Personal preferences — always loaded."
+description: "Core rules — always loaded."
 alwaysApply: true
 ---
 
-# Personal preferences
+# Core rules
 
 **Precedence:** the current user instruction, then `elcap` workflow rules and the repo's `AGENTS.md`,
 then this file. Hard constraints always apply. Code and prompt practices: the `engineering` skill.

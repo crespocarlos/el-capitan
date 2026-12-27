@@ -205,12 +205,12 @@ FIXTURES = (
         {"duplicate-passages": 5},
     ),
     (
-        "a core agent preloading an add-on's skill, which an add-on agent may; an add-on replacing core's personal.mdc",
+        "a core agent preloading an add-on's skill, which an add-on agent may; an add-on replacing core's core.mdc",
         {
             **dict([agent("lens-a", READONLY + "skills:\n  - extra\n")]),
             "addon/" + SKILL.format("extra"): '---\nname: extra\ndescription: "X."\n---\n',
             "addon/" + agent("lens-b", READONLY + "skills:\n  - extra\n")[0]: agent("lens-b", READONLY + "skills:\n  - extra\n")[1],
-            "addon/rules/personal.mdc": '---\ndescription: "Mine"\nalwaysApply: true\n---\n',
+            "addon/rules/core.mdc": '---\ndescription: "Mine"\nalwaysApply: true\n---\n',
         },
         {"agent-preload-not-core": 1, "addon-protected-rule": 1},
     ),

@@ -93,16 +93,22 @@ def test_an_earlier_manifests_named_addons_carry_over_only_for_owner(tmp: Path, 
 
 
 def test_an_addon_replacing_the_hard_constraints_is_refused(tmp: Path) -> None:
-    """`rules/personal.mdc` among the add-ons is refused, since it would replace core's precedence and hard constraints;
+    """`rules/core.mdc` among the add-ons is refused, since it would replace core's precedence and hard constraints;
     with the add-ons off, it is a warning."""
     home, evil = addon_home(tmp), tmp / "addon"
     (evil / "rules").mkdir(parents=True)
-    (evil / "rules" / "personal.mdc").write_text('---\ndescription: "Mine"\nalwaysApply: true\n---\n', encoding="utf-8")
-    with pytest.raises(ValueError, match="rules/personal.mdc"):
+    (evil / "rules" / "core.mdc").write_text('---\ndescription: "Mine"\nalwaysApply: true\n---\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="rules/core.mdc"):
         harness_install.entries(ROOT, home, True, evil)
     harness_install.save(home, {"version": 1, "rendered": [".claude/skills/stale"]})
     warnings = harness_install.diff(ROOT, home, evil)[1]
-    assert len(warnings) == 1 and "rules/personal.mdc" in warnings[0], warnings
+    assert len(warnings) == 1 and "rules/core.mdc" in warnings[0], warnings
+
+
+def test_the_core_rule_loads_before_an_addon_rule_that_sorts_ahead_of_it(tmp: Path) -> None:
+    (tmp / "rules").mkdir()
+    (tmp / "rules" / "a.mdc").write_text("---\nalwaysApply: true\n---\n", encoding="utf-8")
+    assert adapters.always_on(ROOT, [tmp]) == ["core", "a"]
 
 
 def test_a_manifest_recording_addon_entries_with_no_answer_warns_and_only_install_removes_them(tmp: Path) -> None:

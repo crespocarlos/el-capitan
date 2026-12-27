@@ -19,7 +19,7 @@ full_review: ^hooks/ ^src/harness/ review_vocabulary\.py review_prepare\.py revi
 
 | Path | Contents |
 |---|---|
-| `rules/` | Always-loaded rules: `personal.mdc` and `agent-output.mdc` |
+| `rules/` | The always-loaded rule, `core.mdc`; one person's own go in `addon/rules/` |
 | `agents/`, `skills/`, `hooks/` | Canonical agent, skill and hook rule sources — edit only here |
 | `.claude/` | This repo's Claude Code settings, `CLAUDE.md` and `skills` link; no agents link (install renders them) |
 | `src/` | Every command and module; catalog in `tools.json`, prose in `TOOLS.md` |
@@ -32,7 +32,7 @@ Tool-tree layout, module naming, exit codes, output contracts, and the glossary:
 
 ## Editing
 
-Edit with the edit or write tool (`personal.mdc`): a `python3 - <<'PY'`, `sed -i`, `tee` or redirect
+Edit with the edit or write tool (`core.mdc`): a `python3 - <<'PY'`, `sed -i`, `tee` or redirect
 rewrite bypasses the edit log and turns a wrong anchor into a silent no-op. Shell heredocs are for
 scratch files (temp, `artifacts/`, `review/`) only.
 

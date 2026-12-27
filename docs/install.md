@@ -53,10 +53,11 @@ as one an agent starts, can't ask, so it uses the recorded answer. The session-s
 **Same name replaces core.** An add-on file with the same name as a core one replaces it: with the
 add-ons on, `addon/skills/voice/SKILL.md` installs instead of the neutral core `voice` skill.
 
-**What is there now** is mine: my role (`addon/rules/owner.mdc`), my writing voice, the Kibana
+**What is there now** is mine: my role (`addon/rules/owner.mdc`), how I want agents to
+reply, short and without "I" (`addon/rules/agent-output.mdc`), my writing voice, the Kibana
 conventions skill, and the `evals`, `e2e` and `idp` skills. To use your own, replace those files in a
 fork: a rule such as `addon/rules/me.mdc` (with `alwaysApply: true`) for your preferences, or your own
-`addon/skills/voice/SKILL.md`. That keeps your edits out of `rules/personal.mdc` and the core skills.
+`addon/skills/voice/SKILL.md`. That keeps your edits out of `rules/core.mdc` and the core skills.
 
 If the add-ons are on and the folder is empty, install, the session-start refresh and `elcap doctor`
 warn, and install keeps the installed entries until the files are back or `addon` is `false`.

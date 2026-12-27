@@ -9,7 +9,7 @@ Applies to text other people read as the user's own: issues, PR descriptions, re
 replies, chat messages, and prose in documents the user authors. Agent status output, code comments,
 commit messages and review findings keep their own formats. Structure comes from the target
 repository's template or the invoking skill; this skill sets wording and tone only. These texts are
-artifacts, so `agent-output.mdc`'s reply rules (no first person among them) do not apply inside them.
+artifacts, so a rule about the agent's own replies (such as no first person) does not apply inside them.
 
 - Plain and direct: short sentences, common words, no marketing phrasing or filler.
 - Lead with the point or the ask, then the evidence that supports it: a link, a test, a number.

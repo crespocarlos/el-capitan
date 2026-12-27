@@ -55,7 +55,7 @@ reply as part of the fix.
 
 ## Thread comments
 
-Before drafting a reply, follow the post-as-user rule in `rules/personal.mdc` to load the active voice
+Before drafting a reply, follow the post-as-user rule in `rules/core.mdc` to load the active voice
 skill. This applies to `Apply`, `Reject`, `Ask`, `Decide`, and `Already Addressed` alike. If the skill
 is unavailable, stop and report it: post nothing.
 

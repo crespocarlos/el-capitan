@@ -5,7 +5,7 @@ description: "Use when changing code or prompts: scoping a change, a bulk or scr
 
 # Engineering practices
 
-The owner's defaults for code and prompt work; `personal.mdc` holds the hard constraints and working
+The owner's defaults for code and prompt work; `core.mdc` holds the hard constraints and working
 style that apply on top.
 
 ## Research
@@ -31,7 +31,7 @@ style that apply on top.
   keep error handling in the layer that owns it.
 - **Preserve compatibility** — changes to persisted data, APIs, routes, or configuration need a
   migration or versioning path.
-- **The edit-tool rule** (`personal.mdc`) covers orchestrators and task files too.
+- **The edit-tool rule** (`core.mdc`) covers orchestrators and task files too.
 - **Essential comments only** — comment why a non-obvious choice or invariant exists, in one line.
   Don't narrate code or leave commented-out code.
 - **Bulk edits need a verified backup** — confirm each backup exists and is non-empty, stop on the
