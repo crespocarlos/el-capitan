@@ -258,6 +258,8 @@ import json, sys
 alerts = json.load(open(sys.argv[1]))["alerts"]
 assert alerts == {"to": {"telegram": "~/.claude/channels/telegram"}, "from": ["~/.codex"]}, alerts
 PY
+echo '{"alerts": {"to": {}, "from": []}}' > "$home/.agent/config.json"   # a no is kept, and install says how to undo it
+HOME="$home" bash "$root/install.sh" | grep 'Phone alerts do not use Telegram' >/dev/null
 rm -r "$home/.claude/channels" "$home/.agent/config.json"
 if grep -q 'el-capitan/owner.md' "$home/.claude/CLAUDE.md"; then exit 1; fi
 

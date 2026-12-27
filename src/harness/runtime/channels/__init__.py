@@ -24,8 +24,9 @@ class Channel(Protocol):
         """A ValueError when `where` lacks what a send needs."""
         ...
 
-    def send(self, where: str, text: str) -> object:
-        """Send `text`; what `update` needs to change that message, or None when the channel cannot."""
+    def send(self, where: str, text: str) -> tuple[object, str]:
+        """Send `text`: what `update` needs to change that message, or None when the channel cannot, and which recipients
+        it missed, if any. A ValueError when it reached no one."""
         ...
 
     def update(self, where: str, sent: object, text: str) -> None:

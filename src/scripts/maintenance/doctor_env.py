@@ -174,6 +174,8 @@ def check_alerts(home: Path, alerts: dict) -> list[Line]:
             continue
         if f" {name} failed: " in last:
             lines.append(Line("WARN", "alerts", f"{name}: the last phone alert was not sent: {last}"))
+        elif f" {name} sent, but " in last:
+            lines.append(Line("WARN", "alerts", f"{name}: the last phone alert was sent with a problem: {last}"))
         else:
             lines.append(Line("ok", "alerts", f"{name}: phone alerts are on for {', '.join(alerts['from'])}"))
     return lines

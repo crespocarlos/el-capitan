@@ -21,11 +21,20 @@ PROCESS = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\S.*)$", re.M)  # one `ps` line: pid
 
 
 def allowed(origin: object, folders: list[str]) -> bool:
-    """Whether the session's file lies in a folder the owner listed; a session that names none never alerts."""
+    """Whether the session's file lies in a folder the owner listed; a session that names none never alerts. Its links are
+    not followed: an account whose `projects` links into a listed one is still its own."""
     if not isinstance(origin, str) or not origin:
         return False
-    place = Path(origin).expanduser().resolve()
-    return any(place.is_relative_to(Path(folder).expanduser().resolve()) for folder in folders)
+    place, *listed = (Path(os.path.abspath(Path(name).expanduser())) for name in (origin, *folders))  # noqa: PTH100 - resolve() follows links
+    return any(place.is_relative_to(folder) or place.is_relative_to(folder.resolve()) for folder in listed)
+
+
+def size(log: object) -> int:
+    """How long the session's log is now, 0 when there is none."""
+    try:
+        return Path(log).stat().st_size if isinstance(log, str) and log else 0
+    except OSError:
+        return 0
 
 
 def ancestors(pid: int, listing: str) -> list[tuple[int, str]]:
@@ -54,11 +63,12 @@ def run(event: dict, env: Mapping[str, str], hooks: Path, errors: list[str]) -> 
     alerts = load_config(RuntimePaths.default(home).agent)["alerts"]
     if not alerts["to"] or not allowed(event.get("origin"), alerts["from"]):
         return {}
+    opened = size(event.get("log"))
     listing = subprocess.run(["ps", "-Ao", "pid=,ppid=,command="], capture_output=True, text=True, check=False, timeout=5).stdout
     above = ancestors(os.getppid(), listing)
     if has_channel(above):
         return {}
-    given = json.dumps({"event": event, "to": alerts["to"], "pid": session_pid(above)})
+    given = json.dumps({"event": event, "to": alerts["to"], "pid": session_pid(above), "opened": opened})
     # Its own session and no inherited pipes, so the harness neither waits for it nor stops it with the hook.
     sender = subprocess.Popen(
         [sys.executable, "-m", "harness.runtime.alert"],

@@ -56,7 +56,12 @@ def main(argv: list[str]) -> int:
         return 0
     folders = config_dirs(home, extra)
     ready = {name: places for name, found in CHANNELS.items() if (places := found.find(folders, os.environ))}
-    if "alerts" in config or not ready:
+    if "alerts" in config:
+        used = config["alerts"].get("to") if isinstance(config["alerts"], dict) else None
+        if unused := [CHANNELS[name].LABEL for name in ready if name not in (used or {})]:
+            print(f"  Phone alerts do not use {', '.join(unused)}. To change that, edit `alerts` in {shown(path, home)}.")
+        return 0
+    if not ready:
         return 0
     if "--dry-run" in argv:
         print(f"  [dry-run] ask whether to send phone alerts through {', '.join(CHANNELS[name].LABEL for name in ready)}")

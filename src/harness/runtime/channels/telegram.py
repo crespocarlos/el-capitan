@@ -4,6 +4,7 @@ a session that does."""
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -54,17 +55,34 @@ def post(token: str, method: str, fields: dict) -> dict:
             return json.loads(answer.read())["result"]
     except urllib.error.HTTPError as error:
         raise ValueError(f"Telegram answered HTTP {error.code}") from None
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:  # a bad token is an InvalidURL
         raise ValueError(f"Telegram could not be reached ({type(error).__name__})") from None
 
 
-def send(where: str, text: str) -> object:
+def each(token: str, method: str, messages: list[dict]) -> tuple[dict, list[str]]:
+    """Every message posted whatever happens to the others: the answer per chat, and what went wrong."""
+    done, wrong = {}, []
+    for fields in messages:
+        try:
+            done[fields["chat_id"]] = post(token, method, fields)
+        except ValueError as error:
+            wrong.append(str(error))
+    return done, wrong
+
+
+def send(where: str, text: str) -> tuple[object, str]:
     """Send to every allowed chat; the message's number in each."""
     token, chats = bot(where)
-    return {chat: post(token, "sendMessage", {"chat_id": chat, "text": text})["message_id"] for chat in chats}
+    done, wrong = each(token, "sendMessage", [{"chat_id": chat, "text": text} for chat in chats])
+    if not done:
+        raise ValueError(wrong[0])
+    numbers = {chat: answer["message_id"] for chat, answer in done.items() if "message_id" in answer}
+    return numbers or None, f"not to {len(wrong)} of {len(chats)} chats: {wrong[0]}" if wrong else ""
 
 
 def update(where: str, sent: object, text: str) -> None:
     token, _ = bot(where)
-    for chat, number in sent.items() if isinstance(sent, dict) else ():
-        post(token, "editMessageText", {"chat_id": chat, "message_id": number, "text": text})
+    numbers = sent.items() if isinstance(sent, dict) else ()
+    _, wrong = each(token, "editMessageText", [{"chat_id": chat, "message_id": number, "text": text} for chat, number in numbers])
+    if wrong:
+        raise ValueError(wrong[0])

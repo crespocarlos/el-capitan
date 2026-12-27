@@ -20,7 +20,7 @@ read any of them before you install. Two of them are guards, the shell guard and
 ## Phone alerts
 
 A message like "Codex in `shop` wants to run: git push" arrives when a question has waited a minute, and gets
-"No longer waiting" once it is answered. You answer on the computer; the message has no buttons.
+"No longer waiting" once it is answered, if that is within an hour. You answer on the computer; the message has no buttons.
 
 To turn it on, set up a bot with Claude Code's Telegram plugin and run `install.sh` in a terminal. It finds the bot in
 your Claude config folders and asks once whose sessions may alert; every answer defaults to no. It saves the answers in
@@ -54,7 +54,8 @@ listed folders never alerts, so leave out an account whose content must stay on 
   buttons.
 - **Codex and long commands:** Codex logs an approval only when the command ends, so one you approved within the minute that
   runs past it still sends a message.
-- **Outcomes** go to `~/.agent/state/alerts.log`, and `elcap doctor` warns when the last one failed.
+- **No log, no alert:** only the session's log shows that you answered. A Cursor session that names none never alerts.
+- **Outcomes** go to `~/.agent/state/alerts.log`, and `elcap doctor` warns when the last one had a problem.
 
 ## Rules
 

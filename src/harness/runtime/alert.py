@@ -27,13 +27,18 @@ LONGEST = 300  # characters of a command or question sent
 HIDDEN = "•••"
 # The log entries that show a call was answered; a hook's own entry may name the call while the question is open.
 ANSWERS = frozenset({"call-started", "declined-call", "user"})
+PATCHED = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)  # each file a Codex patch names
 
-NAMED = r"[\w-]*(?:token|secret|password|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|credential)[\w-]*"
-VALUE = r"(?:\"[^\"]*\"|'[^']*'|[^\s\"']+)"
+NAMED = (
+    r"[\w-]*(?:token|secret|password|passwd|pwd|passphrase|(?<![a-z])pass(?![a-z])"
+    r"|api[_-]?key|access[_-]?key|private[_-]?key|credential)[\w-]*"
+)
+VALUE = r"(?:\\*\"[^\"]*(?:\"|$)|\\*'[^']*(?:'|$)|[^\s\"']+)"  # a quote may be escaped, or never closed
 MASKS = (
-    (re.compile(r"(?i)(authorization[\"']?\s*[=:]\s*)[^\"'\n]+"), rf"\1{HIDDEN}"),
-    (re.compile(rf"(?i)({NAMED}[\"']?\s*[=:]\s*){VALUE}"), rf"\1{HIDDEN}"),
+    (re.compile(r"(?i)(authorization\\*[\"']?\s*[=:]\s*)[^\"'\n]+"), rf"\1{HIDDEN}"),
+    (re.compile(rf"(?i)({NAMED}\\*[\"']?\s*[=:]\s*){VALUE}"), rf"\1{HIDDEN}"),
     (re.compile(rf"(?i)(--?{NAMED}\s+){VALUE}"), rf"\1{HIDDEN}"),
+    (re.compile(rf"(?i)(\b(?:login|sshpass)\b[^|;&]*?\s-p\s+){VALUE}"), rf"\1{HIDDEN}"),
     (re.compile(rf"(?i)\b(bearer|basic)\s+{VALUE}"), rf"\1 {HIDDEN}"),
     (re.compile(r"(\s(?:-u|--user)[\s=]*)[\"']?[^\s:\"']+:[^\s\"']+[\"']?"), rf"\1{HIDDEN}"),
     (re.compile(rf"(\s-p)(?=\S){VALUE}"), rf"\1{HIDDEN}"),
@@ -71,17 +76,19 @@ def message(event: dict) -> str:
         for asked in questions:
             lines += [str(asked.get("question") or ""), *(f"- {option.get('label')}" for option in asked.get("options") or [])]
         return f"{who} asks:\n{safe(chr(10).join(lines))}"
-    if command := fields.get("command"):
-        return f"{who} wants to run:\n{safe(str(command))}"
-    if path := fields.get("file_path"):
-        return f"{who} wants to use {tool} on:\n{safe(str(path))}"
+    command = str(fields.get("command") or "")
+    if command and tool == "Shell":
+        return f"{who} wants to run:\n{safe(command)}"
+    # Another tool's `command` can hold a file's text: Codex puts the whole patch there, so only its file names are sent.
+    if paths := fields.get("file_path") or "\n".join(PATCHED.findall(command)):
+        return f"{who} wants to use {tool} on:\n{safe(str(paths))}"
     return f"{who} wants to use {tool}" if tool else f"{who} has stopped and is waiting for you"
 
 
-def rows(path: Path) -> list[dict]:
+def rows(text: bytes) -> list[dict]:
     """The whole JSON lines of a session log; a line still being written is left for the next read."""
     found = []
-    for line in path.read_bytes().splitlines():
+    for line in text.splitlines():
         try:
             row = json.loads(line)
         except ValueError:
@@ -91,17 +98,24 @@ def rows(path: Path) -> list[dict]:
     return found
 
 
-def open_call(log: list[dict], fields: dict) -> str:
-    """The id of the newest call that asks: Claude Code's with this input, Codex's last; empty when the log has none."""
+def bare(text: str) -> str:
+    """`text` without its quotes and backslashes, so a command compares equal however often it was escaped."""
+    return re.sub(r"[\\\"']", "", text)
+
+
+def open_call(log: list[dict], fields: dict, before: list[dict]) -> str:
+    """The id of the newest call that asks, or empty while the log has none: Claude Code's with this input; Codex's that
+    holds this command, else its newest. A call answered `before` the question opened is an earlier one."""
+    command = bare(json.dumps(str(fields.get("command") or ""))[1:-1])
+    exact, others = [], []
     for row in reversed(log):
         payload, said = row.get("payload"), row.get("message")
         if isinstance(payload, dict) and str(payload.get("type")).endswith("_call") and payload.get("call_id"):
-            return str(payload["call_id"])
+            (exact if command and command in bare(json.dumps(payload)) else others).append(str(payload["call_id"]))
         content = said.get("content") if isinstance(said, dict) else None
-        for item in content if isinstance(content, list) else []:
-            if isinstance(item, dict) and item.get("type") == "tool_use" and item.get("input") == fields:
-                return str(item.get("id") or "")
-    return ""
+        said_here = [item for item in content if isinstance(item, dict)] if isinstance(content, list) else []
+        exact.extend(str(item.get("id") or "") for item in said_here if item.get("type") == "tool_use" and item.get("input") == fields)
+    return next((call for call in [*exact, *others] if call and not any(answers(row, call) for row in before)), "")
 
 
 def answers(row: dict, call: str) -> bool:
@@ -115,12 +129,16 @@ def answers(row: dict, call: str) -> bool:
 class Question:
     """One open question, followed in the session's log and by the harness process that asked it."""
 
-    def __init__(self, event: dict, pid: int) -> None:
+    def __init__(self, event: dict, pid: int, opened: int) -> None:
+        """`opened` is the log's size when the question opened: what it held then is no answer."""
         log = event.get("log")
         self.log = Path(log) if isinstance(log, str) and log and Path(log).is_file() else None
         self.pid = pid
-        self.call = open_call(rows(self.log), event.get("input") or {}) if self.log else ""
-        self.size = -1 if self.call or not self.log else self.log.stat().st_size
+        self.fields = event.get("input") or {}
+        self.asks = bool(event.get("tool"))  # a call waits, and the log will name it; else the session just stopped
+        self.before = rows(self.log.read_bytes()[:opened]) if self.log and self.asks else []
+        self.call = ""
+        self.size = self.log.stat().st_size if self.log and not self.asks else -1
 
     def ended(self) -> bool:
         """Whether the harness process that asked is gone."""
@@ -133,15 +151,18 @@ class Question:
         return False
 
     def closed(self) -> bool:
-        """Answered, or its session ended. In a log that does not name the call, any new entry counts as the answer."""
+        """Answered, or its session ended. When no call waits, any new entry counts as the answer. Claude Code can write
+        the call to its log many seconds late, so until it is there the question is open."""
         if self.ended():
             return True
         if not self.log or not self.log.is_file() or (size := self.log.stat().st_size) == self.size:
             return False
-        if not self.call:
+        if not self.asks:
             return True
         self.size = size  # the next look reads the log only when it grew
-        return any(answers(row, self.call) for row in rows(self.log))
+        log = rows(self.log.read_bytes())
+        self.call = self.call or open_call(log, self.fields, self.before)
+        return bool(self.call) and any(answers(row, self.call) for row in log)
 
 
 def follow(given: dict, sleep: Callable[[float], None] = time.sleep) -> list[str]:
@@ -149,7 +170,9 @@ def follow(given: dict, sleep: Callable[[float], None] = time.sleep) -> list[str
     channel that fails does not keep the others from sending."""
     event = given["event"]
     sleep(SETTLE)
-    question = Question(event, given.get("pid") or 0)
+    question = Question(event, given.get("pid") or 0, given.get("opened") or 0)
+    if not question.log:
+        return ["not sent: the session has no log that would show your answer"]
     waited = SETTLE
     while waited < DELAY:
         if question.closed():
@@ -161,12 +184,12 @@ def follow(given: dict, sleep: Callable[[float], None] = time.sleep) -> list[str
     text, outcomes, sent = message(event), {}, {}
     for name, where in given["to"].items():
         try:
-            sent[name] = channel(name).send(where, text)
-            outcomes[name] = "sent"
+            sent[name], missed = channel(name).send(where, text)
+            outcomes[name] = f"sent, but {missed}" if missed else "sent"
         except ValueError as error:
             outcomes[name] = f"failed: {error}"
     waited = 0.0
-    while question.log and any(receipt is not None for receipt in sent.values()) and waited < WATCH:
+    while any(receipt is not None for receipt in sent.values()) and waited < WATCH:
         if question.closed():
             for name, receipt in sent.items():
                 if receipt is None:
@@ -174,7 +197,7 @@ def follow(given: dict, sleep: Callable[[float], None] = time.sleep) -> list[str
                 try:
                     channel(name).update(given["to"][name], receipt, f"{text}\n\n✔ No longer waiting")
                 except ValueError as error:
-                    outcomes[name] = f"failed: {error}"
+                    outcomes[name] = f"sent, but not marked as answered: {error}"
             break
         sleep(5.0)
         waited += 5.0
