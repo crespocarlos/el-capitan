@@ -1,5 +1,5 @@
 """The doctor's environment checks: the interpreter and the lock, the required tools, the harness versions, the hooks
-that never ran, the review `architecture` setting."""
+that never ran, the phone alerts, the review `architecture` setting."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from core.review.review_vocabulary import architecture_lines
-from harness.runtime import elcap_hook
+from harness.runtime import alert, elcap_hook
 from harness.runtime.config import shown
 from harness.targets import adapters
 from lib.files import read_json_object
@@ -156,6 +156,22 @@ def check_hooks_ran(home: Path, root: Path = ROOT) -> list[Line]:
         else:
             lines.append(Line("note", "hooks", f"{status}; never ran since install, so no dispatched reply was saved yet"))
     return lines
+
+
+def check_alerts(home: Path, alerts: dict) -> list[Line]:
+    """Phone alerts, when `alerts` of ~/.agent/config.json turns them on: a WARN when the bot's folder is incomplete or
+    the last alert failed (nothing else reports it), else a note of whose sessions alert."""
+    if not alerts["telegram"] or not alerts["from"]:
+        return []
+    try:
+        alert.bot(alerts["telegram"])
+    except ValueError as error:
+        return [Line("WARN", "alerts", f"no phone alert can be sent: {error}")]
+    log = RuntimePaths.default(home).state / "alerts.log"
+    last = log.read_text(encoding="utf-8").splitlines()[-1:] if log.is_file() else []
+    if last and " failed: " in last[0]:
+        return [Line("WARN", "alerts", f"the last phone alert was not sent: {last[0]}")]
+    return [Line("ok", "alerts", f"phone alerts are on for {', '.join(alerts['from'])}")]
 
 
 def check_architecture(home: Path, repo: Path | None) -> list[Line]:

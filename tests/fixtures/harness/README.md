@@ -11,6 +11,9 @@ through `elcap hook`'s normalize, dispatch and encode in process (the launcher's
 | `cursor-cli` | the same sources as `cursor`; the CLI loads the same local plugin | unverified: the CLI is not installed |
 | `codex` | the Codex hooks docs: Claude-shaped events, `SubagentStop.last_assistant_message`; `rollout-subagent.jsonl` is the structure of a forked reviewer's rollout from a live review (2026-11-30, codex-cli 0.172.0), every text value synthetic, read by `test_capture_all_agents.py` | payloads unverified; rollout verified |
 
+`PermissionRequest.json` has the structure recorded live on 2026-12-27 (Claude Code 2.1.358, codex-cli 0.180.0). `stop.json`
+is built from the field names of the 2026-11-27 probe log, unverified live.
+
 To refresh them from a live harness: `~/.agent/bin/elcap hook --record <dir>`, use the harness, then
 `elcap hook --record off`; `<dir>/<harness>/` holds one redacted payload per event and tool. Copy the structure here
 and put the placeholders back where the test fills a value.

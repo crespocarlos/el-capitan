@@ -1,0 +1,11 @@
+{
+  "session_id": "{session}",
+  "turn_id": "<string>",
+  "transcript_path": "{transcript}",
+  "cwd": "{cwd}",
+  "hook_event_name": "PermissionRequest",
+  "model": "<string>",
+  "permission_mode": "default",
+  "tool_name": "Bash",
+  "tool_input": {"command": "{command}", "description": "<string>", "sandbox_permissions": "require_escalated"}
+}

@@ -19,7 +19,7 @@ from harness.runtime import mcp_roles
 from harness.runtime.config import ConfigError, load_config
 from lib.runtime import RuntimePaths
 from scripts.maintenance.doctor_checks import ROOT, Line, check_auto_memory, check_blocks, check_harness_files, check_hooks, check_links
-from scripts.maintenance.doctor_env import check_architecture, check_environment, check_harnesses, check_hooks_ran, check_tools
+from scripts.maintenance.doctor_env import check_alerts, check_architecture, check_environment, check_harnesses, check_hooks_ran, check_tools
 from scripts.maintenance.doctor_mcp import check_elcap_servers, check_role_servers, repo_root
 
 
@@ -52,7 +52,9 @@ def main(argv: list[str] | None = None) -> int:
     lines = []
     mcp: dict | None
     try:
-        mcp = load_config(RuntimePaths.default(home).agent)["mcp"]
+        config = load_config(RuntimePaths.default(home).agent)
+        mcp = config["mcp"]
+        lines += check_alerts(home, config["alerts"])
     except ConfigError as error:
         mcp = None
         lines.append(Line("FAIL", "config", f"{error}; fix the file"))

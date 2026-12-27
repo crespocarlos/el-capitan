@@ -15,6 +15,42 @@ read any of them before you install. Two of them are guards, the shell guard and
 | `post_tool` (`PostToolUse`, `PostToolUseFailure` / `postToolUse`, `postToolUseFailure`) | Bash, Write, Edit, Skill, `sourcerer` code-search MCP; Cursor every tool | `log-tool-use` emits local JSON telemetry; `skill-seen` records a skill the agent loaded (the Skill tool, or a shell read of its `SKILL.md`) and a code-index call it made |
 | `subagent_stop` (`SubagentStop` / `subagentStop`) | Subagent ends | `capture-reply` (`elcap review-findings capture`) saves a persona's or the probe's reply as `<name>.out.md` when the dispatch prompt carries the `elcap-review-out: <dir> <name> <nonce>` marker and `<name>.expect` holds the same nonce; no one saves a reply by hand. A reply with no valid `elcap-reply` block leaves `<name>.unanswered`, and the hook asks the agent once to deliver. A repeated stop changes nothing; a later, different reply moves the earlier one to `<name>.prev.md`. How the transcript is found in each harness: `src/core/replies.py`. Outcomes go to `~/.agent/state/capture-reply.log`. |
 | `session_start` (`SessionStart` / `sessionStart`) | Session begins | `agents-refresh.sh` re-renders an agent file gone stale; `memory-session` lists this repository's five best-record memory units; after a compaction `skill-reset` clears the loaded skills; the adapter adds the always-on rules to the session context |
+| `needs_you` (`PermissionRequest` / `stop`) | The session waits for you | `phone-alert` sends a Telegram message when the question is still open a minute later. Off until you [turn it on](#phone-alerts) |
+
+## Phone alerts
+
+A message like "Codex in `shop` wants to run: git push" arrives when a question has waited a minute, and gets
+"No longer waiting" once it is answered. You answer on the computer; the message has no buttons.
+
+To turn it on, set up a bot with Claude Code's Telegram plugin, then name its folder and the config folders whose
+sessions may alert in `~/.agent/config.json`. A session outside the listed folders never alerts, so leave out an account
+whose content must not reach Telegram:
+
+```json
+{
+  "alerts": {
+    "telegram": "~/.claude/channels/telegram",
+    "from": ["~/.claude", "~/.codex", "~/.cursor"]
+  }
+}
+```
+
+| Harness | Alerts when | Checked live (2026-12-27) |
+|---|---|---|
+| Claude Code | It asks for permission or asks you a question, in background sessions too | 2.1.358 |
+| Codex | It asks for approval. Review the new hook once in the CLI's `/hooks` | CLI 0.180.0; not the desktop app |
+| Cursor | It stops at the end of a turn, because no Cursor hook says that an approval is waiting | no |
+
+- **What is sent:** the harness, the folder's name, and the command, the question with its choices, or the file's path, cut
+  to 300 characters. A file's content is never sent. Values that look like a password, key or token are masked, and a
+  text that gitleaks flags or cannot scan is left out. Masking goes by shape, so an unusual secret can get through.
+- **What goes out to the network:** the hook starts a separate process (`harness/runtime/alert.py`), which calls
+  `api.telegram.org`. It never reads the bot's messages, so it does not disturb a session that does.
+- **Sessions started with `--channels`** are skipped, because the Telegram plugin sends their permission questions itself,
+  with buttons.
+- **Codex and long commands:** Codex logs an approval only when the command ends, so one you approved within the minute that
+  runs past it still sends a message.
+- **Outcomes** go to `~/.agent/state/alerts.log`, and `elcap doctor` warns when the last one failed.
 
 ## Rules
 

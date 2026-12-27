@@ -9,7 +9,8 @@
     "pre_read": {"native": "PreToolUse", "matcher": "Read|Grep|Glob|mcp__.*sourcerer.*"},
     "pre_tool": {"native": "PreToolUse", "matcher": "Write|Edit|MultiEdit|NotebookEdit|mcp__.+__review_close"},
     "post_tool": {"native": ["PostToolUse", "PostToolUseFailure"], "matcher": "Bash|Write|Edit|Skill|mcp__.*sourcerer.*"},
-    "subagent_stop": {"native": "SubagentStop"}
+    "subagent_stop": {"native": "SubagentStop"},
+    "needs_you": {"native": "PermissionRequest"}
   },
   "deny": {
     "modes": {"*": true},
