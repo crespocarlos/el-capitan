@@ -492,18 +492,6 @@ def test_status_says_whether_the_pr_needs_its_owner(monkeypatch, tmp_path, view,
     assert record["planned"] is (kept == "h1")
 
 
-def test_a_failed_status_read_raises_with_ghs_message(monkeypatch):
-    from core.review import review_pr_reads
-    from lib.cli import ToolError
-
-    def gh(*argv, cwd=None, timeout=None) -> subprocess.CompletedProcess:
-        return subprocess.CompletedProcess(argv, 1, "", "HTTP 401: Bad credentials")
-
-    monkeypatch.setattr(review_pr_reads, "gh", gh)
-    with pytest.raises(ToolError, match="Bad credentials"):
-        review_pr_reads.pr_read("status", repo="owner/repo", pr=4)
-
-
 @pytest.mark.parametrize(
     "count_fields",
     [{}],

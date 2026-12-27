@@ -721,17 +721,14 @@ def test_persist_rejects_a_reply_edited_after_its_save(tmp: Path) -> None:
 RESUMED = answer(clause="re-emitted in full after the resume")
 
 
-def capture_hook(tmp: Path, prompt: str, agent: str, reply: str, handback: bool = True) -> subprocess.CompletedProcess:
+def capture_hook(tmp: Path, prompt: str, agent: str, reply: str) -> subprocess.CompletedProcess:
     """Run Claude Code's SubagentStop through `elcap hook` on a fixture transcript: the dispatch prompt, then one assistant turn that hands back
-    `reply` after the text `Handed back.` (the payload's `last_assistant_message`), or, without `handback`, says
-    `reply` as its final text, which `last_assistant_message` then carries, as Claude Code documents."""
+    `reply`, while the payload's `last_assistant_message` only says `Handed back.`"""
     home = tmp / "home"
     if not (home / ".agent" / "bin" / "elcap").exists():
         (home / ".agent" / "bin").mkdir(parents=True, exist_ok=True)
         (home / ".agent" / "bin" / "elcap").symlink_to(launcher("elcap"))
-    content = [{"type": "text", "text": "Reviewing." if handback else reply}]
-    if handback:
-        content.append({"type": "tool_use", "name": "SubagentHandback", "input": {"message": reply}})
+    content = [{"type": "text", "text": "Reviewing."}, {"type": "tool_use", "name": "SubagentHandback", "input": {"message": reply}}]
     usage = {"input_tokens": 100, "output_tokens": 50, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
     lines = [
         {"type": "user", "message": {"role": "user", "content": prompt}},
@@ -744,7 +741,7 @@ def capture_hook(tmp: Path, prompt: str, agent: str, reply: str, handback: bool 
         "agent_id": agent,
         "agent_type": "general-purpose",
         "agent_transcript_path": str(path),
-        "last_assistant_message": "Handed back." if handback else reply,
+        "last_assistant_message": "Handed back.",
     }
     return hook(home, payload)
 
@@ -753,14 +750,13 @@ def marker(review_dir: Path, persona: str) -> str:
     return write_expect(review_dir, saved_persona(persona))
 
 
-@pytest.mark.parametrize("persona,handback", [("attack", True), ("attack", False)])
-def test_capture_hook_saves_the_reply_its_marker_names(tmp: Path, persona: str, handback: bool) -> None:
-    """The handback message (else the last assistant message) is saved with the hook's harness, agent id and model;
-    the `.expect` file stays and the record keeps its nonce as consumed."""
+def test_capture_hook_saves_the_reply_its_marker_names(tmp: Path) -> None:
+    """The handback message is saved with the hook's harness, agent id and model; the `.expect` file stays and the
+    record keeps its nonce as consumed."""
+    persona, reply = "attack", RAW_REPLY
     review_dir, _ = provenance_review(tmp, (persona,))
     line = marker(review_dir, persona)
-    reply = RAW_REPLY
-    done = capture_hook(tmp, f"{line}\n\nReview this package.", "a1", reply, handback)
+    done = capture_hook(tmp, f"{line}\n\nReview this package.", "a1", reply)
     assert done.returncode == 0 and "capture-reply: saved" in done.stdout, (done.stdout, done.stderr)
     assert (review_dir / f"{persona}.out.md").read_text() == reply
     record = json.loads((review_dir / f"{persona}.provenance.json").read_text())

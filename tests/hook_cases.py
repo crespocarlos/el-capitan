@@ -171,6 +171,8 @@ DENY = [
     ("gh pr create -- --draft", "clean", "pr-draft"),
     ("gh --hostname github.com pr create --title task", "clean", "pr-draft"),
     ("gh pr ready 12", "clean", "pr-draft"),
+    ("gh pr create", "clean", "pr-draft"),  # no word after the verb: an empty argument list is still checked
+    ("gh pr ready", "clean", "pr-draft"),
     # A repository whose history is Conventional Commits holds a new subject to the format: -m, a heredoc, -F.
     ('git commit -m "update the notes"', "conventional", "commit-format"),
     ("git commit -m \"$(cat <<'EOF'\nUpdate the notes\n\nWhy it changed.\nEOF\n)\"", "conventional", "commit-format"),

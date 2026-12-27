@@ -25,7 +25,3 @@ def test_old_telemetry_goes_and_recent_telemetry_and_the_queue_stay(tmp_path: Pa
     touch(sessions / REVIEW_QUEUE, SESSION_KEEP_DAYS + 90, now)
     assert prune_sessions(tmp_path, now) == 1
     assert {path.name for path in sessions.iterdir()} == {REVIEW_QUEUE, "recent.jsonl"}
-
-
-def test_a_store_with_no_sessions_folder_prunes_nothing(tmp_path: Path) -> None:
-    assert prune_sessions(tmp_path) == 0

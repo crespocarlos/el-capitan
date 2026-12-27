@@ -289,7 +289,6 @@ def test_the_coverage_gate_refuses_a_slice_that_would_lose_a_hunk(tmp: Path) -> 
 # --- the layout: one shared head and the whole diff before any per-persona material -------------
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "assemble"
-REVIEW_TOOL = TOOL.parent
 PERSONAS = LENSES
 CONSUMER_PERSONAS = ("acceptance", "attack", "core", "impact")
 PRIOR_HEADING = "## Already reported in an earlier round"

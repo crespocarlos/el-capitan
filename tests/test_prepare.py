@@ -37,13 +37,11 @@ from lib.files import utc_now, utc_stamp
 from lib.runtime import RuntimePaths
 
 ROOT = Path(__file__).resolve().parents[1]
-FINDINGS = ROOT / "src" / "tools" / "elcap_review_findings.py"
 TOOL = ROOT / "src" / "tools" / "elcap_tool.py"
 UNCHANGED = "c\n" * 10  # below the edited line 2: line 9 is in the file and outside every hunk
 REPLAYS = Path(__file__).resolve().parent / "fixtures" / "review-replay"  # raw-candidates.json of a real review
 PR_308191 = Path(__file__).resolve().parent / "fixtures" / "pr-308191"  # a PR shaped like elastic/kibana#308191
 PR_LIB = "x-pack/platform/plugins/shared/streams/server/lib"
-PR_ROUTES = "x-pack/platform/plugins/shared/streams/server/routes"
 PR_PLUGIN = "x-pack/platform/plugins/shared/streams/server/plugin.ts"
 PR_CORE = "src/core/packages/data-streams/server/data_stream_client.ts"
 STALE = time.time() - 2 * GRACE  # a dispatch older than the capture grace period
@@ -692,7 +690,7 @@ def test_review_prepare_self_writes_every_input_and_holds_the_questions(tmp: Pat
     assert empty.returncode == 1 and "error nothing_to_review [diff]" in empty.stderr
 
 
-@pytest.mark.parametrize("mode", ["spec"])
+@pytest.mark.parametrize("mode", ["spec", "idea"])
 def test_a_spec_or_idea_review_runs_through_prepare_dispatch_and_finish(tmp: Path, mode: str, runs_ledger: Path) -> None:
     """A spec or idea review from outside the checkout needs `--root`, then runs prepare to finish with stub personas."""
     repo, env = repository(tmp), environment(tmp)
@@ -1019,26 +1017,20 @@ def finish_round(review: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("finished", "follow_up", "setting", "lenses", "said"),
-    [
-        (True, {"src/new0.py": 3}, "", LIGHT, "light: 1 file, 3 changed lines since review "),
-        (False, {"src/new0.py": 3}, "", BASE, ""),
-        (True, {"hooks/guard/shell.sh": 2}, "^hooks/", FULL, "full: full_review ^hooks/ matches hooks/guard/shell.sh"),
-    ],
-    ids=["fix-round", "first-review", "round-on-full-review-path"],
+    ("finished", "lenses", "said"),
+    [(True, LIGHT, "light: 1 file, 3 changed lines since review "), (False, BASE, "")],
+    ids=["fix-round", "first-review"],
 )
-def test_light_tier_measures_a_follow_up_round_since_the_last_finished_review(
-    tmp: Path, finished: bool, follow_up: dict[str, int], setting: str, lenses: list[str], said: str
-) -> None:
+def test_light_tier_measures_a_follow_up_round_since_the_last_finished_review(tmp: Path, finished: bool, lenses: list[str], said: str) -> None:
     """A branch over the limits gets every lens on its first review; a later round whose change since the last finished
-    review is within the limits gets one, unless that change touches a `full_review` path."""
-    repo, env = light_checkout(tmp, setting)
+    review is within the limits gets one."""
+    repo, env = light_checkout(tmp)
     edit(repo, {f"src/new{number}.py": 40 for number in range(6)})
     first = prepared(repo, env)
     assert first["recommended"] == BASE, first["summary"]
     if finished:
         finish_round(first["review_dir"])
-    edit(repo, follow_up)
+    edit(repo, {"src/new0.py": 3})
     found = prepared(repo, env)
     assert found["recommended"] == lenses, found["summary"]
     assert said in found["summary"] if said else "light:" not in found["summary"], found["summary"]

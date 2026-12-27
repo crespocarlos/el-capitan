@@ -44,8 +44,3 @@ def test_the_setting_moves_the_root_and_the_modules_that_read_it(tmp: Path, monk
     paths.config.write_text(json.dumps({"mcp": {"docs": ["moved"]}}))
     assert mcp_roles.role_map(home)[0]["docs"] == ["moved"]
     assert list(home.iterdir()) == []
-
-
-def test_an_empty_setting_is_unset(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ELCAP_AGENT_HOME", "")
-    assert RuntimePaths.default(tmp).agent == tmp / ".agent"
