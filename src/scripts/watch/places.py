@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import os
 import re
+from bisect import insort
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from harness.sessions.log import Touch
+from harness.sessions.touches import BARE
 from lib import git
 
 INSIDE = re.compile(r"^(.*?)/\.claude/worktrees/([^/]+)")  # a worktree Claude Code keeps inside the main checkout
 AGENTS = re.compile(r"/\.claude/worktrees/agent-[0-9a-f]+$")  # one made for a single subagent: no task of its own
-COMMIT = re.compile(r"[0-9a-f]{7,40}")
 DEFAULTS = frozenset({"main", "master"})
+
+Made = tuple[float, str, str]  # when a command created a worktree, its branch, and the checkout it was created from
 
 
 @dataclass
@@ -21,19 +24,20 @@ class Places:
     """Paths and branches, asked of git once per folder; make a new one to see later branch switches (`renewed`)."""
 
     home: str
-    made: dict[str, tuple[str, str]] = field(default_factory=dict)  # a worktree a command created: its branch and its base
+    made: dict[str, list[Made]] = field(default_factory=dict)  # per path, oldest first: a removed one's path may be used again
     roots: dict[str, str] = field(default_factory=dict)
     mains: dict[str, str] = field(default_factory=dict)
     moves: dict[str, list[tuple[float, str, str]]] = field(default_factory=dict)
     now: dict[str, str] = field(default_factory=dict)
     defaults: dict[str, frozenset[str]] = field(default_factory=dict)
+    remotes: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def renewed(self) -> Places:
         return Places(self.home, self.made)
 
-    def learn(self, touch: Touch) -> None:
-        if touch.base and touch.branch:
-            self.made[touch.path] = (touch.branch, touch.base)
+    def learn(self, touch: Touch, at: float) -> None:
+        if touch.base and (found := (at, touch.branch, touch.base)) not in (known := self.made.setdefault(touch.path, [])):
+            insort(known, found)
 
     def root(self, path: str) -> str:
         """The checkout `path` lies in, also when that worktree has been removed since; empty outside any."""
@@ -66,7 +70,7 @@ class Places:
                 return str(git.main_checkout(Path(root)))
             except git.GitError:
                 return root
-        base = self.root(self.made[root][1]) if root in self.made else ""
+        base = self.root(self.made[root][-1][2]) if root in self.made else ""
         return self.main(base) if base and base != root else root
 
     def linked(self, root: str) -> bool:
@@ -76,9 +80,27 @@ class Places:
         return bool(AGENTS.search(root))
 
     def branch(self, root: str, at: float) -> str:
-        """The branch `root` was on at `at` (now when 0); empty when nothing says, or it was on a bare commit."""
-        found = self.on_disk(root, at) if Path(root).is_dir() else self.made.get(root, ("", ""))[0]
-        return "" if COMMIT.fullmatch(found) else found
+        """The branch `root` was on at `at` (now when 0); empty when nothing says, or it was on no branch."""
+        found = self.checked_out(root, at)
+        return "" if BARE.fullmatch(found) or found.startswith(self.remote_names(root)) else found
+
+    def checked_out(self, root: str, at: float) -> str:
+        made, there = self.made.get(root, []), Path(root).is_dir()
+        before = [entry for entry in made if not at or entry[0] <= at]
+        # Git knows only the checkout that is there now, not one removed before the same path was used again.
+        if made and (not there or (before and before[-1] != made[-1])):
+            return (before[-1] if before else made[0])[1]
+        return self.on_disk(root, at) if there else ""
+
+    def remote_names(self, root: str) -> tuple[str, ...]:
+        """What the name of a remote's branch starts with; checking one out leaves no branch."""
+        repo = self.main(root)
+        if repo not in self.remotes:
+            try:
+                self.remotes[repo] = tuple(f"{name}/" for name in git.remotes(Path(repo))) if Path(repo).is_dir() else ()
+            except git.GitError:
+                self.remotes[repo] = ()
+        return self.remotes[repo]
 
     def on_disk(self, root: str, at: float) -> str:
         if root not in self.moves:

@@ -16,13 +16,15 @@ from textual.widgets import DataTable, Footer, Static
 from textual.worker import get_current_worker
 
 from harness.runtime.questions import plain
-from scripts.watch.listing import HEADS, SHORT, cells, cut, share, written_and_read
-from scripts.watch.snapshot import Need, Row, Snapshot, Watch, ago, title
+from harness.sessions.log import Log
+from scripts.watch.listing import HEADS, NARROWEST, SHORT, caveats, cells, cut, money, share, state_of, written_and_read
+from scripts.watch.snapshot import Need, Row, Snapshot, Watch, ago, cost_of, title
 
 EVERY = 3.0  # seconds between two looks
 WIDE = 110  # columns below which only the essential ones are shown
 ESSENTIAL = ("TASK", "STATE", "PR", "LAST")
 LONGEST = 48  # characters of a task's name on a wide screen
+OTHERS = 95  # columns the rest of a row usually takes there
 STYLES = {"needs you": "bold yellow", "working": "green", "turn failed": "bold red"}
 NEEDS, TASKS = "needs", "tasks"
 
@@ -35,12 +37,13 @@ class WatchScreen(App[None]):
     #needs { height: auto; max-height: 30%; }
     #tasks { height: 1fr; }
     #detail-box { height: auto; max-height: 35%; border-top: solid $accent; padding: 0 1; }
-    #notes { height: auto; max-height: 6; padding: 0 1; color: $text-muted; }
+    #notes-box { height: auto; max-height: 6; border-top: solid $panel; padding: 0 1; color: $text-muted; }
+    #detail-box:focus, #notes-box:focus { border-top: solid $warning; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("q", "quit", "Quit"),
         Binding("r", "look", "Refresh"),
-        Binding("tab", "focus_next", "Needs you / Tasks", priority=True),
+        Binding("tab", "focus_next", "Next part", priority=True),
         Binding("enter", "open", "How to open it", priority=True),
     ]
 
@@ -50,15 +53,17 @@ class WatchScreen(App[None]):
         self.snapshot: Snapshot | None = None
         self.looking = False  # one look at a time: a slow one is never overtaken by the next
         self.answer = ("", "")  # a session, and how to open it
+        self.used = TASKS  # the table the cursor was in last: scrolling the details keeps showing its row
 
     def compose(self) -> ComposeResult:
         yield Static("Needs you", classes="head")
         yield DataTable(id=NEEDS, cursor_type="row", show_header=False)
         yield Static("Tasks", classes="head", id="tasks-head")
         yield DataTable(id=TASKS, cursor_type="row")
-        with VerticalScroll(id="detail-box", can_focus=False):
+        with VerticalScroll(id="detail-box"):
             yield Static("Reading the sessions of the last 14 days…", id="detail", markup=False)
-        yield Static("", id="notes", markup=False)
+        with VerticalScroll(id="notes-box"):
+            yield Static("", id="notes", markup=False)
         yield Footer()
 
     def on_mount(self) -> None:
@@ -99,7 +104,7 @@ class WatchScreen(App[None]):
         needs = [(Text(ago(found.at - need.since)), Text(self.line(need, width))) for need in found.needs]
         self.fill(NEEDS, chosen, ("WAITS", "WHAT"), needs or [(Text(""), Text("nothing that can be seen from here", style="dim"))])
         shown = HEADS if width >= WIDE else ESSENTIAL
-        longest = LONGEST if width >= WIDE else max(12, width - 42)
+        longest = min(LONGEST, max(NARROWEST, width - OTHERS)) if width >= WIDE else max(12, width - 42)
         self.fill(TASKS, chosen, shown, [self.columns(row, found.at, shown, longest) for row in found.rows])
         self.query_one("#tasks-head", Static).update(Text(f"Tasks  {share(found)}" if found.rows else "Tasks  none in the last 14 days"))
         self.query_one("#notes", Static).update(Text("\n".join(f"Not seen here: {note}" for note in found.notes)))
@@ -135,15 +140,15 @@ class WatchScreen(App[None]):
         self.detail()
 
     def on_descendant_focus(self) -> None:
+        self.used = next((name for name in (NEEDS, TASKS) if self.table(name).has_focus), self.used)
         self.detail()
 
     def current(self) -> Need | Row | None:
-        """What the cursor of the focused table is on."""
+        """What the cursor of the table used last is on."""
         if self.snapshot is None:
             return None
-        name = NEEDS if self.table(NEEDS).has_focus else TASKS
-        found = self.snapshot.needs if name == NEEDS else self.snapshot.rows
-        index = self.table(name).cursor_row
+        found = self.snapshot.needs if self.used == NEEDS else self.snapshot.rows
+        index = self.table(self.used).cursor_row
         return found[index] if 0 <= index < len(found) else None
 
     def detail(self) -> None:
@@ -151,11 +156,16 @@ class WatchScreen(App[None]):
         if chosen is None:
             lines = ["" if self.snapshot else "Reading the sessions of the last 14 days…"]
         elif isinstance(chosen, Need):
-            lines = [f"{title(chosen.harness)} in {chosen.where}", *chosen.text.split("\n")]
+            lines = [f"{title(chosen.harness)} in {chosen.where}", *chosen.text.split("\n"), *caveats(chosen)]
         else:
             lines = self.described(chosen)
-        if chosen is not None and self.answer[0] == session_of(chosen):
-            lines.insert(1, f"→ {self.answer[1]}")
+        if chosen is not None and self.answer[0] == (session := session_of(chosen)):
+            whose = (
+                next((f"{SHORT[part.log.harness]} {named(part.log)}: " for part in chosen.shares if part.log.session == session), "")
+                if isinstance(chosen, Row)
+                else ""
+            )
+            lines.insert(1, f"→ {whose}{self.answer[1]}")
         self.query_one("#detail", Static).update(Text("\n".join(lines)))
 
     def described(self, row: Row) -> list[str]:
@@ -163,8 +173,10 @@ class WatchScreen(App[None]):
         for part in row.shares:
             measured = part.log.harness != "cursor"
             (own, _), (agents, _) = written_and_read(part.main, measured), written_and_read(part.agents, measured)
-            name = plain(part.log.title).replace("\n", " ") or part.log.session[:8]
-            lines.append(f"  {SHORT[part.log.harness]:<6} {row.states[part.log.session]:<13} wrote {own}, its subagents {agents}  {cut(name, 60)}")
+            spent = f"{money(cost_of([part])):>8}  wrote {own}, its subagents {agents}"
+            lines.append(f"  {SHORT[part.log.harness]:<6} {row.states[part.log.session]:<13} {spent}  {named(part.log)}")
+        if row.cost.missing:
+            lines.append(f"  No price known for: {plain(', '.join(row.cost.missing))}")
         if row.findings:
             lines += ["  Undecided in the last review:", *(f"    {finding}" for finding in row.findings)]
         return lines
@@ -184,5 +196,12 @@ class WatchScreen(App[None]):
         self.detail()
 
 
+def named(log: Log) -> str:
+    return cut(plain(log.title).replace("\n", " ") or log.session[:8], 60)
+
+
 def session_of(chosen: Need | Row) -> str:
-    return chosen.session if isinstance(chosen, Need) else chosen.shares[0].log.session
+    """The session `Enter` opens: of a task, the newest of those in the state its row shows."""
+    if isinstance(chosen, Need):
+        return chosen.session
+    return next(session for session, state in chosen.states.items() if state == state_of(chosen))

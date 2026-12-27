@@ -10,8 +10,9 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+from test_phone_alert import scanner
 
-from harness.runtime import saved_questions
+from harness.runtime import alert, saved_questions
 from harness.runtime.questions import started
 from harness.sessions import claude_code, codex
 from harness.sessions.log import Log
@@ -37,6 +38,8 @@ def home(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("CODEX_HOME", raising=False)
     monkeypatch.setattr(claude_code.shutil, "which", lambda name: None)
     monkeypatch.setattr(pulls, "ask", lambda slug: ({}, "gh is not installed"))
+    clean = scanner(home, 0)
+    monkeypatch.setattr(alert, "gitleaks_path", lambda env: clean)
     shop = home / "shop"
     shop.mkdir()
     git(shop, "init", "-q", "-b", "main")
@@ -144,6 +147,96 @@ def test_a_command_names_its_worktree_by_any_spelling() -> None:
     assert [touch.path for touch in of_command("curl https://x.example/a/b", "/r")] == []
 
 
+@pytest.mark.parametrize("folder", ["$HOMEBREW_PREFIX/opt", "~nobody-has-this-name/app", "~-"])
+def test_a_folder_this_machine_cannot_name_is_left_out(folder: str) -> None:
+    assert of_command(f"cd {folder} && ls", "/r") == ()
+
+
+@pytest.mark.parametrize(
+    ("given", "branch"),
+    [("origin/main", ""), ("HEAD~1", ""), ("v1.2.0", ""), ("9.2", "9.2"), ("--detach feat/w", ""), ("-b feat/x origin/main", "feat/x")],
+)
+def test_a_worktree_of_a_bare_commit_has_no_branch(given: str, branch: str) -> None:
+    assert of_command(f"git worktree add /r/w {given}", "/r/shop")[0].branch == branch
+
+
+def switch(shop: Path, ago: float, *words: str) -> None:
+    dated = {**os.environ, **GIT, "GIT_COMMITTER_DATE": f"@{int(NOW - ago)} +0000"}
+    subprocess.run(["git", "-C", str(shop), "checkout", "-q", *words], check=True, capture_output=True, env=dated)
+
+
+def test_work_counts_for_the_branch_of_its_own_time(home: Path) -> None:
+    """On a branch its own command made, on none while a remote's branch was checked out, and never on a later one."""
+    shop = home / "shop"
+    git(shop, "update-ref", "refs/remotes/origin/main", "HEAD")
+    for ago, words in ((90, ("-b", "feat/x")), (60, ("origin/main",)), (30, ("-b", "feat/later"))):
+        switch(shop, ago, *words)
+    write(
+        claude(home, "s"),
+        said("m1", 5, shop, 9, command="git checkout -b feat/x && git commit -m x"),  # a second before the switch
+        said("m2", 40, shop, 50, file_path=str(shop / "a.py")),
+    )
+    call = {"type": "tool_use", "name": "Write", "input": {"path": str(shop / "b.py")}}
+    cursor = write(home / ".cursor/projects/shop/agent-transcripts/c/c.jsonl", {"role": "assistant", "message": {"content": [call]}})
+    os.utime(cursor, (NOW - 80, NOW - 80))
+    snapshot = look(home)
+    assert (written(snapshot), snapshot.unassigned["output"]) == ({"shop · feat/x": (5, 0)}, 40)
+    assert {share.log.harness for share in snapshot.rows[0].shares} == {"claude-code", "cursor"}
+
+
+def test_a_path_used_for_two_worktrees_keeps_both_branches(home: Path) -> None:
+    shop, again = home / "shop", home / "review"
+    write(
+        claude(home, "s"),
+        said("m1", 5, shop, 0, command=f"git worktree add -b feat/a {again}"),
+        said("m2", 50, shop, 1, file_path=str(again / "a.py")),
+        said("m3", 600, shop, 2, command=f"git worktree remove {again}; git worktree add -b feat/b {again}"),
+        said("m4", 7000, shop, 3, file_path=str(again / "a.py")),
+    )
+    git(shop, "worktree", "add", "-q", "-b", "feat/b", str(again))
+    assert written(look(home)) == {"shop · feat/a": (55, 0), "shop · feat/b": (7600, 0)}
+
+
+def test_a_look_into_another_repository_moves_nothing(home: Path) -> None:
+    shop, other = home / "shop", home / "other"
+    git(shop, "worktree", "add", "-q", "-b", "feat/w", str(home / "w"))
+    other.mkdir()
+    git(other, "init", "-q", "-b", "main")
+    git(other, "commit", "-q", "--allow-empty", "-m", "first")
+    git(other, "worktree", "add", "-q", "-b", "feat/o", str(home / "o"))
+    write(
+        claude(home, "s"),
+        said("m1", 5, shop, 0, command=f"cd {home}/w && make"),
+        said("m2", 40, shop, 1, command=f"cat {home}/o/README.md; cd {home}/o && ls"),
+        said("m3", 300, shop, 2, file_path=str(home / "o" / "a.py")),
+    )
+    assert written(look(home)) == {"shop · feat/w": (45, 0), "other · feat/o": (300, 0)}
+
+
+def test_a_task_a_session_left_does_not_show_what_that_session_does_now(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shop = home / "shop"
+    for name in ("one", "two"):
+        git(shop, "worktree", "add", "-q", "-b", f"feat/{name}", str(home / name))
+    write(claude(home, "s"), said("m1", 1, shop, 0, command=f"cd {home}/one"), said("m2", 1, shop, 1, command=f"cd {home}/two"))
+    running(monkeypatch, state="waiting")
+    assert {row.name: row.states["s"] for row in look(home).rows} == {"shop · feat/one": "moved on", "shop · feat/two": "needs you"}
+
+
+def test_a_task_costs_what_each_of_its_requests_does(home: Path) -> None:
+    """Per million, haiku writes for $0.50 and reads for $0.10, or $2.50 and $0.50 when the prompt is long."""
+    shop = home / "shop"
+    rows = [said(key, 1_000_000, shop, at, file_path=str(shop / "a.py")) for at, key in enumerate(("short", "long", "new"))]
+    for reply, model, prompt in zip(rows, ("claude-haiku-5-5", "claude-haiku-5-5", "claude-next"), (100_000, 200_000, 1), strict=True):
+        reply["message"].update(model=model, usage={"input_tokens": prompt, "output_tokens": 1_000_000})
+    path = write(claude(home, "s"), *rows[:2])
+    row = look(home).rows[0]
+    assert (row.cost.dollars, row.cost.missing) == (pytest.approx(0.51 + 2.60), ())
+    write(path, rows[2])
+    snapshot = look(home)
+    assert snapshot.rows[0].cost.missing == ("claude-next",)
+    assert "$3.11+" in render(snapshot, 160), "a model without a price is never counted as free"
+
+
 def codex_row(kind: str, at: float = 0.0, **payload: object) -> dict:
     return {"type": "event_msg", "timestamp": utc_stamp(NOW - 100 + at), "payload": {"type": kind, **payload}}
 
@@ -168,9 +261,34 @@ def test_codex_tokens_and_its_question_come_from_its_log(home: Path) -> None:
     snapshot = look(home)
     assert written(snapshot) == {"shop · feat/c": (100, 0)}
     assert [(need.where, need.text) for need in snapshot.needs] == [("shop · feat/c", "asks: Which colour?")]
-    assert any("Codex: approvals are not available" in note for note in snapshot.notes)
+    assert any("Codex: approvals may be missing" in note for note in snapshot.notes)
     write(log, codex_row("user_message"))
     assert look(home).needs == []
+    write(log, codex_row("function_call", name="request_user_input", call_id="c1", arguments=asks))
+    assert len(look(home).needs) == 1
+    write(log, codex_row("function_call_output", call_id="c1"))
+    assert look(home).needs == []
+
+
+def test_a_codex_approval_marks_its_task_and_opens_where_it_waits(home: Path) -> None:
+    git(home / "shop", "worktree", "add", "-q", "-b", "feat/c", str(home / "c"))
+    session = "0" * 36
+    script = r'exec({cmd: "cd ' + str(home / "c") + r""" && printf '\x1b[0m' \d"})"""  # JavaScript, whose escapes JSON refuses
+    log = write(
+        home / ".codex/sessions/2026/12/27" / f"rollout-{session}.jsonl",
+        {"type": "session_meta", "payload": {"cwd": str(home / "shop")}},
+        codex_row("task_started"),
+        codex_row("custom_tool_call", input=script),
+    )
+    watch = Watch(home)
+    assert [row.states[session] for row in watch.look(wait=True).rows] == ["working"]
+    assert "If it is not: cd " in watch.reopen(session)
+    process = os.getpid(), started(os.getpid())
+    asked = saved_questions.Saved("codex", session, str(home / "c"), "wants to run:\nmake", NOW, *process, str(log), log.stat().st_size)
+    saved_questions.write(home / ".agent/state/questions/q.json", asked)
+    assert [row.states[session] for row in watch.look(wait=True).rows] == ["needs you"]
+    assert watch.reopen(session).startswith("still open in Codex")
+    watch.pulls.close()
 
 
 def test_a_log_is_read_from_where_it_ended_and_again_when_it_is_replaced(home: Path) -> None:
@@ -228,6 +346,36 @@ def test_pull_requests_keep_their_last_answer_when_a_read_fails(home: Path, monk
 
 def test_the_reader_of_codex_knows_a_subagent_by_its_parent(home: Path) -> None:
     meta = {"type": "session_meta", "payload": {"cwd": str(home), "parent_thread_id": "p", "subagent_history_start_ordinal": 3}}
-    rows = [meta, {**codex_row("token_count", **tokens(900, 900)), "ordinal": 2}, {**codex_row("token_count", **tokens(905, 5)), "ordinal": 4}]
-    log = codex.read(Log(write(home / "r.jsonl", *rows), "codex", "own", home))
-    assert (log.agent, log.session, [(step.usage or {})["output_tokens"] for step in log.steps]) == (True, "p", [5])
+    history = [{**codex_row("message", role="assistant"), "ordinal": at} for at in (0, 1)]
+    path = write(home / "r.jsonl", meta, *history, {**codex_row("token_count", **tokens(900, 900)), "ordinal": 2})
+    log = codex.read(Log(path, "codex", "own", home))
+    assert (log.agent, log.session, log.steps, log.unknown()) == (True, "p", [], False), "its parent's history is not its own"
+    write(path, {**codex_row("token_count", **tokens(905, 5)), "ordinal": 4})
+    assert [(step.usage or {})["output_tokens"] for step in codex.read(log).steps] == [5]
+
+
+def test_claude_codes_own_list_is_read_in_the_words_of_every_harness(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    given = {"a": {"status": "busy"}, "b": {"status": "idle"}, "c": {"state": "blocked"}}
+    listed = [*({"sessionId": name, **row} for name, row in given.items()), {"id": "d", "state": "working"}]
+    program = home / "claude"
+    program.write_text(f"#!/bin/sh\necho '{json.dumps(listed)}'\n", encoding="utf-8")
+    program.chmod(0o755)
+    monkeypatch.setattr(claude_code.shutil, "which", lambda name: str(program))
+    (home / ".claude" / "projects").mkdir(parents=True)
+    found, notes = claude_code.running(home)
+    assert [(entry.state, bool(entry.needs)) for entry in found] == [("working", False), ("turn ended", False), ("blocked", True)]
+    assert "1 sessions in an unknown format" in notes[0]
+
+
+def test_only_open_pull_requests_are_asked_for_their_review(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GitHub times out when it works out the review decision of a hundred at once."""
+    pull = {"headRefName": "a", "state": "OPEN", "isDraft": False, "url": "https://x"}
+
+    def listed(slug: str, limit: int, fields: list[str], state: str) -> tuple[list[dict], str]:
+        if "reviewDecision" in fields:
+            return ([{"number": 2, "reviewDecision": "APPROVED"}], "") if state == "open" else ([], "504")
+        return [{**pull, "number": 2}, {**pull, "number": 1, "headRefName": "b", "state": "MERGED"}], ""
+
+    monkeypatch.setattr(pulls, "listed", listed)
+    found, error = pulls.ask("me/shop")
+    assert ({branch: one.state for branch, one in found.items()}, error) == ({"a": "approved", "b": "merged"}, "")

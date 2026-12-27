@@ -151,9 +151,9 @@ Ask the agent in plain words: each skill's description tells the harness when to
 
 - `~/.agent/bin/elcap doctor` checks the install.
 - `~/.agent/bin/elcap watch` shows the work of all three harnesses on one screen: what needs you, then each branch with
-  its sessions, pull request, review and tokens ([Watch](docs/watch.md)).
+  its sessions, pull request, review, tokens and cost ([Watch](docs/watch.md)).
 
-![elcap watch with made-up data: two questions on top, then five branches with their sessions, state, pull request and tokens](docs/watch.svg)
+![elcap watch with made-up data: two questions on top, then five branches with their sessions, state, pull request, tokens and cost](docs/watch.svg)
 
 `elcap` fronts the other commands too (`elcap mem`, `elcap lint`, `elcap tool`).
 

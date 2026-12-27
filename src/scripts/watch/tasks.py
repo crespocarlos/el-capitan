@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from bisect import bisect
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from core.usage import tokens_of
+from core.usage import price_key, tokens_of
 from harness.sessions.log import Log, Step
 from scripts.watch.places import Places
 
@@ -27,7 +28,9 @@ class Share:
     log: Log
     main: Counter[str] = field(default_factory=Counter)
     agents: Counter[str] = field(default_factory=Counter)
+    models: dict[str, Counter[str]] = field(default_factory=dict)  # both, per price (`core.usage.price_key`)
     last: float = 0.0
+    agents_last: float = 0.0  # when a subagent of it last worked here
 
 
 @dataclass
@@ -59,23 +62,39 @@ class Joined:
     current: dict[str, Key]  # per session id, the task it worked on last
 
 
-def step_on(walk: Walk, step: Step, places: Places) -> None:
-    """Move to where this step worked. Reading the main checkout moves nothing: a session on a branch reads it too."""
+def models_of(shares: Iterable[Share]) -> dict[str, Counter[str]]:
+    found: dict[str, Counter[str]] = {}
+    for share in shares:
+        for model, tokens in share.models.items():
+            found.setdefault(model, Counter()).update(tokens)
+    return found
+
+
+def step_on(walk: Walk, step: Step, at: float, places: Places) -> str:
+    """Move to where this step worked, and answer the branch its command made there, if any. Reading the main checkout
+    moves nothing, since a session on a branch reads it too; nor does reading another repository."""
+    named = ""
     for touch in step.touches:
         root = places.root(touch.path)
         if not root or places.for_one_agent(root):
             continue
-        if places.linked(root) or touch.changes:
-            walk.root, walk.changed = root, places.branch(root, step.at) if touch.changes else ""
+        here = walk.root or (places.root(step.cwd) if step.cwd else "")
+        if touch.changes:
+            named = touch.branch  # git records the switch only after the step's own time
+            walk.root, walk.changed = root, named or places.branch(root, at)
+        elif places.linked(root) and (not here or places.main(here) == places.main(root)):
+            named = named if root == walk.root else ""
+            walk.root, walk.changed = root, ""
+    return named
 
 
-def key_of(walk: Walk, step: Step, places: Places) -> Key:
+def key_of(walk: Walk, step: Step, at: float, places: Places, named: str) -> Key:
     """The task of one step, or `NOWHERE` when no branch can be named, or it only read the main branch."""
     own = places.root(step.cwd) if step.cwd else ""
     root = walk.root or own
     if not root:
         return NOWHERE
-    branch = places.branch(root, step.at) or (step.branch if root == own and step.branch != "HEAD" else "")
+    branch = named or places.branch(root, at) or (step.branch if root == own and step.branch != "HEAD" else "")
     repo = places.main(root)
     if not branch or places.for_one_agent(root) or (places.default(repo, branch) and walk.changed != branch):
         return NOWHERE
@@ -87,30 +106,37 @@ def join(logs: list[Log], places: Places) -> Joined:
     for log in ordered:
         for step in log.steps:
             for touch in step.touches:
-                places.learn(touch)
+                places.learn(touch, step.at or log.changed)
     result = Joined({}, Task("", ""), {})
     trails: dict[str, list[tuple[float, Walk]]] = {}
     seen: set[str] = set()  # messages counted in an earlier log: a resumed session copies them into its new one
     parents = {log.session: log for log in ordered if not log.agent}
     for log in ordered:
         walk = beginning(log, trails)
-        spent: dict[str, tuple[Key, float, Counter[str]]] = {}
+        spent: dict[str, tuple[Key, float, Step]] = {}
         trail = [] if log.agent else trails.setdefault(log.session, [])
         for step in log.steps:
-            step_on(walk, step, places)
+            at = step.at or log.changed  # Cursor's steps have no time of their own
+            named = step_on(walk, step, at, places)
             trail.append((step.at, Walk(walk.root, walk.changed)))
-            key, at = key_of(walk, step, places), step.at or log.changed
+            key = key_of(walk, step, at, places, named)
             if step.usage is not None and step.key not in seen:
-                spent[step.key] = key, at, tokens_of(step.usage)  # a repeated message: its last entry holds the final count
+                spent[step.key] = key, at, step  # a repeated message: its last entry holds the final count
             elif step.usage is None and key != NOWHERE:
-                share_of(result, key, parents.get(log.session, log), at)
+                share_of(result, key, parents.get(log.session, log), at, log.agent)
             if not log.agent and key != NOWHERE:
                 result.current[log.session] = key
         seen |= spent.keys()
-        for key, at, tokens in spent.values():
-            share = share_of(result, key, parents.get(log.session, log), at)
-            (share.agents if log.agent else share.main).update(tokens)
+        for key, at, step in spent.values():
+            count(share_of(result, key, parents.get(log.session, log), at, log.agent), step, log.agent)
     return result
+
+
+def count(share: Share, step: Step, agent: bool) -> None:
+    tokens = tokens_of(step.usage or {})
+    (share.agents if agent else share.main).update(tokens)
+    if any(tokens.values()):  # a message the harness wrote itself names no real model, and used nothing
+        share.models.setdefault(price_key(step.model, tokens), Counter()).update(tokens)
 
 
 def beginning(log: Log, trails: dict[str, list[tuple[float, Walk]]]) -> Walk:
@@ -120,8 +146,10 @@ def beginning(log: Log, trails: dict[str, list[tuple[float, Walk]]]) -> Walk:
     return Walk(trail[index][1].root, trail[index][1].changed) if index >= 0 else Walk()
 
 
-def share_of(result: Joined, key: Key, log: Log, at: float) -> Share:
+def share_of(result: Joined, key: Key, log: Log, at: float, agent: bool) -> Share:
     task = result.unassigned if key == NOWHERE else result.tasks.setdefault(key, Task(*key))
     share = task.shares.setdefault(log.session, Share(log))
     share.last = max(share.last, at)
+    if agent:
+        share.agents_last = max(share.agents_last, at)
     return share

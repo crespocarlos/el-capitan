@@ -6,13 +6,15 @@ from __future__ import annotations
 import os
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.review.review_records import decided
 from core.review.review_vocabulary import EMITTED
-from harness.runtime.elcap_hook import hooks_seen
+from core.usage import priced
+from harness.runtime.alert import safe
+from harness.runtime.elcap_hook import seen_since
 from harness.runtime.questions import plain
 from harness.runtime.saved_questions import still_open
 from harness.sessions import claude_code, codex, cursor
@@ -22,12 +24,13 @@ from lib.files import read_json_object
 from lib.runtime import RuntimePaths
 from scripts.watch.places import Places
 from scripts.watch.pulls import Pulls
-from scripts.watch.tasks import NOWHERE, Joined, Key, Share, join
+from scripts.watch.tasks import NOWHERE, Joined, Key, Share, join, models_of
 
 DAYS = 14
 READERS = {reader.NAME: reader for reader in (claude_code, codex, cursor)}
 RENEW = 30.0  # seconds before branches are asked of git again
 QUIET = 600.0  # seconds without a new entry after which an open turn reads as quiet, not working
+MOVED_ON = "moved on"  # the session works on another branch now
 TURNS = {"ended": "turn ended", "failed": "turn failed", "stopped": "stopped"}
 
 
@@ -42,6 +45,14 @@ class Need:
     since: float
 
 
+@dataclass(frozen=True)
+class Cost:
+    """What the tokens cost at the providers' API list prices, and whose are not in `dollars` because no price is known."""
+
+    dollars: float
+    missing: tuple[str, ...] = ()
+
+
 @dataclass
 class Row:
     """One task as shown."""
@@ -53,6 +64,7 @@ class Row:
     main: Counter[str]
     agents: Counter[str]
     last: float
+    cost: Cost
     pull: str = ""
     url: str = ""
     findings: list[str] = field(default_factory=list)  # those of the last review that nobody decided on
@@ -65,11 +77,19 @@ class Snapshot:
     rows: list[Row]
     unassigned: Counter[str]
     total: Counter[str]
+    cost: Cost
     notes: list[str]
 
 
 def title(harness: str) -> str:
     return str(adapters.manifest(harness)["name"])
+
+
+def cost_of(shares: Iterable[Share]) -> Cost:
+    shares = list(shares)
+    spent, missing = priced(models_of(shares))
+    unmeasured = {title(share.log.harness) for share in shares if share.log.harness == cursor.NAME}
+    return Cost(spent, (*missing, *unmeasured))
 
 
 def undecided(reviews: Path, places: Places, since: float) -> dict[Key, list[str]]:
@@ -106,6 +126,7 @@ class Watch:
         self.joined = Joined({}, join([], self.places).unassigned, {})
         self.sizes: dict[Path, int] = {}
         self.reviews: dict[Key, list[str]] = {}
+        self.cleared: dict[str, str] = {}  # per question of a log, its text without secrets: checking one starts a process
 
     def look(self, wait: bool = False) -> Snapshot:
         """`wait` holds the answer until every pull request is read; a screen shows them once they arrive."""
@@ -118,11 +139,13 @@ class Watch:
         silent = bool(notes)
         needs, older = self.needs(states, now, since)
         notes += self.notes(older)
-        rows = [self.row(key, states, silent, now) for key in self.joined.tasks]
+        waiting = {need.session for need in needs}
+        rows = [self.row(key, states, waiting, silent, now) for key in self.joined.tasks]
         rows.sort(key=lambda row: row.last, reverse=True)
         unassigned = self.joined.unassigned.tokens()
         total = sum((row.main + row.agents for row in rows), Counter(unassigned))
-        return Snapshot(now, needs, rows, unassigned, total, notes)
+        shares = [share for task in (*self.joined.tasks.values(), self.joined.unassigned) for share in task.shares.values()]
+        return Snapshot(now, needs, rows, unassigned, total, cost_of(shares), notes)
 
     def read(self, since: float, now: float) -> None:
         """Read what the logs gained; join again only when one of them did, or branches may have changed."""
@@ -142,51 +165,66 @@ class Watch:
         key = self.joined.current.get(session, NOWHERE)
         return name_of(key) if key != NOWHERE else Path(cwd).name or "an unknown folder"
 
-    def needs(self, states: dict[str, claude_code.Running], now: float, since: float) -> tuple[list[Need], int]:
-        """(what waits for the user, longest first; how many sessions wait since before the look back)."""
+    def masked(self, text: str) -> str:
+        if text not in self.cleared:
+            self.cleared[text] = plain(safe(text))
+        return self.cleared[text]
+
+    def needs(self, states: dict[str, claude_code.Running], now: float, since: float) -> tuple[list[Need], Counter[Path]]:
+        """(what waits for the user, longest first; per account, how many sessions wait without a log in the look back)."""
         saved = still_open(self.paths.questions, now)
         found = [Need(q.harness, q.session, self.where(q.session, q.cwd), plain(q.text), q.asked) for q in saved]
         asked = {question.session for question in saved}
         logs = {log.session: log for log in self.logs.values() if not log.agent}
-        older = 0
+        older: Counter[Path] = Counter()
         for entry in states.values():
             if not entry.needs or entry.session in asked:
                 continue
             if log := logs.get(entry.session):
                 found.append(Need(claude_code.NAME, entry.session, self.where(entry.session, entry.cwd), f"waits for {plain(entry.needs)}", log.changed))
             else:
-                older += 1
+                older[entry.account] += 1
         found += [
-            Need(log.harness, log.session, self.where(log.session, log.cwd), f"asks: {plain(log.asks)}", log.asked or log.changed)
+            Need(log.harness, log.session, self.where(log.session, log.cwd), f"asks: {self.masked(log.asks)}", log.asked or log.changed)
             for log in logs.values()
             if log.asks
         ]
         return sorted((need for need in found if need.since >= since), key=lambda need: need.since), older
 
-    def row(self, key: Key, states: dict[str, claude_code.Running], silent: bool, now: float) -> Row:
+    def row(self, key: Key, states: dict[str, claude_code.Running], waiting: set[str], silent: bool, now: float) -> Row:
         task = self.joined.tasks[key]
         shares = sorted(task.shares.values(), key=lambda share: share.last, reverse=True)
         pull = self.pulls.of(*key)
+
+        def state_here(share: Share) -> str:
+            """What the session does, unless that is on another branch by now and no subagent of it is busy here."""
+            session = share.log.session
+            if self.joined.current.get(session, key) != key and now - share.agents_last >= QUIET:
+                return MOVED_ON
+            return "needs you" if session in waiting else state(share.log, states, silent, now)
+
         return Row(
             key,
             name_of(key),
             shares,
-            {share.log.session: state(share.log, states, silent, now) for share in shares},
+            {share.log.session: state_here(share) for share in shares},
             sum((share.main for share in shares), Counter()),
             sum((share.agents for share in shares), Counter()),
             task.last,
+            cost_of(shares),
             f"#{pull.number} {pull.state}" if pull else "",
             pull.url if pull else "",
             self.reviews.get(key, []),
         )
 
-    def notes(self, older: int) -> list[str]:
+    def notes(self, older: Counter[Path]) -> list[str]:
         """What this look could not see, so a short list never reads as nothing to do."""
         notes = []
         present = {log.harness for log in self.logs.values()}
-        seen = hooks_seen(self.home).get(codex.NAME)
-        if codex.NAME in present and not (isinstance(seen, dict) and "needs_you" in seen):
-            notes.append("Codex: approvals are not available until its `PermissionRequest` hook has run once; trust it in Codex with /hooks")
+        manifest = self.paths.install_manifest
+        seen = seen_since(self.home, manifest.stat().st_mtime if manifest.is_file() else 0.0)
+        if codex.NAME in present and "needs_you" not in seen.get(codex.NAME, []):
+            notes.append("Codex: approvals may be missing, its hook has not run since the last install; if /hooks in Codex lists it as new, trust it")
         if cursor.NAME in present:
             notes.append("Cursor: it reports neither tokens nor that an approval waits; look in Cursor")
         for harness in READERS:
@@ -194,8 +232,10 @@ class Watch:
             if unknown:
                 versions = ", ".join(sorted({log.version or "unknown" for log in unknown}))
                 notes.append(f"{title(harness)}: format not recognised in {len(unknown)} session logs (version {versions}); their tokens are missing")
-        if older:
-            notes.append(f"Claude Code: {older} more sessions wait for you since over {DAYS} days ago; see `claude agents`")
+        for account, number in older.items():
+            notes.append(
+                f"Claude Code: {number} more wait for you, without a log of the last {DAYS} days: {claude_code.program_for(account, self.home)} agents"
+            )
         for slug, answer in self.pulls.failed():
             age = f"shown as of {ago(self.clock() - answer.read)} ago" if answer.read else "not available"
             notes.append(f"Pull requests of {slug}: {age}: {plain(answer.error)}")
@@ -214,7 +254,12 @@ class Watch:
             if notes:
                 return f"it may still be open. {notes[0]}"
         folder = f"cd {log.cwd} && " if log.cwd and os.path.isdir(log.cwd) and log.harness != cursor.NAME else ""  # noqa: PTH112 - a log's text
-        return folder + READERS[log.harness].resume(log, self.home)
+        command = folder + READERS[log.harness].resume(log, self.home)
+        if log.harness != codex.NAME:
+            return command
+        if any(saved.session == session and saved.pid for saved in still_open(self.paths.questions, self.clock())):
+            return f"still open in Codex, in {log.cwd}: answer it there"
+        return f"Codex does not say whether it is still open. If it is not: {command}"
 
 
 def state(log: Log, states: dict[str, claude_code.Running], silent: bool, now: float) -> str:

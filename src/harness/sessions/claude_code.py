@@ -18,11 +18,12 @@ PATTERNS = ("projects/*/*.jsonl", "projects/*/*/subagents/agent-*.jsonl")
 WANTED = (b'"type":"assistant"', b'"type": "assistant"', b'"ai-title"', b'"agent-name"', b'"type":"user"', b'"type": "user"')
 CHANGING = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 TIMEOUT = 10  # seconds for Claude Code to list its sessions
+WORDS = {"busy": "working", "idle": "turn ended", "done": "turn ended", "failed": "turn failed"}  # its states as the other harnesses' are named
 
 
 @dataclass
 class Running:
-    """One session Claude Code lists: its own words for the state, and what it waits for when it waits for its user."""
+    """One session Claude Code lists: its state, in the words of every harness (`WORDS`), and what it needs from its user."""
 
     account: Path
     session: str
@@ -77,7 +78,10 @@ def reply(log: Log, row: dict) -> None:
     log.replies += 1
     log.counted += isinstance(usage, dict)
     key = str(message.get("id") or row.get("uuid") or "")
-    log.steps.append(Step(moment(row.get("timestamp")), log.cwd, log.branch, tuple(touches), key, usage if isinstance(usage, dict) else None))
+    model = str(message.get("model") or "unknown")
+    if isinstance(usage, dict) and usage.get("speed") == "fast":
+        model += " fast"  # costs more; it has no price of its own here, so it reads as unpriced and not as cheap
+    log.steps.append(Step(moment(row.get("timestamp")), log.cwd, log.branch, tuple(touches), key, usage if isinstance(usage, dict) else None, model))
 
 
 def read(log: Log) -> Log:
@@ -94,7 +98,7 @@ def running(home: Path) -> tuple[list[Running], list[str]]:
     for account in folders:
         # The default folder is named by no variable: naming it makes Claude Code look for another sign-in.
         environ = {name: value for name, value in os.environ.items() if name != "CLAUDE_CONFIG_DIR"}
-        if account != home / ".claude":
+        if not default(account, home):
             environ["CLAUDE_CONFIG_DIR"] = str(account)
         try:
             asked = subprocess.run([program, "agents", "--json"], capture_output=True, text=True, timeout=TIMEOUT, check=True, env=environ, cwd=home)
@@ -104,18 +108,22 @@ def running(home: Path) -> tuple[list[Running], list[str]]:
         if not isinstance(listed, list):
             notes.append(f"Claude Code: {account.name} did not list its sessions, so what they do now is not available")
             continue
-        found += [entry(account, row) for row in listed if isinstance(row, dict) and row.get("sessionId")]
+        rows = [row for row in listed if isinstance(row, dict) and row.get("sessionId") and (row.get("state") or row.get("status"))]
+        found += [entry(account, row) for row in rows]
+        if len(rows) < len(listed):
+            notes.append(f"Claude Code: {account.name} listed {len(listed) - len(rows)} sessions in an unknown format, so what those do now is not available")
     return found, notes
 
 
 def entry(account: Path, row: dict) -> Running:
-    """`blocked` always means the session needs its user (code.claude.com/docs/en/agent-view); `waiting` is an open dialog."""
+    """`blocked` always means the session needs its user (code.claude.com/docs/en/agent-view); `waiting` is an open dialog.
+    A background session has a `state`, one in a terminal only a `status`."""
     state, status = str(row.get("state") or ""), str(row.get("status") or "")
     needs = str(row.get("waitingFor") or "an answer") if status == "waiting" else "an answer" if state == "blocked" else ""
     return Running(
         account,
         str(row["sessionId"]),
-        state or status or "running",
+        WORDS.get(state or status, state or status),
         needs,
         str(row.get("cwd") or ""),
         str(row.get("name") or ""),
@@ -125,5 +133,13 @@ def entry(account: Path, row: dict) -> Running:
 
 def resume(log: Log, home: Path) -> str:
     """The command that opens the session again."""
-    account = "" if log.account == home / ".claude" else f"CLAUDE_CONFIG_DIR={log.account} "
-    return f"{account}claude --resume {log.session}"
+    return f"{program_for(log.account, home)} --resume {log.session}"
+
+
+def default(account: Path, home: Path) -> bool:
+    return account == home / ".claude"
+
+
+def program_for(account: Path, home: Path) -> str:
+    """`claude` as typed for this account."""
+    return "claude" if default(account, home) else f"CLAUDE_CONFIG_DIR={account} claude"

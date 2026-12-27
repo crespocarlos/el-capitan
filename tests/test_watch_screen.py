@@ -17,7 +17,7 @@ from textual.widgets import DataTable, Static
 
 from harness.sessions.log import Log
 from scripts.watch.screen import WatchScreen
-from scripts.watch.snapshot import Need, Row, Snapshot, Watch
+from scripts.watch.snapshot import Cost, Need, Row, Snapshot, Watch
 from scripts.watch.tasks import Share
 
 NOW = 1_000_000.0
@@ -26,11 +26,12 @@ NOW = 1_000_000.0
 def row(branch: str, ago: float = 60.0) -> Row:
     log = Log(Path("/x"), "claude-code", branch, Path("/a"), title="[red]a title[/red]")
     used = Counter(output=1500, input=10)
-    return Row(("/r/shop", branch), f"shop · {branch}", [Share(log, used, used)], {branch: "working"}, used, used, NOW - ago, "#7 draft", "https://x/7", [])
+    shares = [Share(log, used, used)]
+    return Row(("/r/shop", branch), f"shop · {branch}", shares, {branch: "working"}, used, used, NOW - ago,Cost(1.5), "#7 draft", "https://x/7", [])
 
 
 def seen(rows: list[Row], needs: list[Need] | None = None, notes: list[str] | None = None) -> Snapshot:
-    return Snapshot(NOW, needs or [], rows, Counter(), sum((one.main + one.agents for one in rows), Counter()), notes or [])
+    return Snapshot(NOW, needs or [], rows, Counter(), sum((one.main + one.agents for one in rows), Counter()), Cost(1.5), notes or [])
 
 
 class Given(Watch):
@@ -81,7 +82,7 @@ def test_an_empty_screen_says_what_it_cannot_see(tmp: Path) -> None:
     drive(Given(tmp, seen([], notes=["Cursor: no approvals"])), (120, 40), act)
 
 
-@pytest.mark.parametrize(("width", "heads"), [(140, 8), (60, 4)])
+@pytest.mark.parametrize(("width", "heads"), [(140, 9), (60, 4)])
 def test_the_table_fits_the_terminal(width: int, heads: int, tmp: Path) -> None:
     async def act(app: WatchScreen, pilot: Pilot) -> None:
         columns, rows = table(app, "#tasks")
@@ -98,14 +99,39 @@ def test_a_refresh_keeps_the_cursor_on_its_task(tmp: Path) -> None:
     async def act(app: WatchScreen, pilot: Pilot) -> None:
         await pilot.press("down", "enter")
         await settled(app, pilot)
-        assert "→ claude --resume b" in text(app, "#detail")
+        assert ": claude --resume b" in text(app, "#detail")
         watch.snapshot = seen([row("new"), row("c"), row("a"), row("b")])
         await pilot.press("r")
         await settled(app, pilot)
         assert app.query_one("#tasks", DataTable).cursor_row == 3
-        assert "→ claude --resume b" in text(app, "#detail")
+        assert ": claude --resume b" in text(app, "#detail")
 
     drive(watch, (140, 30), act)
+
+
+def test_enter_opens_the_session_the_row_speaks_of(tmp: Path) -> None:
+    both, waits = row("newest"), row("waits")
+    both.shares += waits.shares
+    both.states = {"newest": "turn ended", "waits": "needs you"}
+
+    async def act(app: WatchScreen, pilot: Pilot) -> None:
+        await pilot.press("enter")
+        await settled(app, pilot)
+        assert ": claude --resume waits" in text(app, "#detail")
+
+    drive(Given(tmp, seen([both])), (140, 30), act)
+
+
+def test_the_details_stay_while_they_are_scrolled(tmp: Path) -> None:
+    async def act(app: WatchScreen, pilot: Pilot) -> None:
+        await pilot.press("shift+tab")
+        app.query_one("#detail-box").focus()
+        await pilot.press("down")
+        await pilot.pause()
+        assert "make all" in text(app, "#detail")
+        assert "or it was approved and still runs" in text(app, "#detail")
+
+    drive(Given(tmp, seen([row("a")], [Need("codex", "s9", "shop · a", "wants to run:\nmake all", NOW - 5)])), (140, 30), act)
 
 
 def test_a_question_can_be_opened_from_the_list_above(tmp: Path) -> None:

@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
-from harness.runtime.alert import asks
+from harness.runtime.alert import SETTLE, asks
 from harness.runtime.questions import answers, open_call, plain, rows, started
 from lib.files import atomic_write, read_json_object
 from lib.runtime import RuntimePaths
@@ -112,7 +112,8 @@ def follow(given: dict, folder: Path, sleep: Callable[[float], None] = time.slee
     before = tail(saved.log, opened - TAIL, opened)
     waited = 0.0
     while waited < NAMING and path.exists():
-        if call := open_call(tail(saved.log, opened - TAIL), event.get("input") or {}, before):
+        # Until the log has settled, its newest call may be a parallel one that runs, whose end would close this question.
+        if call := open_call(tail(saved.log, opened - TAIL), event.get("input") or {}, before, exact_only=waited < SETTLE):
             saved.call = call
             if path.exists():  # a reader may have closed it meanwhile
                 write(path, saved)

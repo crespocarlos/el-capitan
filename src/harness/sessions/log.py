@@ -18,8 +18,8 @@ ENOUGH = 40  # entries before a log that holds nothing known counts as an unknow
 
 
 class Touch(NamedTuple):
-    """One place a call worked in: a file or folder, whether the call changed something there, and, for a worktree the call
-    created, its branch and the checkout it was created from."""
+    """One place a call worked in: a file or folder, whether the call changed something there, the branch when the call
+    named it, and, for a worktree the call created, the checkout it was created from."""
 
     path: str
     changes: bool = False
@@ -30,7 +30,7 @@ class Touch(NamedTuple):
 @dataclass(slots=True)
 class Step:
     """One reply or call. `key` names the message its `usage` belongs to: a message that repeats counts once. `usage` has
-    Claude's field names whatever the harness, and is None for a step that reports none."""
+    Claude's field names whatever the harness, and is None for a step that reports none; `model` is who used it."""
 
     at: float
     cwd: str
@@ -38,6 +38,7 @@ class Step:
     touches: tuple[Touch, ...] = ()
     key: str = ""
     usage: dict | None = None
+    model: str = ""
 
 
 @dataclass

@@ -8,9 +8,14 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Mapping
+from functools import cache
 from pathlib import Path
 
-PRICES = Path(__file__).with_name("prices.json")  # dollars per million tokens, per model id, in `KINDS` order
+# Dollars per million tokens, in `KINDS` order, per model id; `<id> over <n>` is the price of a request whose prompt is
+# longer than n tokens. From platform.claude.com/docs/en/about-claude/pricing and developers.openai.com/api/docs/pricing,
+# where a cache write of 30 minutes or 12 hours stands for `write_5m` or `write_1h`.
+PRICES = Path(__file__).with_name("prices.json")
 KINDS = ("input", "write_5m", "write_1h", "cache_read", "output")
 
 
@@ -66,7 +71,30 @@ def measure(found: list[dict]) -> dict | None:
 
 def dollars(models: dict[str, dict]) -> float | None:
     """The cost of `measure`'s `models`, or None when one of them has no price: a partial sum would read as cheap."""
-    prices = json.loads(PRICES.read_text(encoding="utf-8"))
-    if any(model not in prices for model in models):
-        return None
-    return sum(tokens.get(kind, 0) * price for model, tokens in models.items() for kind, price in zip(KINDS, prices[model], strict=True)) / 1_000_000
+    spent, missing = priced(models)
+    return None if missing else spent
+
+
+def priced(models: Mapping[str, Mapping[str, int]]) -> tuple[float, list[str]]:
+    """(the cost of the models that have a price, the models that have none)."""
+    known = {model: tokens for model, tokens in models.items() if model in prices()}
+    spent = sum(tokens.get(kind, 0) * price for model, tokens in known.items() for kind, price in zip(KINDS, prices()[model], strict=True))
+    return spent / 1_000_000, sorted(models.keys() - known.keys())
+
+
+@cache
+def prices() -> dict[str, list[float]]:
+    return json.loads(PRICES.read_text(encoding="utf-8"))
+
+
+@cache
+def long_prompts() -> dict[str, tuple[int, str]]:
+    """Per model that costs more for a long prompt: the prompt size above which it does, and that price's key."""
+    split = [(key, *key.split(" over ")) for key in prices() if " over " in key]
+    return {model: (int(size), key) for key, model, size in split}
+
+
+def price_key(model: str, tokens: Counter[str]) -> str:
+    """The price one request of `model` falls under: a long prompt makes the whole request cost more."""
+    size, key = long_prompts().get(model, (0, model))
+    return key if tokens.total() - tokens["output"] > size else model

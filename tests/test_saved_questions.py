@@ -55,6 +55,25 @@ def test_each_question_stays_until_its_own_answer(tmp: Path) -> None:
     assert not list((tmp / "questions").iterdir()), "a closed question leaves no file"
 
 
+def test_a_parallel_call_that_ends_leaves_the_question_open(tmp: Path) -> None:
+    """Codex writes the asking call a moment after the question opens; until then its newest call is another one."""
+    log = tmp / "s.jsonl"
+    append(log, codex_call("other", "sleep 9"))
+    event = {**asked("codex", log, tmp), "session": "s"}
+    given = {"event": event, "pid": os.getpid(), "born": started(os.getpid()), "opened": log.stat().st_size, "asked": time.time()}
+    late = iter([codex_call("asks", COMMAND)])
+    saved_questions.follow(given, tmp / "questions", sleep=lambda seconds: append(log, *(entry for entry in [next(late, None)] if entry)))
+    append(log, codex_done("other"))
+    assert sessions(tmp) == ["s"]
+
+
+def test_a_reader_in_another_time_zone_knows_the_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    here = started(os.getpid())
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
+    assert started(os.getpid()) == here
+
+
 def test_a_question_the_log_never_named_closes_when_the_session_moves_on(tmp: Path) -> None:
     log = save(tmp, "s", "claude-code", [])
     append(log, {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "other"}]}})

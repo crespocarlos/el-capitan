@@ -4,6 +4,7 @@ asked. The phone alert (`harness.runtime.alert`) and the saved questions (`harne
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -32,7 +33,8 @@ def processes() -> str:
 
 def started(pid: int) -> str:
     """When the process `pid` started, as `ps` words it; empty when it is gone. A pid alone may be another's by now."""
-    asked = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, check=False, timeout=5)
+    fixed = {**os.environ, "LC_ALL": "C", "TZ": "UTC"}  # the hook and a reader elsewhere must word one moment alike
+    asked = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, check=False, timeout=5, env=fixed)
     return asked.stdout.strip()
 
 
@@ -93,9 +95,10 @@ def bare(text: str) -> str:
     return re.sub(r"[\\\"']", "", text)
 
 
-def open_call(log: list[dict], fields: dict, before: list[dict]) -> str:
+def open_call(log: list[dict], fields: dict, before: list[dict], exact_only: bool = False) -> str:
     """The id of the newest call that asks, or empty while the log has none: Claude Code's with this input; Codex's that
-    holds this command, else its newest. A call answered `before` the question opened is an earlier one."""
+    holds this command, else its newest, unless `exact_only`. A call answered `before` the question opened is an earlier
+    one."""
     command = bare(json.dumps(str(fields.get("command") or ""))[1:-1])
     exact, others = [], []
     for row in reversed(log):
@@ -105,7 +108,7 @@ def open_call(log: list[dict], fields: dict, before: list[dict]) -> str:
         content = said.get("content") if isinstance(said, dict) else None
         said_here = [item for item in content if isinstance(item, dict)] if isinstance(content, list) else []
         exact.extend(str(item.get("id") or "") for item in said_here if item.get("type") == "tool_use" and item.get("input") == fields)
-    return next((call for call in [*exact, *others] if call and not any(answers(row, call) for row in before)), "")
+    return next((call for call in [*exact, *([] if exact_only else others)] if call and not any(answers(row, call) for row in before)), "")
 
 
 def answers(row: dict, call: str) -> bool:

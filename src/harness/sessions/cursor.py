@@ -12,8 +12,6 @@ NAME = "cursor"
 PATTERNS = ("projects/*/agent-transcripts/*/*.jsonl", "projects/*/agent-transcripts/*/subagents/*.jsonl")
 WANTED = (b'"role"', b'"turn_ended"')
 CHANGING = frozenset({"Write", "StrReplace", "Delete", "EditNotebook"})
-QUERY = ("<user_query>", "</user_query>")
-TITLE = 60  # characters of the first request that name a session
 
 
 def logs(home: Path, since: float) -> list[Log]:
@@ -34,9 +32,6 @@ def take(log: Log, row: dict) -> None:
         return
     log.known += 1
     log.turn = "open"
-    if role == "user":
-        log.title = log.title or request(row)
-        return
     touches: list[Touch] = []
     for block in blocks(row.get("message")):
         if block.get("type") != "tool_use":
@@ -51,14 +46,6 @@ def take(log: Log, row: dict) -> None:
             touches += of_command(str(command), folder)
     if touches:
         log.steps.append(Step(0.0, log.cwd, "", tuple(touches)))
-
-
-def request(row: dict) -> str:
-    """The first line the user typed, without what Cursor puts around it."""
-    text = "\n".join(str(block.get("text") or "") for block in blocks(row.get("message")))
-    if QUERY[0] in text:
-        text = text.split(QUERY[0], 1)[1].split(QUERY[1], 1)[0]
-    return next((line.strip()[:TITLE] for line in text.splitlines() if line.strip()), "")
 
 
 def read(log: Log) -> Log:

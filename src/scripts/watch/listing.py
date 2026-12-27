@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from collections import Counter
 
-from scripts.watch.snapshot import DAYS, Need, Row, Snapshot, ago, title
+from scripts.watch.snapshot import DAYS, MOVED_ON, Cost, Need, Row, Snapshot, ago, title
 
-HEADS: tuple[str, ...] = ("TASK", "SESSIONS", "STATE", "PR", "REVIEW", "WRITTEN", "READ", "LAST")
+HEADS: tuple[str, ...] = ("TASK", "SESSIONS", "STATE", "PR", "REVIEW", "WRITTEN", "READ", "COST", "LAST")
 NAME = 0  # the one column that is cut to fit
 NARROWEST = 16
 SHORT = {"claude-code": "claude", "codex": "codex", "cursor": "cursor"}
-STATES = ("needs you", "working", "quiet", "turn failed", "turn ended")  # the first one any of the sessions is in names the task
+# The first one any of the sessions is in names the task.
+STATES = ("needs you", "working", "quiet", "turn failed", "turn ended", "stopped", "not available", "closed", MOVED_ON)
 SHOWN = 20
-THOUSAND, MILLION = 1_000, 1_000_000
+CENT, THOUSAND, MILLION = 0.01, 1_000, 1_000_000
 
 
 def count(number: int) -> str:
@@ -30,6 +31,14 @@ def written_and_read(tokens: Counter[str], measured: bool = True) -> tuple[str, 
     return (count(tokens["output"]), count(read_of(tokens))) if measured else ("n/a", "n/a")
 
 
+def money(cost: Cost) -> str:
+    """`$12.30`; with a `+` when some of the tokens have no known price, and `n/a` when none has."""
+    if cost.missing and not cost.dollars:
+        return "n/a"
+    shown = "<$0.01" if 0 < cost.dollars < CENT else f"${cost.dollars:,.0f}" if cost.dollars >= THOUSAND else f"${cost.dollars:.2f}"
+    return f"{shown}+" if cost.missing else shown
+
+
 def state_of(row: Row) -> str:
     found = list(row.states.values())
     return next((state for state in STATES if state in found), found[0] if found else "")
@@ -41,24 +50,30 @@ def cells(row: Row, now: float) -> tuple[str, ...]:
     sessions = " ".join(f"{name} {number}" for name, number in harnesses.items())
     measured = set(harnesses) != {"cursor"}
     review = f"{len(row.findings)} undecided" if row.findings else ""
-    return (row.name, sessions, state_of(row), row.pull, review, *written_and_read(row.main + row.agents, measured), ago(now - row.last))
+    used = written_and_read(row.main + row.agents, measured)
+    return (row.name, sessions, state_of(row), row.pull, review, *used, money(row.cost), ago(now - row.last))
 
 
 def cut(text: str, width: int) -> str:
     return text if len(text) <= width else text[: width - 1] + "…"
 
 
+def caveats(need: Need) -> list[str]:
+    """What to know before acting on this one."""
+    approval = need.harness == "codex" and need.text.startswith("wants")
+    return ["(or it was approved and still runs: Codex logs that only at the end)"] if approval else []
+
+
 def need_lines(need: Need, now: float, width: int) -> list[str]:
     first, *rest = need.text.split("\n")
     head = f"  {ago(now - need.since):>4}  {title(need.harness)} in {need.where} {first}"
-    note = ["        (or it was approved and still runs: Codex logs that only at the end)"] if need.harness == "codex" and rest else []
-    return [cut(line, width) for line in (head, *(f"        {line}" for line in rest), *note)]
+    return [cut(line, width) for line in (head, *(f"        {line}" for line in (*rest, *caveats(need))))]
 
 
 def share(snapshot: Snapshot) -> str:
     total = snapshot.total["output"]
     part = 100 * snapshot.unassigned["output"] / total if total else 0
-    return f"{count(total)} tokens written in {DAYS} days, {part:.0f}% of them not assigned to a task"
+    return f"{DAYS} days: {money(snapshot.cost)} at API prices, {count(total)} tokens written, {part:.0f}% of them not assigned to a task"
 
 
 def render(snapshot: Snapshot, width: int, everything: bool = False) -> str:
