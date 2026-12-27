@@ -23,6 +23,7 @@
     {"name": "agents-refresh", "event": "session_start", "run": "agents-refresh.sh", "fail": "open", "timeout": 30},
     {"name": "skill-reset", "event": "session_start", "python": "harness.runtime.rules.skill_gate", "fail": "open", "timeout": 10},
     {"name": "memory-session", "event": "session_start", "python": "harness.runtime.rules.memory_session", "fail": "open", "timeout": 10},
+    {"name": "open-question", "event": "needs_you", "python": "harness.runtime.rules.open_question", "fail": "open", "timeout": 10},
     {"name": "phone-alert", "event": "needs_you", "python": "harness.runtime.rules.phone_alert", "fail": "open", "timeout": 10}
   ]
 }

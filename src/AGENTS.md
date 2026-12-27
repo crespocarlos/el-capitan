@@ -100,13 +100,18 @@ code fence is not a setting). Each setting is optional, with one default.
 src/
   tools.json  TOOLS.md   the command catalog and its contracts
   tools/          the agent tools: `elcap tool` and the agent commands
-  scripts/        the owner's commands (doctor, lint, evals, nightshift e2e) and their modules:
-                  maintenance/ (the lint_* families, the doctor checks), evals/, nightshift/
+  scripts/        the owner's commands (doctor, watch, lint, evals, nightshift e2e) and their modules:
+                  maintenance/ (the lint_* families, the doctor checks), watch/, evals/, nightshift/
   lib/            shared helpers (each module's docstring says what it owns)
   core/           the domain logic, no entry points: repo/ review/ memory/
   harness/        targets/ (the per-harness adapters and manifests), install/ (what install.sh and
-                  uninstall run), runtime/ (the hook entry point, config and the MCP role map)
+                  uninstall run), runtime/ (the hook entry point, config and the MCP role map),
+                  sessions/ (one reader per harness's session logs, for `elcap watch`)
 ```
+
+A new harness in `elcap watch` is one module in `harness/sessions/` with `NAME`, `logs`, `read` and `resume`, listed in
+`READERS` of `scripts/watch/snapshot.py`. Its reader reports a state or a count only when the log holds it; what it cannot
+see goes into `Watch.notes`, so the list never reads as empty when it is blind.
 
 Rules that `elcap lint` enforces (its rule names in parentheses; the rest is Ruff):
 

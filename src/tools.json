@@ -15,6 +15,12 @@
       "reason": "checks installation and harness readiness"
     },
     {
+      "name": "watch",
+      "dir": "scripts",
+      "disposition": "package",
+      "reason": "shows the owner every harness's sessions per branch; no command reads the session logs of all three"
+    },
+    {
       "name": "review-findings",
       "dir": "tools"
       ,"disposition": "enforce",

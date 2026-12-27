@@ -59,3 +59,7 @@ class RuntimePaths:
     @property
     def hooks_seen(self) -> Path:
         return self.state / "hooks-seen.json"
+
+    @property
+    def questions(self) -> Path:
+        return self.state / "questions"

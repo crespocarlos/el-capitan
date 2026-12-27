@@ -147,9 +147,15 @@ anything, `install.sh` asks whether to install it, and the default is no ([Add-o
 ## Commands
 
 Ask the agent in plain words: each skill's description tells the harness when to load it, and
-`docs/capabilities.md` lists every skill. One command runs in your terminal instead:
-`~/.agent/bin/elcap doctor` checks the install. `elcap` fronts the other commands too (`elcap mem`, `elcap lint`,
-`elcap tool`).
+`docs/capabilities.md` lists every skill. Two commands run in your terminal instead:
+
+- `~/.agent/bin/elcap doctor` checks the install.
+- `~/.agent/bin/elcap watch` shows the work of all three harnesses on one screen: what needs you, then each branch with
+  its sessions, pull request, review, tokens and cost ([Watch](docs/watch.md)).
+
+![elcap watch with made-up data: two questions on top, then five branches with their sessions, state, pull request, tokens and cost](docs/watch.svg)
+
+`elcap` fronts the other commands too (`elcap mem`, `elcap lint`, `elcap tool`).
 
 ## Documentation
 
@@ -158,6 +164,7 @@ Ask the agent in plain words: each skill's description tells the harness when to
 - [Install](docs/install.md): requirements, what install changes, updating, uninstalling, moving machines
 - [Hooks](docs/hooks.md): every guard rule, the adapters, and the off switches
 - [Memory](docs/memory.md): how memory is written, recalled and moved
+- [Watch](docs/watch.md): one screen for the sessions of every harness, what each can report, how tokens are counted
 
 **Understand how it works**
 

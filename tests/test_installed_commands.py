@@ -42,6 +42,7 @@ READS = {
     "mem": (["list", "--json", "--limit", "1"], {0}),
     "hook": (["--help"], {0}),
     "mcp": (["--help"], {0}),  # serving needs a client on stdin: test_agent_tools.py
+    "watch": (["--once"], {0}),  # the throwaway HOME has no session, so no repository is asked of gh
 }
 
 

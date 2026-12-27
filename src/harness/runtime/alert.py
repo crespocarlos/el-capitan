@@ -16,8 +16,9 @@ from pathlib import Path
 
 from harness.runtime.channels import channel
 from harness.runtime.guard.credentials import gitleaks_path
+from harness.runtime.questions import PATCHED, answers, open_call, rows
 from harness.targets import adapters
-from lib.files import utc_stamp
+from lib.files import checkout, utc_stamp
 from lib.runtime import RuntimePaths
 
 SETTLE = 3.0  # seconds: the harness writes the call itself to the log just after the question opens
@@ -25,9 +26,6 @@ DELAY = 60.0  # seconds a question stays open before it is sent
 WATCH = 3600.0  # seconds a sent message is watched for its answer
 LONGEST = 300  # characters of a command or question sent
 HIDDEN = "•••"
-# The log entries that show a call was answered; a hook's own entry may name the call while the question is open.
-ANSWERS = frozenset({"call-started", "declined-call", "user"})
-PATCHED = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)  # each file a Codex patch names
 
 NAMED = (
     r"[\w-]*(?:token|secret|password|passwd|pwd|passphrase|(?<![a-z])pass(?![a-z])"
@@ -55,11 +53,15 @@ def masked(text: str) -> str:
 
 
 def safe(text: str) -> str:
-    """`text` masked, then shortened; a note in its place when gitleaks still finds a secret or cannot run."""
+    """`text` masked, then shortened; a note in its place when a known token pattern or gitleaks still finds a secret, or
+    either cannot be checked."""
     clean = masked(text)
     try:
+        known = (checkout() / "hooks" / "lib" / "token-patterns.ere").read_text(encoding="utf-8").strip()
         argv = [gitleaks_path(os.environ), "stdin", "--no-banner", "-l", "error"]
-        cleared = subprocess.run(argv, input=clean + "\n", capture_output=True, text=True, timeout=20, check=False).returncode == 0
+        cleared = (
+            not re.search(known, clean) and subprocess.run(argv, input=clean + "\n", capture_output=True, text=True, timeout=20, check=False).returncode == 0
+        )
     except (OSError, subprocess.SubprocessError):
         cleared = False
     if not cleared:
@@ -69,61 +71,24 @@ def safe(text: str) -> str:
 
 def message(event: dict) -> str:
     """What the phone shows: which harness, where, and what it waits for."""
-    who = f"{adapters.manifest(event['harness'])['name']} in {Path(event.get('cwd') or '').name or 'an unknown folder'}"
+    return f"{adapters.manifest(event['harness'])['name']} in {Path(event.get('cwd') or '').name or 'an unknown folder'} {asks(event)}"
+
+
+def asks(event: dict) -> str:
+    """What the session waits for, with its secrets masked."""
     fields, tool = event.get("input") or {}, event.get("tool") or ""
     if questions := fields.get("questions"):
         lines = []
         for asked in questions:
             lines += [str(asked.get("question") or ""), *(f"- {option.get('label')}" for option in asked.get("options") or [])]
-        return f"{who} asks:\n{safe(chr(10).join(lines))}"
+        return f"asks:\n{safe(chr(10).join(lines))}"
     command = str(fields.get("command") or "")
     if command and tool == "Shell":
-        return f"{who} wants to run:\n{safe(command)}"
+        return f"wants to run:\n{safe(command)}"
     # Another tool's `command` can hold a file's text: Codex puts the whole patch there, so only its file names are sent.
     if paths := fields.get("file_path") or "\n".join(PATCHED.findall(command)):
-        return f"{who} wants to use {tool} on:\n{safe(str(paths))}"
-    return f"{who} wants to use {tool}" if tool else f"{who} has stopped and is waiting for you"
-
-
-def rows(text: bytes) -> list[dict]:
-    """The whole JSON lines of a session log; a line still being written is left for the next read."""
-    found = []
-    for line in text.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict):
-            found.append(row)
-    return found
-
-
-def bare(text: str) -> str:
-    """`text` without its quotes and backslashes, so a command compares equal however often it was escaped."""
-    return re.sub(r"[\\\"']", "", text)
-
-
-def open_call(log: list[dict], fields: dict, before: list[dict]) -> str:
-    """The id of the newest call that asks, or empty while the log has none: Claude Code's with this input; Codex's that
-    holds this command, else its newest. A call answered `before` the question opened is an earlier one."""
-    command = bare(json.dumps(str(fields.get("command") or ""))[1:-1])
-    exact, others = [], []
-    for row in reversed(log):
-        payload, said = row.get("payload"), row.get("message")
-        if isinstance(payload, dict) and str(payload.get("type")).endswith("_call") and payload.get("call_id"):
-            (exact if command and command in bare(json.dumps(payload)) else others).append(str(payload["call_id"]))
-        content = said.get("content") if isinstance(said, dict) else None
-        said_here = [item for item in content if isinstance(item, dict)] if isinstance(content, list) else []
-        exact.extend(str(item.get("id") or "") for item in said_here if item.get("type") == "tool_use" and item.get("input") == fields)
-    return next((call for call in [*exact, *others] if call and not any(answers(row, call) for row in before)), "")
-
-
-def answers(row: dict, call: str) -> bool:
-    """Whether this log entry shows that `call` was allowed, refused or finished."""
-    payload = row.get("payload")
-    if isinstance(payload, dict):
-        return payload.get("call_id") == call and not str(payload.get("type")).endswith("_call")
-    return row.get("type") in ANSWERS and call in json.dumps(row)
+        return f"wants to use {tool} on:\n{safe(str(paths))}"
+    return f"wants to use {tool}" if tool else "has stopped and is waiting for you"
 
 
 class Question:
