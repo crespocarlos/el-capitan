@@ -218,6 +218,6 @@ def read_argv(command: str, repo: str | None, pr: int | None, number: int = 0, f
     return ["pr", "view", *numbered, *scope, "--json", names]
 
 
-def pr_list_argv(repo: str, limit: int, fields: list[str]) -> list[str]:
-    """A bounded PR-history read scoped to an explicit repository."""
-    return ["pr", "list", "--repo", repo, "--state", "all", "--limit", str(limit), "--json", ",".join(fields)]
+def pr_list_argv(repo: str, limit: int, fields: list[str], author: str = "") -> list[str]:
+    """A bounded PR-history read scoped to an explicit repository, and to one author (`@me`) when named."""
+    return ["pr", "list", "--repo", repo, "--state", "all", *flag("--author", author), "--limit", str(limit), "--json", ",".join(fields)]

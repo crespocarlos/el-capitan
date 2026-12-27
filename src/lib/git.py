@@ -22,6 +22,7 @@ SLOW_TIMEOUT = 600  # a checkout, a fetch, or a command that runs the repository
 REMOTE_SLUG = re.compile(r"^(?:(?:https?|ssh|git)://[^/\s]+/|(?:[^/@:\s]+@)?[^:/@\s]+:)(?P<slug>[^/\s]+/[^/\s]+?)(?:\.git)?/?$")
 # The last path segment of any remote, local paths and file:// included: the memory scope key.
 REMOTE_TAIL = re.compile(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?$")
+SWITCHED = re.compile(r"HEAD@\{(\d+)\}\|checkout: moving from (\S+) to (\S+)")
 
 
 class GitError(RuntimeError):
@@ -91,6 +92,17 @@ def rev_parse(root: Path, ref: str) -> str:
 def toplevel(root: Path) -> Path:
     """The repository root, following worktrees and symlinks to a real directory."""
     return Path(output(root, ["rev-parse", "--show-toplevel"]).strip()).resolve()
+
+
+def main_checkout(root: Path) -> Path:
+    """The checkout that owns `root`'s git folder: `root` itself, or the one a linked worktree was created from."""
+    return Path(output(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).strip()).parent
+
+
+def switches(root: Path) -> list[tuple[float, str, str]]:
+    """Each branch switch this checkout still remembers (its reflog), oldest first: when, from, to. Empty before the first."""
+    lines = run_git(root, ["reflog", "show", "HEAD", "--date=unix", "--format=%gd|%gs"], check=False).stdout.splitlines()
+    return [(float(moved[1]), moved[2], moved[3]) for line in reversed(lines) if (moved := SWITCHED.match(line))]
 
 
 def current_branch(root: Path) -> str:

@@ -11,7 +11,7 @@ import pytest
 from harness_fixtures import fill, fixture_for
 
 from harness.install import ask_alerts
-from harness.runtime import alert
+from harness.runtime import alert, questions
 from harness.runtime.channels import CHANNELS, telegram
 from harness.runtime.rules import phone_alert
 from harness.targets import adapters
@@ -333,7 +333,7 @@ def test_only_a_listed_session_without_the_bot_alerts(
 
     monkeypatch.setattr(phone_alert.os, "getppid", lambda: 30)
     listing = f"30 20 /bin/sh -c elcap hook\n20 1 {parents}\n"
-    monkeypatch.setattr(phone_alert.subprocess, "run", lambda *args, **options: type("Done", (), {"stdout": listing})())
-    monkeypatch.setattr(phone_alert.subprocess, "Popen", Process)
+    monkeypatch.setattr(questions.subprocess, "run", lambda *args, **options: type("Done", (), {"stdout": listing})())
+    monkeypatch.setattr(questions.subprocess, "Popen", Process)
     assert phone_alert.run(asked("claude-code", tmp / log, tmp), {"HOME": str(tmp)}, tmp, []) == {}
     assert [given["pid"] for given in started] == ([20] if starts else [])

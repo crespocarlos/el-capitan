@@ -17,6 +17,7 @@ COMMANDS = {
     "nightshift-e2e": "scripts.elcap_nightshift_e2e",
     "review-findings": "tools.elcap_review_findings",
     "tool": "tools.elcap_tool",
+    "watch": "scripts.elcap_watch",
 }
 
 
