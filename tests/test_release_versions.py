@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-PLUGIN_MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".cursor-plugin/plugin.json")
+PLUGIN_MANIFESTS = (".claude-plugin/plugin.json", "plugin.json")
 LOCK_PATH = re.compile(r"^\$\.package\[(\d+)\]\.version$")
 
 
