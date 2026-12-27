@@ -1,7 +1,7 @@
-"""The process the `phone-alert` rule starts for one open question: it waits a minute, sends one Telegram message when the
-question is still open, and marks that message once it is closed. The session's own log says when: it stays quiet
-while a question is open. Secrets are masked before anything is sent, and a text gitleaks cannot clear is left out.
-It only sends; it never reads the bot's messages, so it does not disturb a program that does."""
+"""The process the `phone-alert` rule starts for one open question: it waits a minute, sends one message to each channel
+(`harness.runtime.channels`) when the question is still open, and marks that message once it is closed. The session's own
+log says when: it stays quiet while a question is open. Secrets are masked before anything reaches a channel, and a text
+gitleaks cannot clear is left out."""
 
 from __future__ import annotations
 
@@ -11,11 +11,10 @@ import re
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+from harness.runtime.channels import channel
 from harness.runtime.guard.credentials import gitleaks_path
 from harness.targets import adapters
 from lib.files import utc_stamp
@@ -41,8 +40,6 @@ MASKS = (
     (re.compile(r"(://)[^/\s@]+@"), rf"\1{HIDDEN}@"),
     (re.compile(r"(?<![\w+-])(?=[\w+.:-]*\d)(?=[\w+.:-]*[A-Za-z])[\w+.:-]{24,}"), HIDDEN),
 )
-
-Post = Callable[[str, str, dict], dict]
 
 
 def masked(text: str) -> str:
@@ -147,71 +144,50 @@ class Question:
         return any(answers(row, self.call) for row in rows(self.log))
 
 
-def bot(folder: str) -> tuple[str, list[str]]:
-    """The token and the allowed chats in the Telegram plugin's folder; ValueError names what is missing, never a value."""
-    place = Path(folder).expanduser()
-    try:
-        lines = (place / ".env").read_text(encoding="utf-8").splitlines()
-        chats = json.loads((place / "access.json").read_text(encoding="utf-8")).get("allowFrom") or []
-    except (OSError, ValueError, AttributeError) as error:
-        raise ValueError(f"{folder} needs a readable .env and access.json ({type(error).__name__})") from None
-    token = next((line.split("=", 1)[1].strip().strip("\"'") for line in lines if line.startswith("TELEGRAM_BOT_TOKEN=")), "")
-    if not token or not chats:
-        raise ValueError(f"{folder} has no {'allowed chat in access.json' if token else 'TELEGRAM_BOT_TOKEN in .env'}")
-    return token, [str(chat) for chat in chats]
-
-
-def post(token: str, method: str, fields: dict) -> dict:
-    """One Bot API call; a failure is a ValueError that never carries the address, which holds the token."""
-    request = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/{method}", data=json.dumps(fields).encode(), headers={"Content-Type": "application/json"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=20) as answer:  # noqa: S310 - the address above is always https
-            return json.loads(answer.read())["result"]
-    except urllib.error.HTTPError as error:
-        raise ValueError(f"Telegram answered HTTP {error.code}") from None
-    except (OSError, ValueError, KeyError) as error:
-        raise ValueError(f"Telegram could not be reached ({type(error).__name__})") from None
-
-
-def follow(given: dict, send: Post = post, sleep: Callable[[float], None] = time.sleep) -> str:
-    """Wait, send, and mark the answer; the outcome for the log, empty when the question closed in time."""
+def follow(given: dict, sleep: Callable[[float], None] = time.sleep) -> list[str]:
+    """Wait, send, and mark the answer; each channel's outcome for the log, none when the question closed in time. A
+    channel that fails does not keep the others from sending."""
     event = given["event"]
     sleep(SETTLE)
     question = Question(event, given.get("pid") or 0)
     waited = SETTLE
     while waited < DELAY:
         if question.closed():
-            return ""
+            return []
         sleep(2.0)
         waited += 2.0
     if question.closed():
-        return ""
-    try:
-        token, chats = bot(given["telegram"])
-        text = message(event)
-        sent = [(chat, send(token, "sendMessage", {"chat_id": chat, "text": text})["message_id"]) for chat in chats]
-        waited = 0.0
-        while question.log and waited < WATCH:
-            if question.closed():
-                for chat, number in sent:
-                    send(token, "editMessageText", {"chat_id": chat, "message_id": number, "text": f"{text}\n\n✔ No longer waiting"})
-                break
-            sleep(5.0)
-            waited += 5.0
-    except ValueError as error:
-        return f"failed: {error}"
-    return "sent"
+        return []
+    text, outcomes, sent = message(event), {}, {}
+    for name, where in given["to"].items():
+        try:
+            sent[name] = channel(name).send(where, text)
+            outcomes[name] = "sent"
+        except ValueError as error:
+            outcomes[name] = f"failed: {error}"
+    waited = 0.0
+    while question.log and any(receipt is not None for receipt in sent.values()) and waited < WATCH:
+        if question.closed():
+            for name, receipt in sent.items():
+                if receipt is None:
+                    continue
+                try:
+                    channel(name).update(given["to"][name], receipt, f"{text}\n\n✔ No longer waiting")
+                except ValueError as error:
+                    outcomes[name] = f"failed: {error}"
+            break
+        sleep(5.0)
+        waited += 5.0
+    return [f"{name} {outcome}" for name, outcome in outcomes.items()]
 
 
 def main() -> int:
     given = json.loads(sys.stdin.read())
-    if outcome := follow(given):
+    if outcomes := follow(given):
         state = RuntimePaths.default().state
         state.mkdir(parents=True, exist_ok=True)
         with (state / "alerts.log").open("a", encoding="utf-8") as log:
-            log.write(f"{utc_stamp()} {given['event']['harness']} {outcome}\n")
+            log.writelines(f"{utc_stamp()} {given['event']['harness']} {outcome}\n" for outcome in outcomes)
     return 0
 
 

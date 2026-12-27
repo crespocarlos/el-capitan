@@ -256,7 +256,7 @@ answer $'n\ny\nn\ny\nn\n' Y/n && test ! -L "$e2e"
 python3 - "$home/.agent/config.json" <<'PY'
 import json, sys
 alerts = json.load(open(sys.argv[1]))["alerts"]
-assert alerts == {"telegram": "~/.claude/channels/telegram", "from": ["~/.codex"]}, alerts
+assert alerts == {"to": {"telegram": "~/.claude/channels/telegram"}, "from": ["~/.codex"]}, alerts
 PY
 rm -r "$home/.claude/channels" "$home/.agent/config.json"
 if grep -q 'el-capitan/owner.md' "$home/.claude/CLAUDE.md"; then exit 1; fi

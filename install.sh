@@ -258,8 +258,8 @@ if [ "${#CONFIG_DIRS[@]}" -eq 0 ]; then
   echo "error: could not list the Claude config dirs (python -m harness.install.install_blocks config-dirs)" >&2
   exit 1
 fi
-# With a Telegram bot set up and no answer saved yet, ask once whose sessions may send phone alerts.
-py_step "ask about phone alerts when a Telegram bot is set up" \
+# With a channel such as Telegram set up and no answer saved yet, ask once whose sessions may send phone alerts.
+py_step "ask about phone alerts when a channel such as Telegram is set up" \
   "$PY" -m harness.install.ask_alerts "$HOME" "${EXTRA_CONFIG_DIRS[@]}" "${DRY_FLAG[@]}"
 
 # Prune broken symlinks in a directory (symlinks whose target no longer exists).

@@ -11,6 +11,7 @@ from harness_fixtures import fill, fixture_for
 
 from harness.install import ask_alerts
 from harness.runtime import alert
+from harness.runtime.channels import CHANNELS, telegram
 from harness.runtime.rules import phone_alert
 from harness.targets import adapters
 from scripts.maintenance.doctor_env import check_alerts
@@ -69,7 +70,9 @@ CLAUDE_OTHER_DONE = {"type": "user", "message": {"content": [{"type": "tool_resu
         ("cursor", [{"role": "assistant"}], {"role": "user"}, 90, ["sendMessage", "editMessageText"]),
     ],
 )
-def test_a_question_is_sent_once_it_stayed_open_a_minute(harness: str, log: list, entry: dict, at: int, sent: list, tmp: Path) -> None:
+def test_a_question_is_sent_once_it_stayed_open_a_minute(
+    harness: str, log: list, entry: dict, at: int, sent: list, tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path = tmp / "session.jsonl"
     path.write_text("".join(json.dumps(row) + "\n" for row in log), encoding="utf-8")
     calls: list[tuple[str, float]] = []
@@ -82,15 +85,52 @@ def test_a_question_is_sent_once_it_stayed_open_a_minute(harness: str, log: list
                 handle.write(json.dumps(entry) + "\n")
         clock += seconds
 
-    def send(token: str, method: str, fields: dict) -> dict:
+    def post(token: str, method: str, fields: dict) -> dict:
         assert (token, fields["chat_id"]) == (TOKEN, "7")
         calls.append((method, clock))
         return {"message_id": 1}
 
-    outcome = alert.follow({"event": asked(harness, path, tmp), "telegram": str(bot_folder(tmp)), "pid": 0}, send, sleep)
+    monkeypatch.setattr(telegram, "post", post)
+    outcome = alert.follow({"event": asked(harness, path, tmp), "to": {"telegram": str(bot_folder(tmp))}, "pid": 0}, sleep)
     assert [method for method, _ in calls] == sent
-    assert outcome == ("sent" if sent else "")
+    assert outcome == (["telegram sent"] if sent else [])
     assert all(when >= 60 for _, when in calls)
+
+
+class Pager:
+    """A second channel, as a new module would be: nothing but its CHANNELS entry names it."""
+
+    LABEL = "Pager"
+
+    def __init__(self, down: str = "") -> None:
+        self.down, self.texts = down, []
+
+    def find(self, folders: list[Path], environ: object) -> list[Path]:
+        return [folders[0] / "pager"]
+
+    def check(self, where: str) -> None:
+        if self.down:
+            raise ValueError(self.down)
+
+    def send(self, where: str, text: str) -> object:
+        self.check(where)
+        self.texts.append(text)
+        return None  # it cannot change a message it sent
+
+    def update(self, where: str, sent: object, text: str) -> None:
+        raise AssertionError("asked to change a message it cannot change")
+
+
+def test_each_channel_sends_whatever_happens_to_the_others(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pager = Pager()
+    monkeypatch.setitem(CHANNELS, "pager", pager)
+    monkeypatch.setitem(CHANNELS, "broken", Pager(down="it is down"))
+    event = asked("cursor", tmp / "none", tmp)
+    outcome = alert.follow({"event": event, "to": {"broken": "~/a", "gone": "~/b", "pager": "~/c"}}, sleep=lambda seconds: None)
+    assert pager.texts == [alert.message(event)]
+    assert outcome[0] == "broken failed: it is down"
+    assert outcome[1].startswith("gone failed: no alert channel is named 'gone'")
+    assert outcome[2] == "pager sent"
 
 
 def bot_folder(tmp: Path) -> Path:
@@ -150,20 +190,20 @@ def test_text_the_scanner_flags_or_cannot_scan_is_left_out(tmp: Path, monkeypatc
 
 def test_a_failed_send_never_names_the_token(tmp: Path) -> None:
     def refused(request: object, timeout: float) -> object:
-        raise alert.urllib.error.HTTPError(f"https://api.telegram.org/bot{TOKEN}/sendMessage", 401, "Unauthorized", {}, None)  # type: ignore[arg-type]
+        raise telegram.urllib.error.HTTPError(f"https://api.telegram.org/bot{TOKEN}/sendMessage", 401, "Unauthorized", {}, None)  # type: ignore[arg-type]
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(alert.urllib.request, "urlopen", refused)
-        outcome = alert.follow({"event": asked("cursor", tmp / "none", tmp), "telegram": str(bot_folder(tmp))}, sleep=lambda seconds: None)
-    assert outcome == "failed: Telegram answered HTTP 401"
+        patch.setattr(telegram.urllib.request, "urlopen", refused)
+        outcome = alert.follow({"event": asked("cursor", tmp / "none", tmp), "to": {"telegram": str(bot_folder(tmp))}}, sleep=lambda seconds: None)
+    assert outcome == ["telegram failed: Telegram answered HTTP 401"]
 
 
 def test_doctor_reports_an_alert_that_was_not_sent(tmp: Path) -> None:
-    alerts = {"telegram": str(bot_folder(tmp)), "from": ["~/.codex"]}
-    assert check_alerts(tmp, {"telegram": "", "from": []}) == []
+    alerts = {"to": {"telegram": str(bot_folder(tmp))}, "from": ["~/.codex"]}
+    assert check_alerts(tmp, {"to": {}, "from": []}) == []
     assert [line.level for line in check_alerts(tmp, alerts)] == ["ok"]
     (tmp / ".agent" / "state").mkdir(parents=True)
-    (tmp / ".agent" / "state" / "alerts.log").write_text("x codex sent\nx codex failed: Telegram answered HTTP 401\n", encoding="utf-8")
+    (tmp / ".agent" / "state" / "alerts.log").write_text("x codex telegram sent\nx codex telegram failed: HTTP 401\nx codex pager sent\n", encoding="utf-8")
     assert [line.level for line in check_alerts(tmp, alerts)] == ["WARN"]
     (tmp / "telegram" / ".env").unlink()
     assert [line.level for line in check_alerts(tmp, alerts)] == ["WARN"]
@@ -172,11 +212,11 @@ def test_doctor_reports_an_alert_that_was_not_sent(tmp: Path) -> None:
 @pytest.mark.parametrize(
     ("folders", "typed", "questions", "saved"),
     [
-        ([".claude"], ["y", "y", "n", ""], ["Telegram bot.", "Claude Code?", "Codex?", "Cursor?"], ["~/.claude"]),
+        ([".claude"], ["y", "y", "n", ""], ["Telegram is set up.", "Claude Code?", "Codex?", "Cursor?"], ["~/.claude"]),
         # A second account shows the folders, so the two can be told apart; a typo asks again.
-        ([".claude", "second"], ["y", "", "what", "y", "y", "n"], ["bot", "~/.claude", "~/second", "~/second", "Codex", "Cursor"],["~/second", "~/.codex"]),
-        ([".claude"], [""], ["Telegram bot."], []),  # no to the bot: nothing more is asked
-        ([".claude"], ["y", "", "", ""], ["bot.", "Claude Code?", "Codex?", "Cursor?"], []),
+        ([".claude", "second"], ["y", "", "what", "y", "y", "n"], ["", "~/.claude", "~/second", "~/second", "Codex", "Cursor"],["~/second", "~/.codex"]),
+        ([".claude"], [""], ["Telegram"], []),  # no to the only channel: nothing more is asked
+        ([".claude"], ["y", "", "", ""], ["Telegram", "Claude Code?", "Codex?", "Cursor?"], []),
     ],
 )
 def test_install_asks_whose_sessions_alert_and_defaults_to_no(folders: list, typed: list, questions: list, saved: list, tmp: Path) -> None:
@@ -187,8 +227,8 @@ def test_install_asks_whose_sessions_alert_and_defaults_to_no(folders: list, typ
         shown.append(question)
         return next(replies)
 
-    found = ask_alerts.answers(tmp, [tmp / folder for folder in folders], [bot_folder(tmp)], ask)
-    assert found == {"telegram": "~/telegram" if saved else "", "from": saved}
+    found = ask_alerts.answers(tmp, [tmp / folder for folder in folders], {"telegram": [bot_folder(tmp)]}, ask)
+    assert found == {"to": {"telegram": "~/telegram"} if saved else {}, "from": saved}
     assert len(shown) == len(questions), shown
     assert all(words in question for words, question in zip(questions, shown, strict=True)), shown
 
@@ -211,7 +251,7 @@ def test_only_a_listed_session_without_the_bot_alerts(
     monkeypatch.setenv("HOME", str(tmp))
     (tmp / ".agent").mkdir()
     if alerts:
-        (tmp / ".agent" / "config.json").write_text(json.dumps({"alerts": {"telegram": "~/bot", "from": alerts}}), encoding="utf-8")
+        (tmp / ".agent" / "config.json").write_text(json.dumps({"alerts": {"to": {"telegram": "~/bot"}, "from": alerts}}), encoding="utf-8")
     started = []
 
     class Pipe(io.StringIO):

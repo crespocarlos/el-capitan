@@ -11,7 +11,8 @@ import sys
 from pathlib import Path
 
 from core.review.review_vocabulary import architecture_lines
-from harness.runtime import alert, elcap_hook
+from harness.runtime import elcap_hook
+from harness.runtime.channels import channel
 from harness.runtime.config import shown
 from harness.targets import adapters
 from lib.files import read_json_object
@@ -159,19 +160,23 @@ def check_hooks_ran(home: Path, root: Path = ROOT) -> list[Line]:
 
 
 def check_alerts(home: Path, alerts: dict) -> list[Line]:
-    """Phone alerts, when `alerts` of ~/.agent/config.json turns them on: a WARN when the bot's folder is incomplete or
-    the last alert failed (nothing else reports it), else a note of whose sessions alert."""
-    if not alerts["telegram"] or not alerts["from"]:
-        return []
-    try:
-        alert.bot(alerts["telegram"])
-    except ValueError as error:
-        return [Line("WARN", "alerts", f"no phone alert can be sent: {error}")]
+    """Phone alerts, when `alerts` of ~/.agent/config.json turns them on, per channel: a WARN when it is not ready to
+    send or its last alert failed (nothing else reports it), else whose sessions alert there."""
     log = RuntimePaths.default(home).state / "alerts.log"
-    last = log.read_text(encoding="utf-8").splitlines()[-1:] if log.is_file() else []
-    if last and " failed: " in last[0]:
-        return [Line("WARN", "alerts", f"the last phone alert was not sent: {last[0]}")]
-    return [Line("ok", "alerts", f"phone alerts are on for {', '.join(alerts['from'])}")]
+    logged = log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+    lines = []
+    for name, where in alerts["to"].items() if alerts["from"] else ():
+        last = next((line for line in reversed(logged) if f" {name} " in line), "")
+        try:
+            channel(name).check(where)
+        except ValueError as error:
+            lines.append(Line("WARN", "alerts", f"{name}: no phone alert can be sent: {error}"))
+            continue
+        if f" {name} failed: " in last:
+            lines.append(Line("WARN", "alerts", f"{name}: the last phone alert was not sent: {last}"))
+        else:
+            lines.append(Line("ok", "alerts", f"{name}: phone alerts are on for {', '.join(alerts['from'])}"))
+    return lines
 
 
 def check_architecture(home: Path, repo: Path | None) -> list[Line]:

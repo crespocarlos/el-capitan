@@ -1,7 +1,7 @@
 """The `phone-alert` rule (`contract.json`, `needs_you`): hands a session's question to a process of its own
 (`harness.runtime.alert`), which messages the owner when it is still open a minute later. The rule only starts that
-process: Codex shows its approval dialog once its hooks end. Off until `alerts` in ~/.agent/config.json names the bot's
-folder and the config folders whose sessions may alert; it never answers the question."""
+process: Codex shows its approval dialog once its hooks end. Off until `alerts` in ~/.agent/config.json names a
+channel and the config folders whose sessions may alert; it never answers the question."""
 
 from __future__ import annotations
 
@@ -52,13 +52,13 @@ def session_pid(above: list[tuple[int, str]]) -> int:
 def run(event: dict, env: Mapping[str, str], hooks: Path, errors: list[str]) -> dict:
     home = Path(env.get("HOME") or Path.home())
     alerts = load_config(RuntimePaths.default(home).agent)["alerts"]
-    if not alerts["telegram"] or not allowed(event.get("origin"), alerts["from"]):
+    if not alerts["to"] or not allowed(event.get("origin"), alerts["from"]):
         return {}
     listing = subprocess.run(["ps", "-Ao", "pid=,ppid=,command="], capture_output=True, text=True, check=False, timeout=5).stdout
     above = ancestors(os.getppid(), listing)
     if has_channel(above):
         return {}
-    given = json.dumps({"event": event, "telegram": alerts["telegram"], "pid": session_pid(above)})
+    given = json.dumps({"event": event, "to": alerts["to"], "pid": session_pid(above)})
     # Its own session and no inherited pipes, so the harness neither waits for it nor stops it with the hook.
     sender = subprocess.Popen(
         [sys.executable, "-m", "harness.runtime.alert"],
