@@ -100,10 +100,10 @@ code fence is not a setting). Each setting is optional, with one default.
 src/
   tools.json  TOOLS.md   the command catalog and its contracts
   tools/          the agent tools: `elcap tool` and the agent commands
-  scripts/        the owner's commands: doctor, lint, ls, inbox, evals, nightshift e2e
+  scripts/        the owner's commands (doctor, lint, evals, nightshift e2e) and their modules:
+                  maintenance/ (the lint_* families, the doctor checks), evals/, nightshift/
   lib/            shared helpers (each module's docstring says what it owns)
-  core/           the domain logic, no entry points: task/ review/ memory/ evals/ maintenance/
-                  (`elcap lint` and its lint_* families, the doctor checks)
+  core/           the domain logic, no entry points: repo/ review/ memory/
   harness/        targets/ (the per-harness adapters and manifests), install/ (what install.sh and
                   uninstall run), runtime/ (the hook entry point, config and the MCP role map)
 ```
@@ -199,7 +199,7 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
 
 | Term | Meaning |
 | --- | --- |
-| persona | A dispatched reviewer or explorer: one lens over one artifact, read-only (`reviewer-*`) |
+| persona | A dispatched reviewer: one lens over one artifact, read-only (`reviewer-*`) |
 | orchestrator | A skill that coordinates several independent personas or steps in the main session |
 | worker | A dispatched agent that produces a bounded work product: `pr-resolver` (read-only) |
 | gate | A user approval for an action that is hard to reverse or costly to get wrong |
@@ -211,30 +211,33 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
 
 - **Frontmatter keys are harness-specific.** Cursor reads `name`, `description`, `readonly` and
   `is_background`, ignores `tools` and `maxTurns`, and inherits every parent tool, MCP included, so
-  `readonly: true` is its only tool restriction. Claude Code reads `tools` and `maxTurns` and ignores
+  `readonly: true` is its only tool restriction. That key is documented to stop file edits and
+  state-changing shell commands; nothing recorded here shows it stopping an MCP call, so assume it does
+  not. Claude Code reads `tools` and `maxTurns` and ignores
   `readonly`, so `maxTurns` binds there only, every turn budget is prose-enforced in Cursor, and `tools`
-  speaks Claude Code ids. `tool_budget` is read by neither harness: it is a persona's tool-call budget,
-  stated once in its text and kept two turns under `maxTurns` (`persona-turn-budget`). Frontmatter
+  speaks Claude Code ids. `tool_budget` is read by neither harness: it is the tool-call budget of a persona,
+  the verifier or `pr-resolver`, stated once in its text and kept two turns under `maxTurns`
+  (`persona-turn-budget`). Frontmatter
   carries no harness comments and no `model:` (`agent-model-key`).
 - **An agent states its claim.** Each file under `agents/` opens with one `**Claim**:` line: what it does
   that the main agent or another lens does not, and how that is measured. An agent that has no measured
   claim after the next `review_outcomes` read is merged into a skill.
-- **Explorer budget** — `reviewer-explorer.md` declares 13 tool calls (the protocol and lookups reads
-  included) and `maxTurns: 16`; change both together.
 - **A dispatched agent has an allowlist; the docs and code-search servers come from the role map.** A
   deny list cannot keep out claude.ai connectors, plugin servers or tools the harness adds later, so
   each dispatched agent's `tools:` line names exactly its class's native tools and ends with the YAML
   comment `  # {{mcp_servers}}`. Install replaces the comment
-  with one `, mcp__<server>__*` per server the home role map (`mcp` of `~/.agent/config.json`,
-  written by `elcap doctor --mcp`) gives a role (removes it when none is), writing the agent into
+  with `, mcp__elcap__*` and one `, mcp__<server>__*` per server the home role map (`mcp` of
+  `~/.agent/config.json`, written by `elcap doctor --mcp`) gives a role, writing the agent into
   each harness's agents folder as a regular file, recorded in the install manifest (`rendered_agents`)
   and removed by uninstall; the SessionStart hook `agents-refresh.sh` rewrites a copy gone stale, and
   `elcap doctor` fails one still stale. The classes are `AGENT_CLASSES` in `lint_prompts.py`, and
   `elcap lint`'s `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:
-  - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, explorer, verifier and resolver): `Read, Grep, Glob`.
+  - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, verifier and resolver): `Read, Grep, Glob`.
   - **`reviewer-probe`** (`PROBE_AGENT_TOOLS`): plus `Write` and `Bash`, for its throwaway artifact.
-  Cursor's `readonly: true` blocks MCP as well as native tools; a read-only agent calls no `elcap` MCP tool
-  tool. With Bash, "no edit outlives the run" (the probe) is an instruction, not a deny. Every
+  A read-only agent calls no `elcap` MCP tool, with one exception: in a PR review a persona or the
+  verifier calls `review_head_read` for a file its package lacks. Every harness offers it the whole
+  `elcap` server, so this is an instruction, not a deny; `readonly-agent-tool` holds the prompts to
+  it. With Bash, "no edit outlives the run" (the probe) is an instruction, not a deny. Every
   `mcp__<server>__<tool>` id resolves against
   `mcp_servers` and every native id against `native_tools` in `tools.json` (`tool-id-unknown`), so a
   typo fails: register a new one there, never only in prose. The configured servers are assumed

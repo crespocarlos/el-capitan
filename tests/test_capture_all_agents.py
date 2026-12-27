@@ -461,7 +461,6 @@ FINDING = {
 # One valid block per kind, each from a different agent that carries it, and the same block with one field broken.
 VALID = {
     "reviewer-attack": {"assessment": {"word": "comment", "clause": "cannot judge the spec from here"}, "findings": [FINDING]},
-    "reviewer-explorer": {"sections": {"Similar patterns": ["a.py:3 retries the same way"]}},
     "reviewer-probe": {"results": [{"claim": 1, "command": "true", "observed": "exit 0", "outcome": "refuted"}], "tree": "clean"},
     "reviewer-verifier": {"results": [{"finding": 1, "result": "dropped", "reason": "the route checks it", "evidence": "a.py:2@abc1234"}]},
     "pr-resolver": {"repo": "o/r", "pr": 1, "worktree": "/w", "snapshot": ["T1"], "threads": [
@@ -469,8 +468,7 @@ VALID = {
 }
 INVALID = {
     "reviewer-attack": ("findings", [{**FINDING, "confidence": 6}], "confidence"),
-    "reviewer-explorer": ("sections", {"Similar patterns": "a.py:3"}, "must be a list"),
-    "reviewer-probe": ("tree", "dirty", "not one of"),
+    "reviewer-probe": ("dirty", "a.py", "must be a list"),
     "reviewer-verifier": ("results", [{"finding": 1, "result": "kept", "reason": "x"}], "not one of"),
     "pr-resolver": ("pr", True, "must be an integer"),
 }

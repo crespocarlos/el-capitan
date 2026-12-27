@@ -1,6 +1,6 @@
 ---
 name: dispatch-agents
-description: "Use when a review, resolve or probe workflow dispatches its subagents (reviewer personas, explorers, the probe, pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
+description: "Use when a review, resolve or probe workflow dispatches its subagents (reviewer personas, the verifier, the probe, pr-resolver): by agent type, in the background, prompts verbatim, replies saved by the hook, one resume, messages that arrive mid-run."
 ---
 
 # Dispatching personas
@@ -8,8 +8,8 @@ description: "Use when a review, resolve or probe workflow dispatches its subage
 Orchestrators run inline. Dispatch personas only from the main session, with Cursor's Task or Claude
 Code's Agent tool. A harness with neither cannot run a review: stop and say so.
 
-**Dispatch a persona by its agent type.** In Claude Code, pass `subagent_type: reviewer-<name>` (the
-critics and explorers by their own names), so the persona's frontmatter applies: its `tools:`
+**Dispatch a persona by its agent type.** In Claude Code, pass `subagent_type: reviewer-<name>`
+(`pr-resolver` by its own name), so the persona's frontmatter applies: its `tools:`
 allowlist grants the read tools and the docs and code-search MCP servers install rendered into it,
 and nothing else. A generic agent told to read the persona file gets every session tool instead, so
 never dispatch that way. When the agent type is not registered in this session, stop: tell the user
@@ -21,8 +21,7 @@ reply by.
 
 **PR mode:** the package is the only repository evidence a persona may use. Every code excerpt must
 identify `path:line@headSHA7` and come from the PR head. A persona must not use the local checkout (no
-file reads, repository search, code-index search, or Explorer output, whatever the harness names those
-tools) to verify a PR claim. It may return `[needs more info]` only when it names the missing PR-head
+file reads, repository search or code-index search, whatever the harness names those tools) to verify a PR claim. It may return `[needs more info]` only when it names the missing PR-head
 path or excerpt. Two exceptions are in `lens-review`'s PR review mode: repository guidance the
 orchestrator collects, and `reviewer-verifier`'s reads of further files at the head SHA.
 

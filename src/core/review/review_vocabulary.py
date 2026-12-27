@@ -117,9 +117,7 @@ ASSESSMENT_ORDER = (AssessmentWord.REQUEST_CHANGES, AssessmentWord.COMMENT, Asse
 ACTED_CONFIDENCE = 3  # the least score a finding the review asks the author to act on may carry
 ACTED_LABELS = {Label.BLOCKING, Label.ATTENTION}  # what the author must act on: proven by verified evidence and an excerpt
 OUTCOMES = set(Outcome)
-EXPLORER = registry.worker_for("explorer").kind  # the one persona that is not a lens
-WORKER_PERSONAS = tuple(w.kind for w in registry.WORKERS if w.persona)  # named like a persona, given no lens package
-PERSONAS = {*LENSES, *WORKER_PERSONAS}
+PERSONAS = set(LENSES)
 # What review-finish asks of a finding by its label; `preexisting` defers, a refusal or the caps drop.
 DISPOSITION: dict[str, Disposition] = {
     Label.BLOCKING: Disposition.PATCH,

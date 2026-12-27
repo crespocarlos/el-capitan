@@ -46,8 +46,7 @@ which are implementation steps only acceptance checks against the diff.
 function/class boundaries, then Read only those line ranges (not the full file). Include import
 statements at the top of each file. Also include files that import from changed modules (discovered
 via grep for import/require paths), applying the same function-scoped extraction — not full-file
-reads. If `EXPLORER_SUMMARY` is non-empty, append it under a `## Codebase context (from explorer)`
-heading at the end of the Tier 2 package. Assigned to: **core**, **attack**, **impact**
+reads. Assigned to: **core**, **attack**, **impact**
 
 **Server-response contract supplement:** When a changed behavior depends on a server response, add
 the response type or schema and one direct producer or consumer to the impact and acceptance

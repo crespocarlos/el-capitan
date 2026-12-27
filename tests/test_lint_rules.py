@@ -177,9 +177,12 @@ FIXTURES = (
     ),
     ("readonly: false is not a declaration", dict([agent("lens-a", READONLY.replace("true", "false"))]), {"missing-readonly": 1}),
     (
-        "a persona budget that leaves the reply one turn",
-        dict([agent("reviewer-adversarial", READONLY + "maxTurns: 11\ntool_budget: 10\n", "Stop calling tools at 10 and write the review.\n")]),
-        {"persona-turn-budget": 1},
+        "a persona budget that leaves the reply one turn, and a resolver with none",
+        dict([
+            agent("reviewer-adversarial", READONLY + "maxTurns: 11\ntool_budget: 10\n", "Stop calling tools at 10 and write the review.\n"),
+            agent("pr-resolver", READONLY),
+        ]),
+        {"persona-turn-budget": 2},
     ),
     (
         "a broken frontmatter is its own finding, not a missing flag",
@@ -215,7 +218,7 @@ FIXTURES = (
         "an engine string naming an agent is flagged; a docstring, a bare job key and a longer name are not",
         {
             "src/core/x.py": 'AGENT = "reviewer-probe"\nJOB = "probe"\nOTHER = "reviewer-probe-2"\n\n\ndef f() -> None:\n    """Sends to reviewer-core."""\n',
-            "hooks/gate.sh": "case $x in *'\"reviewer-explorer\"'*) ;; esac  # reviewer-core\n",
+            "hooks/gate.sh": "case $x in *'\"reviewer-verifier\"'*) ;; esac  # reviewer-core\n",
         },
         {"engine-names-no-persona": 2},
     ),
@@ -301,7 +304,7 @@ def test_readonly_agent_elcap_tool_rule_follows_preloaded_skills_and_exempts_pro
     root = write(
         tmp,
         {
-            VERB_FILE: verbs("mem-recall"),
+            VERB_FILE: verbs("mem-recall", "review-head-read"),
             SKILL.format(
                 "lookup"
             ): '---\nname: lookup\ndescription: "Use when looking up."\n---\nRead [the detail](references/detail.md) and [it again](references/detail.md).\n',
@@ -310,7 +313,7 @@ def test_readonly_agent_elcap_tool_rule_follows_preloaded_skills_and_exempts_pro
             **dict([agent("lens-a", READONLY + "skills:\n  - lookup\n")]),
             **dict([agent("reviewer-probe", "","Call `mem_recall`.\n")]),
             **dict([agent("lens-b", READONLY, "Call `mem_recall`.\n")]),
-            **dict([agent("lens-c", READONLY, "A `elcap_helper_word` is no catalogued tool.\n")]),
+            **dict([agent("lens-c", READONLY, "A `elcap_helper_word` is no catalogued tool. Call `review_head_read`.\n")]),
         },
     )
     findings = LINT_PROMPTS.lint_readonly_agent_tools(root)

@@ -853,8 +853,11 @@ def test_a_persona_run_at_its_turn_cap_is_counted(tmp: Path, monkeypatch: pytest
     for run, turns in (("a1", 12), ("a2", 5)):
         (folder / f"attack.{run}.usage.json").write_text(json.dumps({"persona": "attack", **spent, "turns": turns}))
     (folder / "attack.a0.usage.json").write_text(json.dumps({"persona": "attack", **spent}))  # saved before turns were counted
+    (folder / "explorer.a3.usage.json").write_text(json.dumps({"persona": "explorer", **spent, "turns": 2}))
     monkeypatch.setenv("HOME", str(home))
-    row = {row["name"]: row for row in review_metrics().costs}["attack"]
+    rows = {row["name"]: row for row in review_metrics().costs}
+    assert rows["explorer"]["runs"] == 1, "a recorded run of an agent the registry does not name still counts"
+    row = rows["attack"]
     assert (row["runs"], row["turns_max"], row["at_cap"]) == (3, 12, None)
     (agents / "reviewer-attack.md").write_text("---\nname: reviewer-attack\nmaxTurns: 12\ntool_budget: 10\n---\nBody.\n")
     row = {row["name"]: row for row in review_metrics().costs}["attack"]

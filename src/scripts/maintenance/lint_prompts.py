@@ -56,11 +56,13 @@ PROBE_AGENT_TOOLS = (*READONLY_AGENT_TOOLS, "Write", "Bash")
 # other agent is (True, READONLY_AGENT_TOOLS).
 AGENT_CLASSES: dict[str, tuple[bool, tuple[str, ...] | None]] = {registry.worker_for("probe").agent: (False, PROBE_AGENT_TOOLS)}
 TOOLS_LINE = re.compile(r"^tools:[ \t]*(.*)$", re.MULTILINE)
-# Every `reviewer-*` agent (the review lenses) declares its tool-call budget once
+# Every `reviewer-*` agent (the lenses and the verifier) and the resolver declares its tool-call budget once
 # (`tool_budget:`), says it in its text, and gets two turns past it, so the reply never competes with a tool call for
-# the last turn. The exempt ones are not personas: explorers, the layer pre-pass and the probe set their own budgets.
-BUDGETED_PREFIXES = ("reviewer-",)
-BUDGET_EXEMPT = (registry.worker_for("explorer").agent, registry.worker_for("probe").agent)
+# the last turn. The probe is exempt: it counts probes, not calls.
+BUDGETED_PREFIXES = ("reviewer-", registry.worker_for("resolver").agent)
+BUDGET_EXEMPT = (registry.worker_for("probe").agent,)
+# The one elcap tool a read-only agent may name: it reads an unchanged file at a PR review's head.
+READONLY_ELCAP_TOOL = "review_head_read"
 REPLY_TURNS = 2
 STATED_BUDGET = re.compile(r"stop calling tools at (\d+)\b", re.IGNORECASE)
 MANIFEST = "src/tools.json"
@@ -309,8 +311,8 @@ def lint_agent_readonly(root: Path) -> Findings:
 
 
 def lint_readonly_agent_tools(root: Path) -> Findings:
-    """Read-only agents cannot name a catalogued elcap tool, including through their references or preloaded skills."""
-    verbs = verb_tools(root)
+    """Read-only agents name no catalogued elcap tool but `READONLY_ELCAP_TOOL`, their references and preloaded skills included."""
+    verbs = verb_tools(root) - {READONLY_ELCAP_TOOL}
     if not verbs:
         return []
     found: dict[tuple[str, int, str], list[str]] = {}
@@ -356,7 +358,7 @@ def linked_references(root: Path, paths: list[Path]) -> list[Path]:
 
 
 def lint_turn_budget(root: Path) -> Findings:
-    """Each persona (`BUDGETED_PREFIXES`, less `BUDGET_EXEMPT`) declares `tool_budget: N` with `maxTurns` at least
+    """Each budgeted agent (`BUDGETED_PREFIXES`, less `BUDGET_EXEMPT`) declares `tool_budget: N` with `maxTurns` at least
     N + 2 and states "stop calling tools at N" once in its text; any agent that declares a budget gets both checks."""
     findings: Findings = []
     for path in sources(root, f"{AGENTS}/*.md"):

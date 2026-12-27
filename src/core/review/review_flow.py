@@ -260,7 +260,7 @@ def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[l
             unanswered[persona] = str(error)
             continue
         (review_dir / f"{persona}.unanswered").unlink(missing_ok=True)
-        for finding in getattr(reply, "findings", []):  # an explorer's sections are context, never findings
+        for finding in reply.findings:
             record = {key: value for key, value in asdict(finding).items() if value not in ("", [], None) and key != "preexisting"}
             disposition = "defer" if finding.preexisting else DISPOSITION[finding.label]
             if "@" in finding.evidence:  # the record keeps the lines read, so it re-reads offline

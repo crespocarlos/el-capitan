@@ -78,8 +78,7 @@ idea reviews. Add a lens when the change touches prompt or eval files (prompts),
 installation or cross-harness behavior (impact). A
 light review dispatches the one lens prepare recommended unless the change calls for another this
 way; a second lens makes it a review that is not reported as light.
-Explorer is never a key: dispatch it yourself, only when a lens cannot ground a claim from its
-package. Before Step 5, a frontend diff runs e2e when [stage rules](references/stage-rules.md) say so.
+Before Step 5, a frontend diff runs e2e when [stage rules](references/stage-rules.md) say so.
 
 ## Step 5: build context
 

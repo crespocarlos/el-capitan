@@ -1,5 +1,5 @@
 """The `capture-reply` rule (`contract.json`, `subagent_stop`; `elcap review-findings capture`): saves a dispatched agent's
-reply (a reviewer persona, the probe or an explorer) when the dispatch prompt carries the `elcap-review-out:` marker its
+reply (a reviewer persona, the probe or the verifier) when the dispatch prompt carries the `elcap-review-out:` marker its
 `.expect` nonce confirms. Never blocks. Each outcome is one line, in the answer's context and in
 ~/.agent/state/capture-reply.log. When the reply answers nothing, the command's `capture-continue:` line becomes, once per
 dispatch, a followup (then the only answer). A crash is `failed (exit N)`."""

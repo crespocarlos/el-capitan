@@ -46,9 +46,6 @@ probe runs in a throwaway worktree at the PR head, and only for the `gh` user's 
 PR's repository (never a fork) with a remote naming it exactly; otherwise `### Reviewers` says why
 when a claim needed it.
 
-Before a PR validator dispatch, add `## PR validation` with the repository, head SHA, exact claim, and
-supplied `path:line@headSHA7` excerpts.
-
 **A regression claim gets one base read**, never a local checkout: the allowance, its label, and the
 fallback are in [evidence and comments](evidence-and-comments.md).
 

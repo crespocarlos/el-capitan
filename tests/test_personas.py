@@ -9,7 +9,7 @@ from pathlib import Path
 from core.review import review_personas
 
 ROOT = Path(__file__).resolve().parents[1]
-NOT_LENSES = {"explorer", "layers", "probe", "verifier"}  # reviewer-*.md agents that are not judging lenses
+NOT_LENSES = {"probe", "verifier"}  # reviewer-*.md agents that are not judging lenses
 
 
 def test_every_reviewer_agent_is_a_lens_in_the_registry_and_back() -> None:
@@ -26,7 +26,6 @@ RENAMED = """
 import json, pathlib
 read = pathlib.Path.read_text
 RENAME = {
-    "explorer": ("scout", "reviewer-scout"),
     "probe": ("prober", "reviewer-prober"),
     "verifier": ("checker", "reviewer-checker"),
     "resolver": ("pr-fixer", "pr-fixer"),
@@ -43,11 +42,8 @@ pathlib.Path.read_text = patched
 from core import replies
 from core.repo import guidance
 from core.review import review_flow, review_provenance, review_vocabulary as v
-from core.review.assemble_inputs import PERSONAS
-assert (v.EXPLORER, v.PROBE, v.VERIFIER) == ("scout", "prober", "checker"), (v.EXPLORER, v.PROBE, v.VERIFIER)
 assert v.WORKERS == ("prober", "checker")
-assert {"scout", "prober", "checker", "pr-fixer"} <= set(replies.KINDS) and not {"explorer", "probe", "verifier", "pr-resolver"} & set(replies.KINDS)
-assert "scout" in v.PERSONAS and "scout" not in PERSONAS  # a persona by name, given no lens package
+assert {"prober", "checker", "pr-fixer"} <= set(replies.KINDS) and not {"probe", "verifier", "pr-resolver"} & set(replies.KINDS)
 assert review_provenance.saved_persona("reviewer-checker") == "checker"
 assert guidance.KINDS["resolver"][1] == 14000 and "resolver" in guidance.PROMPT_PROMOTED
 assert review_flow.send_to("probe", pathlib.Path("/r")).startswith("send prompt verbatim to reviewer-prober;")

@@ -449,7 +449,6 @@ SKILL_GATE = [
     ]),
 ]
 EXPLORE = {"agent": "explore1", "agent_type": "Explore"}
-REVIEWER = {"agent_type": "reviewer-explorer"}
 # Edits and tool calls: the harnesses that map `pre_tool`. A step's `agent_type` is `general-purpose` unless it names
 # one, and `review` is the mode of the review that dispatched it.
 SKILL_GATE_TOOLS = [
@@ -523,10 +522,5 @@ SKILL_GATE_TOOLS = [
     ("any other agent searches freely", [
         ("pre_shell", "grep -rn foo src", None, set()),
         ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, "agent": "sub1"}, None, set()),
-    ]),
-    ("a review explorer waits in a self review, never in a PR review", [
-        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **REVIEWER, "agent": "e1", "review": "self"}, "skill-gate", {"code-search"}),
-        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **REVIEWER, "agent": "e2", "review": "pr"}, None, set()),
-        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **REVIEWER, "agent": "e3"}, None, set()),
     ]),
 ]

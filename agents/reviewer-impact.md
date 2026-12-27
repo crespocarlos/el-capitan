@@ -51,8 +51,7 @@ Then you check that the change keeps its contracts with everything that depends 
 
 - **Consumers that break.** For every changed or removed export, signature, command-line flag, exit
   code, file format on disk, hook payload, settings key or output another component parses, find a
-  consumer that still expects the old one. Start from the explorer's importer list when the package
-  has one, and search only what it does not cover; state how many consumers you found.
+  consumer that still expects the old one. State how many consumers you found.
 - **Facts with two owners.** A value, list or rule kept or derived in two places will disagree on the
   first input one of them handles differently. Name both places, the input that splits them, and
   which one should own it.

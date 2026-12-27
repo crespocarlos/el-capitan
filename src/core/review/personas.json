@@ -58,14 +58,6 @@
       "prompt_files": true,
       "skills": {"preload": ["lookups", "prompt-authoring"]}
     },
-    "explorer": {
-      "role": "worker",
-      "kind": "explorer",
-      "agent": "reviewer-explorer",
-      "reply": "Exploration",
-      "persona": true,
-      "guidance": {"topics": ["verify", "layout", "code"], "cap": 10000}
-    },
     "probe": {
       "role": "worker",
       "kind": "probe",

@@ -12,7 +12,6 @@ What each agent and skill can reach: the skills an agent preloads, the `elcap` M
 | `reviewer-acceptance` | lookups | none |
 | `reviewer-attack` | lookups, testing | none |
 | `reviewer-core` | lookups, testing, engineering | none |
-| `reviewer-explorer` | explorer-protocol, lookups | none |
 | `reviewer-impact` | lookups, engineering | none |
 | `reviewer-probe` | probing, lookups | review_finish |
 | `reviewer-prompts` | lookups, prompt-authoring | none |
@@ -27,11 +26,10 @@ What each agent and skill can reach: the skills an agent preloads, the `elcap` M
 | `create-issue` | pr_read, repo_facts | named: skills/plan-style/references/acceptance-criteria.md |
 | `dispatch-agents` | review_dispatch, review_finish | named: skills/lens-review/SKILL.md; named: skills/resolve-pr/SKILL.md |
 | `engineering` | none | named: .claude/CLAUDE.md; named: rules/personal.mdc; named: src/harness/install/prompts/memory-block.md; preload: reviewer-core; preload: reviewer-impact |
-| `explorer-protocol` | none | named: agents/reviewer-explorer.md; preload: reviewer-explorer |
 | `handoff` | repo_facts | none |
 | `journal-entry` | mem_inbox, mem_journal, mem_write | named: skills/repo-memory/SKILL.md |
 | `lens-review` | guidance, pr_read, repo_facts, resolve_prepare, review_comments, review_dispatch, review_finish, review_head_read, review_metrics, review_prepare | named: skills/resolve-pr/references/acting-on-threads.md |
-| `lookups` | none | named: addons/owner/skills/kibana/SKILL.md; named: agents/pr-resolver.md; named: agents/references/reviewer-reads.md; named: agents/reviewer-probe.md; named: skills/engineering/SKILL.md; named: skills/explorer-protocol/SKILL.md; named: skills/plan-style/SKILL.md; preload: pr-resolver; preload: reviewer-acceptance; preload: reviewer-attack; preload: reviewer-core; preload: reviewer-explorer; preload: reviewer-impact; preload: reviewer-probe; preload: reviewer-prompts; preload: reviewer-verifier |
+| `lookups` | none | named: addons/owner/skills/kibana/SKILL.md; named: agents/pr-resolver.md; named: agents/references/reviewer-reads.md; named: agents/reviewer-probe.md; named: skills/engineering/SKILL.md; named: skills/plan-style/SKILL.md; preload: pr-resolver; preload: reviewer-acceptance; preload: reviewer-attack; preload: reviewer-core; preload: reviewer-impact; preload: reviewer-probe; preload: reviewer-prompts; preload: reviewer-verifier |
 | `onboard-repo` | repo_facts | none |
 | `open-pr` | pr_read | none |
 | `plan-style` | mem_recall | named: skills/create-issue/SKILL.md |

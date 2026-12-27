@@ -44,7 +44,7 @@ EDIT_FIELDS = ("file_path", "path", "notebook_path")
 # The lookup: the agent types it binds, the tools it holds back (`Shell` is the shell), and the servers that count
 # (those claude-code.json's post_tool matcher reports).
 LOOKUP = "code-search"
-LOOKUP_AGENTS = re.compile(r"^(Explore|reviewer-explorer)$")
+LOOKUP_AGENTS = re.compile(r"^Explore$")
 LOOKUP_TOOLS = re.compile(r"^(Shell|Grep|Glob)$")
 LOOKUP_SERVER = re.compile("sourcerer")
 LOOKUP_ONE_CALL = "One call is enough to continue, even if it fails or the repository is not indexed."
