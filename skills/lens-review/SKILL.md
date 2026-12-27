@@ -64,7 +64,7 @@ packages by hand.
 Emit the `Size gate:` line from `summary` (self, changes, PR), and with it the tier line when
 `summary` ends with one (`light: …` or `full: …`), so the user sees
 which lens set ran and why; when `spine` is true, write the spine
-line ("Spine files" in [context tiers](references/context-tiers.md))
+line ("Spine files" in [packaging](references/packaging.md))
 for dispatch.
 
 ## Step 4: select reviewers
@@ -83,8 +83,8 @@ Before Step 5, a frontend diff runs e2e when [stage rules](references/stage-rule
 ## Step 5: build context
 
 Write each lens's questions from prepare's result (the hunks' text is the change) and the spec's
-risks: no shell command or file read for them. Follow [context tiers](references/context-tiers.md)
-and [packaging](references/packaging.md) for the layer map and "Questions for each lens". In PR mode
+risks: no shell command or file read for them. Follow "Questions for each lens" in
+[packaging](references/packaging.md). In PR mode
 read only `head/files/` and `head/context/` and choose the `excerpts` ([PR review mode](references/pr-mode.md)).
 
 ## Step 6: dispatch, then finish

@@ -1,7 +1,7 @@
 # Adding a reviewer persona
 
-Three changes, one of them in code (step 2), then a measurement. Miss a change and the persona is
-dispatched with no package, or never dispatched at all.
+Two changes, one of them in code (step 2), then a measurement. Without both the persona is never
+dispatched.
 
 1. **Persona file** — `agents/reviewer-<name>.md` with YAML frontmatter (`name`,
    `description`, `tools: Read, Grep, Glob  # {{mcp_servers}}`, `readonly: true`, `maxTurns: 12`,
@@ -28,8 +28,7 @@ dispatched with no package, or never dispatched at all.
    its `guidance` topics and cap, and `select` (a `paths` regex, or a reason under `code` or `plan`).
    The keys are documented in `review_personas.py`. Selection, packages, guidance ranking and slicing
    all read this file, so `lens-review` Step 4's prose alone dispatches nothing.
-3. **Context tier** — assign the persona to a tier in [context tiers](context-tiers.md).
-4. **Measure** — `review_metrics(since=<the change's date>)` reports each lens's accepted rate
+3. **Measure** — `review_metrics(since=<the change's date>)` reports each lens's accepted rate
    (fixed over fixed plus rejected) across recorded reviews. Read it before and after a new lens or a
    rewritten persona prompt, and claim an improvement only once both rates are `measured`.
 
