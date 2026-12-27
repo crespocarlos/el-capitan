@@ -449,7 +449,9 @@ SKILL_GATE = [
     ]),
 ]
 EXPLORE = {"agent": "explore1", "agent_type": "Explore"}
-# Edits and tool calls: the harnesses that map `pre_tool`. A step's `agent_type` is `general-purpose` unless it names one.
+# Edits and tool calls: the harnesses that map `pre_tool`. A step's `agent_type` is `general-purpose` unless it names
+# one, and `config` is the session's `CLAUDE_CONFIG_DIR`: `bare` registers no server, `plugged` the code-search one
+# through a plugin; without it, `~/.claude.json` registers that server.
 SKILL_GATE_TOOLS = [
     ("a TypeScript edit asks for engineering and typescript four times, then passes", [
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),
@@ -514,6 +516,25 @@ SKILL_GATE_TOOLS = [
     ("an explorer's Grep waits too, its Read does not", [
         ("pre_read", {"tool": "Read", "fields": {"file_path": "{cwd}/a.py"}, **EXPLORE}, None, set()),
         ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **EXPLORE}, "skill-gate", {"code-search"}),
+    ]),
+    ("an explorer's second Grep passes: it has no place for the note", [
+        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **EXPLORE}, "skill-gate", {"code-search"}),
+        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **EXPLORE}, None, set()),
+    ]),
+    ("an explorer without the server's tools passes with the note, and owes nothing after it", [
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "rg foo src"}, **EXPLORE}, "skill-gate", {"code-search"}),
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "rg foo src  # code search unreachable"}, **EXPLORE}, None, set()),
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "rg bar src"}, **EXPLORE}, None, set()),
+    ]),
+    ("an explorer searches freely where its session's config dir registers no code-search server", [
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "rg foo src"}, **EXPLORE, "config": "bare"}, None, set()),
+        ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **EXPLORE, "config": "bare"}, None, set()),
+    ]),
+    ("an explorer waits where a plugin of its session's config dir provides the server", [
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "rg foo src"}, **EXPLORE, "config": "plugged"}, "skill-gate", {"code-search"}),
+    ]),
+    ("an explorer waits where the repository shares the server in its .mcp.json", [
+        ("pre_shell", {"tool": "Bash", "fields": {"command": "rg foo src"}, **EXPLORE, "config": "bare", "cwd": "shared"}, "skill-gate", {"code-search"}),
     ]),
     ("an explorer searches freely where the repository names no code-search server", [
         ("pre_read", {"tool": "Grep", "fields": {"pattern": "foo"}, **EXPLORE, "cwd": "no-index"}, None, set()),

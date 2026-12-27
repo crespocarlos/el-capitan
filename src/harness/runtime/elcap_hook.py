@@ -122,15 +122,17 @@ def repository(cwd: str) -> Path | None:
 
 
 def with_code_search(event: dict) -> dict:
-    """A subagent's search or tool event with `code_search`, the repository's code-search servers, for the skill gate's
-    code-search lookup: the repository's AGENTS.md `mcp:` line decides, as it does for a dispatched package."""
+    """A subagent's search or tool event with `code_search`, the repository's code-search servers, and `checkout`, its
+    root, for the skill gate's code-search lookup: the repository's AGENTS.md `mcp:` line decides, as it does for a
+    dispatched package."""
     if not event.get("agent_type") or not {"pre_shell", "pre_read", "post_tool"} & set(event["events"]):
         return event
+    root = repository(event.get("cwd") or "")
     try:
-        roles = mcp_roles.repo_roles(repository(event.get("cwd") or ""), Path.home())[0]
+        roles = mcp_roles.repo_roles(root, Path.home())[0]
     except (OSError, ValueError):  # an unreadable map gates nothing: the lookup gate fails open
         return event
-    return {**event, "code_search": roles.get("code_search", [])}
+    return {**event, "code_search": roles.get("code_search", []), "checkout": str(root or "")}
 
 
 def dispatch(event: dict, hooks: Path, errors: list[str], run: Runner = subprocess.run, env: Mapping[str, str] | None = None) -> dict:

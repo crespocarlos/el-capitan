@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from harness.targets import adapters, cursor
@@ -22,6 +22,7 @@ USER_CONFIG = ".claude.json"  # the default dir's user-scope config, beside it; 
 SETTINGS = f"{CONFIG}/settings.json"
 INSTRUCTIONS = f"{CONFIG}/CLAUDE.md"
 AGENTS = f"{CONFIG}/agents"
+CONNECTOR = "claude_ai_"  # how the name of a claude.ai connector's server starts: no local config registers one
 
 
 def subagent_fields(payload: dict) -> dict:
@@ -71,7 +72,13 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
         "output": output_of(payload.get("tool_response")),
         "prompt": adapters.text(payload.get("prompt")),
         **(
-            {"agent_type": adapters.text(payload["agent_type"]), "agent_id": adapters.text(payload.get("agent_id"))} if payload.get("agent_type") else {}
+            {
+                "agent_type": adapters.text(payload["agent_type"]),
+                "agent_id": adapters.text(payload.get("agent_id")),
+                "servers_known": harness == ID and not copy,  # `session_servers` lists what this session can have
+            }
+            if payload.get("agent_type")
+            else {}
         ),  # a subagent's call
         **({"source": adapters.text(payload.get("source"))} if payload.get("source") else {}),  # SessionStart: startup, resume, clear or compact
     }
@@ -195,14 +202,27 @@ def registered_servers(home: Path, environ: dict[str, str], repo: Path | None, n
     project, each installed plugin's (`plugin_provides`), and those `repo` shares."""
     found = shared_servers(repo)
     for directory, config_file in config_files(home, environ):
-        config = adapters.read_object(config_file)
-        projects = config.get("projects")
-        found |= adapters.names_in(config, "mcpServers")
-        found |= set().union(*(adapters.names_in(entry, "mcpServers") for entry in (projects.values() if isinstance(projects, dict) else [])))
-        pairs = installs(directory)
-        plugins = {plugin_id.split("@")[0] for plugin_id, _ in pairs}
-        found |= set().union(*(plugin_provides(plugin_id, install, plugins, names) for plugin_id, install in pairs))
+        found |= dir_servers(directory, config_file, names)
     return found - set(adapters.ELCAP_SERVERS)
+
+
+def dir_servers(directory: Path, config_file: Path, names: frozenset[str]) -> set[str]:
+    """The MCP servers one config dir registers: its user config's, at user level and per project, and its plugins'."""
+    config = adapters.read_object(config_file)
+    projects = config.get("projects")
+    found = adapters.names_in(config, "mcpServers")
+    found |= set().union(*(adapters.names_in(entry, "mcpServers") for entry in (projects.values() if isinstance(projects, dict) else [])))
+    pairs = installs(directory)
+    plugins = {plugin_id.split("@")[0] for plugin_id, _ in pairs}
+    return found | set().union(*(plugin_provides(plugin_id, install, plugins, names) for plugin_id, install in pairs))
+
+
+def session_servers(home: Path, environ: Mapping[str, str], repo: Path | None, names: frozenset[str]) -> set[str]:
+    """The MCP servers a session can have from the config dir it runs on (`$CLAUDE_CONFIG_DIR`, which its hooks inherit,
+    else the default) and from `repo`. A listed server may still be disabled or down; a claude.ai connector is in no file."""
+    named = environ.get("CLAUDE_CONFIG_DIR", "")
+    directory = Path(named).expanduser() if named else home / CONFIG
+    return shared_servers(repo) | dir_servers(directory, (directory if named else home) / USER_CONFIG, names)
 
 
 def code_lines(text: str) -> set[int]:

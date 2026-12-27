@@ -525,6 +525,15 @@ def test_skill_gate_cases(table: str, world: tuple, tmp: Path, monkeypatch: pyte
     for place in places.values():
         place.mkdir(parents=True)
     (places["no-index"] / "AGENTS.md").write_text("mcp: docs=elastic-docs\n", encoding="utf-8")
+    server = {"mcpServers": {"plugin_sourcerer_sourcerer": {}}}
+    (home / ".claude.json").write_text(json.dumps(server), encoding="utf-8")
+    places["shared"] = tmp / "shared"  # a repository that shares the server in its .mcp.json
+    places["shared"].mkdir()
+    (places["shared"] / ".mcp.json").write_text(json.dumps(server), encoding="utf-8")
+    configs = {name: home / f".claude-{name}" for name in ("bare", "plugged")}
+    (configs["plugged"] / "plugins").mkdir(parents=True)
+    plugins = {"plugins": {"sourcerer@mkt": [{"scope": "user"}]}}
+    (configs["plugged"] / "plugins" / "installed_plugins.json").write_text(json.dumps(plugins), encoding="utf-8")
     env = {**env, "HOME": str(home), "EL_CAPITAN_SKILL_GATE_WINDOW": "0"}  # each step counts: no batch window
     for key in os.environ.keys() - env.keys():
         monkeypatch.delenv(key)
@@ -542,7 +551,8 @@ def test_skill_gate_cases(table: str, world: tuple, tmp: Path, monkeypatch: pyte
                     continue  # the Skill tool is Claude Code's
                 native, payload, cwd = gate_payload(harness, event, call, places, session)
                 normalised = adapters.adapter(harness).normalize(native, payload)
-                result, errors = dispatched(normalised, env, cwd)
+                config = call.get("config") if isinstance(call, dict) else None
+                result, errors = dispatched(normalised, {**env, **({"CLAUDE_CONFIG_DIR": str(configs[config])} if config else {})}, cwd)
                 said = result.get("deny", "")
                 where = f"{label} step {step} [{harness}]"
                 if bool(said) != bool(by) or (said and "EL_CAPITAN_GUARD_SKILL_GATE=off" not in said):
