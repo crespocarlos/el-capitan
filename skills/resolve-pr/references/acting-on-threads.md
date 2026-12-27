@@ -65,7 +65,8 @@ identifier in inline backticks; leave prose unquoted. A fixed thread's body is `
 <what changed and why>.`; the close fills in `{commit}`.
 
 An `Ask` or `Decide` thread is never resolved (`resolve: false`): `Ask` gets its question as the
-reply, `Decide` gets the decision named, and both stay open for the author. Edits the user excluded
+reply, `Decide` gets the decision named, and both stay open for the author. A thread marked
+`not analysed` is left out of `replies`. Edits the user excluded
 are not applied; threads the user excluded get no reply.
 
 ## The close

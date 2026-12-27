@@ -95,13 +95,6 @@ class Review:
 
 
 @dataclass
-class Exploration:
-    """An explorer: its sections by heading, each a list of grounded items (`path:line` first); `{}` found nothing."""
-
-    sections: dict[str, list[str]]
-
-
-@dataclass
 class Layer:
     """One layer of the map: the hunks a reviewer reads together, what they change and what to scrutinise."""
 

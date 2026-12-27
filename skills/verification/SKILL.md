@@ -27,10 +27,11 @@ Do not invent a result for an owner-run, network, credential, or live-harness ch
 
 ## Output
 
-Return:
+`status` is `failed` when any check failed, `unverified` when none failed but a changed behavior has no
+check that ran, and `passed` otherwise. Return:
 
 ```text
-status: passed | failed
+status: passed | failed | unverified
 checks:
 - <command> — pass | fail | skipped — <reason>
 unverified:

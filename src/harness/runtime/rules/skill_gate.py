@@ -15,11 +15,10 @@ and `asked <skill> <epoch>` lines (a bare name, the old form, is loaded); files 
 one is written.
 
 The code-search lookup (`LOOKUP`) follows the same asks, skips and state, with a call to a code-search server in place
-of a loaded skill: the explorer agent types' first shell command or text search waits for one. The servers are the
+of a loaded skill: the `Explore` agent's first shell command or text search waits for one. The servers are the
 event's `code_search`, which `elcap hook` resolves for the repository (its AGENTS.md `mcp:` line, else the home role map);
 `post_tool` records any call, failed or not, to one of them, so an unreachable server or an unindexed repository costs
-one attempt. A reviewer persona owes none in a PR review, whose read rule refuses code search, nor when its review's
-mode is unknown.
+one attempt.
 """
 
 from __future__ import annotations
@@ -44,7 +43,7 @@ EDIT_FIELDS = ("file_path", "path", "notebook_path")
 # The lookup: the agent types it binds, the tools it holds back (`Shell` is the shell), and the servers that count
 # (those claude-code.json's post_tool matcher reports).
 LOOKUP = "code-search"
-LOOKUP_AGENTS = re.compile(r"^(Explore|reviewer-explorer)$")
+LOOKUP_AGENTS = re.compile(r"^Explore$")
 LOOKUP_TOOLS = re.compile(r"^(Shell|Grep|Glob)$")
 LOOKUP_SERVER = re.compile("sourcerer")
 LOOKUP_ONE_CALL = "One call is enough to continue, even if it fails or the repository is not indexed."
@@ -157,15 +156,6 @@ def seen(event: dict, gates: dict) -> set[str]:
     return {name for name in gates if f"skills/{name}/SKILL.md" in text}
 
 
-def read_object(path: Path) -> dict:
-    """The JSON object in `path`; {} when it is missing, unreadable or no object."""
-    try:
-        found = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return found if isinstance(found, dict) else {}
-
-
 def lookup_servers(event: dict) -> list[str]:
     """The code-search servers that satisfy the lookup: the event's `code_search` names that `LOOKUP_SERVER` matches."""
     named = event.get("code_search")
@@ -176,8 +166,6 @@ def owed(event: dict, servers: list[str]) -> list[str]:
     """[LOOKUP] when this call must wait for a code-search call; [] with no server to make it on."""
     agent, tool = str(event.get("agent_type") or ""), str(event.get("tool") or "")
     if not servers or not LOOKUP_AGENTS.search(agent) or not LOOKUP_TOOLS.search(tool):
-        return []
-    if agent.startswith("reviewer-") and read_object(Path(str(event.get("review_dir") or "")) / "run.json").get("mode") in (None, "pr"):
         return []
     return [LOOKUP]
 

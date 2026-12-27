@@ -64,7 +64,7 @@ packages by hand.
 Emit the `Size gate:` line from `summary` (self, changes, PR), and with it the tier line when
 `summary` ends with one (`light: …` or `full: …`), so the user sees
 which lens set ran and why; when `spine` is true, write the spine
-line ("Spine files" in [context tiers](references/context-tiers.md))
+line ("Spine files" in [packaging](references/packaging.md))
 for dispatch.
 
 ## Step 4: select reviewers
@@ -78,14 +78,13 @@ idea reviews. Add a lens when the change touches prompt or eval files (prompts),
 installation or cross-harness behavior (impact). A
 light review dispatches the one lens prepare recommended unless the change calls for another this
 way; a second lens makes it a review that is not reported as light.
-Explorer is never a key: dispatch it yourself, only when a lens cannot ground a claim from its
-package. Before Step 5, a frontend diff runs e2e when [stage rules](references/stage-rules.md) say so.
+Before Step 5, a frontend diff runs e2e when [stage rules](references/stage-rules.md) say so.
 
 ## Step 5: build context
 
 Write each lens's questions from prepare's result (the hunks' text is the change) and the spec's
-risks: no shell command or file read for them. Follow [context tiers](references/context-tiers.md)
-and [packaging](references/packaging.md) for the layer map and "Questions for each lens". In PR mode
+risks: no shell command or file read for them. Follow "Questions for each lens" in
+[packaging](references/packaging.md). In PR mode
 read only `head/files/` and `head/context/` and choose the `excerpts` ([PR review mode](references/pr-mode.md)).
 
 ## Step 6: dispatch, then finish
@@ -103,7 +102,7 @@ each step.
    notice first. It reads each saved reply's block,
    names the lenses without one, and either returns `status: probe` with a `prompt` for
    `reviewer-probe` and its `next` call (a probe that cannot run here: the `probing` skill,
-   "Saving the reply"), in a PR review then `status: verify` with a `prompt` for `reviewer-verifier`
+   "Who probes"), in a PR review then `status: verify` with a `prompt` for `reviewer-verifier`
    and its `next` call (a refusal of its reply names each broken result: resume it once with the
    message, per `dispatch-agents`; a harness that cannot dispatch it passes `verify_skipped`), or
    persists the review and

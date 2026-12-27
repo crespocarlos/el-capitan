@@ -32,8 +32,11 @@ message, and launch no resolver. Wait for its completion notice.
 
 Its final message is the plan: show it unchanged. A reply without the plan table counts as no report
 (the `dispatch-agents` retry). The plan also has a row for each failing CI check; an approved check
-row's edit is committed with the thread edits, its files among the close's `paths`, and posts no reply. Surface threads needing input separately, then ask the initial approval
-question:
+row's edit is committed with the thread edits, its files among the close's `paths`, and posts no reply. A row
+whose reply or cause is `not analysed` was not reached: under every option it gets no edit, reply or task
+item. The handoff names it and, for a check, says to ask for a new plan: a plain follow-up counts every
+failing check at this head as planned. Surface threads needing input separately, then ask the initial
+approval question:
 
 **"Apply the plan? (1) apply the edits, push, and reply to every thread / (2) apply the edits only /
 (3) choose: name the edit and thread numbers / (4) defer: post nothing. Add `--no-review` to push

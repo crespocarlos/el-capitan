@@ -110,19 +110,17 @@ def persona(name: str, entry: dict) -> Persona:
 class Worker:
     """An agent that is not a judging lens (`role: worker`). `name` (the entry's key) is the job the engine looks it up
     by and its guidance kind; `kind`, the name its reply is saved and parsed under; `agent`, its agent file's name;
-    `reply`, the class in `core.replies` that parses its reply; `persona`, whether a review may name it as a persona
-    (it still gets no lens package); `topics` and `cap`, its guidance when it is given any."""
+    `reply`, the class in `core.replies` that parses its reply; `topics` and `cap`, its guidance when it is given any."""
 
     name: str
     kind: str
     agent: str
     reply: str
-    persona: bool = False
     topics: tuple[str, ...] = ()
     cap: int = 0
 
 
-WORKER_KEYS = {"role", "kind", "agent", "reply", "persona", "guidance"}
+WORKER_KEYS = {"role", "kind", "agent", "reply", "guidance"}
 
 
 def worker(name: str, entry: dict) -> Worker:
@@ -136,7 +134,7 @@ def worker(name: str, entry: dict) -> Worker:
     if guidance and (not guidance.get("topics") or not isinstance(guidance.get("cap"), int)):
         raise ValueError(f"{REGISTRY}: worker {name}.guidance needs topics and cap")
     topics, cap = tuple(guidance.get("topics") or ()), guidance.get("cap", 0)
-    return Worker(name, entry["kind"], entry["agent"], entry["reply"], bool(entry.get("persona")), topics, cap)
+    return Worker(name, entry["kind"], entry["agent"], entry["reply"], topics, cap)
 
 
 def entries(path: Path, role: str) -> dict[str, dict]:
@@ -182,5 +180,5 @@ FULL = tuple(entry.name for entry in ALL if entry.full)  # the lenses a full cod
 
 
 def worker_for(job: str) -> Worker:
-    """The worker an engine step looks up by its job (`explorer`, `probe`, `verifier`, `resolver`); KeyError when the registry has none."""
+    """The worker an engine step looks up by its job (`probe`, `verifier`, `resolver`); KeyError when the registry has none."""
     return WORKER_BY_NAME[job]

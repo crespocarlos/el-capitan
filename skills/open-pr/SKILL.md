@@ -7,8 +7,8 @@ description: "Use when the user asks to open, draft, describe or update a pull r
 
 A plain request ("open a PR", "update the PR body") runs here; nothing else is needed first.
 
-1. **Target.** Read `git remote -v`: the base repository is `upstream` when it exists, else `origin`;
-   read its default branch with `gh repo view <repo> --json defaultBranchRef` rather than guessing.
+1. **Target.** `repo_facts(root, network=true)` gives the base repository as `repo` (`upstream` when it
+   exists, else `origin`) and its `default_branch`; never guess either.
    Pass `--repo` to `gh pr create` (the `pr-repo` guard requires it where `upstream` exists).
 2. **Conventions.** Read the target's `AGENTS.md`, contribution guide and PR template from the
    checkout, and follow them. Without a title convention there, read recent PRs that share changed

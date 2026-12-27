@@ -93,7 +93,7 @@ def guidance(root: str, paths: list[str], kind: str = "editor", full: bool = Fal
     Args:
         root: the checkout the paths belong to; a relative path is read from it
         paths: the files or folders the work touches
-        kind: whose cap and ranking apply (editor: whoever edits; reviewer-<lens>, explorer, ...; `builder` is the old name of editor)
+        kind: whose cap and ranking apply (editor: whoever edits; reviewer-<lens>, resolver; `builder` is the old name of editor)
         full: every guidance file whole, uncapped
     """
     from core.repo.guidance import collect, kinds, narrow

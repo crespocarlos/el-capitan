@@ -152,12 +152,12 @@ local [add-on](install.md#add-ons) rule instead of editing it, so a `git pull` n
 
 ### Optional: Sourcerer
 
-[Sourcerer](https://github.com/elastic/sourcerer) gives the explorer personas ranked code search over
+[Sourcerer](https://github.com/elastic/sourcerer) gives the main session and the reviewers ranked code search over
 repositories indexed in Elasticsearch. Install it with
 `uv tool install "git+https://github.com/elastic/sourcerer.git@v3.0.3"`. It is self-hosted: it needs
 Elasticsearch and Kibana 9.5.0+, and its
-[quickstart](https://github.com/elastic/sourcerer#quickstart) covers the setup. Without it the
-explorers use file reads and grep, and say so in their report.
+[quickstart](https://github.com/elastic/sourcerer#quickstart) covers the setup. Without it they
+use file reads and grep, and say so in their output.
 
 ## Extending el-capitan
 

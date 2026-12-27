@@ -10,17 +10,11 @@
       "path": "src/harness/runtime/rules/pr_reads.py",
       "name": "reviewer-verifier",
       "reason": "a hook rule on the hot path of every read, kept free of the registry: the verifier may code-search to find a path to fetch"
-    },
-    {
-      "path": "src/harness/runtime/rules/skill_gate.py",
-      "name": "reviewer-explorer",
-      "reason": "a hook rule on the hot path of every call, kept free of the registry; the lookup gate binds the explorer agent type"
     }
   ],
   "agent_headings": {
     "lens": ["Attacks"],
     "workers": {
-      "explorer": ["How to explore", "Output format"],
       "probe": ["What a probe is", "What you return"],
       "verifier": ["Deciding each finding", "What you return"],
       "resolver": ["When Invoked"]

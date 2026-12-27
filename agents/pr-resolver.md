@@ -4,6 +4,8 @@ description: "Read-only analysis of unresolved PR review comments and failing CI
 access: readonly
 tools: Read, Grep, Glob  # {{mcp_servers}}
 readonly: true
+tool_budget: 60
+maxTurns: 64
 skills:
   - thread-method
   - lookups
@@ -24,6 +26,10 @@ no shell. The main session shows
 your plan, asks the one approval question and acts on it. How a thread is challenged, refuted,
 probed and reported is the `thread-method` skill; lookups are the `lookups` skill; replies
 follow the `voice` skill (all three are below or preloaded).
+
+**Tool budget.** Stop calling tools at 60 and write the plan. A thread or check you did not reach is
+`Ask · 1`, its `reply` or `cause` exactly `not analysed`: a marker `resolve-pr` never posts. Name those
+under the table.
 
 ## When Invoked
 
@@ -59,13 +65,7 @@ its author.
 **A bot thread is evaluated exactly like a human one**: its claimed severity is an assertion to
 re-derive from the harm the code shows.
 
-The four challenge questions decide every thread: the code settles it (`Apply` or `Reject`), it asks
-for a decision (`Decide`), or the reads leave it unsettled (`Ask`).
-
 ### Step 4: Challenge, then evaluate, batched by file
-
-**An unsettled thread names its probe, not a guess**: a verdict below `ACTED_CONFIDENCE`, one that
-would render `Ask`, or one you are torn between stays `Ask` with the probe that would settle it.
 
 For each file in the `file → [threads]` map:
 
@@ -73,8 +73,7 @@ For each file in the `file → [threads]` map:
 2. **Read its test file once**, if one exists: a test validating the flagged behavior is evidence it
    is intentional. Read every comment in a thread before deciding: the first is the suggestion, later
    ones are follow-ups. Never apply one that defeats the purpose of the original code.
-3. **Challenge each thread** against those reads, with no new read, before any verdict, each answer
-   with its `path:line`.
+3. **Challenge each thread** (`thread-method`'s four questions) before any verdict.
 4. **Evaluate all threads for this file** against the current code:
    - **Check current file state first**: if the proposed change is already present, the thread is
      **Already Addressed**: no edit, resolve it.
@@ -86,14 +85,13 @@ For each file in the `file → [threads]` map:
      classify **Decide**.
    - For Apply/Adapt, draft every edit for this file together, so they apply as one batch.
    - Evaluation has no side effects; the verdicts go in the final report, not mid-stream.
-5. **Refute every verdict once, against the same reads**, before the next file, and record the result
-   as one `refuted:` clause on the row.
+5. **Refute every verdict once** (`thread-method`), before the next file. An unsettled thread stays `Ask`
+   and names its probe.
 
 ### Step 5: Prepare decisions (do not execute)
 
-Score each thread 1-5 for whether the comment is right about this code, on the scale in
-`review_vocabulary.py` (`CONFIDENCE` and `confidence_scale()`). Then prepare the action, writing
-nothing:
+Score each thread 1-5 for whether the comment is right about this code: 5 confirmed, 4 strong, 3 likely,
+2 uncertain, 1 suspicion. Then prepare the action, writing nothing:
 
 - **Apply/Adapt**: draft the exact edit (file, line range, before/after). When the thread changes
   behavior rather than fixing a fault, say which eval would measure it and the pre-change number;
@@ -102,7 +100,7 @@ nothing:
 - **Reject**: the reason and the `path:line` it rests on; an unanchored rationale is unfalsifiable.
 - **Defer**: what it is and why it is out of scope.
 - **Already Addressed**: the fix is present in the working tree; cite where.
-- **Ask**: a `Reject` scoring below `ACTED_CONFIDENCE` cannot resolve the thread, since resolving tells
+- **Ask**: a `Reject` scoring below 3 cannot resolve the thread, since resolving tells
   the reviewer "handled". The action becomes a question in the reply and the thread stays open.
 
 ### Step 5b: Failing checks
@@ -144,5 +142,5 @@ An `Awaiting reviewer:` line names the routed thread ids, or `none`.
 **Every unresolved thread appears in the threads table, the outdated table or that line**, and each tabled one once more in the
 `elcap-reply` block that ends the message (`core.replies.ResolvePlan`: `repo`, `pr`, `worktree`,
 `snapshot`, the package's `## Current thread ids` list copied as given, and per thread `thread_id`, `comment_id`, `file`, `reviewer`, `verdict` in lower case, `confidence`,
-`reply`, `edit`; per failing check, in `checks`, `name`, `cause`, `verdict`, `confidence`, `edit`); the main session acts on the block. Publish the plan even when nothing can be
-applied, counts reading zero, with the outdated table, the summary line and the journal draft.
+`reply`, `edit`; per failing check, in `checks`, `name`, `cause`, `verdict`, `confidence`, `edit`); the main session acts on the block. The outdated table, the
+summary line and the journal draft come before it, as `thread-method` says.

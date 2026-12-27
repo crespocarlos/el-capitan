@@ -520,13 +520,11 @@ def test_skill_gate_cases(table: str, world: tuple, tmp: Path, monkeypatch: pyte
         (home / ".agent" / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
     roles = {"code_search": ["plugin_sourcerer_sourcerer"]}
     (home / ".agent" / "config.json").write_text(json.dumps({"mcp": roles}), encoding="utf-8")
-    places = {"cwd": tmp / "repo", "kibana": tmp / "work" / "kibana", "self": tmp / "reviews" / "self", "pr": tmp / "reviews" / "pr"}
+    places = {"cwd": tmp / "repo", "kibana": tmp / "work" / "kibana"}
     places["no-index"] = tmp / "no-index"  # a repository whose AGENTS.md names no code-search server
     for place in places.values():
         place.mkdir(parents=True)
     (places["no-index"] / "AGENTS.md").write_text("mcp: docs=elastic-docs\n", encoding="utf-8")
-    for mode in ("self", "pr"):
-        (places[mode] / "run.json").write_text(json.dumps({"mode": mode}), encoding="utf-8")
     env = {**env, "HOME": str(home), "EL_CAPITAN_SKILL_GATE_WINDOW": "0"}  # each step counts: no batch window
     for key in os.environ.keys() - env.keys():
         monkeypatch.delenv(key)
@@ -544,8 +542,6 @@ def test_skill_gate_cases(table: str, world: tuple, tmp: Path, monkeypatch: pyte
                     continue  # the Skill tool is Claude Code's
                 native, payload, cwd = gate_payload(harness, event, call, places, session)
                 normalised = adapters.adapter(harness).normalize(native, payload)
-                if isinstance(call, dict) and call.get("review"):
-                    normalised["review_dir"] = str(places[call["review"]])
                 result, errors = dispatched(normalised, env, cwd)
                 said = result.get("deny", "")
                 where = f"{label} step {step} [{harness}]"

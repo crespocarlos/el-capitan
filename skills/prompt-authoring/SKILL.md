@@ -48,7 +48,7 @@ the code, or the reasoning that produced it.
   (`no-shouting`); no emoji (`no-emoji`).
 - Each rule is stated once. A passage two files need lives in one file and the other links it
   (`duplicate-passages`); a prompt file stays under 11,500 bytes (`prompt-budget`). A file that is
-  appended to several dispatches (`reviewer-contract.md`, `critic-contract.md`) is how shared
+  appended to several dispatches (`reviewer-contract.md`, `reviewer-reads.md`) is how shared
   instructions reach personas without a copy in each.
 - Use the glossary in `src/AGENTS.md` and its label table (`off-glossary`,
   `glossary-terms`).

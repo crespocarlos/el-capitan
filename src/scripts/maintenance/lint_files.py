@@ -60,8 +60,8 @@ RULES: dict[str, tuple[str, str]] = {
     "persona-skills-registry": ("prompts", "a reviewer persona's skills: line equals its lens's skills.preload in personas.json"),
     "engine-names-no-persona": ("prompts", "no engine string names a persona or worker agent: personas.json does; lint_declared.json allowlists with a reason"),
     "agent-headings": ("prompts", "an agent file keeps the headings lint_declared.json declares for its class"),
-    "readonly-agent-tool": ("prompts", "a read-only agent and its loaded prompt material name no elcap tool"),
-    "persona-turn-budget": ("prompts", "a persona declares tool_budget, states it once, and maxTurns >= budget + 2"),
+    "readonly-agent-tool": ("prompts", "a read-only agent and its loaded prompt material name no elcap tool but review_head_read"),
+    "persona-turn-budget": ("prompts", "a persona, the verifier and the resolver each declare tool_budget, state it once, and keep maxTurns >= budget + 2"),
     "mcp-tool-unknown": ("prompts", "an MCP tool id is in the catalog"),
     "tool-id-unknown": ("prompts", "a native tool id is in the catalog"),
     # lint_references: paths, installed names and routing

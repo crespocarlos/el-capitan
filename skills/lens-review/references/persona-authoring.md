@@ -1,7 +1,7 @@
 # Adding a reviewer persona
 
-Three changes, one of them in code (step 2), then a measurement. Miss a change and the persona is
-dispatched with no package, or never dispatched at all.
+Two changes, one of them in code (step 2), then a measurement. Without both the persona is never
+dispatched.
 
 1. **Persona file** — `agents/reviewer-<name>.md` with YAML frontmatter (`name`,
    `description`, `tools: Read, Grep, Glob  # {{mcp_servers}}`, `readonly: true`, `maxTurns: 12`,
@@ -10,11 +10,9 @@ dispatched with no package, or never dispatched at all.
    artifact, each with the reason it finds defects; `reviewer-contract.md` says how they are run), the
    lens's label table, and its `Assessment:` question (the appended `reviewer-contract.md` owns the
    output shape). The file stays at most 6 KB, so the attacks are not buried; an attack states the
-   general behaviour it hunts, never one past defect's shape or wording.
-   `test_reviewer_eval.py` holds every `reviewer-*` file to the size, and each to
-   the section except these exemptions: `reviewer-attack`, deliberately kept in its focus-area
-   shape as the reference the others were rewritten from, and the workers that are not review lenses
-   (`reviewer-explorer`, `reviewer-probe`). `persona-turn-budget` fails a
+   general behaviour it hunts, never one past defect's shape or wording. `elcap lint`'s
+   `agent-headings` fails a lens without that section; `lint_declared.json` lists the headings of each
+   class and the one exception, `reviewer-attack`. `persona-turn-budget` fails a
    `reviewer-*` file without `tool_budget`, and holds `maxTurns` at `tool_budget + 2` or more. Copy the
    frontmatter from an existing persona rather than inventing tool ids; install fills the placeholder
    with the configured docs and code-search servers, and `agents-inherit-tools` fails any other line.
@@ -29,10 +27,8 @@ dispatched with no package, or never dispatched at all.
 2. **Registry** — add the lens to `src/core/review/personas.json`: its primary `layers`,
    its `guidance` topics and cap, and `select` (a `paths` regex, or a reason under `code` or `plan`).
    The keys are documented in `review_personas.py`. Selection, packages, guidance ranking and slicing
-   all read this file, so `lens-review` Step 4's prose alone dispatches nothing. `explorer` is not a
-   lens and stays manually dispatched.
-3. **Context tier** — assign the persona to a tier in [context tiers](context-tiers.md).
-4. **Measure** — `review_metrics(since=<the change's date>)` reports each lens's accepted rate
+   all read this file, so `lens-review` Step 4's prose alone dispatches nothing.
+3. **Measure** — `review_metrics(since=<the change's date>)` reports each lens's accepted rate
    (fixed over fixed plus rejected) across recorded reviews. Read it before and after a new lens or a
    rewritten persona prompt, and claim an improvement only once both rates are `measured`.
 
