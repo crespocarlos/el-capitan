@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 from lib.markdown import FRONTMATTER, atx_headings, blank, blank_fences, headed
-from scripts.maintenance.lint_files import ADDONS, AGENTS, HOOKS, SKILLS, core_name, glob, line_no, rel
+from scripts.maintenance.lint_files import ADDON, AGENTS, HOOKS, SKILLS, core_name, glob, line_no, rel
 from scripts.maintenance.lint_files import TEMPLATES as CODE_TEMPLATES
 from scripts.maintenance.lint_writing import PROMPT_SOURCES, narration
 
@@ -36,8 +36,8 @@ VENDOR = re.compile(
     r"|\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):5601\b|\bport 5601\b"
 )
 OPT_IN_HEADING = re.compile(r"(?i)^#+ (?=.*(?:kibana|elastic)).*\(opt-in")
-# Every add-on: its prompts target one stack or one person by design, and a default install loads none of them.
-VENDOR_SCOPED = (f"{ADDONS}/",)
+# The add-ons: their prompts target one stack or one person by design, and a default install loads none of them.
+VENDOR_SCOPED = (f"{ADDON}/",)
 PLACEHOLDER = re.compile(r"\$\{?([A-Z][A-Z0-9_]+)")
 ENVIRONMENT = {"HOME", "PATH", "PWD", "EDITOR", "ELCAP_TASK_DIR", "ELCAP_WORKER_TASK", "ELCAP_MEMORY_DIR", "ELCAP_JOURNAL_DIR"}
 MEMORY_WRITE = re.compile(r"\belcap_mem_journal\b|\belcap_mem_inbox\((?:root, )?action=\"import\"")

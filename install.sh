@@ -1,11 +1,11 @@
 #!/bin/bash
 set -e
 
-# Usage: install.sh [--dry-run] [--sandbox] [--claude-config-dir DIR ...] [--addon NAME ...]   install or upgrade from this checkout
+# Usage: install.sh [--dry-run] [--sandbox] [--claude-config-dir DIR ...]   install or upgrade from this checkout
 #        install.sh --uninstall [--dry-run]                     remove what install created; ~/.agent data stays
-# --addon NAME (repeatable) enables the add-on `addons/NAME/`: its rules, skills and agents install beside core's, and one
-# with a core file's name replaces it. It is recorded in ~/.agent/install-manifest.json (`addons`), so a later install,
-# the session-start refresh, elcap doctor and --uninstall cover it too.
+# When `addon/` holds rules, skills or agents, install asks whether to install them beside core's, where one with a core
+# file's name replaces it. The answer is recorded in ~/.agent/install-manifest.json (`addon`): the default of the next
+# question, what a run with no terminal uses, and what the session-start refresh, elcap doctor and --uninstall read.
 # --dry-run writes nothing in HOME and needs no network. With ~/.agent/venv, it runs the install's own steps with their
 # writes off and lists each write, merge, backup and deletion by path (`[dry-run] <verb> <path>`); before the first
 # install (no venv), it builds none and prints one line per step instead. Every Claude config dir gets the settings merge,
@@ -14,14 +14,14 @@ set -e
 # --sandbox turns Claude Code's sandbox on in each settings.json (filesystem and network limits for Bash and its children).
 usage() {
   cat <<'USAGE'
-Usage: install.sh [--dry-run] [--sandbox] [--claude-config-dir DIR ...] [--addon NAME ...]
+Usage: install.sh [--dry-run] [--sandbox] [--claude-config-dir DIR ...]
        install.sh --uninstall [--dry-run]
        install.sh --help
 
 Installs el-capitan from this checkout into Claude Code, Codex and Cursor, or upgrades an installed copy.
+When the checkout's addon/ folder holds add-ons, it asks whether to install them too.
 
   --dry-run             write nothing and list what would be written, merged, backed up or deleted
-  --addon NAME          also install addons/NAME (repeatable), for example `--addon owner`
   --claude-config-dir   another Claude config dir to install into (repeatable); ~/.claude is always covered
   --sandbox             turn Claude Code's sandbox on in each settings.json
   --uninstall           remove what install created; ~/.agent data stays
@@ -36,8 +36,7 @@ SANDBOX=()
 UNINSTALL=0
 ARGS=("$@")
 EXTRA_CONFIG_DIRS=()
-ADDONS=()  # each add-on this run enables
-ADDON_FLAGS=()  # the same, as `--addon NAME` pairs for the Python steps
+ADDON_FLAGS=()  # the answer about addon/ for the Python steps; empty when nobody was asked
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
@@ -48,21 +47,12 @@ while [ $# -gt 0 ]; do
       if [ $# -lt 2 ] || [ -z "$2" ]; then echo "error: --claude-config-dir needs a directory" >&2; exit 1; fi
       EXTRA_CONFIG_DIRS+=("$2")
       shift ;;
-    --addon)
-      if [ $# -lt 2 ] || ! [[ "$2" =~ ^[A-Za-z0-9_-]+$ ]]; then echo "error: --addon needs an add-on name (a directory under addons/)" >&2; exit 1; fi
-      ADDONS+=("$2")
-      ADDON_FLAGS+=(--addon "$2")
-      shift ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 1 ;;
   esac
   shift
 done
 if [ "$UNINSTALL" -eq 1 ] && [ "${#EXTRA_CONFIG_DIRS[@]}" -gt 0 ]; then
   echo "error: --claude-config-dir is an install option; --uninstall reverses every config dir the manifest records" >&2
-  exit 1
-fi
-if [ "$UNINSTALL" -eq 1 ] && [ "${#ADDONS[@]}" -gt 0 ]; then
-  echo "error: --addon is an install option; --uninstall removes every add-on entry the manifest records" >&2
   exit 1
 fi
 if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then EXTRA_CONFIG_DIRS+=("$CLAUDE_CONFIG_DIR"); fi
@@ -107,12 +97,6 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "$source_file")" && pwd)"
 AGENT_HOME="${ELCAP_AGENT_HOME:-$HOME/.agent}"
-for addon in ${ADDONS[@]+"${ADDONS[@]}"}; do
-  if [ ! -d "$SCRIPT_DIR/addons/$addon" ]; then
-    echo "error: no add-on $addon in $SCRIPT_DIR/addons. Nothing was installed." >&2
-    exit 1
-  fi
-done
 FAILED=0
 COMPLETED=0
 SCRATCH=""  # a dry run's temporary directory, outside HOME
@@ -234,6 +218,31 @@ else
   echo "Installing el-capitan — personal agentic engineering orchestrator"
 fi
 echo "  Source: $SCRIPT_DIR"
+
+# Ask about addon/ when it holds anything; Enter keeps the recorded answer (no on a first install). With no terminal,
+# nobody can answer: the recorded one stands.
+ask_addons() {
+  local state recorded items hint reply
+  state=$("$PY" -m harness.install.install_blocks addon "$HOME" "$SCRIPT_DIR") || return 1
+  recorded=${state%%$'\n'*}
+  items=${state#*$'\n'}
+  if [ "$items" = "$state" ] || [ -z "$items" ]; then return 0; fi
+  echo "  Add-ons in addon/: $items"
+  if [ ! -t 0 ]; then
+    echo "  add-ons: $recorded (no terminal to ask in; run install.sh in one to change it)"
+    return 0
+  fi
+  if [ "$recorded" = yes ]; then hint="Y/n"; else hint="y/N"; fi
+  while true; do
+    read -r -p "  Install them too? [$hint] " reply || reply=""
+    case "${reply:-$recorded}" in
+      [Yy] | [Yy][Ee][Ss]) ADDON_FLAGS=(--addon); return 0 ;;
+      [Nn] | [Nn][Oo]) ADDON_FLAGS=(--no-addon); return 0 ;;
+      *) echo "  Answer y or n." ;;
+    esac
+  done
+}
+ask_addons
 
 run mkdir -p "$AGENT_HOME/journal" "$AGENT_HOME/bin"
 # The directories install links into (`install_blocks.LINKS`), and the record of which it created and

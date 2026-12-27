@@ -11,9 +11,9 @@ from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import Path
 
-# Opt-in add-ons, `addons/<name>/` with core's `rules/`, `agents/` and `skills/` layout: lint covers every one git
-# tracks in the checkout, whatever an install enables, so a local untracked add-on changes no tracked output.
-from harness.targets.adapters import ADDONS
+# The opt-in add-ons, `addon/` with core's `rules/`, `agents/` and `skills/` layout: lint covers each file git tracks
+# there, whatever an install enables, so a local untracked one changes no tracked output.
+from harness.targets.adapters import ADDON
 from lib.git import run_git
 
 SKILLS = "skills"  # the canonical skill sources
@@ -25,7 +25,7 @@ SOURCES = ("rules/*.mdc", f"{AGENTS}/**/*.md", f"{SKILLS}/**/SKILL.md", f"{SKILL
 PATTERNS = (
     TEMPLATES,
     *SOURCES,
-    *(f"{ADDONS}/*/{pattern}" for pattern in SOURCES),
+    *(f"{ADDON}/{pattern}" for pattern in SOURCES),
     "src/*.md",
     ".claude/CLAUDE.md",
     ".claude/settings.json",
@@ -143,26 +143,26 @@ def files(root: Path) -> list[Path]:
 
 @cache
 def tracked_addons(root: Path) -> frozenset[str] | None:
-    """The add-ons with a file git tracks under `root` (`git ls-files addons`); None when `root` is no git checkout.
+    """The add-on files git tracks under `root` (`git ls-files addon`); None when `root` is no git checkout.
     Cached for one `elcap_lint.lint` call, which clears it first."""
     try:
-        listed = run_git(root, ["ls-files", "--", ADDONS], check=False)
+        listed = run_git(root, ["ls-files", "--", ADDON], check=False)
     except OSError:
         return None
     if listed.returncode != 0:
         return None
-    return frozenset(line.split("/")[1] for line in listed.stdout.splitlines() if line.count("/") >= 2)  # noqa: PLR2004 - `addons/<name>/<file>`
+    return frozenset(listed.stdout.splitlines())
 
 
 def in_scope(root: Path, path: Path) -> bool:
-    """False for a path inside an add-on git does not track; outside a git checkout every add-on is in scope."""
-    top, name, *_ = (*path.relative_to(root).parts, "", "")
-    tracked = tracked_addons(root) if top == ADDONS and name else None
+    """False for an add-on file git does not track; outside a git checkout every one is in scope."""
+    name = rel(root, path)
+    tracked = tracked_addons(root) if name.startswith(f"{ADDON}/") else None
     return tracked is None or name in tracked
 
 
 def glob(root: Path, pattern: str) -> list[Path]:
-    """The files under `root` matching `pattern`, less those in an untracked add-on (`in_scope`)."""
+    """The files under `root` matching `pattern`, less the untracked add-on files (`in_scope`)."""
     return [path for path in root.glob(pattern) if path.is_file() and in_scope(root, path)]
 
 
@@ -171,20 +171,19 @@ def rel(root: Path, path: Path) -> str:
 
 
 def bases(root: Path) -> list[Path]:
-    """The checkout, then each tracked add-on directory in it (`in_scope`)."""
-    return [root, *sorted(path for path in (root / ADDONS).glob("*") if path.is_dir() and in_scope(root, path))]
+    """The checkout, then its add-on directory when there is one."""
+    return [root, *(path for path in (root / ADDON,) if path.is_dir())]
 
 
 def sources(root: Path, pattern: str) -> list[Path]:
-    """Each file matching `pattern` (core's layout) in the checkout and in every add-on, core's first."""
-    return [path for base in bases(root) for path in sorted(base.glob(pattern)) if path.is_file()]
+    """Each file matching `pattern` (core's layout) in the checkout and in the add-ons (`in_scope`), core's first."""
+    return [path for base in bases(root) for path in sorted(base.glob(pattern)) if path.is_file() and in_scope(root, path)]
 
 
 def core_name(name: str) -> str:
-    """A checkout-relative path without its `addons/<name>/` prefix, so a check keyed on `skills/` or `agents/`
-    covers an add-on's files too."""
-    parts = name.split("/")
-    return "/".join(parts[2:]) if parts[0] == ADDONS and len(parts) > 2 else name  # noqa: PLR2004 - `addons`, `<name>`
+    """A checkout-relative path without its `addon/` prefix, so a check keyed on `skills/` or `agents/` covers an
+    add-on's files too."""
+    return name.removeprefix(f"{ADDON}/")
 
 
 def is_template(name: str) -> bool:

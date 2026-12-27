@@ -136,13 +136,13 @@ each finding is a score, a title, an anchor and a fix.
 
 ## Optional add-ons
 
-The core works in any git repository. These parts are narrower. A default install loads no add-on
-directory; `install.sh --addon <name>` enables one ([Add-ons](docs/install.md#add-ons)):
+The core works in any git repository. These parts are narrower. When `addon/` holds
+anything, `install.sh` asks whether to install it, and the default is no ([Add-ons](docs/install.md#add-ons)):
 
 | Add-on | What it adds | Where it applies |
 |---|---|---|
-| `addons/owner` (`--addon owner`) | The maintainer's role, writing voice (replacing the neutral `voice` skill), Kibana conventions, and the `evals`, `e2e` and `idp` skills | The maintainer's machines; evals and e2e need a Kibana repository |
-| Your own `addons/<name>` | Your preferences, voice or skills, kept out of the core files a `git pull` updates | Any install |
+| `addon/` | The maintainer's role, writing voice (replacing the neutral `voice` skill), Kibana conventions, and the `evals`, `e2e` and `idp` skills | The maintainer's machines; evals and e2e need a Kibana repository |
+| Your own files in `addon/` | Your preferences, voice or skills, in place of the maintainer's | Your fork |
 | [Sourcerer](docs/architecture.md#optional-sourcerer) | Ranked code search for the main session and the reviewers | Repositories you index |
 
 ## Commands

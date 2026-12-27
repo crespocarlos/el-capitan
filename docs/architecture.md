@@ -148,7 +148,8 @@ produced it.
 
 `rules/personal.mdc` is loaded in every session: the precedence, the hard constraints and the working
 style. Put your own engineering preferences and the context that should always be in scope in a
-local [add-on](install.md#add-ons) rule instead of editing it, so a `git pull` never conflicts.
+[add-on](install.md#add-ons) rule of your own (`addon/rules/me.mdc`) instead of editing it, so a
+`git pull` never conflicts there.
 
 ### Optional: Sourcerer
 

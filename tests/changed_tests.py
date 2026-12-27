@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # A change here can break any suite.
 EVERYTHING = ("tests/conftest.py", "tests/test.sh", "pyproject.toml", "uv.lock", "tests/cli_runner.py")
-FOLDERS = ("skills", "agents", "hooks", "rules", "addons")
+FOLDERS = ("skills", "agents", "hooks", "rules", "addon")
 
 
 def git(*args: str) -> list[str]:
@@ -40,7 +40,7 @@ def tokens(path: str) -> set[str]:
         found.add(Path(path).stem)
     parts = path.split("/")
     if parts[0] in FOLDERS and len(parts) > 2:  # a folder, an item, a file
-        found.add(parts[-2] if parts[0] == "addons" else parts[1])
+        found.add(parts[-2] if parts[0] == "addon" else parts[1])
     return found
 
 

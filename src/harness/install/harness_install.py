@@ -1,7 +1,8 @@
 """Install what each adapter's `render()` returns: `python -m harness.install.harness_install apply|diff <home> <checkout>`,
-`refresh <home>` or `show <harness> <path> <home> <checkout>`; `apply --addon <name>` enables an add-on. `apply` retires the layout before the adapters
-(registrations first), writes each link and file, records them (`rendered`), removes a recorded one no adapter renders
-(none while an enabled add-on is missing) and keeps a user's own with one line; a `deny` entry adds tokens to an existing config, a `servers` or `hooks` entry
+`refresh <home>` or `show <harness> <path> <home> <checkout>`; `apply --addon` or `--no-addon` records the user's answer
+about the add-ons. `apply` retires the layout before the adapters (registrations first), writes each link and file,
+records them (`rendered`), removes a recorded one no adapter renders (none while the add-ons are enabled and missing)
+and keeps a user's own with one line; a `deny` entry adds tokens to an existing config, a `servers` or `hooks` entry
 registers el-capitan's beside the user's own, a `merge` entry is install.sh's (`show`). `refresh` re-renders the
 recorded agent files and the always-on copy; `diff` (elcap doctor) names each mismatch.
 """
@@ -12,7 +13,6 @@ import json
 import os
 import re
 import sys
-from collections.abc import Sequence
 from pathlib import Path
 
 from harness.install import install_blocks
@@ -28,52 +28,45 @@ LEGACY_LINKS = (".cursor/rules", ".claude/hooks")
 # dangling link there into one of the checkout's `MOVED` source paths is retired.
 DANGLING = (".claude", ".cursor", ".agent")
 MOVED = re.compile(r"(\.claude/hooks|\.cursor/(agents|skills))(/|$)")
-MAINTAINER_ADDON = "owner"  # an install from before add-ons rendered its entries for every user, who rarely wants them
 KEPT_DEPTH = 2  # `remove` never empties `<home>/<a>/<b>` or above: a harness directory and its kind (`.claude/agents`)
 
 
-def entries(checkout: Path, home: Path, extra: Sequence[str] = (), addons_root: Path | None = None) -> dict[str, tuple[str, str]]:
-    """Every adapter's render plus the shared reference store, by path under HOME, with the add-ons the manifest
-    enables and `extra` (`adapters.enabled`), found under `addons_root` (default the checkout's `addons/`)."""
-    addons = adapters.addon_dirs(checkout, adapters.enabled(home, extra), addons_root)
+def entries(checkout: Path, home: Path, answer: bool | None = None, addon: Path | None = None) -> dict[str, tuple[str, str]]:
+    """Every adapter's render plus the shared reference store, by path under HOME, with the add-ons when `answer`, or
+    else the manifest, enables them (`adapters.enabled`), from `addon` (default the checkout's `addon/`)."""
+    addons = adapters.addon_dirs(checkout, adapters.enabled(home, answer), addon)
     found = adapters.shared(checkout, addons)
     for harness in adapters.IDS:
         found.update(adapters.adapter(harness).render(checkout, home, addons))
     return found
 
 
-def disabled_addons(checkout: Path, home: Path, wanted: dict, addons_root: Path | None = None) -> tuple[list[str], dict[str, str]]:
-    """One warning per add-on in the checkout that is not enabled while the manifest records entries only it renders
-    (an install from before add-ons), and those entries with the add-on's name: a plain install removes them. An add-on
-    install would refuse (it holds `PROTECTED_RULE`) is a warning too."""
-    stale, on = set(load(home).get("rendered", [])) - set(wanted), adapters.enabled(home)
-    base = addons_root or checkout / adapters.ADDONS
-    lines, covered = [], {}
-    for addon in sorted(base.iterdir()) if stale and base.is_dir() else []:
-        try:
-            theirs = stale & set(entries(checkout, home, [addon.name], addons_root)) if addon.is_dir() and addon.name not in on else set()
-        except ValueError as error:
-            lines.append(f"the `{addon.name}` add-on cannot be enabled: {error}")
-            continue
-        if theirs:
-            covered |= dict.fromkeys(theirs, addon.name)
-            whose = " (the maintainer's own)" if addon.name == MAINTAINER_ADDON else ""
-            lines.append(
-                f"the install manifest records entries of the `{addon.name}` add-on{whose}, which is not enabled: a plain "
-                f"./install.sh removes these entries; run ./install.sh --addon {addon.name} only if you use that add-on"
-            )
-    return lines, covered
+def disabled_addon(checkout: Path, home: Path, wanted: dict, answer: bool | None = None, addon: Path | None = None) -> tuple[list[str], set[str]]:
+    """The entries the manifest records that only the add-ons render while they are off, which install removes, and one
+    warning about them unless the user just gave the `answer`. Add-ons install would refuse (`PROTECTED_RULE`) are a
+    warning too."""
+    stale = set(load(home).get("rendered", [])) - set(wanted)
+    if not stale or adapters.enabled(home, answer):
+        return [], set()
+    try:
+        theirs = stale & set(entries(checkout, home, True, addon))
+    except ValueError as error:
+        return [f"the add-ons cannot be enabled: {error}"], set()
+    said = (
+        "the install manifest records add-on entries, and the add-ons are off: ./install.sh run in a terminal asks "
+        "whether to install them; without a yes it removes these entries"
+    )
+    return [said] if theirs and answer is None else [], theirs
 
 
-def missing_addons(checkout: Path, home: Path, extra: Sequence[str] = (), addons_root: Path | None = None) -> list[str]:
-    """One warning per enabled add-on (the manifest's and `extra`) whose directory the checkout does not hold: install
-    keeps the stale entries while any is missing, since none of them can be told apart from that add-on's."""
-    base = addons_root or checkout / adapters.ADDONS
+def missing_addon(checkout: Path, home: Path, answer: bool | None = None, addon: Path | None = None) -> list[str]:
+    """One warning when the add-ons are enabled and their folder holds none: install then keeps the stale entries, since
+    none of them can be told apart from an add-on's."""
+    base = addon or checkout / adapters.ADDON
+    if not adapters.enabled(home, answer) or adapters.addon_items(base):
+        return []
     return [
-        f"add-on {name} is enabled but {base / name} is missing: restore the folder, or delete the name from `addons` in "
-        "~/.agent/install-manifest.json and re-run install.sh"
-        for name in adapters.enabled(home, extra)
-        if not (base / name).is_dir()
+        f"the add-ons are enabled but {base} holds none: restore the folder, or set `addon` to false in ~/.agent/install-manifest.json and re-run install.sh"
     ]
 
 
@@ -324,16 +317,17 @@ def still_guarding(home: Path) -> str:
     return "no el-capitan hook runs in Cursor until it is fixed and install.sh re-run"
 
 
-def apply(checkout: Path, home: Path, fs: Writes = REAL, extra: Sequence[str] = (), addons_root: Path | None = None) -> list[str]:
-    """Install every adapter's render, with the add-ons the manifest enables and `extra`, which it records (`addons`);
-    with a dry `fs`, print each change instead of making it."""
+def apply(checkout: Path, home: Path, fs: Writes = REAL, answer: bool | None = None, addon: Path | None = None) -> list[str]:
+    """Install every adapter's render, with the add-ons when `answer` or else the manifest enables them, which it
+    records (`addon`); with a dry `fs`, print each change instead of making it."""
     manifest = load(home)
     roots, recorded = roots_of(checkout, manifest), set(manifest.get("rendered", []))
-    wanted = entries(checkout, home, extra, addons_root)
-    if names := adapters.enabled(home, extra):
-        manifest["addons"] = names
-    warnings, disabled = disabled_addons(checkout, home, wanted, addons_root)
-    missing = missing_addons(checkout, home, extra, addons_root)
+    wanted = entries(checkout, home, answer, addon)
+    if answer is not None or "addons" in manifest:
+        manifest["addon"] = adapters.enabled(home, answer)
+        manifest.pop("addons", None)
+    warnings, disabled = disabled_addon(checkout, home, wanted, answer, addon)
+    missing = missing_addon(checkout, home, answer, addon)
     kept = sorted(recorded - set(wanted)) if missing else []
     lines = [f"  WARNING: {line}" for line in [*warnings, *missing]]
     lines += retire_legacy(checkout, home, roots, manifest, frozenset([*wanted, *kept]), fs)
@@ -341,8 +335,7 @@ def apply(checkout: Path, home: Path, fs: Writes = REAL, extra: Sequence[str] = 
         path = home / rel
         if path.is_symlink() or path.is_file():
             remove(path, home, fs)
-            name = disabled.get(rel)
-            why = f"the {name} add-on is not enabled (./install.sh --addon {name} keeps it)" if name else "no adapter renders it any more"
+            why = "the add-ons are off" if rel in disabled else "no adapter renders it any more"
             lines.append(f"  {'would remove' if fs.dry else 'removed'} {tilde(path, home)}: {why}")
     written, created = [], []
     for rel, (kind, value) in sorted(wanted.items()):
@@ -381,29 +374,29 @@ def apply(checkout: Path, home: Path, fs: Writes = REAL, extra: Sequence[str] = 
     return lines
 
 
-def refresh(home: Path, addons_root: Path | None = None) -> tuple[int, list[str]]:
+def refresh(home: Path, addon: Path | None = None) -> tuple[int, list[str]]:
     """Rewrite each recorded agent file, and the always-on rules' copy, that differs from its render from the installed
-    checkout (a pull, a persona edit, a config change); the count, and the `disabled_addons` and `missing_addons`
+    checkout (a pull, a persona edit, a config change); the count, and the `disabled_addon` and `missing_addon`
     warnings. The hook rules
     and registrations change only at install."""
     manifest = load(home)
     recorded, changed, checkout = set(manifest.get("rendered", [])), 0, Path(manifest["venv"]["checkout"])
-    wanted = entries(checkout, home, addons_root=addons_root)
+    wanted = entries(checkout, home, addon=addon)
     for rel, (kind, value) in wanted.items():
         path = home / rel
         prose = ("/agents/" in f"/{rel}" and rel.endswith(".md")) or rel == adapters.ALWAYS_ON
         if prose and kind == "file" and rel in recorded and path.is_file() and not path.is_symlink() and path.read_text(encoding="utf-8") != value:
             atomic_write(path, value)
             changed += 1
-    return changed, disabled_addons(checkout, home, wanted, addons_root)[0] + missing_addons(checkout, home, addons_root=addons_root)
+    return changed, disabled_addon(checkout, home, wanted, addon=addon)[0] + missing_addon(checkout, home, addon=addon)
 
 
-def diff(checkout: Path, home: Path, addons_root: Path | None = None) -> tuple[list[str], list[str]]:
+def diff(checkout: Path, home: Path, addon: Path | None = None) -> tuple[list[str], list[str]]:
     """The problems: each rendered link or file the installed one does not match (the hook rules included), and each
-    recorded entry no adapter renders; and the warnings: one per `disabled_addons`, in place of its entries, and one per
-    `missing_addons`, in place of every stale entry."""
+    recorded entry no adapter renders; and the warnings: `disabled_addon`'s, in place of its entries, and
+    `missing_addon`'s, in place of every stale entry."""
     problems: list[str] = []
-    wanted = entries(checkout, home, addons_root=addons_root)
+    wanted = entries(checkout, home, addon=addon)
     for rel, (kind, value) in sorted(wanted.items()):
         path = home / rel
         if kind == "link" and not (path.is_symlink() and str(path.readlink()) == value):
@@ -420,16 +413,16 @@ def diff(checkout: Path, home: Path, addons_root: Path | None = None) -> tuple[l
                 problems.append(f"~/{rel} does not register el-capitan's MCP servers (elcap, elcap-ops) as rendered")
         elif kind == "hooks" and cursor.our_hooks(path) != json.loads(value)["hooks"]:
             problems.append(f"~/{rel} does not register el-capitan's hooks as rendered")
-    warnings, covered = disabled_addons(checkout, home, wanted, addons_root)
-    missing = missing_addons(checkout, home, addons_root=addons_root)
-    stale = [] if missing else sorted(set(load(home).get("rendered", [])) - set(wanted) - set(covered))
+    warnings, covered = disabled_addon(checkout, home, wanted, addon=addon)
+    missing = missing_addon(checkout, home, addon=addon)
+    stale = [] if missing else sorted(set(load(home).get("rendered", [])) - set(wanted) - covered)
     return problems + [f"~/{rel} is installed but no adapter renders it" for rel in stale], warnings + missing
 
 
 def main(argv: list[str]) -> int:
     # `--dry-run` at any position; `refresh`, which writes through no sink, refuses it
     fs, argv = Writes(dry="--dry-run" in argv), [argument for argument in argv if argument != "--dry-run"]
-    addons, argv = adapters.addon_flags(argv)  # `--addon <name>`, repeatable: `apply` only
+    answer, argv = adapters.addon_answer(argv)  # `apply` only
     try:
         match argv:
             case ["show", harness, path, home, checkout]:
@@ -439,7 +432,7 @@ def main(argv: list[str]) -> int:
                 servers = json.loads(adapters.elcap_servers(Path(home), claude_code.ID))
                 set_servers(Path(file), servers, remove=flag == ["--remove"], fs=fs)
                 return 0
-            case ["refresh", home] if not fs.dry and not addons:
+            case ["refresh", home] if not fs.dry and answer is None:
                 changed, warnings = refresh(Path(home))
                 lines = [f"elcap: re-rendered {changed} stale file(s) (agents, always-on rules)"] if changed else []
                 lines += [f"elcap: warning: {line}" for line in warnings]
@@ -448,9 +441,9 @@ def main(argv: list[str]) -> int:
                 print("\n".join(lines), end="\n" if lines else "")
                 return 0
             case ["apply", home, checkout]:
-                print("\n".join(apply(Path(checkout), Path(home), fs, addons)))
+                print("\n".join(apply(Path(checkout), Path(home), fs, answer)))
                 return 0
-            case ["diff", home, checkout] if not addons:
+            case ["diff", home, checkout] if answer is None:
                 problems, warnings = diff(Path(checkout), Path(home))
                 lines = problems + [f"warning: {line}" for line in warnings]
                 print("\n".join(lines), end="\n" if lines else "")
@@ -459,7 +452,7 @@ def main(argv: list[str]) -> int:
         print(f"harness_install: {error}", file=sys.stderr)
         return 2
     usage = (
-        "apply <home> <checkout> [--addon <name> ...] [--dry-run] | diff <home> <checkout> | refresh <home> "
+        "apply <home> <checkout> [--addon | --no-addon] [--dry-run] | diff <home> <checkout> | refresh <home> "
         "| show <harness> <path> <home> <checkout> | servers <file> <home> [--remove] [--dry-run]"
     )
     print(f"usage: harness_install {usage}", file=sys.stderr)
