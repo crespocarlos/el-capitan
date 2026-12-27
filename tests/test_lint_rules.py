@@ -374,7 +374,7 @@ HEADROOM = (
         {SKILL.format("elcap-x"): "x" * 10_351, "agents/references/r.md": "x" * 11_501},
         ["prompt-budget"],
     ),
-    ("the always-on rules above 10,000 bytes", True, {"rules/r.mdc": '---\ndescription: "r"\nalwaysApply: true\n---\n'.ljust(10_001, "x")}, ["budget"]),
+    ("the always-on rules above 4,400 bytes", True, {"rules/r.mdc": '---\ndescription: "r"\nalwaysApply: true\n---\n'.ljust(4_401, "x")}, ["budget"]),
 )
 
 

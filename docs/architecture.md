@@ -113,8 +113,8 @@ Review runs write their own directory under `~/.agent`; nothing is deleted autom
 
 ## Context budget
 
-The always-loaded set (`core.mdc`, `AGENTS.md`, `.claude/CLAUDE.md`, and the add-on rules when they are on) stays small; the engineering practices are skills, loaded when
-used. `uv run elcap lint --budget` prints each file's estimated
+The always-loaded set (`core.mdc`, `AGENTS.md`, `.claude/CLAUDE.md`) stays small; the engineering practices are skills, loaded when
+used. Add-on rules load too when they are on, but the budget does not count them. `uv run elcap lint --budget` prints each file's estimated
 tokens and fails when the total passes `MAX_ALWAYS_RULE_TOKENS` (`lint_prompts.py`) or a prompt
 file passes 90% of its ceiling.
 
