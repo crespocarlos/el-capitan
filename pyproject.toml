@@ -3,6 +3,11 @@
 [project]
 name = "el-capitan"
 version = "0.9.1"
+description = "A second pair of eyes, guard rails and a memory for the coding agent you already use: Claude Code, Codex and Cursor."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Carlos Crespo" }]
 requires-python = ">=3.12"
 dependencies = [
     "jinja2==3.1.6",
@@ -16,6 +21,11 @@ dependencies = [
 [project.scripts]
 elcap = "scripts.elcap:main"
 
+[project.urls]
+Repository = "https://github.com/crespocarlos/el-capitan"
+Issues = "https://github.com/crespocarlos/el-capitan/issues"
+Changelog = "https://github.com/crespocarlos/el-capitan/blob/main/CHANGELOG.md"
+
 [dependency-groups]
 dev = ["pytest==8.4.2", "pytest-xdist==3.8.0", "pytest-timeout==2.4.0", "basedpyright==1.40.2"]
 
@@ -25,6 +35,12 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = ["core", "harness", "lib", "scripts", "tools"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests", "evals", "evals/reviewer"]
+python_files = ["test_*.py"]
+addopts = "-p no:cacheprovider"
 
 # Type checking: `uv run basedpyright` (pyright with a baseline file); `.basedpyright/baseline.json` holds
 # today's errors, and a fixed one leaves it on the next run, so the baseline only shrinks.
