@@ -10,8 +10,8 @@ Code's Agent tool. A harness with neither cannot run a review: stop and say so.
 
 **Dispatch a persona by its agent type.** In Claude Code, pass `subagent_type: reviewer-<name>`
 (`pr-resolver` by its own name), so the persona's frontmatter applies: its `tools:`
-allowlist grants the read tools and the docs and code-search MCP servers install rendered into it,
-and nothing else. A generic agent told to read the persona file gets every session tool instead, so
+allowlist grants the read tools, the `elcap` server (of which `lookups` lets a reviewer call one tool) and
+the docs and code-search MCP servers install rendered into it, and nothing else. A generic agent told to read the persona file gets every session tool instead, so
 never dispatch that way. When the agent type is not registered in this session, stop: tell the user
 the agents are not installed for this config dir and to re-run `install.sh`.
 

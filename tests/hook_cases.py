@@ -449,8 +449,7 @@ SKILL_GATE = [
     ]),
 ]
 EXPLORE = {"agent": "explore1", "agent_type": "Explore"}
-# Edits and tool calls: the harnesses that map `pre_tool`. A step's `agent_type` is `general-purpose` unless it names
-# one, and `review` is the mode of the review that dispatched it.
+# Edits and tool calls: the harnesses that map `pre_tool`. A step's `agent_type` is `general-purpose` unless it names one.
 SKILL_GATE_TOOLS = [
     ("a TypeScript edit asks for engineering and typescript four times, then passes", [
         ("pre_tool", {"tool": "Edit", "fields": {"file_path": "{cwd}/src/app.ts"}}, "skill-gate", {"engineering", "typescript"}),

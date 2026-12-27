@@ -228,7 +228,7 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
   comment `  # {{mcp_servers}}`. Install replaces the comment
   with `, mcp__elcap__*` and one `, mcp__<server>__*` per server the home role map (`mcp` of
   `~/.agent/config.json`, written by `elcap doctor --mcp`) gives a role, writing the agent into
-  each harness's agents folder as a regular file, recorded in the install manifest (`rendered_agents`)
+  each harness's agents folder as a regular file, recorded in the install manifest (`rendered`)
   and removed by uninstall; the SessionStart hook `agents-refresh.sh` rewrites a copy gone stale, and
   `elcap doctor` fails one still stale. The classes are `AGENT_CLASSES` in `lint_prompts.py`, and
   `elcap lint`'s `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:

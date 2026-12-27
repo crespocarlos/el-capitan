@@ -114,7 +114,9 @@ PROBE_OUTCOMES = set(ProbeOutcome) - {ProbeOutcome.UNPROBED}
 ABSENT = object()  # an optional finding field the persona never wrote, kept apart from an empty one
 # worst first, as the report renders them
 ASSESSMENT_ORDER = (AssessmentWord.REQUEST_CHANGES, AssessmentWord.COMMENT, AssessmentWord.APPROVE)
-ACTED_CONFIDENCE = 3  # the least score a finding the review asks the author to act on may carry
+# The least score a finding the review asks the author to act on may carry. Prompts state the number: change it in
+# agents/pr-resolver.md (with the CONFIDENCE scale), skills/probing and skills/thread-method too.
+ACTED_CONFIDENCE = 3
 ACTED_LABELS = {Label.BLOCKING, Label.ATTENTION}  # what the author must act on: proven by verified evidence and an excerpt
 OUTCOMES = set(Outcome)
 PERSONAS = set(LENSES)
