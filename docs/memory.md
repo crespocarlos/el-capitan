@@ -32,7 +32,7 @@ environment). Its entries move first:
    new text). `elcap mem import-claude --check` lists them apart from the entries still to import.
 5. Re-run `bash install.sh`: it writes `autoMemoryEnabled: false` only in a config dir with nothing left
    to import or review, and otherwise prints which of the two remains and what to do. A value you set
-   yourself is kept; `elcap doctor` warns on `true` and notes each kind of entry left.
+   yourself is kept; `elcap doctor` warns on `true` and on each kind of entry left.
 6. `elcap mem import-claude --archive` moves to `~/.agent/archive/claude-memory-<stamp>/` each entry
    imported unchanged (its path and content hash match a stored unit) or whose text is already stored,
    and a link-only `MEMORY.md` once every entry it lists has gone. It keeps the rest and says why.

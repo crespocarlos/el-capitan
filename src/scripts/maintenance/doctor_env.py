@@ -105,7 +105,8 @@ def installed_version(argv: list[str]) -> str:
 
 def check_harnesses() -> list[Line]:
     """One row per harness: the version installed here beside the one el-capitan was last tested on live (`tested` in
-    its manifest); a WARN when both are dotted versions and differ, since the adapter may not match that version."""
+    its manifest); a note when both are dotted versions and differ: the adapter is unverified there, and only a
+    maintainer's live run changes that."""
     lines = []
     for harness in adapters.IDS:
         try:
@@ -120,33 +121,40 @@ def check_harnesses() -> list[Line]:
         text = f"{spec['name']}: installed {installed}, tested {tested} on {spec['tested']['on']}"
         if DOTTED.fullmatch(installed) and installed != tested:
             live = f"uv run python evals/live_matrix.py --harness {harness} --record"
-            text += f"; adapter unverified on this version: run `{live}` to update `tested` in src/harness/{harness}.json"
-            lines.append(Line("WARN", "harness", text))
+            text += f"; adapter unverified on this version (a maintainer's `{live}` updates `tested` in src/harness/targets/{harness}.json)"
+            lines.append(Line("note", "harness", text))
         else:
             lines.append(Line("ok", "harness", text))
     return lines
 
 
 def check_hooks_ran(home: Path, root: Path = ROOT) -> list[Line]:
-    """Per registered harness: whether any hook, and whether `subagent_stop`, ran since install (`RuntimePaths.hooks_seen`)."""
+    """Per registered harness: whether any hook, and whether `subagent_stop`, ran since install (`RuntimePaths.hooks_seen`).
+    No hook at all is a WARN where the harness's CLI is on PATH (install registers every harness, used or not); a silent
+    `subagent_stop` is a note, since it runs only once a subagent ends."""
     manifest = RuntimePaths.default(home).install_manifest
     seen = elcap_hook.seen_since(home, manifest.stat().st_mtime if manifest.is_file() else 0.0)
     lines = []
     for harness, path in elcap_hook.hooks_registered(root, home).items():
         ran = seen.get(harness, [])
         # A hook that ran proves the harness runs them, so the manifest's cause for silent hooks applies only when none did.
-        cause = "" if ran else adapters.manifest(harness).get("hooks_silent_until")
+        spec = adapters.manifest(harness)
+        cause = "" if ran else spec.get("hooks_silent_until")
+        command = spec["tested"]["command"][0]
+        used = shutil.which(command) is not None
         why = f"; cause: {cause}" if cause else ""
         if ran:
             lines.append(Line("ok", "hooks", f"{harness}: hooks ran since install ({', '.join(sorted(ran))})"))
         else:
             beat = shown(RuntimePaths.default(home).hooks_seen, home)
-            lines.append(Line("WARN", "hooks", f"{harness}: hooks registered in {shown(path, home)} never ran since install ({beat}){why}"))
+            text = f"{harness}: hooks registered in {shown(path, home)} never ran since install ({beat}){why}"
+            act = "" if cause else "; start a session in it, then run elcap doctor again"
+            lines.append(Line("WARN", "hooks", text + act) if used else Line("note", "hooks", f"{text}; `{command}` is not on PATH"))
         status = elcap_hook.capture_status(harness)
         if "subagent_stop" in ran:
             lines.append(Line("ok", "hooks", f"{status}; ran since install"))
         else:
-            lines.append(Line("WARN", "hooks", f"{status}; never ran since install, so dispatched replies are not saved{why}"))
+            lines.append(Line("note", "hooks", f"{status}; never ran since install, so no dispatched reply was saved yet"))
     return lines
 
 
@@ -154,4 +162,4 @@ def check_architecture(home: Path, repo: Path | None) -> list[Line]:
     """A WARN for an invalid `architecture` setting (the repository's AGENTS.md line, ~/.agent/config.json), naming
     what review selection falls back to."""
     invalid = architecture_lines(repo, home)[1]
-    return [Line("WARN", "review", invalid)] if invalid else []
+    return [Line("WARN", "review", f"{invalid}; fix or remove the setting")] if invalid else []

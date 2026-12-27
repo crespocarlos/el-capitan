@@ -3,7 +3,8 @@
 
 Read only, but `--mcp docs=a,b code_search=c` (owner only: the shell guard denies an agent), which writes the MCP role
 map from registered servers (else exit 2), or any name with `--allow-unregistered`. Exit 0 healthy, 1 at least one
-problem (each `FAIL` line names its fix; a `WARN` is not one). The checks are `doctor_checks.py` and `doctor_mcp.py`;
+problem (each `FAIL` line names its fix); a `WARN` names something to do that breaks nothing, any other line is
+information. The checks are `doctor_checks.py` and `doctor_mcp.py`;
 the role map is `mcp` of `~/.agent/config.json` (`lib/config.py`'s defaults if invalid).
 """
 
@@ -70,11 +71,24 @@ def main(argv: list[str] | None = None) -> int:
         *check_elcap_servers(home, dict(os.environ)),
     ]
     print(f"elcap doctor: install from {ROOT}")
-    for line in lines:
-        print(f"  {line.level:<4}  {line.area:<6}  {line.text}")
-    problems = sum(1 for line in lines if line.level == "FAIL")
-    print("healthy" if not problems else f"{problems} problem(s): fix each FAIL line, then run elcap doctor again")
-    return 1 if problems else 0
+    print("\n".join(report(lines)))
+    return 1 if any(line.level == "FAIL" for line in lines) else 0
+
+
+def report(lines: list[Line]) -> list[str]:
+    """The lines that need the user first (`FAIL`, then `WARN`), then the rest as information, and a last line that
+    counts the first group."""
+    fails, warns = ([line for line in lines if line.level == level] for level in ("FAIL", "WARN"))
+    rest = [line for line in lines if line.level not in ("FAIL", "WARN")]
+    shown = []
+    for title, group in (("Needs you", [*fails, *warns]), ("Information", rest)):
+        if group:
+            shown += [f"{title}:", *(f"  {line.level:<4}  {line.area:<6}  {line.text}" for line in group)]
+    todo = f"{len(warns)} {'thing' if len(warns) == 1 else 'things'} to do"
+    if fails:
+        also = f"; also {todo} (WARN)" if warns else ""
+        return [*shown, f"{len(fails)} problem(s): fix each FAIL line, then run elcap doctor again{also}"]
+    return [*shown, f"healthy, with {todo}: each WARN line says what" if warns else "healthy"]
 
 
 if __name__ == "__main__":

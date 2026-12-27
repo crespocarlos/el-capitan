@@ -516,8 +516,17 @@ case "$(readlink "$bare/h6/.agent/bin/elcap")" in "$bare/h6/.agent/venv/bin/"*) 
 grep -q '^Done. Installed' "$bare/out"
 test -z "$(ls -A "$bare/cwd")"
 # A second curl-mode run reuses the checkout instead of cloning over it, and says it was not updated.
-(cd "$bare/cwd" && HOME="$bare/h6" EL_CAPITAN_REPO_URL="file://$bare/missing" "$bash_bin" -c "$script" > "$bare/out")
+(cd "$bare/cwd" && HOME="$bare/h6" SHELL=/bin/zsh ZDOTDIR='' EL_CAPITAN_REPO_URL="file://$bare/missing" "$bash_bin" -c "$script" > "$bare/out")
 grep -qF "Using the existing checkout at $bare/h6/el-capitan (not updated; run git -C $bare/h6/el-capitan pull to upgrade)" "$bare/out"
+# With ~/.agent/bin off PATH the run ends with the command that works now and the line to add; on PATH it prints neither.
+# shellcheck disable=SC2016  # the printed line, unexpanded
+path_line='export PATH="$HOME/.agent/bin:$PATH"'
+grep -qF 'Check it: ~/.agent/bin/elcap doctor' "$bare/out"
+grep -qF "add this line to $bare/h6/.zshrc" "$bare/out" && grep -qF "$path_line" "$bare/out"
+HOME="$bare/h6" SHELL=/usr/bin/fish bash "$bare/h6/el-capitan/install.sh" > "$bare/out"
+grep -qF "add this line to your shell's startup file" "$bare/out" && grep -qF "$path_line" "$bare/out"
+HOME="$bare/h6" PATH="$bare/h6/.agent/bin:$PATH" bash "$bare/h6/el-capitan/install.sh" > "$bare/out"
+if grep -qF -e "$path_line" -e 'elcap doctor' "$bare/out"; then exit 1; fi
 
 # Uninstall from a moved checkout: the manifest names the install's checkout, so its dangling links go.
 cp -R "$bare/src" "$bare/a"

@@ -25,6 +25,9 @@ bash ~/el-capitan/install.sh
 deletion by path. Before the first install it prints one line per step instead; run it again after
 that install for the per-path list.
 
+The `elcap` command is `~/.agent/bin/elcap`, and install edits no shell startup file. When that
+directory isn't on your `PATH`, install ends by printing the line to add for your shell.
+
 To let the installer clone for you (into `${EL_CAPITAN_HOME:-~/el-capitan}`, reusing a checkout
 already there):
 
@@ -141,7 +144,8 @@ Most installed files are links into your clone, so the pull updates them. Re-run
 new commands and skill files, removes retired ones, and re-copies the hooks. A running session keeps
 the `elcap` MCP tools it started with: reconnect (`/mcp` in Claude Code) or start a new session.
 
-`elcap doctor` checks an install on one screen.
+`elcap doctor` checks an install on one screen. It lists what needs you first (`FAIL` is broken, `WARN`
+is a step left to do), then information, and its last line counts the first group.
 
 ## Uninstall
 

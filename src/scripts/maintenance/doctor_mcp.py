@@ -1,8 +1,9 @@
 """`elcap doctor`'s MCP checks: the role map against the discovered servers (`mcp_roles`), and each role per harness.
 
-A role naming a server no local config registers is a WARN (maybe a claude.ai connector) `check_mcp` skips; a server
-with no role, or one the repo's `mcp:` line names outside the map, a note; a missing capability a WARN naming server
-and place; each fix the owner's to run. A Claude Code config dir is checked at user level, from its plugin manifests,
+A role naming a server no local config registers is a WARN `check_mcp` skips (a note for a claude.ai connector, which
+none registers); a server with no role, or one the repo's `mcp:` line names outside the map, a note; a missing
+capability a WARN naming server and place, but a note for Cursor, which install covers whether or not it is used; each
+fix the owner's to run. A Claude Code config dir is checked at user level, from its plugin manifests,
 and for projects with elcap work (a task's `repo_remote_url` against the origin). Unreadable files count as empty.
 """
 
@@ -38,7 +39,7 @@ def assigned(wanted: dict[str, list[str]]) -> frozenset[str]:
 
 
 def check_roles(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, environ: dict[str, str]) -> list[Line]:
-    """Each role name no local config registers (WARN, with the registered names), the registered servers with no
+    """Each role name no local config registers (WARN, with the registered names; a note for a connector), the registered servers with no
     role, and the servers the repo's AGENTS.md `mcp:` line names outside the role map (notes). Nothing with an
     invalid map."""
     if wanted is None:
@@ -47,7 +48,9 @@ def check_roles(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, envi
     found = mcp_roles.discover(home, environ, repo, names)
     listed = ", ".join(found) or "none"
     lines = [
-        Line("WARN", "mcp", f"mcp.{role} names {name}, which {mcp_roles.UNLISTED}; registered: {listed}; if a typo, {SET_ROLES}")
+        Line("note", "mcp", f"mcp.{role} names {name}, a claude.ai connector, which no local config registers")
+        if name.startswith(claude_code.CONNECTOR)
+        else Line("WARN", "mcp", f"mcp.{role} names {name}, which {mcp_roles.UNLISTED}; registered: {listed}; register it, or {SET_ROLES}")
         for role in mcp_roles.ROLES
         for name in wanted.get(role) or []
         if name not in found
@@ -57,7 +60,7 @@ def check_roles(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, envi
     try:
         declared = mcp_roles.parse(agents_setting(repo, "mcp")) if repo else None
     except ValueError as error:
-        return [*lines, Line("WARN", "mcp", f"{repo}/AGENTS.md: {error}; the home role map applies")]
+        return [*lines, Line("WARN", "mcp", f"{repo}/AGENTS.md: {error}; the home role map applies until you fix the `mcp:` line")]
     if outside := sorted({name for given in (declared or {}).values() for name in given} - names):
         text = f"{repo}/AGENTS.md mcp: names {', '.join(outside)}, outside the home role map, so no agent is allowlisted for it; {SET_ROLES}"
         lines.append(Line("note", "mcp", text))
@@ -116,7 +119,7 @@ def claude_capability(where: str, names: set[str], user: set[str], reach: dict[s
         found = "at user level" if user & names else f"in every project ({len(reach)})"
         return Line("ok", "mcp", f"{where} {found}")
     gaps = f" for {len(missing)} of {len(reach)} projects with elcap work: {capped(missing)}" if reach else " at user level"
-    return Line("WARN", "mcp", f"{where} missing{gaps}")
+    return Line("WARN", "mcp", f"{where} missing{gaps}; register one of them there, or change the role map ({SET_ROLES})")
 
 
 def check_elcap_servers(home: Path, environ: dict[str, str]) -> list[Line]:
@@ -153,7 +156,7 @@ def serves_through_elcap(name: str, entry: object) -> bool:
 
 
 def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, environ: dict[str, str]) -> list[Line]:
-    """The docs and code-search capabilities by the `mcp` config's server names, per harness; a gap is a WARN.
+    """The docs and code-search capabilities by the `mcp` config's server names, per harness; a gap is a WARN, in Cursor a note.
 
     `wanted` is None when the config is invalid: one note says so and nothing is checked.
     """
@@ -182,7 +185,7 @@ def check_mcp(home: Path, wanted: dict[str, list[str]] | None, cwd: Path, enviro
     lines += [
         Line("ok", "mcp", f"Cursor: {label} ({', '.join(sorted(reachable & names))})")
         if reachable & names
-        else Line("WARN", "mcp", f"Cursor: {label} missing: none of {', '.join(sorted(names))} in {sources}")
+        else Line("note", "mcp", f"Cursor: {label} missing: none of {', '.join(sorted(names))} in {sources}")
         for label, names in capabilities
     ]
     return [*lines, Line("note", "mcp", UNCHECKED)]

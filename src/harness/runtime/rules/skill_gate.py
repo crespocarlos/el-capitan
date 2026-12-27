@@ -18,7 +18,9 @@ The code-search lookup (`LOOKUP`) follows the same asks, skips and state, with a
 of a loaded skill: the `Explore` agent's first shell command or text search waits for one. The servers are the
 event's `code_search`, which `elcap hook` resolves for the repository (its AGENTS.md `mcp:` line, else the home role map);
 `post_tool` records any call, failed or not, to one of them, so an unreachable server or an unindexed repository costs
-one attempt.
+one attempt. The role map is one for HOME, so a call is held only for a server the session's own config registers
+(`present`). Whether a registered server is connected no hook payload says: an agent without its tools passes a shell
+command that carries the note (`LOOKUP_NOTE`), or its second Grep or Glob, which has no place for one.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from harness.runtime.guard.denial import deny
+from harness.targets import claude_code
 from lib.runtime import RuntimePaths
 
 RULE = "skill-gate"  # one off switch for every event it serves: EL_CAPITAN_GUARD_SKILL_GATE=off
@@ -47,8 +50,11 @@ LOOKUP_AGENTS = re.compile(r"^Explore$")
 LOOKUP_TOOLS = re.compile(r"^(Shell|Grep|Glob)$")
 LOOKUP_SERVER = re.compile("sourcerer")
 LOOKUP_ONE_CALL = "One call is enough to continue, even if it fails or the repository is not indexed."
+LOOKUP_ASKS = 1  # counted denies of a Grep or Glob, which cannot carry the note
+LOOKUP_NOTE = re.compile(r"#\s*code search unreachable")
 LOOKUP_NONE = (
-    "If none of these tools is available to you, write `code search unreachable: used text search` in your output and repeat this call until it passes."
+    "If none of these tools is available to you, write `code search unreachable: used text search` in your output; end a shell command "
+    "with `# code search unreachable`, which lets it pass, and repeat a Grep or Glob."
 )
 LOOKUP_ASK = "An explorer starts in the code index, not the shell or a text search: look for the code there first"
 
@@ -162,6 +168,24 @@ def lookup_servers(event: dict) -> list[str]:
     return [str(name) for name in named if LOOKUP_SERVER.search(str(name))] if isinstance(named, list) else []
 
 
+def present(event: dict, servers: list[str], env: Mapping[str, str]) -> list[str]:
+    """The `servers` this session can have: those its config dir or repository registers, and connectors, which only
+    claude.ai lists. An event whose adapter cannot tell (no `servers_known`) keeps them all."""
+    if not event.get("servers_known"):
+        return servers
+    home, checkout = Path(env.get("HOME") or Path.home()), str(event.get("checkout") or "")
+    known = claude_code.session_servers(home, env, Path(checkout) if checkout else None, frozenset(servers))
+    return [name for name in servers if name in known or name.startswith(claude_code.CONNECTOR)]
+
+
+def asked_out(name: str, times: list[float], event: dict, env: Mapping[str, str], now: float) -> bool:
+    """Whether `name` was asked for often enough that the call passes. A Grep or Glob owing the lookup passes after
+    `LOOKUP_ASKS`, once the batch that spent the ask is over."""
+    if name == LOOKUP and event.get("tool") != "Shell":
+        return len(times) >= LOOKUP_ASKS and now - max(times) >= window(env)
+    return len(times) >= MAX_ASKS
+
+
 def owed(event: dict, servers: list[str]) -> list[str]:
     """[LOOKUP] when this call must wait for a code-search call; [] with no server to make it on."""
     agent, tool = str(event.get("agent_type") or ""), str(event.get("tool") or "")
@@ -171,8 +195,8 @@ def owed(event: dict, servers: list[str]) -> list[str]:
 
 
 def message(skills: Path, names: list[str], servers: list[str]) -> str:
-    """What the deny says: the skills to load, then the lookup to make. It never says the gate lets a later call pass:
-    the gate fails open after its asks, and announcing that teaches the agent to wait it out."""
+    """What the deny says: the skills to load, then the lookup to make. It never says the gate gives up after its asks,
+    which would teach the agent to wait it out; for an agent without the lookup's tools it names the note."""
     loads, parts = [name for name in names if name != LOOKUP], []
     if loads:
         shells = ", ".join(f"`cat {skills / name / 'SKILL.md'}`" for name in loads)
@@ -202,12 +226,20 @@ def verdict(event: dict, gates: dict, skills: Path, state: Path, log: Path, env:
         return ""
     installed = {name for name in gates if (skills / name / "SKILL.md").is_file()}
     missing = [name for name in [*wanted(event, gates, installed), *owed(event, servers)] if name not in loaded]
-    ask = [name for name in missing if len(asked.get(name, [])) < MAX_ASKS]
+    if LOOKUP in missing:
+        servers = present(event, servers, env)
+        noted = LOOKUP_NOTE.search(str((event.get("input") or {}).get("command") or ""))
+        if servers and noted:
+            append_state(path, [f"loaded {LOOKUP}"])
+            log_skip(event, [LOOKUP], log)
+        if noted or not servers:
+            missing.remove(LOOKUP)
+    now = time.time()
+    ask = [name for name in missing if not asked_out(name, asked.get(name, []), event, env, now)]
     if not ask:
         if missing:
             log_skip(event, missing, log)
         return ""
-    now = time.time()
     counted = [name for name in ask if now - max(asked.get(name, [0.0])) >= window(env)]
     if counted:
         append_state(path, [f"asked {name} {now:.3f}" for name in counted])

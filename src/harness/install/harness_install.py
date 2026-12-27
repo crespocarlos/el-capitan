@@ -69,7 +69,12 @@ def missing_addons(checkout: Path, home: Path, extra: Sequence[str] = (), addons
     """One warning per enabled add-on (the manifest's and `extra`) whose directory the checkout does not hold: install
     keeps the stale entries while any is missing, since none of them can be told apart from that add-on's."""
     base = addons_root or checkout / adapters.ADDONS
-    return [f"add-on {name} is enabled but {base / name} is missing" for name in adapters.enabled(home, extra) if not (base / name).is_dir()]
+    return [
+        f"add-on {name} is enabled but {base / name} is missing: restore the folder, or delete the name from `addons` in "
+        "~/.agent/install-manifest.json and re-run install.sh"
+        for name in adapters.enabled(home, extra)
+        if not (base / name).is_dir()
+    ]
 
 
 def load(home: Path) -> dict:

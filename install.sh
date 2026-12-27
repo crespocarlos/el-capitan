@@ -429,10 +429,27 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "Dry-run finished; nothing was changed."
   exit 0
 fi
+# With ~/.agent/bin off PATH: the command that works now, and the line that makes `elcap` alone work. Install edits no
+# shell startup file. macOS opens bash as a login shell, which reads ~/.bash_profile and not ~/.bashrc.
+path_hint() {
+  local file
+  case ":$PATH:" in *":$HOME/.agent/bin:"* | *":$HOME/.agent/bin/:"*) return 0 ;; esac
+  case "$(basename "${SHELL:-}")" in
+    zsh) file="${ZDOTDIR:-$HOME}/.zshrc" ;;
+    bash) if [ "$(uname)" = Darwin ]; then file="$HOME/.bash_profile"; else file="$HOME/.bashrc"; fi ;;
+    *) file="your shell's startup file (in its own syntax)" ;;
+  esac
+  echo "  Check it: ~/.agent/bin/elcap doctor"
+  echo "  To type \`elcap\` alone, add this line to $file and open a new terminal:"
+  # shellcheck disable=SC2016  # the line is printed for the user's shell to expand
+  echo '    export PATH="$HOME/.agent/bin:$PATH"'
+}
+
 echo "Done. Installed el-capitan for the harnesses listed above."
 echo "  Claude config dirs: ${CONFIG_DIRS[*]}"
 echo "  Journal:  ~/.agent/journal/ (monthly files, not tracked by git)"
 if command -v codex >/dev/null 2>&1; then
   echo "  Codex: its hooks run only after you review them once in the Codex CLI's /hooks (open \`codex\` in a terminal)."
 fi
+path_hint
 COMPLETED=1
