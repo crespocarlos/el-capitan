@@ -11,8 +11,9 @@ which lookup to make and what to do when it cannot be made.
 
 Docs and code search use the repository's servers named in your prompt's `## MCP servers` section.
 Call no other docs or code-search server. Only a dispatched prompt has that section: without one, as in
-the main session, use the docs and code-search servers among your tools. A read-only agent calls no `elcap` MCP tool. In Cursor, which
-offers every session server, this line is its only limit. A full-access agent may call any other server.
+the main session, use the docs and code-search servers among your tools. A read-only agent calls no `elcap` MCP tool, with one exception: in a PR
+review, a reviewer calls `review_head_read` for a file its package lacks, as the package says. Its harness
+offers it the whole server, so this line is the only limit. A full-access agent may call any other server.
 Tool names below are the ids of the servers this skill was written against (Sourcerer for code
 search), given as examples and reached as `mcp__<server>__<id>`. With other servers, match by function, not name, and keep the same order.
 
@@ -87,6 +88,6 @@ When the check cannot be made, mark the claim with the reason:
 - `unverified (no relevant page)`: the search ran, and neither it nor the official documentation or
   source held the answer.
 
-What follows the mark depends on your role. A reviewer or critic leaves the claim unsettled and
+What follows the mark depends on your role. A reviewer leaves the claim unsettled and
 puts the mark in the finding that depends on it. An agent that writes code or a spec proceeds on the
 best-supported reading and records the claim with its mark where its file collects claims it could not check.

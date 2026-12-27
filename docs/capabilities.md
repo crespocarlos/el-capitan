@@ -8,14 +8,14 @@ What each agent and skill can reach: the skills an agent preloads, the `elcap` M
 
 | Agent | Preloads | Elcap tools |
 | --- | --- | --- |
-| `pr-resolver` | thread-method, lookups, voice | none |
-| `reviewer-acceptance` | lookups | none |
-| `reviewer-attack` | lookups, testing | none |
-| `reviewer-core` | lookups, testing, engineering | none |
-| `reviewer-impact` | lookups, engineering | none |
-| `reviewer-probe` | probing, lookups | review_finish |
-| `reviewer-prompts` | lookups, prompt-authoring | none |
-| `reviewer-verifier` | lookups | none |
+| `pr-resolver` | thread-method, lookups, voice | review_head_read |
+| `reviewer-acceptance` | lookups | review_head_read |
+| `reviewer-attack` | lookups, testing | review_head_read |
+| `reviewer-core` | lookups, testing, engineering | review_head_read |
+| `reviewer-impact` | lookups, engineering | review_head_read |
+| `reviewer-probe` | probing, lookups | review_finish, review_head_read |
+| `reviewer-prompts` | lookups, prompt-authoring | review_head_read |
+| `reviewer-verifier` | lookups | review_head_read |
 
 ## Skills
 
@@ -29,7 +29,7 @@ What each agent and skill can reach: the skills an agent preloads, the `elcap` M
 | `handoff` | repo_facts | none |
 | `journal-entry` | mem_inbox, mem_journal, mem_write | named: skills/repo-memory/SKILL.md |
 | `lens-review` | guidance, pr_read, repo_facts, resolve_prepare, review_comments, review_dispatch, review_finish, review_head_read, review_metrics, review_prepare | named: skills/resolve-pr/references/acting-on-threads.md |
-| `lookups` | none | named: addons/owner/skills/kibana/SKILL.md; named: agents/pr-resolver.md; named: agents/references/reviewer-reads.md; named: agents/reviewer-probe.md; named: skills/engineering/SKILL.md; named: skills/plan-style/SKILL.md; preload: pr-resolver; preload: reviewer-acceptance; preload: reviewer-attack; preload: reviewer-core; preload: reviewer-impact; preload: reviewer-probe; preload: reviewer-prompts; preload: reviewer-verifier |
+| `lookups` | review_head_read | named: addons/owner/skills/kibana/SKILL.md; named: agents/pr-resolver.md; named: agents/references/reviewer-reads.md; named: agents/reviewer-probe.md; named: skills/engineering/SKILL.md; named: skills/plan-style/SKILL.md; preload: pr-resolver; preload: reviewer-acceptance; preload: reviewer-attack; preload: reviewer-core; preload: reviewer-impact; preload: reviewer-probe; preload: reviewer-prompts; preload: reviewer-verifier |
 | `onboard-repo` | repo_facts | none |
 | `open-pr` | pr_read | none |
 | `plan-style` | mem_recall | named: skills/create-issue/SKILL.md |

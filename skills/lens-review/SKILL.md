@@ -102,7 +102,7 @@ each step.
    notice first. It reads each saved reply's block,
    names the lenses without one, and either returns `status: probe` with a `prompt` for
    `reviewer-probe` and its `next` call (a probe that cannot run here: the `probing` skill,
-   "Saving the reply"), in a PR review then `status: verify` with a `prompt` for `reviewer-verifier`
+   "Who probes"), in a PR review then `status: verify` with a `prompt` for `reviewer-verifier`
    and its `next` call (a refusal of its reply names each broken result: resume it once with the
    message, per `dispatch-agents`; a harness that cannot dispatch it passes `verify_skipped`), or
    persists the review and

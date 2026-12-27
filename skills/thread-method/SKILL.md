@@ -57,8 +57,8 @@ flips keeps its new value and the clause says what flipped it:
 The probe lifecycle is the `probing` skill's; a thread changes only this. The claim under test is
 the comment, and the probe measures whether it is right about this code: it exercises the entry point
 the comment names, and the observed value decides between `Apply` and `Reject`. It answers the fault
-question, never the decision question. Beside the shared score-of-3 trigger, a verdict below
-`ACTED_CONFIDENCE` and one that would render `Ask` each get a probe first.
+question, never the decision question. A verdict scored below 3, one that would render `Ask`, and one
+you are torn between each name a probe.
 
 The analysis has no shell, so it runs no probe: the thread stays `Ask` and the plan names the probe
 (the claim, the entry point, the command), which the main session runs with the user's approval. After

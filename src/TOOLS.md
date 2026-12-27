@@ -69,14 +69,14 @@ lib ->
 `lib/cli.ToolError` with an enumerated `code`; the command line is built from its signature, and `elcap mcp`
 registers the same functions on the MCP SDK: `elcap` serves the reads, `elcap-ops` the routine and gated moves (each
 `VERBS` entry names its `Access` class). Each server reports the revision install recorded and refuses a call once a later install recorded
-another. A read-only agent is granted no `elcap` MCP tool; it reads an evidence package from `review-prepare` or
-`resolve-prepare`.
+another. A read-only agent reads an evidence package from `review-prepare` or `resolve-prepare` and calls no `elcap` MCP
+tool but `review_head_read`, in a PR review; its prompt says so, since its harness offers it the whole `elcap` server.
 
 - **Every answer** is `{v, ok, data | error:{code, step, message, hint}, warnings}` (`v` versions the records too):
   concise text by default, compact JSON with `--json`, one field bare with `--field`. An argparse error is one
   line, exit 2.
 - **Reads:** `repo-facts`, `guidance`, `pr-read`, `review-head-read` (a PR review's unchanged files at its reviewed
-  SHA only, for `reviewer-verifier`, recorded with their reason in `head/context.json`), `mem-recall`, `mem-read`, `review-outcomes`, `review-rounds`,
+  SHA only, for a lens or `reviewer-verifier`, recorded with their reason in `head/context.json`), `mem-recall`, `mem-read`, `review-outcomes`, `review-rounds`,
   `review-metrics` (each lens's and label's outcomes across every recorded review: the measurement a lens, prompt
   or model change is compared by, with a rate over fewer than 3 verdicts `not measurable`), `session-metrics`
   (per agent type, the share of Claude Code transcripts that called the code index, a docs server or a text search

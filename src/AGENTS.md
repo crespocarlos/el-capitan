@@ -234,8 +234,8 @@ synonyms it knows; `glossary-terms` keeps this the one glossary). Load the `prom
   `elcap lint`'s `agents-inherit-tools` fails any other line, a missing placeholder, or a `disallowedTools`:
   - **Read-only class** (`READONLY_AGENT_TOOLS`, every persona, verifier and resolver): `Read, Grep, Glob`.
   - **`reviewer-probe`** (`PROBE_AGENT_TOOLS`): plus `Write` and `Bash`, for its throwaway artifact.
-  A read-only agent calls no `elcap` MCP tool, with one exception: in a PR review a persona or the
-  verifier calls `review_head_read` for a file its package lacks. Every harness offers it the whole
+  The one `elcap` MCP tool a read-only agent may call is `review_head_read`, which a persona or the
+  verifier uses in a PR review (`lookups` skill). Every harness offers it the whole
   `elcap` server, so this is an instruction, not a deny; `readonly-agent-tool` holds the prompts to
   it. With Bash, "no edit outlives the run" (the probe) is an instruction, not a deny. Every
   `mcp__<server>__<tool>` id resolves against

@@ -28,8 +28,8 @@ Every read is of the PR head at the SHA the prompt names; the local checkout hol
 
 - The run already holds the changed files under `head/files/`, and any unchanged one a reader fetched
   under `head/context/`, of the review directory; each `<lens>.in.md` there is a lens's package.
-- Any other file: fetch it with elcap's head-read tool (`review-head-read`: the review directory, up to
-  10 paths, and the finding they settle). It writes the file under `head/context/` and says where.
+- Any other file: fetch it with `review_head_read(review_dir, paths, reason)`, the one `elcap` tool you
+  call: up to 10 paths, and as `reason` the finding they settle. It writes the file under `head/context/` and says where.
 - Code search and the default branch only tell you which path to fetch: cite a head read, never a
   search result. Look up product and API facts in the docs servers, as `lookups` says.
 
