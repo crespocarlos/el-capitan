@@ -188,7 +188,7 @@ def test_an_agent_that_waits_comes_before_a_newer_task_that_is_your_move_too() -
 def test_undecided_findings_are_your_move_and_a_pull_request_not_read_yet_hides_the_task() -> None:
     task = row("a")
     task.states, task.findings = {"a": "closed"}, ["[blocking] x", "[nit] y"]
-    assert (group(task, NOW), says(task)) == (YOURS, "2 undecided")
+    assert (group(task, NOW), says(task)) == (YOURS, "2 open findings")
     task.pending = True
     assert group(task, NOW) == DONE, "it may be merged: showing it now would make it vanish a moment later"
 

@@ -41,4 +41,4 @@ def says(row: Row) -> str:
     """The task's state, or how many review findings wait for a decision when nothing more urgent does."""
     state = state_of(row)
     urgent = state in TO_LOOK_AT or state in ("needs you", "working")
-    return f"{len(row.findings)} undecided" if row.findings and not urgent else state
+    return f"{len(row.findings)} open finding{'s' if len(row.findings) > 1 else ''}" if row.findings and not urgent else state

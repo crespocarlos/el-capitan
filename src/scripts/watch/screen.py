@@ -216,7 +216,7 @@ class WatchScreen(App[None]):
         if row.cost.missing:
             lines.append(f"  No price known for: {plain(', '.join(row.cost.missing))}")
         if row.findings:
-            lines += ["  Undecided in the last review:", *(f"    {finding}" for finding in row.findings)]
+            lines += ["  Findings of the last review, not fixed or rejected yet:", *(f"    {finding}" for finding in row.findings)]
         return lines
 
     def action_open(self) -> None:

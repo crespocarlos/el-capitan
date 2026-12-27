@@ -5,7 +5,7 @@ sessions, and Claude Code lists each config folder apart. Here they are joined b
 
 - **Needs you:** every approval and question that holds an agent up in the middle of its turn, longest wait first.
 - **Tasks:** the ongoing branches, grouped by whose move it is, with their state, pull request and cost. The details of a
-  row add its sessions, their tokens, and the findings of its last review that nobody decided on.
+  row add its sessions, their tokens, and the open findings of its last review.
 
 A task is a repository and a branch, worked out from git and the session logs. el-capitan stores no tasks. The screen only
 reads: it starts, answers, resumes and merges nothing.
@@ -20,7 +20,7 @@ reads: it starts, answers, resumes and merges nothing.
 
 | Key | What it does |
 |---|---|
-| Arrow keys, mouse | Choose a row. Its details show below: tokens and cost per session, and the undecided findings |
+| Arrow keys, mouse | Choose a row. Its details show below: tokens and cost per session, and the open review findings |
 | `Tab` | Move to the next part: "Needs you", "Tasks", the details, the notes. The arrow keys scroll the last two |
 | `Enter` | Check the session again, then say where it is open, or the command that opens it. It never runs that command. For a task with several sessions it takes the one the row's state is about |
 | `a` | Show the finished and idle tasks too, or hide them again |
@@ -33,7 +33,7 @@ It looks back 14 days. On a terminal under 90 columns it leaves out the cost, wh
 
 | Group | What is in it |
 |---|---|
-| Your move | An agent needs you. Or no agent works there, and a turn failed, went quiet or ended with a question, the pull request is approved or has changes requested, or review findings wait for a decision |
+| Your move | An agent needs you. Or no agent works there, and a turn failed, went quiet or ended with a question, the pull request is approved or has changes requested, or its last review has open findings |
 | Running | An agent works on it, also when its pull request is merged |
 | Open | Every other task with an open pull request, or with work in the last 3 days and no pull request yet |
 | Finished or idle | The rest: merged, closed, or without a pull request and either deleted or not worked on for 3 days. Only counted until you ask for it |
@@ -74,8 +74,9 @@ whose format is not recognised is named with the harness's version, and never co
 | `closed` | Claude Code does not list the session as running | `Enter` gives the command that opens it again |
 | `not available` | The harness could not be asked, or its log does not say | See the notes |
 
-With several sessions, a task shows the one that matters most: `needs you` first, `moved on` last. `2 undecided` in place
-of a state means that nothing more urgent waits than two review findings without a decision.
+With several sessions, a task shows the one that matters most: `needs you` first, `moved on` last. `2 open
+findings` in place of a state means that el-capitan's last review of the branch has two findings that are neither recorded
+as fixed nor rejected, and nothing more urgent waits. Asking the agent to address the review clears them.
 
 ## How tokens are counted
 
