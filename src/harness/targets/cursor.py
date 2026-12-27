@@ -86,6 +86,12 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
         event["agent_id"] = adapters.text(payload.get("subagent_id") or payload.get("agent_id"))
     if native == "subagentStop":
         return {**event, **subagent_fields(payload)}
+    if native == "stop":
+        if payload.get("status") == "aborted":  # the user stopped it, so they are at the computer
+            return None
+        roots, log = payload.get("workspace_roots"), adapters.text(payload.get("transcript_path"))
+        folder = adapters.text(roots[0]) if isinstance(roots, list) and roots else ""
+        return {**event, "cwd": event["cwd"] or folder, "origin": str(Path.home() / ".cursor"), "log": log}
     return event
 
 

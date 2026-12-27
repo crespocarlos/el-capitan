@@ -248,7 +248,19 @@ answer $'\n' y/N && test ! -L "$e2e"
 answer $'maybe\ny\n' y/N && test -L "$e2e" && grep -q 'el-capitan/owner.md' "$home/.claude/CLAUDE.md"
 answer $'\n' Y/n && test -L "$e2e"
 HOME="$home" bash "$root/install.sh" >/dev/null && test -L "$e2e"   # nobody to ask: the yes stands
-answer $'n\n' Y/n && test ! -L "$e2e"
+# A Telegram bot is there now: install also asks about phone alerts, once, and never without a terminal.
+bot="$home/.claude/channels/telegram"
+mkdir -p "$bot" && echo 'TELEGRAM_BOT_TOKEN=x' > "$bot/.env" && echo '{"allowFrom": ["1"]}' > "$bot/access.json"
+HOME="$home" bash "$root/install.sh" >/dev/null && test ! -e "$home/.agent/config.json"
+answer $'n\ny\nn\ny\nn\n' Y/n && test ! -L "$e2e"
+python3 - "$home/.agent/config.json" <<'PY'
+import json, sys
+alerts = json.load(open(sys.argv[1]))["alerts"]
+assert alerts == {"to": {"telegram": "~/.claude/channels/telegram"}, "from": ["~/.codex"]}, alerts
+PY
+echo '{"alerts": {"to": {}, "from": []}}' > "$home/.agent/config.json"   # a no is kept, and install says how to undo it
+HOME="$home" bash "$root/install.sh" | grep 'Phone alerts do not use Telegram' >/dev/null
+rm -r "$home/.claude/channels" "$home/.agent/config.json"
 if grep -q 'el-capitan/owner.md' "$home/.claude/CLAUDE.md"; then exit 1; fi
 
 # Merge scripts: idempotent, preserve foreign hooks, and fail loudly on bad input.

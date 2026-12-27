@@ -106,6 +106,8 @@ The hooks can block commands. [Hooks](hooks.md) describes each rule and its off 
 | Key | Sets | Written by |
 |---|---|---|
 | `mcp` | Which MCP servers serve docs and code search (`{"docs": [...], "code_search": [...]}`); install adds them to the read-only agents' allowlists | `elcap doctor --mcp docs=a,b code_search=c` |
+| `alerts` | [Phone alerts](hooks.md#phone-alerts): where they go and whose sessions may alert. Off when unset | `install.sh`, which asks once when a channel is set up |
+
 ### Move the `~/.agent` root
 
 `ELCAP_AGENT_HOME` names the directory that holds everything above under `~/.agent`. Unset or empty, it is

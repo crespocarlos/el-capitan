@@ -1,0 +1,13 @@
+{
+  "session_id": "{session}",
+  "transcript_path": "{transcript}",
+  "scratchpad_dir": "<string>",
+  "cwd": "{cwd}",
+  "prompt_id": "<string>",
+  "permission_mode": "default",
+  "effort": {"level": "<string>"},
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "Bash",
+  "tool_input": {"command": "{command}", "description": "<string>"},
+  "permission_suggestions": [{"type": "<string>", "directories": ["<string>"], "destination": "<string>"}]
+}

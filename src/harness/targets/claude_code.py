@@ -43,6 +43,15 @@ def subagent_fields(payload: dict) -> dict:
     }
 
 
+def question_log(payload: dict) -> dict:
+    """Where a waiting session's config folder shows (`origin`) and the log its answer lands in (`log`): a subagent's own
+    transcript when there is one, else the session's."""
+    session = adapters.text(payload.get("transcript_path"))
+    ids = [f"agent-{payload['agent_id']}"] if adapters.text(payload.get("agent_id")) else []
+    own = adapters.transcript_places(None, [session], ids, [], Path.home())[0]
+    return {"origin": session, "log": next((path for path in own if Path(path).is_file()), session)}
+
+
 def output_of(response: object) -> str:
     if isinstance(response, dict):
         return f"{response.get('stdout') or ''}\n{response.get('stderr') or ''}"
@@ -87,6 +96,8 @@ def normalize(native: str, payload: dict, harness: str = ID) -> dict | None:
         ids = [f"agent-{payload['agent_id']}"] if adapters.text(payload.get("agent_id")) else []
         places = adapters.transcript_places(None, [payload.get("transcript_path")], ids, [], Path.home())
         event["review_dir"] = adapters.dispatch_review(places[0])
+    if "needs_you" in event["events"]:
+        event.update(question_log(payload))
     return {**event, **subagent_fields(payload)} if native == "SubagentStop" else event
 
 
