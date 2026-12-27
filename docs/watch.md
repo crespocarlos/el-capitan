@@ -41,6 +41,9 @@ It looks back 14 days. On a terminal under 90 columns it leaves out the cost, wh
 The groups are worked out at every look. There is nothing to pin, close or keep up to date. While the pull requests of a
 repository are read for the first time, its tasks stay hidden unless an agent works there, because they may be merged.
 
+Only your own pull requests are read, per repository the newest 100 and the newest 30 open ones. A branch whose pull
+request is not among them, such as one a colleague opened, counts as having none.
+
 ## What each harness can report
 
 | | Claude Code | Codex | Cursor |

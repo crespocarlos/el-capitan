@@ -16,8 +16,8 @@ from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
 
 from harness.sessions.log import Log
-from scripts.watch.focus import DONE, OPEN, RUNNING, YOURS, group, says
-from scripts.watch.screen import WatchScreen
+from scripts.watch.focus import DONE, OPEN, RUNNING, YOURS, group, grouped, says
+from scripts.watch.screen import WIDE, WatchScreen
 from scripts.watch.snapshot import Cost, Need, Row, Snapshot, Watch
 from scripts.watch.tasks import Share
 
@@ -94,6 +94,33 @@ def test_the_table_fits_the_terminal(width: int, heads: int, tmp: Path) -> None:
     drive(Given(tmp, seen([row("feat/a-branch-with-quite-a-long-name-for-any-column")])), (width, 30), act)
 
 
+def test_the_widest_values_leave_the_last_columns_on_the_narrowest_wide_terminal(tmp: Path) -> None:
+    branch = "feat/a-branch-with-quite-a-long-name-for-any-column"
+    widest = row(branch, ago=13 * 86400)
+    widest.states, widest.pull, widest.cost = {branch: "not available"}, "#312818 changes requested", Cost(999.99, ("some-model",))
+
+    async def act(app: WatchScreen, pilot: Pilot) -> None:
+        assert table(app, "#tasks")[1][1][1:] == ["not available", "#312818 changes requested", "$999.99+", "13d"]
+        assert app.query_one("#tasks", DataTable).virtual_size.width <= WIDE
+
+    drive(Given(tmp, seen([widest])), (WIDE, 30), act)
+
+
+def test_tasks_wait_for_the_first_read_of_their_pull_requests(tmp: Path) -> None:
+    task = row("a")
+    task.states, task.pending = {"a": "closed"}, True
+    watch = Given(tmp, seen([task]))
+
+    async def act(app: WatchScreen, pilot: Pilot) -> None:
+        assert (table(app, "#tasks")[1], text(app, "#hidden")) == ([], "Reading pull requests…")
+        task.pending = False
+        await pilot.press("r")
+        await settled(app, pilot)
+        assert ([line[0] for line in table(app, "#tasks")[1]], text(app, "#hidden")) == (["Open", "shop · a"], "")
+
+    drive(watch, (140, 30), act)
+
+
 def test_a_refresh_keeps_the_cursor_on_its_task(tmp: Path) -> None:
     watch = Given(tmp, seen([row("a"), row("b"), row("c")]))
 
@@ -150,6 +177,12 @@ def test_a_task_is_in_the_group_of_whose_move_it_is(state: str, pull: str, days:
     task = row("a", ago=days * 86400)
     task.states, task.pull = {"a": state}, pull
     assert group(task, NOW) == found
+
+
+def test_an_agent_that_waits_comes_before_a_newer_task_that_is_your_move_too() -> None:
+    approved, waits = row("approved", ago=10), row("waits", ago=900)
+    approved.states, approved.pull, waits.states = {"approved": "closed"}, "#7 approved", {"waits": "needs you"}
+    assert grouped([approved, waits], NOW) == [(YOURS, [waits, approved])]
 
 
 def test_undecided_findings_are_your_move_and_a_pull_request_not_read_yet_hides_the_task() -> None:

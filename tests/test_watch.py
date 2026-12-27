@@ -384,14 +384,19 @@ def test_claude_codes_own_list_is_read_in_the_words_of_every_harness(home: Path,
 
 
 def test_only_open_pull_requests_are_asked_for_their_review(monkeypatch: pytest.MonkeyPatch) -> None:
-    """GitHub times out when it works out the review decision of a hundred at once."""
-    pull = {"headRefName": "a", "state": "OPEN", "isDraft": False, "url": "https://x"}
+    """GitHub times out when it works out the review decision of a hundred at once. An open one may be older than those."""
+
+    def pull(number: int, branch: str, state: str, decision: str = "") -> dict:
+        return {"number": number, "headRefName": branch, "state": state, "isDraft": False, "url": "https://x", "reviewDecision": decision}
+
+    newest = [pull(9, "again", "OPEN"), pull(8, "done", "MERGED"), pull(7, "again", "CLOSED")]
+    opened = [pull(9, "again", "OPEN", "APPROVED"), pull(2, "old", "OPEN", "CHANGES_REQUESTED")]
 
     def listed(slug: str, limit: int, fields: list[str], state: str) -> tuple[list[dict], str]:
-        if "reviewDecision" in fields:
-            return ([{"number": 2, "reviewDecision": "APPROVED"}], "") if state == "open" else ([], "504")
-        return [{**pull, "number": 2}, {**pull, "number": 1, "headRefName": "b", "state": "MERGED"}], ""
+        if state == "open":
+            return [{name: row[name] for name in fields} for row in opened], ""
+        return ([], "504") if "reviewDecision" in fields else ([{name: row[name] for name in fields} for row in newest], "")
 
     monkeypatch.setattr(pulls, "listed", listed)
     found, error = pulls.ask("me/shop")
-    assert ({branch: one.state for branch, one in found.items()}, error) == ({"a": "approved", "b": "merged"}, "")
+    assert ({branch: one.state for branch, one in found.items()}, error) == ({"again": "approved", "done": "merged", "old": "changes requested"}, "")
