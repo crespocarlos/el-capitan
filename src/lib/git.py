@@ -113,6 +113,11 @@ def current_branch(root: Path) -> str:
     return name
 
 
+def local_branches(root: Path) -> list[str]:
+    """Every local branch with a commit; empty before the first one."""
+    return output(root, ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"]).splitlines()
+
+
 def remotes(root: Path) -> list[str]:
     """Every configured remote name; empty inside a repository that has none."""
     return output(root, ["remote"]).split()

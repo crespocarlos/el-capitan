@@ -150,10 +150,10 @@ Ask the agent in plain words: each skill's description tells the harness when to
 `docs/capabilities.md` lists every skill. Two commands run in your terminal instead:
 
 - `~/.agent/bin/elcap doctor` checks the install.
-- `~/.agent/bin/elcap watch` shows the work of all three harnesses on one screen: what needs you, then each branch with
-  its sessions, pull request, review, tokens and cost ([Watch](docs/watch.md)).
+- `~/.agent/bin/elcap watch` shows the work of all three harnesses on one screen: what needs you, then the
+  ongoing branches by whose move it is, with their pull request and cost ([Watch](docs/watch.md)).
 
-![elcap watch with made-up data: two questions on top, then five branches with their sessions, state, pull request, tokens and cost](docs/watch.svg)
+![elcap watch with made-up data: two questions on top, then six branches in the groups Your move, Running and Open, with their state, pull request and cost](docs/watch.svg)
 
 `elcap` fronts the other commands too (`elcap mem`, `elcap lint`, `elcap tool`).
 

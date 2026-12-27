@@ -43,16 +43,15 @@ def state_of(row: dict) -> str:
 
 
 def ask(slug: str) -> tuple[dict[str, Pull], str]:
-    """(the newest pull request per branch, what went wrong). GitHub answers with a timeout when it has to work out the
-    review decision of many at once, so only the open ones are asked for it."""
+    """(the newest pull request per branch, what went wrong). The open ones are read apart: one may be older than the newest
+    of all, and GitHub answers with a timeout when it has to work out the review decision of many at once."""
     rows, error = listed(slug, LIMIT, FIELDS, "all")
     if error:
         return {}, error
-    decisions, error = listed(slug, OPEN, ["number", "reviewDecision"], "open")
+    opened, error = listed(slug, OPEN, [*FIELDS, "reviewDecision"], "open")
     try:
-        decided = {row["number"]: row["reviewDecision"] for row in decisions}
-        given = [{**row, "reviewDecision": decided.get(row["number"])} for row in rows]
-        return {str(row["headRefName"]): Pull(int(row["number"]), state_of(row), str(row["url"])) for row in reversed(given)}, error
+        given = {int(row["number"]): row for row in (*rows, *opened)}
+        return {str(row["headRefName"]): Pull(number, state_of(row), str(row["url"])) for number, row in sorted(given.items())}, error
     except (ValueError, KeyError, TypeError):
         return {}, "gh answered something else than pull requests"
 
@@ -109,6 +108,11 @@ class Pulls:
     def of(self, repo: str, branch: str) -> Pull | None:
         answer = self.answers.get(self.slug(repo))
         return answer.pulls.get(branch) if answer else None
+
+    def pending(self, repo: str) -> bool:
+        """Whether the first answer is still to come; a read that failed is an answer."""
+        answer = self.answers.get(self.slug(repo))
+        return answer is not None and not answer.read and not answer.error
 
     def failed(self) -> list[tuple[str, Answer]]:
         return [(slug, answer) for slug, answer in sorted(self.answers.items()) if answer.error]

@@ -68,6 +68,8 @@ class Row:
     pull: str = ""
     url: str = ""
     findings: list[str] = field(default_factory=list)  # those of the last review that nobody decided on
+    pending: bool = False  # its repository's pull requests are still being read for the first time
+    deleted: bool = False  # its branch is gone from the repository
 
 
 @dataclass
@@ -212,6 +214,8 @@ class Watch:
             f"#{pull.number} {pull.state}" if pull else "",
             pull.url if pull else "",
             self.reviews.get(key, []),
+            self.pulls.pending(key[0]),
+            self.places.deleted(*key),
         )
 
     def notes(self, running: list[claude_code.Running]) -> list[str]:

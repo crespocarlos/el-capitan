@@ -4,16 +4,12 @@ from __future__ import annotations
 
 from collections import Counter
 
-from harness.sessions.claude_code import ASKED
-from scripts.watch.snapshot import DAYS, MOVED_ON, Cost, Need, Row, Snapshot, ago, title
+from scripts.watch.focus import DONE, group, grouped, says
+from scripts.watch.snapshot import DAYS, Cost, Need, Row, Snapshot, ago, title
 
-HEADS: tuple[str, ...] = ("TASK", "SESSIONS", "STATE", "PR", "REVIEW", "WRITTEN", "READ", "COST", "LAST")
+HEADS: tuple[str, ...] = ("TASK", "STATE", "PR", "COST", "LAST")
 NAME = 0  # the one column that is cut to fit
 NARROWEST = 16
-SHORT = {"claude-code": "claude", "codex": "codex", "cursor": "cursor"}
-# The first one any of the sessions is in names the task.
-STATES = ("needs you", "working", "quiet", "turn failed", ASKED, "turn ended", "stopped", "not available", "closed", MOVED_ON)
-SHOWN = 20
 CENT, THOUSAND, MILLION = 0.01, 1_000, 1_000_000
 
 
@@ -40,19 +36,13 @@ def money(cost: Cost) -> str:
     return f"{shown}+" if cost.missing else shown
 
 
-def state_of(row: Row) -> str:
-    found = list(row.states.values())
-    return next((state for state in STATES if state in found), found[0] if found else "")
-
-
 def cells(row: Row, now: float) -> tuple[str, ...]:
-    """One task's columns, as `HEADS`. Only Cursor sessions means no tokens, which is not the same as zero."""
-    harnesses = Counter(SHORT.get(share.log.harness, share.log.harness) for share in row.shares)
-    sessions = " ".join(f"{name} {number}" for name, number in harnesses.items())
-    measured = set(harnesses) != {"cursor"}
-    review = f"{len(row.findings)} undecided" if row.findings else ""
-    used = written_and_read(row.main + row.agents, measured)
-    return (row.name, sessions, state_of(row), row.pull, review, *used, money(row.cost), ago(now - row.last))
+    """One task's columns, as `HEADS`."""
+    return (row.name, says(row), row.pull, money(row.cost), ago(now - row.last))
+
+
+def hidden(snapshot: Snapshot) -> int:
+    return sum(group(row, snapshot.at) == DONE for row in snapshot.rows)
 
 
 def cut(text: str, width: int) -> str:
@@ -80,17 +70,26 @@ def share(snapshot: Snapshot) -> str:
 def render(snapshot: Snapshot, width: int, everything: bool = False) -> str:
     lines = ["Needs you"]
     lines += [line for need in snapshot.needs for line in need_lines(need, snapshot.at, width)] or ["  nothing that can be seen from here"]
-    shown = snapshot.rows if everything else snapshot.rows[:SHOWN]
-    table = [HEADS, *(cells(row, snapshot.at) for row in shown)]
-    sizes = [max(len(line[index]) for line in table) for index in range(len(HEADS))]
-    sizes[NAME] = max(NARROWEST, min(sizes[NAME], width - sum(sizes[1:]) - 2 * len(HEADS)))
-    lines += ["", f"Tasks  {share(snapshot)}" if snapshot.rows else "Tasks"]
-    if snapshot.rows:
-        lines += [("  " + "  ".join(cut(cell, size).ljust(size) for cell, size in zip(line, sizes, strict=True))).rstrip() for line in table]
-        if len(snapshot.rows) > len(shown):
-            lines.append(f"  and {len(snapshot.rows) - len(shown)} older ones: elcap watch --all")
-    else:
-        lines.append(f"  no session of the last {DAYS} days worked on a branch")
+    lines += ["", f"Tasks  {share(snapshot)}" if snapshot.rows else "Tasks", *task_lines(snapshot, width, everything)]
     if snapshot.notes:
         lines += ["", "Not seen here", *(f"  {note}" for note in snapshot.notes)]
     return "\n".join(lines)
+
+
+def task_lines(snapshot: Snapshot, width: int, everything: bool) -> list[str]:
+    if not snapshot.rows:
+        return [f"  no session of the last {DAYS} days worked on a branch"]
+    groups = [(name, [cells(row, snapshot.at) for row in rows]) for name, rows in grouped(snapshot.rows, snapshot.at, everything)]
+    table = [HEADS, *(line for _, held in groups for line in held)]
+    sizes = [max(len(line[index]) for line in table) for index in range(len(HEADS))]
+    sizes[NAME] = max(NARROWEST, min(sizes[NAME], width - sum(sizes[1:]) - 2 * len(HEADS) - 2))
+
+    def laid_out(line: tuple[str, ...]) -> str:
+        return ("    " + "  ".join(cut(cell, size).ljust(size) for cell, size in zip(line, sizes, strict=True))).rstrip()
+
+    lines = [laid_out(HEADS)] if groups else ["  nothing ongoing"]
+    for name, held in groups:
+        lines += [f"  {name}", *(laid_out(line) for line in held)]
+    if not everything and (left := hidden(snapshot)):
+        lines.append(f"  and {left} finished or idle: elcap watch --all")
+    return lines

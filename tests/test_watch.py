@@ -222,6 +222,21 @@ def test_a_task_a_session_left_does_not_show_what_that_session_does_now(home: Pa
     assert {row.name: row.states["s"] for row in look(home).rows} == {"shop · feat/one": "moved on", "shop · feat/two": "needs you"}
 
 
+def test_a_deleted_branch_without_a_pull_request_is_finished(home: Path) -> None:
+    shop, work = home / "shop", home / "w"
+    made = said("m1", 5, shop, command=f"git worktree add -b feat/w {work}")
+    write(claude(home, "s"), made, said("m2", 5, shop, 1, command=f"cd {work} && make"))
+    git(shop, "worktree", "add", "-q", "-b", "feat/w", str(work))
+    assert "shop · feat/w" in render(look(home), 120)
+    git(shop, "worktree", "remove", str(work))
+    git(shop, "branch", "-D", "feat/w")
+    snapshot = look(home)
+    listed = render(snapshot, 120)
+    assert "nothing ongoing" in listed
+    assert "and 1 finished or idle: elcap watch --all" in listed
+    assert "shop · feat/w" in render(snapshot, 120, everything=True)
+
+
 def test_a_task_costs_what_each_of_its_requests_does(home: Path) -> None:
     """Per million, haiku writes for $0.50 and reads for $0.10, or $2.50 and $0.50 when the prompt is long."""
     shop = home / "shop"
@@ -369,14 +384,19 @@ def test_claude_codes_own_list_is_read_in_the_words_of_every_harness(home: Path,
 
 
 def test_only_open_pull_requests_are_asked_for_their_review(monkeypatch: pytest.MonkeyPatch) -> None:
-    """GitHub times out when it works out the review decision of a hundred at once."""
-    pull = {"headRefName": "a", "state": "OPEN", "isDraft": False, "url": "https://x"}
+    """GitHub times out when it works out the review decision of a hundred at once. An open one may be older than those."""
+
+    def pull(number: int, branch: str, state: str, decision: str = "") -> dict:
+        return {"number": number, "headRefName": branch, "state": state, "isDraft": False, "url": "https://x", "reviewDecision": decision}
+
+    newest = [pull(9, "again", "OPEN"), pull(8, "done", "MERGED"), pull(7, "again", "CLOSED")]
+    opened = [pull(9, "again", "OPEN", "APPROVED"), pull(2, "old", "OPEN", "CHANGES_REQUESTED")]
 
     def listed(slug: str, limit: int, fields: list[str], state: str) -> tuple[list[dict], str]:
-        if "reviewDecision" in fields:
-            return ([{"number": 2, "reviewDecision": "APPROVED"}], "") if state == "open" else ([], "504")
-        return [{**pull, "number": 2}, {**pull, "number": 1, "headRefName": "b", "state": "MERGED"}], ""
+        if state == "open":
+            return [{name: row[name] for name in fields} for row in opened], ""
+        return ([], "504") if "reviewDecision" in fields else ([{name: row[name] for name in fields} for row in newest], "")
 
     monkeypatch.setattr(pulls, "listed", listed)
     found, error = pulls.ask("me/shop")
-    assert ({branch: one.state for branch, one in found.items()}, error) == ({"a": "approved", "b": "merged"}, "")
+    assert ({branch: one.state for branch, one in found.items()}, error) == ({"again": "approved", "done": "merged", "old": "changes requested"}, "")

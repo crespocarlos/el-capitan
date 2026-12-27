@@ -31,9 +31,19 @@ class Places:
     now: dict[str, str] = field(default_factory=dict)
     defaults: dict[str, frozenset[str]] = field(default_factory=dict)
     remotes: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    branches: dict[str, frozenset[str]] = field(default_factory=dict)
 
     def renewed(self) -> Places:
         return Places(self.home, self.made)
+
+    def deleted(self, repo: str, branch: str) -> bool:
+        """Whether git says that `branch` is gone; not when it cannot say."""
+        if repo not in self.branches:
+            try:
+                self.branches[repo] = frozenset(git.local_branches(Path(repo)))
+            except git.GitError:
+                self.branches[repo] = frozenset()
+        return bool(self.branches[repo]) and branch not in self.branches[repo]
 
     def learn(self, touch: Touch, at: float) -> None:
         if touch.base and (found := (at, touch.branch, touch.base)) not in (known := self.made.setdefault(touch.path, [])):
