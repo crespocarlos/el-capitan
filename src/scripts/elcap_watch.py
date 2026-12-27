@@ -22,6 +22,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--all", action="store_true", help="print every task, not only the newest, and exit")
     args = parser.parse_args(argv)
     watch = Watch(Path.home())
+    if not (args.once or args.all) and sys.stdin.isatty() and sys.stdout.isatty():
+        from scripts.watch.screen import WatchScreen  # deferred: the plain list needs no Textual
+
+        WatchScreen(watch).run()
+        return 0
     try:
         print(render(watch.look(wait=True), shutil.get_terminal_size((160, 24)).columns, args.all))
     finally:
