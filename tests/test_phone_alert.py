@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from harness_fixtures import fill, fixture_for
 
+from harness.install import ask_alerts
 from harness.runtime import alert
 from harness.runtime.rules import phone_alert
 from harness.targets import adapters
@@ -16,6 +17,21 @@ from scripts.maintenance.doctor_env import check_alerts
 
 TOKEN = "12345:not-a-real-token"  # noqa: S105 - made up
 COMMAND = "git push origin main"
+
+
+def scanner(folder: Path, code: int) -> str:
+    """A stand-in for gitleaks, which CI has not: it reads the text and exits with `code` (0 clean, 1 a secret)."""
+    path = folder / f"gitleaks-{code}"
+    path.write_text(f"#!/bin/sh\ncat >/dev/null\nexit {code}\n", encoding="utf-8")
+    path.chmod(0o755)
+    return str(path)
+
+
+@pytest.fixture(autouse=True)
+def nothing_flagged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The scanner finds nothing, so what a test sees masked is the masking's own work."""
+    clean = scanner(tmp_path, 0)
+    monkeypatch.setattr(alert, "gitleaks_path", lambda env: clean)
 
 
 def asked(harness: str, log: Path, cwd: Path) -> dict:
@@ -126,9 +142,10 @@ def test_an_ordinary_command_stays_readable() -> None:
         assert alert.safe(command) == command
 
 
-def test_text_that_cannot_be_scanned_is_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(alert, "gitleaks_path", lambda env: "/nonexistent/gitleaks")
-    assert "git push" not in alert.safe(COMMAND)
+def test_text_the_scanner_flags_or_cannot_scan_is_left_out(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for path in (scanner(tmp, 1), str(tmp / "missing")):
+        monkeypatch.setattr(alert, "gitleaks_path", lambda env, path=path: path)
+        assert "git push" not in alert.safe(COMMAND)
 
 
 def test_a_failed_send_never_names_the_token(tmp: Path) -> None:
@@ -152,16 +169,40 @@ def test_doctor_reports_an_alert_that_was_not_sent(tmp: Path) -> None:
     assert [line.level for line in check_alerts(tmp, alerts)] == ["WARN"]
 
 
-PERSONAL, WORK =".claude-personal/projects/x/s.jsonl", ".claude/projects/x/s.jsonl"
+@pytest.mark.parametrize(
+    ("folders", "typed", "questions", "saved"),
+    [
+        ([".claude"], ["y", "y", "n", ""], ["Telegram bot.", "Claude Code?", "Codex?", "Cursor?"], ["~/.claude"]),
+        # A second account shows the folders, so the two can be told apart; a typo asks again.
+        ([".claude", "second"], ["y", "", "what", "y", "y", "n"], ["bot", "~/.claude", "~/second", "~/second", "Codex", "Cursor"],["~/second", "~/.codex"]),
+        ([".claude"], [""], ["Telegram bot."], []),  # no to the bot: nothing more is asked
+        ([".claude"], ["y", "", "", ""], ["bot.", "Claude Code?", "Codex?", "Cursor?"], []),
+    ],
+)
+def test_install_asks_whose_sessions_alert_and_defaults_to_no(folders: list, typed: list, questions: list, saved: list, tmp: Path) -> None:
+    shown: list[str] = []
+    replies = iter(typed)
+
+    def ask(question: str) -> str:
+        shown.append(question)
+        return next(replies)
+
+    found = ask_alerts.answers(tmp, [tmp / folder for folder in folders], [bot_folder(tmp)], ask)
+    assert found == {"telegram": "~/telegram" if saved else "", "from": saved}
+    assert len(shown) == len(questions), shown
+    assert all(words in question for words, question in zip(questions, shown, strict=True)), shown
+
+
+ACCOUNT, OTHER = ".claude/projects/x/s.jsonl", "second/projects/x/s.jsonl"
 
 
 @pytest.mark.parametrize(
     ("alerts", "log", "parents", "starts"),
     [
-        (None, PERSONAL, "claude", False),  # off until turned on
-        (["~/.claude-personal"], PERSONAL, "claude", True),
-        (["~/.claude-personal"], WORK, "claude", False),  # a folder that is not listed never alerts
-        (["~/.claude-personal"], PERSONAL, "claude --channels plugin:telegram@x", False),  # the bot's own session
+        (None, ACCOUNT, "claude", False),  # off until turned on
+        (["~/.claude"], ACCOUNT, "claude", True),
+        (["~/.claude"], OTHER, "claude", False),  # a folder that is not listed never alerts
+        (["~/.claude"], ACCOUNT, "claude --channels plugin:telegram@x", False),  # the bot's own session
     ],
 )
 def test_only_a_listed_session_without_the_bot_alerts(

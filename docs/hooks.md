@@ -22,9 +22,11 @@ read any of them before you install. Two of them are guards, the shell guard and
 A message like "Codex in `shop` wants to run: git push" arrives when a question has waited a minute, and gets
 "No longer waiting" once it is answered. You answer on the computer; the message has no buttons.
 
-To turn it on, set up a bot with Claude Code's Telegram plugin, then name its folder and the config folders whose
-sessions may alert in `~/.agent/config.json`. A session outside the listed folders never alerts, so leave out an account
-whose content must not reach Telegram:
+To turn it on, set up a bot with Claude Code's Telegram plugin and run `install.sh` in a terminal. It finds the bot in
+your Claude config folders and asks once whose sessions may alert; every answer defaults to no. It saves the answers in
+`~/.agent/config.json`, which you can edit. `from` lists config folders, so an account kept in a second Claude folder
+(`CLAUDE_CONFIG_DIR`) is its own entry. A session outside the listed folders never alerts, so leave out an account whose
+content must not reach Telegram:
 
 ```json
 {
