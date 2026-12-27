@@ -222,6 +222,21 @@ def test_a_task_a_session_left_does_not_show_what_that_session_does_now(home: Pa
     assert {row.name: row.states["s"] for row in look(home).rows} == {"shop · feat/one": "moved on", "shop · feat/two": "needs you"}
 
 
+def test_a_deleted_branch_without_a_pull_request_is_finished(home: Path) -> None:
+    shop, work = home / "shop", home / "w"
+    made = said("m1", 5, shop, command=f"git worktree add -b feat/w {work}")
+    write(claude(home, "s"), made, said("m2", 5, shop, 1, command=f"cd {work} && make"))
+    git(shop, "worktree", "add", "-q", "-b", "feat/w", str(work))
+    assert "shop · feat/w" in render(look(home), 120)
+    git(shop, "worktree", "remove", str(work))
+    git(shop, "branch", "-D", "feat/w")
+    snapshot = look(home)
+    listed = render(snapshot, 120)
+    assert "nothing ongoing" in listed
+    assert "and 1 finished or idle: elcap watch --all" in listed
+    assert "shop · feat/w" in render(snapshot, 120, everything=True)
+
+
 def test_a_task_costs_what_each_of_its_requests_does(home: Path) -> None:
     """Per million, haiku writes for $0.50 and reads for $0.10, or $2.50 and $0.50 when the prompt is long."""
     shop = home / "shop"

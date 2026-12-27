@@ -110,6 +110,11 @@ class Pulls:
         answer = self.answers.get(self.slug(repo))
         return answer.pulls.get(branch) if answer else None
 
+    def pending(self, repo: str) -> bool:
+        """Whether the first answer is still to come; a read that failed is an answer."""
+        answer = self.answers.get(self.slug(repo))
+        return answer is not None and not answer.read and not answer.error
+
     def failed(self) -> list[tuple[str, Answer]]:
         return [(slug, answer) for slug, answer in sorted(self.answers.items()) if answer.error]
 

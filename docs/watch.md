@@ -4,8 +4,8 @@
 sessions, and Claude Code lists each config folder apart. Here they are joined by branch.
 
 - **Needs you:** every approval and question that holds an agent up in the middle of its turn, longest wait first.
-- **Tasks:** one row per branch, with its sessions, their state, its pull request, the findings of its last review that
-  nobody decided on, its tokens and what they cost.
+- **Tasks:** the ongoing branches, grouped by whose move it is, with their state, pull request and cost. The details of a
+  row add its sessions, their tokens, and the findings of its last review that nobody decided on.
 
 A task is a repository and a branch, worked out from git and the session logs. el-capitan stores no tasks. The screen only
 reads: it starts, answers, resumes and merges nothing.
@@ -15,18 +15,31 @@ reads: it starts, answers, resumes and merges nothing.
 | Command | What you get |
 |---|---|
 | `elcap watch` | The screen, read again every 3 seconds |
-| `elcap watch --once` | The same list as plain text, newest 20 tasks. A pipe gets this too |
-| `elcap watch --all` | The plain list with every task |
+| `elcap watch --once` | The same list as plain text. A pipe gets this too |
+| `elcap watch --all` | The plain list with the finished and idle tasks too |
 
 | Key | What it does |
 |---|---|
 | Arrow keys, mouse | Choose a row. Its details show below: tokens and cost per session, and the undecided findings |
 | `Tab` | Move to the next part: "Needs you", "Tasks", the details, the notes. The arrow keys scroll the last two |
 | `Enter` | Check the session again, then say where it is open, or the command that opens it. It never runs that command. For a task with several sessions it takes the one the row's state is about |
+| `a` | Show the finished and idle tasks too, or hide them again |
 | `r` | Read again now |
 | `q` | Quit |
 
-It looks back 14 days. On a narrow terminal it keeps the task, state, pull request and last activity.
+It looks back 14 days. On a terminal under 90 columns it leaves out the cost, which the details still show.
+
+## Which tasks are shown
+
+| Group | What is in it |
+|---|---|
+| Your move | An agent needs you. Or no agent works there, and a turn failed, went quiet or ended with a question, the pull request is approved or has changes requested, or review findings wait for a decision |
+| Running | An agent works on it, also when its pull request is merged |
+| Open | Every other task with an open pull request, or with work in the last 3 days and no pull request yet |
+| Finished or idle | The rest: merged, closed, or without a pull request and either deleted or not worked on for 3 days. Only counted until you ask for it |
+
+The groups are worked out at every look. There is nothing to pin, close or keep up to date. While the pull requests of a
+repository are read for the first time, its tasks stay hidden unless an agent works there, because they may be merged.
 
 ## What each harness can report
 
@@ -58,11 +71,12 @@ whose format is not recognised is named with the harness's version, and never co
 | `closed` | Claude Code does not list the session as running | `Enter` gives the command that opens it again |
 | `not available` | The harness could not be asked, or its log does not say | See the notes |
 
-With several sessions, a task shows the one that matters most: `needs you` first, `moved on` last.
+With several sessions, a task shows the one that matters most: `needs you` first, `moved on` last. `2 undecided` in place
+of a state means that nothing more urgent waits than two review findings without a decision.
 
 ## How tokens are counted
 
-`WRITTEN` is what the model wrote. `READ` is everything it was given: new input and the cache.
+The details of a task say what the model wrote, and what it read: everything it was given, new input and the cache.
 
 Every message counts once, for the checkout in use at that point. A session that moves from one worktree to another is
 split between their branches, and a subagent starts where its parent was. The branch comes from git's own record of
