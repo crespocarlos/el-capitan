@@ -16,7 +16,7 @@ never dispatch that way. When the agent type is not registered in this session, 
 the agents are not installed for this config dir and to re-run `install.sh`.
 
 **Send each prompt the tools return verbatim** to its agent (`review_dispatch`,
-`review_finish` for the probe): line one is the marker the hook saves the
+`review_finish` for the probe and the verifier): line one is the marker the hook saves the
 reply by.
 
 **PR mode:** the package is the only repository evidence a persona may use. Every code excerpt must

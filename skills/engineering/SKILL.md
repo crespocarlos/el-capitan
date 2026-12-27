@@ -43,12 +43,8 @@ style that apply on top.
 
 ## Testing
 
-Test what can regress — new behavior, a fixed bug, or a changed contract — with the lowest-layer test
-that runs in normal CI, through public interfaces. Add a test only for behavior with no coverage that
-would fail silently; a moved or refactored function keeps its existing tests. Say what each new test
-would have caught. Never weaken a test to make it pass. Prompt
-changes are checked with `elcap lint` and the prompts review. Full policy, before planning
-tests: the `testing` skill.
+What to test, at which layer, and when to add nothing: the `testing` skill, before planning or writing
+tests. A moved or refactored function keeps its existing tests.
 
 ## Skills by file
 

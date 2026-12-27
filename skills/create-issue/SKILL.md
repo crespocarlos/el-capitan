@@ -69,7 +69,7 @@ available labels with `gh label list --repo OWNER/REPO` when unsure.
 
 Reject and rewrite the draft if any of these fail:
 
-- [ ] Body uses exact template section headings (emoji included)
+- [ ] Body uses exact template section headings
 - [ ] No extra top-level `##` sections beyond the template
 - [ ] Acceptance criteria are observable outcomes, not "update file X"
 - [ ] Title matches repo convention
@@ -85,17 +85,12 @@ what to change.
 **Auth (only when a project URL is in the conversation):**
 
 ```bash
-gh auth status 2>&1 | grep -i "token scopes"
+gh auth status
 ```
 
-If `read:project` or `project` is missing, prompt once:
-
-```
-Run: gh auth refresh -h github.com -s read:project,project
-Then complete device auth at https://github.com/login/device
-```
-
-Continue writing the issue body while waiting. Never hit a scope error mid-session.
+When it lists the token's scopes and `project` is not among them, file the issue without the project step
+and tell the user the one command that adds the scope: `gh auth refresh -h github.com -s project`. A keyring
+or login error is not a missing scope: in a sandbox, run the check again with network elevation.
 
 **Create:**
 

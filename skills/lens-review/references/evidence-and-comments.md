@@ -8,8 +8,7 @@ requirement. Input: `REVIEW_ROOT`, the review directory.
 
 A finding verified at the PR head carries `path:line@headSHA7`, and that label alone cannot be read
 back: the head is not in the local checkout, and the review directory outlives both the session and
-the network access that produced it. Re-checking four recorded findings cost five `gh api` reads and
-three file reads, so the record could not prove itself offline.
+the network access that produced it.
 
 A `[blocking]` or `[attention]` finding whose `evidence` uses the `@sha` form carries `excerpt`: the two or
 three lines actually read. A finding without one keeps its label (`src/TOOLS.md` → Findings).
@@ -48,10 +47,8 @@ whether a design is right — there is no `suggestion`, and the comment asks the
 A body that hand-writes its own suggestion fence renders two blocks, because the renderer adds one for
 every `suggestion` it finds. Write the code once, in `suggestion`.
 
-A nit is included because it is still a finding the author should see. Excluding nits once produced a
-PR review whose every finding was a nit: `comments.md` was never written, the warning said nothing,
-and the user got a report with nothing to paste — the file is the deliverable, and the nits were the
-whole review.
+A nit gets a body too: the author should see it, and in a review whose findings are all nits those
+bodies are the whole deliverable.
 
 **Write the body yourself.** It is the orchestrator's text, composed from the finding and the
 verifier's result, and it replaces any `comment` the lens wrote. Omitting it costs the comment, never
