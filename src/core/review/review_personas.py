@@ -180,5 +180,5 @@ FULL = tuple(entry.name for entry in ALL if entry.full)  # the lenses a full cod
 
 
 def worker_for(job: str) -> Worker:
-    """The worker an engine step looks up by its job (`probe`,`verifier`, `resolver`); KeyError when the registry has none."""
+    """The worker an engine step looks up by its job (`probe`, `verifier`, `resolver`); KeyError when the registry has none."""
     return WORKER_BY_NAME[job]
