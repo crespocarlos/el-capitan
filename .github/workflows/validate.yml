@@ -31,6 +31,15 @@ jobs:
       - name: Repo conventions (routing, catalog, references, prompt budget)
         run: uv run --frozen --managed-python elcap lint --budget
 
+      # No .claude/agents: the read-only agents carry an install-time {{mcp_servers}} placeholder, and a project-level
+      # copy would override the agents install renders.
+      - name: Skill folders and links
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$(readlink .claude/skills)" = "../skills" ] || fail ".claude/skills must link to ../skills"
+          if [ -e .claude/agents ] || [ -L .claude/agents ]; then fail ".claude/agents must not exist"; fi
+          for dir in skills/*/; do [ -f "${dir}SKILL.md" ] || fail "$dir has no SKILL.md"; done
+
       - name: Ruff lint and format (version pinned in ruff.toml)
         run: bash scripts/dev/ruff.sh check . && bash scripts/dev/ruff.sh format --check .
 
