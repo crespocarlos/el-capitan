@@ -83,7 +83,8 @@ Since version 0.176, Codex shows the model each skill's name without its descrip
 `~/.codex/AGENTS.md` therefore names the skills for reviews, for fixing what they found, and for PR comments.
 `/review` still runs Codex's own review.
 
-To have Codex pick every skill by its description again, add this to `~/.codex/config.toml` and restart it:
+To have Codex pick every skill by its description again, set this in `~/.codex/config.toml` and restart it. If the
+file already has a `[features]` table, add only the second line to it, because a table may appear once:
 
 ```toml
 [features]
