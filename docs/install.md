@@ -76,6 +76,21 @@ Observed in codex-cli 0.172.0 on 2026-11-30: `/hooks` listed el-capitan's hooks,
 reviewed, the session-start hook ran, the shell guard denied an `elcap doctor --mcp` call, and a review's subagent stops
 fired.
 
+### Codex: skills are picked by name
+
+Since version 0.176, Codex shows the model each skill's name without its description
+([OpenAI's docs](https://learn.chatgpt.com/docs/build-skills.md)). The block install writes to
+`~/.codex/AGENTS.md` therefore names the skills for reviews, for fixing what they found, and for PR comments.
+`/review` still runs Codex's own review.
+
+To have Codex pick every skill by its description again, set this in `~/.codex/config.toml` and restart it. If the
+file already has a `[features]` table, add only the second line to it, because a table may appear once:
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
+
 ### Codex and Cursor plugin manifest
 
 `plugin.json` at the root follows the [Agent Plugins](https://agent-plugins.org) format, which Codex and Cursor

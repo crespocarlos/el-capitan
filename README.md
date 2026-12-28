@@ -146,8 +146,8 @@ anything, `install.sh` asks whether to install it, and the default is no ([Add-o
 
 ## Commands
 
-Ask the agent in plain words: each skill's description tells the harness when to load it, and
-`docs/capabilities.md` lists every skill. Two commands run in your terminal instead:
+Ask the agent in plain words: each skill's description tells the harness when to load it
+([Codex goes by the name](docs/install.md#codex-skills-are-picked-by-name)), and `docs/capabilities.md` lists every skill. Two commands run in your terminal instead:
 
 - `~/.agent/bin/elcap doctor` checks the install.
 - `~/.agent/bin/elcap watch` shows the work of all three harnesses on one screen: what needs you, then the
