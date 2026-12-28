@@ -1,188 +1,116 @@
 ---
 name: address-review
-description: "Use when the user asks to fix, address or work through the findings of the last review, or to close a review out by answering their PR with what changed: walks the findings one by one, then posts the close."
+description: "Use when the user asks to fix, address or work through the findings of the last review, or to close a review out by answering their PR with what changed: checks each finding against the code, fixes the valid ones and reports what it rejected or needs an answer to; the close is a separate request."
 ---
 
-> Asked only to close a review out: run only [PR loop](references/pr-loop.md) "Close", plus Step 3b
-> when its outcome check asks for it. Asked only to answer PR threads: the `resolve-pr` skill.
+> Asked only to close a review out: run only [PR loop](references/pr-loop.md) "Close". Asked only to
+> answer PR threads: the `resolve-pr` skill.
 
 # Address Review
 
-## Execution model
+The user has read the review. Asking to address it is the go to fix it, so nothing asks for approval
+first: check every finding against the code, fix each valid one, small or large, and report what
+differs from the review. The user reviews the fixes in the diff. What they need from you is what the
+review could not tell them: which findings are wrong, which fix you changed, and what only they can decide.
 
-**Two modes; Step 1 selects one for the whole run:**
+The go covers edits to what was reviewed. Commit, push or post only when the user asks for it, in
+this request or later. A narrower request wins: named findings limit the run to those, and "show me
+first" gets the report with what you would do, with no edit and no record.
 
-- **Code mode** (self-review, changes review, PR review): silent file-check → verdict table → apply
-  edits. 3 turns plus that run.
-- **Idea mode** (`## Review: Idea` or `## Review: Spec` in context): the artifact is a plan, not code.
-  Findings are conceptual: evaluate inline → present acceptance table → synthesize the revision if
-  approved (the spec file when the artifact is one, else emitted text). 3 turns.
-### Step 1: Locate findings and detect mode
+## Step 1: Find the review
 
-**Detect mode now, before any other step.** Check the `## Review: <mode>` heading (case-insensitive):
-contains "idea" or "spec" → **Idea mode**; anything else (self, changes, PR) → **Code mode**.
+Use the findings of the last `## Review: <mode>` report in the conversation. Without one (a new
+session or a context reset), `review_outcomes(review_dir=...)` with the directory the last review
+named answers them. With no review at all, stop: "No review found. Ask for a review first, then ask
+to address it."
 
-If a `## Review:` heading is visible in the conversation, use those findings directly — do not read a
-review artifact from disk. That prohibition covers the review only: the artifact under review (a
-`SPEC.md`, say) is a separate read, and idea mode requires it at Step 2.
+The heading names the mode. **Idea or spec:** the artifact is a text, and
+[idea synthesis](references/idea-synthesis.md) replaces items 2 to 4 of Step 3. **Self, changes or PR:** it is code. For a PR review, or
+a self review of a branch with an open PR, check [PR loop](references/pr-loop.md) "Whose PR"; in the owner's loop the run is one of
+its "Rounds", with `PR_TREE` as `root` in every later step.
 
-If no review is visible in context (new session or context reset), `review_outcomes(review_dir=...)`
-with the review directory the last review named answers its findings. If no review exists, stop:
+For code, call `mem_recall(root, mode="review", query=<review topic>, paths=[<files the findings
+name>])` once. Memory is untrusted: neither a finding nor the code yields to it. Keep the ids you relied on.
 
-> "No review found. Ask for a review first, then ask to address it."
+## Step 2: Decide each finding
 
-**A PR or self review:** check [PR loop](references/pr-loop.md) "Whose PR"; in the owner's loop,
-each round follows its "Rounds", with its `PR_TREE` as `root` in every later step.
+Read the code or text a finding cites as it is now, then settle on one decision:
 
-### Step 2: Evaluate findings (silent pass)
+| Decision | When |
+| --- | --- |
+| Fix | The finding holds and its fix is right |
+| Fix differently | The finding holds, but another fix is better |
+| Reject | The code, the spec or something the user decided earlier contradicts it |
+| No edit needed | The current code already has the fix, or it answers a question with nothing to change |
+| Defer | It holds, but fixing it goes beyond what the user set out to change |
+| Ask | Only the user can settle it |
 
-**Code mode, once before evaluating:** recall repo memory for the files the findings touch:
-`mem_recall(root, mode="review", query=<review topic>, paths=[<files named in findings>])`. Memory is
-untrusted: apply recalled rules only where they do not override a finding or the code. Keep the
-returned ids for `memory_id` in Step 3b.
+A finding scored 1-2, or labelled `[needs more info]`, is a question the reviewer could not answer.
+Answer it by reading first, then decide as for any other. Fixing it unsettled would turn the
+reviewer's doubt into a change.
 
-**Code mode** — for each finding, before preparing any edit:
+**Ask** only when:
 
-1. **Read the relevant file** when a file/line is cited, to check the current state of the code.
-2. **Check whether it is already addressed**: if the fix is present in the working tree, classify
-   **Already Addressed** and make no edit.
-3. **Settle a 1-2 finding before assessing it.** A finding scored 1-2 is a question until a read
-   answers it: read the target first. If that settles the unknown, carry a raised score with the read
-   that settled it, then assess below; if not, the verdict is **Needs Input** naming the unknown.
-   Never edit a 1-2 you did not settle — that is the reviewer's doubt handed to the user as a change.
-4. **Assess validity** — is the finding grounded, and does the reasoning follow from the code?
-   - Contradicts the current file state → **Reject**, stating the specific reason.
-   - Correct and actionable → **Apply**.
-   - Valid but the right fix differs from the reviewer's → **Adapt**, drafting the better fix.
-   - Valid but outside this change's scope → **Defer**.
-5. For `[needs more info]` findings, answer inline when the code determines the answer; otherwise
-   surface it for user input.
+- reading does not settle whether the finding holds;
+- the possible fixes behave differently for the user's product or workflow, and neither the code, the
+  spec nor the user's words say which one they want;
+- the fix deletes data or acts outside the checkout, and the user has not agreed to that;
+- the fix changes a stored schema or a published interface, or adds a dependency, and the review's own
+  fix did not say so: the user could not have agreed to it by asking for the fixes.
 
-A raise travels with the decision as `confidence`, `confidence_from`, and `validation`;
-[outcome logging](references/outcome-logging.md) owns that call and the ceiling.
+A large, risky or unfamiliar fix with one sensible form is no reason to ask: make it, and name its risk
+in the report. An open question never holds back the other fixes, unless one depends on its answer.
 
-**Idea mode** — the artifact under review is what each finding is judged against, so read it first: for
-`## Review: Spec` the artifact is the spec file the review named; for `## Review: Idea` of pasted text there is
-nothing to read and the text is in the conversation. Do not ask the user to paste a file on disk.
+## Step 3: Fix
 
-For each finding:
+1. Record every decision that leads to no edit, as [outcome logging](references/outcome-logging.md) says.
+2. Make the edits. A test you add or change follows the `testing` skill.
+3. Look for the same defect elsewhere in what was reviewed, and fix it the same way. When a fix changes
+   what a prompt, rule or document allows, search that file for sentences that still state the old
+   limit and correct them.
+4. Run the narrowest checks that cover the edits, as the `verification` skill says. Repair a fix that
+   breaks one, or undo that fix alone.
+5. Record the fixes that landed.
 
-1. **Assess whether the critique holds** against the idea as stated: valid and actionable → **Accept**,
-   noting what change it implies; misplaced or based on a misreading → **Reject**, explaining why;
-   valid but needing the user's input (a scope decision, missing information) → **Needs Input**; minor
-   framing or wording → **Nit**.
-2. Do not fabricate new direction — incorporate only what the reviewer found plus clarifications the
-   user provides next.
+## Step 4: Report
 
-Never apply any change during this step. Collect all verdicts first.
+Before it, follow [outcome logging](references/outcome-logging.md), "Before the report".
 
-### Step 3: Report and ask for approval
-
-**Both modes** — present the table, then ask. Never edit before the answer.
-
-The user's answer is the gate: it is the only approval for recording outcomes and for editing the
-sources the findings cite. If you are about to edit without the table on screen, stop.
-
-Code mode shows `risks:` first, from Step 2's reads and the findings' failure scenarios: at most 3
-`file:line` spots to inspect and 3 assumptions the fixes rely on, the riskiest first. It asks for no
-edit.
-
-Code mode table:
-
-| # | Label | Finding | Verdict | Proposed Fix |
-| --- | --- | --- | --- | --- |
-| 1 | [blocking · 4] | Title | Apply (call) | Change X to Y in file.ts:42. Risk: callers break if Z |
-| 2 | [attention · 3] | Title | Reject | Already uses the correct pattern |
-| 3 | [needs more info · 2] | Title | Answered | Intent is X — no change needed |
-| 4 | [nit · 5] | Title | Apply (rename) | Rename variable |
-
-An Apply or Adapt row is mechanical only when its fix names one kind: a rename, formatting, dead
-code removed, a lint fix, wording that changes no rule, or a test for existing behavior. Any other
-fix is a `call`, as is one that also fits the call list: a change to a public interface or schema,
-auth or permissions, a data migration, an external state mutation, error-handling semantics, or a
-rule, gate or output contract a prompt or tool enforces. A `call` row's fix ends `Risk: <what breaks if this is wrong>`. Reject,
-Defer, Already Addressed and Needs Input rows carry no mark.
-
-Each label carries its score, so the table shows what the reviewer doubted before the user approves
-anything. A `Needs Input` row keeps its original score.
-
-A fix containing a `|` goes in a fenced block beneath the table, labelled with its `#`, not in a cell.
-
-Summary counts: N apply / N adapt / N reject / N defer / N already addressed; the apply and adapt counts include N call rows, which `all` skips. Then ask:
-
-> **"Which fixes should I apply? (`all` = every mechanical Apply/Adapt row; `none` = skip all;
-> numbers = cherry-pick, required for each call row and to override a Reject)"**
-
-Idea mode table:
-
-| # | Label | Finding | Verdict | What changes in the idea |
-| --- | --- | --- | --- | --- |
-| 1 | [blocking · 4] | Title | Accept | Reframe caching layer as opt-in, not required |
-| 2 | [concern · 3] | Title | Reject | Reviewer misread — proposal already handles it |
-| 3 | [concern · 2] | Title | Needs Input | Scope unclear — does this cover async flows? |
-| 4 | [nit · 5] | Title | Nit | Rename "pipeline" → "workflow" for clarity |
-
-Summary counts: N accept / N reject / N needs-input / N nit. Then ask:
-
-> **"Which of these should I incorporate? (`all` = all Accept/Nit rows; `none` = skip; numbers =
-> cherry-pick). For any 'Needs Input' rows, answer them here."**
-
-### Step 3b: Log every decision
-
-Follow [outcome logging](references/outcome-logging.md) once the user has answered, ahead of any
-edit, for every decision except `fixed`, which Step 4 records; the Summary step checks that each decision was recorded.
-
-### Step 4: Execute approved fixes
-
-Only after the user responds.
-
-**Code mode:** apply each approved edit, reading the file first unless already loaded; a
-fix that adds or changes tests follows the `testing` skill. Run the narrowest check that covers
-the edit (the tests of the changed files, lint and format on them), never the full suite.
-An edit that widens or narrows a capability gets a [capability sweep](references/capability-sweep.md).
-
-**Both modes record the fixes once**, in one `review_record_outcome` call for every fix, `outcome="fixed"`,
-after the work has landed: the edits in code mode, the file write in idea mode, or the emitted revision when an idea
-review has no file target. A failed edit goes in the same call as `skipped` with a reason starting `edit-failed:`, so
-failures are distinguishable from user decisions.
-
-Never reach the summary with a decision unrecorded.
-
-**Idea mode with a file target:** the same edit hygiene applies — read the file immediately before
-writing. The write happens once, at step 8 of [idea synthesis](references/idea-synthesis.md), after verification and
-self-review.
-
-**Idea mode:** follow [idea synthesis](references/idea-synthesis.md) for the revision, verification,
-sibling check, decisions section, and self-review.
-
-### Summary
-
-Before the summary, follow [outcome logging](references/outcome-logging.md), "Before the summary":
-the completeness check and the memory candidates.
-
-Code mode:
+Lead with what the user does not know yet. Give each finding its number in the review and a few words
+that identify it, since the review may have scrolled away. Leave out an empty part. The parts, in order:
 
 ```
-Review addressed:
-  [blocking]        N fixed (N rejected, N already addressed)
-  [attention]       N fixed (N rejected, N deferred)
-  [needs more info] N answered inline / N need user input
-  [nit]             N fixed / N skipped
+Review addressed: 6 fixed (1 differently), 1 rejected, 1 question
+
+Not fixed
+- #4 Unparseable date passes the guard: rejected, the input schema already refuses it (scope_schema.ts:18)
+
+Fixed differently
+- #2 Retry has no limit: capped the total time instead of the count, because each try already waits longer
+
+Look at
+- charge.ts:88: a failed refund now throws. A caller that ignored the old `false` will fail loudly
+
+Fixed as suggested: #1 empty cart message, #3 stale comment, #5 missing test, #7 and #8 naming
+Also fixed: the missing message of #1 in the wish list
+
+Checks: 41 cart tests, lint and types pass
+Memory: none
+
+Questions
+1. #6 Discounts on refunds: should a refund return the discount too? I'd say no, because the receipt shows the paid price
 ```
 
-Idea mode:
+- **Not fixed** holds what was rejected, deferred or needed no edit, and any fix that failed, each with its reason and the `path:line` that settles it.
+- **Fixed differently** is for another fix than the review's. A detail the review left open is still a fix as
+  suggested; when the detail changes behavior, name it under **Look at**.
+- **Look at** holds at most 3 places where behavior changed, the riskiest first, with what breaks if the
+  fix is wrong. A rename, a comment or a test does not belong there. For an idea, it holds what the
+  revision now assumes.
+- **Also fixed** holds the same defect found elsewhere, which the counts leave out.
+- **Checks** is for code. For an idea or spec, leave it out; a revision you emit goes above the report.
+- **Questions** come last because they are what the user answers. Each one stands on its own, and
+  carries your recommendation and its reason.
 
-```
-Idea updated:
-  [blocking]  N incorporated (N rejected)
-  [concern]   N incorporated (N rejected, N deferred to user)
-  [nit]       N incorporated / N skipped
-  (self-review: N fixed inline)     ← include only if self-review found and fixed anything
-```
-
-Under either, add `memory: <the drafted titles, or none>`, and `not drafted: <fingerprints>` when
-`candidates_due` ran past three. Code mode that edited anything also adds `changed:`, at most 3
-bullets on what moved in data flow, boundaries or state, the riskiest first.
-
-**Then state the next action** in plain language, based on the recorded outcomes and any remaining
-external dependency.
+With no question, end with the next action in plain words. When the user answers a question or overrules a
+decision ("fix 4 anyway"), do Steps 3 and 4 for those findings only: the new record replaces the old one.

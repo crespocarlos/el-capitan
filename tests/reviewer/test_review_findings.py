@@ -864,7 +864,7 @@ def test_a_persona_run_at_its_turn_cap_is_counted(tmp: Path, monkeypatch: pytest
     assert row["at_cap"] == 1
 
 
-def test_the_address_window_ends_at_the_owners_answer_to_this_reviews_table() -> None:
+def test_the_address_window_ends_at_the_owners_next_prompt() -> None:
     from datetime import UTC, datetime
 
     def item(role: str, *blocks: dict, **extra: object) -> dict:
@@ -881,14 +881,14 @@ def test_the_address_window_ends_at_the_owners_answer_to_this_reviews_table() ->
 
     done = datetime(2000, 1, 1, tzinfo=UTC)
     mine = Path("/reviews/r1")
-    waiting = [typed_prompt(), outcomes(str(mine)), item("assistant", {"type": "text", "text": "the table"})]
-    assert address_window(waiting, mine, done) is None, "no answer yet: the edits would be priced as the address"
-    answered = [*waiting, typed_prompt(), item("assistant", {"type": "text", "text": "edits"})]
-    assert address_window(answered, mine, done) == (0, 3)
-    assert address_window(answered, Path("/reviews/r2"), done) is None, "another review's table is not this one's"
-    late = [typed_prompt(), use("Skill", skill="address-review"), item("assistant", {"type": "text", "text": "the table"}), typed_prompt()]
+    running = [typed_prompt(), outcomes(str(mine)), item("assistant", {"type": "text", "text": "the report"})]
+    assert address_window(running, mine, done) is None, "no prompt yet: the step may still be running"
+    ended = [*running, typed_prompt(), item("assistant", {"type": "text", "text": "an answered question's edits"})]
+    assert address_window(ended, mine, done) == (0, 3)
+    assert address_window(ended, Path("/reviews/r2"), done) is None, "another review's step is not this one's"
+    late = [typed_prompt(), use("Skill", skill="address-review"), item("assistant", {"type": "text", "text": "what I would do"}), typed_prompt()]
     late += [outcomes(str(mine)), item("assistant", {"type": "text", "text": "edits"}), typed_prompt()]
-    assert address_window(late, mine, done) == (0, 3), "outcomes logged after the answer: the skill's start anchors the window"
+    assert address_window(late, mine, done) == (0, 3), "outcomes logged after a further prompt: the skill's start anchors the window"
 
 
 @pytest.mark.parametrize(

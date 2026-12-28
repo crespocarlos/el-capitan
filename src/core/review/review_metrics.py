@@ -67,10 +67,10 @@ def session_share(review_dir: Path) -> dict | None:
 
 
 def address_window(found: list[dict], review_dir: Path, done: datetime) -> tuple[int, int] | None:
-    """Line range of the address step of a finished review, up to the owner's answer to its verdict table. The review is
-    the one whose directory the first `review_outcomes` call after the report names; the step begins at the address
-    skill's start before that call, else at the call, and runs from the typed prompt before it to the next typed prompt.
-    The edits, checks and commit that follow the answer are the owner's work, not the address step's. None until both exist."""
+    """Line range of the address step of a finished review, fixes and report included, up to the owner's next prompt. The
+    review is the one whose directory the first `review_outcomes` call after the report names; the step begins at the
+    address skill's start before that call, else at the call, and runs from the typed prompt before it to the next typed
+    prompt. Answers to its questions, and what follows them, are not in it. None until both exist."""
 
     def called(item: dict, tool: str, text: str) -> bool:
         return any(
