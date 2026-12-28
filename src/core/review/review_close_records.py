@@ -22,7 +22,7 @@ from lib.markdown import Section, render_spaced
 
 CLOSES = "closes.jsonl"
 COMMIT_MARK = "{commit}"  # in a reply's body or the summary: replaced by the fix commit's short SHA
-OPEN = "open"  # the summary's group of findings with no fixed or rejected outcome
+OPEN = "open"  # the summary's group of findings not settled as fixed, unchanged or rejected
 DONE, ABANDONED = "done", "abandoned"  # a close's end mark: it finished, or another close replaced it unfinished
 ADDED = ("replied", "reported")  # the list fields that add up across a close's lines
 
@@ -30,7 +30,7 @@ ADDED = ("replied", "reported")  # the list fields that add up across a close's 
 @dataclass(frozen=True)
 class CloseRecord:
     """One close of `target` (`repo#pr`): the replies it was given (`replies_hash`), the commit its bodies name and its
-    push state, the threads it replied to, the fingerprints its summary reported as fixed or rejected, its end mark,
+    push state, the threads it replied to, the fingerprints of the settled findings its summary reported, its end mark,
     and when its last line was written."""
 
     id: str
@@ -139,24 +139,26 @@ def review_findings(review_dirs: list[Path]) -> list[tuple[Path, list[dict]]]:
 
 
 def summary_comment(loaded: list[tuple[Path, list[dict]]], reported: set[str]) -> tuple[str, list[str], list[str]]:
-    """The PR comment on the emitted findings (fixed and rejected ones no finished close `reported`, with the reason, then
-    the open ones), the open lines, and the fingerprints it reports as fixed or rejected."""
-    groups: dict[str, list[str]] = {Outcome.FIXED: [], Outcome.REJECTED: [], OPEN: []}
+    """The PR comment on the emitted findings (the settled ones no finished close `reported`: fixed, then those that needed
+    no change and the rejected ones with their reason; then the open ones), the open lines, and the fingerprints of the
+    settled ones it reports."""
+    titles = {Outcome.FIXED: f"**Fixed in {COMMIT_MARK}**", Outcome.UNCHANGED: "**No change needed**", Outcome.REJECTED: "**Rejected**", OPEN: "**Open**"}
+    groups: dict[str, list[str]] = {key: [] for key in titles}
     reports = []
     for review_dir, items in loaded:
         decided = decisions(review_dir)
         for finding in (f for f in (to_finding(item, n) for n, item in enumerate(items, 1)) if f.is_emitted()):
             record = decided.get(finding.fingerprint, {})
             line, outcome = f"- {label_with_score(finding)} {identity(finding)}", record.get("outcome", "")
-            if outcome in (Outcome.FIXED, Outcome.REJECTED):
+            if outcome in (Outcome.FIXED, Outcome.UNCHANGED, Outcome.REJECTED):
                 if finding.fingerprint in reported:
                     continue
                 reports.append(finding.fingerprint)
                 groups[outcome].append(line if outcome == Outcome.FIXED else f"{line}: {record.get('reason', '')}")
             else:
                 groups[OPEN].append(f"{line} ({outcome or 'no decision'}{': ' + record['reason'] if record.get('reason') else ''})")
-    counts = f"{len(groups[Outcome.FIXED])} fixed, {len(groups[Outcome.REJECTED])} rejected, {len(groups[OPEN])} open"
-    titles = {Outcome.FIXED: f"**Fixed in {COMMIT_MARK}**", Outcome.REJECTED: "**Rejected**", OPEN: "**Open**"}
+    unchanged = f"{len(groups[Outcome.UNCHANGED])} needed no change, " if groups[Outcome.UNCHANGED] else ""
+    counts = f"{len(groups[Outcome.FIXED])} fixed, {unchanged}{len(groups[Outcome.REJECTED])} rejected, {len(groups[OPEN])} open"
     parts = [Section("", f"El-capitan review findings: {counts}.")] + [
         Section("", f"{titles[key]}\n\n" + "\n".join(lines)) for key, lines in groups.items() if lines
     ]

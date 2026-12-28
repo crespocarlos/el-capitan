@@ -21,7 +21,7 @@ What each agent and skill can reach: the skills an agent preloads, the `elcap` M
 
 | Skill | Elcap tools | Loaded by |
 | --- | --- | --- |
-| `address-review` | mem_cite, mem_recall, mem_write, pr_read, review_close, review_outcomes, review_record_outcome, review_rounds | named: skills/lens-review/references/auto-apply.md |
+| `address-review` | mem_cite, mem_inbox, mem_recall, mem_write, pr_read, review_close, review_outcomes, review_record_outcome, review_rounds | named: skills/lens-review/references/auto-apply.md |
 | `commit` | none | none |
 | `create-issue` | pr_read, repo_facts | named: skills/plan-style/references/acceptance-criteria.md |
 | `dispatch-agents` | review_dispatch, review_finish | named: skills/lens-review/SKILL.md; named: skills/resolve-pr/SKILL.md |

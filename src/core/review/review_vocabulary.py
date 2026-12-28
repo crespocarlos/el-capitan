@@ -76,6 +76,7 @@ class Outcome(StrEnum):
     """What became of an emitted finding."""
 
     FIXED = "fixed"
+    UNCHANGED = "unchanged"  # it needed no edit: the code already has the fix, or it was a question and got its answer
     REJECTED = "rejected"
     DEFERRED = "deferred"
     SKIPPED = "skipped"

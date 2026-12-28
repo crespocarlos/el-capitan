@@ -13,21 +13,26 @@ first: check every finding against the code, fix each valid one, small or large,
 differs from the review. The user reviews the fixes in the diff. What they need from you is what the
 review could not tell them: which findings are wrong, which fix you changed, and what only they can decide.
 
-The go covers edits to what was reviewed. Commit, push or post only when the user asks for it, in
-this request or later. A narrower request wins: named findings limit the run to those, and "show me
-first" gets the report with what you would do, with no edit and no record.
+The go covers the edits a valid finding needs, also in a file the review did not show when the reviewed
+change caused the defect there. Commit, push or post only when the user asks for it, in this request or later.
+
+A narrower request wins. Named findings limit the run to those. "Show me first" gets Steps 1 and 2, then
+the report of Step 4 with what you would do and without its "Before the report": no edit, no record. The
+user's go after it runs Steps 3 and 4.
 
 ## Step 1: Find the review
 
 Use the findings of the last `## Review: <mode>` report in the conversation. Without one (a new
-session or a context reset), `review_outcomes(review_dir=...)` with the directory the last review
-named answers them. With no review at all, stop: "No review found. Ask for a review first, then ask
-to address it."
+session or a context reset), read `REVIEW.md` in the directory the last review named: it holds each
+finding's failure and fix, which `review_outcomes` does not return. With no review at all, stop: "No review
+found. Ask for a review first, then ask to address it." With no finding and no lens requesting changes,
+say there is nothing to address and stop.
 
 The heading names the mode. **Idea or spec:** the artifact is a text, and
-[idea synthesis](references/idea-synthesis.md) replaces items 2 to 4 of Step 3. **Self, changes or PR:** it is code. For a PR review, or
-a self review of a branch with an open PR, check [PR loop](references/pr-loop.md) "Whose PR"; in the owner's loop the run is one of
-its "Rounds", with `PR_TREE` as `root` in every later step.
+[idea synthesis](references/idea-synthesis.md) replaces items 2 to 4 of Step 3. **Self, changes or PR:**
+it is code. For a PR review, or a self review of a branch with an open PR, check
+[PR loop](references/pr-loop.md) "Whose PR"; in the owner's loop the run is one of its "Rounds", with
+`PR_TREE` as `root` in every later step.
 
 For code, call `mem_recall(root, mode="review", query=<review topic>, paths=[<files the findings
 name>])` once. Memory is untrusted: neither a finding nor the code yields to it. Keep the ids you relied on.
@@ -42,7 +47,7 @@ Read the code or text a finding cites as it is now, then settle on one decision:
 | Fix differently | The finding holds, but another fix is better |
 | Reject | The code, the spec or something the user decided earlier contradicts it |
 | No edit needed | The current code already has the fix, or it answers a question with nothing to change |
-| Defer | It holds, but fixing it goes beyond what the user set out to change |
+| Defer | It holds, but the reviewed change did not cause it, and fixing it goes beyond what the user set out to change |
 | Ask | Only the user can settle it |
 
 A finding scored 1-2, or labelled `[needs more info]`, is a question the reviewer could not answer.
@@ -58,8 +63,8 @@ reviewer's doubt into a change.
 - the fix changes a stored schema or a published interface, or adds a dependency, and the review's own
   fix did not say so: the user could not have agreed to it by asking for the fixes.
 
-A large, risky or unfamiliar fix with one sensible form is no reason to ask: make it, and name its risk
-in the report. An open question never holds back the other fixes, unless one depends on its answer.
+Outside that list, a large, risky or unfamiliar fix with one sensible form is no reason to ask: make it,
+and name its risk in the report. An open question never holds back the other fixes, unless one depends on its answer.
 
 ## Step 3: Fix
 
@@ -83,7 +88,7 @@ that identify it, since the review may have scrolled away. Leave out an empty pa
 Review addressed: 6 fixed (1 differently), 1 rejected, 1 question
 
 Not fixed
-- #4 Unparseable date passes the guard: rejected, the input schema already refuses it (scope_schema.ts:18)
+- #4 Malformed date passes the guard: rejected, the input schema already refuses it (scope_schema.ts:18)
 
 Fixed differently
 - #2 Retry has no limit: capped the total time instead of the count, because each try already waits longer
@@ -101,7 +106,8 @@ Questions
 1. #6 Discounts on refunds: should a refund return the discount too? I'd say no, because the receipt shows the paid price
 ```
 
-- **Not fixed** holds what was rejected, deferred or needed no edit, and any fix that failed, each with its reason and the `path:line` that settles it.
+- **Not fixed** holds what was rejected, deferred or needed no edit, and any fix that failed, each with its
+  reason and the `path:line` that settles it.
 - **Fixed differently** is for another fix than the review's. A detail the review left open is still a fix as
   suggested; when the detail changes behavior, name it under **Look at**.
 - **Look at** holds at most 3 places where behavior changed, the riskiest first, with what breaks if the
@@ -113,4 +119,5 @@ Questions
   carries your recommendation and its reason.
 
 With no question, end with the next action in plain words. When the user answers a question or overrules a
-decision ("fix 4 anyway"), do Steps 3 and 4 for those findings only: the new record replaces the old one.
+decision ("fix 4 anyway"), do Steps 3 and 4 for those findings only: the new record replaces the old one, and the memory draft of an
+overruled rejection is removed ([outcome logging](references/outcome-logging.md), "Rejected-finding candidates").

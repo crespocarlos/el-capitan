@@ -18,12 +18,14 @@ from harness_hook import run as hook
 
 from core.replies import problem, write_expect
 from core.review.review_capture import no_reply
+from core.review.review_close_records import review_findings, summary_comment
 from core.review.review_coverage import package_problems
 from core.review.review_entries import ReviewedSource, entry
 from core.review.review_findings import normalize_findings, read_findings
 from core.review.review_flow import candidates
 from core.review.review_layers import check_coverage
 from core.review.review_metrics import address_window, review_metrics
+from core.review.review_models import to_finding
 from core.review.review_provenance import Saver, saved_persona, store_reply
 from core.review.review_report import Persist, Persisted, assessed_verdict, persist_review
 from core.review.review_vocabulary import Verdict
@@ -828,13 +830,14 @@ def test_a_captured_run_is_measured_and_priced_once_per_message(tmp: Path, monke
         called("Read", "2999-01-01T00:00:02.5Z", "d1", file_path="skills/address-review/SKILL.md"),
         called("mcp__elcap__review_outcomes", "2999-01-01T00:00:02.6Z", "d2", review_dir="/reviews/another-review"),
         called("mcp__elcap__review_outcomes", "2999-01-01T00:00:03Z", "a1", review_dir=str(folder)),
-        said("all", "2999-01-01T00:00:04Z", "human"),
-        turn("applied the edits", "a3", "2999-01-01T00:00:05Z"),
+        turn("the fixes and the report", "a2", "2999-01-01T00:00:04Z"),
+        said("thanks", "2999-01-01T00:00:05Z", "human"),
+        turn("other work", "a3", "2999-01-01T00:00:06Z"),
     ]
     session.write_text("".join(json.dumps(item) + "\n" for item in lines))
     metrics = review_metrics()
     assert metrics.usd_per_review == 7.02, "the address step is not part of the review's price"
-    assert {row["name"]: row["usd_per_run"] for row in metrics.costs}["address"] == 4.0, "the prompt to the owner's answer, not the edits after it"
+    assert {row["name"]: row["usd_per_run"] for row in metrics.costs}["address"] == 5.0, "the fixes are in it, the work after the owner's next prompt is not"
 
 
 def test_a_persona_run_at_its_turn_cap_is_counted(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -882,7 +885,7 @@ def test_the_address_window_ends_at_the_owners_next_prompt() -> None:
     done = datetime(2000, 1, 1, tzinfo=UTC)
     mine = Path("/reviews/r1")
     running = [typed_prompt(), outcomes(str(mine)), item("assistant", {"type": "text", "text": "the report"})]
-    assert address_window(running, mine, done) is None, "no prompt yet: the step may still be running"
+    assert address_window(running, mine, done) == (0, 3), "a session may end with the report: the step runs to its last line"
     ended = [*running, typed_prompt(), item("assistant", {"type": "text", "text": "an answered question's edits"})]
     assert address_window(ended, mine, done) == (0, 3)
     assert address_window(ended, Path("/reviews/r2"), done) is None, "another review's step is not this one's"
@@ -1385,6 +1388,20 @@ def test_a_rejected_finding_is_due_a_memory_candidate_until_one_cites_it(tmp: Pa
     inbox.mkdir(parents=True)
     (inbox / "feedback_reviewer-false-positive.md").write_text("evidence: run finding bbb222: not a defect\n")
     assert "candidates_due" not in outcomes(directory, "aaa111", "bbb222")[1], "a draft citing the fingerprint is the candidate"
+
+
+def test_the_pr_summary_never_credits_the_commit_with_a_finding_that_needed_no_edit(tmp: Path) -> None:
+    directory = outcome_dir(tmp)
+    loaded = review_findings([directory])
+    guard, rename = (to_finding(item, 1).fingerprint for item in loaded[0][1])  # the summary derives them from the finding
+    log_outcome(directory, guard, "fixed")
+    assert log_outcome(directory, rename, "unchanged").returncode == 0
+    body, still_open, reported = summary_comment(loaded, set())
+    fixed, unchanged = body.split("**No change needed**")
+    assert "Guard missing" in fixed and "Rename helper" not in fixed
+    assert "Rename helper" in unchanged and "applied in the pass" in unchanged, "its reason is the answer"
+    assert (still_open, set(reported)) == ([], {guard, rename})
+    assert "Rename helper" not in summary_comment(loaded, set(reported))[0], "a later close repeats no settled finding"
 
 
 def test_a_relative_review_dir_attributes_to_its_own_review(tmp: Path) -> None:

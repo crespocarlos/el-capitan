@@ -17,14 +17,15 @@ the decision, because a later pass that reconstructs it either guesses or skips.
 | Decision | `outcome` | `reason` |
 | --- | --- | --- |
 | Fix, or fix differently | `fixed` | What changed |
-| No edit needed | `fixed` | Where the code already has it, or the answer |
+| No edit needed | `unchanged` | Where the code already has it, or the answer |
 | Reject | `rejected` | What settles it, with `path:line`, so a later review checks it in one read |
 | Defer | `deferred` | What it goes beyond |
 | The fix failed or was undone | `skipped` | Starts with `edit-failed:` |
-| Left out by the user | `skipped` | Their words |
-| Ask | no record until the user answers | |
+| The user said to leave it out | `skipped` | Why, in words fit for the PR |
+| Ask, or not among the findings the user named | no record | |
 
-A question without an answer stays open on purpose: `elcap watch` and the close list it as open.
+A finding without a record stays open on purpose: `elcap watch` and the close list it as open until the user
+decides on it.
 
 **Record a raised score with the decision that raised it.** When a read settles what a 1-2 finding
 doubted, its record carries the final score as `confidence`, the old one as `confidence_from`, and the
@@ -52,5 +53,6 @@ For each rejected finding, draft a repo-scoped `feedback` candidate titled `revi
 directory, and `evidence` `["<review-dir> finding <fingerprint>: <rejection reason>"]` (with no
 review directory, the `## Review:` heading and the finding title). Keep the rejection reason to one
 clause. The body is a retrieval-ready claim and a `**Don't apply when:**` condition. These candidates
-count toward the three above. For cited memory ids, `mem_cite(root, ids=[...], outcome="misled")`; a
+count toward the three above. When the user overrules the rejection, the claim is wrong: remove its draft with
+`mem_inbox(root, action="discard", files=[<the draft's file>])`. For cited memory ids, `mem_cite(root, ids=[...], outcome="misled")`; a
 `memory` error prints `warning: memory unavailable`.

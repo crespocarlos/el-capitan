@@ -1,7 +1,7 @@
 # Auto-apply
 
-What an auto mode does after the consolidated report is shown: address the review in the same turn, as
-the `address-review` skill says, from its Step 2. This file holds only what auto adds.
+What an auto mode does after the consolidated report is shown: address that report in the same
+turn, as the `address-review` skill says from its Step 1. This file holds only what auto adds.
 
 ## Before the fixes
 
@@ -20,9 +20,11 @@ In self and changes mode, stage the files you fixed, by path (`git add -- <file>
 
 ## Loop
 
-An iteration is one run of the above. With auto-loop, one that paused, has a question or had a fix fail
-stops the loop: `Loop paused at iteration N:` and the reasons. The next review tells its lenses not to raise
-a reported finding again, so it would look clean with the defect in place.
+Only with auto-loop; plain auto ends with the report of its one run.
+
+An iteration is one run of the above. One that paused, has a question, had a fix fail, or rejected or
+deferred a `[blocking]` finding stops the loop: `Loop paused at iteration N:` and the reasons. The next
+review tells its lenses not to raise a reported finding again, so it would look clean with the defect in place.
 
 After any other iteration, review the result again (Steps 2 to 6 of `lens-review`, in the same mode) and
 take the first row that fits the new report:
@@ -33,4 +35,5 @@ take the first row that fits the new report:
 | 3 iterations are done | Stop: `Loop stopped: 3 iterations reached without full convergence. N finding(s) remain.` |
 | Anything else | Print `--- Iteration N ---` for the next one and address the report |
 
-Every stop also gives the last check results and the next action.
+Every stop also gives the last check results, each finding any iteration rejected or deferred with its reason,
+and the next action.
