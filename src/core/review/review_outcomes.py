@@ -102,8 +102,8 @@ def review_record_outcome(review_dir: Path, decisions: list[Decision]) -> Record
 
     Args:
         review_dir: the review run's directory
-        decisions: one object per finding: fingerprint, persona, label, outcome (fixed, rejected, deferred or skipped)
-            and a one-line reason; optionally memory_id (recalled units relied on), and for a score move confidence,
+        decisions: one object per finding: fingerprint, persona, label, outcome (fixed, unchanged, rejected,
+            deferred or skipped) and a one-line reason; optionally memory_id (recalled units relied on), and for a score move confidence,
             confidence_from, validation (the read that settled it) and probe
     """
     done = Recorded([])

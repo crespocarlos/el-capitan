@@ -105,11 +105,11 @@ point to.
   reply or summary claiming a fix in `{commit}` when no commit may be named. A failed commit or push (`failed`)
   posts nothing either.
 - **Order.** Commit after the credential scan, push (never forced); once the named commit is on origin,
-  reply to and resolve each thread, post the summary, then list what stays open: findings with no fixed or rejected
-  outcome, threads left open or unanswered, a `warning` when the last threads read failed or left pages unread.
+  reply to and resolve each thread, post the summary, then list what stays open: findings with no `fixed`, `unchanged` or
+  `rejected` outcome, threads left open or unanswered, a `warning` when the last threads read failed or left pages unread.
 - **Bodies.** `{commit}` becomes HEAD's short SHA when this close committed, HEAD is unpushed, or HEAD differs from
   the commit the last earlier close pushed. The summary reports the findings of the reviews `review-rounds` lists:
-  each fixed or rejected decision no earlier close reported, and every open one.
+  each `fixed`, `unchanged` (it needed no edit) or `rejected` decision no earlier close reported, and every open one.
 - **Records.** The reviews are found by their `run.json` (`mode`, `target`). Each close appends lines to
   `closes.jsonl` beside the repository's PR reviews: `repo#pr`, its id and `mode` (`pr`, or
   `threads` for resolve-pr), `replies_hash`, the named commit and its push state, each thread replied to, and an

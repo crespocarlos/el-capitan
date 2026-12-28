@@ -277,7 +277,7 @@ def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[l
 
 def handed_off(persona: str, handoff: Handoff) -> dict:
     """A handoff to a lens not dispatched, as a `[needs more info]` finding of the lens that raised it: its owner never
-    saw it, so the address table, the outcomes and the PR summary carry it like any finding."""
+    saw it, so the address step, the outcomes and the PR summary carry it like any finding."""
     clause = " ".join(handoff.clause.split())
     return {
         "label": Label.NEEDS_MORE_INFO.value,

@@ -282,5 +282,5 @@ where `<RULE>` is the rule name upper-cased with `-` as `_` (`EL_CAPITAN_GUARD_C
 `..._SOURCE_EDIT`). Every
 denial names both switches on its one line. The guards are a safety boundary, so turn one off for a session, not as a standing setting.
 
-The review-address gate is the user's answer in `address-review` Step 3; no hook or permission
-rule records it.
+Asking to address a review is the go for its fixes, so `address-review` asks for no approval before it edits. Its
+limit, that it commits, pushes and posts only when asked, is a rule of the skill; no hook enforces it.

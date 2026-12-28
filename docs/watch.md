@@ -75,8 +75,9 @@ whose format is not recognised is named with the harness's version, and never co
 | `not available` | The harness could not be asked, or its log does not say | See the notes |
 
 With several sessions, a task shows the one that matters most: `needs you` first, `moved on` last. `2 open
-findings` in place of a state means that el-capitan's last review of the branch has two findings that are neither recorded
-as fixed nor rejected, and nothing more urgent waits. Asking the agent to address the review clears them.
+findings` in place of a state means that el-capitan's last review of the branch has two findings without a recorded
+decision, and nothing more urgent waits. Asking the agent to address the review clears them, except the questions it asks
+you: each of those stays until you answer it.
 
 ## How tokens are counted
 
