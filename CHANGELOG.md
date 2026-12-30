@@ -8,6 +8,20 @@ Fixed), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 conventional commits merged to `main` and opens a release pull request; merging it updates
 `VERSION`, this file and the tag. Edit an entry in that pull request, not here.
 
+## [0.12.0](https://github.com/crespocarlos/el-capitan/compare/v0.11.0...v0.12.0) (2026-12-30)
+
+
+### Added
+
+* address a review without asking for approval first ([#299](https://github.com/crespocarlos/el-capitan/issues/299)) ([5aa2f54](https://github.com/crespocarlos/el-capitan/commit/5aa2f54dac9ab333c9e5d8cac616f920933613ab))
+* check written rules and conventions in a review lens of their own ([#302](https://github.com/crespocarlos/el-capitan/issues/302)) ([ce04acb](https://github.com/crespocarlos/el-capitan/commit/ce04acbe9cb1c70e9777c73dd742dcd2c14a512e))
+
+
+### Fixed
+
+* keep every conventions finding in a review ([#303](https://github.com/crespocarlos/el-capitan/issues/303)) ([76f3d16](https://github.com/crespocarlos/el-capitan/commit/76f3d160a59fc70dde2a67b7f5afad679789b163))
+* name the review skills in the block install writes ([#301](https://github.com/crespocarlos/el-capitan/issues/301)) ([e0aab30](https://github.com/crespocarlos/el-capitan/commit/e0aab30a771833217cb30ee0a860dc7bde6847fc))
+
 ## [0.11.0](https://github.com/crespocarlos/el-capitan/compare/v0.10.0...v0.11.0) (2026-12-27)
 
 
