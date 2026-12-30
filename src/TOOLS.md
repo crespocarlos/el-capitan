@@ -196,7 +196,8 @@ each as `title [fingerprint]` on its own line with the review directory.
   finished review that names it (`not_reviewed`); a manifest without `branch` counts as no review there.
 - **Provenance:** the capture hook stores each reply beside `<persona>.provenance.json` (`harness`, `agent_id|null`,
   `model|null`, `time`, `sha256`); `persist` verifies the hash, and a directory without one is
-  `provenance: absent (legacy)`. Fewer agents than lenses is a `Degraded: 1 agent, N lenses` review capped at `WARN`.
+  `provenance: absent (legacy)`. Codex encrypts the prompt an agent is sent, so there the hook tells the reviewers of a
+  split lens apart by the package each opened first; the reply of one that opened none is not saved. Fewer agents than lenses is a `Degraded: 1 agent, N lenses` review capped at `WARN`.
 ### Lens selection
 
 The lenses, and when each is selected, are data: `core/review/personas.json`, read through `review_personas.py`.

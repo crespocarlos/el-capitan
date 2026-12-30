@@ -51,8 +51,20 @@ def message(role: str, text: str) -> dict:
     return {"type": role, "message": {"role": role, "content": [{"type": "text", "text": text}]}}
 
 
+def opened(items: list[dict], candidates: list[str]) -> str:
+    """The newest dispatch line of the package an agent opened first, the first path among its own lines, or "": Codex
+    encrypts the task it was sent, and agents of one type inherit each other's dispatch lines."""
+    packages = {f"{found[1]}/{found[2]}.in.md": line for line in candidates if (found := MARKER_ANYWHERE.fullmatch(line))}
+    for item in items:
+        for text in strings(item["payload"]):
+            if places := [(at, line) for package, line in packages.items() if (at := text.find(package)) >= 0]:
+                return min(places)[1]
+    return ""
+
+
 def rollout(path: Path) -> dict | None:
-    """A rollout's own lines, reply (task_complete's, else the last assistant text), first user prompt, role and inherited dispatch lines."""
+    """A rollout's own lines, reply (task_complete's, else the last assistant text), first user prompt, role, inherited
+    dispatch lines and, of those, the one whose package it `opened`."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -70,10 +82,11 @@ def rollout(path: Path) -> dict | None:
         return None
     start = meta.get("subagent_history_start_ordinal")
     start = start if isinstance(start, int) else 0
+    inherited = [(item["ordinal"] if isinstance(item.get("ordinal"), int) else index) < start for index, item in enumerate(items)]
     own, candidates, final, first, last = [], [], "", None, ""
-    for index, item in enumerate(items):
-        payload, ordinal = item["payload"], item.get("ordinal")
-        if (ordinal if isinstance(ordinal, int) else index) < start:
+    for before, item in zip(inherited, items, strict=True):
+        payload = item["payload"]
+        if before:
             candidates.extend(found.group(0) for text in strings(payload) for found in MARKER_ANYWHERE.finditer(text))
         elif payload.get("type") == "task_complete" and adapters.text(payload.get("last_agent_message")).strip():
             final = payload["last_agent_message"]
@@ -83,7 +96,9 @@ def rollout(path: Path) -> dict | None:
             own.append(message(payload["role"], text))
             first = text if first is None and payload["role"] == "user" else first
             last = text if payload["role"] == "assistant" and text.strip() else last
-    return {"entries": own, "reply": final or last, "prompt": first or "", "role": adapters.text(meta.get("agent_role")), "candidates": candidates}
+    package = opened([item for before, item in zip(inherited, items, strict=True) if not before], candidates)
+    read = {"entries": own, "reply": final or last, "prompt": first or "", "role": adapters.text(meta.get("agent_role"))}
+    return {**read, "candidates": candidates, "opened": package}
 
 
 def encode(native: str, result: dict) -> tuple[str, str, int]:
