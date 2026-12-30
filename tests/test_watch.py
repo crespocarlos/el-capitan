@@ -97,9 +97,12 @@ def test_a_task_says_how_many_files_changed_since_its_last_review(home: Path) ->
     run.mkdir(parents=True)
     save(run, {**manifest(shop, ["one.py", "two.py"]), "branch": "feat/a"})
     (run / "consolidation.json").write_text('{"findings": []}')
+    (run / "REVIEW.md").write_text("Verdict: PASS\n")
     assert [row.unreviewed for row in look(home).rows] == [0]
     (shop / "two.py").write_text("2\n")
     assert [row.unreviewed for row in look(home).rows] == [1]
+    save(run, manifest(shop, ["one.py"]))
+    assert [row.unreviewed for row in look(home).rows] == [0], "a manifest that names no branch counts as no review, as in repo_facts"
 
 
 def test_tokens_follow_the_worktree_in_use_and_add_up(home: Path) -> None:

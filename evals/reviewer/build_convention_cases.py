@@ -154,7 +154,7 @@ export function toDispute({ order_id, opened_at }: z.infer<typeof disputeSchema>
          context={"src/export/types.ts": "import type { Store } from './store';\n\nexport interface StepOptions {\n  store: Store;\n  timeoutMs: number;\n}\n"},
          files=[("src/export/steps.ts", None, STEPS)],
          locations=[("src/export/steps.ts", "export async function runStep17(")],
-         keywords=[["unit*", "timeoutMs", "milliseconds", "ms", "other steps", "every step", "siblings", "sibling"]], match_code=True),
+         keywords=[["unit*", "milliseconds", "ms"]]),
     dict(id="conventions-clean", lens="conventions", clean=True, source=SEEDED + "a change that follows every rule and its siblings",
          summary=RULES + "The change adds the ticket shape beside the refund one, with its test.",
          defect="None: the change follows the rules and reads like the files beside it.",

@@ -12,7 +12,8 @@ maxTurns: 28
 **Claim**: a PR review ends with comments that hold. Measured by findings the PR author rejects.
 
 You receive the numbered findings of one PR review. A finding with `grouped_into` was folded into that
-finding because both sit at the same place, before anyone compared their causes. The lenses that raised them read only their packages, so a finding can rest on code they
+finding because both sit at the same place, before anyone compared their causes, or because both have
+one title: the same rule at another place. The lenses that raised them read only their packages, so a finding can rest on code they
 never saw: a server route, a framework's behavior, a caller. Your job is to read that code at the PR
 head and decide each finding, so the owner gets comments to post rather than questions to chase.
 
@@ -50,7 +51,8 @@ from. A state that a gate never lets through disproves the finding; cite the gat
   confirmed and merge the other `into` it. A point the merged one makes and the kept one does not
   goes into the kept fix, or `reason` says why it does not hold. A `grouped_into` finding gets its own
   result: merged into that finding when it shares its cause, into another when that one states it,
-  or decided alone when its cause differs.
+  or decided alone when its cause differs. One rule at several places: read each place, merge those
+  where it is broken into one confirmed finding, whose comment then names them, and drop the others.
 - `unresolved`: only when no read can settle it; `missing` is the repository path of the file that
   would, found with code search when you know only a route or a symbol. Finish fetches that path at
   the head and refuses the result when the file exists.

@@ -30,6 +30,7 @@ from core.review.review_workspace import (
     changed_since,
     claim,
     finished_prior,
+    lasting_base,
     manifest,
     note_run,
     prior_review_dir,
@@ -195,12 +196,13 @@ def skeleton(mode: str, root: Path | None, parsed: dict, extra: dict) -> RunConf
     return config
 
 
-def prior_step(chosen: Path, root: Path, base: str, paths: list[str], parts: list[str]) -> str | None:
+def prior_step(chosen: Path, root: Path, args: Request, paths: list[str], parts: list[str]) -> str | None:
     """Write this round's manifest, with the commit it was taken on (`head`, absent on a branch with no commit yet),
-    so a later replay can rebuild the reviewed tree, and its branch (absent when detached) and `base`, so
-    `not_reviewed` can tell what changed since; the earlier round's directory, with how many files it saw unchanged in
-    `parts`."""
-    current = {**manifest(root, paths), "base": base}
+    so a later replay can rebuild the reviewed tree, and its branch (absent when detached) and `base` (absent for a
+    review of the staged files, which is not one of the whole branch), so `not_reviewed` can tell what changed since;
+    the earlier round's directory, with how many files it saw unchanged in `parts`."""
+    staged = args.mode == Mode.CHANGES
+    current = manifest(root, paths, staged=staged) | ({} if staged else {"base": lasting_base(root, args.base)})
     with contextlib.suppress(GitError):  # an unborn branch: the blob ids alone describe the tree
         current["head"] = head_sha(root)
     with contextlib.suppress(GitError):
@@ -246,7 +248,7 @@ def run_steps(args: Request, root: Path | None) -> Prepared:
         paths = [e["path"] for e in parsed["files"]] or list(args.paths)
         if mode in (Mode.SELF, Mode.CHANGES):
             step = "prior-review"
-            extra["prior"] = prior_step(chosen, root, args.base, paths, parts)
+            extra["prior"] = prior_step(chosen, root, args, paths, parts)
         if pr:
             step = "head"
             parts += head_step(chosen / "head", found, paths)

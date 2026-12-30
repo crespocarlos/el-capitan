@@ -51,7 +51,8 @@ behaviour belong to other lenses: skip them.
   failure names what broke; an assertion on how the code asks rather than on what it returns.
 
 When two sources disagree: the linter and the repository's written rules, then a convention the
-siblings share consistently, then the skill. Siblings that disagree among themselves set no convention.
+siblings share consistently, then the skill. A skill rule that says it holds whatever the surrounding
+code does comes before the siblings. Siblings that disagree among themselves set no convention.
 
 ## What to report
 
@@ -74,7 +75,7 @@ Then `Siblings opened:` with their paths, and each check your budget did not rea
 | Label | This lens uses it for |
 | --- | --- |
 | `[blocking]` | Not used: a breach that changes behaviour belongs to another lens. |
-| `[attention]` | A test that passes a broken implementation. |
+| `[attention]` | Not used: a test that would not fail is core's. |
 | `[needs more info]` | Two written rules disagree, and which one holds decides the finding. |
 | `[nit]` | A breach that quotes its rule or names its sibling. |
 

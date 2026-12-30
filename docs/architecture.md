@@ -73,7 +73,7 @@ Every agent and skill is a Markdown file you can read and edit.
   personas in parallel and merges their findings into one list labelled `[blocking]`, `[attention]`,
   `[needs more info]` or `[nit]`. Every blocking and attention finding is checked against the
   repository before it is shown, and each gets a recorded outcome. The personas: core (every code
-  review), attack, impact, acceptance, prompts.
+  review), conventions (every code review but a light one), attack, impact, acceptance, prompts.
 - **pr-resolver** (a read-only worker) challenges each review thread, and each failing CI check
   from an excerpt of its job log, against the code and proposes Apply, Adapt, Decide, Reject, Defer,
   Already Addressed or Ask. The main session applies only what you approve.

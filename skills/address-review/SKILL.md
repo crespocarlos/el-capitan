@@ -87,7 +87,8 @@ and name its risk in the report. An open question never holds back the other fix
 Before it, follow [outcome logging](references/outcome-logging.md), "Before the report".
 
 Lead with what the user does not know yet. Give each finding its number in the review and a few words
-that identify it, since the review may have scrolled away. Leave out an empty part. The parts, in order:
+that identify it, since the review may have scrolled away; one from `### Over the cap` has no number, so
+give its title and `file:line`. Leave out an empty part. The parts, in order:
 
 ```
 Review addressed: 6 fixed (1 differently), 1 rejected, 1 question

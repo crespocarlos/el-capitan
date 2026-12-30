@@ -2,7 +2,7 @@
 `git remote -v` the remotes. `default_branch` is the local symref unless `network` (gh, then git). The diff
 fields say where a branch's review diff starts (`diff_base`, `fork_point`) and what it holds, always the fork
 point against the working tree, so committed and pending work are both reviewed; `diff_source` names which.
-`unreviewed`, asked by name, is the branch's changed files that differ from what its last finished review read (empty
+`unreviewed`, asked by name, is the branch's changed files that differ from what its finished reviews last read (empty
 too when no review of it is recorded). `mcp`, asked by name, is the checkout's docs and code-search servers per role (`mcp_roles.repo_roles`).
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 from functools import cached_property
 from pathlib import Path
 
-from core.review.review_workspace import last_finished, not_reviewed
+from core.review.review_workspace import not_reviewed
 from harness.runtime.mcp_roles import repo_roles
 from lib import git, github
 
@@ -119,9 +119,7 @@ class Facts:
 
     @cached_property
     def unreviewed(self) -> list[str]:
-        root = Path(self.root)
-        run = last_finished(root, self.status["branch"] or "")
-        return not_reviewed(root, run) if run else []
+        return not_reviewed(Path(self.root), self.status["branch"] or "")
 
     @cached_property
     def mcp(self) -> dict[str, list[str]]:

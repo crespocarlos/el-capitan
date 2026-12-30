@@ -163,8 +163,9 @@ refuses a reply by, and a PR review persists only after its reply), past the cap
 after mending (reason `refused: …`, the refusal left after mending). The caps cut by label, then score: a lower label
 before a higher one, never a record stamped `uncapped` (blocking, or core or attack `attention`, as raised: the stamp
 is set when the reply is read, before the probe or any mend, and survives a later relabel), nits and severity findings
-against separate budgets (`MAX_NITS`, `MAX_FINDINGS`). Before the cut, `group_repeats` makes one lens's nits of one
-title, a rule broken in several places, one nit whose comment names every place. Mending clears what no label fixes (`verified` with no
+against separate budgets (`MAX_NITS`, `MAX_FINDINGS`). Before the cut, `group_repeats` merges one lens's nits of one
+title, a rule broken in several places, into the best scored of them; the others stay in the record as `merged`, and
+once the verifier has decided each, `name_places` puts their places in its comment. Mending clears what no label fixes (`verified` with no
 validation, a refused score move), then relabels the record `needs more info` when only its label is refused (the
 evidence rule); with a `hunks.json`, it drops unknown hunk ids (a non-list `hunks` cites none), resolves an
 emitted record left citing none from its file and line, and relabels a blocking or attention one still citing none
@@ -189,9 +190,10 @@ each as `title [fingerprint]` on its own line with the review directory.
   (`[path, start, end, label]`), `prompt_files`, `guidance_keep` (`{persona: [level-2 heading prefix]}`), `slice` (needs `layers.json`), `skip_personas` (`{persona: why}`),
   `selected`, `questions` (`{lens: [question]}`) and `pieces` (the later reviewers of a split lens, such as
   `conventions-2`), the last three written by `review-dispatch`.
-- **`manifest.json`** (self and changes): each changed file's blob id, with the checkout's `root`, `head`, `branch` and the
-  `base` it was asked with. `repo_facts` `unreviewed` and `elcap watch` compare a branch's files with it (`not_reviewed`);
-  a manifest without `branch` counts as no review there.
+- **`manifest.json`** (self and changes): each changed file's blob id (in changes mode the index's), with the checkout's
+  `root`, `head`, `branch` and, in self mode, the `base` it was asked with (`lasting_base`: one that moves with the branch
+  is kept as its commit). `repo_facts` `unreviewed` and `elcap watch` compare each of a branch's files with the newest
+  finished review that names it (`not_reviewed`); a manifest without `branch` counts as no review there.
 - **Provenance:** the capture hook stores each reply beside `<persona>.provenance.json` (`harness`, `agent_id|null`,
   `model|null`, `time`, `sha256`); `persist` verifies the hash, and a directory without one is
   `provenance: absent (legacy)`. Fewer agents than lenses is a `Degraded: 1 agent, N lenses` review capped at `WARN`.

@@ -127,6 +127,12 @@ def entry(number: int, finding: Finding, absorbed: list[Finding], source: Review
     return [line for line in lines if line]
 
 
+def own_words(finding: Finding) -> str:
+    """What a merged original said and proposed at its own place, on one line; "" when it said nothing."""
+    said = " ".join(filter(None, (body_text(finding), " ".join(f.strip() for f in fix_lines(finding)))))
+    return f": {said}" if said else ""
+
+
 def details(number: int, finding: Finding, absorbed: list[Finding], source: ReviewedSource | None = None) -> list[str]:
     """What backs finding `number` up, for `details.md`: the linked evidence, the citation mapping, the excerpt and the
     originals merged into it. Empty when it has none."""
@@ -136,7 +142,7 @@ def details(number: int, finding: Finding, absorbed: list[Finding], source: Revi
         f"The persona cited line {finding.text('anchor_from')} of its review input; mapped to the file line." if finding.text("anchor_from") else "",
         *(line.strip() if i == 0 else line[3:] for i, line in enumerate(excerpt_block(finding))),
         f"Merged {plural(len(absorbed), 'duplicate')}; originals:" if absorbed else "",
-        *(f"- {label_with_score(o)} {o.title} ({', '.join(o.persona) or 'unattributed'}; {anchor_text(o) or 'no anchor'})" for o in absorbed),
+        *(f"- {label_with_score(o)} {o.title} ({', '.join(o.persona) or 'unattributed'}; {anchor_text(o) or 'no anchor'}){own_words(o)}" for o in absorbed),
     ]
     found = [line for line in lines if line]
     return [f"### {number}. {finding.title}", *found] if found else []

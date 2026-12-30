@@ -18,7 +18,18 @@ from core.replies import Handoff, Probe, ReplyError, parse, write_expect
 from core.review.assemble_build import assemble
 from core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from core.review.review_capture import no_reply, write_unanswered
-from core.review.review_consolidate import PACKAGE, check_anchors, draft, group_repeats, kept_excerpt, mend_hunk_refs, pasted_holds, rank, read_hunks
+from core.review.review_consolidate import (
+    PACKAGE,
+    check_anchors,
+    draft,
+    group_repeats,
+    kept_excerpt,
+    mend_hunk_refs,
+    name_places,
+    pasted_holds,
+    rank,
+    read_hunks,
+)
 from core.review.review_context import head_file
 from core.review.review_entries import ReviewedSource, add_run_record, render_report
 from core.review.review_findings import check_findings, normalize_findings, read_findings
@@ -401,8 +412,10 @@ def mend(finding: dict, index: int) -> None:
 
 
 def cap(found: list[dict], hunks: list[dict] | None = None, files: list[str] | None = None, pr: bool = False) -> None:
-    """`mend_refused`, then `cut`; `uncapped`, stamped by `candidates`, survives every relabel."""
+    """`mend_refused`, `group_repeats` on what it left emitted, then `cut`; `uncapped`, stamped by `candidates`,
+    survives every relabel."""
     mend_refused(found, hunks, files or [], pr)
+    group_repeats(found)
     cut(found)
 
 
@@ -480,7 +493,6 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", ver
         if personas and len(unanswered) == len(personas):
             raise ToolError("review", f"no persona answered with a valid elcap-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
         check_anchors(review_dir, found, read_hunks(review_dir), config.repo, pr=mode == Mode.PR)
-        found = group_repeats(found)
         unsettled = [f for f in found if f["confidence"] < ACTED_CONFIDENCE and f["label"] not in UNPROBED]
         run = read_run(review_dir) if mode == Mode.PR else {}
         if asked := probe_step(review_dir, mode, run, unsettled, probe_skipped):
@@ -496,7 +508,8 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", ver
             follow = send_to("verifier", review_dir)
             return Finished("verify", prompt=held, next=follow, unanswered=unanswered, reasons=reasons)
         sha = reviewed_head(review_dir, mode, head, config.repo)
-        normalized = normalize_findings(read_findings(review_dir / "candidates.json"), files, hunks if hunks.is_file() else None, pr=mode == Mode.PR)
+        settled = name_places(read_findings(review_dir / "candidates.json"))
+        normalized = normalize_findings(settled, files, hunks if hunks.is_file() else None, pr=mode == Mode.PR)
         atomic_write(review_dir / "consolidation.json", json.dumps(normalized.to_json(), indent=2, sort_keys=True) + "\n")
         repo_key = str(run.get("repo_key") or "")
         source = ReviewedSource(repo_key, sha) if mode == Mode.PR and repo_key else None

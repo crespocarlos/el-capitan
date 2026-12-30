@@ -96,7 +96,8 @@ each step.
    questions]}`, `size_gate` the spine line only when `spine` is true. It assembles and checks the
    packages and returns `prompts` and `steps`, one per reviewer: send each prompt verbatim to its agent,
    all in parallel, per `dispatch-agents`. On a large diff conventions gets several, keyed
-   `reviewer-conventions`, `reviewer-conventions#2` and so on: each is its own dispatch of that agent. A refusal names the lens, count or package rule; fix it and dispatch again.
+   `reviewer-conventions`, `reviewer-conventions#2` and so on: each is its own dispatch of that agent. Finish calls the second one `conventions-2`: when it
+   names that one unanswered, resume the agent you sent `reviewer-conventions#2`. A refusal names the lens, count or package rule; fix it and dispatch again.
 2. Wait for each agent's completion notice, then call `review_finish(review_dir)` once; never
    poll, sleep or list the review directory (finish names any lens still unanswered). Fixing a finding from one
    lens's notice before the rest reply invalidates their in-flight reads of the pre-fix diff; wait for every

@@ -15,11 +15,11 @@ Exactly one label per finding, from this closed set. In the `elcap-reply` JSON `
 | `[blocking]` | Must resolve before the change proceeds: a broken assumption, a defect that reaches production, a contract that breaks a consumer. |
 | `[attention]` | Worth fixing, not required: a real weakness with a clear fix. |
 | `[needs more info]` | You cannot judge without an answer. State the stakes: what breaks if the assumption is wrong. |
-| `[nit]` | Polish with a stated cost, or a style breach: the rule it quotes, with its file, is the cost. A nit with neither is noise, so drop it. |
+| `[nit]` | Polish with a stated cost, or a style breach: the rule it quotes, with its file, or the sibling it names by `path:line`, is the cost. A nit with none of these is noise, so drop it. |
 | `[concern]` | Spec or idea review only, in place of `[attention]`: the plan is weakened, nothing is implemented yet. `[blocking]` there means a broken assumption or a missing requirement. |
 
 A question without stated stakes is a nit in disguise: upgrade it or drop it. Prefer findings that name a
-concrete harm or the rule they break. A broken rule whose breach changes behaviour or fails a check takes
+concrete harm, or the rule or convention they break. A broken rule whose breach changes behaviour or fails a check takes
 the label of that effect, not `[nit]`.
 
 A finding that proposes new protection (a guard, check, validation, fallback, lock or test) names the
@@ -77,7 +77,7 @@ outside the package (`[]` for none), so the reader can tell what the review saw;
 holds the note `lookups` asks for, else `""`; `handoffs` is `[]` unless "One owner per lane"
 below calls for one. `kind` is one of `security`,
 `correctness`, `reliability`, `documentation`, `testing`, `other`. `verified` says you read `evidence`
-yourself; `validation` what that read showed. `comment` is the message a reviewer would type to the author, ready to paste: two sentences at most, plain and direct, saying the failure scenario, a nit's cost or rule, or a `[needs more info]` question with its stakes. It does not restate the diff or the code the finding quotes.
+yourself; `validation` what that read showed. `comment` is the message a reviewer would type to the author, ready to paste: two sentences at most, plain and direct, saying the failure scenario, a nit's cost, rule or sibling, or a `[needs more info]` question with its stakes. It does not restate the diff or the code the finding quotes.
 
 **The failure scenario** makes a `[blocking]` or `[attention]` finding actionable: the concrete input,
 state or sequence, and the wrong outcome it produces (inputs → wrong outcome), in words. "A second

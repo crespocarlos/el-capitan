@@ -124,13 +124,14 @@ def undecided(run: Path) -> list[str]:
     return [plain(f"[{item.get('label')}] {item.get('title')}").replace("\n", " ") for item in left]
 
 
-def changed_after(run: Path, branch: str, places: Places) -> int:
-    """How many of the branch's files differ from what the review `run` read; 0 when its checkout is gone or on another branch."""
+def changed_after(run: Path, branch: str, places: Places, paths: RuntimePaths) -> int:
+    """How many of the branch's files differ from what its reviews in the checkout of `run`, its last one, read
+    (`not_reviewed`, as `repo_facts` says it); 0 when that checkout is gone or on another branch."""
     checkout = str((read_manifest(run) or {}).get("root") or "")
     if not Path(checkout).is_dir() or places.branch(checkout, 0) != branch:
         return 0
     try:
-        return len(not_reviewed(Path(checkout), run))
+        return len(not_reviewed(Path(checkout), branch, paths))
     except GitError:
         return 0
 
@@ -183,7 +184,7 @@ class Watch:
         last = last_reviews(self.paths.reviews, self.places, since)
         self.reviews = {key: undecided(run) for key, run in last.items()}
         known = {} if stale else self.changed
-        self.changed = {run: known[run] if run in known else changed_after(run, key[1], self.places) for key, run in last.items()}
+        self.changed = {run: known[run] if run in known else changed_after(run, key[1], self.places, self.paths) for key, run in last.items()}
         self.last = last
 
     def where(self, session: str, cwd: str) -> str:

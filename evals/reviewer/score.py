@@ -282,7 +282,7 @@ def catches(reply: str, case: Case, arm: str = "") -> bool:
         return False
     lens = arm or case.lens
     if case.clean:
-        return (lens == PLAIN or record(reply, lens) is not None) and not findings(reply, lens)
+        return record(reply, lens) is not None and not findings(reply, lens)
     if case.match_code and keyed(assessment(reply, lens), case):
         return True
     return any(located(found, case) and keyed(found.text, case) for found in findings(reply, lens))
@@ -317,17 +317,19 @@ def tally(run_dir: Path, cases: list[Case]) -> dict[str, dict]:
 
     A run number missing for a case counts as a miss and is listed under `missing`, and a tainted run is a miss
     listed under `tainted`, so a failed or leaky dispatch lowers the rate visibly instead of shrinking the
-    denominator or inflating the numerator. A recorded plain arm is one more row, `PLAIN`, over every case, with
-    `lenses`: its mean on each lens's cases, the number that lens's persona must beat.
+    denominator or inflating the numerator. A recorded plain arm is one more row, `PLAIN`, over every case with a
+    defect, with `lenses`: its mean on each lens's cases, the number that lens's persona must beat. Its free prose
+    does not say whether it raised something, so it has no result on a clean case.
     """
     result: dict[str, dict] = {}
     for persona in PERSONAS:
         row = arm_row(run_dir, persona, [case for case in cases if case.lens == persona])
         if row:
             result[persona] = row
-    lenses = {lens: [case.id for case in cases if case.lens == lens] for lens in PERSONAS}
     for arm in (PLAIN, GENERAL):
-        row = arm_row(run_dir, arm, cases)
+        own = [case for case in cases if arm != PLAIN or not case.clean]
+        lenses = {lens: [case.id for case in own if case.lens == lens] for lens in PERSONAS}
+        row = arm_row(run_dir, arm, own)
         if row:
             row["lenses"] = {lens: round(sum(sum(row["cases"][case_id]) for case_id in ids)
                                          / (len(ids) * len(row["runs"])), 3) for lens, ids in lenses.items() if ids}
@@ -544,7 +546,7 @@ def noise(baseline: dict[str, dict], candidate: dict[str, dict]) -> dict[str, di
 
 def render(result: dict[str, dict]) -> str:
     """One line per persona: the mean, each run's rate, and the cases with their catches; the plain row also gives
-    its mean on each lens's cases beside that lens's persona mean."""
+    its mean on each lens's cases beside that lens's persona mean on the same cases."""
     lines = []
     for persona, row in result.items():
         runs = ", ".join(f"{rate:.2f}" for rate in row["runs"])
@@ -558,7 +560,8 @@ def render(result: dict[str, dict]) -> str:
             unique = "—" if row["unique_to_plain_rate"] is None else f"{row['unique_to_plain_rate']:.2f}"
             lines.append(f"  over plain: catch delta {delta}, unique catches {unique} ({row['unique_sample_status']})")
         for lens, mean in row.get("lenses", {}).items():
-            own = f"{result[lens]['mean']:.2f}" if lens in result else "not recorded"
+            hits = [hit for case_id, runs in result.get(lens, {}).get("cases", {}).items() if case_id in row["cases"] for hit in runs]
+            own = f"{sum(hits) / len(hits):.2f}" if hits else "not recorded"
             lines.append(f"  on {lens} cases: {persona} {mean:.2f}, persona {own}")
         for case_id, hits in row["cases"].items():
             lines.append(f"  {case_id:<32} {sum(hits)}/{len(hits)}")

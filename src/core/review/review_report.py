@@ -93,9 +93,11 @@ def reviewed_head(head: str, mode: str, root: str) -> str:
 
 def coverage(found: list[dict], lenses: list[str]) -> dict[str, dict[str, int]]:
     """Per lens, after the caps and before consolidation merges any: the findings it raised, emitted, `cut` past the
-    caps, deferred as pre-existing, refuted by the probe and dropped as `refused`; raised is the sum of the rest."""
+    caps, deferred as pre-existing, refuted by the probe and dropped as `refused`; raised is the sum of the rest. A
+    repeat (`group_repeats`) counts as the finding it was merged into does."""
     counts: dict[str, dict[str, int]] = {lens: dict.fromkeys(COUNTS, 0) for lens in lenses}
-    for finding in found:
+    leads = {f["group"]: f for f in found if f.get("group") and not f.get("merged_into")}
+    for finding in (leads.get(f.get("merged_into"), f) for f in found):
         count = counts.setdefault(finding["persona"], dict.fromkeys(COUNTS, 0))
         count["raised"] += 1
         count["emitted"] += finding["disposition"] in EMITTED

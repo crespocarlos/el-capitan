@@ -867,6 +867,17 @@ def test_a_persona_run_at_its_turn_cap_is_counted(tmp: Path, monkeypatch: pytest
     assert row["at_cap"] == 1
 
 
+def test_a_split_lens_costs_what_its_reviewers_of_one_review_cost_together(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = tmp / "home" / ".agent" / "reviews" / "repo" / "r1"
+    folder.mkdir(parents=True)
+    spent = {"models": {"claude-opus-5-5": {"output": 50_000}}, "tools": {}}
+    for persona, turns in (("conventions", 4), ("conventions-2", 9)):
+        (folder / f"{persona}.a.usage.json").write_text(json.dumps({"persona": persona, **spent, "turns": turns}))
+    monkeypatch.setenv("HOME", str(tmp / "home"))
+    [row] = review_metrics().costs
+    assert (row["name"], row["runs"], row["usd_per_run"], row["turns_max"]) == ("conventions", 1, 2.0, 9), row
+
+
 def test_the_address_window_ends_at_the_owners_next_prompt() -> None:
     from datetime import UTC, datetime
 

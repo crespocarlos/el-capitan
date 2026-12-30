@@ -1158,7 +1158,11 @@ def test_a_large_diff_gives_a_split_lens_several_reviewers_and_one_report(tmp: P
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=repo).stdout)
     assert done["ok"] and done["data"]["unanswered"] == ["conventions-3"], done
     kept = json.loads((review / "consolidation.json").read_text())["findings"]
-    assert [(one["file"], one["line"], one["persona"]) for one in kept] == [("src/new0.py", 7, ["conventions"])], kept
+    assert [(one["file"], one["line"], one["disposition"]) for one in kept] == [
+        ("src/new0.py", 7, "patch"),
+        ("src/new0.py", 8, "merged"),
+        ("src/new1.py", 9, "merged"),
+    ], kept
     assert "Also at `src/new0.py:8`, `src/new1.py:9`." in kept[0]["comment"], kept
 
 
@@ -1195,6 +1199,83 @@ def test_what_changed_since_the_last_review_is_told_per_branch(tmp: Path, monkey
     assert unreviewed() == ["src/three.py", "src/two.py"]
     git(repo, "switch", "-qc", "feat/other")
     assert unreviewed() == []
+
+
+@pytest.mark.parametrize("base", ["feat/parent", "HEAD~1"])
+def test_a_stacked_branch_is_counted_from_the_base_its_review_was_given(tmp: Path, monkeypatch: pytest.MonkeyPatch, base: str) -> None:
+    """The parent's file is never listed, and a base relative to HEAD still means the same commit after the next one."""
+    from core.repo.api import repo_facts
+
+    repo, env = light_checkout(tmp)
+    monkeypatch.setenv("HOME", env["HOME"])
+    git(repo, "switch", "-qc", "feat/parent")
+    for branch, path in (("feat/parent", "src/parent.py"), ("feat/child", "src/one.py")):
+        git(repo, "switch", "-q", *([] if branch == "feat/parent" else ["-c"]), branch)
+        edit(repo, {path: 2})
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", path)
+    finish_round(prepared(repo, env, "--base", base)["review_dir"])
+    assert repo_facts(str(repo), "unreviewed").unreviewed == []
+    edit(repo, {"src/one.py": 3})
+    for path in ("src/one.py", "src/two.py"):
+        edit(repo, {path: 3})
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", f"edit {path}")
+    assert repo_facts(str(repo), "unreviewed").unreviewed == ["src/one.py", "src/two.py"]
+
+
+def test_a_staged_review_reads_the_index_and_leaves_the_branch_review_standing(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from core.repo.api import repo_facts
+
+    repo, env = light_checkout(tmp)
+    monkeypatch.setenv("HOME", env["HOME"])
+    edit(repo, {"src/one.py": 2, "src/two.py": 2})
+    git(repo, "add", "-A")
+    finish_round(prepared(repo, env)["review_dir"])
+    git(repo, "commit", "-qm", "both")
+    edit(repo, {"src/two.py": 3})
+    git(repo, "add", "-A")
+    edit(repo, {"src/two.py": 4})
+    finish_round(prepared(repo, env, mode="changes")["review_dir"])
+    assert repo_facts(str(repo), "unreviewed").unreviewed == ["src/two.py"], "the edit after staging was in no diff"
+    git(repo, "checkout", "-q", "--", "src/two.py")
+    assert repo_facts(str(repo), "unreviewed").unreviewed == []
+
+
+def test_a_reviewed_symlink_and_submodule_are_reviewed(tmp: Path) -> None:
+    from core.review.review_workspace import manifest
+
+    repo, _ = light_checkout(tmp)
+    (repo / "link").symlink_to("src")
+    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(repo), "sub")
+    git(repo, "add", "-A")
+    paths = ["link", "sub"]
+    assert manifest(repo, paths) == manifest(repo, paths, staged=True) and len(manifest(repo, paths)["files"]) == 2
+
+
+def test_a_repeated_nit_outlives_the_verifier_refuting_the_place_that_led_it(tmp: Path) -> None:
+    """The best scored place leads; when the verifier refutes it, the others are decided on their own, each with its own
+    comment, and the one that stays names only the places that hold."""
+    from core.replies import Settled
+    from core.review.review_consolidate import name_places
+    from core.review.review_verify import apply, numbered
+
+    places = [{**nit("Unit in the name", "src/a.py", line), "persona": "conventions", "disposition": "patch"} for line in (1, 20, 40)]
+    places[1]["confidence"] = 5
+    cap(places)
+    assert [f["disposition"] for f in places] == ["merged", "patch", "merged"]
+    (tmp / "raw-candidates.json").write_text(json.dumps(places))
+    draft(tmp)
+    drafted = json.loads((tmp / "candidates.json").read_text())
+    findings, groups = drafted["findings"], drafted["groups"]
+    assert (order := numbered(findings)) == [1, 0, 2]
+    kept = Settled(finding=2, result="confirmed", reason="r", evidence="src/a.py:1@aaaaaaa", label="nit", fix="rename it", ran="not run: read only")
+    refuted = Settled(finding=1, result="dropped", reason="it has the unit", evidence="src/a.py:20@aaaaaaa")
+    apply(tmp, findings, groups, order, [refuted, kept, Settled(finding=3, result="merged", into=2, reason="one rule")])
+    (tmp / "candidates.json").write_text(json.dumps(findings))
+    settled = normalize_findings(name_places(read_findings(tmp / "candidates.json")), []).findings
+    assert [(f.line, f.disposition) for f in settled] == [(1, "patch"), (20, "dropped"), (40, "merged")]
+    assert settled[0].text("comment") == "The rule says so. Also at `src/a.py:40`."
 
 
 VERIFY_FINDINGS = {  # title: label; all anchored to src/a.py:1, the one line the stub diff shows, and no two sharing a claim word but the nits
