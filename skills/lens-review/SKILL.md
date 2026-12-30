@@ -107,10 +107,10 @@ each step.
    and its `next` call (a refusal of its reply names each broken result: resume it once with the
    message, per `dispatch-agents`; a harness that cannot dispatch it passes `verify_skipped`), or
    persists the review and
-   returns its `report` and `completed` (the lens steps done). The `report` is the complete reply: its
-   `### Reviewers` section already names the lenses run, unanswered and skipped (each with its reason),
-   withheld guidance, every finding not emitted, a verdict the assessments contradict, and a BLOCK
-   held by a lens requesting changes. A
+   returns its `report` and `completed` (the lens steps done). The `report` is the complete reply: it
+   has a `### Reviewers` section only when something weakens the review (a lens unanswered or left out, the
+   light tier, withheld guidance, a check not run) or a lens requesting changes holds the BLOCK. How the
+   run went is under `## Run` in the review directory's `details.md`: give it only when the user asks. A
    review that never reaches finish has no verdict and no report: it is not done, even with one reviewer.
 3. Reply with that `report` verbatim: no rewrite, no shortened finding, no section of your own. After
    it come only the e2e line of [stage rules](references/stage-rules.md) and, in PR mode, the

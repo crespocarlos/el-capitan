@@ -20,13 +20,13 @@ from core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from core.review.review_capture import no_reply, write_unanswered
 from core.review.review_consolidate import PACKAGE, check_anchors, draft, group_repeats, kept_excerpt, mend_hunk_refs, pasted_holds, rank, read_hunks
 from core.review.review_context import head_file
-from core.review.review_entries import ReviewedSource, render_report
+from core.review.review_entries import ReviewedSource, add_run_record, render_report
 from core.review.review_findings import check_findings, normalize_findings, read_findings
 from core.review.review_models import check_confidence_raise, check_probe_move, to_finding
 from core.review.review_parse import parse as parse_diff
 from core.review.review_personas import lens_of, worker_for
 from core.review.review_records import append_run
-from core.review.review_report import NO_REPLY, Persist, persist_review, reply_notes, reviewer_lines
+from core.review.review_report import NO_REPLY, Persist, persist_review, reply_notes, reviewer_lines, run_lines
 from core.review.review_verify import numbered, settle_findings, verify_prompt
 from core.review.review_vocabulary import (
     ACTED_CONFIDENCE,
@@ -239,7 +239,7 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
 @dataclass
 class Finished:
     """`probe` or `verify`: send `prompt` to reviewer-probe or reviewer-verifier, then the `next` call; `done`: the
-    persisted report, the complete reply (its `### Reviewers` section included), and in `next` the step its footer
+    persisted report, the complete reply, and in `next` the step its footer
     names."""
 
     status: Literal["probe", "verify", "done"]
@@ -356,7 +356,7 @@ def probe_step(review_dir: Path, mode: str, run: dict, unsettled: list[dict], sk
 
 def verify_step(review_dir: Path, skipped: str) -> tuple[str, str]:
     """A PR review's verify step, after consolidation: `("", prompt)` while reviewer-verifier has not replied, else
-    `(line, "")` with its results applied to `candidates.json` and the `### Reviewers` line saying so; `("", "")` with
+    `(line, "")` with its results applied to `candidates.json` and the line saying so; `("", "")` with
     nothing emitted to verify."""
     if skipped:
         return f"- not verified: {skipped}", ""
@@ -504,7 +504,9 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", ver
         completed = [persona for persona in personas if persona not in unanswered]
         append_run(str(review_dir), "steps", completed=completed)  # before persist's end line, which stays the last
         notes, handoffs = reply_notes(review_dir, completed, personas)
-        lines = (*reviewer_lines(review_dir, personas, reasons, found), *notes, *filter(None, [verified]))
+        checked = tuple(filter(None, [verified]))
+        lines = (*reviewer_lines(review_dir, personas, reasons, found), *(checked if verify_skipped else ()))
+        add_run_record(review_dir, (*run_lines(review_dir, personas, completed, found), *notes, *(() if verify_skipped else checked)))
         written = persist_review(
             Persist(review_dir, report, normalized.findings, mode, files, personas, sha, root=config.repo, reviewers=lines, handoffs=handoffs)
         )

@@ -21,7 +21,7 @@ from core.review.review_provenance import check as check_provenance
 from core.review.review_records import append_run
 from core.review.review_render import ASSESSMENT_HEADING, assessment_section, capped, footer, headline, with_banner, with_reviewers
 from core.review.review_status import REVIEW_FILE
-from core.review.review_vocabulary import CODE_MODES, EMITTED, FULL_ASK, LENSES, OVER_CAP, AssessmentWord, Mode, Verdict, verdict
+from core.review.review_vocabulary import CODE_MODES, EMITTED, FULL_ASK, LENSES, OVER_CAP, Mode, Verdict, verdict
 from core.review.review_workspace import MANIFEST_FILE, read_run
 from lib.files import atomic_write
 from lib.git import GitError, rev_parse
@@ -112,32 +112,45 @@ def unanswered_line(lens: str, reason: str) -> str:
 
 
 def reviewer_lines(review_dir: Path, selected: list[str], reasons: dict[str, str], found: list[dict]) -> tuple[str, ...]:
-    """The `### Reviewers` lines `review_finish` owns: prepare's summary, the lenses run, unanswered (`reasons`: each
-    lens's violations) and skipped (each with its reason), why guidance or a needed PR-head probe was withheld, and each
-    lens's findings not emitted, every count in words."""
+    """The report's `### Reviewers` lines, only for what makes the review less than it seems: the light tier, each
+    unanswered lens (`reasons`: its violations), a recommended lens not dispatched, and why guidance or a needed PR-head
+    probe was withheld. None on an ordinary run, whose record is `run_lines`."""
     run = read_run(review_dir)
-    completed = [lens for lens in selected if lens not in reasons]
     try:
-        manifest = json.loads((review_dir / MANIFEST_FILE).read_text(encoding="utf-8")).get("personas") or {}
-    except (OSError, ValueError):
-        manifest = {}
-    skips = {item["persona"]: item["reason"] for item in manifest.get("skipped") or []}
-    recommended = run.get("recommended") or {}
-    lines = [f"- {run['summary']}"] if run.get("summary") else []
-    try:
-        config = read_config(review_dir)
-        light = config.light
+        light = read_config(review_dir).light
     except ValueError:  # no run config: nothing says the light tier ran
         light = ""
-    lines += [f"- light tier: one lens ran ({light.removeprefix('light: ')}); {FULL_ASK}"] if light else []
-    lines.append(f"- lenses run: {', '.join(completed) or 'none'}")
+    lines = [f"- light tier: one lens ran ({light.removeprefix('light: ')}); {FULL_ASK}"] if light else []
     lines += [unanswered_line(lens, reason) for lens, reason in reasons.items()]
-    for lens in (lens for lens in LENSES if lens not in selected):
-        why = skips.get(lens) or (f"recommended ({recommended[lens]}) but not dispatched" if lens in recommended else "not recommended for this change")
-        lines.append(f"- skipped: {lens} ({why})")
+    skips, recommended = skipped(review_dir), run.get("recommended") or {}
+    lines += [
+        f"- skipped: {lens} (recommended ({recommended[lens]}) but not dispatched)"
+        for lens in LENSES
+        if lens in recommended and lens not in selected and lens not in skips
+    ]
     lines += [f"- guidance withheld: {run['guidance_withheld']}"] if run.get("guidance_withheld") else []
     withheld = run.get("probe_withheld")
     lines += [f"- not probed: {withheld}"] if withheld and any(finding.get("reason") == withheld for finding in found) else []
+    return tuple(lines)
+
+
+def skipped(review_dir: Path) -> dict[str, str]:
+    """Each lens dispatch skipped, with its reason."""
+    try:
+        manifest = json.loads((review_dir / MANIFEST_FILE).read_text(encoding="utf-8")).get("personas") or {}
+    except (OSError, ValueError):
+        return {}
+    return {item["persona"]: item["reason"] for item in manifest.get("skipped") or []}
+
+
+def run_lines(review_dir: Path, selected: list[str], completed: list[str], found: list[dict]) -> tuple[str, ...]:
+    """The run's own record, for `details.md`: prepare's summary, the lenses run and skipped, and each lens's findings
+    not emitted, every count in words."""
+    run, skips = read_run(review_dir), skipped(review_dir)
+    lines = [f"- {run['summary']}"] if run.get("summary") else []
+    lines.append(f"- lenses run: {', '.join(completed) or 'none'}")
+    unasked = [lens for lens in LENSES if lens not in selected and (lens in skips or lens not in (run.get("recommended") or {}))]
+    lines += [f"- skipped: {lens} ({skips.get(lens) or 'not recommended for this change'})" for lens in unasked]
     for lens, count in coverage(found, completed).items():
         unsaid = [f"{count[key]} {words}" for key, words in NOT_EMITTED.items() if count[key]]
         if unsaid:
@@ -151,7 +164,7 @@ def one_line(text: str) -> str:
 
 
 def reply_notes(review_dir: Path, completed: list[str], dispatched: list[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """What each answered lens's block says beside its findings: `### Reviewers` lines for the files it read beyond
+    """What each answered lens's block says beside its findings: `details.md` lines for the files it read beyond
     its package (the lenses that read none on one line) and its code-search note, and one `### Handoffs` line per
     handoff, saying whether the lens named answered, was `dispatched` with no reply, or is not in this run. Every
     reply text is one line, so none can open a heading or a `Verdict:` line of its own."""
@@ -182,14 +195,11 @@ def reply_notes(review_dir: Path, completed: list[str], dispatched: list[str]) -
 
 def assessed_verdict(assessments: dict, word: Verdict | Literal[""]) -> tuple[Verdict | Literal[""], tuple[str, ...]]:
     """The verdict the lenses' assessments allow, with its `### Reviewers` line: any lens requesting changes holds it
-    at BLOCK, whatever relabelling left of the findings; a BLOCK some lens approved and none asked to change is said."""
-    assessed, below = assessments.get("assessed") or {}, f"({ASSESSMENT_HEADING.lstrip('# ')}, below)"
+    at BLOCK, whatever relabelling left of the findings."""
     asking = requesting(assessments)
     if asking and word != Verdict.BLOCK:
         was = f", not {word}" if word else ""
-        return Verdict.BLOCK, (f"- the verdict is BLOCK{was}: {', '.join(asking)} requested changes {below}",)
-    if word == Verdict.BLOCK and not asking and any(said == AssessmentWord.APPROVE for said, _ in assessed.values()):
-        return word, (f"- the verdict {word} and the lenses' assessments disagree: weigh both {below}",)
+        return Verdict.BLOCK, (f"- the verdict is BLOCK{was}: {', '.join(asking)} requested changes ({ASSESSMENT_HEADING.lstrip('# ')}, below)",)
     return word, ()
 
 

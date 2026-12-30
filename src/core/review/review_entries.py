@@ -158,6 +158,13 @@ def unemitted(findings: list[Finding]) -> str:
     return render_document([Section("### Over the cap", over), Section("### Not emitted", rest)], separator="\n")
 
 
+def add_run_record(review_dir: Path, lines: tuple[str, ...]) -> None:
+    """Add how the run went to the end of the `details.md` `render_report` just wrote, or start the file with it."""
+    path = review_dir / "details.md"
+    before = path.read_text(encoding="utf-8").rstrip("\n") + "\n\n" if path.is_file() else ""
+    atomic_write(path, before + render_section(Section("## Run", "\n".join(lines) + "\n")))
+
+
 def render_report(review_dir: Path, mode: str, *, source: ReviewedSource | None = None) -> Consolidated:
     """`report.md` from `consolidation.json`: the counts, each emitted finding, then the ones not emitted."""
     findings = read_findings(review_dir / "consolidation.json")

@@ -29,7 +29,7 @@ from core.review.review_entries import render_report
 from core.review.review_findings import normalize_findings, read_findings
 from core.review.review_flow import candidates, cap, head_excerpts, settle
 from core.review.review_records import read_runs
-from core.review.review_report import coverage, reviewer_lines
+from core.review.review_report import coverage, reviewer_lines, run_lines
 from core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
 from harness.runtime.rules import pr_reads
 from lib.cli import ToolError, text
@@ -262,14 +262,15 @@ def finish_with_stubbed_personas(review: Path, env: dict, repo: Path) -> None:
     assert done["data"]["completed"] == ["conventions", "core", "prompts"], "only `done` names the finished lens steps"
     report = done["data"]["report"]
     reviewers = [line for line in report.split("### Reviewers", 1)[1].split("###", 1)[0].splitlines() if line.strip()]
-    assert reviewers[0].startswith("- prepare: self; ") and reviewers[1:] == [
+    assert reviewers == [f"- unanswered: attack (invalid: {VIOLATIONS}); resume attack with these violations"], "only what weakens the review"
+    record = (review / "details.md").read_text().split("## Run\n\n", 1)[1].splitlines()
+    assert record[0].startswith("- prepare: self; ") and record[1:] == [
         "- lenses run: conventions, core, prompts",
-        f"- unanswered: attack (invalid: {VIOLATIONS}); resume attack with these violations",
         "- skipped: impact (not recommended for this change)",
         "- skipped: acceptance (not recommended for this change)",
         "- core read beyond the package: src/caller.py",
         "- read nothing beyond the package: conventions, prompts",
-    ], "finish owns the whole reply: no count of a finding not emitted, as every one was emitted; each answered lens's reads"
+    ], "no count of a finding not emitted, as every one was emitted; each answered lens's reads"
     assert "### Handoffs\n\n- core → attack (no reply): `src/a.py:2` a retry writes twice\n" in report, "a handoff reaches the report finish writes"
     assert "[needs more info · 3] — Handoff to acceptance: the error message names no field" in report, "a handoff to an absent lens is a finding"
     assert not any(re.fullmatch(r"([\w-]+: )?[\d ]+", line) for line in text(done).splitlines()), "no unexplained numeric line"
@@ -519,7 +520,7 @@ def test_a_replayed_review_loses_no_attention_finding(tmp: Path, name: str) -> N
     merged = sum(f.disposition == "merged" for f in normalized.findings) + len(normalized.duplicates)
     listed_once = len(over.strip().splitlines())
     assert len(not_emitted) == len(found) - sum(f.is_emitted() for f in normalized.findings) - merged - listed_once, report
-    said = reviewer_lines(tmp, [], {}, found)
+    said = run_lines(tmp, [], [], found)
     for lens, count in coverage(found, []).items():
         assert count["raised"] == sum(count.values()) - count["raised"], (lens, count)
         assert count["cut"] == sum(line.startswith(f"- {lens}:") for line in over.strip().splitlines()), (lens, report)
@@ -1126,7 +1127,7 @@ def test_light_dispatch_takes_one_lens_and_a_full_one_needs_the_full_lenses(tmp:
     assert not refused["ok"] and "attack is required in self mode" in refused["error"]["message"], refused
     # A lens added to a light run makes it a full review, which needs the base lenses.
     report = finished(Path(prepared(repo, env)["review_dir"]), ["conventions", "core", "prompts"], env, repo)
-    assert "lenses run: conventions, core, prompts" in report and "light tier" not in report, report
+    assert "### Reviewers" not in report, "every lens answered a full review: nothing to warn about"
 
 
 def nit(title: str, file: str, line: int) -> dict:
@@ -1258,7 +1259,7 @@ def test_a_pr_review_verifies_every_finding_at_the_head_before_it_reports(tmp: P
     done = json.loads(cli(TOOL, "review-finish", "--review-dir", str(review), "--json", env=env, cwd=tmp).stdout)["data"]
     assert done["status"] == "done" and done["verdict"] == "BLOCK", done
     report = done["report"]
-    assert "- verified at the PR head: 3 confirmed, 1 dropped, 1 merged, 1 unresolved" in report, report
+    assert "- verified at the PR head: 3 confirmed, 1 dropped, 1 merged, 1 unresolved" in (review / "details.md").read_text(), report
     assert "verifier: the route checks the flag (`server/route.ts:2@aaaaaaa`)" in report, report
     assert json.loads((review / "head" / "context.json").read_text())["files"]["server/route.ts"]["why"] == "verify: flag check"
     kept = [f for f in json.loads((review / "consolidation.json").read_text())["findings"] if f.get("result") == "confirmed"]

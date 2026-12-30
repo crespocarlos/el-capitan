@@ -169,8 +169,9 @@ validation, a refused score move), then relabels the record `needs more info` wh
 evidence rule); with a `hunks.json`, it drops unknown hunk ids (a non-list `hunks` cites none), resolves an
 emitted record left citing none from its file and line, and relabels a blocking or attention one still citing none
 inside the diff `needs more info`. A mended record is kept, the refusal its reason, and no record refuses the whole
-review. Per lens, `raised` = `emitted` + `cut` + `deferred` + `refuted` + `refused`; the report's `### Reviewers`
-spells out each nonzero count of a lens in words, beside the lenses run, unanswered and skipped. The report
+review. Per lens, `raised` = `emitted` + `cut` + `deferred` + `refuted` + `refused`; `## Run` in `details.md`
+spells out each nonzero count of a lens in words, beside the lenses run and skipped and what each read. The report's
+`### Reviewers` holds only what weakens the review (`reviewer_lines`), and is absent otherwise. The report
 prints `Relabelled: <reason>` under each emitted finding whose reason starts with `refused:`, lists each cut finding
 under `### Over the cap` (with `file:line` and `[fingerprint]`) and every other finding neither emitted nor merged
 under `### Not emitted`.
