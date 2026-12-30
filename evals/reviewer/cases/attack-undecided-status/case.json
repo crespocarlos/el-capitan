@@ -1,0 +1,33 @@
+{
+  "id": "attack-undecided-status",
+  "lens": "attack",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: a callee's undecided status read as a decision",
+  "summary": "`judge` says whether two alerts have one cause. The change closes the newer alert when they do not have to stay apart.",
+  "defect": "`judge` returns `pending` until it has decided; the new branch treats everything but `different` as the same cause, so an undecided pair closes a real alert.",
+  "locations": [
+    {
+      "file": "src/alerts/merge.py",
+      "line": 6
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "pending",
+      "undecided",
+      "not decided",
+      "not answered",
+      "no answer",
+      "unanswered"
+    ]
+  ],
+  "context": {
+    "src/alerts/judge.py": "def judge(first, second, answers):\n    \"\"\"`same`, `different`, or `pending` while the model has not answered.\"\"\"\n    answer = answers.get((first.id, second.id))\n    if answer is None:\n        return \"pending\"\n    return \"same\" if answer.one_cause else \"different\"\n"
+  },
+  "after": {
+    "src/alerts/merge.py": "from alerts.judge import judge\n\n\ndef merge(older, newer, answers, store):\n    \"\"\"Close `newer` when it has the same cause as `older`.\"\"\"\n    if judge(older, newer, answers) != \"different\":\n        store.close(newer.id, into=older.id)\n        return True\n    return False\n"
+  },
+  "match_code": true
+}

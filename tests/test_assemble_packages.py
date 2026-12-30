@@ -27,7 +27,8 @@ GATE = "Size gate: full diff — 1 files, 3 changed lines"
 MODE = "# Mode\n\nSelf review of the test tree.\n"
 
 
-LENSES = ("acceptance", "attack", "core", "impact", "prompts")
+LENSES = ("acceptance", "attack", "conventions", "core", "impact", "prompts")
+NO_PROMPTS = LENSES[:-1]
 
 
 def dispatch(run: Path, *flags: str, lenses: tuple[str, ...] = LENSES) -> subprocess.CompletedProcess:
@@ -109,9 +110,9 @@ def test_guidance_is_ranked_per_lens_and_the_package_names_what_the_cap_dropped(
 
 
 def test_lens_questions_come_last_and_a_spine_diff_needs_its_size_gate(tmp: Path) -> None:
-    asked = ("attack", "core", "prompts")
+    asked = ("attack", "conventions", "core", "prompts")
     run = build(tmp, lenses=asked)
-    assert "## Lenses in this run\n\nBeside you: attack, prompts.\n" in read(run, "core"), "core learns which lanes to drop"
+    assert "## Lenses in this run\n\nBeside you: conventions, attack, prompts.\n" in read(run, "core"), "core learns which lanes to drop"
     assert "## Lenses in this run\n" not in read(run, "attack")
     text = read(run, "prompts")
     section = text[text.index("## Questions for this lens"):]
@@ -202,7 +203,7 @@ def custom_run(tmp: Path, files: dict[str, str], layers: list[dict], config: dic
     (run / "mem.md").write_text("none\n")
     (run / "agent-context.json").write_text(json.dumps({"files": {}}))
     (run / "assemble.json").write_text(json.dumps({"mode": MODE, "size_gate": GATE, **(config or {})}))
-    done = dispatch(run, "--json", lenses=LENSES[:4])
+    done = dispatch(run, "--json", lenses=NO_PROMPTS)
     assert done.returncode == 0, done.stderr
     return run, done.stdout
 
@@ -215,20 +216,20 @@ CODE_LAYERS = [("ui", ["web/App.tsx"]), ("core", ["core/engine.ts", "core/other.
 @pytest.mark.parametrize(
     "repo,expected",
     [  # the add-on's Kibana skill is gated to a repository named kibana, like the edit gate
-        ("webapp", {"core": ["typescript"], "attack": [], "impact": [], "acceptance": []}),
-        ("kibana", {"core": ["kibana", "typescript"], "attack": [], "impact": ["kibana"], "acceptance": []}),
+        ("webapp", {"core": ["typescript"], "conventions": ["typescript"], "attack": [], "impact": [], "acceptance": []}),
+        ("kibana", {"core": ["kibana", "typescript"], "conventions": ["kibana", "typescript"], "attack": [], "impact": ["kibana"], "acceptance": []}),
     ],
     ids=["other-repo", "kibana-repo"],
 )
 def test_a_ts_diff_carries_each_lens_the_skills_its_rules_name(tmp: Path, monkeypatch: pytest.MonkeyPatch, repo: str, expected: dict) -> None:
-    """Each lens's package carries the skills its `skills.when` rules in personas.json name for the diff's files (core:
-    every path skill; impact: those but the style and prompt ones), less a skill the edit gate limits to other
+    """Each lens's package carries the skills its `skills.when` rules in personas.json name for the diff's files (core and
+    conventions: every path skill; impact: those but the style and prompt ones), less a skill the edit gate limits to other
     repositories (`skill-gates.json`); each is tagged by name, its headings nested under the section's."""
     monkeypatch.setenv("HOME", str(tmp / "home"))
     (tmp / "home" / ".agent").mkdir(parents=True)
     (tmp / "home" / ".agent" / "install-manifest.json").write_text(json.dumps({"addon": True}))
     run, _ = custom_run(tmp, CODE_FILES, CODE_LAYERS, {"repo": str(tmp / repo)})
-    for persona in LENSES[:4]:
+    for persona in NO_PROMPTS:
         section = read(run, persona).partition("\n## Skills for this run\n")[2]
         skills = section[: section.rfind("</skill>") + 1] if "</skill>" in section else ""
         assert re.findall(r'^<skill name="([\w-]+)">$', skills, re.M) == expected[persona], persona

@@ -1,0 +1,37 @@
+{
+  "id": "attack-wait-under-lock",
+  "lens": "attack",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: a wait with no deadline while a lock is held",
+  "summary": "Nightly jobs of several workers share one lock per account. The change asks the scoring service for a score while the job holds it.",
+  "defect": "The call to the scoring service has no deadline and runs under the account lock: when the service never answers, the lock is never released and every other job of the account waits for ever.",
+  "locations": [
+    {
+      "file": "src/jobs/score.py",
+      "line": 4
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "timeout*",
+      "time out",
+      "deadline",
+      "hang*",
+      "forever",
+      "for ever",
+      "indefinite*",
+      "never answer*",
+      "never return*",
+      "unbounded"
+    ],
+    [
+      "lock*"
+    ]
+  ],
+  "context": {},
+  "after": {
+    "src/jobs/score.py": "def run(account, locks, store, scorer):\n    with locks.hold(account):\n        rows = store.read(account)\n        score = scorer.ask(rows).result()\n        store.write(account, score)\n"
+  }
+}

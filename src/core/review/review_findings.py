@@ -86,7 +86,7 @@ def check_strict(findings: list[Finding]) -> None:
         raise ValueError(f"{severity} emitted non-nit findings exceed the cap of {limit}; drop the lowest severity or route pre-existing findings to 'defer'")
     if len(nits) > MAX_NITS:
         raise ValueError(
-            f"{len(nits)} emitted nits exceed the cap of {MAX_NITS}; keep the ones with a stated cost and drop the rest, so polish cannot occupy a severity slot"
+            f"{len(nits)} emitted nits exceed the cap of {MAX_NITS}; keep the ones with a stated cost or a quoted rule and drop the rest, so polish cannot occupy a severity slot"
         )
 
 
@@ -140,7 +140,8 @@ class Normalized:
 
 def normalize_findings(findings: list[Finding], files: list[str], hunks: Path | None = None, pr: bool = False) -> Normalized:
     """The findings deduplicated by fingerprint, each outside the diff marked and each hunk id and evidence gate
-    checked first."""
+    checked first. One lens's findings of one fingerprint are two places of one rule once either was merged or
+    dropped (`group_repeats`), so both stay."""
     from core.review.review_layers import check_hunk_refs, hunk_ids
 
     strip_markers(findings)
@@ -148,14 +149,15 @@ def normalize_findings(findings: list[Finding], files: list[str], hunks: Path | 
         mark_outside(findings, files, pr)
     if hunks:
         check_hunk_refs(findings, hunk_ids(hunks))  # before deduplication, so a duplicate's bad attribution is not lost
-    kept: dict[str, Finding] = {}
+    kept: list[Finding] = []
     duplicates = []
     for finding in findings:
-        existing = kept.get(finding.fingerprint)
+        same = (f for f in kept if f.fingerprint == finding.fingerprint)
+        existing = next((f for f in same if f.persona != finding.persona or (f.is_emitted() and finding.is_emitted())), None)
         if existing:
             existing.merge(finding)
             duplicates.append({"fingerprint": finding.fingerprint, "duplicate_of": existing.title, "title": finding.title})
         else:
-            kept[finding.fingerprint] = finding
-    check_strict(list(kept.values()))
-    return Normalized(list(kept.values()), duplicates)
+            kept.append(finding)
+    check_strict(kept)
+    return Normalized(kept, duplicates)

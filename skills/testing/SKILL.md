@@ -22,7 +22,8 @@ Prompt changes are checked with `elcap lint` and the prompts review instead.
 
 - Assertions against a copy: a constant, default or config compared to the same literal.
 - Tests that mirror the implementation: expected values computed by the same formula, call order,
-  private helpers, a mock asserted with exactly the arguments the code passes.
+  private helpers, a mock asserted with exactly the arguments the code passes, a query clause asserted
+  on a mocked client. When only the real engine decides the result, that is an integration test.
 - Shape or type checks the compiler enforces, existence checks, "renders without crashing".
 - Glue: pass-through code, wiring, re-exports, framework or library behavior.
 - Large snapshots, pinned prose, or a restated lint rule.

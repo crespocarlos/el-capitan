@@ -198,7 +198,7 @@ def assessment_fingerprint(lens: str) -> str:
 
 def requested_changes(review_dir: Path) -> dict[str, str]:
     """Each lens of a finished review whose saved reply requests changes, with its clause."""
-    lenses = [name for name in (path.name.removesuffix(".out.md") for path in sorted(review_dir.glob("*.out.md"))) if name in LENSES]
+    lenses = [name for name in (path.name.removesuffix(".out.md") for path in sorted(review_dir.glob("*.out.md"))) if registry.lens_of(name) in LENSES]
     assessed = check_assessments(review_dir, lenses)["assessed"]
     return {lens: clause for lens, (word, clause) in assessed.items() if word == AssessmentWord.REQUEST_CHANGES}
 

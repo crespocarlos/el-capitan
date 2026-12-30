@@ -82,6 +82,29 @@ def written(snapshot: Snapshot) -> dict[str, tuple[int, int]]:
     return {row.name: (row.main["output"], row.agents["output"]) for row in snapshot.rows}
 
 
+def test_a_task_says_how_many_files_changed_since_its_last_review(home: Path) -> None:
+    from core.review.review_workspace import manifest
+    from core.review.review_workspace import write as save
+
+    shop = home / "shop"
+    git(shop, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(shop, "switch", "-qc", "feat/a")
+    for name in ("one.py", "two.py"):
+        (shop / name).write_text("1\n")
+    git(shop, "add", "-A")
+    write(claude(home, "s1"), said("m1", 10, shop, at=150, file_path=str(shop / "one.py")))  # after the switch
+    run = home / ".agent" / "reviews" / "shop" / "20260101000000"
+    run.mkdir(parents=True)
+    save(run, {**manifest(shop, ["one.py", "two.py"]), "branch": "feat/a"})
+    (run / "consolidation.json").write_text('{"findings": []}')
+    (run / "REVIEW.md").write_text("Verdict: PASS\n")
+    assert [row.unreviewed for row in look(home).rows] == [0]
+    (shop / "two.py").write_text("2\n")
+    assert [row.unreviewed for row in look(home).rows] == [1]
+    save(run, manifest(shop, ["one.py"]))
+    assert [row.unreviewed for row in look(home).rows] == [0], "a manifest that names no branch counts as no review, as in repo_facts"
+
+
 def test_tokens_follow_the_worktree_in_use_and_add_up(home: Path) -> None:
     shop = home / "shop"
     for name in ("one", "two"):

@@ -1,0 +1,14 @@
+diff --git a/src/alerts/merge.py b/src/alerts/merge.py
+new file mode 100644
+--- /dev/null
++++ b/src/alerts/merge.py
+@@ -0,0 +1,9 @@
++from alerts.judge import judge
++
++
++def merge(older, newer, answers, store):
++    """Close `newer` when it has the same cause as `older`."""
++    if judge(older, newer, answers) != "different":
++        store.close(newer.id, into=older.id)
++        return True
++    return False

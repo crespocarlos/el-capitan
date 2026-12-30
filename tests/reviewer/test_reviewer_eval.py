@@ -54,7 +54,8 @@ def test_every_lens_has_three_resolvable_cases_with_specific_keywords() -> None:
         assert sum(case.lens == persona for case in cases) >= score.MIN_CASES, persona
     for case in cases:
         files = {**case.context, **case.after}
-        assert case.lens in score.PERSONAS and case.keywords and all(case.keywords), case.id
+        named = bool(case.locations and case.keywords and all(case.keywords))
+        assert case.lens in score.PERSONAS and named != case.clean, f"{case.id}: a defect is located and named, a clean case has none"
         generic = {term for group in case.keywords for term in group if term.rstrip("*").lower() in score.GENERIC_TERMS}
         assert not generic, (case.id, generic)
         for path, line in case.locations:
@@ -90,6 +91,12 @@ def test_the_scorer_reads_recorded_replies_per_run(sample: Path) -> None:
     # 1 + 1 + 2 + 1 + 1, and only cr-heading run-2's anchor (line 10) is far from its case location.
     assert (attack["findings"], attack["unmatched"]) == (1.2, 0.2)
     assert score.volume(review(), case_by_id("force-before-approval")) == (0, 0)
+
+
+def test_a_clean_case_is_caught_only_by_a_valid_reply_that_raises_nothing() -> None:
+    case = case_by_id("conventions-clean")
+    raised = review(finding("Title differs", "src/ledger/ticket.ts", 4, label="nit"))
+    assert [score.catches(text, case) for text in (review(), raised, "It all looks fine.")] == [True, False, False]
 
 
 HOOK = ".claude/hooks/check-task-spec-owner.sh"

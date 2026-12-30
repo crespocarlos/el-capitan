@@ -1,0 +1,20 @@
+{
+  "id": "conventions-justified-deviation",
+  "lens": "conventions",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: a difference the change's purpose explains",
+  "summary": "The repository's AGENTS.md says: \"Take one options object when a function has three or more parameters, or when a call site cannot show what a boolean means. Put the unit in the name of a number (`timeoutMs`). Every exported schema says in one line what it accepts.\" The desk is adding fields this month, and the owner wants tickets stored with every field it sends, so the new schema keeps unknown fields where `refundSchema` drops them.",
+  "defect": "None: the schema differs from its sibling on purpose, and says so.",
+  "locations": [],
+  "refs": [],
+  "keywords": [],
+  "context": {
+    "src/ledger/refund.ts": "import { z } from 'zod';\n\n/** A refund as the ledger returns it; unknown fields are dropped. */\nexport const refundSchema = z.object({\n  order_id: z.string(),\n  amount_cents: z.number().int(),\n});\n\n/** Maps a ledger refund to the app's shape. */\nexport function toRefund({ order_id: orderId, amount_cents: amountCents }: z.infer<typeof refundSchema>) {\n  return { orderId, amountCents };\n}\n",
+    "src/ledger/refund.test.ts": "import { toRefund } from './refund';\n\ndescribe('toRefund', () => {\n  it('maps the ledger names', () => {\n    expect(toRefund({ order_id: 'a', amount_cents: 5 })).toEqual({ orderId: 'a', amountCents: 5 });\n  });\n});\n"
+  },
+  "after": {
+    "src/ledger/raw_ticket.ts": "import { z } from 'zod';\n\n/** A support ticket as the desk returns it; unknown fields are kept, because the desk is still adding some. */\nexport const rawTicketSchema = z.object({ ticket_id: z.string() }).passthrough();\n"
+  },
+  "clean": true
+}

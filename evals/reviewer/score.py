@@ -28,8 +28,8 @@ from lib.markdown import fences
 
 HERE = Path(__file__).resolve().parent
 CASES_DIR = HERE / "cases"
-# Every lens the eval measures: the five review personas.
-PERSONAS = ("attack", "core", "impact", "acceptance", "prompts")
+# Every lens the eval measures: the review personas.
+PERSONAS = ("attack", "core", "conventions", "impact", "acceptance", "prompts")
 PLAIN = "plain"  # the arm with no persona (`live.py --plain`): every case, one generic prompt, no elcap-reply block
 GENERAL = "general"  # `reviewer-core` on every case (`live.py --general`), the lens a code review runs by default
 MIN_CASES = 3  # per persona
@@ -100,6 +100,7 @@ class Case:
     # A design case (hand-seeded, its defect names an approach): the reply names the better mechanism in code
     # spans, so its keywords also match inside code. Set in `case.json` as `"match_code": true`.
     match_code: bool = False
+    clean: bool = False  # no defect in it: caught by a valid reply that raises nothing
 
     def text(self) -> str:
         """The diff the persona reviews."""
@@ -113,7 +114,7 @@ def load_case(directory: Path) -> Case:
                 refs=tuple(data.get("refs") or ()), keywords=tuple(tuple(group) for group in data["keywords"]),
                 hand_seeded=bool(data.get("hand_seeded")), source=data["source"], summary=data["summary"],
                 defect=data["defect"], context=data.get("context") or {}, after=data.get("after") or {},
-                directory=directory, match_code=bool(data.get("match_code")))
+                directory=directory, match_code=bool(data.get("match_code")), clean=bool(data.get("clean")))
 
 
 def load_cases(root: Path = CASES_DIR) -> list[Case]:
@@ -280,6 +281,8 @@ def catches(reply: str, case: Case, arm: str = "") -> bool:
     if reply.startswith(FAILED):
         return False
     lens = arm or case.lens
+    if case.clean:
+        return record(reply, lens) is not None and not findings(reply, lens)
     if case.match_code and keyed(assessment(reply, lens), case):
         return True
     return any(located(found, case) and keyed(found.text, case) for found in findings(reply, lens))
@@ -314,17 +317,19 @@ def tally(run_dir: Path, cases: list[Case]) -> dict[str, dict]:
 
     A run number missing for a case counts as a miss and is listed under `missing`, and a tainted run is a miss
     listed under `tainted`, so a failed or leaky dispatch lowers the rate visibly instead of shrinking the
-    denominator or inflating the numerator. A recorded plain arm is one more row, `PLAIN`, over every case, with
-    `lenses`: its mean on each lens's cases, the number that lens's persona must beat.
+    denominator or inflating the numerator. A recorded plain arm is one more row, `PLAIN`, over every case with a
+    defect, with `lenses`: its mean on each lens's cases, the number that lens's persona must beat. Its free prose
+    does not say whether it raised something, so it has no result on a clean case.
     """
     result: dict[str, dict] = {}
     for persona in PERSONAS:
         row = arm_row(run_dir, persona, [case for case in cases if case.lens == persona])
         if row:
             result[persona] = row
-    lenses = {lens: [case.id for case in cases if case.lens == lens] for lens in PERSONAS}
     for arm in (PLAIN, GENERAL):
-        row = arm_row(run_dir, arm, cases)
+        own = [case for case in cases if arm != PLAIN or not case.clean]
+        lenses = {lens: [case.id for case in own if case.lens == lens] for lens in PERSONAS}
+        row = arm_row(run_dir, arm, own)
         if row:
             row["lenses"] = {lens: round(sum(sum(row["cases"][case_id]) for case_id in ids)
                                          / (len(ids) * len(row["runs"])), 3) for lens, ids in lenses.items() if ids}
@@ -361,8 +366,9 @@ def arm_row(run_dir: Path, arm: str, own: list[Case]) -> dict | None:
     caught = {case.id: [n in recorded[case.id] and not recorded[case.id][n][1]
                         and catches(recorded[case.id][n][0], case, arm) for n in runs] for case in own}
     # A run with no reply, a tainted one, a failure record or a reply without a valid block has nothing a judge could
-    # credit: a confirmed miss. The plain arm has no block and no bar, so none of its runs is listed.
-    unjudgeable = {case.id: [n for n in runs if n not in recorded[case.id] or recorded[case.id][n][1]
+    # credit: a confirmed miss, as is any miss of a clean case, which has no defect to judge by. The plain arm has no
+    # block and no bar, so none of its runs is listed.
+    unjudgeable = {case.id: [n for n in runs if case.clean or n not in recorded[case.id] or recorded[case.id][n][1]
                              or recorded[case.id][n][0].startswith(FAILED)
                              or (arm != PLAIN and record(recorded[case.id][n][0], arm) is None)] for case in own}
     rates = [sum(caught[case.id][index] for case in own) / len(own) for index in range(len(runs))]
@@ -540,7 +546,7 @@ def noise(baseline: dict[str, dict], candidate: dict[str, dict]) -> dict[str, di
 
 def render(result: dict[str, dict]) -> str:
     """One line per persona: the mean, each run's rate, and the cases with their catches; the plain row also gives
-    its mean on each lens's cases beside that lens's persona mean."""
+    its mean on each lens's cases beside that lens's persona mean on the same cases."""
     lines = []
     for persona, row in result.items():
         runs = ", ".join(f"{rate:.2f}" for rate in row["runs"])
@@ -554,7 +560,8 @@ def render(result: dict[str, dict]) -> str:
             unique = "—" if row["unique_to_plain_rate"] is None else f"{row['unique_to_plain_rate']:.2f}"
             lines.append(f"  over plain: catch delta {delta}, unique catches {unique} ({row['unique_sample_status']})")
         for lens, mean in row.get("lenses", {}).items():
-            own = f"{result[lens]['mean']:.2f}" if lens in result else "not recorded"
+            hits = [hit for case_id, runs in result.get(lens, {}).get("cases", {}).items() if case_id in row["cases"] for hit in runs]
+            own = f"{sum(hits) / len(hits):.2f}" if hits else "not recorded"
             lines.append(f"  on {lens} cases: {persona} {mean:.2f}, persona {own}")
         for case_id, hits in row["cases"].items():
             lines.append(f"  {case_id:<32} {sum(hits)}/{len(hits)}")

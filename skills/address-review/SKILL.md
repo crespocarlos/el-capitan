@@ -24,7 +24,9 @@ user's go after it runs Steps 3 and 4.
 
 Use the findings of the last `## Review: <mode>` report in the conversation. Without one (a new
 session or a context reset), read `REVIEW.md` in the directory the last review named: it holds each
-finding's failure and fix, which `review_outcomes` does not return. With no review at all, stop: "No review
+finding's failure and fix, which `review_outcomes` does not return. The findings under `### Over the cap`
+count as the others do: the cap only shortens the report, and what it cut would come back as a PR comment.
+Their text and every place they name are in that directory's `consolidation.json`, by fingerprint. With no review at all, stop: "No review
 found. Ask for a review first, then ask to address it." With no finding and no lens requesting changes,
 say there is nothing to address and stop.
 
@@ -70,7 +72,10 @@ and name its risk in the report. An open question never holds back the other fix
 
 1. Record every decision that leads to no edit, as [outcome logging](references/outcome-logging.md) says.
 2. Make the edits. A test you add or change follows the `testing` skill.
-3. Look for the same defect elsewhere in what was reviewed, and fix it the same way. When a fix changes
+3. Take each finding's failure again, its input or sequence, through all the changed code as it is now, the
+   other paths to the same outcome included: a fix often closes one path or opens another. Correct what
+   still fails. Once is enough; it is no second review. Then look for the same defect elsewhere in what was
+   reviewed, and fix it the same way. When a fix changes
    what a prompt, rule or document allows, search that file for sentences that still state the old
    limit and correct them.
 4. Run the narrowest checks that cover the edits, as the `verification` skill says. Repair a fix that
@@ -82,7 +87,8 @@ and name its risk in the report. An open question never holds back the other fix
 Before it, follow [outcome logging](references/outcome-logging.md), "Before the report".
 
 Lead with what the user does not know yet. Give each finding its number in the review and a few words
-that identify it, since the review may have scrolled away. Leave out an empty part. The parts, in order:
+that identify it, since the review may have scrolled away; one from `### Over the cap` has no number, so
+give its title and `file:line`. Leave out an empty part. The parts, in order:
 
 ```
 Review addressed: 6 fixed (1 differently), 1 rejected, 1 question

@@ -78,6 +78,11 @@ class RunConfig:
     guidance_keep: dict[str, list[str]] = field(default_factory=dict)
     skip_personas: dict[str, str] = field(default_factory=dict)
     slice: bool = False
+    pieces: list[str] = field(default_factory=list)  # the later reviewers of a split lens (`review_personas.piece_name`), written by dispatch
+
+    def reviewers(self) -> list[str]:
+        """Every reviewer dispatched, each split lens followed by its pieces: whose packages and replies the run holds."""
+        return [name for lens in self.selected for name in (lens, *(piece for piece in self.pieces if registry.lens_of(piece) == lens))]
 
     def to_json(self) -> dict:
         """The record as written: every set field, the schema version always."""

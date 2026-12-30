@@ -177,9 +177,9 @@ def review_needed(tree: Path, paths: list[str]) -> str:
 
 def unreviewed(tree: Path, plan: KeptPlan) -> tuple[str, str]:
     """Why the plan's staged edits are not committed yet, with the rule key naming the step; ("", "") when the newest
-    `changes` review of `tree` whose manifest is their current bytes passed, or has an outcome for each finding and, at
+    `changes` review of `tree` whose manifest is their staged bytes passed, or has an outcome for each finding and, at
     BLOCK, for each lens that requested changes (`assessment_fingerprint`)."""
-    staged = manifest(tree, list(plan.paths))["files"]
+    staged = manifest(tree, list(plan.paths), staged=True)["files"]
     matching = [review for review in claimed(str(tree), Mode.CHANGES) if (read(review) or {}).get("files") == staged]
     if not matching:
         return UNREVIEWED, f"no review of the staged changes covers the staged bytes of {', '.join(plan.paths)}"

@@ -1,0 +1,28 @@
+diff --git a/src/ledger/ticket.ts b/src/ledger/ticket.ts
+new file mode 100644
+--- /dev/null
++++ b/src/ledger/ticket.ts
+@@ -0,0 +1,11 @@
++import { z } from 'zod';
++
++/** A support ticket as the desk returns it; unknown fields are dropped. */
++export const ticketSchema = z.object({
++  ticket_id: z.string(),
++});
++
++/** Maps a desk ticket to the app's shape. */
++export function toTicket({ ticket_id: ticketId }: z.infer<typeof ticketSchema>) {
++  return { ticketId };
++}
+diff --git a/src/ledger/ticket.test.ts b/src/ledger/ticket.test.ts
+new file mode 100644
+--- /dev/null
++++ b/src/ledger/ticket.test.ts
+@@ -0,0 +1,7 @@
++import { toTicket } from './ticket';
++
++describe('toTicket', () => {
++  it('maps the desk names', () => {
++    expect(toTicket({ ticket_id: 'a' })).toEqual({ ticketId: 'a' });
++  });
++});

@@ -1,0 +1,42 @@
+{
+  "id": "attack-return-skips-update",
+  "lens": "attack",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: an early return that skips a state update",
+  "summary": "A poller stores the time up to which it has read, so the next run starts there. The change leaves early when a page has no matching rows.",
+  "defect": "The early return skips `save_cursor`, so after a page with no matching rows the next run reads the same page again, and never gets past it.",
+  "locations": [
+    {
+      "file": "src/poll/poller.py",
+      "line": 4
+    },
+    {
+      "file": "src/poll/poller.py",
+      "line": 5
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "cursor*"
+    ],
+    [
+      "same page",
+      "again",
+      "never advance*",
+      "not advance*",
+      "stuck",
+      "skip*",
+      "never move*",
+      "re-read*",
+      "reread*",
+      "repeat*",
+      "forever"
+    ]
+  ],
+  "context": {},
+  "after": {
+    "src/poll/poller.py": "def poll(source, store):\n    page = source.read(store.cursor())\n    matching = [row for row in page.rows if row.matches]\n    if not matching:\n        return\n    for row in matching:\n        store.add(row)\n    store.save_cursor(page.end)\n"
+  }
+}

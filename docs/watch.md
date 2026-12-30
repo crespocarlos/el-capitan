@@ -79,6 +79,10 @@ findings` in place of a state means that el-capitan's last review of the branch 
 decision, and nothing more urgent waits. Asking the agent to address the review clears them, except the questions it asks
 you: each of those stays until you answer it.
 
+`3 files unreviewed` means that three files of the branch differ from what its last review read, and no finding waits. It
+only reminds you: it moves the task to no other group and stops nothing. A branch without a review shows nothing, and so does one
+whose worktree is gone or on another branch.
+
 ## How tokens are counted
 
 The details of a task say what the model wrote, and what it read: everything it was given, new input and the cache.

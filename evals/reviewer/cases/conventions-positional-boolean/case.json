@@ -1,0 +1,33 @@
+{
+  "id": "conventions-positional-boolean",
+  "lens": "conventions",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: a call site that hides its meaning",
+  "summary": "The repository's AGENTS.md says: \"Take one options object when a function has three or more parameters, or when a call site cannot show what a boolean means. Put the unit in the name of a number (`timeoutMs`). Every exported schema says in one line what it accepts.\" The change adds a retry to the billing module, beside `charge`.",
+  "defect": "`retryCharge` takes four positional parameters, one a bare boolean, so `retryCharge(id, 500, 3, true)` says nothing; the rule and `charge` beside it use an options object.",
+  "locations": [
+    {
+      "file": "src/billing/retry.ts",
+      "line": 4
+    },
+    {
+      "file": "src/billing/retry.ts",
+      "line": 21
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "option*",
+      "object",
+      "positional*"
+    ]
+  ],
+  "context": {
+    "src/billing/ledger.ts": "export interface ChargeOptions {\n  orderId: string;\n  amountCents: number;\n  dryRun: boolean;\n}\n\nexport async function charge({ orderId, amountCents, dryRun }: ChargeOptions): Promise<string> {\n  return dryRun ? 'dry' : `${orderId}:${amountCents}`;\n}\n"
+  },
+  "after": {
+    "src/billing/retry.ts": "import { charge } from './ledger';\n\n/** Charges an order again until it succeeds or the attempts run out. */\nexport async function retryCharge(\n  orderId: string,\n  amountCents: number,\n  attempts: number,\n  dryRun: boolean\n): Promise<string> {\n  let last: unknown;\n  for (let attempt = 0; attempt < attempts; attempt++) {\n    try {\n      return await charge({ orderId, amountCents, dryRun });\n    } catch (error) {\n      last = error;\n    }\n  }\n  throw last;\n}\n\nexport const previewRetry = (orderId: string) => retryCharge(orderId, 500, 3, true);\n"
+  }
+}

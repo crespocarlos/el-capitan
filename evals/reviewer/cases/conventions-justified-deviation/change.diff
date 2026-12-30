@@ -1,0 +1,9 @@
+diff --git a/src/ledger/raw_ticket.ts b/src/ledger/raw_ticket.ts
+new file mode 100644
+--- /dev/null
++++ b/src/ledger/raw_ticket.ts
+@@ -0,0 +1,4 @@
++import { z } from 'zod';
++
++/** A support ticket as the desk returns it; unknown fields are kept, because the desk is still adding some. */
++export const rawTicketSchema = z.object({ ticket_id: z.string() }).passthrough();

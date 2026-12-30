@@ -362,8 +362,8 @@ def test_select_returns_required_personas(tmp: Path) -> None:
     from core.review.review_vocabulary import selected
 
     paths = [".cursor/skills/x/SKILL.md", "rules/elcap-router.mdc", "evals/a.json"]
-    assert sorted(selected("changes", paths, True, False)) == ["acceptance", "core", "impact", "prompts"]
-    assert sorted(selected("pr", ["x.ts"], False, False)) == ["core"]
+    assert sorted(selected("changes", paths, True, False)) == ["acceptance", "conventions", "core", "impact", "prompts"]
+    assert sorted(selected("pr", ["x.ts"], False, False)) == ["conventions", "core"]
     assert "prompts" in selected("changes", ["evals/reviewer/helpers.py"], False, False)
     assert "prompts" in selected("self", ["src/core/task/prompts/builder.md"], False, False)
     # Specs and ideas have no diff to derive lenses from; an empty selection would mean
@@ -867,6 +867,17 @@ def test_a_persona_run_at_its_turn_cap_is_counted(tmp: Path, monkeypatch: pytest
     assert row["at_cap"] == 1
 
 
+def test_a_split_lens_costs_what_its_reviewers_of_one_review_cost_together(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = tmp / "home" / ".agent" / "reviews" / "repo" / "r1"
+    folder.mkdir(parents=True)
+    spent = {"models": {"claude-opus-5-5": {"output": 50_000}}, "tools": {}}
+    for persona, turns in (("conventions", 4), ("conventions-2", 9)):
+        (folder / f"{persona}.a.usage.json").write_text(json.dumps({"persona": persona, **spent, "turns": turns}))
+    monkeypatch.setenv("HOME", str(tmp / "home"))
+    [row] = review_metrics().costs
+    assert (row["name"], row["runs"], row["usd_per_run"], row["turns_max"]) == ("conventions", 1, 2.0, 9), row
+
+
 def test_the_address_window_ends_at_the_owners_next_prompt() -> None:
     from datetime import UTC, datetime
 
@@ -1094,8 +1105,7 @@ def test_consolidate_groups_overlap_only_and_never_rewrites_a_label(tmp: Path) -
 
 def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
     """`report.md` carries each finding's body (its comment's first paragraph) and a blocking finding's excerpt, so
-    it is the reply verbatim; persist accepts it with no `### Reviewers` line for a hook-saved reply, only the one saying
-    that the BLOCK verdict and the approving lens disagree."""
+    it is the reply verbatim; persist accepts it and adds no `### Reviewers` section for a hook-saved reply."""
     body = "Could `row` be null here? The caller passes `None` on an empty page.\n\nSecond paragraph stays out."
     rows = [
         candidate("Missing null guard", 3, "blocking", "attack", comment=body, excerpt="const value = row.data;"),
@@ -1120,10 +1130,7 @@ def test_consolidation_renders_a_report_persist_accepts(tmp: Path) -> None:
     save_out(out_dir, "attack", RAW_REPLY)
     persist(out_dir, review_dir / "report.md", consolidation, mode="changes", personas=["attack"], files=["a.ts"])
     review = (out_dir / "REVIEW.md").read_text()
-    reviewers = [line for line in review.split("### Reviewers", 1)[1].split("###", 1)[0].splitlines() if line.strip()]
-    assert "Verdict: BLOCK" in review and reviewers == [
-        "- the verdict BLOCK and the lenses' assessments disagree: weigh both (Assessment of the change, below)"
-    ], review
+    assert "Verdict: BLOCK" in review and "### Reviewers" not in review, review
 
 
 def test_a_lens_says_what_it_read_and_hands_off_in_its_block_and_the_report_shows_both(tmp: Path) -> None:
@@ -1214,14 +1221,14 @@ def test_consolidation_links_pr_anchors_and_keeps_invalid_anchors_plain(tmp: Pat
     ("verdict", "word", "held_at", "said"),
     [
         ("PASS", "request-changes", "BLOCK", True),
-        ("BLOCK", "approve", "BLOCK", True),
+        ("BLOCK", "approve", "BLOCK", False),
         ("BLOCK", "request-changes", "BLOCK", False),
         ("BLOCK", "", "BLOCK", False),
     ],
 )
 def test_a_lens_requesting_changes_holds_the_verdict_at_block(verdict: str, word: str, held_at: str, said: bool) -> None:
     """Any `request-changes` holds the verdict at BLOCK, whatever relabelling left of the findings, and says so (naming
-    no verdict when none was derived); an approval and no request behind a BLOCK is said; `word` "" is no assessment."""
+    no verdict when none was derived); a BLOCK the findings gave needs no line; `word` "" is no assessment."""
     assessed = {"attack": (word, "why")} if word else {}
     found, lines = assessed_verdict({"assessed": assessed}, Verdict(verdict) if verdict else "")
     assert (found, bool(lines)) == (Verdict(held_at), said), lines

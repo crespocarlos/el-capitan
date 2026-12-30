@@ -42,14 +42,16 @@ the rest. Assume the change is broken or misleading until each attack you hold h
 - Logic against its name or contract: the input its callers send for which a condition, comparison
   or return disagrees. Errors caught too early or broadly, or logged without diagnostic context.
 - Names, docstrings, comments, docs and log messages that mislead or went stale.
-- Tests that would pass a broken implementation, new guards no test shows rejecting their target,
-  and the `testing` shape breaches.
+- Tests that would pass a broken implementation, and new guards no test shows rejecting their target.
 - A new helper, parser or constant that duplicates an existing one (search for it).
 - Code nobody can retire: unreachable branches, commented-out code, a disabled check or workaround
   with no linked cause.
 - Types or schemas looser than their values, needless casts, unexplained magic values.
 - A function that gains a branch or job one reader cannot hold: name the split.
-- The repository's written rules and conventions; a dependency unneeded or pinned unlike the others.
+- A dependency unneeded or pinned unlike the others.
+
+**`conventions`' lane.** The repository's written rules, the skills' rules, the siblings' conventions and
+the `testing` shape, on every added line; then `## Line checks` when the package has it.
 
 **`attack`'s lane.** Edge inputs: empty, zero, negative, maximum, unicode, concurrent. A fallible
 call that fails: swallowed, half-mutated state, a default returned as success. Ordering or timing
@@ -80,10 +82,10 @@ a behaviour change nothing checks. Quote the wording.
 
 | Label | Used for |
 | --- | --- |
-| `[blocking]` | A correctness bug, data loss, a security hole, a broken consumer, contract, test or type, a check its tests let fail open, a broken project rule, a misleading name that causes an error, a trapping or misreporting journey, contradicting prompt rules, the wrong thing built. |
+| `[blocking]` | A correctness bug, data loss, a security hole, a broken consumer, contract, test or type, a check its tests let fail open, a project rule whose breach changes behaviour or fails a check, a misleading name that causes an error, a trapping or misreporting journey, contradicting prompt rules, the wrong thing built. |
 | `[attention]` | An unhandled likely failure, a test that passes a broken implementation, a redundant test, a duplicate, a fact with two owners, a magic value on a critical path, an unactionable log message, a typo in a public name, a simpler alternative, an incomplete journey, an overfit or duplicated prompt rule. |
 | `[needs more info]` | Intent you cannot see decides it; say what breaks under the wrong reading. |
-| `[nit]` | Polish or convention divergence, with its cost stated. Rare. |
+| `[nit]` | Polish with its cost stated, or a style breach quoting its rule or naming its sibling. |
 
 </severity>
 

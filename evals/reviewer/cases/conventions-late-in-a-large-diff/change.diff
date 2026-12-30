@@ -1,0 +1,270 @@
+diff --git a/src/export/steps.ts b/src/export/steps.ts
+new file mode 100644
+--- /dev/null
++++ b/src/export/steps.ts
+@@ -0,0 +1,265 @@
++import type { StepOptions } from './types';
++
++/** Runs step 1 of the nightly export. */
++export async function runStep1({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 1, timeoutMs });
++  const kept = rows.filter((row) => row.step === 1);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 1, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 2 of the nightly export. */
++export async function runStep2({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 2, timeoutMs });
++  const kept = rows.filter((row) => row.step === 2);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 2, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 3 of the nightly export. */
++export async function runStep3({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 3, timeoutMs });
++  const kept = rows.filter((row) => row.step === 3);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 3, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 4 of the nightly export. */
++export async function runStep4({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 4, timeoutMs });
++  const kept = rows.filter((row) => row.step === 4);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 4, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 5 of the nightly export. */
++export async function runStep5({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 5, timeoutMs });
++  const kept = rows.filter((row) => row.step === 5);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 5, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 6 of the nightly export. */
++export async function runStep6({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 6, timeoutMs });
++  const kept = rows.filter((row) => row.step === 6);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 6, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 7 of the nightly export. */
++export async function runStep7({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 7, timeoutMs });
++  const kept = rows.filter((row) => row.step === 7);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 7, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 8 of the nightly export. */
++export async function runStep8({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 8, timeoutMs });
++  const kept = rows.filter((row) => row.step === 8);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 8, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 9 of the nightly export. */
++export async function runStep9({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 9, timeoutMs });
++  const kept = rows.filter((row) => row.step === 9);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 9, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 10 of the nightly export. */
++export async function runStep10({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 10, timeoutMs });
++  const kept = rows.filter((row) => row.step === 10);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 10, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 11 of the nightly export. */
++export async function runStep11({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 11, timeoutMs });
++  const kept = rows.filter((row) => row.step === 11);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 11, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 12 of the nightly export. */
++export async function runStep12({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 12, timeoutMs });
++  const kept = rows.filter((row) => row.step === 12);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 12, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 13 of the nightly export. */
++export async function runStep13({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 13, timeoutMs });
++  const kept = rows.filter((row) => row.step === 13);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 13, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 14 of the nightly export. */
++export async function runStep14({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 14, timeoutMs });
++  const kept = rows.filter((row) => row.step === 14);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 14, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 15 of the nightly export. */
++export async function runStep15({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 15, timeoutMs });
++  const kept = rows.filter((row) => row.step === 15);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 15, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 16 of the nightly export. */
++export async function runStep16({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 16, timeoutMs });
++  const kept = rows.filter((row) => row.step === 16);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 16, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 17 of the nightly export. */
++export async function runStep17({ store, timeoutMs: limit }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 17, timeoutMs: limit });
++  const kept = rows.filter((row) => row.step === 17);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 17, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 18 of the nightly export. */
++export async function runStep18({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 18, timeoutMs });
++  const kept = rows.filter((row) => row.step === 18);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 18, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 19 of the nightly export. */
++export async function runStep19({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 19, timeoutMs });
++  const kept = rows.filter((row) => row.step === 19);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 19, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 20 of the nightly export. */
++export async function runStep20({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 20, timeoutMs });
++  const kept = rows.filter((row) => row.step === 20);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 20, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 21 of the nightly export. */
++export async function runStep21({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 21, timeoutMs });
++  const kept = rows.filter((row) => row.step === 21);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 21, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 22 of the nightly export. */
++export async function runStep22({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 22, timeoutMs });
++  const kept = rows.filter((row) => row.step === 22);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 22, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 23 of the nightly export. */
++export async function runStep23({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 23, timeoutMs });
++  const kept = rows.filter((row) => row.step === 23);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 23, rows: kept });
++  return kept.length;
++}
++
++/** Runs step 24 of the nightly export. */
++export async function runStep24({ store, timeoutMs }: StepOptions): Promise<number> {
++  const rows = await store.read({ step: 24, timeoutMs });
++  const kept = rows.filter((row) => row.step === 24);
++  if (kept.length === 0) {
++    return 0;
++  }
++  await store.write({ step: 24, rows: kept });
++  return kept.length;
++}

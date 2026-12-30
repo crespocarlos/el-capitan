@@ -16,6 +16,17 @@
         ]
       }
     },
+    "conventions": {
+      "layers": ["core", "foundation", "wiring", "ui", "tests"],
+      "guidance": {"topics": ["code", "edit", "contract", "layout"], "cap": 16000},
+      "select": {"code": "code review"},
+      "line_checks": true,
+      "split": 400,
+      "skills": {
+        "preload": ["lookups", "testing", "engineering"],
+        "when": [{"declared": true, "except": ["prompt-authoring"]}]
+      }
+    },
     "attack": {
       "layers": ["core", "foundation", "wiring"],
       "guidance": {"topics": ["contract", "code", "edit"], "cap": 16000},

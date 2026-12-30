@@ -193,6 +193,14 @@ def test_undecided_findings_are_your_move_and_a_pull_request_not_read_yet_hides_
     assert group(task, NOW) == DONE, "it may be merged: showing it now would make it vanish a moment later"
 
 
+def test_files_changed_since_the_review_are_named_and_move_the_task_nowhere() -> None:
+    task = row("a")
+    task.states, task.unreviewed = {"a": "closed"}, 1
+    assert (group(task, NOW), says(task)) == (OPEN, "1 file unreviewed")
+    task.states = {"a": "working"}
+    assert says(task) == "working"
+
+
 def test_enter_opens_the_session_the_row_speaks_of(tmp: Path) -> None:
     both, waits = row("newest"), row("waits")
     both.shares += waits.shares

@@ -362,7 +362,8 @@ def normalized_title(title: str) -> str:
 
 
 def canonical_personas(value: object, *, split_commas: bool = True) -> list[str]:
-    """The persona names a caller named, normalized and validated against the vocabulary."""
+    """The persona names a caller named, normalized and validated against the vocabulary; a split lens's piece keeps its
+    own name (`review_personas.lens_of`)."""
     if not split_commas and isinstance(value, str) and "," in value:
         raise ValueError("comma-separated personas are invalid; pass each persona as a separate argument")
     raw = value if isinstance(value, list) else str(value or "").split(",")
@@ -373,7 +374,7 @@ def canonical_personas(value: object, *, split_commas: bool = True) -> list[str]
             raise ValueError("comma-separated personas are invalid; pass each persona as a separate argument")
         if not name:
             continue
-        if name not in PERSONAS:
+        if registry.lens_of(name) not in PERSONAS:
             raise ValueError(f"unknown persona: {item!r} (expected one of {sorted(PERSONAS)})")
         if name not in result:
             result.append(name)

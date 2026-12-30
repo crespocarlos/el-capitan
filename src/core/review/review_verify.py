@@ -228,12 +228,12 @@ def apply(review_dir: Path, findings: list[dict], groups: list[dict], order: lis
 
 
 def verified_line(counts: Counter) -> str:
-    """The `### Reviewers` line for the step."""
+    """The `details.md` line for the step."""
     return "- verified at the PR head: " + ", ".join(f"{counts[str(word)]} {word}" for word in VerifyResult)
 
 
 def settle_findings(review_dir: Path, reply: Verification) -> str:
-    """Apply the verifier's reply to `candidates.json`; the `### Reviewers` line. ValueError naming every result that
+    """Apply the verifier's reply to `candidates.json`; the `details.md` line. ValueError naming every result that
     breaks the schema, or findings that moved since the prompt."""
     path = review_dir / "candidates.json"
     data = json.loads(path.read_text(encoding="utf-8"))

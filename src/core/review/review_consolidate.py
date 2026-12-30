@@ -18,13 +18,14 @@ from pathlib import Path
 from core.review.review_context import head_file
 from core.review.review_findings import is_path_prefix, mark_outside
 from core.review.review_hunks import GUTTER
-from core.review.review_models import to_finding
+from core.review.review_models import Finding, to_finding
 from core.review.review_parse import header_paths
-from core.review.review_vocabulary import ACTED_LABELS, DISPOSITION, EMITTED, EVIDENCE_LOCATION, Label
+from core.review.review_vocabulary import ABSENT, ACTED_LABELS, DISPOSITION, EMITTED, EVIDENCE_LOCATION, Disposition, Label, normalized_title
 from lib.files import atomic_write
 from lib.git import GitError, blob_at
 
 SCHEMA_VERSION = 1
+PACKAGE = "package"  # on a split lens's candidate until `check_anchors`: the piece whose package its lines were read in
 SEVERITY_ORDER = (Label.BLOCKING, Label.ATTENTION, Label.CONCERN, Label.NEEDS_MORE_INFO, Label.NIT)
 PRINTED = re.compile(rf"^ *(\d+){GUTTER}")  # a package row's file line, as `numbered` prints it
 QUOTED = ("evidence", "comment", "validation")  # where a finding quotes the code it anchors
@@ -76,7 +77,7 @@ def clusters(findings: list[dict]) -> list[list[int]]:
     (A with B, B with C, A not with C) is two defects and stays two findings, each with its own fix. Lenses pick `kind`
     loosely (one defect arrives as `other` and `documentation`), so only `security` keeps its own bucket, never folded
     into another."""
-    spans = {i: s for i, f in enumerate(findings) if f.get("disposition") in EMITTED and (s := span(f))}
+    spans = {i: s for i, f in enumerate(findings) if f.get("disposition") in EMITTED and not f.get("group") and (s := span(f))}
     kind = lambda i: str(findings[i].get("kind", "")).strip().lower() == "security"  # noqa: E731 - a local one-liner closing over `findings`
     words = {i: claim_words(findings[i].get("title")) - claim_words(spans[i][0]) for i in spans}
     links: set[frozenset[int]] = set()
@@ -239,17 +240,18 @@ def check_anchors(review_dir: Path, found: list[dict], hunks: list[dict], repo: 
     the file line its package line prints when that line is a numbered row of the file; one inside its file but, in a PR
     review, outside every hunk of it moves only when the finding quotes that row's code, else keeps its line
     (`anchor_from` keeps the package line for the report). An emitted one past the end that cannot move loses only its
-    `line` and `line_end`, with a `line dropped:` reason, so `comments.md` lists it without a line and its label stands."""
+    `line` and `line_end`, with a `line dropped:` reason, so `comments.md` lists it without a line and its label stands.
+    `PACKAGE` is no part of the record and is removed."""
     packages: dict[str, list[Row | None]] = {}
     for finding in found:
         path, line = finding.get("file"), finding.get("line")
+        persona = finding.pop(PACKAGE, finding["persona"])
         if not isinstance(path, str) or isinstance(line, bool) or not isinstance(line, int):
             continue
         length = file_length(review_dir, path, repo, pr)
         past = length is not None and line > length
         if not past and (not pr or in_hunks(path, line, hunks)):
             continue
-        persona = finding["persona"]
         if persona not in packages:
             packages[persona] = package_rows(review_dir, persona)
         row = row_at(packages[persona], line, path)
@@ -261,9 +263,54 @@ def check_anchors(review_dir: Path, found: list[dict], hunks: list[dict], repo: 
             finding.pop("line_end", None)
 
 
-def group_all(findings: list[dict]) -> list[dict]:
-    """Mark members in place (`group`, `merged_into`, `group_severity`) and return the side list."""
+def group_repeats(found: list[dict]) -> None:
+    """Merge one lens's emitted nits of one title, a rule broken in several places, into the best scored of them: a
+    repeated rule takes one slot of the nit cap. The others stay in the record with their own comment and fix, so the
+    verifier can part them, and `name_places` puts their places in the comment."""
+    repeats: dict[tuple[str, str], list[dict]] = {}
+    for finding in found:
+        if finding["label"] == Label.NIT and finding["disposition"] in EMITTED:
+            repeats.setdefault((finding["persona"], normalized_title(finding["title"])), []).append(finding)
+    for number, places in enumerate((places for places in repeats.values() if len(places) > 1), 1):
+        lead = min(places, key=rank)
+        for finding in places:
+            finding["group"] = f"r{number}"
+            if finding is not lead:
+                finding.update(disposition=Disposition.MERGED, merged_into=finding["group"])
+
+
+def name_places(findings: list[Finding]) -> list[Finding]:
+    """`findings`, the comment of each one that `group_repeats` merged others into naming their places. Run once the
+    verifier has decided them, so a place it refuted is not named."""
+    place = lambda f: f"`{f.text('file')}" + (f":{f.text('line')}`" if f.text("line") else "`")  # noqa: E731 - a local one-liner used by the lines below
+    for lead in findings:
+        if not lead.group or lead.merged_into:
+            continue
+        same = [f for f in findings if f.merged_into == lead.group and normalized_title(f.title) == normalized_title(lead.title)]
+        if others := [name for name in dict.fromkeys(map(place, same)) if name != place(lead)]:
+            lead.comment = f"{lead.text('comment')} Also at {', '.join(others)}.".strip()
+            lead.suggestion = ABSENT  # one click would fix one place and read as done
+    return findings
+
+
+def repeat_groups(findings: list[dict]) -> list[dict]:
+    """The side-list entry of each group `group_repeats` made, its lines those of the finding that leads it."""
     groups = []
+    for lead in findings:
+        if not (gid := lead.get("group")) or lead.get("merged_into"):
+            continue
+        _, first, last = span(lead) or ("", 0, 0)
+        members = [f["title"] for f in findings if f.get("group") == gid]
+        groups.append(
+            {"id": gid, "file": lead.get("file"), "lines": [first, last], "representative": lead["title"], "group_severity": lead["label"], "members": members}
+        )
+    return groups
+
+
+def group_all(findings: list[dict]) -> list[dict]:
+    """Mark members in place (`group`, `merged_into`, `group_severity`) and return the side list, which starts with the
+    groups `group_repeats` made: those stay as they are, so no place of a repeated rule leaves the report."""
+    groups = repeat_groups(findings)
     for number, members in enumerate(clusters(findings), 1):
         gid = f"g{number}"
         rep = min(members, key=lambda i: (rank(findings[i]), i))
@@ -308,9 +355,6 @@ def draft(review_dir: Path) -> Consolidated:
     findings = data.get("findings") if isinstance(data, dict) else data
     if not isinstance(findings, list) or not all(isinstance(f, dict) for f in findings):
         raise ValueError(f"{source}: expected a JSON list of findings or an object with a findings list")
-    for f in findings:
-        for key in ("group", "group_severity", "merged_into"):
-            f.pop(key, None)
     hunks = read_hunks(review_dir)
     for f in findings:
         if "hunks" not in f and (ids := resolve_hunks(f, hunks)):

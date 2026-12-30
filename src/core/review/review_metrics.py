@@ -18,6 +18,7 @@ from statistics import median
 from core.review import review_records as records
 from core.review.outcome_schema import metric
 from core.review.review_capture import SESSION
+from core.review.review_personas import BY_NAME, lens_of
 from core.review.review_transcript import entries
 from core.review.review_vocabulary import PROBE, Outcome
 from core.review.review_workspace import ran_light
@@ -169,8 +170,9 @@ def turn_caps() -> dict[str, int]:
 def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], list[Row]]:
     """`(median dollars per review, a row per agent, a row per tool)` over the usage records saved since `since`, plus
     the orchestrator of each finished review. The median covers only reviews with a measured orchestrator, so a review
-    is never counted without it. The `address` row is outside the median. A run on a model with no price leaves its dollars unknown, counted in `unpriced`."""
-    agents: dict[str, list[float | None]] = {}
+    is never counted without it. The `address` row is outside the median. A run on a model with no price leaves its dollars unknown, counted in `unpriced`.
+    A split lens's reviewers of one review are one run, which costs what they cost together."""
+    agents: dict[str, dict[tuple[Path, int], list[float | None]]] = {}
     reviews: dict[Path, list[float | None]] = {}
     tools: dict[str, Counter[str]] = {}
     turns: dict[str, list[int]] = {}  # a record saved before turns were counted has none, so it is left out
@@ -184,11 +186,12 @@ def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], li
     records_of += [
         (path.parent, {"persona": ADDRESS, **used}) for path in sorted(top.glob(f"*/*/{SESSION}")) if kept(path) and (used := addressing(path.parent))
     ]
-    for folder, record in records_of:
-        cost = dollars(record["models"])
-        agents.setdefault(record["persona"], []).append(cost)
+    for number, (folder, record) in enumerate(records_of):
+        cost, lens = dollars(record["models"]), lens_of(record["persona"])
+        split = lens in BY_NAME and BY_NAME[lens].split
+        agents.setdefault(lens, {}).setdefault((folder, -1 if split else number), []).append(cost)
         if isinstance(record.get("turns"), int):
-            turns.setdefault(record["persona"], []).append(record["turns"])
+            turns.setdefault(lens, []).append(record["turns"])
         if record["persona"] not in (PROBE, ADDRESS):  # the address step follows the review; it is not in the review's price
             reviews.setdefault(folder, []).append(cost)
         for name, counted in record["tools"].items():
@@ -197,10 +200,10 @@ def usage(top: Path, repo: str, since: str) -> tuple[float | None, list[Row], li
     totals = [sum(cost for cost in costs if cost is not None) for folder, costs in reviews.items() if folder in complete and None not in costs]
     rows = []
     caps = turn_caps()
-    for name, costs in sorted(agents.items()):
-        priced = [cost for cost in costs if cost is not None]
+    for name, runs in sorted(agents.items()):
+        priced = [sum(cost for cost in costs if cost is not None) for costs in runs.values() if None not in costs]
         per_run = round(sum(priced) / len(priced), 2) if priced else None
-        row: Row = {"name": name, "runs": len(costs), "unpriced": len(costs) - len(priced), "usd_per_run": per_run}
+        row: Row = {"name": name, "runs": len(runs), "unpriced": len(runs) - len(priced), "usd_per_run": per_run}
         if used := turns.get(name):
             # A run at its cap was cut off: it may have no final reply, so it reads like a quiet run without this count.
             # A resumed run's saved transcript holds its resume too, so its messages count: a run resumed once can

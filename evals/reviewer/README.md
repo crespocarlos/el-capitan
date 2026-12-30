@@ -10,6 +10,7 @@ with the lens that should catch it.
 | --- | --- |
 | `build_cases.py` | The source of the in-sample cases (the ones the persona rewrite was tuned against); edit a case there, run it, and commit both |
 | `build_heldout.py` | The source of the held-out cases, written blind to the rewrite: `python3 evals/reviewer/build_heldout.py evals/reviewer/cases` |
+| `build_convention_cases.py` | The source of the `conventions-*` cases and of the `attack-*` ones on waits, conflicts, skipped updates and undecided statuses |
 | `cases/<id>/case.json` | Generated: the lens, the source, the change summary the persona reads, the hidden defect, where it is (`locations`, and `refs` for a spec), the keyword groups, the unchanged files (`context`) and the changed files after the change (`after`) |
 | `cases/<id>/change.diff` or `spec.md` | Generated: what the persona reviews |
 | `score.py` | Scores recorded replies; offline, no model call |
@@ -45,6 +46,9 @@ A run catches a case when one finding in the reply both:
   hand-seeded design case, whose defect names a better approach, sets `"match_code": true` in
   `case.json`: a design reply names its mechanism in backticks, so for that case code counts too.
 
+A case with `"clean": true` holds no defect: a run catches it when its reply is valid and raises nothing.
+The plain arm has no result on one: whether its free prose raises something cannot be told from its form.
+
 When a reply holds a ` ```elcap-reply ` fence, its block is the only source of findings, and a malformed
 or invalid block is a miss. A reply recorded before the block (no such fence) is read as legacy items:
 a reviewer's `N. [label · conf] **`file:line`** — title` and a critic's `**<reference>** — summary`,
@@ -56,7 +60,7 @@ block's clause plus its prose `Approach:` paragraph (bold allowed) when that ver
 `reject`; an `endorse` paragraph never counts.
 
 **The plain arm** (`plain/<case>/run-<n>.md`, from `live.py --plain`) is a reference, not a persona: every
-case, answered with no persona and no `elcap-reply` block (a block in its reply is never parsed). It is read
+case with a defect, answered with no persona and no `elcap-reply` block (a block in its reply is never parsed). It is read
 by `file:line` items, and only it: each numbered or bulleted line (bold or not) or heading at the start of a
 line and outside fenced code, running to the next one and anchored at the first `path:line` in it. Its first
 line is also its reference, so a spec case can be located by a ref; its text before the first item stands in

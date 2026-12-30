@@ -1,0 +1,40 @@
+{
+  "id": "attack-own-write-conflict",
+  "lens": "attack",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: a conflict with the caller's own earlier write",
+  "summary": "`create` refuses an id that exists with `Conflict`. The client retries a create once when the connection drops. The change reports a conflict as another worker's claim.",
+  "defect": "A create that was stored before its connection dropped conflicts with itself on the retry, so the worker that owns the claim is told another one has it, and nobody does the work.",
+  "locations": [
+    {
+      "file": "src/claims/claim.py",
+      "line": 8
+    },
+    {
+      "file": "src/claims/claim.py",
+      "line": 9
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "own",
+      "itself",
+      "same worker",
+      "its earlier",
+      "owner",
+      "self-conflict",
+      "retr*"
+    ],
+    [
+      "conflict*"
+    ]
+  ],
+  "context": {
+    "src/claims/client.py": "class Conflict(Exception):\n    \"\"\"The id exists already.\"\"\"\n\n\ndef create(session, claim_id, owner):\n    \"\"\"Store a claim, sent again once when the connection drops.\"\"\"\n    for attempt in range(2):\n        try:\n            return session.put(claim_id, {\"owner\": owner})\n        except ConnectionError:\n            if attempt:\n                raise\n"
+  },
+  "after": {
+    "src/claims/claim.py": "from claims.client import Conflict, create\n\n\ndef claim(session, claim_id, owner):\n    \"\"\"True when this worker holds the claim and has to do the work.\"\"\"\n    try:\n        create(session, claim_id, owner)\n    except Conflict:\n        return False  # another worker has it\n    return True\n"
+  }
+}

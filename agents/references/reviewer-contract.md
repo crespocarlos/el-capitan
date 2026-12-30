@@ -15,11 +15,12 @@ Exactly one label per finding, from this closed set. In the `elcap-reply` JSON `
 | `[blocking]` | Must resolve before the change proceeds: a broken assumption, a defect that reaches production, a contract that breaks a consumer. |
 | `[attention]` | Worth fixing, not required: a real weakness with a clear fix. |
 | `[needs more info]` | You cannot judge without an answer. State the stakes: what breaks if the assumption is wrong. |
-| `[nit]` | Polish with a stated cost; a nit with no cost is noise, so drop it. |
+| `[nit]` | Polish with a stated cost, or a style breach: the rule it quotes, with its file, or the sibling it names by `path:line`, is the cost. A nit with none of these is noise, so drop it. |
 | `[concern]` | Spec or idea review only, in place of `[attention]`: the plan is weakened, nothing is implemented yet. `[blocking]` there means a broken assumption or a missing requirement. |
 
-A question without stated stakes is a nit in disguise: upgrade it or drop it. Prefer fewer findings that
-name a concrete harm.
+A question without stated stakes is a nit in disguise: upgrade it or drop it. Prefer findings that name a
+concrete harm, or the rule or convention they break. A broken rule whose breach changes behaviour or fails a check takes
+the label of that effect, not `[nit]`.
 
 A finding that proposes new protection (a guard, check, validation, fallback, lock or test) names the
 failure it prevents, an observed incident or a reproducible scenario with inputs an agent or user would
@@ -76,7 +77,7 @@ outside the package (`[]` for none), so the reader can tell what the review saw;
 holds the note `lookups` asks for, else `""`; `handoffs` is `[]` unless "One owner per lane"
 below calls for one. `kind` is one of `security`,
 `correctness`, `reliability`, `documentation`, `testing`, `other`. `verified` says you read `evidence`
-yourself; `validation` what that read showed. `comment` is the message a reviewer would type to the author, ready to paste: two sentences at most, plain and direct, saying the failure scenario, a nit's cost, or a `[needs more info]` question with its stakes. It does not restate the diff or the code the finding quotes.
+yourself; `validation` what that read showed. `comment` is the message a reviewer would type to the author, ready to paste: two sentences at most, plain and direct, saying the failure scenario, a nit's cost, rule or sibling, or a `[needs more info]` question with its stakes. It does not restate the diff or the code the finding quotes.
 
 **The failure scenario** makes a `[blocking]` or `[attention]` finding actionable: the concrete input,
 state or sequence, and the wrong outcome it produces (inputs → wrong outcome), in words. "A second
@@ -95,7 +96,8 @@ not. If you cannot state one, the finding is `[needs more info]` with the questi
   2-3 lines it read under `excerpt` (the tool swaps in the fetched head's lines; checks:
   `src/TOOLS.md`). A claim you could verify only against a base revision is `[needs more info]`
   naming the base excerpt.
-- One issue per finding, even when two share a root cause.
+- One issue per finding, even when two share a root cause. Nits of one rule carry the same `title`: the
+  collector merges them into one that names every place.
 - `fix` is one sentence on what to change at the anchor, distinct from the scenario in `comment`. When
   that change is an edit to the anchored lines, also give `suggestion`: code only, the exact lines that
   replace them, so the author applies it in one click. A finding has none when its fix is a choice for the
@@ -124,7 +126,8 @@ one-clause `clause`. A handoff is not a finding (the report raises one to an abs
 
 | Lens | Lane it owns | At the boundary |
 | --- | --- | --- |
-| core | Correctness and quality inside the change: logic against names, stale docs, tests that would not fail, duplicates, conventions | covers every lane whose lens is not in the run, and no other |
+| core | Correctness and quality inside the change: logic against names, stale docs, tests that would not fail, duplicates | covers every lane whose lens is not in the run, and no other |
+| conventions | The written rules and the neighbouring code's conventions: names, structure, doc comments, signatures, test shape | leaves a breach that changes behaviour to the lens that owns the effect |
 | attack | Failure sequences across calls: edge inputs, partial failure and rerun, concurrency, ordering, security | names the user impact in one clause of its own finding |
 | impact | Effects outside the diff: consumers and design, formats and migrations, ownership, import direction, behaviour across harnesses | reports a prompt only as one end of a component contract (the output a parser reads) |
 | acceptance | The change against its stated purpose: each criterion, user-visible messages and journeys | reports only what the person sees that attack would not |

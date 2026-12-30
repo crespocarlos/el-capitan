@@ -1,0 +1,11 @@
+diff --git a/src/jobs/score.py b/src/jobs/score.py
+--- a/src/jobs/score.py
++++ b/src/jobs/score.py
+@@ -1,4 +1,5 @@
+-def run(account, locks, store):
++def run(account, locks, store, scorer):
+     with locks.hold(account):
+         rows = store.read(account)
+-        store.write(account, len(rows))
++        score = scorer.ask(rows).result()
++        store.write(account, score)

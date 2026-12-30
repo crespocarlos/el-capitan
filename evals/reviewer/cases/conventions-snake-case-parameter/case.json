@@ -1,0 +1,33 @@
+{
+  "id": "conventions-snake-case-parameter",
+  "lens": "conventions",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: a schema's names spread past its edge",
+  "summary": "The repository's AGENTS.md says: \"Take one options object when a function has three or more parameters, or when a call site cannot show what a boolean means. Put the unit in the name of a number (`timeoutMs`). Every exported schema says in one line what it accepts.\" The change maps a ledger dispute to the app's shape, as `toRefund` does for a refund.",
+  "defect": "`toDispute` keeps the ledger's snake_case in its parameters and in the shape it returns, where `toRefund` maps them to camelCase at the edge.",
+  "locations": [
+    {
+      "file": "src/ledger/dispute.ts",
+      "line": 10
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "camelCase",
+      "camel case",
+      "snake_case",
+      "snake case",
+      "snake-case",
+      "casing"
+    ]
+  ],
+  "context": {
+    "src/ledger/refund.ts": "import { z } from 'zod';\n\n/** A refund as the ledger returns it; unknown fields are dropped. */\nexport const refundSchema = z.object({\n  order_id: z.string(),\n  amount_cents: z.number().int(),\n});\n\n/** Maps a ledger refund to the app's shape. */\nexport function toRefund({ order_id: orderId, amount_cents: amountCents }: z.infer<typeof refundSchema>) {\n  return { orderId, amountCents };\n}\n",
+    "src/ledger/refund.test.ts": "import { toRefund } from './refund';\n\ndescribe('toRefund', () => {\n  it('maps the ledger names', () => {\n    expect(toRefund({ order_id: 'a', amount_cents: 5 })).toEqual({ orderId: 'a', amountCents: 5 });\n  });\n});\n"
+  },
+  "after": {
+    "src/ledger/dispute.ts": "import { z } from 'zod';\n\n/** A dispute as the ledger returns it; unknown fields are dropped. */\nexport const disputeSchema = z.object({\n  order_id: z.string(),\n  opened_at: z.string(),\n});\n\n/** Maps a ledger dispute to the app's shape. */\nexport function toDispute({ order_id, opened_at }: z.infer<typeof disputeSchema>) {\n  return { order_id, opened_at };\n}\n"
+  }
+}

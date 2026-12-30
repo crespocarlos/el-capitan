@@ -11,13 +11,15 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import os
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from core.review.review_records import JOURNAL, owner, read_journal
+from core.review.review_status import REVIEW_FILE
 from lib.files import parse_stamp, utc_now
-from lib.git import GitError, remote_url, repo_name_from_url, slug_from_url
+from lib.git import GitError, base_ref, fork_point, head_sha, merge_base, output, remote_url, repo_name_from_url, rev_parse, slug_from_url
 from lib.runtime import RuntimePaths
 
 MANIFEST_FILE = "manifest.json"
@@ -118,17 +120,24 @@ def claimed(target: str, mode: str, paths: RuntimePaths | None = None) -> list[P
 
 
 def blob_id(path: Path) -> str | None:
-    """The git blob id (`git hash-object`) of a file's current bytes, or None when it is not there."""
+    """The id git gives a path's current content: a file's or a symlink's blob, a submodule's checked-out commit; None
+    when it is not there."""
     try:
-        raw = path.read_bytes()
-    except OSError:
+        if path.is_dir() and not path.is_symlink():
+            return head_sha(path) if (path / ".git").exists() else None
+        raw = os.fsencode(path.readlink()) if path.is_symlink() else path.read_bytes()
+    except (OSError, GitError):
         return None
     header = b"blob %d\0" % len(raw)
     return hashlib.sha1(header + raw).hexdigest()
 
 
-def manifest(root: Path, paths: list[str]) -> dict:
-    """The blob id of each changed path that exists, and the checkout root."""
+def manifest(root: Path, paths: list[str], staged: bool = False) -> dict:
+    """The blob id of each changed path that exists, in the working tree or, `staged`, in the index, and the checkout root."""
+    if staged:
+        rows = output(root, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", *paths]).split("\0") if paths else []
+        entries = [row.partition("\t") for row in rows if row]
+        return {"root": str(root.resolve()), "files": {path: entry.split()[1] for entry, _, path in entries if entry.endswith(" 0")}}
     files = {}
     for path in paths:
         identifier = blob_id(root / path)
@@ -201,6 +210,41 @@ def changed_since(root: Path, prior: Path, paths: list[str]) -> list[str]:
     record counts as changed)."""
     same = unchanged_since(root, manifest(root, paths), read(prior) or {})
     return [path for path in paths if path not in same]
+
+
+def finished(root: Path, branch: str, paths: RuntimePaths | None = None) -> list[dict]:
+    """The manifests of the finished reviews of the checkout `root` on `branch`, newest first; one that names no branch
+    is none of them."""
+    parent, at = (paths or RuntimePaths.default()).reviews / root.name, str(root.resolve())
+    seen = [read(run) or {} for run in sorted(parent.glob("[0-9]*"), reverse=True) if (run / REVIEW_FILE).is_file()] if branch else []
+    return [each for each in seen if (each.get("root"), each.get("branch")) == (at, branch)]
+
+
+def lasting_base(root: Path, base: str) -> str:
+    """`base` in a form that names the same start after later commits: another branch or a tag by its name, which may be
+    rebased, and what moves with this branch (`HEAD~2`, the branch itself) as the commit it is now."""
+    if not base:
+        return ""
+    name, own = (output(root, ["rev-parse", "--symbolic-full-name", ref]).strip() for ref in (base, "HEAD"))
+    return base if name.startswith("refs/") and name != own else rev_parse(root, f"{base}^{{commit}}")
+
+
+def not_reviewed(root: Path, branch: str, paths: RuntimePaths | None = None) -> list[str]:
+    """The tracked files `branch`, checked out at `root`, changes whose content is not what the last finished review that
+    read them saw, [] when it has no review: a review of the staged files alone leaves what earlier ones read reviewed.
+    They are counted from the base the last review of the whole branch was given, else (none given, or it is gone)
+    from the fork point."""
+    reviews = finished(root, branch, paths)
+    if not reviews:
+        return []
+    start, base = "", next((str(each["base"]) for each in reviews if "base" in each), "")
+    if base:
+        with contextlib.suppress(GitError):
+            start = merge_base(root, base)
+    start = start or fork_point(root, base_ref(root))
+    changed = output(root, ["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", start, "--"]).split("\0")
+    read_as = {path: next((files[path] for each in reviews if path in (files := each.get("files") or {})), "") for path in changed if path}
+    return [path for path, identifier in read_as.items() if blob_id(root / path) != identifier]
 
 
 def remote_key(url: str) -> str:

@@ -1,0 +1,15 @@
+diff --git a/src/claims/claim.py b/src/claims/claim.py
+new file mode 100644
+--- /dev/null
++++ b/src/claims/claim.py
+@@ -0,0 +1,10 @@
++from claims.client import Conflict, create
++
++
++def claim(session, claim_id, owner):
++    """True when this worker holds the claim and has to do the work."""
++    try:
++        create(session, claim_id, owner)
++    except Conflict:
++        return False  # another worker has it
++    return True

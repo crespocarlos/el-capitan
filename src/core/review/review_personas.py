@@ -6,7 +6,9 @@ it is required (`code` and `plan`: the reason in a code or a spec/idea review; `
 `structural`, `compat`, `contract`: a structural change, `--compat`, `--contract`; `full`: a full code review, from
 `--full`, a `full_review` path or an AGENTS.md change); and the flags `consumers` (its package carries the changed
 contracts' consumers), `uncapped_attention`, `light` (the light tier's one lens), `sliced`, `whole_spec`,
-`prompt_files` (its package carries prompt files whole); and `skills`: `preload`, the skills its agent file preloads
+`prompt_files` (its package carries prompt files whole), `line_checks` (its package lists what `line_checks` finds on
+the added lines; the `light` lens's does when no such lens is in the run); `split`, the added lines one reviewer of this lens takes, so a
+larger diff goes to several, each a piece (`lens_of`); and `skills`: `preload`, the skills its agent file preloads
 (`elcap lint` holds the two equal), and `when`, the rules by which its package carries a skill for this run (`SkillRule`)."""
 
 from __future__ import annotations
@@ -68,17 +70,19 @@ class Persona:
     sliced: bool = False
     whole_spec: bool = False
     prompt_files: bool = False
+    line_checks: bool = False
+    split: int = 0
     preload: tuple[str, ...] = field(default=())
     skill_rules: tuple[SkillRule, ...] = field(default=())
 
 
-FLAGS = ("consumers", "uncapped_attention", "light", "sliced", "whole_spec", "prompt_files")
+FLAGS = ("consumers", "uncapped_attention", "light", "sliced", "whole_spec", "prompt_files", "line_checks")
 SELECT_KEYS = {"code", "plan", "paths", "structural", "compat", "contract", "full"}
 
 
 def persona(name: str, entry: dict) -> Persona:
     """One registry entry; ValueError naming the lens and key for anything the schema does not have."""
-    unknown = set(entry) - {"layers", "guidance", "select", "skills", *FLAGS}
+    unknown = set(entry) - {"layers", "guidance", "select", "skills", "split", *FLAGS}
     if unknown:
         raise ValueError(f"{REGISTRY}: {name} has no key {sorted(unknown)[0]!r}")
     select, guidance, skills = entry.get("select") or {}, entry.get("guidance") or {}, entry.get("skills") or {}
@@ -88,6 +92,9 @@ def persona(name: str, entry: dict) -> Persona:
         raise ValueError(f"{REGISTRY}: {name}.select has no key {sorted(set(select) - SELECT_KEYS)[0]!r}")
     if not entry.get("layers") or not guidance.get("topics") or not isinstance(guidance.get("cap"), int):
         raise ValueError(f"{REGISTRY}: {name} needs layers and guidance.topics and guidance.cap")
+    split = entry.get("split", 0)
+    if isinstance(split, bool) or not isinstance(split, int) or split < 0:
+        raise ValueError(f"{REGISTRY}: {name}.split is a number of added lines, got {split!r}")
     return Persona(
         name,
         frozenset(entry["layers"]),
@@ -100,6 +107,7 @@ def persona(name: str, entry: dict) -> Persona:
         compat=bool(select.get("compat")),
         contract=bool(select.get("contract")),
         full=bool(select.get("full")),
+        split=split,
         preload=tuple(skills.get("preload") or ()),
         skill_rules=tuple(skill_rule(name, rule) for rule in skills.get("when") or ()),
         **{flag: bool(entry.get(flag)) for flag in FLAGS},
@@ -177,6 +185,19 @@ BY_NAME = {entry.name: entry for entry in ALL}
 LIGHT = next(entry.name for entry in ALL if entry.light)
 CODE_BASE = frozenset(entry.name for entry in ALL if entry.code)  # the lenses every code review runs
 FULL = tuple(entry.name for entry in ALL if entry.full)  # the lenses a full code review adds to them
+PIECE = re.compile(r"(?P<lens>.+)-(?:[2-9]|[1-9]\d+)")
+
+
+def piece_name(lens: str, number: int) -> str:
+    """The name of a split lens's reviewer `number`, from 1: its package, marker and reply carry it. The first keeps the lens's."""
+    return lens if number == 1 else f"{lens}-{number}"
+
+
+def lens_of(name: str) -> str:
+    """The lens a reviewer's name belongs to: `name` itself unless it is a later piece of a `split` lens."""
+    found = PIECE.fullmatch(name)
+    entry = BY_NAME.get(found["lens"]) if found else None
+    return entry.name if entry and entry.split else name
 
 
 def worker_for(job: str) -> Worker:
