@@ -161,7 +161,7 @@ A reply's `elcap-reply` block is refused only for its own shape; a finding these
 `refuted by the probe`), on the verifier's (reason `verifier: …`; `review_verify` owns the result schema it
 refuses a reply by, and a PR review persists only after its reply), past the caps (reason `past the review's cap`), or when these rules still refuse its record
 after mending (reason `refused: …`, the refusal left after mending). The caps cut by label, then score: a lower label
-before a higher one, never a record stamped `uncapped` (blocking, or core or attack `attention`, as raised: the stamp
+before a higher one, never a record stamped `uncapped` (blocking, core or attack `attention`, or in a self review a conventions nit, as raised: the stamp
 is set when the reply is read, before the probe or any mend, and survives a later relabel), nits and severity findings
 against separate budgets (`MAX_NITS`, `MAX_FINDINGS`). Before the cut, `group_repeats` merges one lens's nits of one
 title, a rule broken in several places, into the best scored of them; the others stay in the record as `merged`, and
@@ -196,7 +196,8 @@ each as `title [fingerprint]` on its own line with the review directory.
   finished review that names it (`not_reviewed`); a manifest without `branch` counts as no review there.
 - **Provenance:** the capture hook stores each reply beside `<persona>.provenance.json` (`harness`, `agent_id|null`,
   `model|null`, `time`, `sha256`); `persist` verifies the hash, and a directory without one is
-  `provenance: absent (legacy)`. Fewer agents than lenses is a `Degraded: 1 agent, N lenses` review capped at `WARN`.
+  `provenance: absent (legacy)`. Codex encrypts the prompt an agent is sent, so there the hook tells the reviewers of a
+  split lens apart by the package each opened first; the reply of one that opened none is not saved. Fewer agents than lenses is a `Degraded: 1 agent, N lenses` review capped at `WARN`.
 ### Lens selection
 
 The lenses, and when each is selected, are data: `core/review/personas.json`, read through `review_personas.py`.

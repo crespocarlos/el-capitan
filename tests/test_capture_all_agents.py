@@ -446,6 +446,28 @@ def test_a_codex_subagent_stop_reads_its_rollout(tmp: Path, case: str) -> None:
         assert not (directory / "attack.unanswered").exists(), state(home, "capture-reply.log")
 
 
+def test_codex_reviewers_of_one_split_lens_each_keep_their_own_reply(tmp: Path) -> None:
+    """They share an agent type and inherit every marker, so the package each one opened says whose reply it is. One
+    that opened none is not guessed: its reply is saved nowhere, and finish names it unanswered."""
+    home, task = world(tmp)
+    directory, agent = task / "review" / "1", "reviewer-conventions"
+    parts = ["conventions", "conventions-2", "conventions-3"]
+    dispatch = json.dumps({"prompts": [f"{marker(directory, part, home)}\n\nReview." for part in parts]})
+
+    def stop(name: str, command: str) -> None:
+        values = {"agent_type": agent, "agent_path": name, "dispatch": dispatch, "user": "Review.", "command": command, "reply": persona(name), "assistant": ""}
+        rollout = codex_rollout(tmp / f"{name}.jsonl", values)
+        done = hook(home, {"hook_event_name": "SubagentStop", "session_id": "s", "agent_id": name, "agent_type": agent,
+                           "agent_transcript_path": str(rollout)}, "codex")
+        assert done.returncode == 0, done
+
+    stop("lost", "git status")
+    assert not list(directory.glob("*.out.md")), state(home, "capture-reply.log")
+    for part in reversed(parts):
+        stop(part, json.dumps({"cmd": f"cat {directory}/{part}.in.md"}))
+    assert {path.name: path.read_text(encoding="utf-8") for path in directory.glob("*.md")} == {f"{part}.out.md": persona(part) for part in parts}
+
+
 FINDING = {
     "label": "attention",
     "title": "t",

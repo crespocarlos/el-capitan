@@ -5,7 +5,7 @@ Per lens: `layers`, the layer kinds it reads first; `guidance`, its topics in pr
 it is required (`code` and `plan`: the reason in a code or a spec/idea review; `paths`: a regex over a changed path;
 `structural`, `compat`, `contract`: a structural change, `--compat`, `--contract`; `full`: a full code review, from
 `--full`, a `full_review` path or an AGENTS.md change); and the flags `consumers` (its package carries the changed
-contracts' consumers), `uncapped_attention`, `light` (the light tier's one lens), `sliced`, `whole_spec`,
+contracts' consumers), `uncapped_attention`, `uncapped_nits` (in a self review only), `light`(the light tier's one lens), `sliced`, `whole_spec`,
 `prompt_files` (its package carries prompt files whole), `line_checks` (its package lists what `line_checks` finds on
 the added lines; the `light` lens's does when no such lens is in the run); `split`, the added lines one reviewer of this lens takes, so a
 larger diff goes to several, each a piece (`lens_of`); and `skills`: `preload`, the skills its agent file preloads
@@ -66,6 +66,7 @@ class Persona:
     full: bool = False
     consumers: bool = False
     uncapped_attention: bool = False
+    uncapped_nits: bool = False
     light: bool = False
     sliced: bool = False
     whole_spec: bool = False
@@ -76,7 +77,7 @@ class Persona:
     skill_rules: tuple[SkillRule, ...] = field(default=())
 
 
-FLAGS = ("consumers", "uncapped_attention", "light", "sliced", "whole_spec", "prompt_files", "line_checks")
+FLAGS = ("consumers", "uncapped_attention", "uncapped_nits", "light", "sliced", "whole_spec", "prompt_files", "line_checks")
 SELECT_KEYS = {"code", "plan", "paths", "structural", "compat", "contract", "full"}
 
 

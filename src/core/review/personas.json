@@ -20,6 +20,7 @@
       "layers": ["core", "foundation", "wiring", "ui", "tests"],
       "guidance": {"topics": ["code", "edit", "contract", "layout"], "cap": 16000},
       "select": {"code": "code review"},
+      "uncapped_nits": true,
       "line_checks": true,
       "split": 400,
       "skills": {

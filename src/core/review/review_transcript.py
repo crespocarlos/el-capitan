@@ -1,6 +1,7 @@
 """A stopped subagent's transcript for reply capture: its lines (a harness's own, or the ones its adapter read, Codex's
 rollout), its dispatch prompt (the marker or task line that names it), its reply and model, and the nonce a saved reply
-answers. An adapter's inherited `candidates` resolve to the newest dispatch of this agent still waiting on its reply.
+answers. An adapter's inherited `candidates` resolve to the dispatch whose package the agent `opened`, else to the newest
+one of this agent still waiting on its reply.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import re
 from pathlib import Path
 
 from core.replies import expected, problem, resolve
+from core.review.review_personas import lens_of
 from core.review.review_provenance import provenance_path, saved_persona
 from lib.cli import MARKER
 
@@ -142,9 +144,10 @@ def named_persona(name: str) -> str:
 
 
 def dispatch_of(payload: dict) -> str:
-    """The dispatch prompt of an event its adapter read: its own `prompt` when that names a dispatch, else the newest
-    pending marker for its agent among the inherited `candidates` (the newest review directory first), else the last
-    marker for it; an agent that is no persona has none."""
+    """The dispatch prompt of an event its adapter read: its own `prompt` when that names a dispatch, else the marker of
+    the package it `opened`, else the newest pending marker for its agent among the inherited `candidates` (the newest
+    review directory first), else the last marker for it; an agent that is no persona has none. A marker whose lens went
+    to several reviewers is never guessed: the wrong guess overwrites another one's reply."""
     prompt = payload["prompt"] if isinstance(payload.get("prompt"), str) else ""
     if needle_of(prompt):
         return prompt
@@ -152,10 +155,16 @@ def dispatch_of(payload: dict) -> str:
     persona = named_persona(str(payload.get("agent_type") or "").rsplit(":", 1)[-1])
     if not persona:
         return ""
-    mine = [found for line in lines if (found := MARKER.fullmatch(line)) and named_persona(found.group(2)) == persona]
+    lens = [found for line in lines if (found := MARKER.fullmatch(line)) and lens_of(named_persona(found.group(2))) == persona]
+    if package := next((found.group(0) for found in lens if found.group(0) == payload.get("opened")), ""):
+        return package
+    mine = [found for found in lens if named_persona(found.group(2)) == persona]
     ranked = [(answers(found, persona), index) for index, found in enumerate(mine)]
     live = [(stamp, index) for (stamp, pending), index in ranked if pending]
-    return mine[max(live)[1]].group(0) if live else mine[-1].group(0) if mine else ""
+    chosen = mine[max(live)[1]] if live else mine[-1] if mine else None
+    if not chosen or any(found.group(1) == chosen.group(1) and found not in mine for found in lens):
+        return ""
+    return chosen.group(0)
 
 
 def transcript_of(payload: dict) -> tuple[Path | None, list[Path], list[dict], str] | str:
