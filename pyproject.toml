@@ -2,7 +2,7 @@
 # (`uv sync --frozen`), and ~/.agent/bin links each catalog command to its launcher below.
 [project]
 name = "el-capitan"
-version = "0.11.0"
+version = "0.12.0"
 description = "A second pair of eyes, guard rails and a memory for the coding agent you already use: Claude Code, Codex and Cursor."
 readme = "README.md"
 license = "MIT"
