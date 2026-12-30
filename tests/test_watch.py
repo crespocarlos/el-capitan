@@ -88,11 +88,11 @@ def test_a_task_says_how_many_files_changed_since_its_last_review(home: Path) ->
 
     shop = home / "shop"
     git(shop, "update-ref", "refs/remotes/origin/main", "HEAD")
-    git(shop, "switch", "-qc", "feat/a")
+    switch(shop, 200, "-b", "feat/a")  # dated from NOW as the session is, however late in the run this test starts
     for name in ("one.py", "two.py"):
         (shop / name).write_text("1\n")
     git(shop, "add", "-A")
-    write(claude(home, "s1"), said("m1", 10, shop, at=150, file_path=str(shop / "one.py")))  # after the switch
+    write(claude(home, "s1"), said("m1", 10, shop, file_path=str(shop / "one.py")))
     run = home / ".agent" / "reviews" / "shop" / "20260101000000"
     run.mkdir(parents=True)
     save(run, {**manifest(shop, ["one.py", "two.py"]), "branch": "feat/a"})
