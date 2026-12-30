@@ -163,6 +163,7 @@ EVIDENCE_LOCATION = re.compile(  # a path may hold `(`: `app/(auth)/page.tsx:12`
 )
 OVER_CAP = "past the review's cap"  # the reason a cut finding carries: listed in the report, never hidden
 UNCAPPED_ATTENTION = tuple(lens.name for lens in registry.ALL if lens.uncapped_attention)
+UNCAPPED_NITS = tuple(lens.name for lens in registry.ALL if lens.uncapped_nits)
 # A structural change, read from the change itself: a source path's package (the prefix through `packages/<name>` and its kin; a
 # path outside one names none), and public types; tests, docs and fixtures name no package. A repository's own idioms (plugin
 # setup, DI wiring) are its `architecture:` setting (`architecture_lines`), never code.
@@ -187,8 +188,11 @@ def evidence_location(evidence: object) -> str:
     return found.group(1) if found else ""
 
 
-def uncapped(label: str, persona: str | list[str]) -> bool:
-    """A finding the caps never cut nor count: a blocking one, or an attention one of an `uncapped_attention` lens."""
+def uncapped(label: str, persona: str | list[str], mode: str = "") -> bool:
+    """A finding the caps never cut nor count: a blocking one, an attention one of an `uncapped_attention` lens, or in a
+    self review, whose author fixes them before the PR opens, a nit of an `uncapped_nits` lens."""
+    if label == Label.NIT:
+        return mode == Mode.SELF and any(name in persona for name in UNCAPPED_NITS)
     return label == Label.BLOCKING or (label == Label.ATTENTION and any(name in persona for name in UNCAPPED_ATTENTION))
 
 

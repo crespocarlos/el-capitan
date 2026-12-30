@@ -266,12 +266,12 @@ class Finished:
     warning: str = ""  # `done`: why `next` is empty (a next-step lookup failed); the review is persisted
 
 
-def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[list[dict], dict[str, str]]:
+def candidates(review_dir: Path, personas: list[str], repo: str = "", mode: str = "") -> tuple[list[dict], dict[str, str]]:
     """Every finding of every valid reply, as a candidate record, and each persona whose reply is no answer with its
     reason: `no reply yet` for none saved (nothing written), else the reply's violations, also left in `.unanswered`
     (a valid reply removes it). A finding verified at an `@sha` keeps the fetched head's lines (`kept_excerpt`); with no
     head fetched, its pasted excerpt, which with `repo` (a self or changes review's checkout) must hold at that sha
-    (`pasted_holds`)."""
+    (`pasted_holds`). `mode` is the review's: it decides which findings are stamped `uncapped`."""
     found, unanswered = [], {}
     for persona in personas:
         try:
@@ -294,7 +294,7 @@ def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[l
                 lines = kept_excerpt(review_dir, evidence.group("path"), int(evidence.group("line")), pasted) if evidence and evidence.group("sha") else ""
                 record |= {"excerpt": lines} if lines else {}
             lens = lens_of(persona)
-            stamp = {"uncapped": True} if uncapped(finding.label, lens) else {}  # read from the label as raised, before any relabel
+            stamp = {"uncapped": True} if uncapped(finding.label, lens, mode) else {}  # read from the label as raised, before any relabel
             stamp |= {PACKAGE: persona} if persona != lens else {}
             found.append({**record, "persona": lens, "disposition": disposition, **stamp})
         found += [handed_off(lens_of(persona), handoff) for handoff in getattr(reply, "handoffs", []) if handoff.lens not in personas]
@@ -445,9 +445,10 @@ def mend_refused(found: list[dict], hunks: list[dict] | None, files: list[str], 
 def cut(found: list[dict]) -> None:
     """Cut past the caps by label, then score: a lower label goes before a higher one, an `uncapped` record never."""
     emitted = sorted((f for f in found if f["disposition"] in EMITTED), key=rank)
-    kept = sum(bool(f.get("uncapped")) for f in emitted)  # never cut: the budget of the rest shrinks instead
-    severe = [f for f in emitted if f["label"] != Label.NIT and not f.get("uncapped")]
-    for finding in severe[max(MAX_FINDINGS - kept, 0) :] + [f for f in emitted if f["label"] == Label.NIT][MAX_NITS:]:
+    kept = sum(bool(f.get("uncapped")) and f["label"] != Label.NIT for f in emitted)  # never cut: the budget of the rest shrinks instead
+    cuttable = [f for f in emitted if not f.get("uncapped")]
+    severe, nits = [f for f in cuttable if f["label"] != Label.NIT], [f for f in cuttable if f["label"] == Label.NIT]
+    for finding in severe[max(MAX_FINDINGS - kept, 0) :] + nits[MAX_NITS:]:
         finding.update(disposition="dropped", reason=OVER_CAP)
 
 
@@ -488,7 +489,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", ver
         if personas and not any((review_dir / f"{persona}.out.md").exists() for persona in personas):
             why, hint = no_reply(review_dir, personas)
             raise ToolError("review", f"no persona has replied yet: {why}", "finish", hint)
-        found, reasons = candidates(review_dir, personas, config.repo if mode in (Mode.SELF, Mode.CHANGES) else "")
+        found, reasons = candidates(review_dir, personas, config.repo if mode in (Mode.SELF, Mode.CHANGES) else "", mode)
         unanswered = list(reasons)
         if personas and len(unanswered) == len(personas):
             raise ToolError("review", f"no persona answered with a valid elcap-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")

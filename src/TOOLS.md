@@ -161,7 +161,7 @@ A reply's `elcap-reply` block is refused only for its own shape; a finding these
 `refuted by the probe`), on the verifier's (reason `verifier: …`; `review_verify` owns the result schema it
 refuses a reply by, and a PR review persists only after its reply), past the caps (reason `past the review's cap`), or when these rules still refuse its record
 after mending (reason `refused: …`, the refusal left after mending). The caps cut by label, then score: a lower label
-before a higher one, never a record stamped `uncapped` (blocking, or core or attack `attention`, as raised: the stamp
+before a higher one, never a record stamped `uncapped` (blocking, core or attack `attention`, or in a self review a conventions nit, as raised: the stamp
 is set when the reply is read, before the probe or any mend, and survives a later relabel), nits and severity findings
 against separate budgets (`MAX_NITS`, `MAX_FINDINGS`). Before the cut, `group_repeats` merges one lens's nits of one
 title, a rule broken in several places, into the best scored of them; the others stay in the record as `merged`, and

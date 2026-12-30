@@ -75,15 +75,18 @@ def is_path_prefix(name: str, location: str) -> bool:
 
 
 def check_strict(findings: list[Finding]) -> None:
-    """The per-finding rules plus the two caps; findings stamped `uncapped` may fill the severity budget alone."""
+    """The per-finding rules plus the two caps; findings stamped `uncapped` may fill the severity budget alone, and a nit
+    stamped so counts in neither."""
     emitted = [f for f in findings if f.is_emitted()]
     check_findings(emitted)
-    nits = [f for f in emitted if f.label == Label.NIT]
-    severity = len(emitted) - len(nits)
+    nits = [f for f in emitted if f.label == Label.NIT and not f.uncapped]
+    severe = [f for f in emitted if f.label != Label.NIT]
     # Counted separately: a nit must never consume a severity slot, so the two budgets do not
     # trade against each other.
-    if severity > (limit := max(MAX_FINDINGS, sum(f.uncapped for f in emitted))):
-        raise ValueError(f"{severity} emitted non-nit findings exceed the cap of {limit}; drop the lowest severity or route pre-existing findings to 'defer'")
+    if len(severe) > (limit := max(MAX_FINDINGS, sum(f.uncapped for f in severe))):
+        raise ValueError(
+            f"{len(severe)} emitted non-nit findings exceed the cap of {limit}; drop the lowest severity or route pre-existing findings to 'defer'"
+        )
     if len(nits) > MAX_NITS:
         raise ValueError(
             f"{len(nits)} emitted nits exceed the cap of {MAX_NITS}; keep the ones with a stated cost or a quoted rule and drop the rest, so polish cannot occupy a severity slot"

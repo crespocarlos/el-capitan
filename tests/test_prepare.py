@@ -30,7 +30,7 @@ from core.review.review_findings import normalize_findings, read_findings
 from core.review.review_flow import candidates, cap, head_excerpts, settle
 from core.review.review_records import read_runs
 from core.review.review_report import coverage, reviewer_lines, run_lines
-from core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, OVER_CAP, Label, architecture_lines, structural
+from core.review.review_vocabulary import DISPOSITION, EMITTED, MAX_FINDINGS, MAX_NITS, OVER_CAP, Label, architecture_lines, structural
 from harness.runtime.rules import pr_reads
 from lib.cli import ToolError, text
 from lib.files import utc_now, utc_stamp
@@ -1164,6 +1164,24 @@ def test_a_large_diff_gives_a_split_lens_several_reviewers_and_one_report(tmp: P
         ("src/new1.py", 9, "merged"),
     ], kept
     assert "Also at `src/new0.py:8`, `src/new1.py:9`." in kept[0]["comment"], kept
+
+
+@pytest.mark.parametrize(("mode", "lens", "cut"), [("self", "conventions", 0), ("pr", "conventions", 3), ("self", "core", 3)])
+def test_a_self_review_reports_every_conventions_nit(tmp: Path, mode: str, lens: str, cut: int) -> None:
+    """The author fixes them before the PR opens. They take no slot from the severity findings, whose own cap holds."""
+    held = {"word": "comment", "clause": "names differ"}
+    nits = [nit(f"Rule {number}", "src/a.py", 10 * number) for number in range(1, MAX_NITS + 4)]
+    severe = [{**finding(f"t{n}", 4, "correctness"), "line": 500 + 10 * n, "evidence": f"src/a.py:{500 + 10 * n}"} for n in range(MAX_FINDINGS + 1)]
+    (tmp / f"{lens}.out.md").write_text(reply({"assessment": held, "findings": nits}))
+    (tmp / "impact.out.md").write_text(reply({"assessment": held, "findings": severe}))
+    found, _ = candidates(tmp, [lens, "impact"], mode=mode)
+    cap(found)
+    past = [f["label"] for f in found if f.get("reason") == OVER_CAP]
+    assert (past.count("nit"), past.count("attention")) == (cut, 1), past
+    (tmp / "raw-candidates.json").write_text(json.dumps(found))
+    draft(tmp)
+    kept = [f for f in normalize_findings(read_findings(tmp / "candidates.json"), ["src/a.py"]).findings if f.is_emitted()]
+    assert len(kept) == len(nits) - cut + MAX_FINDINGS, "the strict check accepts what the cut kept"
 
 
 def test_the_light_lens_gets_the_line_checks_a_conventions_reviewer_would(tmp: Path) -> None:
