@@ -1504,9 +1504,10 @@ def main() -> None:
         locations = [{"file": f, "line": line_of(texts[f], needle, c["id"])} for f, needle in c["locations"]]
         record = {"id": c["id"], "lens": c["lens"], "kind": kind, "hand_seeded": c.get("hand_seeded", False),
                   "source": c["source"], "summary": c["summary"], "defect": c["defect"],
-                  "locations": locations, "refs": c.get("refs", []), "keywords": KEYWORDS[c["id"]],
+                  "locations": locations, "refs": c.get("refs", []), "keywords": c.get("keywords", KEYWORDS.get(c["id"])),
                   "context": c.get("context") or {},
-                  "after": {p: a for p, _, a in c.get("files", [])}}
+                  "after": {p: a for p, _, a in c.get("files", [])},
+                  **{key: True for key in ("match_code", "clean") if c.get(key)}}
         (directory / "case.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{len(CASES)} cases written to {out}")
 

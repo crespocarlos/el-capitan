@@ -13,6 +13,8 @@ config and style guide win over this file.
 
 - Shared types and constants used by both server and browser live under the plugin's `common/`.
 - Derive types from `@kbn/config-schema` schemas (`TypeOf<typeof schema>`).
+- Keep a schema's or document's snake_case at its edge: variables and parameters are camelCase, mapped
+  where the object is built (`{ history_days: historyDays }`).
 - Prefer Emotion (CSS-in-JS) and EUI theme tokens over new SCSS, and EUI components' semantics.
 - Translate user-facing strings with `@kbn/i18n` (`i18n.translate` or `FormattedMessage`).
 

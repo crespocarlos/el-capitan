@@ -14,7 +14,9 @@ guide win over this file; don't restate rules that lint already enforces.
 - Order module contents: imports, then types and interfaces, then constants, then private helpers,
   then exported code. Declare a type or constant before the first code that uses it.
 - Use `import type` and `export type` for type-only symbols.
-- Replace magic numbers, strings, and regexes with named `UPPER_CASE` constants at module top.
+- Replace magic numbers, strings, and regexes with named `UPPER_CASE` constants at module top. Mark a
+  fixed lookup `as const`.
+- Put the unit in the name of a number whose type does not carry it (`timeoutMs`, `splitMinutes`).
 - Keep a type or constant local to its file until a second file needs it; then move it to the
   package's shared `types.ts` or `constants.ts`. Sharing a type or constant this way is not an
   abstraction.
@@ -36,8 +38,11 @@ guide win over this file; don't restate rules that lint already enforces.
 ## Functions and control flow
 
 - Keep functions focused; extract helpers when length hurts clarity, testing, or reuse.
-- Prefer an options object when several parameters form a cohesive group or positional arguments
-  become unclear.
+- Take one options object for three or more parameters, or when a call site cannot show what a boolean or
+  one of several same-typed arguments means. Exempt: single-argument setters, callbacks, and signatures
+  a framework fixes.
+- Put braces on every `if`, `else` and loop, one-line guards included, also where the code around the
+  line leaves them out.
 - Use early returns instead of nested conditionals. Use at most one ternary per expression and never
   chain them.
 - Prefer immutable updates and `const`; don't mutate function arguments.

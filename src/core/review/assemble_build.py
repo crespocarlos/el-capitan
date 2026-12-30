@@ -33,12 +33,14 @@ from core.review.assemble_inputs import (
     read_artifact,
     reading_map,
 )
+from core.review.line_checks import SOURCES, line_hits
 from core.review.review_context import context_lines
 from core.review.review_coverage import spec_for
 from core.review.review_hunks import numbered
 from core.review.review_layers import read_layers
 from core.review.review_parse import HUNK_HEADER
 from core.review.review_personas import SkillRule
+from core.review.review_pieces import pieces
 from core.review.review_vocabulary import Mode
 from core.review.review_workspace import MANIFEST_FILE
 from lib.cli import ToolError
@@ -52,6 +54,7 @@ DEFINES = re.compile(
 )
 MIN_NAME = 4
 CONTEXT_HEADING = "## Unchanged files at the PR head"  # what prepare fetched beyond the diff, and what it skipped
+LINE_CHECKS_HEADING = "## Line checks"
 PR_READS_HEADING = "## What a PR review reads"  # the read rule the `pr-review-reads` hook enforces
 SCHEMA_VERSION = 1  # of the `personas` record in manifest.json
 
@@ -141,16 +144,34 @@ def sections(persona: str, review_dir: Path, config: RunConfig, diff: str, hunks
 
 
 def build(persona: str, review_dir: Path, config: RunConfig, shared: str, hunks_json: dict | None, sliced: dict | None = None) -> tuple[str, Narrowed]:
-    """One persona's package and what was narrowed or elided; `sliced` narrows this lens's diff. The diff is read
-    once, so the prompt tier decides elision on the same bytes the package quotes."""
+    """One persona's package and what was narrowed or elided; `sliced` narrows this lens's diff, `rest` naming who reads
+    the other files. The diff is read once, so the prompt tier decides elision on the same bytes the package quotes."""
     diff = (review_dir / "package.diff").read_text(encoding="utf-8")
     deleted_scope = fill(__name__, "deleted-scope.md")
     scope = f"every non-generated hunk; {deleted_scope}"
     if sliced is not None:
-        scope = f"sliced to {sliced['files']} of {sliced['of']} files for this lens; the rest are with the lenses that read the whole diff; {deleted_scope}"
+        scope = f"sliced to {sliced['files']} of {sliced['of']} files for this lens; the rest are with {sliced['rest']}; {deleted_scope}"
     shown, narrowed = diff if sliced is None else sliced["text"], Narrowed({})
     after = sections(persona, review_dir, config, diff, hunks_json, narrowed)
-    return shared + render_document([Section(f"# Diff (package.diff — {scope})", fence(numbered(shown), "diff") + "\n"), *after]), narrowed
+    checks = line_checks_block(persona, config, shown, changed_paths(diff))
+    diff_section = Section(f"# Diff (package.diff — {scope})", fence(numbered(shown), "diff") + "\n")
+    return shared + render_document([diff_section, checks, *after]), narrowed
+
+
+def line_checks_block(persona: str, config: RunConfig, shown: str, paths: list[str]) -> Section:
+    """What `line_hits` finds on the added lines this package shows, one line per rule, for the lens that checks them; a
+    rule only when the run carries the skill stating it. Empty for every other lens."""
+    checking = [name for name in config.selected if registry.BY_NAME[name].line_checks]
+    if persona not in (checking or [registry.LIGHT]):
+        return Section(LINE_CHECKS_HEADING, "")
+    configured = Path(config.repo or ".")
+    carried = package_skills(persona, run_skills(), SkillRun(paths, list(config.selected), (configured, configured.resolve())))
+    places: dict[str, list[str]] = {}
+    for hit in line_hits(shown):
+        if not (skill := SOURCES[hit.rule]) or skill in carried:
+            places.setdefault(hit.rule, []).append(f"`{hit.file}:{hit.line}`")
+    listed = "\n".join(f"- {rule} ({SOURCES[rule] or 'compare with the sibling tests'}): {', '.join(found)}" for rule, found in places.items())
+    return Section(LINE_CHECKS_HEADING, fill(__name__, "line-checks.md", hits=listed) + "\n" if listed else "")
 
 
 def write_packages(review_dir: Path, assembled: list[tuple]) -> list[str]:
@@ -358,12 +379,27 @@ def assemble_run(review_dir: Path, config: RunConfig, hunks_json: dict | None) -
     head = common(review_dir, config)
     assembled = []
     for persona in packaged:
-        cut = None
-        if persona in sliced:
-            cut = {**sliced[persona], "text": slice_text(diff, sliced[persona]["paths"])}
-        content, report = build(persona, review_dir, config, head, hunks_json, cut)
-        assembled.append((persona, content, report))
+        for name, cut in cuts(persona, diff, sliced):
+            content, report = build(persona, review_dir, config, head, hunks_json, cut)
+            assembled.append((name, content, report))
     return assembled, skipped, sliced, note
+
+
+def cuts(persona: str, diff: str, sliced: dict[str, dict]) -> list[tuple[str, dict | None]]:
+    """Each package a lens gets: its name and the part of the diff it shows (None: all of it). One, unless the lens is
+    `split` and the diff is over its size."""
+    if persona in sliced:
+        return [(persona, {**sliced[persona], "text": slice_text(diff, sliced[persona]["paths"]), "rest": "the lenses that read the whole diff"})]
+    limit = registry.BY_NAME[persona].split
+    files = split_diff(diff) if limit else {}
+    parts = pieces(files, limit) if files else []
+    if len(parts) < 2:  # noqa: PLR2004 - one piece is the whole diff
+        return [(persona, None)]
+    rest = f"the other {len(parts) - 1} reviewers of this lens" if len(parts) > 2 else "another reviewer of this lens"  # noqa: PLR2004
+    return [
+        (registry.piece_name(persona, number), {"files": len(paths), "of": len(files), "text": slice_text(diff, paths), "rest": rest})
+        for number, paths in enumerate(parts, 1)
+    ]
 
 
 def assemble(review_dir: Path, config: RunConfig, excerpts: str = "") -> tuple[list, list[str]]:

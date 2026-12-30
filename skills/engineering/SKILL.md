@@ -32,8 +32,8 @@ style that apply on top.
 - **Preserve compatibility** — changes to persisted data, APIs, routes, or configuration need a
   migration or versioning path.
 - **The edit-tool rule** (`core.mdc`) covers orchestrators and task files too.
-- **Essential comments only** — comment why a non-obvious choice or invariant exists, in one line.
-  Don't narrate code or leave commented-out code.
+- **Essential comments only** — in one line, why a non-obvious choice or invariant exists, or what an
+  export promises when its name does not say it. Don't narrate code or leave commented-out code.
 - **Bulk edits need a verified backup** — confirm each backup exists and is non-empty, stop on the
   first failure, and commit or stash pending edits first.
 - **Storage questions enumerate every store** — list every hook registration and store directory

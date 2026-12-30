@@ -86,7 +86,7 @@ def check_strict(findings: list[Finding]) -> None:
         raise ValueError(f"{severity} emitted non-nit findings exceed the cap of {limit}; drop the lowest severity or route pre-existing findings to 'defer'")
     if len(nits) > MAX_NITS:
         raise ValueError(
-            f"{len(nits)} emitted nits exceed the cap of {MAX_NITS}; keep the ones with a stated cost and drop the rest, so polish cannot occupy a severity slot"
+            f"{len(nits)} emitted nits exceed the cap of {MAX_NITS}; keep the ones with a stated cost or a quoted rule and drop the rest, so polish cannot occupy a severity slot"
         )
 
 

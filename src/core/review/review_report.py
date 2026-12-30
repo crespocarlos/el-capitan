@@ -16,6 +16,7 @@ from core.review.assemble_inputs import read_config
 from core.review.review_coverage import check_assessments, check_personas_present, requesting, strict_gates
 from core.review.review_findings import check_strict
 from core.review.review_models import Finding
+from core.review.review_personas import lens_of
 from core.review.review_provenance import check as check_provenance
 from core.review.review_records import append_run
 from core.review.review_render import ASSESSMENT_HEADING, assessment_section, capped, footer, headline, with_banner, with_reviewers
@@ -159,7 +160,7 @@ def reply_notes(review_dir: Path, completed: list[str], dispatched: list[str]) -
     said: list[str] = []
     handed: list[str] = []
     none: list[str] = []
-    for lens in (name for name in completed if name in LENSES):
+    for lens in (name for name in completed if lens_of(name) in LENSES):
         reply = review_dir / f"{lens}.out.md"
         try:
             found = parse(reply.read_text(encoding="utf-8"), lens)

@@ -1,0 +1,21 @@
+{
+  "id": "conventions-clean",
+  "lens": "conventions",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: a change that follows every rule and its siblings",
+  "summary": "The repository's AGENTS.md says: \"Take one options object when a function has three or more parameters, or when a call site cannot show what a boolean means. Put the unit in the name of a number (`timeoutMs`). Every exported schema says in one line what it accepts.\" The change adds the ticket shape beside the refund one, with its test.",
+  "defect": "None: the change follows the rules and reads like the files beside it.",
+  "locations": [],
+  "refs": [],
+  "keywords": [],
+  "context": {
+    "src/ledger/refund.ts": "import { z } from 'zod';\n\n/** A refund as the ledger returns it; unknown fields are dropped. */\nexport const refundSchema = z.object({\n  order_id: z.string(),\n  amount_cents: z.number().int(),\n});\n\n/** Maps a ledger refund to the app's shape. */\nexport function toRefund({ order_id: orderId, amount_cents: amountCents }: z.infer<typeof refundSchema>) {\n  return { orderId, amountCents };\n}\n",
+    "src/ledger/refund.test.ts": "import { toRefund } from './refund';\n\ndescribe('toRefund', () => {\n  it('maps the ledger names', () => {\n    expect(toRefund({ order_id: 'a', amount_cents: 5 })).toEqual({ orderId: 'a', amountCents: 5 });\n  });\n});\n"
+  },
+  "after": {
+    "src/ledger/ticket.ts": "import { z } from 'zod';\n\n/** A support ticket as the desk returns it; unknown fields are dropped. */\nexport const ticketSchema = z.object({\n  ticket_id: z.string(),\n});\n\n/** Maps a desk ticket to the app's shape. */\nexport function toTicket({ ticket_id: ticketId }: z.infer<typeof ticketSchema>) {\n  return { ticketId };\n}\n",
+    "src/ledger/ticket.test.ts": "import { toTicket } from './ticket';\n\ndescribe('toTicket', () => {\n  it('maps the desk names', () => {\n    expect(toTicket({ ticket_id: 'a' })).toEqual({ ticketId: 'a' });\n  });\n});\n"
+  },
+  "clean": true
+}

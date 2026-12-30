@@ -70,14 +70,14 @@ for dispatch.
 ## Step 4: select reviewers
 
 The lenses you dispatch are the keys of the dispatch `questions`. Include every lens in
-`recommended` (dispatch refuses a run that leaves a required one out): core for code modes, alone
-on the light tier (a small change, or a small round since the last finished review); attack too
+`recommended` (dispatch refuses a run that leaves a required one out): core and conventions for code
+modes, core alone on the light tier (a small change, or a small round since the last finished review); attack too
 on a full review (prepare's `full:` reason); prompts from path patterns, impact from path patterns or a structural change (more
 than one package, public types, a repository pattern), acceptance under `contract`, with a `spec`, or for
 idea reviews. Add a lens when the change touches prompt or eval files (prompts), or routing,
 installation or cross-harness behavior (impact). A
 light review dispatches the one lens prepare recommended unless the change calls for another this
-way; a second lens makes it a review that is not reported as light.
+way; a second lens makes it a full-size review, not reported as light, so conventions joins it too.
 Before Step 5, a frontend diff runs e2e when [stage rules](references/stage-rules.md) say so.
 
 ## Step 5: build context
@@ -94,8 +94,9 @@ each step.
 
 1. `review_dispatch(review_dir, questions, size_gate, excerpts)`: `questions` is `{lens: [2 to 5
    questions]}`, `size_gate` the spine line only when `spine` is true. It assembles and checks the
-   packages and returns `prompts`, one per agent, and `steps`, one per lens: send each prompt
-   verbatim to its agent, all in parallel, per `dispatch-agents`. A refusal names the lens, count or package rule; fix it and dispatch again.
+   packages and returns `prompts` and `steps`, one per reviewer: send each prompt verbatim to its agent,
+   all in parallel, per `dispatch-agents`. On a large diff conventions gets several, keyed
+   `reviewer-conventions`, `reviewer-conventions#2` and so on: each is its own dispatch of that agent. A refusal names the lens, count or package rule; fix it and dispatch again.
 2. Wait for each agent's completion notice, then call `review_finish(review_dir)` once; never
    poll, sleep or list the review directory (finish names any lens still unanswered). Fixing a finding from one
    lens's notice before the rest reply invalidates their in-flight reads of the pre-fix diff; wait for every

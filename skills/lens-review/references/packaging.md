@@ -18,7 +18,10 @@ other count. Each names a concrete input, path or claim and asks what happens, i
 - **impact**: the approach against its alternatives, and a consumer;
 - **acceptance**: the user's next step;
 - **prompts**: a rule that collides or fires too late;
-- **core**: a test a wrong implementation would pass.
+- **core**: a test a wrong implementation would pass;
+- **conventions**: a new name, export, signature or test against the file beside it that does the same
+  job, or a written rule one kind of added line is likely to break. The questions go to every reviewer of a
+  split diff, so ask about kinds of lines, not one file.
 
 Name the input or state under which the change misbehaves. Never ask what a linter, formatter or type
 check already enforces.

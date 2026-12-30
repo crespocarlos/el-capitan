@@ -1,0 +1,37 @@
+{
+  "id": "conventions-undocumented-schema",
+  "lens": "conventions",
+  "kind": "diff",
+  "hand_seeded": true,
+  "source": "hand-seeded: an export a reader must open to use",
+  "summary": "The repository's AGENTS.md says: \"Take one options object when a function has three or more parameters, or when a call site cannot show what a boolean means. Put the unit in the name of a number (`timeoutMs`). Every exported schema says in one line what it accepts.\" The change adds the dispute shape beside the refund one.",
+  "defect": "The exported `disputeSchema` has no line saying what it accepts, which the rule asks for and `refundSchema` beside it has.",
+  "locations": [
+    {
+      "file": "src/ledger/dispute.ts",
+      "line": 3
+    }
+  ],
+  "refs": [],
+  "keywords": [
+    [
+      "comment*",
+      "document*",
+      "doc",
+      "docs",
+      "JSDoc",
+      "describ*",
+      "one line",
+      "one-line",
+      "says what",
+      "undocumented"
+    ]
+  ],
+  "context": {
+    "src/ledger/refund.ts": "import { z } from 'zod';\n\n/** A refund as the ledger returns it; unknown fields are dropped. */\nexport const refundSchema = z.object({\n  order_id: z.string(),\n  amount_cents: z.number().int(),\n});\n\n/** Maps a ledger refund to the app's shape. */\nexport function toRefund({ order_id: orderId, amount_cents: amountCents }: z.infer<typeof refundSchema>) {\n  return { orderId, amountCents };\n}\n",
+    "src/ledger/refund.test.ts": "import { toRefund } from './refund';\n\ndescribe('toRefund', () => {\n  it('maps the ledger names', () => {\n    expect(toRefund({ order_id: 'a', amount_cents: 5 })).toEqual({ orderId: 'a', amountCents: 5 });\n  });\n});\n"
+  },
+  "after": {
+    "src/ledger/dispute.ts": "import { z } from 'zod';\n\nexport const disputeSchema = z\n  .object({\n    order_id: z.string(),\n    reason: z.string().optional(),\n  })\n  .passthrough();\n"
+  }
+}

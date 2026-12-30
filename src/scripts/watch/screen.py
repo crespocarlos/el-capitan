@@ -17,7 +17,7 @@ from textual.worker import get_current_worker
 
 from harness.runtime.questions import plain
 from harness.sessions.log import Log
-from scripts.watch.focus import grouped, state_of
+from scripts.watch.focus import counted, grouped, state_of
 from scripts.watch.listing import HEADS, caveats, cells, cut, hidden, money, share, written_and_read
 from scripts.watch.snapshot import Need, Row, Snapshot, Watch, ago, cost_of, title
 
@@ -217,6 +217,8 @@ class WatchScreen(App[None]):
             lines.append(f"  No price known for: {plain(', '.join(row.cost.missing))}")
         if row.findings:
             lines += ["  Findings of the last review, not fixed or rejected yet:", *(f"    {finding}" for finding in row.findings)]
+        if row.unreviewed:
+            lines.append(f"  Changed since the last review: {counted(row.unreviewed, 'file')}")
         return lines
 
     def action_open(self) -> None:

@@ -1,0 +1,17 @@
+diff --git a/src/ledger/dispute.ts b/src/ledger/dispute.ts
+new file mode 100644
+--- /dev/null
++++ b/src/ledger/dispute.ts
+@@ -0,0 +1,12 @@
++import { z } from 'zod';
++
++/** A dispute as the ledger returns it; unknown fields are dropped. */
++export const disputeSchema = z.object({
++  order_id: z.string(),
++  opened_at: z.string(),
++});
++
++/** Maps a ledger dispute to the app's shape. */
++export function toDispute({ order_id, opened_at }: z.infer<typeof disputeSchema>) {
++  return { order_id, opened_at };
++}

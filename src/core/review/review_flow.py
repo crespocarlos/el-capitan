@@ -18,13 +18,13 @@ from core.replies import Handoff, Probe, ReplyError, parse, write_expect
 from core.review.assemble_build import assemble
 from core.review.assemble_inputs import RunConfig, check_inputs, read_config
 from core.review.review_capture import no_reply, write_unanswered
-from core.review.review_consolidate import check_anchors, draft, kept_excerpt, mend_hunk_refs, pasted_holds, rank, read_hunks
+from core.review.review_consolidate import PACKAGE, check_anchors, draft, group_repeats, kept_excerpt, mend_hunk_refs, pasted_holds, rank, read_hunks
 from core.review.review_context import head_file
 from core.review.review_entries import ReviewedSource, render_report
 from core.review.review_findings import check_findings, normalize_findings, read_findings
 from core.review.review_models import check_confidence_raise, check_probe_move, to_finding
 from core.review.review_parse import parse as parse_diff
-from core.review.review_personas import worker_for
+from core.review.review_personas import lens_of, worker_for
 from core.review.review_records import append_run
 from core.review.review_report import NO_REPLY, Persist, persist_review, reply_notes, reviewer_lines
 from core.review.review_verify import numbered, settle_findings, verify_prompt
@@ -97,6 +97,12 @@ def dispatch_prompt(review_dir: Path, persona: str, questions: list[str] | None 
     package repeats them last, after it)."""
     asked = [text for item in questions or [] if (text := " ".join(str(item).split()))]
     return fill(__name__, "persona-dispatch.md", opening=opening(review_dir, persona), package=review_dir / f"{persona}.in.md", questions=asked)
+
+
+def prompt_key(name: str) -> str:
+    """The key of one reviewer's prompt: its agent, then `#<number>` for a later piece of a split lens."""
+    agent = f"reviewer-{lens_of(name)}"
+    return agent if lens_of(name) == name else f"{agent}#{name.rsplit('-', 1)[1]}"
 
 
 def finish_call(review_dir: Path) -> str:
@@ -184,6 +190,10 @@ def take_questions(review_dir: Path, config: RunConfig, questions: dict[str, lis
         raise ToolError("review", "; ".join(wrong), "questions", "call review_dispatch again with every problem named fixed")
     config.selected, config.questions, config.size_gate = list(asked), asked, config.size_gate or size_gate.strip()
     config.light = config.light if set(asked) <= set(config.required) else ""  # more lenses than the light one: not a light review
+    write_config(review_dir, config)
+
+
+def write_config(review_dir: Path, config: RunConfig) -> None:
     atomic_write(review_dir / "assemble.json", json.dumps(config.to_json(), indent=2) + "\n")
 
 
@@ -213,12 +223,15 @@ def review_dispatch(review_dir: Path, questions: dict[str, list[str]], size_gate
         excerpt_problems = [str(error)]
     take_questions(review_dir, config, questions, size_gate, excerpt_problems)  # raises when `excerpt_problems` is not empty
     assembled, lines = assemble(review_dir, config, extra)
-    problems = package_problems(review_dir, config.selected, run_mode(review_dir))
+    sent = [name for name, _, _ in assembled]
+    config.pieces = [name for name in sent if lens_of(name) != name]
+    write_config(review_dir, config)
+    problems = package_problems(review_dir, sent, run_mode(review_dir))
     if problems:
         raise ToolError("review", "; ".join(problems), "check-packages", "fix the named package input and dispatch again")
-    sent = [persona for persona, _, _ in assembled if persona in config.selected]
-    prompts = {f"reviewer-{persona}": dispatch_prompt(review_dir, persona, config.questions.get(persona)) for persona in sent}
-    follow = f"send each prompt verbatim to its agent, all in parallel; once every one has returned, {finish_call(review_dir)}"
+    prompts = {prompt_key(name): dispatch_prompt(review_dir, name, config.questions.get(lens_of(name))) for name in sent}
+    to = "its agent (the key up to `#`: one agent takes several)" if config.pieces else "its agent"
+    follow = f"send each prompt verbatim to {to}, all in parallel; once every one has returned, {finish_call(review_dir)}"
     append_run(str(review_dir), "steps", steps=sent)
     return Dispatched(prompts, lines, follow, [Step(lens, f"{lens} review", f"Reviewing {lens}") for lens in sent])
 
@@ -269,9 +282,11 @@ def candidates(review_dir: Path, personas: list[str], repo: str = "") -> tuple[l
                 evidence = EVIDENCE_LOCATION.match(finding.evidence)
                 lines = kept_excerpt(review_dir, evidence.group("path"), int(evidence.group("line")), pasted) if evidence and evidence.group("sha") else ""
                 record |= {"excerpt": lines} if lines else {}
-            stamp = {"uncapped": True} if uncapped(finding.label, persona) else {}  # read from the label as raised, before any relabel
-            found.append({**record, "persona": persona, "disposition": disposition, **stamp})
-        found += [handed_off(persona, handoff) for handoff in getattr(reply, "handoffs", []) if handoff.lens not in personas]
+            lens = lens_of(persona)
+            stamp = {"uncapped": True} if uncapped(finding.label, lens) else {}  # read from the label as raised, before any relabel
+            stamp |= {PACKAGE: persona} if persona != lens else {}
+            found.append({**record, "persona": lens, "disposition": disposition, **stamp})
+        found += [handed_off(lens_of(persona), handoff) for handoff in getattr(reply, "handoffs", []) if handoff.lens not in personas]
     return found, unanswered
 
 
@@ -455,7 +470,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", ver
     review_dir = review_dir.resolve()
     try:
         mode = run_mode(review_dir)
-        personas = (config := read_config(review_dir)).selected
+        personas = (config := read_config(review_dir)).reviewers()
         refuse_finished(review_dir)
         if personas and not any((review_dir / f"{persona}.out.md").exists() for persona in personas):
             why, hint = no_reply(review_dir, personas)
@@ -465,6 +480,7 @@ def review_finish(review_dir: Path, head: str = "", probe_skipped: str = "", ver
         if personas and len(unanswered) == len(personas):
             raise ToolError("review", f"no persona answered with a valid elcap-reply block: {', '.join(unanswered)}", "finish", "resume each persona once")
         check_anchors(review_dir, found, read_hunks(review_dir), config.repo, pr=mode == Mode.PR)
+        found = group_repeats(found)
         unsettled = [f for f in found if f["confidence"] < ACTED_CONFIDENCE and f["label"] not in UNPROBED]
         run = read_run(review_dir) if mode == Mode.PR else {}
         if asked := probe_step(review_dir, mode, run, unsettled, probe_skipped):

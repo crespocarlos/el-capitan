@@ -362,8 +362,8 @@ def test_select_returns_required_personas(tmp: Path) -> None:
     from core.review.review_vocabulary import selected
 
     paths = [".cursor/skills/x/SKILL.md", "rules/elcap-router.mdc", "evals/a.json"]
-    assert sorted(selected("changes", paths, True, False)) == ["acceptance", "core", "impact", "prompts"]
-    assert sorted(selected("pr", ["x.ts"], False, False)) == ["core"]
+    assert sorted(selected("changes", paths, True, False)) == ["acceptance", "conventions", "core", "impact", "prompts"]
+    assert sorted(selected("pr", ["x.ts"], False, False)) == ["conventions", "core"]
     assert "prompts" in selected("changes", ["evals/reviewer/helpers.py"], False, False)
     assert "prompts" in selected("self", ["src/core/task/prompts/builder.md"], False, False)
     # Specs and ideas have no diff to derive lenses from; an empty selection would mean

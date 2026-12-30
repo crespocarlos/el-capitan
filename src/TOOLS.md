@@ -163,7 +163,8 @@ refuses a reply by, and a PR review persists only after its reply), past the cap
 after mending (reason `refused: …`, the refusal left after mending). The caps cut by label, then score: a lower label
 before a higher one, never a record stamped `uncapped` (blocking, or core or attack `attention`, as raised: the stamp
 is set when the reply is read, before the probe or any mend, and survives a later relabel), nits and severity findings
-against separate budgets (`MAX_NITS`, `MAX_FINDINGS`). Mending clears what no label fixes (`verified` with no
+against separate budgets (`MAX_NITS`, `MAX_FINDINGS`). Before the cut, `group_repeats` makes one lens's nits of one
+title, a rule broken in several places, one nit whose comment names every place. Mending clears what no label fixes (`verified` with no
 validation, a refused score move), then relabels the record `needs more info` when only its label is refused (the
 evidence rule); with a `hunks.json`, it drops unknown hunk ids (a non-list `hunks` cites none), resolves an
 emitted record left citing none from its file and line, and relabels a blocking or attention one still citing none
@@ -185,7 +186,11 @@ each as `title [fingerprint]` on its own line with the review directory.
   section): `repo`, `mode`,
   `mode_kind` (`pr` refuses `consumers` and `prompt_files`, which read the local index), `size_gate`, `consumers`
   (`[path, start, end, label]`), `prompt_files`, `guidance_keep` (`{persona: [level-2 heading prefix]}`), `slice` (needs `layers.json`), `skip_personas` (`{persona: why}`),
-  `selected` and `questions` (`{lens: [question]}`, written by `review-dispatch`).
+  `selected`, `questions` (`{lens: [question]}`) and `pieces` (the later reviewers of a split lens, such as
+  `conventions-2`), the last three written by `review-dispatch`.
+- **`manifest.json`** (self and changes): each changed file's blob id, with the checkout's `root`, `head`, `branch` and the
+  `base` it was asked with. `repo_facts` `unreviewed` and `elcap watch` compare a branch's files with it (`not_reviewed`);
+  a manifest without `branch` counts as no review there.
 - **Provenance:** the capture hook stores each reply beside `<persona>.provenance.json` (`harness`, `agent_id|null`,
   `model|null`, `time`, `sha256`); `persist` verifies the hash, and a directory without one is
   `provenance: absent (legacy)`. Fewer agents than lenses is a `Degraded: 1 agent, N lenses` review capped at `WARN`.
@@ -207,7 +212,12 @@ differs from what that review read, with their hunks (`review_prepare.round_delt
 newest finished review that did not run light (`assemble.json` has no `light`), or since the fork point when none did,
 exceeds `DRIFT_FACTOR` (2) times the limits, so light rounds cannot add up unread; `review_metrics` reports
 `light_reviews` of `finished_reviews`. The tier yields to a full review and to any other
-recommended lens. Every code review runs `core`. A full review adds the lenses whose `select` has `full`
+recommended lens. Every code review runs `core`, and past the light tier `conventions`: a light run given a second lens
+needs it too. A lens with `split` in `personas.json` (`conventions`) gets one reviewer per that many added lines, whole
+files each and at most `review_pieces.MAX_PIECES`; each has its own package, marker and reply (`conventions-2`), its prompt
+is keyed `reviewer-conventions#2`, and its findings carry the lens's name. `line_checks.py` lists likely breaches of the
+rules a script can read (braces, chained ternaries, `describe` titles) on added lines, under `## Line checks` in the
+conventions packages, or `core`'s when that lens is not in the run; a reviewer confirms each. A full review adds the lenses whose `select` has `full`
 (`attack`), which dispatch then requires, at any size and in every code mode
 (`review_vocabulary.full_reason`): `full=true`, a changed path of the branch, or a rename's old path, matching a
 `full_review:` pattern of the root AGENTS.md (space-separated regular expressions; one that does not compile is noted

@@ -12,6 +12,8 @@ from pathlib import Path
 
 from core.review.review_records import decided
 from core.review.review_vocabulary import EMITTED
+from core.review.review_workspace import not_reviewed
+from core.review.review_workspace import read as read_manifest
 from core.usage import priced
 from harness.runtime.alert import safe
 from harness.runtime.elcap_hook import seen_since
@@ -21,6 +23,7 @@ from harness.sessions import claude_code, codex, cursor
 from harness.sessions.log import Log
 from harness.targets import adapters
 from lib.files import read_json_object
+from lib.git import GitError
 from lib.runtime import RuntimePaths
 from scripts.watch.places import Places
 from scripts.watch.pulls import Pulls
@@ -70,6 +73,7 @@ class Row:
     findings: list[str] = field(default_factory=list)  # those of the last review that nobody decided on
     pending: bool = False  # its repository's pull requests are still being read for the first time
     deleted: bool = False  # its branch is gone from the repository
+    unreviewed: int = 0  # its files that changed since its last review; 0 also when it had none
 
 
 @dataclass
@@ -94,8 +98,8 @@ def cost_of(shares: Iterable[Share]) -> Cost:
     return Cost(spent, (*missing, *unmeasured))
 
 
-def undecided(reviews: Path, places: Places, since: float) -> dict[Key, list[str]]:
-    """Per task, the findings of its last finished review that have no recorded outcome."""
+def last_reviews(reviews: Path, places: Places, since: float) -> dict[Key, Path]:
+    """Per task, the directory of its last finished review."""
     newest: dict[Key, tuple[float, Path]] = {}
     for path in reviews.glob("*/*/consolidation.json"):
         try:
@@ -106,16 +110,29 @@ def undecided(reviews: Path, places: Places, since: float) -> dict[Key, list[str
         if checkout and (branch := places.branch(checkout, at)):
             key = places.main(checkout), branch
             newest[key] = max(newest.get(key, (0.0, path)), (at, path))
-    found = {}
-    for key, (_, path) in newest.items():
-        try:
-            findings = read_json_object(path, "findings")["findings"]
-        except ValueError:
-            continue
-        done = decided(path.parent)
-        left = [item for item in findings if item.get("disposition") in EMITTED and item.get("fingerprint") not in done]
-        found[key] = [plain(f"[{item.get('label')}] {item.get('title')}").replace("\n", " ") for item in left]
-    return found
+    return {key: path.parent for key, (_, path) in newest.items()}
+
+
+def undecided(run: Path) -> list[str]:
+    """The findings of a finished review that have no recorded outcome."""
+    try:
+        findings = read_json_object(run / "consolidation.json", "findings")["findings"]
+    except ValueError:
+        return []
+    done = decided(run)
+    left = [item for item in findings if item.get("disposition") in EMITTED and item.get("fingerprint") not in done]
+    return [plain(f"[{item.get('label')}] {item.get('title')}").replace("\n", " ") for item in left]
+
+
+def changed_after(run: Path, branch: str, places: Places) -> int:
+    """How many of the branch's files differ from what the review `run` read; 0 when its checkout is gone or on another branch."""
+    checkout = str((read_manifest(run) or {}).get("root") or "")
+    if not Path(checkout).is_dir() or places.branch(checkout, 0) != branch:
+        return 0
+    try:
+        return len(not_reviewed(Path(checkout), run))
+    except GitError:
+        return 0
 
 
 class Watch:
@@ -128,6 +145,8 @@ class Watch:
         self.joined = Joined({}, join([], self.places).unassigned, {})
         self.sizes: dict[Path, int] = {}
         self.reviews: dict[Key, list[str]] = {}
+        self.last: dict[Key, Path] = {}  # per task, its last review
+        self.changed: dict[Path, int] = {}  # per review, the files changed since; asked of git as often as branches are
         self.cleared: dict[str, str] = {}  # per question of a log, its text without secrets: checking one starts a process
 
     def look(self, wait: bool = False) -> Snapshot:
@@ -161,7 +180,11 @@ class Watch:
             self.places, self.renewed = self.places.renewed(), now
         if stale or sizes != self.sizes:
             self.joined, self.sizes = join(list(found.values()), self.places), sizes
-        self.reviews = undecided(self.paths.reviews, self.places, since)
+        last = last_reviews(self.paths.reviews, self.places, since)
+        self.reviews = {key: undecided(run) for key, run in last.items()}
+        known = {} if stale else self.changed
+        self.changed = {run: known[run] if run in known else changed_after(run, key[1], self.places) for key, run in last.items()}
+        self.last = last
 
     def where(self, session: str, cwd: str) -> str:
         key = self.joined.current.get(session, NOWHERE)
@@ -216,6 +239,7 @@ class Watch:
             self.reviews.get(key, []),
             self.pulls.pending(key[0]),
             self.places.deleted(*key),
+            0 if pull and pull.state in ("merged", "closed") or key not in self.last else self.changed[self.last[key]],
         )
 
     def notes(self, running: list[claude_code.Running]) -> list[str]:

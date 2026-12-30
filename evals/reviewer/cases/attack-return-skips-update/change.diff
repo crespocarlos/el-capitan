@@ -1,0 +1,15 @@
+diff --git a/src/poll/poller.py b/src/poll/poller.py
+--- a/src/poll/poller.py
++++ b/src/poll/poller.py
+@@ -1,6 +1,8 @@
+ def poll(source, store):
+     page = source.read(store.cursor())
+-    for row in page.rows:
+-        if row.matches:
+-            store.add(row)
++    matching = [row for row in page.rows if row.matches]
++    if not matching:
++        return
++    for row in matching:
++        store.add(row)
+     store.save_cursor(page.end)

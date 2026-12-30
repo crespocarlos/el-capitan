@@ -38,7 +38,15 @@ def grouped(rows: list[Row], now: float, everything: bool = False) -> list[tuple
 
 
 def says(row: Row) -> str:
-    """The task's state, or how many review findings wait for a decision when nothing more urgent does."""
+    """The task's state, or when nothing more urgent waits, how many review findings wait for a decision, else how many
+    files changed since the last review."""
     state = state_of(row)
-    urgent = state in TO_LOOK_AT or state in ("needs you", "working")
-    return f"{len(row.findings)} open finding{'s' if len(row.findings) > 1 else ''}" if row.findings and not urgent else state
+    if state in TO_LOOK_AT or state in ("needs you", "working"):
+        return state
+    if row.findings:
+        return counted(len(row.findings), "open finding")
+    return f"{counted(row.unreviewed, 'file')} unreviewed" if row.unreviewed else state
+
+
+def counted(number: int, thing: str) -> str:
+    return f"{number} {thing}{'s' if number != 1 else ''}"

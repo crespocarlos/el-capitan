@@ -26,12 +26,14 @@ An iteration is one run of the above. One that paused, has a question, had a fix
 deferred a `[blocking]` finding stops the loop: `Loop paused at iteration N:` and the reasons. The next
 review tells its lenses not to raise a reported finding again, so it would look clean with the defect in place.
 
-After any other iteration, review the result again (Steps 2 to 6 of `lens-review`, in the same mode) and
+When the report just addressed held only nits, stop: `Loop complete: converged after N iteration(s).`
+Their fixes need no second review, and each new one would find a few more. After any other iteration,
+review the result again (Steps 2 to 6 of `lens-review`, in the same mode) and
 take the first row that fits the new report:
 
 | The new report | Do |
 | --- | --- |
-| At most 2 findings, all `[nit]` | Stop: `Loop complete: converged after N iteration(s).` and any nit left |
+| No findings | Stop: `Loop complete: converged after N iteration(s).` |
 | 3 iterations are done | Stop: `Loop stopped: 3 iterations reached without full convergence. N finding(s) remain.` |
 | Anything else | Print `--- Iteration N ---` for the next one and address the report |
 

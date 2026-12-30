@@ -21,4 +21,5 @@ script exist.
 `review_dispatch` skips a persona that cannot apply, records it with the reason, and answers it
 with a per-persona size report; `review_finish` names every lens not run, and why, under
 `### Reviewers`. Only acceptance is ever sliced (callers and callees travel with a
-changed symbol); the size report says what each received.
+changed symbol), and only conventions is split between several reviewers of a large diff, every file going to
+one of them; the size report says what each received.

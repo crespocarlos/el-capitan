@@ -16,8 +16,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from core.review.review_records import JOURNAL, owner, read_journal
+from core.review.review_status import REVIEW_FILE
 from lib.files import parse_stamp, utc_now
-from lib.git import GitError, remote_url, repo_name_from_url, slug_from_url
+from lib.git import GitError, base_ref, fork_point, merge_base, output, remote_url, repo_name_from_url, slug_from_url
 from lib.runtime import RuntimePaths
 
 MANIFEST_FILE = "manifest.json"
@@ -201,6 +202,28 @@ def changed_since(root: Path, prior: Path, paths: list[str]) -> list[str]:
     record counts as changed)."""
     same = unchanged_since(root, manifest(root, paths), read(prior) or {})
     return [path for path in paths if path not in same]
+
+
+def last_finished(root: Path, branch: str, paths: RuntimePaths | None = None) -> Path | None:
+    """The newest finished review of the checkout `root` on `branch`, or None; one whose manifest names no branch is not one."""
+    parent, at = (paths or RuntimePaths.default()).reviews / root.name, str(root.resolve())
+    for run in sorted(parent.glob("[0-9]*"), reverse=True) if branch else []:
+        seen = read(run) or {}
+        if (run / REVIEW_FILE).is_file() and (seen.get("root"), seen.get("branch")) == (at, branch):
+            return run
+    return None
+
+
+def not_reviewed(root: Path, run: Path) -> list[str]:
+    """The tracked files the branch changes whose content is not what `run`, its last review, read. They are counted from
+    the base that review was given, else (none given, or it is gone) from the fork point."""
+    start, base = "", str((read(run) or {}).get("base") or "")
+    if base:
+        with contextlib.suppress(GitError):
+            start = merge_base(root, base)
+    start = start or fork_point(root, base_ref(root))
+    changed = output(root, ["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", start, "--"]).split("\0")
+    return changed_since(root, run, [path for path in changed if path])
 
 
 def remote_key(url: str) -> str:

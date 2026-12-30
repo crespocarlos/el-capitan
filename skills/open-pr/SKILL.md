@@ -34,7 +34,9 @@ A plain request ("open a PR", "update the PR body") runs here; nothing else is n
 4. **Body matches the pushed code.** Before posting a new or updated body, compare it with the pushed
    head (`git status -sb`, `git log @{u}..`): when local commits are not pushed yet, push first if the
    user asked for it, otherwise hold the post and say so.
-5. **Open.** Show the title, body, labels and target, and wait for approval. Create it with
+5. **Open.** Show the title, body, labels and target, and wait for approval. When `repo_facts(root,
+   field="unreviewed")` names files, add one line saying how many changed since the branch's last review;
+   it is a reminder, so go on either way. Create it with
    `gh pr create --draft --repo <repo> --base <branch>`; the `pr-draft` guard refuses anything else.
    Mark it ready only on a separate, explicit request. To update an existing PR, `gh pr edit`.
 
