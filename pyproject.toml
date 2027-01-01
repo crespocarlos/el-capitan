@@ -11,11 +11,11 @@ authors = [{ name = "Carlos Crespo" }]
 requires-python = ">=3.12"
 dependencies = [
     "jinja2==3.1.6",
-    "markdown-it-py==4.3.0",
-    "mcp==2.3.0",
+    "markdown-it-py==4.4.0",
+    "mcp==2.4.1",
     "python-frontmatter==1.3.0",
-    "pyyaml==6.0.3",
-    "shfmt-py==4.2.0",
+    "pyyaml==6.0.5",
+    "shfmt-py==4.3.0",
     "textual==8.2.8",
 ]
 
@@ -28,10 +28,10 @@ Issues = "https://github.com/crespocarlos/el-capitan/issues"
 Changelog = "https://github.com/crespocarlos/el-capitan/blob/main/CHANGELOG.md"
 
 [dependency-groups]
-dev = ["pytest==8.4.2", "pytest-xdist==3.8.0", "pytest-timeout==2.4.0", "basedpyright==1.40.2"]
+dev = ["pytest==9.2.0", "pytest-xdist==3.9.0", "pytest-timeout==2.4.0", "basedpyright==1.40.3"]
 
 [build-system]
-requires = ["uv_build>=0.9,<0.14"]
+requires = ["uv_build>=0.9,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
